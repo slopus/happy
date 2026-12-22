@@ -48,6 +48,41 @@ actor ClusterServer: AgentTransport {
     /// the files in `HAPPY_CALLS_FIXTURES` (`ios.mp4`, AAC, and `p1.mp4`, Opus), as the recorder
     /// wrote them in the interop check.
     private let servesCalls = ProcessInfo.processInfo.arguments.contains("-calls")
+    /// `-homecards`: the server's home cards (`GET /v0/home-cards`), three of
+    /// them, the second's icon an uploaded picture (transparent, with its
+    /// ThumbHash; `-slowcardimage` holds it back three seconds to see the
+    /// hash stand in); starting one opens Chief of Staff's conversation.
+    private let servesHomeCards = ProcessInfo.processInfo.arguments.contains("-homecards")
+    /// A round, transparent picture and its ThumbHash, as the server keeps an upload.
+    nonisolated static let cardImage: (png: Data, thumbhash: String) = {
+        let size = CGSize(width: 128, height: 128)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let gradient = CGGradient(colorsSpace: nil, colors: [UIColor.systemOrange.cgColor, UIColor.systemPink.cgColor] as CFArray, locations: [0, 1])!
+            context.cgContext.addEllipse(in: CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 8))
+            context.cgContext.clip()
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+        }
+        let small = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32), format: format).image { _ in image.draw(in: CGRect(x: 0, y: 0, width: 32, height: 32)) }
+        var rgba = [UInt8](repeating: 0, count: 32 * 32 * 4)
+        let context = CGContext(data: &rgba, width: 32, height: 32, bitsPerComponent: 8, bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(small.cgImage!, in: CGRect(x: 0, y: 0, width: 32, height: 32))
+        // Unpremultiplied, as ThumbHash takes it.
+        for i in stride(from: 0, to: rgba.count, by: 4) where rgba[i + 3] > 0 {
+            for c in 0..<3 { rgba[i + c] = UInt8(min(255, Int(rgba[i + c]) * 255 / Int(rgba[i + 3]))) }
+        }
+        return (image.pngData() ?? Data(), ThumbHash.encodeBase64(width: 32, height: 32, rgba: rgba) ?? "")
+    }()
+    static var homeCards: String {
+        #"""
+        {"cards":[
+          {"id":"grinder","title":"Compare espresso grinders","text":"A side-by-side table of three grinders under $500: burr size, retention, noise and what reviewers say.","emoji":null,"image":{"url":"/v0/home-cards/images/d1","digest":"d1","mime":"image/png","width":128,"height":128,"thumbhash":"\#(cardImage.thumbhash)"},"action":{"label":"Build grinder comparison"}},
+          {"id":"audit","title":"Audit a dependency for risk before you upgrade it","text":"Pick one package and get a short report on its maintainers, open advisories, licence and what changed since your version.","emoji":"🔍","image":null,"action":{"label":"Audit the dependency"}},
+          {"id":"standup","title":"Draft today's standup","text":"What changed in your repositories since yesterday, in three lines.","emoji":"📝","image":null,"action":{"label":"Write my standup"}}]}
+        """#
+    }
     /// What answers in the server's place first, when anything does: the
     /// waitlist harness's `403 server_waitlisted` while it is on.
     nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
@@ -76,8 +111,13 @@ actor ClusterServer: AgentTransport {
         let twin = MessagingWire.Channel(id: "twin", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 5, memberCount: 3, version: "preview")
         let jump = MessagingWire.Channel(id: "jump", kind: .channel, name: "media", visibility: .public, createdBy: "steve", lastSeq: 24, memberCount: 4, version: "preview")
         let deck = MessagingWire.Channel(id: "deck", kind: .channel, name: "launch-deck", visibility: .public, createdBy: "olga", lastSeq: 3, memberCount: 3, version: "preview")
+        // `-agents`: members' @happy agents at work, Olga's still thinking.
+        let ask = MessagingWire.Channel(id: "ask", kind: .channel, name: "ask-happy", topic: "Ask your Happy", visibility: .public, createdBy: "steve", lastSeq: 5, memberCount: 3,
+                                        version: "preview", agentsWorking: [.init(agentId: "a-olga", ownerUserId: "olga", since: 1_796_413_800_000, replyToId: "askfive")])
+        // `-replies`: quotes of every kind and forwarded messages.
+        let release = MessagingWire.Channel(id: "release", kind: .channel, name: "release", visibility: .public, createdBy: "steve", lastSeq: 49, memberCount: 3, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
-        let items: [MessagingWire.JoinedChannel] = [
+        var items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
             .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
@@ -91,6 +131,9 @@ actor ClusterServer: AgentTransport {
             .init(channel: jump, membership: .init(notify: .all), read: .init(readSeq: 24, lastSeq: 24)),
             .init(channel: twin, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5)),
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
+            + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
+            + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
+        if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
@@ -107,11 +150,14 @@ actor ClusterServer: AgentTransport {
             let parts = path.split(separator: "/")
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
+            // The reader's own agent here (`-agents`).
+            if parts[4] == "agent" { return item.id == "ask" ? #"{"agentId":"a-steve"}"# : #"{"agentId":null}"# }
             if parts[4] == "members" {
                 let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor", "member1"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
+            if item.id == "release", parts[4].hasPrefix("messages?") { return releasePage(path) }
             if parts[4].hasPrefix("messages?") {
                 let messages: [MessagingWire.Message] = switch item.id {
                 case "general": [
@@ -136,6 +182,7 @@ actor ClusterServer: AgentTransport {
                 ]
                 case "humans": Self.humans(item.id)
                 case "deck": Self.deck(item.id)
+                case "ask": Self.ask(item.id)
                 case "mine": Self.mine(item.id)
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
@@ -173,6 +220,181 @@ actor ClusterServer: AgentTransport {
             .init(id: "deckthree", channelId: channelId, seq: 3, authorUserId: "steve", text: "<happy-artifact id=\"\(ClusterServer.modelArtifact)\"/>",
                   createdAt: start + 120_000, version: "preview"),
         ]
+    }
+
+    /// #ask-happy (`-agents`): Olga summons her Happy, which answers her in
+    /// Markdown with a quote of her question; the reader summons theirs, which
+    /// answers with a picture, a Gen UI card, the launch notes and a Space;
+    /// Olga asks again and her Happy is still thinking.
+    private static func ask(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        let card = #"{"genuiRender":1,"compiler":"harness","fallback":"Sign-ups this week.","root":"card","elements":{"card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","pic","note","more"]},"title":{"type":"text","props":{"role":"title","spans":[{"text":"Sign-ups this week"}]}},"pic":{"type":"image","props":{"file":"media/0","width":800,"height":500,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","alt":"Sign-ups by day"}},"note":{"type":"text","props":{"spans":[{"text":"412 new teams, up 18% on last week."}]}},"more":{"type":"button","props":{"label":"Break it down by plan","variant":"secondary","action":{"type":"message","text":"Break it down by plan"}}}}}"#
+        let document = (try? JSONDecoder().decode(JSONValue.self, from: Data(card.utf8))) ?? .null
+        return [
+            .init(id: "askone", channelId: channelId, seq: 1, authorUserId: "olga", text: "@happy what did we ship last week?", createdAt: start, version: "preview", summonsHappy: true),
+            .init(id: "asktwo", channelId: channelId, seq: 2, authorUserId: "olga", kind: .agent,
+                  text: "**Last week** the team shipped:\n\n- Calls in channels, with recordings\n- Read receipts in DMs\n- The new composer, with `@` mentions",
+                  createdAt: start + 40_000, version: "preview", agent: .init(agentId: "a-olga", ownerUserId: "olga"), replyToId: "askone"),
+            .init(id: "askthree", channelId: channelId, seq: 3, authorUserId: "steve", text: "@Happy chart this week’s sign-ups and share the launch notes", createdAt: start + 120_000,
+                  version: "preview", summonsHappy: true),
+            .init(id: "askfour", channelId: channelId, seq: 4, authorUserId: "steve", kind: .agent, text: "Here’s this week, and the notes for Friday:",
+                  attachments: [previewFile("photo")], createdAt: start + 180_000, version: "preview", agent: .init(agentId: "a-steve", ownerUserId: "steve"), replyToId: "askthree",
+                  embeds: [.genui(document: document, media: [.init(index: 0, digest: "sha256:chart", width: 800, height: 500)]),
+                           .artifact(id: ClusterServer.notesArtifact, version: nil, title: "Launch notes", artifactKind: "markdown"),
+                           .space(id: "space-board", title: "Launch board")]),
+            .init(id: "askfive", channelId: channelId, seq: 5, authorUserId: "olga", text: "Thanks! @happy and what’s planned for next week?", createdAt: start + 240_000,
+                  version: "preview", summonsHappy: true),
+        ]
+    }
+
+    /// The DMs made from the chat picker (`-replies`), by whom they are with.
+    private var openedDMs: [String] = []
+
+    private static func dm(with userId: String) -> MessagingWire.JoinedChannel {
+        .init(channel: .init(id: "dm-\(userId)", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", userId].sorted(), createdBy: "steve", memberCount: 2, version: "preview"),
+              membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0))
+    }
+
+    /// `joined` with its last message, as the list carries it (`-replies`):
+    /// one of every kind, from a moment to weeks ago, and #colours' unknown.
+    private static func previewed(_ joined: MessagingWire.JoinedChannel) -> MessagingWire.JoinedChannel {
+        var joined = joined
+        let now = Date().timeIntervalSince1970 * 1000, minute = 60_000.0, day = 1440 * minute
+        func last(_ author: String, _ text: String, _ ago: Double, kind: MessagingWire.Message.Kind = .user, files: [MessagingWire.File] = [], status: MessagingWire.Message.Status = .active) {
+            joined.lastMessage = .init(id: "last-\(joined.id)", channelId: joined.id, seq: joined.channel.lastSeq, authorUserId: author, kind: kind, text: text, attachments: files, status: status,
+                                       createdAt: now - ago, version: "preview", agent: kind == .agent ? .init(agentId: "a-olga", ownerUserId: "olga") : nil)
+            joined.channel.lastMessageAt = now - ago
+        }
+        switch joined.id {
+        case "general": last("sam", "Lunch is here, come and get it while it is still warm", 2 * minute)
+        case "launch": last("olga", "**Done.** The notes are in the vault.", 14 * minute, kind: .agent)
+        case "olga": last("olga", "See you at three", 40 * minute)
+        case "spec": last("steve", "", 1.2 * day, files: [previewFile("photo")])
+        case "humans": last("ada", "", 1.4 * day, status: .deleted)
+        case "trio": last("kirill", "I can take that one.", 3 * day)
+        case "names": last("noor", "Both work for me", 5 * day)
+        case "mine": last("steve", "Buy a new kettle", 20 * day)
+        case "jump": last("sam", "", 30 * day, files: [previewFile("video")])
+        case "twin": last("olga", "Looks good to me, ship it.", 40 * day)
+        case "release": last("steve", "See you at the demo.", 3 * minute)
+        default: break
+        }
+        return joined
+    }
+
+    /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
+    /// bot pinned, then channels, DMs and a task; the rest stays hidden.
+    private static let sidebar: String = {
+        func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
+        let pinned = ["channel:general", "bot:helper", "channel:olga"], recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
+        let entries = zip(pinned, "abc").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
+        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
+        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"list","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
+    }()
+    /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
+    private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
+    private nonisolated var servesSidebar: Bool { ProcessInfo.processInfo.arguments.contains("-sidebar") }
+
+    /// The server takes replies and forwards (`-replies`).
+    private nonisolated var servesReplies: Bool { ProcessInfo.processInfo.arguments.contains("-replies") }
+    /// What was posted in #release, and the chats that refused a forward
+    /// once (`-refuseforward launch`), so sending again reaches them.
+    private var releasePosted: [MessagingWire.Message] = []
+    private var agentForwards = ClusterAgentForwards()
+    private var postedSeq = 99
+    private func nextSeq() -> Int { postedSeq += 1; return postedSeq }
+    private var refusedForwards: Set<String> = []
+
+    /// #release (`-replies`), its newest page: a reply to a message here, to
+    /// one far up (beside the page, not in it), to a deleted one, to a
+    /// picture, and a picture sent in reply; a person's message forwarded
+    /// from #general, and Happy's, from a private channel, by the reader
+    /// and by another.
+    private static func releaseNewest(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        func at(_ seq: Int) -> Double { start + Double(seq) * 60_000 }
+        let happy = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: "a-olga", ownerUserId: "olga"), createdAt: at(1))
+        let notes = MessagingWire.Message.Embed.artifact(id: ClusterServer.notesArtifact, version: nil, title: "Launch notes", artifactKind: "markdown")
+        return [
+            .init(id: "rel40", channelId: channelId, seq: 40, authorUserId: "olga", text: "Is the build out yet?", createdAt: at(40), version: "preview"),
+            .init(id: "rel41", channelId: channelId, seq: 41, authorUserId: "steve", text: "Yes, since noon.", createdAt: at(41), version: "preview", replyToId: "rel40"),
+            .init(id: "rel42", channelId: channelId, seq: 42, authorUserId: "kirill", text: "I can take that one.", createdAt: at(42), version: "preview", replyToId: "rel3"),
+            .init(id: "rel43", channelId: channelId, seq: 43, authorUserId: "olga", text: "Never mind, found it.", createdAt: at(43), version: "preview", replyToId: "rel4"),
+            .init(id: "rel44", channelId: channelId, seq: 44, authorUserId: "steve", text: "The orange one, please.", createdAt: at(44), version: "preview", replyToId: "rel5"),
+            .init(id: "rel45", channelId: channelId, seq: 45, authorUserId: "olga", text: "", attachments: [previewFile("photo")], createdAt: at(45), version: "preview", replyToId: "rel44"),
+            .init(id: "rel46", channelId: channelId, seq: 46, authorUserId: "kirill", text: "And the release checklist.", createdAt: at(46), version: "preview",
+                  forwardedFrom: .init(authorUserId: "sam", createdAt: at(1), channelId: "general", messageId: "msgfour")),
+            .init(id: "rel47", channelId: channelId, seq: 47, authorUserId: "olga", text: "**Shipped** last week:\n\n- Calls in channels\n- Read receipts", createdAt: at(47), version: "preview",
+                  embeds: [notes], forwardedFrom: happy),
+            .init(id: "rel48", channelId: channelId, seq: 48, authorUserId: "steve", text: "Next week: **replies** and *forwards*.", createdAt: at(48), version: "preview", forwardedFrom: happy),
+            .init(id: "rel49", channelId: channelId, seq: 49, authorUserId: "steve", text: "See you at the demo.", createdAt: at(49), version: "preview",
+                  forwardedFrom: .init(authorUserId: "ada", createdAt: at(2))),
+        ]
+    }
+
+    private static func releaseOlder(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        return (1...39).map { seq in
+            let text = switch seq {
+            case 3: "Who can write the release notes for Friday?"
+            case 4, 5: ""
+            default: "Message \(seq), long ago."
+            }
+            return .init(id: "rel\(seq)", channelId: channelId, seq: seq, authorUserId: ["olga", "kirill", "steve"][seq % 3], text: text, attachments: seq == 5 ? [previewFile("photo")] : [],
+                         status: seq == 4 ? .deleted : .active, createdAt: start + Double(seq) * 60_000, version: "preview")
+        }
+    }
+
+    /// The page a request asks for: the newest ten, those before, or the
+    /// ones around a message; what they answer that isn't in it beside.
+    private func releasePage(_ path: String) -> String {
+        let asked = Dictionary((path.split(separator: "?").last ?? "").split(separator: "&").compactMap { pair -> (String, String)? in
+            let parts = pair.split(separator: "=").map(String.init)
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }, uniquingKeysWith: { first, _ in first })
+        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
+        var page = all.filter { $0.seq >= 40 }
+        if let before = asked["beforeSeq"].flatMap(Int.init) { page = Array(all.filter { $0.seq < before }.suffix(20)) }
+        if let after = asked["afterSeq"].flatMap(Int.init) { page = Array(all.filter { $0.seq > after }.prefix(20)) }
+        if let around = asked["aroundId"].flatMap({ id in all.firstIndex { $0.id == id } }) { page = Array(all[max(0, around - 10)..<min(all.count, around + 11)]) }
+        let held = Set(page.map(\.id))
+        let beside = all.filter { message in !held.contains(message.id) && page.contains { $0.replyToId == message.id } }
+        func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
+        let before = page.first.flatMap { $0.seq > 1 ? "\($0.seq)" : nil } ?? "null"
+        let after = page.last.flatMap { last in last.id == all.last?.id ? nil : "\(last.seq)" } ?? "null"
+        return #"{"messages":\#(json(page)),"referencedMessages":\#(json(beside)),"nextBeforeSeq":\#(before),"nextAfterSeq":\#(after),"cursor":"cursor-1"}"#
+    }
+
+    /// A reply or a forward posted anywhere (`-replies`), as the contract answers one.
+    private func repliesPost(_ channelId: String, _ sent: JSONValue?) -> (status: Int, body: String) {
+        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
+        func refuse(_ status: Int, _ code: String) -> (Int, String) { (status, #"{"code":"\#(code)","error":"\#(code)"}"#) }
+        var message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: channelId, seq: channelId == "release" ? 50 + releasePosted.count : nextSeq(), authorUserId: "steve",
+                                            text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
+        var beside: [MessagingWire.Message] = []
+        if let target = sent?["replyToId"]?.stringValue {
+            // `-replygone`: what it answers was deleted a moment ago.
+            if ProcessInfo.processInfo.arguments.contains("-replygone") { return refuse(409, "reply_deleted") }
+            guard let original = all.first(where: { $0.id == target }) else { return refuse(400, "bad_request") }
+            guard original.status == .active else { return refuse(409, "reply_deleted") }
+            message.replyToId = target
+            beside = [original]
+        }
+        if let source = sent?["forward"] {
+            let arguments = ProcessInfo.processInfo.arguments
+            if let index = arguments.firstIndex(of: "-refuseforward"), arguments.indices.contains(index + 1), arguments[index + 1] == channelId, refusedForwards.insert(channelId).inserted {
+                return refuse(403, "forbidden")
+            }
+            guard let original = all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
+            guard original.status == .active else { return refuse(409, "deleted") }
+            message.text = original.text
+            message.attachments = original.attachments
+            message.embeds = original.embeds
+            message.forwardedFrom = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: "release", messageId: original.id)
+        }
+        if channelId == "release" { releasePosted.append(message) }
+        func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
+        return (201, #"{"message":\#(json(message)),"referencedMessages":\#(json(beside))}"#)
     }
 
     /// The artifacts #launch-deck names: a 3D model (`model-fixture.glb`,
@@ -518,7 +740,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls)}}}
+         "health":{"ready":true,"capabilities":{"vaults":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 
@@ -648,7 +870,7 @@ actor ClusterServer: AgentTransport {
         var status: String { done == true ? "done" : skipped && !required ? "skipped" : done == nil ? "unavailable" : "open" }
         var blocking: Bool { required && (status == "open" || status == "unavailable") }
         var pending: Bool { blocking || (!required && status == "open" && canComplete) }
-        var scope: String { ["profile", "avatar", "mobileApp"].contains(id) ? "member" : "server" }
+        var scope: String { ["profile", "avatar", "mobileApp", "notifications"].contains(id) ? "member" : "server" }
     }
 
     init(manager: Bool = true, installed: Bool = true, nameless: Bool = false, gates: String? = nil, servesPlugins: Bool = true, servesPipelines: Bool = true, livePipelines: Bool = false,
@@ -698,7 +920,8 @@ actor ClusterServer: AgentTransport {
             case "teammates": return #"{"invited":false,"members":1}"#
             case "payment":
                 return #"{"amounts":[500,1000,2000],"currency":"usd","requiredForInference":\#(gate.required),"hasCredit":\#(gate.done == true),"hasPaymentMethod":\#(self.gates?.first { $0.id == "paymentMethod" }?.done == true)}"#
-            case "mobileApp": return #"{"registered":false,"appStoreUrl":"https://apps.apple.com/us/app/happy-claude-code-client/id6748571505","playStoreUrl":"https://play.google.com/store/apps/details?id=com.ex3ndr.happy"}"#
+            case "notifications": return #"{"phone":true,"registered":\#(gate.done == true)}"#
+            case "mobileApp": return #"{"phone":true,"appStoreUrl":"https://apps.apple.com/us/app/happy-claude-code-client/id6748571505","playStoreUrl":"https://play.google.com/store/apps/details?id=com.ex3ndr.happy"}"#
             default: return "{}"
             }
         }
@@ -733,17 +956,97 @@ actor ClusterServer: AgentTransport {
             return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
         }
         if servesMessaging, method == "GET", let artifact = artifactPreview(path.split(separator: "?").first.map(String.init) ?? path, headers: headers) { return artifact }
+        if servesReplies, method == "POST", path == "/v0/messaging/dms", let user = sent?["userIds"]?.arrayValue?.first?.stringValue {
+            if !openedDMs.contains(user) { openedDMs.append(user) }
+            return ok(String(decoding: (try? JSONEncoder().encode(Self.dm(with: user))) ?? Data(), as: UTF8.self))
+        }
+        if servesSidebar, method == "GET", path == "/v0/sidebar" { return ok(Self.sidebar) }
         if servesMessaging, method == "PUT", path.contains("/channels/jump/uploads/") { return ok(await jumpUpload(path)) }
         if servesMessaging, method == "POST", path == "/v0/messaging/channels/jump/messages" { return ok(jumpPost(sent)) }
+        // Any other channel's message, as the server answers a post: the New Tab page's send.
+        if servesMessaging, method == "POST", path.hasPrefix("/v0/messaging/channels/"), path.hasSuffix("/messages") {
+            let id = path.split(separator: "/")[3]
+            if servesReplies {
+                let answer = repliesPost(String(id), sent)
+                return ok(answer.body, status: answer.status)
+            }
+            let message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: String(id), seq: 100, authorUserId: "steve",
+                                                text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
+            return ok(String(decoding: (try? JSONEncoder().encode(["message": message])) ?? Data(), as: UTF8.self))
+        }
         if servesMessaging, method == "PUT", let answer = await messagingUpload(path, headers: headers) { return ok(answer, status: 202) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
         if servesPipelines, let answer = pipelines.answer(method, path) {
             publish(answer.events)
             return ok(answer.body, status: answer.status)
         }
+        if servesAgentForwards {
+            let posted = releasePosted
+            if let answer = agentForwards.answer(method, path, sent, find: { id in (Self.releaseOlder("release") + Self.releaseNewest("release") + posted).first { $0.id == id } }) {
+                publish(answer.events)
+                return ok(answer.body, status: answer.status)
+            }
+            if method == "GET", path.hasPrefix("/v0/agents/"), path.contains("/attachments/"), let bytes = Self.picture(poster: path.contains("video")) {
+                return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
+            }
+            if method == "GET", path == "/v0/config" { return ok(ClusterAgentForwards.config) }
+        }
         if let answer = ClusterChat.answer(method, path) { return ok(answer) }
+        if ClusterTeamPlaces.served, method == "GET", let answer = ClusterTeamPlaces.answer(path) { return ok(answer) }
+        if servesHomeCards, method == "GET", path == "/v0/home-cards" { return ok(Self.homeCards) }
+        if servesHomeCards, method == "GET", path == "/v0/home-cards/images/d1" {
+            if ProcessInfo.processInfo.arguments.contains("-slowcardimage") { try? await Task.sleep(for: .seconds(3)) }
+            return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: Self.cardImage.png)
+        }
+        // A model to start on, so a card's action has a mode.
+        if servesHomeCards, method == "GET", path == "/v0/config" {
+            return ok(#"{"config":{"defaults":{"providerId":"claude-code","modelId":"anthropic/opus-5","effort":"high","permissionMode":"auto"},"models":{"anthropic/opus-5":{"name":"Opus 5","efforts":["low","medium","high"],"defaultEffort":"high","serviceTiers":[]}},"providers":{"claude-code":{"name":"Claude","type":"claude","enabled":true,"models":[{"id":"anthropic/opus-5","enabled":true}]}}}}"#)
+        }
+        if servesHomeCards, method == "POST", path.hasPrefix("/v0/home-cards/"), path.hasSuffix("/start") {
+            try? await Task.sleep(for: .seconds(0.6))
+            return ok(#"{"task":{"id":"\#(sent?["id"]?.stringValue ?? "t")","agent":{"id":"\#(ClusterChat.agentId)"}},"membership":{},"agentId":"\#(ClusterChat.agentId)"}"#, status: 201)
+        }
         switch (method, path) {
-        case ("GET", "/v0/bootstrap/desktop"): return ok(botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap)
+        case ("GET", "/v0/bootstrap/desktop"):
+            var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
+            // `-spaces`: a server with Spaces and Plugins, for the New Tab page's Go to.
+            if ProcessInfo.processInfo.arguments.contains("-spaces"), !bootstrap.contains(#""capabilities":{"#) {
+                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
+            }
+            // `-drafttask`: a draft task nobody named yet, as a New Tab not yet sent leaves one.
+            if ProcessInfo.processInfo.arguments.contains("-drafttask") {
+                bootstrap = bootstrap.replacingOccurrences(of: #""tasks":["#, with: #""tasks":[{"id":"d1","draft":true,"ownerUserId":"steve","status":"active","agent":{"id":"d1-agent","workspaceId":"wd","status":"idle"}},"#)
+                    .replacingOccurrences(of: #""taskMemberships":["#, with: #""taskMemberships":[{"taskId":"d1"},"#)
+            }
+            // `-widgets`: the server keeps widgets, for the New Tab page's Go to.
+            if ProcessInfo.processInfo.arguments.contains("-widgets") {
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"widgets":true,"#)
+            }
+            // `-places`: the server keeps a handbook, for the Handbook page.
+            if ClusterTeamPlaces.served {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"handbook":true,"#)
+            }
+            // `-replies`: the server takes replies and forwards.
+            if servesReplies {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"# : ""))
+                if servesAgentForwards {
+                    // When each last worked, for the picker's times.
+                    let now = Date().timeIntervalSince1970 * 1000
+                    for (id, ago) in [("t1-agent", 9.0), ("helper-steve", 26), ("cos-steve", 190)] {
+                        bootstrap = bootstrap.replacingOccurrences(of: #""id":"\#(id)","#, with: #""id":"\#(id)","lastActivityAt":\#(Int64(now - ago * 60_000)),"#)
+                    }
+                }
+            }
+            guard servesHomeCards else { return ok(bootstrap) }
+            // Health says the server offers home cards, as one with them does.
+            if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
+            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"homeCards":true}}}"#)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
         case ("GET", let path) where botKinds && path.hasPrefix("/v0/feed?"): return ok(#"{"items":[],"unread":2,"hasMore":false}"#)
         case ("GET", "/v0/feed/clusters") where botKinds: return ok(#"{"clusters":[]}"#)
@@ -755,7 +1058,11 @@ actor ClusterServer: AgentTransport {
             helperVersion += 1
             return ok(helperJSON)
         case ("GET", "/v0/health"):
-            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : [])
+            let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
+                + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
+                + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
+                + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
+                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -836,6 +1143,7 @@ actor ClusterServer: AgentTransport {
             // A Files vault; beside it the flagged Policy vault while it is
             // kept (`-policyvault`) and as deployed before (`-production`).
             let policy = policyVault || production ? #",{"id":"policy","type":"vault","name":"Policy","access":"read","policyVault":true}"# : ""
+            if ClusterTeamPlaces.served { return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(ClusterTeamPlaces.surfaces)]}"#) }
             return ok(#"{"surfaces":[{"id":"files","type":"vault","name":"Files","access":"write","defaultVault":true}\#(policy)]}"#)
         case ("GET", "/v0/config/instructions") where !production: return ok(Self.document("instructions", instructions))
         case ("GET", "/v0/config/security") where !production: return ok(Self.document("policy", security))
@@ -867,7 +1175,7 @@ actor ClusterServer: AgentTransport {
             return ok(#"{"invite":{"id":"inv\#(next)","link":"https://acme.happy.engineering/join#inv\#(next)","expiresAt":"2026-11-20T00:00:00Z","role":"member"\#(delivery)}}"#, status: 201)
         case ("PUT", let path) where path.hasPrefix("/v0/cloud/push/registrations/"):
             guard sent?["token"]?.stringValue?.hasPrefix("HappyPushToken[") == true, sent?["platform"]?.stringValue == "ios" else { return refuse(400, "invalid", "Invalid push registration.") }
-            mark("mobileApp")
+            mark("notifications")
             return ok(#"{"registration":{"id":"\#(path.dropFirst("/v0/cloud/push/registrations/".count))","version":"7c1d8a5e-2f43-4c1b-9d0e-1f2a3b4c5d6e","expiresAt":1900000000000}}"#)
         case ("GET", "/v0/plugins"): return ok(PluginStoreFixture.catalog { self.install($0) })
         case ("GET", "/v0/plugins/installations"):
@@ -927,7 +1235,8 @@ actor ClusterServer: AgentTransport {
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         // `-calls` opens the stream too: whether calls are offered is read at its hello.
-        guard livePipelines || servesCalls else { throw URLError(.notConnectedToInternet) }
+        // So does `-agentforwards`: without one a chat's header soon says the network blocks Happy.
+        guard livePipelines || servesCalls || servesAgentForwards else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
         continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"resumed\":true}\n\n".utf8))
@@ -1001,6 +1310,151 @@ actor ClusterServer: AgentTransport {
 /// opens on the first screen.
 @MainActor
 final class ClusterHarness {
+    /// The New Tab page, as a finger would use it: `-cycle` picks Thread,
+    /// Channel and DM in turn and writes where each card, the slot and the
+    /// composer were to `newtab-frames.txt` in Documents; `-pick <row>`
+    /// taps a finder's row (`general`, `olga`, `person-ada`, `create`);
+    /// `-query <words>` types into the finder; `-type <words>` into the
+    /// composer; `-send` sends; `-go spaces|plugins|automations` taps Go
+    /// to. Each writes the stack's screens after to `newtab-stack.txt`.
+    private func newTabSteps(chat: ChatViewController, session: Session, navigation: UINavigationController, arguments: [String]) async {
+        let steps = ["-cycle", "-pick", "-query", "-type", "-send", "-go", "-findfocus", "-measure", "-writing"]
+        guard steps.contains(where: arguments.contains) else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        guard let tab = Self.find(NewTabView.self, in: chat.view) else { return }
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if arguments.contains("-cycle") {
+            var lines: [String] = []
+            for start in [NewTab.Start.thread, .channel, .dm, .thread] {
+                tab.onStart?(start)
+                chat.view.layoutIfNeeded()
+                try? await Task.sleep(for: .seconds(0.4))
+                let ids = ["new-tab-thread", "new-tab-channel", "new-tab-dm"]
+                var parts = ids.compactMap { id in Self.find(id, in: tab).map { "\(id)=\(NSCoder.string(for: $0.convert($0.bounds, to: nil)))" } }
+                if let slot = Self.find("new-tab-find", in: tab)?.superview?.superview { parts.append("slot=\(NSCoder.string(for: slot.convert(slot.bounds, to: nil)))") }
+                parts.append("composer=\(NSCoder.string(for: chat.card.convert(chat.card.bounds, to: nil)))")
+                lines.append("\(start.rawValue): " + parts.joined(separator: " "))
+            }
+            lines.append("kinds: " + Set(session.home.allRows.compactMap(\.targetKind)).sorted().joined(separator: ",") + " spaces=\(session.snapshot.references.servesSpaces)")
+            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-frames.txt"), atomically: true, encoding: .utf8)
+        }
+        // `-writing`: the composer takes the keyboard and gives it up, twice,
+        // so a recording shows Go to giving way and coming back.
+        if arguments.contains("-writing") {
+            for _ in 0..<2 {
+                chat.card.focus()
+                try? await Task.sleep(for: .seconds(2))
+                chat.view.endEditing(true)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        if let words = value("-query", in: arguments) {
+            tab.field.text = words
+            tab.onQuery?(words)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if let row = value("-pick", in: arguments) {
+            let item = tab.items.first { item in
+                switch item {
+                case .create: return row == "create"
+                case .new: return row == "new"
+                case .target(.channel(let id, _)), .target(.dm(let id, _)): return id == row
+                case .target(.people(let ids, _)): return row == "person-" + ids.joined(separator: ",")
+                default: return false
+                }
+            }
+            if let item { tab.onPick?(item) }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if let words = value("-type", in: arguments) {
+            chat.card.setText(words, selection: NSRange(location: (words as NSString).length, length: 0))
+            chat.agentInputCardDidChangeText(chat.card)
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        if arguments.contains("-findfocus") {
+            tab.field.becomeFirstResponder()
+            try? await Task.sleep(for: .seconds(1))
+        }
+        // `-measure`: every card and the slot on screen, and the header's
+        // parts (the bar, its buttons), to `newtab-measure.txt`, with
+        // whether any of them meet.
+        if arguments.contains("-measure") {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let window = chat.view.window else { return }
+            func frame(_ view: UIView) -> CGRect { view.convert(view.bounds, to: window) }
+            func shown(_ view: UIView) -> Bool {
+                var node: UIView? = view
+                while let current = node { if current.isHidden || current.alpha == 0 { return false }; node = current.superview }
+                return view.window != nil
+            }
+            var header: [(String, CGRect)] = [("bar", frame(navigation.navigationBar))]
+            for (index, item) in ((chat.navigationItem.rightBarButtonItems ?? []) + (chat.navigationItem.leftBarButtonItems ?? [])).enumerated() {
+                if let custom = item.customView, custom.window != nil { header.append(("item\(index)", frame(custom))) }
+            }
+            var parts: [(String, CGRect)] = []
+            for id in ["new-tab-thread", "new-tab-channel", "new-tab-dm", "new-tab-go-spaces", "new-tab-go-plugins", "new-tab-go-automations", "new-tab-find", "new-tab-list", "new-tab-target"] {
+                if let view = Self.find(id, in: tab), shown(view) { parts.append((id, frame(view))) }
+            }
+            let overlaps = parts.flatMap { part in header.filter { $0.1.intersects(part.1) }.map { "\(part.0)×\($0.0)" } }
+            let lines = header.map { "header \($0.0)=\(NSCoder.string(for: $0.1))" } + parts.map { "\($0.0)=\(NSCoder.string(for: $0.1))" }
+                + ["keyboard=\(chat.card.textView.isFirstResponder ? "composer" : tab.field.isFirstResponder ? "finder" : "down")", "overlaps=\(overlaps.isEmpty ? "none" : overlaps.joined(separator: ","))"]
+            let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try? lines.joined(separator: "\n").write(to: documents.appendingPathComponent("newtab-measure.txt"), atomically: true, encoding: .utf8)
+        }
+        if arguments.contains("-send") { tab.onSend?() }
+        if let place = value("-go", in: arguments), let go = NewTabView.Place.allCases.first(where: { "\($0)" == place }) { tab.onPlace?(go) }
+        if arguments.contains("-send") || arguments.contains("-go") {
+            try? await Task.sleep(for: .seconds(2))
+            let stack = navigation.viewControllers.map { String(describing: type(of: $0)) }.joined(separator: " > ")
+            try? stack.write(to: documents.appendingPathComponent("newtab-stack.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+
+    private static func find(_ identifier: String, in view: UIView) -> UIView? {
+        if view.accessibilityIdentifier == identifier { return view }
+        return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
+    }
+
+    /// From the push of new work to the first frame in which every card's
+    /// art (and new work's own) shows a picture, and the longest main-thread
+    /// frame gap meanwhile; written to the log as `ARTTIMING`.
+    private func artTiming(session: Session, navigation: UINavigationController) async {
+        try? await Task.sleep(for: .seconds(3))
+        for round in 0..<5 {
+            let chat = NewWork.chat(session, task: NewTask(client: session.client))
+            chat.focusesOnOpen = false
+            let start = CACurrentMediaTime()
+            var last = start, longest = 0.0
+            navigation.pushViewController(chat, animated: true)
+            var drawn: Double?
+            while CACurrentMediaTime() - start < 5 {
+                // The main thread checked every few milliseconds: a long gap is a stall.
+                try? await Task.sleep(for: .milliseconds(2))
+                let now = CACurrentMediaTime()
+                longest = max(longest, now - last)
+                last = now
+                let arts = Self.all(in: chat.view).filter { $0.window != nil && ($0 is AnimatedSceneView || $0 is StateSceneView) }
+                let shown = arts.filter { ($0 as? StateSceneView)?.isLoaded ?? ($0.layer.contents != nil) }
+                if !arts.isEmpty, shown.count == arts.count, navigation.transitionCoordinator == nil || drawn == nil {
+                    if drawn == nil { drawn = now - start }
+                    if navigation.transitionCoordinator == nil { break }
+                }
+            }
+            NSLog("ARTTIMING round=%d firstArtMs=%.1f longestGapMs=%.1f", round, (drawn ?? -1) * 1000, longest * 1000)
+            navigation.popViewController(animated: false)
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
+
+    private static func all(in view: UIView) -> [UIView] {
+        view.subviews + view.subviews.flatMap { all(in: $0) }
+    }
+
+    private static func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        if let value = view as? T { return value }
+        return view.subviews.lazy.compactMap { find(type, in: $0) }.first
+    }
+
     private var account: AccountController?
     private var coordinator: AppCoordinator?
     private var tourSwitcher: AccountSwitcher?
@@ -1062,6 +1516,8 @@ final class ClusterHarness {
                     if arguments.contains("-waitlisted") { try await addWaitlisted() }
                 }
                 try await account.switchAccount(to: connection.id)
+                // Kept as the account's own: the coordinator applies that over the window's style.
+                if arguments.contains("-dark") { account.localSettings.themePreference = .dark }
                 let coordinator = AppCoordinator(window: window, context: context)
                 self.coordinator = coordinator
                 coordinator.start()
@@ -1103,7 +1559,48 @@ final class ClusterHarness {
             let open = arguments.firstIndex(of: "-open").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
             try? await Task.sleep(for: .seconds(1))
             if let steps = value("-steps", in: arguments) { await walk(steps, home: home, window: window, arguments: arguments) }
+            // `-online`: the link as a live one, so titles say what they say then, not "Connecting…".
+            if arguments.contains("-online") { session.link.want(.online) }
             switch open {
+            // `-places -open handbook|handbook:<page>|memory|memory:<entity>|files|files:<vault>`: the team's places,
+            // `-table` Memory's table, `-select <entity>` one picked on its graph (`-zoom <factor>` in on it).
+            case let open? where ["handbook", "memory", "files"].contains(open.split(separator: ":").first.map(String.init) ?? ""):
+                let parts = open.split(separator: ":", maxSplits: 1).map(String.init)
+                switch parts[0] {
+                case "handbook":
+                    let handbook = HandbookViewController(session: session)
+                    navigation.pushViewController(handbook, animated: false)
+                    guard parts.count == 2 else { break }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    handbook.open("page:\(parts[1])")
+                case "memory":
+                    if parts.count == 2 {
+                        navigation.pushViewController(MemoryEntityViewController(session: session, entityId: parts[1]), animated: false)
+                        break
+                    }
+                    let memory = MemoryViewController(session: session)
+                    navigation.pushViewController(memory, animated: false)
+                    if arguments.contains("-table") { memory.show(.table) }
+                    // `-class <id>`: the table of that class.
+                    if let kind = value("-class", in: arguments) {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        memory.pick(kind)
+                    }
+                    if let id = value("-select", in: arguments) {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        memory.graphView.select(id)
+                        if let zoom = value("-zoom", in: arguments).flatMap(Double.init) { memory.graphView.zoomOnSelection(CGFloat(zoom)) }
+                    }
+                default:
+                    let files = FilesViewController(session: session)
+                    navigation.pushViewController(files, animated: false)
+                    guard parts.count == 2 else { break }
+                    try? await Task.sleep(for: .seconds(1.5))
+                    files.open("vault:\(parts[1])")
+                }
+            case "drawer":
+                // The phone's drawer open over home, its places listed.
+                PhoneDrawer.of(navigation)?.open(animated: false)
             case "plugins":
                 let store = PluginsViewController(session: session)
                 navigation.pushViewController(store, animated: false)
@@ -1215,9 +1712,29 @@ final class ClusterHarness {
                 }
             case let open? where open.hasPrefix("channel:") || open == "createchannel":
                 await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
+            case "newwork" where arguments.contains("-arttiming"):
+                // `-arttiming`: new work pushed from home, five times, each
+                // timed from the push to the frame every card's art is drawn.
+                await artTiming(session: session, navigation: navigation)
             case "newwork":
+                // `-newtab thread|channel|dm`: the New Tab page's Start, as this device remembers it.
+                if let start = value("-newtab", in: arguments).flatMap(NewTab.Start.init(rawValue:)) { NewTab.saveStart(start) }
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
-                navigation.pushViewController(NewWork.chat(session, task: NewTask(client: session.client)), animated: false)
+                let chat = NewWork.chat(session, task: NewTask(client: session.client))
+                // `-nokeyboard`: as it stands once the keyboard went down.
+                if arguments.contains("-nokeyboard") { chat.focusesOnOpen = false }
+                navigation.pushViewController(chat, animated: false)
+                // `-expand`: home cards' stack tapped open; `-start`, the first card's action tapped.
+                if arguments.contains("-expand") || arguments.contains("-start") {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    guard let cards = Self.find(HomeCardsView.self, in: chat.view) else { break }
+                    cards.setExpanded(true, animated: true)
+                    if arguments.contains("-start"), let first = cards.cards.first {
+                        try? await Task.sleep(for: .seconds(1))
+                        cards.onStart?(first)
+                    }
+                }
+                await newTabSteps(chat: chat, session: session, navigation: navigation, arguments: arguments)
             case "instructions", "security":
                 let page = PolicyDocumentViewController(document: open == "security" ? .security : .instructions, session: session)
                 navigation.pushViewController(page, animated: false)
@@ -1334,6 +1851,8 @@ final class ClusterHarness {
     /// at its foot with `-bottom`, this far up from it with `-up 400`, an
     /// attachment opened with `-media attachment/sha256:photo`, its settings with `-settings`, its
     /// composer with "@" typed and two files uploading in the transcript with `-compose`;
+    /// `channel:release` with `-replies` holds quotes and forwarded messages (`-act rel40 Reply`
+    /// runs what a hold on a message offers; `-refuseforward launch`, `-replygone`);
     /// a new channel (`-open createchannel`). `-tapname hservice13` taps a
     /// service line's person's name; `-tapname hnine -tapindex 1` a message's. `show` sets them over home.
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
@@ -1367,6 +1886,11 @@ final class ClusterHarness {
         if let up = value("-up", in: arguments).flatMap(Double.init) {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcript.scroll(toDistanceFromNewest: up)
+        }
+        if let index = arguments.firstIndex(of: "-act"), arguments.indices.contains(index + 2) {
+            // What a hold on the message offers, run as its item's tap runs it.
+            try? await Task.sleep(for: .seconds(3))
+            channel.heldActions(arguments[index + 1]).first { $0.title == arguments[index + 2] }?.run()
         }
         if let id = value("-tapname", in: arguments) {
             // A person in row `id` tapped where they are drawn (a service

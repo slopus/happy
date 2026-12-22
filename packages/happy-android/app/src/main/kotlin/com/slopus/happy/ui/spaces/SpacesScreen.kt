@@ -33,6 +33,7 @@ import com.slopus.happy.ui.cards.CardTile
 import com.slopus.happy.ui.components.HomeCardPlace
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.conversation.ConversationRowSpec
 import com.slopus.happy.ui.theme.HappyTheme
@@ -62,6 +63,14 @@ internal fun SpaceCard(result: SpaceResult, open: (SpaceResult) -> Unit, modifie
     }
 }
 
+/** A Space's 40 tile: its own icon over its ThumbHash, else the Spaces glyph (indigo for a preview). */
+@Composable
+internal fun SpaceTile(space: Space) {
+    val icon = space.icon
+    if (icon != null) AgentPicture(icon.path, icon.thumbhash, CardListSpec.tile, CardListSpec.tileRadius)
+    else CardTile(Ionicon.LayersOutline, if (space.previewOnly) RowTile.Indigo else RowTile.Blue)
+}
+
 @Composable
 internal fun spaceVersion(preview: Boolean, number: Int): String =
     stringResource(if (preview) R.string.spaces_draft_version else R.string.spaces_live_version, number)
@@ -86,6 +95,12 @@ internal fun SpacesScreen(
     onDraft: (Space, Boolean) -> Unit = { _, _ -> },
     onFork: (SpaceTarget) -> Unit = {},
     onMemory: (SpaceTarget) -> Unit = {},
+    /** Share… for a Space the reader may share; null where the server has no shares. */
+    onShareWith: ((Space) -> Unit)? = null,
+    onShareLink: ((Space) -> Unit)? = null,
+    /** Change icon… for a Space the reader manages; null where the server keeps no icons. */
+    onChangeIcon: ((Space) -> Unit)? = null,
+    onRemoveIcon: ((Space) -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -120,7 +135,7 @@ internal fun SpacesScreen(
                     CardRow(
                         HomeCardPlace(index == 0, index == section.spaces.lastIndex), space.title,
                         tag = "space.row.${space.id}", subtitle = detail, onClick = { focus.clearFocus(); onOpen(space) },
-                        leading = { CardTile(Ionicon.LayersOutline, if (space.previewOnly) RowTile.Indigo else RowTile.Blue) },
+                        leading = { SpaceTile(space) },
                         action = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (space.joined != null && space.publishedVersion != null) {
@@ -132,7 +147,11 @@ internal fun SpacesScreen(
                                 key(space.version) {
                                     SpaceMenu(space, people, busy, preview = { onPreview(space) },
                                         share = { onShare(space, it) }, draft = { onDraft(space, it) },
-                                        fork = onFork, memory = onMemory)
+                                        fork = onFork, memory = onMemory,
+                                        shareWith = onShareWith?.takeIf { space.canShare && space.publishedVersion != null }?.let { { it(space) } },
+                                        shareLink = onShareLink?.takeIf { space.publishedVersion != null }?.let { { it(space) } },
+                                        changeIcon = onChangeIcon?.takeIf { space.managed }?.let { { it(space) } },
+                                        removeIcon = onRemoveIcon?.takeIf { space.managed && space.icon != null }?.let { { it(space) } })
                                 }
                             }
                         },

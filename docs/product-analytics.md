@@ -311,6 +311,26 @@ Onboarding, accounts, Settings and configuration (version 11):
   deletes everything at once. `invite_created` is kept for continuity
   beside `config_ended`'s `ok` for `invite_link_create` and
   `invite_email_send`.
+- The signup chat (step `interview`, version 14) says what it asked and
+  what the person did:
+  - `onboarding_chat_prompt_shown`: a question, a setup step's card, the
+    theme picker or Complete came on screen, once per question. `wait` is
+    how long the agent kept the person waiting for it.
+  - `onboarding_chat_prompt_answered`: the server accepted this app's
+    answer: which button (`answer`, `option_index`), theme, typed text
+    (that it was, never what), or a step's card done or skipped, and how
+    long it took.
+  - `onboarding_chat_failed`: a failure or a stalled agent the person saw,
+    once per episode.
+  - `onboarding_chat_completed`: Complete went through. Servers on the wait
+    list count here, long before `onboarding_completed`.
+  - `control_used` with a `chat.*` control and `step`: the other buttons,
+    such as a card's main button. Answers are never sent twice.
+
+  The agent writes its questions and buttons freely, so their words are
+  never sent. `topic` is the fixed subject the server puts on a question,
+  and `answer` is an option's ID only when it is in the catalog's
+  `chat_answer` list, else `unlisted`.
 - `onboarding_left`: a step (`step`) or a gate (`gate`) was left
   unfinished: `back`, `close`, `swipe_dismiss`, `signed_out` (the
   account being onboarded was signed out or removed) or
@@ -467,6 +487,36 @@ Definitions:
   its own;
   `server_sign_in`'s is its sign-in's (`sign_in_again` when the server is
   here already), on the server's kind.
+- Happy Cloud's onboarding chat (`CloudOnboardingChatScreen`, the step
+  `interview`): one `OnboardingChatReport` per opening of the screen
+  sends `onboarding_step_viewed` with the chat's first page, and the four
+  `onboarding_chat_*` events. Its `surface` is read once, as the chat
+  opens: the phone connects to the chat's server partway. `wait` counts from
+  the tap of the last accepted answer. It follows the chat's state after each
+  update and keeps, in memory only, the prompts shown (by the agent item
+  that asked), the taps and the failures on screen. A prompt or failure
+  counts only with nothing over the chat; under a sheet or the computer's
+  instructions it is looked at again until that has gone.
+  `OnboardingChatState.taken` numbers the answers the server took: an
+  accepted answer, or, where its reply was lost, a read whose item says the
+  same. A step finished on another device, or one the server settles itself
+  (the computer), sends no answer. The phone answers the notifications card
+  outside the chat (`NotificationConsentFollow`): allowed is `step_done`,
+  denied `step_skipped`. An answer kept from before the app quit is sent
+  again but not counted: its prompt was never shown in this opening.
+  `connect` stands from when the notice says it until the sign-in goes
+  through, whatever its retries. A card's config events are on
+  `step_interview` with its `gate`, as the gate screens send them, plus
+  `provider_connect` for a found AI sign-in; the computer, name and
+  notifications cards have none, as their gates have none. The sheets over
+  the chat are `computer_add` (the scanner), `pairing_confirm`,
+  `provider_add` (the other providers' menu, and then the provider's own
+  sheet), `sign_in_browser` (a plugin's sign-in), `payment_method_add`,
+  `credit_purchase`, `settings_profile` (the name prompt) and
+  `invite_create` (the share sheet), all on the server being set up
+  (`Analytics.chatSheets`). Leaving is `onboarding_left` by Back or the edge
+  swipe, Close (the flow's button reads the step on screen), or the
+  account's session ending (`signed_out`); completing never is.
 - What iOS doesn't send, as it has no such step: `onboarding_way_chosen`
   for a team server or self-hosted (Start's ⋯ has Restore Happy CLI
   account and Happy CLI server, which are neither clearly);
@@ -536,6 +586,20 @@ app's own types. Paths are under `packages/happy-ios`.
      `accountSwitch()` and `switched()` in `open`, and in
      `CloudCreateViewController.create` the three
      `Analytics.shared.cloudServerCreated` with the `asked` line.
+   - `HappyUI/Screens/CloudOnboardingChatScreen.swift`: `report` (an
+     `OnboardingChatReport`) with its calls, `met`, `onboardingStep`,
+     `saysOwnStep`, `answers(_:)`, `followReport()` and `uncovering`,
+     `used(_:on:)`, `vendor(_:)`, `finishesHere`, `handoffFinishes`, `joinWhy`,
+     `joinProblem`, `ChatBubble.onLink` and every
+     `Analytics.shared.chatControlUsed`; `onPlay` in
+     `HappyUI/Onboarding/OnboardingChatAttachmentsView.swift` and
+     `OnboardingYouTubeView.swift`.
+   - `HappyUI/Onboarding/SetupStepHost.swift`: `attempts` and `attempt(…)`
+     with each attempt's ends, `touched`, `finishedHere`,
+     `onNotificationsAnswered` (and `NotificationConsentFollow.answered`),
+     `sheet(_:)` and every `Analytics.shared` line.
+   - `analyticsGate` in `HappyUI/Screens/QRScannerViewController.swift` and
+     `ComputerSignInViewController.swift`.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
    - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
      in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
@@ -600,6 +664,8 @@ can stay or go:
   (`errorShown`), `LegacySyncEngine`,
   `OutboxSender`, `CallSession.state`, `AgentConnections.apply` (and its
   `issue`), and `SessionStarter.start` (and `Run.failure`).
+- The onboarding chat's `OnboardingChatRead.topic`, `OnboardingChatState.taken`
+  and `failure`, and `OnboardingChat.cause(_:)`.
 - The consent reads: `AccountController.analyticsOptOuts()` and
   `LocalStore.settingsSnapshot(at:)`.
 - The switch's words: `Strings.SettingsAccount.analyticsNotSaved` and
@@ -750,6 +816,32 @@ can stay or go:
   menu, Settings' accounts, Your servers), once it shows. A task is made
   only from a new chat, opened from home (or the tablet's sidebar, home
   there): `task_created` is `home`, or `voice` for a call's.
+- The signup chat (`OnboardingChatMetrics`, kept with the chat's model),
+  as Happy Cloud with no ids. One opening lasts until the person leaves
+  the chat: a rotation, the background, a page over it and a new read tell
+  nothing again. `surface` is read once as it opens, since the chat's own
+  sign-in to its server would turn it into `add_account`. A prompt is known
+  by the agent item it awaits, in memory only, and told as it is drawn with
+  the page in front; a step that was over before its card showed (this
+  phone is the mobile app) asks nothing, and neither does its automatic
+  answer. The field offered on a stalled wait is a `text` prompt. An answer
+  is told as its response, or the read that has it first, says the server
+  took it, timed to the tap; one restored after the process died is told
+  nothing, as its prompt is gone. The notifications card is answered by
+  the phone once Android decided (`NotificationConsentPromptEffect`):
+  allowed is `step_done`, denied `step_skipped`. `read`, `answer` and
+  `complete` failures are told as their capsule or "Reconnecting…" shows
+  (reads alone never say it), `connect` as a card says it is offline until
+  the phone is signed in to the chat's server, `agent_stalled` as the
+  stalled field is offered. Its cards' buttons are `chat.*` controls with
+  `step` (`chatControl`); Try again is `retry`, and the AI card's Other
+  `more`. What a card changes is a `config_*` on `step_interview`, or on
+  the page or sheet it opened, whose `gate` is the card's step: the QR
+  scanner (`computer_add`), the computer's approval (`pairing_confirm`),
+  the AI providers (`provider_add`, `provider_custom`), the plugin pages,
+  and a gate's own page (`payment_method_add`, `credit_purchase`,
+  `settings_profile`). System back on those pages isn't told, as on any
+  page. Closing a sheet or page over a step is never `onboarding_left`.
 - `cloud_waitlist_notice_*`: Home's admission notice
   (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
   opened or closed from it, as Happy Cloud with no ids.
@@ -841,7 +933,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
    `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
-   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`),
+   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`,
+   `OnboardingChatMetrics.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -930,6 +1023,22 @@ app code calls `Analytics` and its typed events, and maps its own types in
    - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
      `joinCloudServer`; `CloudStepShown` and its two calls (the email
      steps'); the invite's `OnboardingStepShown(…)`.
+   - The signup chat. `ui/connection/OnboardingChatModel.kt`: the
+     `metrics` parameter with its calls, `persistently`'s `what`, and
+     `topic` (with `connection/CloudOnboardingChat.kt`'s).
+     `ui/connection/OnboardingChatScreen.kt`: the `surface` and `metrics`
+     parameters, the `DisposableEffect` and the `LaunchedEffect`s that call
+     `metrics`, `chatControl` and `cardControl` with their calls (also in
+     `ComputerHandoff.kt`, `OnboardingChatMedia.kt` and
+     `OnboardingChatYouTube.kt`, there with `onPlay`, `played` and the
+     player's `onStateChange`). `ui/connection/OnboardingChatSteps.kt` and
+     `CloudSetupSteps.kt`: `troubleCause`, `answeredHere`, `imports`,
+     `payment`, `close` and `followPayment`; the `Analytics`, `ScreenViews`
+     and `OverlayShown` lines; and unwrap each `configuring(…) { … }`.
+     `push/NotificationConsents.kt`: `answered` and `gave`.
+     `ui/gates/ChatGatePage.kt` and `ui/connection/ComputerSignIn.kt`:
+     `Analytics.control(…)` and `configuring`. `AiProviderSheet`'s
+     `account`, `gate` and `told`.
    - `ui/connection/CloudFlowNetwork.kt`: `made`, with the lines that add
      to and read it and the `joinedVia = …` argument; unwrap
      `AnalyticsReasons.creatingCloudServer { … }` (both forms then call

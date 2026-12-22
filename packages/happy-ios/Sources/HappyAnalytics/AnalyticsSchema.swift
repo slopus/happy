@@ -61,6 +61,10 @@ public enum AnalyticsSchema {
             "action": .words(E.ConfigAction.self), "surface": .words(E.ConfigSurface.self), "screen": .words(E.TrackedPlace.self),
             "provider_kind": .words(E.ProviderKind.self, optional: true), "gate": .words(E.OnboardingGate.self, optional: true),
         ]
+        let chat: [String: Property] = [
+            "surface": .words(E.OnboardingSurface.self),
+            "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
+        ]
         let signInBegun: [String: Property] = [
             "method": .words(E.SignInStartMethod.self), "surface": .words(E.OnboardingSurface.self),
             "sign_in_provider": .words(E.SignInProvider.self, optional: true),
@@ -124,11 +128,13 @@ public enum AnalyticsSchema {
             "paywall_restored": product,
             "paywall_cancelled": product,
             "onboarding_completed": [
+                "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
                 "part": .words(E.OnboardingPart.self, optional: true), "lands_on": .words(E.LandsOn.self, optional: true),
                 "duration": .words(E.DurationBucket.self, optional: true),
             ],
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
             "onboarding_step_viewed": [
+                "interview_avatar": Property(kind: .words(InterviewAvatar.allCases.map(\.rawValue)), optional: true),
                 "step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true), "previous_screen": previous,
             ],
             "sign_in_completed": [
@@ -170,6 +176,7 @@ public enum AnalyticsSchema {
                 "screen": .words(E.TrackedPlace.self), "control": .words(E.Control.self), "target": previous,
                 "is_on": Property(kind: .bool, optional: true), "provider_kind": .words(E.ProviderKind.self, optional: true),
                 "gate": .words(E.OnboardingGate.self, optional: true), "surface": .words(E.OnboardingSurface.self, optional: true),
+                "step": .words(E.ChatStep.self, optional: true),
             ],
             "config_started": change,
             "config_ended": change.merging([
@@ -182,6 +189,30 @@ public enum AnalyticsSchema {
                 "duration": .words(E.DurationBucket.self), "is_walk_ended": Property(kind: .bool, optional: true),
                 "surface": .words(E.OnboardingSurface.self, optional: true), "part": .words(E.OnboardingPart.self, optional: true),
             ],
+            // Happy Cloud's onboarding chat
+            "onboarding_chat_prompt_shown": chat.merging([
+                "prompt": .words(E.ChatPrompt.self), "topic": .words(E.ChatTopic.self, optional: true),
+                "step": .words(E.ChatStep.self, optional: true), "focus": .words(E.ChatFocus.self, optional: true),
+                "option_count": Property(kind: .count, optional: true), "is_multiple": Property(kind: .bool, optional: true),
+                "has_text": Property(kind: .bool, optional: true), "prompt_index": Property(kind: .count),
+                "wait": .words(E.DurationBucket.self, optional: true),
+            ]) { $1 },
+            "onboarding_chat_prompt_answered": chat.merging([
+                // Complete is never answered: it is `onboarding_chat_completed`.
+                "prompt": Property(kind: .words(E.ChatPrompt.allCases.filter { $0 != .complete }.map(\.rawValue))), "how": .words(E.ChatHow.self),
+                "topic": .words(E.ChatTopic.self, optional: true), "step": .words(E.ChatStep.self, optional: true),
+                "focus": .words(E.ChatFocus.self, optional: true), "answer": .words(E.ChatAnswer.self, optional: true),
+                "option_index": Property(kind: .count, optional: true), "option_count": Property(kind: .count, optional: true),
+                "picked_count": Property(kind: .count, optional: true), "theme": .words(E.ChatTheme.self, optional: true),
+                "prompt_index": Property(kind: .count), "duration": .words(E.DurationBucket.self),
+            ]) { $1 },
+            "onboarding_chat_failed": chat.merging([
+                "action": .words(E.ChatAction.self), "error_code": .words(E.ErrorCode.self, optional: true),
+                "prompt": .words(E.ChatPrompt.self, optional: true), "step": .words(E.ChatStep.self, optional: true),
+            ]) { $1 },
+            "onboarding_chat_completed": chat.merging([
+                "duration": .words(E.DurationBucket.self), "prompt_count": Property(kind: .count),
+            ]) { $1 },
         ]
     }()
 

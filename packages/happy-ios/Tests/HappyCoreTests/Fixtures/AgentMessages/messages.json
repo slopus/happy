@@ -456,6 +456,54 @@
      }
     ]
    }
+  },
+  {
+   "name": "artifact of type model",
+   "message": {
+    "id": "a-model",
+    "role": "agent",
+    "createdAt": 1764000000005,
+    "metadata": {},
+    "content": [
+     {
+      "type": "tool_call",
+      "id": "c1",
+      "name": "create_artifact",
+      "status": "completed",
+      "presentation": {
+       "type": "artifact",
+       "artifactId": "art1",
+       "version": 1,
+       "artifactType": "model",
+       "title": "Chair"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "artifact of a type this app does not know",
+   "message": {
+    "id": "a-unknown-type",
+    "role": "agent",
+    "createdAt": 1764000000005,
+    "metadata": {},
+    "content": [
+     {
+      "type": "tool_call",
+      "id": "c1",
+      "name": "create_artifact",
+      "status": "completed",
+      "presentation": {
+       "type": "artifact",
+       "artifactId": "art1",
+       "version": 1,
+       "artifactType": "spreadsheet",
+       "title": "Chair"
+      }
+     }
+    ]
+   }
   }
  ],
  "invalid": [

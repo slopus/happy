@@ -19,6 +19,7 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +52,8 @@ class CloudAccountTest {
     private val origin = AgentOrigin.parse("https://localhost:${server.port}")
     /** The account session's audience: the API. */
     private val audience = "${origin.value}/"
+    /** A create's idempotency key, as [newIdempotencyKey] makes them. */
+    private val key = "0b5e8c8e-3f1d-4c2a-9a57-6d2f0e4b7c11"
 
     private fun account() = CloudAccount(scope, accountsOrigin, origin, ServerAuthClient(http, now = { now }), http, now = { now })
 
@@ -515,7 +518,7 @@ class CloudAccountTest {
         signIn(account, jwt(audience, tag = "a1"))
         server.enqueue(json("""{"code":"limit","error":"You already have a server on the waitlist."}""", code = 409))
         try {
-            account.create("acme")
+            account.create("acme", key)
             fail("A create over the limit must throw")
         } catch (e: CloudException) {
             assertEquals(CloudException.Reason.Limit, e.reason)
@@ -524,7 +527,7 @@ class CloudAccountTest {
         assertEquals("POST /v1/servers", server.takeRequest().let { "${it.method} ${it.target}" })
         server.enqueue(json("""{"code":"taken"}""", code = 409))
         try {
-            account.create("acme")
+            account.create("acme", key)
             fail("A taken name must throw")
         } catch (e: CloudException) {
             assertEquals(CloudException.Reason.Taken, e.reason)
@@ -692,16 +695,65 @@ class CloudAccountTest {
         repeat(3) { server.takeRequest() }
 
         server.enqueue(json("""{"server":{"id":"s1","name":"acme","url":"https://acme.happy.computer/","role":"owner"}}""", 201))
-        assertEquals("acme", account.create("acme").name)
+        assertEquals("acme", account.create("acme", key).name)
         val create = server.takeRequest()
         assertEquals("POST /v1/servers", "${create.method} ${create.target}")
-        assertEquals("""{"name":"acme"}""", create.body?.utf8())
+        assertEquals("""{"name":"acme","idempotency_key":"$key"}""", create.body?.utf8())
 
         server.enqueue(json("""{"code":"taken","error":"Name taken"}""", 409))
-        assertFails(CloudException.Reason.Taken) { account.create("acme") }
+        assertFails(CloudException.Reason.Taken) { account.create("acme", key) }
         server.enqueue(json("""{"code":"invalid","error":"Bad name"}""", 400))
-        assertFails(CloudException.Reason.Invalid) { account.create("a") }
+        assertFails(CloudException.Reason.Invalid) { account.create("a", key) }
         repeat(2) { server.takeRequest() }
+    }
+
+    /** A create sent again after a 401 is the same create: the same idempotency key, so the API makes one server. */
+    @Test
+    fun aCreateSentAgainAfterA401KeepsItsKey() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"code":"unauthorized"}""", 401))
+        server.enqueue(refreshed(jwt(audience, tag = "a2"), "r2"))
+        server.enqueue(json("""{"server":{"id":"s1","name":"acme","url":"https://acme.happy.computer/","role":"owner"}}""", 200))
+        assertEquals("s1", account.create("acme", key).id)
+        val first = server.takeRequest().body?.utf8()
+        assertEquals("POST /token", server.takeRequest().let { "${it.method} ${it.target}" })
+        val again = server.takeRequest().body?.utf8()
+        assertEquals("""{"name":"acme","idempotency_key":"$key"}""", first)
+        assertEquals(first, again)
+    }
+
+    /** The onboarding chat's create carries its idempotency key too. */
+    @Test
+    fun anOnboardingChatCreateSendsItsKey() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"server":{"id":"s1","name":"chat-1","url":"https://chat-1.happy.computer/","role":"owner","onboarding_chat_open":true}}""", 201))
+        assertEquals("s1", CloudOnboardingChat(account).create(key).id)
+        val create = server.takeRequest()
+        assertEquals("POST /v1/servers", "${create.method} ${create.target}")
+        assertEquals("""{"onboarding_chat":true,"idempotency_key":"$key"}""", create.body?.utf8())
+    }
+
+    /** Completing the onboarding chat is a POST with a body (`{}`), which OkHttp needs to send it at all. */
+    @Test
+    fun anOnboardingChatCompleteSendsAnEmptyObject() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"server":{"id":"s1","name":"acme","url":"https://acme.happy.computer/","displayName":"Acme","createdAt":"2026-12-20T10:00:00Z"}}"""))
+        val named = CloudOnboardingChat(account).complete("s1")
+        assertEquals("Acme", named.title)
+        assertEquals(false, named.onboardingChatOpen)
+        val complete = server.takeRequest()
+        assertEquals("POST /v1/servers/s1/onboarding-chat/complete", "${complete.method} ${complete.target}")
+        assertEquals("{}", complete.body?.utf8())
+    }
+
+    @Test
+    fun aNewIdempotencyKeyIsAFreshUuidV4() {
+        val keys = List(3) { newIdempotencyKey() }
+        keys.forEach { assertTrue(it, Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}").matches(it)) }
+        assertEquals(3, keys.toSet().size)
     }
 
     @Test

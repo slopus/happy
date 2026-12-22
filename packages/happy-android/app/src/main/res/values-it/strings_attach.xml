@@ -27,7 +27,6 @@
     <string name="attach_files_recent">File recenti</string>
     <string name="attach_caption_hint">Aggiungi una didascalia…</string>
     <string name="attach_send">Invia</string>
-    <string name="attach_limit_message">Puoi inviare fino a %1$d elementi alla volta.</string>
     <string name="attach_unsupported_title">Impossibile inviare il file</string>
     <string name="attach_unsupported_message">Questa chat non accetta file come \"%1$s\".</string>
     <string name="attach_unreadable_message">Impossibile leggere \"%1$s\": non è stato inviato.</string>
@@ -35,5 +34,10 @@
         <item quantity="one">%1$d selezionato</item>
         <item quantity="many">%1$d selezionati</item>
         <item quantity="other">%1$d selezionati</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">Puoi inviare fino a %1$d elemento alla volta.</item>
+        <item quantity="many">Puoi inviare fino a %1$d elementi alla volta.</item>
+        <item quantity="other">Puoi inviare fino a %1$d elementi alla volta.</item>
     </plurals>
 </resources>

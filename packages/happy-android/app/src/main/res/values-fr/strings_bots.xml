@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bot_settings_title">Paramètres du bot</string>
+    <string name="bot_settings_instructions">Instructions</string>
+    <string name="bot_settings_instructions_placeholder">À quoi sert ce bot et comment il doit travailler</string>
+    <string name="bot_settings_instructions_footer">Les modifications enregistrées s’appliquent à toutes les conversations avec ce bot dès son prochain tour.</string>
+    <string name="bot_settings_name_blank">Un bot doit avoir un nom.</string>
+    <string name="bot_settings_name_control">Un nom ne peut pas contenir de caractères de contrôle.</string>
+    <string name="bot_settings_could_not_save">Impossible d’enregistrer le bot</string>
+    <plurals name="bot_settings_name_too_long">
+        <item quantity="one">Un nom ne peut pas dépasser %1$d caractère.</item>
+        <item quantity="many">Un nom ne peut pas dépasser %1$d de caractères.</item>
+        <item quantity="other">Un nom ne peut pas dépasser %1$d caractères.</item>
+    </plurals>
+</resources>

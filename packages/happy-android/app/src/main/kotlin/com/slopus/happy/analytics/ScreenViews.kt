@@ -57,6 +57,7 @@ import com.slopus.happy.ui.connection.PolicyDocumentRoute
 import com.slopus.happy.ui.connection.PrivacyRoute
 import com.slopus.happy.ui.connection.ProviderAccountRoute
 import com.slopus.happy.ui.connection.ProviderAccountsRoute
+import com.slopus.happy.ui.connection.ComputerSignInRoute
 import com.slopus.happy.ui.connection.ProviderSignInRoute
 import com.slopus.happy.ui.connection.ProviderTokenRoute
 import com.slopus.happy.ui.connection.ServerSignInRoute
@@ -64,6 +65,7 @@ import com.slopus.happy.ui.connection.SupportRoute
 import com.slopus.happy.ui.conversation.ChiefOfStaffRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.feed.AgentFeedRoute
+import com.slopus.happy.ui.gates.ChatGateRoute
 import com.slopus.happy.ui.gates.CloudOnboardingRoute
 import com.slopus.happy.ui.machine.MachineRoute
 import com.slopus.happy.ui.messaging.ChannelSettingsRoute
@@ -114,14 +116,15 @@ fun ScreenViewsEffect(graph: AppGraph, nav: NavController) {
  * A sheet or dialog [screen] while it is composed: `screen_viewed` as it
  * opens, as [account]'s (else the one on screen), and the place under it
  * arrived at again as it closes ([Analytics.overlay]). Not again after a
- * rotation, which neither opens nor closes it.
+ * rotation, which neither opens nor closes it. [gate]: the setup step the
+ * signup chat's card opened it for, which what is done on it carries.
  */
 @Composable
-fun OverlayShown(screen: Screen, account: (() -> AnalyticsAccount)? = null) {
+fun OverlayShown(screen: Screen, account: (() -> AnalyticsAccount)? = null, gate: OnboardingGateId? = null) {
     var told by rememberSaveable { mutableStateOf(false) }
     val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(Unit) {
-        val overlay = if (told || Analytics.generation() == null) null else Analytics.overlay(screen, account?.invoke())
+        val overlay = if (told || Analytics.generation() == null) null else Analytics.overlay(screen, account?.invoke(), gate)
         told = true
         onDispose { if (activity?.isChangingConfigurations != true) overlay?.closed() }
     }
@@ -131,19 +134,45 @@ internal object ScreenViews {
     /** The last page told, by its entry's id: the same page is never an arrival again. */
     @Volatile private var last: String? = null
 
+    /**
+     * The setup step whose card in the signup chat opened the plugin pages
+     * now over it: what is done on them is the step's. Null once the chat,
+     * or home, is on top again.
+     */
+    @Volatile private var card: OnboardingGateId? = null
+
     /** Analytics went off: the last arrival is forgotten. */
     fun forget() {
         last = null
+        card = null
+    }
+
+    /** The signup chat's card for [gate] is about to open a plugin page. */
+    fun openingFromCard(gate: OnboardingGateId) {
+        card = gate
     }
 
     fun arrived(graph: AppGraph, entry: NavBackStackEntry) {
+        if (entry.destination.hasRoute<CloudRoute>() || entry.destination.hasRoute<HomeRoute>()) card = null
         // Arrivals are kept only while analytics is on.
         if (entry.id == last || Analytics.generation() == null) return
         last = entry.id
         // An onboarding step's page tells its own arrival ([OnboardingStepShown]), a walk its gates ([OnboardingWalks]).
         if (steps.any { entry.destination.hasRoute(it) }) return
         val (event, connectionId) = of(graph, entry) ?: return Analytics.elsewhere()
-        Analytics.screenViewed(event, connectionId?.let(graph::analyticsAccount))
+        Analytics.screenViewed(event, connectionId?.let(graph::analyticsAccount), gate(entry))
+    }
+
+    /** The setup step the signup chat's card opened [entry] for; null for a page opened from anywhere else. */
+    private fun gate(entry: NavBackStackEntry): OnboardingGateId? {
+        val destination = entry.destination
+        return when {
+            destination.hasRoute<ChatGateRoute>() -> ChatStep.of(entry.toRoute<ChatGateRoute>().gateId).gate
+            destination.hasRoute<ComputerSignInRoute>() -> OnboardingGateId.Computer.takeIf { entry.toRoute<ComputerSignInRoute>().chat }
+            destination.hasRoute<PluginsRoute>() || destination.hasRoute<PluginRoute>() ||
+                destination.hasRoute<PluginInstallationRoute>() || destination.hasRoute<PluginSetupRoute>() -> card
+            else -> null
+        }
     }
 
     /** The pages that are onboarding steps or a server's walk, not screens. */
@@ -235,6 +264,15 @@ internal object ScreenViews {
             destination.hasRoute<ConnectionDiagnosticsRoute>() -> Screen.ConnectionDiagnostics
             destination.hasRoute<TroubleshootRoute>() -> Screen.Troubleshoot
             destination.hasRoute<PairingRoute>() -> Screen.PairingConfirm
+            // From the signup chat's computer card, the same check of what both show; from anywhere else, no listed screen.
+            destination.hasRoute<ComputerSignInRoute>() -> Screen.PairingConfirm.takeIf { entry.toRoute<ComputerSignInRoute>().chat }
+            // A gate's own page opened from the signup chat's card.
+            destination.hasRoute<ChatGateRoute>() -> when (ChatStep.of(entry.toRoute<ChatGateRoute>().gateId)) {
+                ChatStep.PaymentMethod -> Screen.PaymentMethodAdd
+                ChatStep.Payment -> Screen.CreditPurchase
+                ChatStep.Profile -> Screen.SettingsProfile
+                else -> null
+            }
             destination.hasRoute<UnlockAccountRoute>() -> Screen.UnlockAccount
             destination.hasRoute<DesktopMigrationRoute>() -> Screen.DesktopMigration
             else -> null

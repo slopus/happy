@@ -243,8 +243,18 @@ public final class RoundButton: UIControl {
         setNeedsLayout()
     }
 
+    /// The dim last given for being disabled. The alpha is set only when
+    /// that changes: a screen that hides the button by its alpha (the
+    /// onboarding chat's Complete) keeps it hidden through a press, a
+    /// theme change or the light/dark snapshots iOS takes on backgrounding.
+    private var dimmed: CGFloat = 1
+
     private func updateBackground() {
-        alpha = isEnabled || greysWhenDisabled ? 1 : 0.5
+        let dim: CGFloat = isEnabled || greysWhenDisabled ? 1 : 0.5
+        if dim != dimmed {
+            dimmed = dim
+            alpha = dim
+        }
         background.layer.borderWidth = isOutlined ? 1.5 : 0
         if isOutlined {
             background.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor

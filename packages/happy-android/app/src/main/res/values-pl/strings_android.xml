@@ -28,7 +28,7 @@
     <string name="scan_close">Zamknij</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Zamknij</string>
-    <string name="scan_hint">Umieść kolorową literę H lub kod QR na środku ramki.</string>
+    <string name="scan_hint">Skieruj aparat na kod QR</string>
     <string name="scan_hold_steady">Trzymaj telefon nieruchomo</string>
     <string name="scan_h_failed">Nie udało się zweryfikować litery H. Spróbuj użyć nowego kodu lub zeskanuj kod QR.</string>
     <string name="scan_open_settings">Otwórz ustawienia</string>

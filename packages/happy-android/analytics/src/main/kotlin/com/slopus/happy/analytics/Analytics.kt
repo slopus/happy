@@ -119,10 +119,12 @@ object Analytics {
     /**
      * A screen that came to the top ([AnalyticsEvent.ScreenViewed]): the
      * app tells each arrival once; the same screen again within
-     * [ScreenRepeats.WINDOW_MILLIS] is dropped here.
+     * [ScreenRepeats.WINDOW_MILLIS] is dropped here. [gate]: the setup step
+     * the signup chat opened it for, which its controls and configuration
+     * changes then carry (the screen itself never does).
      */
-    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null) {
-        client?.screenViewed(event, account)
+    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null, gate: OnboardingGateId? = null) {
+        client?.screenViewed(event, account, gate)
     }
 
     /**
@@ -137,16 +139,21 @@ object Analytics {
      * A sheet or dialog [screen] opened over the place on top: its
      * `screen_viewed` now, and as [Overlay.closed] says it closed, the place
      * under it arrived at again (unless something else came over it meanwhile).
+     * [gate]: as [screenViewed]'s.
      */
-    fun overlay(screen: Screen, account: AnalyticsAccount? = null): Overlay = client?.overlay(screen, account) ?: Overlay.None
+    fun overlay(screen: Screen, account: AnalyticsAccount? = null, gate: OnboardingGateId? = null): Overlay =
+        client?.overlay(screen, account, gate) ?: Overlay.None
 
     /**
      * The person used [control] on the place on top (`control_used`), when
      * it is a tracked one; its gate and getting-in surface come with it.
-     * Back, close or a swipe down on a step or gate is also `onboarding_left`.
+     * Back, close or a swipe down on a step or gate itself is also
+     * `onboarding_left`; on a sheet over one, or on a setup step's card in
+     * the signup chat ([step]), it isn't: the person is still there. Nor on
+     * a page over it that no place names ([leaves] false).
      */
-    fun control(control: Control, target: Place? = null, isOn: Boolean? = null, providerKind: ProviderKind? = null) {
-        client?.control(control, target, isOn, providerKind)
+    fun control(control: Control, target: Place? = null, isOn: Boolean? = null, providerKind: ProviderKind? = null, step: ChatStep? = null, leaves: Boolean = true) {
+        client?.control(control, target, isOn, providerKind, step, leaves)
     }
 
     /** [control] leading to [target]: [Control.Open] with its target. */
@@ -159,9 +166,11 @@ object Analytics {
 
     /**
      * A configuration change began on the place on top (`config_started`);
-     * its [ConfigAttempt] says how it ended, once.
+     * its [ConfigAttempt] says how it ended, once. [gate]: the setup step it
+     * is for, where the place isn't that gate (the signup chat's cards).
      */
-    fun config(action: ConfigAction, providerKind: ProviderKind? = null): ConfigAttempt = client?.config(action, providerKind) ?: ConfigAttempt.None
+    fun config(action: ConfigAction, providerKind: ProviderKind? = null, gate: OnboardingGateId? = null): ConfigAttempt =
+        client?.config(action, providerKind, gate) ?: ConfigAttempt.None
 
     /**
      * Analytics is off from this moment, before the setting that turned it
@@ -600,7 +609,7 @@ internal class AnalyticsClient(
      * sheet or dialog ([carry]) keeps the gate and getting-in surface of
      * the place it opened over, so its controls carry them.
      */
-    private fun arrive(event: AnalyticsEvent.Arrival, at: Long, account: AnalyticsAccount?, carry: Boolean = false): AnalyticsEvent.Arrival =
+    private fun arrive(event: AnalyticsEvent.Arrival, at: Long, account: AnalyticsAccount?, carry: Boolean = false, gate: OnboardingGateId? = null): AnalyticsEvent.Arrival =
         synchronized(lock) {
             val before = arrived
             val sent = event.after(before?.place ?: Place.None)
@@ -609,7 +618,7 @@ internal class AnalyticsClient(
                 event = sent,
                 at = at,
                 account = account,
-                gate = event.place.gate ?: before?.gate?.takeIf { carry },
+                gate = event.place.gate ?: gate ?: before?.gate?.takeIf { carry },
                 surface = (event as? AnalyticsEvent.OnboardingStepViewed)?.surface ?: before?.surface?.takeIf { carry },
                 part = (event as? AnalyticsEvent.OnboardingGateViewed)?.part,
                 under = before.takeIf { carry },
@@ -622,11 +631,11 @@ internal class AnalyticsClient(
         synchronized(lock) { arrived = Arrived(Place.Other, null, clock(), null) }
     }
 
-    fun overlay(screen: Screen, account: AnalyticsAccount?): Overlay {
+    fun overlay(screen: Screen, account: AnalyticsAccount?, gate: OnboardingGateId? = null): Overlay {
         val generation = live() ?: return Overlay.None
         val under = synchronized(lock) { arrived }
         val at = clock()
-        val event = arrive(AnalyticsEvent.ScreenViewed(screen), at, account, carry = true)
+        val event = arrive(AnalyticsEvent.ScreenViewed(screen), at, account, carry = true, gate = gate)
         val side = side(account)
         scope.launch(lane) { if (isLive(generation) && screens.arrive(screen, at)) enqueue(event, at, generation, side) }
         return object : Overlay() {
@@ -647,7 +656,7 @@ internal class AnalyticsClient(
                 }
                 val back = again.event ?: return
                 when (back) {
-                    is AnalyticsEvent.ScreenViewed -> screenViewed(back.copy(previous = null), again.account)
+                    is AnalyticsEvent.ScreenViewed -> screenViewed(back.copy(previous = null), again.account, again.gate)
                     is AnalyticsEvent.OnboardingStepViewed -> record(back.copy(previous = null), again.account)
                     is AnalyticsEvent.OnboardingGateViewed -> record(back.copy(previous = null), again.account)
                 }
@@ -655,16 +664,17 @@ internal class AnalyticsClient(
         }
     }
 
-    fun control(control: Control, target: Place?, isOn: Boolean?, providerKind: ProviderKind?) {
+    fun control(control: Control, target: Place?, isOn: Boolean?, providerKind: ProviderKind?, step: ChatStep? = null, leaves: Boolean = true) {
         val generation = live() ?: return
         val here = synchronized(lock) { arrived } ?: return
         if (!here.place.tracked) return
         val event = AnalyticsEvent.ControlUsed(
             here.place, control, target, isOn, providerKind, here.gate,
-            here.surface.takeIf { here.place.step != null },
+            here.surface.takeIf { here.place.step != null }, step,
         )
         record(event, generation, here.account)
-        LeftHow.of(control)?.let { left(it) }
+        // Closing a sheet over the step or gate, or a card's page in the chat, leaves the person on it.
+        if (leaves && step == null && (here.place.step != null || here.place.gate != null)) LeftHow.of(control)?.let { left(it) }
     }
 
     fun left(how: LeftHow) {
@@ -691,25 +701,26 @@ internal class AnalyticsClient(
         )
     }
 
-    fun config(action: ConfigAction, providerKind: ProviderKind?): ConfigAttempt {
+    fun config(action: ConfigAction, providerKind: ProviderKind?, own: OnboardingGateId? = null): ConfigAttempt {
         val generation = live() ?: return ConfigAttempt.None
         val here = synchronized(lock) { arrived } ?: Arrived(Place.Other, null, clock(), null)
+        val gate = own ?: here.gate
         val surface = when {
-            here.place.step != null || here.gate != null -> ConfigSurface.Onboarding
+            here.place.step != null || gate != null -> ConfigSurface.Onboarding
             here.place.tracked -> ConfigSurface.Settings
             else -> ConfigSurface.Other
         }
         val began = clock()
         // The place it began on is a tracked one, or the change isn't one the catalog can place.
         if (!here.place.tracked) return ConfigAttempt.None
-        record(AnalyticsEvent.ConfigStarted(action, surface, here.place, providerKind, here.gate), generation, here.account)
+        record(AnalyticsEvent.ConfigStarted(action, surface, here.place, providerKind, gate), generation, here.account)
         return object : ConfigAttempt() {
             private var done = false
 
             override fun ended(result: AnalyticsEvent.ConfigEnded.Result, error: ConfigError?) {
                 synchronized(this) { if (done) return else done = true }
                 record(
-                    AnalyticsEvent.ConfigEnded(action, surface, here.place, result, error, DurationBucket.of(clock() - began), providerKind, here.gate),
+                    AnalyticsEvent.ConfigEnded(action, surface, here.place, result, error, DurationBucket.of(clock() - began), providerKind, gate),
                     generation, here.account,
                 )
             }
@@ -728,11 +739,11 @@ internal class AnalyticsClient(
     }
 
     /** `screen_viewed`, unless the same screen went within [ScreenRepeats.WINDOW_MILLIS]. */
-    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null) {
+    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null, gate: OnboardingGateId? = null) {
         val at = clock()
         val generation = live() ?: return
         // The place on top whether or not it goes: a core screen again within the window is still where the person is.
-        val sent = arrive(event, at, account) as AnalyticsEvent.ScreenViewed
+        val sent = arrive(event, at, account, gate = gate) as AnalyticsEvent.ScreenViewed
         val side = side(account)
         scope.launch(lane) { if (isLive(generation) && screens.arrive(event.screen, at)) enqueue(sent, at, generation, side) }
     }

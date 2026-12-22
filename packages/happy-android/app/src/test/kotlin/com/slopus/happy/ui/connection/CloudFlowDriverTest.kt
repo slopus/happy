@@ -56,7 +56,17 @@ private class FakeNetwork : CloudFlowNetwork {
     }
 
     override suspend fun load() = call("load")
-    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?) = call("create $name $form")
+    /** The idempotency key of each create, in order. */
+    val keys = mutableListOf<String>()
+
+    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?, key: String): CloudAnswer {
+        keys += key
+        return call("create $name $form")
+    }
+    override suspend fun createChat(key: String): CloudAnswer {
+        keys += key
+        return call("createChat")
+    }
     override suspend fun ask(server: CloudServer) = call("ask ${server.name}")
     override suspend fun keep(server: CloudServer, pass: CloudPass) = call("keep ${server.name}")
     override fun enter(server: CloudServer, pass: CloudPass): SignInSteps = entry.also { log += "enter ${server.name}" }
@@ -98,6 +108,21 @@ class CloudFlowDriverTest {
     fun aNewPersonGetsTheNameFormTheListSays() = runTest(UnconfinedTestDispatcher()) {
         assertEquals(Form.Reserve, listed(home(waitlist = true)).screen.form)
         assertEquals(Form.Create, listed(home(waitlist = false)).screen.form)
+    }
+
+    /** Each create the person asks for, the name form's or the chat's, gets a fresh idempotency key. */
+    @Test
+    fun eachCreateGetsItsOwnIdempotencyKey() = runTest(UnconfinedTestDispatcher()) {
+        val driver = CloudFlowDriver(net, scope = backgroundScope).apply { send(Event.Opened(true)) }
+        net.answer("load", Result.Home(Home(false, emptyList(), Unit, chat = true)))
+        net.answer("createChat", Result.Rejected(com.slopus.happy.cloudflow.Problem.Refused))
+        driver.send(Event.Submitted(NewServer("acme")))
+        net.answer("create acme Create", Result.Rejected(com.slopus.happy.cloudflow.Problem.Taken))
+        driver.send(Event.Submitted(NewServer("acme")))
+        assertEquals(listOf("load", "createChat", "create acme Create", "create acme Create"), net.log)
+        assertEquals(3, net.keys.size)
+        assertEquals(3, net.keys.toSet().size)
+        net.keys.forEach { assertEquals(36, it.length) }
     }
 
     @Test

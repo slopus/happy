@@ -93,6 +93,8 @@ data class LoopbackPages(
     val failedTitle: String,
     val failedBody: String,
     val action: String,
+    /** A call that carries another sign-in's `state`. */
+    val wrongSignIn: String = "This isn't the sign-in Happy is waiting for.",
     /** A link the app answers by coming to the front ([LoopbackServer.RETURN]). */
     val returnUrl: String = LoopbackServer.RETURN,
 )
@@ -175,7 +177,7 @@ class LoopbackServer private constructor(
             }
             val query = CloudLoopback.query(target.substringAfter('?', "").substringBefore('#'))
             if (query["state"] != state) {
-                respond(socket, 400, "Bad Request", text("This isn't the sign-in Happy is waiting for."))
+                respond(socket, 400, "Bad Request", text(pages.wrongSignIn))
                 return null
             }
             val failed = query.containsKey("error")

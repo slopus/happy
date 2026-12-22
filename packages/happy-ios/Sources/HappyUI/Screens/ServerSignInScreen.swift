@@ -13,18 +13,16 @@ import UIKit
 /// read as the screen opens, and the host the person will sign in at shows
 /// beside the server's before anything opens; that method is the one used.
 /// Nothing is kept until the server has accepted the sign-in and, when the
-/// installation is known, proved to be it.
+/// installation is known, proved to be it. Never a Happy Cloud server,
+/// whose token comes from the Happy Cloud account
+/// (`AccountAdding.signInToServer`).
 final class ServerSignInViewController: UIViewController, ASWebAuthenticationPresentationContextProviding {
     private let context: AppContext
     private let list = GroupedListView()
     private let form = ServerFormView()
     private let server: String
-    /// The installation the server must report (health `instanceId`), or
-    /// for Happy Cloud the one it reports, kept.
+    /// The installation the server must report (health `instanceId`).
     private let installation: ServerSignInFlow.Installation
-    /// Happy Cloud's: the person already said Connect, so the browser opens
-    /// as soon as the screen shows.
-    private var startsAtOnce: Bool
     private var browser: ASWebAuthenticationSession?
     /// Discovery, started as the screen opens; a failed one starts again on
     /// Continue.
@@ -32,11 +30,10 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
     private let serverRow = ItemRowView(title: Strings.ServerSignIn.server)
     private let authorizationRow = ItemRowView(title: Strings.ServerSignIn.signsInAt)
 
-    init(context: AppContext, server: String, installation: ServerSignInFlow.Installation, startsAtOnce: Bool = false) {
+    init(context: AppContext, server: String, installation: ServerSignInFlow.Installation) {
         self.context = context
         self.server = server
         self.installation = installation
-        self.startsAtOnce = startsAtOnce
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -48,10 +45,10 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
     override func viewDidLoad() {
         super.viewDidLoad()
         let again = context.account.agentConnections.accounts.contains { $0.server == server }
-        title = again ? Strings.ServerSignIn.signInAgain : HappyCloud.handle(server: server) ?? Strings.ServerSignIn.title
+        title = again ? Strings.ServerSignIn.signInAgain : Strings.ServerSignIn.title
         view.accessibilityIdentifier = "server-sign-in"
-        list.sections = [ItemGroupView(footer: footer, rows: [form])]
-        serverRow.detail = HappyCloud.handle(server: server) ?? URLComponents(string: server).map { ($0.host ?? server) + ($0.port.map { ":\($0)" } ?? "") }
+        list.sections = [ItemGroupView(footer: Strings.ServerSignIn.footer, rows: [form])]
+        serverRow.detail = URLComponents(string: server).map { ($0.host ?? server) + ($0.port.map { ":\($0)" } ?? "") }
         serverRow.accessibilityIdentifier = "server-sign-in-host"
         authorizationRow.accessibilityIdentifier = "server-sign-in-authorization-host"
         form.saveTitle = Strings.ServerSignIn.continueAction
@@ -71,9 +68,6 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
         super.viewDidAppear(animated)
         Analytics.shared.serverSignInViewed(server: server, again: context.account.agentConnections.accounts.contains { $0.server == server }, on: self)
         stepAppeared()
-        guard startsAtOnce else { return }
-        startsAtOnce = false
-        Task { await signIn() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -86,8 +80,6 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
         stepDisappeared(.serverSignIn)
         Analytics.shared.onboardingStepLeft(self)
     }
-
-    private var footer: String { HappyCloud.isCloud(server) ? Strings.ServerSignIn.cloudMessage : Strings.ServerSignIn.footer }
 
     /// How the server signs in, once: the method shown is the method used.
     private func discover() -> Task<ServerSignInFlow, any Error> {
@@ -109,8 +101,8 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
 
     /// The server's host, and beside it the host the browser will open.
     private func show(_ flow: ServerSignInFlow) {
-        authorizationRow.detail = HappyCloud.isCloud(server) ? HappyCloud.name : flow.method.authorizationHost
-        list.sections = [ItemGroupView(footer: footer, rows: [form]), ItemGroupView(rows: [serverRow, authorizationRow])]
+        authorizationRow.detail = flow.method.authorizationHost
+        list.sections = [ItemGroupView(footer: Strings.ServerSignIn.footer, rows: [form]), ItemGroupView(rows: [serverRow, authorizationRow])]
     }
 
     private func signIn() async {

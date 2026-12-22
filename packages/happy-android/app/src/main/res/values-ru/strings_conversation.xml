@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">На этом телефоне нет приложения для файлов такого типа.</string>
     <string name="conversation_media_failed">Не удалось открыть. Нажмите, чтобы повторить.</string>
     <string name="conversation_picture_close">Закрыть изображение</string>
-    <string name="conversation_chief_unavailable">Не удаётся открыть Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Не удаётся открыть %1$s</string>
     <string name="conversation_chief_missing">На этом компьютере нет Chief of Staff.</string>
     <string name="conversation_mode_permission">Разрешения</string>
     <string name="conversation_send">Отправить</string>
@@ -117,7 +117,7 @@
     <string name="conversation_change_permissions">Разрешения %1$s → %2$s</string>
     <string name="conversation_change_speed">Скорость %1$s → %2$s</string>
     <string name="conversation_speed_default">По умолчанию</string>
-    <string name="conversation_speed_fast">Быстро</string>
+    <string name="conversation_speed_fast">Быстрая</string>
     <string name="conversation_failure_details">Подробности</string>
     <string name="conversation_failure_endpoint_url">URL эндпоинта</string>
     <string name="conversation_failure_model_sent">Отправленная модель</string>
@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Чтобы открыть предпросмотр, обновите Happy на компьютере.</string>
     <string name="conversation_preview_no_computer">К этому чату не подключён компьютер.</string>
     <string name="conversation_preview_unavailable">Не удалось открыть предпросмотр. Повторите попытку.</string>
+    <string name="send_unsupported_permission_mode">Happy CLI этой сессии (v%2$s) не поддерживает режим разрешений «%1$s». Выберите для этой сессии другой режим или обновите Happy CLI на той машине.</string>
 </resources>

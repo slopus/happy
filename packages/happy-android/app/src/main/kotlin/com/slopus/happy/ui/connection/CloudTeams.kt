@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.text.listResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -515,7 +516,7 @@ private fun TeamPageBody(
             Item(
                 title = personName(person.name, person.accountId),
                 subtitle = if (direct || team.builtIn) stringResource(R.string.cloud_team_directly)
-                else stringResource(R.string.cloud_team_through, person.via.joinToString(", ") { server?.teamName(it) ?: it }),
+                else stringResource(R.string.cloud_team_through, listResource(person.via.map { server?.teamName(it) ?: it })),
                 subtitleLines = 1,
                 icon = { PersonMark(userId ?: person.accountId, userId?.let { server?.photos?.get(it) }, MembersSpec.avatar) },
                 onClick = userId?.let { { onOpenMember(it) } },

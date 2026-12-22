@@ -37,11 +37,11 @@ final class LowPowerShimmerTests: XCTestCase {
 
     /// Every language has both words, in its own words.
     func testEveryLanguageHasTheWords() {
-        let english = TranslationCatalog.lowPowerShimmerSources["en"] ?? [:]
-        XCTAssertEqual(Set(TranslationCatalog.lowPowerShimmerSources.keys), Set(AppLanguage.supported.map(\.code)))
+        let english = LocalizationSources.native(prefix: "native.lowPowerShimmer.")["en"] ?? [:]
+        XCTAssertEqual(Set(LocalizationSources.native(prefix: "native.lowPowerShimmer.").keys), Set(AppLanguage.supported.map(\.code)))
         XCTAssertEqual(english.count, 2)
         for language in AppLanguage.supported.map(\.code) {
-            let words = TranslationCatalog.lowPowerShimmerSources[language] ?? [:]
+            let words = LocalizationSources.native(prefix: "native.lowPowerShimmer.")[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)
             XCTAssertEqual(Set(words.keys), Set(english.keys), language)
             for (key, text) in words {

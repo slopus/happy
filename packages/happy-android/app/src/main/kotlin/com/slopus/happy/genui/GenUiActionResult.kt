@@ -47,7 +47,7 @@ sealed interface GenUiCard {
 data class GenUiActionResult(
     val card: GenUiCard,
     val element: String,
-    /** The action's type: `plugin` or `cluster_secret`. */
+    /** The action's type: `plugin`, `cluster_secret` or `handbook_apply`. */
     val kind: String,
     /** The plugin's or the secret's name. */
     val title: String,
@@ -70,6 +70,7 @@ data class GenUiActionResult(
     companion object {
         const val PLUGIN = "plugin"
         const val CLUSTER_SECRET = "cluster_secret"
+        const val HANDBOOK_APPLY = "handbook_apply"
 
         /**
          * The one decoder: null where it isn't one (no card or element); an

@@ -4,7 +4,7 @@ import Foundation
 // headers (AppHappyAgentSettingsView's categories), word for word.
 extension Strings {
     enum SettingsGroups {
-        static let agents = "Agents"
-        static let team = "Server"
+        static var agents: String { L.native_settingsGroups_agents }
+        static var team: String { L.native_settingsGroups_team }
     }
 }

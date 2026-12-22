@@ -31,6 +31,16 @@ final class Session {
     /// (`OnboardingDriver`).
     private let setup: OnboardingDriver.Setup?
     private var cloudFollowing: Task<Void, Never>?
+    /// The server's home cards, in memory only (`HomeCards`): read as home
+    /// opens (`readHomeCards`) and again when the server says they changed.
+    let homeCards: HomeCards
+    private var homeCardsFollowing: Task<Void, Never>?
+    /// The GenUI Forms waiting on the person here (`FormInbox`): connected
+    /// to the server's routes only once its health says
+    /// `capabilities.genuiForms`; with nothing connected the tray and its
+    /// records stay away and the inline cards are as they were.
+    let forms: FormInbox
+    private var formsFollowing: Task<Void, Never>?
     /// What the person's teams let them do on a cloud server; nil until
     /// read, and kept nil if the read fails, so `gate` shows nothing it
     /// would refuse.
@@ -102,6 +112,12 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// The name this server's Chief of Staff goes by, said wherever the
+    /// screens would say "Chief of Staff": the bootstrap's, else the one
+    /// last heard here (`ChiefOfStaffName`), else the generic words.
+    var chiefName: String {
+        home.chiefOfStaffName ?? ChiefOfStaffName.kept(for: accountID) ?? Strings.CloudOnboarding.chiefOfStaff
+    }
     private var homeWatchers: [UUID: (HomeSnapshot) -> Void] = [:]
     private var connectionStatus: ConnectionStatus = .connecting
     /// Whether the phone has a way out at all (`NetworkPath`).
@@ -112,6 +128,8 @@ final class Session {
     /// (`Connectivity`); nil while it is up or nothing was found.
     private(set) var connectivity: ConnectivityProblem?
     private var diagnosing: Task<Void, Never>?
+    /// When the stream last went down; nil while it is up.
+    private var awaySince: Date?
     /// The link as it is (`headerState(status:snapshot:network:)`), and as
     /// headers show it: home's title and every chat's subtitle watch
     /// `link` (`watchHeader`), so they change together, debounced.
@@ -157,6 +175,7 @@ final class Session {
     /// caches.
     static func forget(_ accountID: String) {
         MediaLibrary.forget(namespace: "agent/\(accountID)")
+        ChiefOfStaffName.forget(accountID)
         // Its folder can hold a large media cache: deleted off the main thread.
         guard let session = sessions.removeValue(forKey: accountID) else {
             Task.detached(priority: .utility) { OfflineFile.remove(accountID) }
@@ -190,6 +209,11 @@ final class Session {
         }
         cloudFollowing?.cancel()
         cloudFollowing = nil
+        homeCardsFollowing?.cancel()
+        homeCardsFollowing = nil
+        formsFollowing?.cancel()
+        formsFollowing = nil
+        if forms !== FormInbox.fixtures { forms.connect(nil) }
         diagnosing?.cancel()
         diagnosing = nil
         if isCloud { onboarding.stop() }
@@ -228,11 +252,15 @@ final class Session {
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
         warm.groupsToolCalls = { [localSettings] in localSettings.groupsToolCalls }
         warm.showsThinking = { [localSettings] in localSettings.showsThinking }
+        warm.bubbles = { [localSettings] in localSettings.alwaysBubbles }
         warm.server = server
         warm.instanceId = instanceId
         models = ModelState(client: client, offline: offline, store: store, cloud: isCloud)
         drafts = Drafts(offline: offline)
         models.load()
+        homeCards = HomeCards(client: client)
+        forms = FormInbox.fixtures ?? FormInbox()
+        warm.agentFace = { [weak self] in self?.agentFace($0) }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
@@ -294,6 +322,8 @@ final class Session {
             }
         }
         if isCloud { followCloud() }
+        followHomeCards()
+        followForms()
         // AgentConnections owns foreground/background and account switching.
         // Opening an offscreen account's settings never starts another stream.
     }
@@ -307,7 +337,7 @@ final class Session {
     private func followCloud() {
         let store = store
         cloudFollowing = Task { [weak self] in
-            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated"], onResume: true)
+            let events = await store.events(matching: Onboarding.refreshEvents + Permissions.refreshEvents + ["surface.", "vault.settings.updated", NotificationConsent.event], onResume: true)
             self?.read([.onboarding, .permissions, .vaults])
             for await event in events {
                 guard !Task.isCancelled, let self else { return }
@@ -319,12 +349,66 @@ final class Session {
                 if Onboarding.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.onboarding) }
                 if Permissions.refreshEvents.contains(where: { type == $0 || ($0.hasSuffix(".") && type.hasPrefix($0)) }) { parts.insert(.permissions) }
                 if type.hasPrefix("surface.") || type == "vault.settings.updated" { parts.insert(.vaults) }
+                if type == NotificationConsent.event, registersForPush {
+                    let consent = envelope["payload"]?["consent"]?.stringValue.flatMap(NotificationConsent.init(rawValue:))
+                    NotificationConsentFollow.follow(connection: accountID, client: client, consent: consent)
+                }
                 read(parts)
             }
         }
     }
 
     private enum CloudPart { case onboarding, permissions, vaults }
+
+    /// Home opened (each launch, each switch to this server): its cards are
+    /// read afresh.
+    func readHomeCards() {
+        homeCards.load()
+    }
+
+    /// The cards again whenever the server says they changed, and after a
+    /// gap in which it may have.
+    private func followHomeCards() {
+        let store = store
+        homeCardsFollowing = Task { [weak self] in
+            let events = await store.events(matching: HomeCards.refreshEvents, onResume: true)
+            for await _ in events {
+                guard !Task.isCancelled, let self else { return }
+                homeCards.load()
+            }
+        }
+    }
+    /// GenUI Forms from the server, once its health says it serves them:
+    /// its `form.*` events go to the inbox as they come, and after a gap
+    /// in the stream everything is read again. A server that starts
+    /// serving them while the app runs is heard at the next gap.
+    private func followForms() {
+        guard forms !== FormInbox.fixtures else { return }
+        let store = store, client = client, forms = forms
+        formsFollowing = Task { @MainActor in
+            let events = await store.events(matching: ["form."], onResume: true)
+            var transport = await Self.formTransport(client)
+            if let transport { forms.connect(transport) }
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                switch event {
+                case .event(let envelope):
+                    transport?.heard(type: envelope["type"]?.stringValue ?? "", payload: envelope["payload"] ?? .null)
+                case .resync:
+                    if transport != nil { forms.refresh(); continue }
+                    transport = await Self.formTransport(client)
+                    if let transport, !Task.isCancelled { forms.connect(transport) }
+                }
+            }
+        }
+    }
+
+    /// The server's forms routes, when its health says it serves them.
+    private static func formTransport(_ client: AgentClient) async -> ClientFormTransport? {
+        guard (try? await client.health())?.capabilities?.genuiForms == true else { return nil }
+        return ClientFormTransport(client: client)
+    }
+
     /// A protected settings page gaining focus checks current grants.
     func refreshPermissions() {
         guard isCloud else { return }
@@ -338,26 +422,23 @@ final class Session {
     private func reconnected() {
         renewPush()
         guard isCloud else { return }
+        // Consent given on another device: this phone asks iOS now that it shows.
+        if registersForPush { NotificationConsentFollow.follow(connection: accountID, client: client) }
         // Back in the foreground, too: a sign-in on another phone moves
-        // onboarding (`mobileApp`) without an event.
+        // onboarding (`mobileApp`, `notifications`) without an event.
         read([.onboarding, .permissions, .vaults])
     }
 
     /// This phone's push registration on the server, where it takes one
     /// (`CloudPush`): renewed quietly where notifications are allowed, and
-    /// for a pairing only once its computer has said whose it is. On
-    /// a Happy Cloud server a new one completes onboarding's `mobileApp`
-    /// gate, which is read again for it.
+    /// for a pairing only once its computer has said whose it is. It never
+    /// completes onboarding's `notifications` step: only that step's card does.
     private func renewPush() {
         guard registersForPush, let push = SettingsHooks.cloudPush else { return }
         let client = client
         let connection = accountID
         let cloud = isCloud
-        Task { [weak self] in
-            guard (try? await push.register(connection: connection, client: client, ask: false, cloud: cloud)) == .registered,
-                  let self, onboarding.flow.onboarding?.gate("mobileApp")?.isPending == true else { return }
-            read([.onboarding])
-        }
+        Task { _ = try? await push.register(connection: connection, client: client, ask: false, cloud: cloud) }
     }
 
     private func read(_ parts: Set<CloudPart>) {
@@ -441,8 +522,10 @@ final class Session {
         .home(snapshot, network: network, problem: problem)
     }
 
-    /// The stream down after a try: the network is checked, again on
-    /// each retry once the last check has aged (`Connectivity.freshFor`).
+    /// The stream down after a try: once it has stayed down
+    /// `Connectivity.checkAfter`, the network is checked, again on each
+    /// retry once the last check has aged (`Connectivity.freshFor`). An
+    /// ordinary reconnect is back before then and says only "connecting…".
     /// A computer reached directly that doesn't answer may just be asleep,
     /// so only a Happy Cloud server's link says the network blocks it.
     private func diagnose(_ snapshot: HomeSnapshot) {
@@ -450,11 +533,18 @@ final class Session {
             diagnosing?.cancel(); diagnosing = nil
             HappyCore.Connectivity.shared.connected()
             connectivity = nil
+            awaySince = nil
             return
         }
-        guard snapshot.reconnecting, networkPath, diagnosing == nil else { return }
+        guard snapshot.reconnecting else { return }
+        let since = awaySince ?? .now
+        awaySince = since
+        guard networkPath, diagnosing == nil else { return }
         let cloud = isCloud
         diagnosing = Task { [weak self] in
+            let delay = HappyCore.Connectivity.checkDelay(awaySince: since, now: .now)
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled, self?.home.live == false else { return }
             let found = await HappyCore.Connectivity.shared.diagnose()
             guard let self, !Task.isCancelled else { return }
             diagnosing = nil
@@ -492,6 +582,7 @@ final class Session {
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
         home = snapshot
+        ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)
         updateHeaderState()
@@ -541,6 +632,15 @@ final class Watch {
         } else {
             DispatchQueue.main.async { cancel() }
         }
+    }
+}
+
+extension Session {
+    /// The picture beside an agent's bubbles in its conversation: the Chief
+    /// of Staff's, as its row wears it; nil for every other agent.
+    func agentFace(_ agentId: String) -> Row.Mark? {
+        let row = snapshot.allRows.first { $0.isHappy && $0.agentId == agentId } ?? home.allRows.first { $0.isHappy && $0.agentId == agentId }
+        return row?.mark ?? (snapshot.happyAgentId == agentId ? .happy : nil)
     }
 }
 #endif

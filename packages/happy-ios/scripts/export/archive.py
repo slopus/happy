@@ -11,6 +11,7 @@ import tempfile
 from uuid import UUID
 
 from ios_keychain import signing_identity
+from ios_session import stage
 from production import BUNDLE, TEAM, VARIANTS, take_mobile_inputs
 
 
@@ -46,6 +47,7 @@ def build(out, identity, uuid, mobile_inputs, variant='production', build_number
     # A preview's build number is this upload's; production keeps the checked-in one.
     number = [f'CURRENT_PROJECT_VERSION={build_number}'] if build_number else []
     archive = out / 'Happy.xcarchive'
+    stage('archive')
     with (out / 'archive.log').open('wb') as log:
         subprocess.run(['/usr/bin/xcodebuild', 'archive', '-project', 'packages/happy-ios/Happy.xcodeproj',
                         '-scheme', settings['scheme'], '-configuration', settings['configuration'],
@@ -53,6 +55,7 @@ def build(out, identity, uuid, mobile_inputs, variant='production', build_number
                         '-derivedDataPath', out / 'DerivedData', '-archivePath', archive,
                         f'HAPPY_DISTRIBUTION_PROFILE={uuid}', *number], env=dict(os.environ, **mobile_inputs),
                        stdout=log, stderr=subprocess.STDOUT, check=True)
+    stage('export')
     with (out / 'export.log').open('wb') as log:
         subprocess.run(['/usr/bin/xcodebuild', '-exportArchive', '-archivePath', archive,
                         '-exportOptionsPlist', options, '-exportPath', out / 'export'],
@@ -65,6 +68,7 @@ def main():
     build_number = os.environ.pop('HAPPY_BUILD_NUMBER', '') or None
     bundle = VARIANTS[variant]['bundle']
     mobile_inputs = take_mobile_inputs()
+    stage('profile')
     # Xcode gives this ambient override precedence even over explicit settings.
     os.environ.pop('XCODE_XCCONFIG_FILE', None)
     # The signing secret is production's; another variant brings its own profile.
@@ -88,11 +92,13 @@ def main():
                                             'https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer'])
     with (folder.parent / '.happy-ios-signing.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        stage('keychain')
         with signing_identity(p12, password, intermediate) as identity:
             if not any(hashlib.sha1(c).hexdigest().upper() == identity for c in info['DeveloperCertificates']):
                 raise ValueError('Certificate does not match provisioning profile')
             with install(folder, mobile, info['UUID']):
                 build(out, identity, info['UUID'], mobile_inputs, variant, build_number)
+        stage('cleanup')
 
 
 if __name__ == '__main__':

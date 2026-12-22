@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import com.slopus.happy.R
 import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.ui.text.font.FontWeight
@@ -228,6 +229,8 @@ class PeerBubble(
     val mediaOnly: Boolean = false,
     /** Opens the author (their name or face tapped); null where nothing opens a person. */
     val onOpen: (() -> Unit)? = null,
+    /** After the name, in the quiet colour: whom an @happy agent acts for ("for Ann"). */
+    val note: String? = null,
 ) {
     val shape: RoundedCornerShape get() = PeerSpec.shape(own, startsRun, endsRun)
 }
@@ -238,9 +241,9 @@ class PeerBubble(
  * above it, and the name takes all of that but [PeerSpec.nameGap].
  */
 @Composable
-internal fun PeerName(name: String, color: Color, tight: Boolean, onOpen: (() -> Unit)? = null) {
+internal fun PeerName(name: String, color: Color, tight: Boolean, onOpen: (() -> Unit)? = null, note: String? = null) {
     Text(
-        name,
+        peerNameText(name, note, HappyTheme.colors.textSecondary),
         style = PeerSpec.name,
         color = color,
         maxLines = 1,
@@ -255,6 +258,13 @@ internal fun PeerName(name: String, color: Color, tight: Boolean, onOpen: (() ->
             .testTag(MessageTags.USER_AUTHOR),
     )
 }
+
+/** [name], then [note] after a space in [quiet] and the regular weight: Happy's "for Ann". */
+internal fun peerNameText(name: String, note: String?, quiet: Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(name)
+        if (note != null) withStyle(androidx.compose.ui.text.SpanStyle(color = quiet, fontWeight = FontWeight.Normal)) { append(" "); append(note) }
+    }
 
 /** "This message was deleted.": a paragraph's place and size, italic and secondary, the time on its line. */
 @Composable
@@ -317,6 +327,8 @@ internal fun PeerMediaBubble(
     status: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onOpenName: (() -> Unit)? = null,
+    /** After the name: whom an @happy agent acts for. */
+    nameNote: String? = null,
     media: @Composable () -> Unit,
 ) {
     Layout(
@@ -325,7 +337,7 @@ internal fun PeerMediaBubble(
             {
                 if (name != null) {
                     Box(Modifier.padding(horizontal = PeerSpec.mediaNameHorizontal, vertical = PeerSpec.mediaNameVertical)) {
-                        Text(name, style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.opensPerson(onOpenName).testTag(PeerTags.MEDIA_NAME))
+                        Text(peerNameText(name, nameNote, HappyTheme.colors.textSecondary), style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.opensPerson(onOpenName).testTag(PeerTags.MEDIA_NAME))
                     }
                 }
             },

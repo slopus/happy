@@ -9,8 +9,6 @@
     <string name="tool_open">Open details</string>
     <!-- Opens one file of an edit on its own screen, for a screen reader. -->
     <string name="tool_open_file">Open file</string>
-    <!-- A plan update's line: %1$d steps done of %2$d. -->
-    <string name="tool_plan_progress">plan · %1$d of %2$d done</string>
     <string name="tool_unavailable">This tool call isn’t in the conversation anymore.</string>
     <string name="tool_reading_whole">Reading the whole call…</string>
     <string name="tool_whole_failed">Couldn’t read the whole call. What the chat had is shown.</string>
@@ -70,5 +68,10 @@
     <plurals name="tool_diff_more_files">
         <item quantity="one">%1$d more file isn’t shown</item>
         <item quantity="other">%1$d more files aren’t shown</item>
+    </plurals>
+    <!-- A plan update's line: %1$d steps done of %2$d; the plural follows %2$d. -->
+    <plurals name="tool_plan_progress">
+        <item quantity="one">plan · %1$d of %2$d step done</item>
+        <item quantity="other">plan · %1$d of %2$d steps done</item>
     </plurals>
 </resources>

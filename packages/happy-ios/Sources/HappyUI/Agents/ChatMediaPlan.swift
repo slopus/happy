@@ -149,6 +149,82 @@ enum ChatMediaPlan {
         return (items, ChatHit(frame: frame, action: .openArtifact(artifact)))
     }
 
+    /// A web link's preview in a person's bubble (`LinkPreviewCardLayout`),
+    /// as Telegram draws one: a faint block with a bar down its edge, the
+    /// site's name, the page's title and a few of its words in the bubble's
+    /// ink, and its picture over its ThumbHash; a tap opens the link.
+    struct LinkCard {
+        /// The bubble's: its ground faintly, the bar and site's name, and its words.
+        struct Inks {
+            var fill: ColorToken
+            var accent: ColorToken
+            var text: ColorToken
+        }
+
+        var preview: LinkPreview
+        var inks: Inks
+        /// Its title, at most two lines, and its words, at most three.
+        var title: MeasuredText?
+        var description: MeasuredText?
+
+        init(_ preview: LinkPreview, inks: Inks, environment: TextEnvironment?) {
+            self.preview = preview
+            self.inks = inks
+            title = preview.kind == .image ? nil : preview.title.map {
+                MeasuredText(LinkCard.titleStyle.string($0, color: inks.text, in: environment), maxLines: 2)
+            }
+            description = preview.kind == .image ? nil : preview.description.map {
+                MeasuredText(LinkCard.descriptionStyle.string($0, color: inks.text, in: environment), maxLines: 3)
+            }
+        }
+
+        static let titleStyle = ChatTextStyle(.system(.semibold), size: 14, lineHeight: 18)
+        static let descriptionStyle = ChatTextStyle(.system(.regular), size: 14, lineHeight: 18)
+
+        var content: LinkPreviewCardLayout.Content {
+            let kind: LinkPreviewCardLayout.Content.Kind = switch preview.kind {
+            case .page: .page
+            case .image: .image
+            case .video: .video
+            }
+            return LinkPreviewCardLayout.Content(kind: kind, image: preview.image.map { CGSize(width: $0.width, height: $0.height) },
+                                                 title: title?.measurable, description: description?.measurable)
+        }
+
+        /// What VoiceOver reads of it.
+        var label: String { [preview.title, preview.site].compactMap { $0 }.joined(separator: ", ") }
+    }
+
+    static func draw(_ card: LinkCard, layout: LinkPreviewCardLayout, environment: TextEnvironment?) -> (items: [ChatDrawItem], hit: ChatHit) {
+        typealias C = LinkPreviewCardLayout
+        let scale = environment?.scale.multiplier ?? 1
+        let preview = card.preview
+        let frame = layout.frame
+        let picture = preview.image.map { References.Preview(path: $0.path, width: $0.width, height: $0.height, thumbhash: $0.thumbhash) }
+        var items: [ChatDrawItem] = []
+        if layout.style == .image {
+            if let picture { items.append(.cover(ChatCover(preview: picture, radius: C.radius, rounded: true), frame: frame)) }
+            return (items, ChatHit(frame: frame, action: .openURL(preview.url)))
+        }
+        items.append(.box(ChatBox(frame: frame, fill: card.inks.fill, radius: C.radius)))
+        if let bar = layout.bar {
+            items.append(.box(ChatBox(frame: bar, fill: card.inks.accent, radius: C.radius, corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])))
+        }
+        if let site = layout.site {
+            items.append(line(preview.site, weight: .semiBold, size: 14, color: card.inks.accent, frame: site, scale: scale, environment: environment))
+        }
+        if let title = card.title, let at = layout.title { items.append(.text(title.layout(for: at), at)) }
+        if let description = card.description, let at = layout.description { items.append(.text(description.layout(for: at), at)) }
+        if let picture, let image = layout.image {
+            items.append(.cover(ChatCover(preview: picture, radius: C.imageRadius, rounded: true), frame: image))
+        }
+        if let play = layout.play {
+            items.append(.box(ChatBox(frame: play, fill: Palette.mediaBadge, radius: play.height / 2)))
+            items.append(.icon(.ionicons("play"), size: 20, frame: play.insetBy(dx: (play.width - 20) / 2, dy: (play.height - 20) / 2), tint: Palette.mediaBadgeText))
+        }
+        return (items, ChatHit(frame: frame, action: .openURL(preview.url)))
+    }
+
     /// One line exactly the frame's height, the glyphs centred in it.
     private static func line(_ text: String, weight: Fonts.Weight, size: CGFloat, color: ColorToken, frame: CGRect, scale: CGFloat, environment: TextEnvironment?) -> ChatDrawItem {
         let font = Fonts.ui(weight, size: size * min(scale, 1.2))

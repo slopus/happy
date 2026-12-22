@@ -89,7 +89,7 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScr
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen setupWait
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
-#   profile:required | inference | teammates | mobileApp (shows notifications)
+#   profile:required | inference | teammates | notifications
 #   paymentMethod (Add a card; -claimedpromotion: no offer; -nopromotion: none; -paymentsdown: 503)
 # Connect Agent's pairing screen, with nothing started
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen pairing -pairingStage <stage>

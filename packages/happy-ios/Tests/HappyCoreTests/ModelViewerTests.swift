@@ -17,6 +17,24 @@ final class ModelViewerTests: XCTestCase {
         XCTAssertNil(ModelFormat(path: "glb"))
     }
 
+    func testAModelTypeNamesTheFormatAnOddNameDoesNot() {
+        XCTAssertEqual(ModelFormat(path: "Robot.GLB", mimeType: "application/octet-stream"), .glb)
+        XCTAssertEqual(ModelFormat(path: "robot", mimeType: "model/gltf-binary"), .glb)
+        XCTAssertEqual(ModelFormat(path: "part", mimeType: "model/x-stl"), .stl)
+        XCTAssertEqual(ModelFormat(path: "mesh.data", mimeType: "model/obj"), .obj)
+        XCTAssertEqual(ModelFormat(path: "scene", mimeType: "model/vnd.usdz+zip"), .usdz)
+        // An OBJ's materials are its companion, never a model.
+        XCTAssertNil(ModelFormat(path: "materials", mimeType: "model/mtl"))
+        XCTAssertNil(ModelFormat(path: "notes.txt", mimeType: "text/plain"))
+    }
+
+    func testAModelArtifactIsNamedAndDrawnAsOne() {
+        XCTAssertEqual(Search.artifactTypeLabel("model"), "3D model")
+        XCTAssertEqual(Search.artifactGlyph("model"), "cube-outline")
+        // A type this app doesn't know is an artifact all the same.
+        XCTAssertEqual(Search.artifactTypeLabel("spreadsheet"), "Artifact")
+    }
+
     func testOnlyFormatsThisPhoneReadsArePreviewed() {
         XCTAssertEqual(ModelFormat.glb.reader, .gltf)
         XCTAssertEqual(ModelFormat.stl.reader, .modelIO)

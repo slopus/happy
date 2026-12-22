@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 14,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -363,6 +363,7 @@
       "step_email",
       "step_email_code",
       "step_servers",
+      "step_interview",
       "step_create_server",
       "step_waitlist",
       "step_install_desktop",
@@ -502,6 +503,7 @@
       "step_email",
       "step_email_code",
       "step_servers",
+      "step_interview",
       "step_create_server",
       "step_waitlist",
       "step_install_desktop",
@@ -738,7 +740,14 @@
       "setting.harness_icon",
       "setting.message_sound",
       "setting.auto_download",
-      "setting.grouping"
+      "setting.grouping",
+      "chat.complete",
+      "chat.step_start",
+      "chat.step_cancel",
+      "chat.handoff_open",
+      "chat.import_found",
+      "chat.open_link",
+      "chat.play_video"
     ],
     "config_action": [
       "provider_connect",
@@ -831,6 +840,84 @@
       "onboarding",
       "settings",
       "other"
+    ],
+    "chat_prompt": [
+      "text",
+      "options",
+      "step",
+      "theme",
+      "complete"
+    ],
+    "chat_step": [
+      "profile",
+      "computer",
+      "mobile_app",
+      "notifications",
+      "inference",
+      "plugins",
+      "teammates",
+      "payment_method",
+      "payment",
+      "unknown"
+    ],
+    "chat_focus": [
+      "github",
+      "gitlab",
+      "claude",
+      "chatgpt"
+    ],
+    "chat_topic": [
+      "space_kind",
+      "team_size",
+      "private_tasks",
+      "work",
+      "website",
+      "ai_account",
+      "theme",
+      "server_name",
+      "assistant_name",
+      "avatar_style",
+      "avatar_pick",
+      "code_host",
+      "heard_from",
+      "other"
+    ],
+    "chat_answer": [
+      "just_me",
+      "shared",
+      "team_2_99",
+      "team_100_999",
+      "team_1000_plus",
+      "yes",
+      "no",
+      "engineer",
+      "founder",
+      "product_design",
+      "student",
+      "hobby",
+      "no_website",
+      "claude",
+      "chatgpt",
+      "github",
+      "gitlab",
+      "neither",
+      "friend",
+      "x",
+      "search",
+      "youtube",
+      "community",
+      "use_this",
+      "try_another",
+      "change_style",
+      "type_my_own",
+      "skip",
+      "other",
+      "unlisted"
+    ],
+    "chat_theme": [
+      "system",
+      "light",
+      "dark"
     ]
   },
   "common": {
@@ -1830,7 +1917,7 @@
         "ios",
         "android"
       ],
-      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in), qr_sign_in (a computer signing this phone in), invite (an invite link), profile (iOS only, before entering a server), restore_account (restoring a Happy CLI account by its secret key) and custom_server (a Happy CLI server's address). server_sign_in is a team server's address and sign-in on desktop too. surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent. previous_screen: the place shown just before this arrival (place), on every step.",
+      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), interview (the first successful signup chat page, once per arrival, with interview_avatar from the server), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in), qr_sign_in (a computer signing this phone in), invite (an invite link), profile (iOS only, before entering a server), restore_account (restoring a Happy CLI account by its secret key) and custom_server (a Happy CLI server's address). server_sign_in is a team server's address and sign-in on desktop too. surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent. previous_screen: the place shown just before this arrival (place), on every step.",
       "properties": {
         "step": {
           "enum": [
@@ -1847,6 +1934,7 @@
             "email",
             "email_code",
             "servers",
+            "interview",
             "create_server",
             "waitlist",
             "install_desktop",
@@ -1863,10 +1951,235 @@
           "optional": true,
           "note": "getting-in steps only"
         },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        },
         "previous_screen": {
           "enum": "place",
           "optional": true,
           "note": "The place that was the top visible one just before this arrival in the same window: a screen (screen's values), an onboarding step (step_<step>) or gate (gate_<gate>), other for anything not listed, none for the first arrival after launch."
+        }
+      }
+    },
+    "onboarding_chat_prompt_shown": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The signup chat (step interview) asked the person something new and it was on screen in front: a question typed into (text), buttons (options), a setup step's card (step), the theme picker (theme), or the Complete button (complete). Once per question, told apart by the agent item it belongs to (awaiting), per opening of the chat; not again on a re-render, a new read of the same question, or coming back from the background. A chat opened again shows its current question again. A question that came and went while the chat was off screen sends nothing. wait: from the person's last accepted answer in this opening (or the chat's first request, for the first prompt) to this prompt showing, which is how long the agent kept them waiting; omitted when neither happened in this opening. Nothing the agent or the person wrote is sent: no question, label, placeholder, option ID as written, or link.",
+      "properties": {
+        "prompt": {
+          "enum": "chat_prompt"
+        },
+        "topic": {
+          "enum": "chat_topic",
+          "optional": true,
+          "note": "The fixed subject the server put on the question (input.topic); other for a value not listed; omitted for a step's card, Complete, and a question the server gave no topic. Never read from the question's words."
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "focus": {
+          "enum": "chat_focus",
+          "optional": true,
+          "note": "step only: what the agent put first on the card, when it named one"
+        },
+        "option_count": {
+          "type": "count",
+          "optional": true,
+          "note": "options only: how many buttons it offers"
+        },
+        "is_multiple": {
+          "type": "bool",
+          "optional": true,
+          "note": "options only: several may be ticked"
+        },
+        "has_text": {
+          "type": "bool",
+          "optional": true,
+          "note": "options only: a text box beside the buttons"
+        },
+        "prompt_index": {
+          "type": "count",
+          "note": "This prompt's place among the prompts this app showed in this chat since it opened, from 1."
+        },
+        "wait": {
+          "enum": "duration",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_prompt_answered": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted this app's answer to a prompt of the signup chat. how: option (a button tapped), options (several ticked and sent), text (typed words sent), theme (a look picked), step_done (a card's step was finished here and the app answered it so), step_skipped (Skip on a card or on its instructions). Once per answer; an answer sent again after a failure counts once, and one the server called superseded, or made on another device, sends nothing. Complete is onboarding_chat_completed, never this. answer: the tapped option's ID when it is one of chat_answer's, unlisted for any other ID; the ID is compared, never the label. option_index: the button's place, from 1. duration: from the prompt showing to the person's answer (the tap, not the server's word). Typed words are never sent, nor their length.",
+      "properties": {
+        "prompt": {
+          "enum": [
+            "text",
+            "options",
+            "step",
+            "theme"
+          ]
+        },
+        "how": {
+          "enum": [
+            "option",
+            "options",
+            "text",
+            "theme",
+            "step_done",
+            "step_skipped"
+          ]
+        },
+        "topic": {
+          "enum": "chat_topic",
+          "optional": true,
+          "note": "The fixed subject the server put on the question (input.topic); other for a value not listed; omitted for a step's card, Complete, and a question the server gave no topic. Never read from the question's words."
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "focus": {
+          "enum": "chat_focus",
+          "optional": true,
+          "note": "step only: what the agent put first on the card, when it named one"
+        },
+        "answer": {
+          "enum": "chat_answer",
+          "optional": true,
+          "note": "how option only"
+        },
+        "option_index": {
+          "type": "count",
+          "optional": true,
+          "note": "how option only: the button's place, from 1"
+        },
+        "option_count": {
+          "type": "count",
+          "optional": true,
+          "note": "options only: how many buttons it offered"
+        },
+        "picked_count": {
+          "type": "count",
+          "optional": true,
+          "note": "how options only: how many were ticked"
+        },
+        "theme": {
+          "enum": "chat_theme",
+          "optional": true,
+          "note": "how theme only"
+        },
+        "prompt_index": {
+          "type": "count",
+          "note": "This prompt's place among the prompts this app showed in this chat since it opened, from 1."
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The signup chat could not go on and the person saw it: a read or an answer refused, or failing until the app says it is reconnecting (read, answer), Complete not taken (complete), the chat's server not connecting, so its cards can't work (connect), or the agent kept them waiting until the app said so (agent_stalled). Once per episode: from when the screen says so until it goes away. error_code is read from the failure as error_shown reads it; omitted for agent_stalled. prompt and step: what was being asked, when anything was.",
+      "properties": {
+        "action": {
+          "enum": [
+            "read",
+            "answer",
+            "complete",
+            "connect",
+            "agent_stalled"
+          ]
+        },
+        "error_code": {
+          "enum": "error_code",
+          "optional": true
+        },
+        "prompt": {
+          "enum": "chat_prompt",
+          "optional": true
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server completed the signup chat after Complete was pressed in this app (or its instructions screen finished it here). Once per chat. A chat completed on another device sends nothing. It comes before onboarding_completed, which a server on the wait list only reaches later. duration: from the chat's arrival in this opening (onboarding_step_viewed, step interview). prompt_count: the prompts this app showed in this opening.",
+      "properties": {
+        "duration": {
+          "enum": "duration"
+        },
+        "prompt_count": {
+          "type": "count"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
         }
       }
     },
@@ -1877,7 +2190,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration. Send interview_avatar only for an onboarding with a completed signup interview.",
       "properties": {
         "part": {
           "enum": "onboarding_part",
@@ -1887,6 +2200,13 @@
           "enum": [
             "chief_of_staff",
             "home"
+          ],
+          "optional": true
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
           ],
           "optional": true
         },
@@ -2346,7 +2666,7 @@
         "ios",
         "android"
       ],
-      "fires": "The person used a control on an onboarding step or gate, or on an accounts, Settings or configuration screen, sheet or dialog (tracked_place): a button, link, row, menu item, switch, picker, segment, the back button or edge swipe (back), a close button (close), a sheet swiped down (swipe_dismiss), a dialog's cancel or confirm. Once per use, when it acts; a control that is disabled and does nothing sends nothing. Never on core screens (home, conversation, activity, artifacts, artifact, handbook, vault, chats): those have no tap tracking. control is one shared vocabulary on every client: the generic words (back, close, swipe_dismiss, cancel, confirm, continue, done, skip, retry, open, more, help, learn_more, copy, share, search, refresh, edit, save, remove, terms, privacy_policy) wherever they mean the same, else the <area>.<what> name the control does (welcome.my_computer, sign_in.google, gate.profile.skip, provider.connect, setting.analytics). A control without a name of its own sends the generic word for what it does. open is a row or link that leads to another place, with target. Nothing typed is sent: editing a field is not a use, its submit is. is_on: for a setting.* switch, its new state; omitted otherwise. provider_kind: for a provider.* or gate.inference.* control naming one vendor; omitted otherwise. gate: for a control on a gate or on a sheet a gate opened. surface: on getting-in steps, as onboarding_step_viewed reads it.",
+      "fires": "The person used a control on an onboarding step or gate, or on an accounts, Settings or configuration screen, sheet or dialog (tracked_place): a button, link, row, menu item, switch, picker, segment, the back button or edge swipe (back), a close button (close), a sheet swiped down (swipe_dismiss), a dialog's cancel or confirm. Once per use, when it acts; a control that is disabled and does nothing sends nothing. Never on core screens (home, conversation, activity, artifacts, artifact, handbook, vault, chats): those have no tap tracking. control is one shared vocabulary on every client: the generic words (back, close, swipe_dismiss, cancel, confirm, continue, done, skip, retry, open, more, help, learn_more, copy, share, search, refresh, edit, save, remove, terms, privacy_policy) wherever they mean the same, else the <area>.<what> name the control does (welcome.my_computer, sign_in.google, gate.profile.skip, provider.connect, setting.analytics). A control without a name of its own sends the generic word for what it does. open is a row or link that leads to another place, with target. Nothing typed is sent: editing a field is not a use, its submit is. is_on: for a setting.* switch, its new state; omitted otherwise. provider_kind: for a provider.* or gate.inference.* control naming one vendor; omitted otherwise. gate: for a control on a gate or on a sheet a gate opened. surface: on getting-in steps, as onboarding_step_viewed reads it. In the signup chat (step_interview) an answer is onboarding_chat_prompt_answered and never this too, so option buttons, ticks, sending, picking a theme and Skip send no control_used. Its other buttons do: chat.complete, chat.step_start (a setup card's main button), chat.step_cancel (stopping a step under way), chat.handoff_open (the Continue on the other device instructions), close when they are dismissed, chat.import_found (an AI sign-in found on the computer), chat.open_link and chat.play_video (an attachment), retry and back. The card's step goes in step.",
       "properties": {
         "screen": {
           "enum": "tracked_place"
@@ -2374,6 +2694,11 @@
         "surface": {
           "enum": "onboarding_surface",
           "optional": true
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step_interview only: the setup card the control is on"
         }
       }
     },
@@ -2468,6 +2793,7 @@
             "email",
             "email_code",
             "servers",
+            "interview",
             "create_server",
             "waitlist",
             "install_desktop",

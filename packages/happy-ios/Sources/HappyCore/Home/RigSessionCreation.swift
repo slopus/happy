@@ -182,12 +182,12 @@ public struct RigSpawnConfiguration: Equatable, Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .notAvailable: "This machine is not available for Rig session creation."
-            case .missingDirectory: "A Rig session directory is required."
-            case .missingRequestId: "A Rig client request ID is required."
-            case .modelUnavailable: "The selected Rig model is unavailable."
-            case .permissionUnavailable: "The selected Rig permission mode is unavailable."
-            case .effortUnavailable: "The selected Rig reasoning level is unavailable for this model."
+            case .notAvailable: L.native_rigSessionCreation_thisMachineIsNot
+            case .missingDirectory: L.native_rigSessionCreation_aRigSessionDirectory
+            case .missingRequestId: L.native_rigSessionCreation_aRigClientRequest
+            case .modelUnavailable: L.native_rigSessionCreation_theSelectedRigModel
+            case .permissionUnavailable: L.native_rigSessionCreation_theSelectedRigPermission
+            case .effortUnavailable: L.native_rigSessionCreation_theSelectedRigReasoning
             }
         }
     }
@@ -248,7 +248,7 @@ public enum HappyAgentSpawnTarget: Equatable, Sendable {
 
     public enum Failure: Error, Equatable, LocalizedError {
         case workspaceUnavailable
-        public var errorDescription: String? { "The selected Happy Agent workspace is no longer available." }
+        public var errorDescription: String? { L.native_rigSessionCreation_theSelectedHappyAgent }
     }
 
     /// `resolveHappyAgentSpawnTarget`: nil for a plain directory. Once a

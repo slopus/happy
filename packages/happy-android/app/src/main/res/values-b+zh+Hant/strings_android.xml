@@ -25,7 +25,7 @@
     <string name="scan_close">關閉</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">關閉</string>
-    <string name="scan_hint">將彩色 H 或 QR 碼對準取景框中央。</string>
+    <string name="scan_hint">將相機對準 QR 碼</string>
     <string name="scan_hold_steady">請保持手機穩定</string>
     <string name="scan_h_failed">無法驗證 H。請嘗試新代碼或掃描 QR 碼。</string>
     <string name="scan_open_settings">開啟設定</string>

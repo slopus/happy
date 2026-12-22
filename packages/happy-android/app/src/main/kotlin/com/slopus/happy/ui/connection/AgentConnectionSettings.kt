@@ -11,6 +11,8 @@ import com.slopus.happy.ui.plugins.PluginsTags
 import com.slopus.happy.ui.monitor.SystemMonitorRoute
 import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.settings.SettingsTags
+import com.slopus.happy.ui.settings.LanguageRoute
+import com.slopus.happy.model.settings.Languages
 import com.slopus.happy.call.CallAllowance
 import com.slopus.happy.ui.components.ProvideRowReveal
 import android.graphics.BitmapFactory
@@ -123,11 +125,13 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
     return listOfNotNull(
         row(AgentSettingsTags.APPEARANCE, stringResource(R.string.settings_appearance), Ionicon.ColorPaletteOutline),
         row(ServerSettingsTags.ROW, stringResource(R.string.server_settings_title), Ionicon.ServerOutline).takeIf { serverAvailable },
+        row(AgentSettingsTags.LANGUAGE, stringResource(R.string.settings_language_title), Ionicon.LanguageOutline),
         row(AgentPagesTags.HIDE_PROJECTS_ROW, stringResource(R.string.settings_hide_projects), Ionicon.FolderOutline, AgentSettingsPlace.Appearance).takeIf { projectsAvailable },
         row(AgentPagesTags.HIDE_SUBTASKS_ROW, stringResource(R.string.settings_hide_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance).takeIf { hideSubtasksAvailable },
         row(AgentPagesTags.SEND_RECEIPTS_ROW, stringResource(R.string.receipts_send), Ionicon.CheckmarkDoneOutline, AgentSettingsPlace.Appearance).takeIf { receiptsAvailable },
         row(AgentPagesTags.GROUP_TOOL_CALLS_ROW, stringResource(R.string.agent_settings_group_tool_calls), Ionicon.LayersOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.SHOW_THINKING_ROW, stringResource(R.string.agent_settings_show_thinking), Ionicon.BulbOutline, AgentSettingsPlace.Appearance),
+        row(AgentPagesTags.ALWAYS_BUBBLES_ROW, stringResource(R.string.agent_settings_always_bubbles), Ionicon.ChatbubblesOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW, stringResource(R.string.agent_settings_highlight_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.MESSAGE_SOUND_ROW, stringResource(R.string.agent_settings_message_sound), Ionicon.ChatbubbleEllipsesOutline, AgentSettingsPlace.Appearance).takeIf { cloud },
         row(AgentSettingsTags.PROFILE, stringResource(R.string.settings_account_profile), Ionicon.PersonCircleOutline),
@@ -183,6 +187,7 @@ object AgentSettingsTags {
     const val BAR = "agentSettings.bar"
     const val PROFILE = "agentSettings.profile"
     const val APPEARANCE = "agentSettings.appearance"
+    const val LANGUAGE = "agentSettings.language"
     const val SECRETS = "agentSettings.secrets"
     /** The picture's two asks, as search finds them. */
     const val ASK_NAME = "agentSettings.ask.name"
@@ -196,6 +201,8 @@ class AgentSettingsActions(
     /** The person's own name and picture on this agent. */
     val onProfile: () -> Unit = {},
     val onAppearance: () -> Unit = {},
+    /** Language: the app's on this phone (Android's per-app language), whichever account is open. */
+    val onLanguage: () -> Unit = {},
     /** Server: the owner's settings for the whole server, its read receipts (desktop's Administration); null for anyone else, or where the server keeps no receipts. */
     val onServer: (() -> Unit)? = null,
     /** Voice: what it is and the free time left. */
@@ -284,6 +291,8 @@ fun AgentConnectionSettingsScreen(
     daemonVersion: String? = null,
     /** This phone's free voice time, for the Voice row ([rememberAgentVoiceSummary]). */
     voice: AgentVoiceSummary = AgentVoiceSummary(CallAllowance.FREE_MILLIS),
+    /** The Language row's value: the language picked, or System's with the one it gives. */
+    languageDetail: String? = null,
 ) {
     val namePrefix = stringResource(R.string.agent_settings_edit_name_prefix)
     val avatarPrefix = stringResource(R.string.agent_settings_edit_avatar_prefix)
@@ -320,6 +329,15 @@ fun AgentConnectionSettingsScreen(
                         onClick = open,
                     )
                 },
+                // The language is the device's, not the account's, so an agent connection has it too.
+                SettingsEntry(
+                    id = AgentSettingsTags.LANGUAGE,
+                    target = com.slopus.happy.analytics.Screen.SettingsLanguage,
+                    title = stringResource(R.string.settings_language_title),
+                    icon = { SettingsTile(Ionicon.LanguageOutline, SettingsTiles.green) },
+                    detail = languageDetail,
+                    onClick = actions.onLanguage,
+                ),
                 SettingsEntry(
                     id = AgentSettingsTags.PROFILE,
                     target = com.slopus.happy.analytics.Screen.SettingsProfile,
@@ -661,7 +679,9 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val toolCallsGrouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
     val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
     val thinkingShown by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+    val alwaysBubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
     val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
+    val language by graph.language.selected.collectAsStateWithLifecycle()
     // Read every time the page shows, as iOS's Profile row is.
     LaunchedEffect(session) { session?.profile?.refresh() }
     val scope = rememberCoroutineScope()
@@ -692,6 +712,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
             onDevices = if (devices) ({ nav.navigate(AccountDevicesRoute(connectionId)) }) else null,
             onAppearance = { nav.navigate(AgentAppearanceRoute(connectionId)) },
+            onLanguage = { nav.navigate(LanguageRoute()) },
             onServer = if (server) ({ nav.navigate(AgentServerRoute(connectionId)) }) else null,
             onVoice = { nav.navigate(AgentVoiceRoute(connectionId)) },
             onDataStorage = { nav.navigate(AgentDataStorageRoute(connectionId)) },
@@ -738,6 +759,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
             thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,
+            alwaysBubbles = alwaysBubbles, onAlwaysBubbles = graph.alwaysBubbles::set,
             messageSound = messageSound.takeIf { session?.messaging != null }, onMessageSound = graph.messageSound::set,
             subtasksHidden = subtasksHidden.takeIf { subtasksKept }, onSubtasksHidden = { session?.setSubtasksHidden(it) },
             receiptsSent = receiptsSent.takeIf { receiptsKept }, onReceiptsSent = { session?.setReceiptsSent(it) },
@@ -746,5 +768,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),
         daemonVersion = agent.daemonVersion,
+        languageDetail = Languages.byCode(language)?.nativeName
+            ?: stringResource(R.string.settings_language_system_named, Languages.detectedName(graph.language.deviceLocales())),
     )
 }

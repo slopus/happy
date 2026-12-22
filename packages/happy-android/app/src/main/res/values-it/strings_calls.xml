@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="calls_recorded_notice">Le chiamate vengono registrate. Tutti i partecipanti possono riascoltarle.</string>
+    <string name="calls_recorded_notice">Le chiamate vengono registrate. Chiunque partecipi può riascoltarle.</string>
     <string name="calls_recorded">Registrata</string>
     <string name="calls_start">Avvia chiamata</string>
     <string name="calls_start_title">Avviare una chiamata?</string>

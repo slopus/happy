@@ -22,6 +22,45 @@ object OnboardingApi {
     suspend fun skip(client: AgentClient, gateId: String, sessionBinding: String? = null): CloudOnboarding =
         CloudOnboarding.parse(client.decode<JsonObject>("POST", "/v0/onboarding/gates/${AgentClient.escape(gateId)}/skip", body(sessionBinding)))
 
+    /** The person's consent to notifications on this server, shared by all their devices. */
+    suspend fun consent(client: AgentClient): NotificationConsent =
+        NotificationConsent.parse(client.decode<JsonObject>("GET", "/v0/notifications/consent")["consent"].str)
+
+    /**
+     * Records it: the notifications card's Turn on mobile notifications grants it, which is the step done. Each of the
+     * person's phones then asks its OS when it next shows.
+     */
+    suspend fun setConsent(client: AgentClient, consent: NotificationConsent): NotificationConsent =
+        NotificationConsent.parse(client.decode<JsonObject>("PUT", "/v0/notifications/consent", buildJsonObject { put("consent", consent.wire) })["consent"].str)
+
+    /**
+     * The onboarding chat's step card the agent waits on, on this server (`GET /v0/onboarding/chat`): its item and
+     * step; null when it waits on none (another input, working, or no chat).
+     */
+    suspend fun awaitedStep(client: AgentClient): Pair<String, String>? {
+        val read = client.decode<JsonObject>("GET", "/v0/onboarding/chat")
+        if (read["status"].str != "waiting") return null
+        val item = read["awaiting"].str ?: return null
+        val input = read["input"].obj ?: return null
+        if (input["kind"].str != "step") return null
+        return item to (input["step"].str ?: return null)
+    }
+
+    /**
+     * Answers the step card [replyTo] from this app (`POST /v0/onboarding/chat/messages {reply_to, step}`): what the
+     * step came to here, `installed` or `skipped`, as a hidden item the card says. Refused (another card is live, or
+     * the step is another device's) it changes nothing.
+     */
+    suspend fun answerStep(client: AgentClient, replyTo: String, step: String, installed: Boolean) {
+        client.decode<JsonObject>("POST", "/v0/onboarding/chat/messages", buildJsonObject {
+            put("reply_to", replyTo)
+            put("step", buildJsonObject {
+                put("id", step)
+                put("outcome", if (installed) "installed" else "skipped")
+            })
+        })
+    }
+
     private fun body(binding: String?) = buildJsonObject { binding?.let { put("sessionBinding", it) } }
 
     /** Only an explicit reclaim or a definitive delivery refusal cancels this particular grant. Read again even if it already changed. */

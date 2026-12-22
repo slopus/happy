@@ -585,9 +585,10 @@ public final class AppCoordinator {
     private func requestRoot(session: AccountSession?, pending: AccountSummary?, animated: Bool) {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
+        let deviceChoice = AppLanguage.deviceChoice()
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceLanguages: deviceLanguages) },
+            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }
@@ -606,10 +607,12 @@ public final class AppCoordinator {
         install(session: context.account.session, pending: context.account.pendingServerConfirmation, animated: false)
     }
 
-    /// The account's `preferredLanguage` and the device's languages, as
+    /// This phone's choice of language (`AppLanguage.deviceChoice`), else
+    /// the account's `preferredLanguage`, else the device's languages, as
     /// text/index.ts resolves them; the device's alone while signed out, or
     /// when the account's settings don't answer within a second.
-    private nonisolated static func resolvedLanguage(for session: AccountSession?, deviceLanguages: [String]) async -> String {
+    private nonisolated static func resolvedLanguage(for session: AccountSession?, deviceChoice: String?, deviceLanguages: [String]) async -> String {
+        if let deviceChoice { return AppLanguage.resolve(preferred: AppLanguage.selection(deviceChoice), deviceLanguages: deviceLanguages) }
         var preferred: String?
         if let settings = session?.settingsFeed {
             preferred = await withTaskGroup(of: String??.self) { group in

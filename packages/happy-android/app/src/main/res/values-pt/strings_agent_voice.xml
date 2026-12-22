@@ -3,11 +3,15 @@
     <string name="agent_voice_support_title">Happy é open source</string>
     <string name="agent_voice_support_line">Apoie mandando um boba e ganhe 2 horas de chamadas com agentes</string>
     <string name="agent_voice_support_spoken">Happy é open source. Apoie mandando um boba e ganhe 2 horas de chamadas com agentes</string>
-    <string name="agent_voice_support_thanks_title">Obrigado por apoiar o Happy</string>
-    <string name="agent_voice_support_manage">Gerir a sua subscrição</string>
-    <string name="agent_voice_support_thanks_spoken">Obrigado por apoiar o Happy. Gerir a sua subscrição</string>
+    <string name="agent_voice_support_thanks_title">Agradecemos por apoiar o Happy</string>
+    <string name="agent_voice_support_manage">Gerenciar sua assinatura</string>
+    <string name="agent_voice_support_thanks_spoken">Agradecemos por apoiar o Happy. Gerenciar sua assinatura</string>
     <string name="agent_voice_title">Voz</string>
-    <string name="agent_voice_minutes_left">Restam %1$d min</string>
+    <plurals name="agent_voice_minutes_left">
+        <item quantity="one">Resta %1$d min</item>
+        <item quantity="many">Restam %1$d min</item>
+        <item quantity="other">Restam %1$d min</item>
+    </plurals>
     <string name="agent_voice_used_up">Esgotado</string>
     <string name="agent_voice_plan">Plano</string>
     <string name="agent_voice_free">Grátis</string>
@@ -30,5 +34,5 @@
     <string name="agent_voice_sheet_pledge">Contribua com %1$s/mês</string>
     <string name="agent_voice_sheet_subscribed">Subscreveu por %1$s/mês.</string>
     <string name="agent_voice_sheet_subscribed_no_price">Subscreveu.</string>
-    <string name="agent_voice_sheet_thanks">Obrigado pelo seu apoio!</string>
+    <string name="agent_voice_sheet_thanks">Agradecemos o seu apoio!</string>
 </resources>

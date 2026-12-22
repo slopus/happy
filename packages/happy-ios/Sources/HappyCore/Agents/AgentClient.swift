@@ -48,8 +48,8 @@ public final class AgentClient: Sendable {
     public let chatReads = ChatReads()
     /// Routes of a feature the person turned off for their account.
     public let featureRefusals = FeatureRefusals()
-    /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
-    public let pluginSubmissions = GenUIPluginSubmissions()
+    /// Gen UI `plugin` and `handbook_apply` elements' submissions: one each, under the same IDs.
+    public let actionSubmissions = GenUIActionSubmissions()
     /// Gen UI forms' answers: one each, under the same ID on every try.
     public let formSubmissions = GenUIFormSubmissions()
     /// The agents whose delivered notifications go: the person wrote there.
@@ -236,10 +236,17 @@ public final class AgentClient: Sendable {
     /// name does. Its conversation's ID, as the computer gives it.
     /// `draft` makes it private to the person and leaves its agent unstarted
     /// until its first message (`capabilities.taskDrafts`).
-    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false) async throws -> String {
+    /// `isPrivate` makes it the person's alone for good, and
+    /// `selfDestructAfterMs` deletes it that long after it is made
+    /// (`capabilities.privateTasks`).
+    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false, isPrivate: Bool = false, selfDestructAfterMs: Double? = nil) async throws -> String {
         var body = creation(identity, mutationId: mutationId, name: name)
-        if draft, case .object(var fields) = body {
-            fields["draft"] = .bool(true)
+        if case .object(var fields) = body {
+            if draft { fields["draft"] = .bool(true) }
+            if isPrivate {
+                fields["private"] = .bool(true)
+                if let selfDestructAfterMs { fields["selfDestructAfterMs"] = .number(selfDestructAfterMs) }
+            }
             body = .object(fields)
         }
         let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: body)
@@ -318,6 +325,30 @@ public final class AgentClient: Sendable {
 
     public func leaveTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
         _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/leave", json: .object(["mutationId": .string(mutationId)]))
+    }
+
+    /// Makes the task private (`PATCH /v0/tasks/:id`), the owner's alone for
+    /// good. Back to shared only while it is an unpublished draft: a
+    /// published one answers `409 private_is_final`.
+    public func setTaskPrivate(_ taskId: String, _ isPrivate: Bool) async throws {
+        _ = try await send("PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["private": .bool(isPrivate)]))
+    }
+
+    /// Sets a private task's self-destruct timer to `afterMs` from now, or
+    /// clears it with nil; the time it now goes, as the computer answers.
+    public func setTaskSelfDestruct(_ taskId: String, afterMs: Double?) async throws -> Double? {
+        let answer = try await decode(JSONValue.self, "PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["selfDestructAfterMs": afterMs.map(JSONValue.number) ?? .null]))
+        return answer["task"]?["selfDestructAt"]?.numberValue ?? answer["selfDestructAt"]?.numberValue
+    }
+
+    /// Deletes a private task for good, and everything of it
+    /// (`DELETE /v0/tasks/:id`). Safe to ask again: one already gone is gone.
+    public func deleteTask(_ taskId: String) async throws {
+        do {
+            _ = try await send("DELETE", "/v0/tasks/\(Self.escape(taskId))")
+        } catch AgentClientError.status(404, _, _) {
+            return
+        }
     }
 
     /// Puts the task back in the person's list (`POST /v0/tasks/:id/join`);
@@ -518,6 +549,18 @@ public final class AgentClient: Sendable {
         (try? await served())?["capabilities"]?["taskDrafts"]?.boolValue == true
     }
 
+    /// Whether the server makes private tasks (`capabilities.privateTasks`):
+    /// new work offers Private.
+    public func servesPrivateTasks() async -> Bool {
+        (try? await served())?["capabilities"]?["privateTasks"]?.boolValue == true
+    }
+
+    /// Whether the server makes private tasks, from the health already had;
+    /// nil before it is (`servesPrivateTasks` asks).
+    public var knownToServePrivateTasks: Bool? {
+        servedHealth.known.map { $0["capabilities"]?["privateTasks"]?.boolValue == true }
+    }
+
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).
     public func servesDailyUsage() async throws -> Bool {
         try await served()["capabilities"]?["dailyUsage"]?.boolValue == true
@@ -544,14 +587,16 @@ public final class AgentClient: Sendable {
     /// Always steering, as desktop sends: mid-turn it is taken at the next
     /// boundary rather than waiting behind the run; idle, it starts one.
     /// `progress` hears each image's share written, in order, as the body goes out.
-    /// `files` are `file` blocks naming attachments already uploaded.
+    /// `files` are `file` blocks naming attachments already uploaded;
+    /// `forward` a channel message sent on with it, of which `text`, which
+    /// may then be empty, is the comment.
     public func sendMessage(_ agentId: String, id: String, text: String, images: [(mimeType: String, data: Data)], files: [JSONValue] = [], toolRequest: AgentWire.ToolCallRequest? = nil,
-        mode: AgentWire.Mode, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
+        forward: MessagingWire.ForwardSource? = nil,        mode: AgentWire.Mode, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
         guard images.allSatisfy({ $0.data.count <= AttachmentRules.maxInlineImageBytes }),
               images.reduce(0, { $0 + $1.data.count }) <= AttachmentRules.maxInlineImageTotalBytes else {
             throw AttachmentRules.invalid("Inline images exceed the model's image limit.")
         }
-        let caption = text.isEmpty && !images.isEmpty ? (images.count == 1 ? "Attached image." : "Attached images.") : text
+        let caption = text.isEmpty && !images.isEmpty && forward == nil ? (images.count == 1 ? "Attached image." : "Attached images.") : text
         var object: [String: JSONValue] = [
             "id": .string(id), "text": .string(caption), "delivery": .string("steer"),
             "clientMetadata": .object(["composer": .string("mobile")]),
@@ -563,6 +608,7 @@ public final class AgentClient: Sendable {
                 .object(["type": .string("image"), "mimeType": .string($0.0.mimeType), "data": .string($0.1)])
             } + files + (toolRequest.map { [$0.json] } ?? []))
         }
+        if let forward { object["forward"] = .object(["channelId": .string(forward.channelId), "messageId": .string(forward.messageId)]) }
         object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode))
         // Only to a computer that takes it: an older one refuses the whole send.
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
@@ -713,6 +759,14 @@ public final class AgentClient: Sendable {
     public func declineSidebarProposal(_ artifactId: String, mutationId: String) async throws -> AgentWire.SidebarProposal {
         struct Answer: Decodable { let proposal: AgentWire.SidebarProposal }
         return try await decode(Answer.self, "POST", "/v0/spaces/sidebar/proposals/\(Self.escape(artifactId))/decline", json: .object(["mutationId": .string(mutationId)])).proposal
+    }
+
+    // MARK: Link previews
+
+    /// What a Happy Cloud server read about a web link
+    /// (`GET /v0/link-previews?url=`); `LinkPreview.read` takes it.
+    public func linkPreview(_ url: String) async throws -> JSONValue {
+        try await decode(JSONValue.self, "GET", "/v0/link-previews?url=\(Self.escape(url))")
     }
 
     // MARK: Artifacts
@@ -919,6 +973,9 @@ final class ServedHealth: @unchecked Sendable {
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
 
     func follow() { lock.withLock { followed = true } }
+
+    /// The health already had, without asking.
+    var known: JSONValue? { lock.withLock { health } }
 
     func take(_ health: JSONValue?) {
         let health = health ?? .object([:])

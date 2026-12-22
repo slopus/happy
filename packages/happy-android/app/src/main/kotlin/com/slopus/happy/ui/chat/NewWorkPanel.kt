@@ -140,6 +140,10 @@ val WorkKind.art: StateArt
         WorkKind.Task -> StateArt.Action
     }
 
+/** The picture this new work stands under: its kind's, or the hear-no-evil monkey for a private task. */
+val WorkChoice.art: StateArt
+    get() = if (privacy.private) StateArt.Private else kind.art
+
 /**
  * [art] as new work wears it: still, at rest, as its kind is picked, and
  * played once only when tapped. The other kind's picture stays loaded under
@@ -154,11 +158,26 @@ fun NewWorkArt(art: StateArt, modifier: Modifier = Modifier, size: Dp = NewWorkS
             val shown = each == art
             key(each) {
                 Box(if (shown) Modifier.testTag(NewWorkTags.art(each)) else Modifier.reserved()) {
-                    StateAnimation(each, size = size, autoplay = false, immediate = true)
+                    NewWorkPicture(each, size, autoplay = false)
+                }
+            }
+        }
+        // Made private: the monkey in the wand's place, played once each time Private turns on.
+        if (art == StateArt.Private) {
+            key(StateArt.Private) {
+                Box(Modifier.testTag(NewWorkTags.art(StateArt.Private))) {
+                    NewWorkPicture(StateArt.Private, size, autoplay = true)
                 }
             }
         }
     }
+}
+
+/** [art] as [StateAnimation] has it, from its rendered WebP ([com.slopus.happy.ui.components.AnimatedArtImage]). */
+@Composable
+private fun NewWorkPicture(art: StateArt, size: Dp, autoplay: Boolean) {
+    var requested by androidx.compose.runtime.saveable.rememberSaveable(art) { androidx.compose.runtime.mutableIntStateOf(if (autoplay) 1 else 0) }
+    com.slopus.happy.ui.components.AnimatedArtImage(art.raw, requested, { requested = it + 1 }, size = size, restsOnFirstFrame = art.restsOnFirstFrame)
 }
 
 /**
@@ -240,15 +259,9 @@ fun NewWorkChoicePanel(work: NewWork, onChange: (WorkChoice) -> Unit, onReturn: 
     // Typed here and handed on, so the field never waits on the chat to echo it.
     var name by rememberSaveable { mutableStateOf(work.choice.name) }
     if (!work.bots) {
-        // Nothing to choose: a task, said as its note.
+        // Nothing to choose: a task, said as its note, or made private, said so with its timer.
         Column(Modifier.fillMaxWidth().testTag(NewWorkTags.PANEL), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                stringResource(R.string.new_work_task_note),
-                style = NewWorkSpec.note,
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().testTag(NewWorkTags.NOTE),
-            )
+            TaskNote(work, onChange)
         }
         return
     }
@@ -294,7 +307,73 @@ fun NewWorkChoicePanel(work: NewWork, onChange: (WorkChoice) -> Unit, onReturn: 
                     Spacer(Modifier.height(NewWorkSpec.rowHeight + NewWorkSpec.rowsToNote))
                     note(R.string.new_work_bot_note, Modifier)
                 }
-                note(R.string.new_work_task_note, Modifier.testTag(NewWorkTags.NOTE))
+                TaskNote(work, onChange)
+            }
+        }
+    }
+}
+
+/**
+ * What a task is (13/18 secondary, centred), or, made private, its
+ * self-destruct timer in the name's place ([NewWorkMenuRow], its timers a
+ * menu) over "Create a private thread" (15 semibold) and what that means:
+ * the private room is kept either way, so Private moves nothing.
+ */
+@Composable
+private fun TaskNote(work: NewWork, onChange: (WorkChoice) -> Unit) {
+    val colors = HappyTheme.colors
+    val secret = work.choice.privacy.private
+    val privateWords: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                stringResource(R.string.private_task_title),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold),
+                color = colors.text,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(R.string.private_task_lede), style = NewWorkSpec.note, color = colors.textSecondary, textAlign = TextAlign.Center)
+        }
+    }
+    Box(Modifier.fillMaxWidth()) {
+        if (work.privateTasks) {
+            Column(Modifier.reserved()) {
+                Spacer(Modifier.height(NewWorkSpec.rowHeight + NewWorkSpec.rowsToNote))
+                privateWords(Modifier)
+            }
+        }
+        if (!secret) {
+            Text(
+                stringResource(R.string.new_work_task_note),
+                style = NewWorkSpec.note,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag(NewWorkTags.NOTE),
+            )
+        } else {
+            var menu by rememberSaveable { mutableStateOf(false) }
+            val timer = com.slopus.happy.ui.conversation.SelfDestructTimer.of(work.choice.selfDestructAfterMs)
+            Column(Modifier.fillMaxWidth()) {
+                NewWorkMenuRow(
+                    icon = Ionicon.TimerOutline,
+                    title = stringResource(timer.label),
+                    enabled = !work.locked,
+                    onClick = { menu = true },
+                    labelWidth = NewWorkSpec.rowIcon + NewWorkSpec.rowIconGap + 112.dp,
+                    label = stringResource(R.string.private_task_self_destruct),
+                    modifier = Modifier.testTag(com.slopus.happy.ui.conversation.PrivateTaskTags.TIMER),
+                ) {
+                    com.slopus.happy.ui.components.HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        com.slopus.happy.ui.conversation.SelfDestructTimer.entries.forEach { each ->
+                            com.slopus.happy.ui.components.HappyMenuItem(stringResource(each.label), onClick = {
+                                menu = false
+                                onChange(work.choice.copy(selfDestructAfterMs = each.afterMs))
+                            })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(NewWorkSpec.rowsToNote))
+                privateWords(Modifier.testTag(com.slopus.happy.ui.conversation.PrivateTaskTags.NOTE))
             }
         }
     }

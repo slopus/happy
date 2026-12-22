@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
@@ -44,7 +45,19 @@ struct ChatDeliveryMark: Equatable, Sendable {
 /// locale's way, in tabular digits, so times of one format are one width.
 /// Safe off main.
 enum MessageTime {
-    private static let formatter = makeFormatter(.autoupdatingCurrent)
+    /// One per screens' locale (`AppLocalization.locale`), made again when
+    /// the Language page changes it.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cached: (locale: Locale, formatter: DateFormatter)?
+    private static var formatter: DateFormatter {
+        let locale = AppLocalization.locale
+        return lock.withLock {
+            if let cached, cached.locale == locale { return cached.formatter }
+            let formatter = makeFormatter(locale)
+            cached = (locale, formatter)
+            return formatter
+        }
+    }
 
     /// Hours and minutes in `locale`'s clock, 12 or 24 hours.
     static func makeFormatter(_ locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) -> DateFormatter {

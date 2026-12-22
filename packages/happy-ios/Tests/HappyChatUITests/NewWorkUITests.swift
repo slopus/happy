@@ -1,8 +1,9 @@
 import XCTest
 
 /// New work's screen on the grouped home (`-screen groupedHome`), traced
-/// (`HAPPY_COMPOSE_TRACE`): the keyboard comes up with the push and is up
-/// as it ends; a swipe back let go of keeps it up and in the composer; a
+/// (`HAPPY_COMPOSE_TRACE`): it opens with the keyboard down (Steve), a tap
+/// on the composer bringing it up; the legacy compose chat's keyboard
+/// comes up with the push and is up as it ends; a swipe back let go of keeps it up and in the composer; a
 /// finished swipe and Back leave alike; new work is a task (no Bot for
 /// now), which the first message makes; and what it will be sits in the middle of the
 /// room between the bar and the composer, keyboard up or down. The legacy
@@ -78,12 +79,18 @@ final class NewWorkUITests: XCTestCase {
         send.tap()
     }
 
-    private func compose() {
+    /// Compose, and on the grouped home, where new work opens with the
+    /// keyboard down, a tap on the composer unless `focus` is false.
+    private func compose(focus: Bool = true) {
         let compose = app.buttons["compose"]
         XCTAssertTrue(compose.waitForExistence(timeout: 5))
         compose.tap()
         XCTAssertTrue(trace.waitForExistence(timeout: 10))
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        guard home == .grouped, focus else { return }
+        sleep(1)
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "a tap on the composer didn't bring the keyboard up")
     }
 
     /// A swipe from the left edge across `fraction` of the screen, let go
@@ -94,9 +101,15 @@ final class NewWorkUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 
-    func testTheKeyboardComesUpWithThePush() throws {
+    func testNewWorkOpensWithTheKeyboardDown() throws {
         launch()
-        try assertTheKeyboardComesUpWithThePush("new-work-open")
+        compose(focus: false)
+        sleep(1)
+        let fields = traced()
+        capture("new-work-open")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up with new work: \(fields)")
+        XCTAssertNotEqual(fields["responder"], "composer", "the composer took the keyboard: \(fields)")
+        XCTAssertGreaterThan(Int(fields["pushFrames"] ?? "") ?? 0, 5, "the push wasn't traced: \(fields)")
     }
 
     func testLegacyTheKeyboardComesUpWithThePush() throws {

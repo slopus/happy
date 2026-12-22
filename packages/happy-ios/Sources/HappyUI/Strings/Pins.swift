@@ -4,9 +4,9 @@ import Foundation
 // English only, as desktop is.
 extension Strings {
     public enum Pins {
-        public static let pin = "Pin"
-        public static let unpin = "Unpin"
-        public static let collapsed = "collapsed"
-        public static let expanded = "expanded"
+        public static var pin: String { L.native_pins_pin }
+        public static var unpin: String { L.native_pins_unpin }
+        public static var collapsed: String { L.native_pins_collapsed }
+        public static var expanded: String { L.native_pins_expanded }
     }
 }

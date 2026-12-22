@@ -109,7 +109,7 @@ fun PinnedBar(pins: List<MessagePin>, actions: PinActions, modifier: Modifier = 
         Box(Modifier.size(PinnedBarSpec.line, PinnedBarSpec.lineHeight).background(colors.textLink, RoundedCornerShape(50)))
         Column(Modifier.weight(1f).padding(start = PinnedBarSpec.lineGap)) {
             Text(
-                if (pins.size == 1) stringResource(R.string.conversation_pinned) else stringResource(R.string.conversation_pinned_of, at + 1, pins.size),
+                if (pins.size == 1) stringResource(R.string.conversation_pinned) else stringResource(R.string.conversation_pinned_of, at + 1, pins.size), // i18n-ignore: a lone pin has no position, not a count
                 style = PinnedBarSpec.title, color = colors.textLink, maxLines = 1, modifier = Modifier.testTag(PinnedBarTags.TITLE),
             )
             Text(pin.text.oneLine(), style = PinnedBarSpec.text, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(PinnedBarTags.TEXT))

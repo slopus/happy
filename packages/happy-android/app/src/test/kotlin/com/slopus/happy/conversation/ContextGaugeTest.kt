@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** iOS AgentContextGaugeTests and AccountUsageWarningTests (083c30df4). */
+/** The catalog's context windows, and iOS AccountUsageWarningTests (083c30df4). */
 class ContextGaugeTest {
     private val catalog = ModeCatalog.parse(
         Json.parseToJsonElement(
@@ -22,47 +22,6 @@ class ContextGaugeTest {
         assertEquals(ContextWindow(200000, 160000), catalog.windows["m"])
         assertEquals(ContextWindow(1000000, null), catalog.windows["big"])
         assertNull(catalog.windows["custom"])
-    }
-
-    @Test fun `before a measurement the selection's window shows with nothing spent`() {
-        val gauge = ContextGauge.derive(catalog, null, mode("m"))!!
-        assertEquals(ContextGauge(0, 200000, 160000, measured = false), gauge)
-        assertEquals(0.0, gauge.fraction, 0.0)
-        assertEquals(0.8, gauge.compactFraction, 1e-9)
-        assertNull(ContextGauge.derive(catalog, null, mode("custom")))
-        assertNull(ContextGauge.derive(null, null, mode("m")))
-    }
-
-    @Test fun `a measurement is read against its own window, clamped, the threshold from its model`() {
-        val gauge = ContextGauge.derive(catalog, ContextMeasurement(true, 84_400.4, 200000.0, "m", "codex"), mode("big"))!!
-        assertEquals(ContextGauge(84400, 200000, 160000, approximate = true), gauge)
-        assertEquals(42, gauge.percent)
-        assertEquals(ContextGauge.Tone.Ample, gauge.tone)
-        // Past the window it is full; no window at all, the model's.
-        assertEquals(200000L, ContextGauge.derive(catalog, ContextMeasurement(false, 250000.0, 200000.0, "m", "codex"), null)!!.usedTokens)
-        assertEquals(1000000L, ContextGauge.derive(catalog, ContextMeasurement(false, 1.0, null, "big", "codex"), null)!!.totalTokens)
-        assertNull(ContextGauge.derive(catalog, ContextMeasurement(false, 1.0, null, "custom", "codex"), null))
-        // A threshold at or past the window is none: the notch falls back to three quarters.
-        val over = ContextGauge(10, 100, compactTokens = 100)
-        assertEquals(ContextGauge.DEFAULT_COMPACT_FRACTION, over.compactFraction, 0.0)
-    }
-
-    @Test fun `the colour comes within a fifth of the compaction point and turns at it`() {
-        fun tone(used: Long) = ContextGauge(used, 100_000, 80_000).tone
-        assertEquals(ContextGauge.Tone.Ample, tone(63_999))
-        assertEquals(ContextGauge.Tone.Compact, tone(64_001))
-        assertEquals(ContextGauge.Tone.Critical, tone(80_000))
-        assertEquals(ContextGauge.Tone.Ample, ContextGauge(0, 100, measured = false).tone)
-    }
-
-    @Test fun `token counts read as desktop's tokensFormat`() {
-        assertEquals("950", ContextGauge.tokens(950))
-        assertEquals("1.2k", ContextGauge.tokens(1_200))
-        assertEquals("1.3k", ContextGauge.tokens(1_250))
-        assertEquals("84k", ContextGauge.tokens(84_000))
-        assertEquals("128k", ContextGauge.tokens(128_400))
-        assertEquals("1M", ContextGauge.tokens(1_000_000))
-        assertEquals("1.5M", ContextGauge.tokens(1_500_000))
     }
 
     @Test fun `usage projects each account and warns of the week before the session`() {

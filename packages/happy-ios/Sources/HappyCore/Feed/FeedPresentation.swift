@@ -40,20 +40,13 @@ public enum FeedFace: Equatable, Sendable {
 /// them in the language its input carries, never the screens' current one.
 public struct FeedWords: Equatable, Sendable {
     public let language: String
-    /// Nil while that is English.
-    private let catalog: TranslationCatalog?
+    private let text: any AppText
 
-    /// A catalog already decoded, such as the screens' own
-    /// (`AppLocalization.screens`); nil or English's is English.
+    /// A catalog, such as the screens' own (`AppLocalization.screens`);
+    /// nil is English.
     public init(catalog: TranslationCatalog?) {
-        self.init(reading: catalog?.language == "en" ? nil : catalog)
-    }
-
-    /// Reads `catalog` even when it is English's, so the tests can hold
-    /// the English written here to it.
-    init(reading catalog: TranslationCatalog?) {
-        self.catalog = catalog
-        language = catalog?.language ?? "en"
+        text = catalog?.text ?? EnglishText()
+        language = text.language
     }
 
     public static let english = FeedWords(catalog: nil)
@@ -61,58 +54,44 @@ public struct FeedWords: Equatable, Sendable {
     /// The catalogs are compiled in, so a language always has the same words.
     public static func == (lhs: FeedWords, rhs: FeedWords) -> Bool { lhs.language == rhs.language }
 
-    private func word(_ key: String, _ english: String) -> String {
-        catalog.map { $0("native.feed.\(key)") } ?? english
-    }
-
-    private func word(_ key: String, _ values: [String: TranslationValue], _ english: String) -> String {
-        catalog.map { $0("native.feed.\(key)", values) } ?? english
-    }
-
-    /// `count` with its noun, in the form the language puts after it.
-    private func counted(_ key: String, _ count: Int, one: String, other: String) -> String {
-        let category = Self.pluralCategory(language: language, count: count)
-        return word("\(key).\(category)", ["count": .number(count)], count == 1 ? "\(count) \(one)" : "\(count) \(other)")
-    }
-
-    /// The plural form the native keys carry (`TranslationCatalog.pluralCategory`).
+    /// The CLDR plural form a count takes in `language`.
     static func pluralCategory(language: String, count: Int) -> String {
         TranslationCatalog.pluralCategory(language: language, count: count)
     }
 
-    public var activity: String { word("activity", "Activity") }
-    public var following: String { word("following", "Following") }
+    public var activity: String { text.native_feed_activity }
+    public var following: String { text.native_feed_following }
     /// Team's segment: other people's tasks, with how many are open.
-    public func team(unread: Int) -> String { unread > 0 ? "\(word("teamView", "Team")) · \(unread)" : word("teamView", "Team") }
-    public var teamEmpty: String { word("teamViewEmpty", "Nothing from your teammates yet. Their tasks show up here.") }
-    public var markAllRead: String { word("markAllRead", "Mark All Read") }
-    public var open: String { word("open", "Open") }
-    public var peek: String { word("peek", "Peek") }
-    public var empty: String { word("empty", "Nothing has happened yet. New tasks, bots, documents, todo lists and artifacts show up here, with every change to them.") }
-    public var loading: String { word("loading", "Loading activity…") }
-    public var unavailable: String { word("unavailable", "Activity couldn’t be loaded. Check that your computer is on.") }
-    public var unsupported: String { word("unsupported", "This Happy Agent doesn’t track activity yet. Update it to see activity here.") }
-    public var everywhere: String { word("everywhere", "Everywhere") }
-    public var places: String { word("places", "Places") }
-    public var noClusters: String { word("noClusters", "Nothing to follow yet. Tasks, bots, documents and todo lists show up here once something happens in them.") }
-    public var loadingClusters: String { word("loadingClusters", "Loading…") }
-    public var clustersUnavailable: String { word("clustersUnavailable", "These couldn’t be loaded. Check that your computer is on.") }
-    public var peekEmpty: String { word("peekEmpty", "Nothing has happened here in the last 30 days.") }
-    public var unreadMark: String { word("unreadMark", "Unread") }
-    public var you: String { word("you", "You") }
+    public func team(unread: Int) -> String { unread > 0 ? "\(text.native_feed_teamView) · \(unread)" : text.native_feed_teamView }
+    public var teamEmpty: String { text.native_feed_teamViewEmpty }
+    public var markAllRead: String { text.native_feed_markAllRead }
+    public var open: String { text.native_feed_open }
+    public var peek: String { text.native_feed_peek }
+    public var empty: String { text.native_feed_empty }
+    public var loading: String { text.native_feed_loading }
+    public var unavailable: String { text.native_feed_unavailable }
+    public var unsupported: String { text.native_feed_unsupported }
+    public var everywhere: String { text.native_feed_everywhere }
+    public var places: String { text.native_feed_places }
+    public var noClusters: String { text.native_feed_noClusters }
+    public var loadingClusters: String { text.native_feed_loadingClusters }
+    public var clustersUnavailable: String { text.native_feed_clustersUnavailable }
+    public var peekEmpty: String { text.native_feed_peekEmpty }
+    public var unreadMark: String { text.native_feed_unreadMark }
+    public var you: String { text.native_feed_you }
     /// The places that are no one thing: everything, and the team.
-    public var everything: String { word("everything", "Everything") }
-    public var team: String { word("team", "Server") }
-    public var muted: String { word("muted", "Muted") }
+    public var everything: String { text.native_feed_everything }
+    public var team: String { text.native_feed_team }
+    public var muted: String { text.native_feed_muted }
     /// The feed's filter: everything, or its artifacts and tasks.
-    public var filter: String { word("filter", "Filter") }
-    public var all: String { word("all", "All") }
-    public var highlights: String { word("highlights", "Highlights") }
-    public var noHighlightsTitle: String { word("noHighlightsTitle", "No highlights yet") }
-    public var noHighlights: String { word("noHighlights", "Highlights are artifacts with a picture or summary, from tasks you’re in. Switch to All to see everything on your team.") }
+    public var filter: String { text.native_feed_filter }
+    public var all: String { text.native_feed_all }
+    public var highlights: String { text.native_feed_highlights }
+    public var noHighlightsTitle: String { text.native_feed_noHighlightsTitle }
+    public var noHighlights: String { text.native_feed_noHighlights }
     /// A post's long summary, cut at its fourth line, and opened in full.
-    public var showMore: String { word("showMore", "Show more") }
-    public var showLess: String { word("showLess", "Show less") }
+    public var showMore: String { text.native_feed_showMore }
+    public var showLess: String { text.native_feed_showLess }
 
     public func name(_ filter: FeedFilter) -> String {
         switch filter {
@@ -137,10 +116,10 @@ public struct FeedWords: Equatable, Sendable {
         }
     }
 
-    public func follow(_ name: String) -> String { word("follow", ["name": .text(name)], "Follow \(name)") }
-    public func mute(_ name: String) -> String { word("mute", ["name": .text(name)], "Mute \(name)") }
-    public func followFailed(_ reason: String) -> String { word("followFailed", ["reason": .text(reason)], "Couldn’t change what you follow. \(reason)") }
-    public func unread(_ count: Int) -> String { counted("unread", count, one: "unread", other: "unread") }
+    public func follow(_ name: String) -> String { text.native_feed_follow(name: name) }
+    public func mute(_ name: String) -> String { text.native_feed_mute(name: name) }
+    public func followFailed(_ reason: String) -> String { text.native_feed_followFailed(reason: reason) }
+    public func unread(_ count: Int) -> String { text.native_feed_unread(count: count) }
 
     /// What happened, as the folded changes add up: made, changed some
     /// number of times, or both. A todo list's changes are its new todos,
@@ -149,15 +128,15 @@ public struct FeedWords: Equatable, Sendable {
         var changes = ""
         if updates > 0 {
             switch kind {
-            case .todoList: changes = counted("newTodos", updates, one: "new todo", other: "new todos")
-            case .document: changes = counted("edits", updates, one: "edit", other: "edits")
-            case .artifact: changes = counted("versions", updates, one: "new version", other: "new versions")
-            default: changes = counted("updates", updates, one: "update", other: "updates")
+            case .todoList: changes = text.native_feed_newTodos(count: updates)
+            case .document: changes = text.native_feed_edits(count: updates)
+            case .artifact: changes = text.native_feed_versions(count: updates)
+            default: changes = text.native_feed_updates(count: updates)
             }
         }
-        if created && !changes.isEmpty { return word("createdWith", ["changes": .text(changes)], "Created · \(changes)") }
-        if created { return word("created", "Created") }
-        return changes.isEmpty ? word("changed", "Changed") : changes
+        if created && !changes.isEmpty { return text.native_feed_createdWith(changes: changes) }
+        if created { return text.native_feed_created }
+        return changes.isEmpty ? text.native_feed_changed : changes
     }
 
     /// A row's second line: the newest change's own words where it has
@@ -176,9 +155,8 @@ public struct FeedWords: Equatable, Sendable {
         let total = max(count, names.count)
         guard let first = names.first else { return "" }
         if total == 1 { return first }
-        if total == 2, names.count >= 2 { return word("two", ["first": .text(first), "second": .text(names[1])], "\(first) and \(names[1])") }
+        if total == 2, names.count >= 2 { return text.native_feed_two(first: first, second: names[1]) }
         let others = total - 1
-        let category = Self.pluralCategory(language: language, count: others)
-        return word("others.\(category)", ["name": .text(first), "count": .number(others)], "\(first) and \(others) \(others == 1 ? "other" : "others")")
+        return text.native_feed_others(name: first, count: others)
     }
 }

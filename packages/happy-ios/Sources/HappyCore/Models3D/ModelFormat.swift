@@ -30,6 +30,26 @@ public enum ModelFormat: String, CaseIterable, Equatable, Sendable {
         self = format
     }
 
+    /// The `model/*` media types that name a format; `model/mtl` is an
+    /// OBJ's materials, not a model.
+    private static let mimeTypes: [String: ModelFormat] = [
+        "3mf": .threeMF, "gltf-binary": .glb, "gltf+json": .gltf, "iges": .iges, "obj": .obj, "step": .step,
+        "stl": .stl, "vnd.collada+xml": .dae, "vnd.usdz+zip": .usdz, "vrml": .wrl,
+    ]
+
+    /// The format a path names, else the one its `model/*` media type
+    /// names (`model/x-stl` as `model/stl`), so a model a tool presented
+    /// under an odd name is still one; nil when neither says it is a model.
+    public init?(path: String, mimeType: String) {
+        if let format = ModelFormat(path: path) { self = format; return }
+        let type = (mimeType.split(separator: ";").first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        guard type.hasPrefix("model/") else { return nil }
+        let subtype = String(type.dropFirst("model/".count))
+        let bare = subtype.hasPrefix("x-") ? String(subtype.dropFirst(2)) : subtype
+        guard let format = Self.mimeTypes[subtype] ?? Self.mimeTypes[bare] ?? Self.extensions[bare] else { return nil }
+        self = format
+    }
+
     /// What reads it on this phone: SceneKit and Model I/O, or our own
     /// glTF and point readers. Desktop's other formats (FBX, 3MF, CAD and
     /// the rest) have no native reader here, so they have no preview, only

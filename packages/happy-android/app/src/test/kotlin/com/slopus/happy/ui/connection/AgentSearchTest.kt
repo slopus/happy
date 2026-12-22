@@ -47,10 +47,18 @@ class AgentSearchTest {
             is AgentFeedRow.OpenSpace -> null
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
+            AgentFeedRow.Automations -> "Automations"
+            AgentFeedRow.Widgets -> "Widgets"
+            AgentFeedRow.Handbook -> "Handbook"
+            AgentFeedRow.Memory -> "Memory"
+            AgentFeedRow.Files -> "Files"
+            is AgentFeedRow.Widget -> row.widget.name
+            is AgentFeedRow.Split -> null
             is AgentFeedRow.Feed -> "Activity"
             is AgentFeedRow.Inbox -> "Inbox"
             is AgentFeedRow.Channel -> "#${row.name}"
             is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
+            is AgentFeedRow.Shared -> null
             is AgentFeedRow.Section -> null
         }
     }
@@ -525,5 +533,33 @@ class AgentSearchTest {
         assertEquals("Channel", results.last().detail)
         // Only Happy Cloud searches channels: elsewhere one opens nowhere.
         assertFalse(searchHitOpens(remote.hits.last(), cloud = false))
+    }
+
+    /**
+     * Spaces the phone holds (open, or shared with the person) and the automata they see are found
+     * on the phone too, drawn and opened as the daemon's own results, and fused with them: an
+     * automaton under its conversation. A Space only where the server has Spaces.
+     */
+    @Test
+    fun loadedSpacesAndAutomataAreFoundLocallyAndFuseWithTheDaemons() {
+        val space = SearchHit.Space("space:abcdefghijklmnopqrstuvwx", 1, "abcdefghijklmnopqrstuvwx", "Roadmap board", "html", publishedVersion = 1, joined = true)
+        val automaton = SearchHit.Automaton("automaton:au1", 1, "au1", "Roadmap digest", username = "digest", agentId = "aa1")
+        val hidden = SearchHit.Automaton("automaton:au2", 1, "au2", "Roadmap old", archived = true, agentId = "aa2")
+        val sources = AgentSearchSources(spaces = listOf(space), automata = listOf(automaton, hidden))
+        val spaced = feed.copy(spaces = true)
+        val results = agentSearchResults(spaced, "roadmap", label, words, emptyList(), emptyList(), sources).filterIsInstance<AgentSearchResult.Found>()
+        assertEquals(listOf("space:abcdefghijklmnopqrstuvwx", "agent:aa1"), results.map { it.key })
+        assertEquals(space, results[0].hit)
+        assertEquals(null, results[0].local)
+        assertEquals("Space", results[0].detail)
+        assertEquals("Automaton · @digest", results[1].detail)
+        // The daemon's answer for the same automaton is one result.
+        val remote = SearchAnswer("roadmap", listOf(automaton.copy(rank = 1)))
+        assertEquals(1, agentSearchResults(spaced, "roadmap", label, words, emptyList(), emptyList(), sources, remote).count { it.key == "agent:aa1" })
+        // Without Spaces on the server, none is found.
+        assertEquals(listOf("agent:aa1"), agentSearchResults(feed, "roadmap", label, words, emptyList(), emptyList(), sources).map { it.key })
+        // Both are asked of the daemon under searchV2.
+        val types = com.slopus.happy.search.SearchClient.request("q", 5, v2 = true)["types"].toString()
+        assertTrue("\"space\"" in types && "\"automaton\"" in types)
     }
 }

@@ -239,6 +239,8 @@ enum ChatDrawItem {
 struct ChatCover: Equatable, Sendable {
     var preview: References.Preview
     var radius: CGFloat
+    /// Every corner rounded, not only the top: a web link's picture.
+    var rounded = false
 }
 
 /// A person's face as a channel shows it beside their message: their
@@ -252,6 +254,8 @@ struct ChatPersonFace: Equatable, Sendable {
 enum ChatEmbed: Equatable, Sendable {
     /// A `gen_ui` tool call's document (`GenUIBlockView`).
     case genUIMessage(GenUIMessageEmbed)
+    /// A widget an agent presented, live (`GenUIBlockView`).
+    case widget(WidgetEmbed)
 }
 
 /// A diagram in a row: `index` is its place among the row's diagrams, so
@@ -289,6 +293,9 @@ struct ChatMedia: Equatable, Sendable {
     /// Each corner's own radius, as a channel rounds its bubbles (nil:
     /// the chat's tile).
     var corners: MessageLayout.Corners? = nil
+    /// Small in the quote of a message: a picture only, with no ring,
+    /// badge or element of its own.
+    var thumbnail = false
 }
 
 /// A picture or video of a message on its way: how far it is lives on
@@ -391,6 +398,13 @@ enum ChatRowAction: Equatable, Sendable {
     case openCall(String)
     /// A reaction's chip: the reader's own `emoji` on the message, added or taken back.
     case react(messageId: String, emoji: String)
+    /// A Space's card on Happy's message in a channel: the Space.
+    case openSpace(id: String, title: String)
+    /// The quote over a reply in a channel: the message it answers.
+    case openReply(messageId: String)
+    /// "Forwarded from" over a channel's message: the original, in the
+    /// public channel it was in.
+    case openForwarded(channelId: String, messageId: String)
 
     // Long presses
 

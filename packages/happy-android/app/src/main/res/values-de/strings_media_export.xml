@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">Teilen…</string>
+    <string name="media_export_save_gallery">In Galerie speichern</string>
+    <string name="media_export_save_downloads">In Downloads speichern</string>
+    <string name="media_export_copy_image">Bild kopieren</string>
+    <string name="media_export_saved_gallery">In Galerie gespeichert</string>
+    <string name="media_export_saved_downloads">In Downloads gespeichert</string>
+    <string name="media_export_copied">Bild kopiert</string>
+    <string name="media_export_failed">Speichern fehlgeschlagen. Versuche es erneut.</string>
+    <string name="media_export_denied">Erlaube den Speicherzugriff, um Dateien zu speichern.</string>
+    <string name="media_export_copy_text">Text kopieren</string>
+    <string name="media_export_copied_text">Text kopiert</string>
+    <string name="media_export_actions">Teilen und speichern</string>
+</resources>

@@ -35,7 +35,7 @@
     <string name="cloud_ai_add_keys">Adicionar chaves</string>
     <string name="cloud_ai_add_endpoint">Adicionar endpoint</string>
     <string name="cloud_ai_connected">%1$s conectado</string>
-    <string name="cloud_ai_done_team">Todos em %1$s já podem usar.</string>
+    <string name="cloud_ai_done_team">Todo mundo em %1$s já pode usar.</string>
     <string name="cloud_ai_done_private">Só você pode usar.</string>
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Concluído</string>

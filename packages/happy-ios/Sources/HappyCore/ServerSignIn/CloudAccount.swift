@@ -56,15 +56,24 @@ public struct CloudServer: Codable, Equatable, Sendable {
     /// A temporary server whose onboarding chat is still open: a tap opens
     /// the chat, not the server (docs/onboarding-chat.md in happy-cluster).
     public var onboardingChatOpen: Bool?
+    /// The account's private server, its alone (`"private": true`; absent
+    /// on a team's). An account has at most one; it is listed first, and
+    /// without a display name it is "Personal" (docs/private-servers.md in
+    /// happy-cluster).
+    public var isPrivate: Bool?
 
-    private enum CodingKeys: String, CodingKey { case id, name, url, role, displayName, image, onboardingChatOpen = "onboarding_chat_open" }
+    private enum CodingKeys: String, CodingKey { case id, name, url, role, displayName, image, onboardingChatOpen = "onboarding_chat_open", isPrivate = "private" }
 
-    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil, onboardingChatOpen: Bool? = nil) {
+    public init(id: String, name: String, url: String, role: Role?, displayName: String? = nil, image: Image? = nil, onboardingChatOpen: Bool? = nil, isPrivate: Bool? = nil) {
         self.id = id; self.name = name; self.url = url; self.role = role; self.displayName = displayName; self.image = image
         self.onboardingChatOpen = onboardingChatOpen
+        self.isPrivate = isPrivate
     }
 
     public var title: String { displayName.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+
+    /// Its display name, if it has one of its own (not just its `name`).
+    public var ownDisplayName: String? { displayName.flatMap { $0.isEmpty || $0 == name ? nil : $0 } }
 
     /// The origin the app signs in to: built from the name and the app's
     /// own base, never taken from `url`, so the accounts service can't
@@ -275,10 +284,17 @@ public actor CloudAccount {
         switch answer.reason { case "taken": return .taken; case "reserved": return .reserved; default: return .invalid }
     }
 
-    /// Makes the server `name`; for one this account already made, that server.
-    public func create(_ name: String) async throws -> CloudServer {
+    /// A fresh key for one create the person asked for (`idempotency_key`):
+    /// a lowercase UUID v4, made when the create starts and sent unchanged
+    /// on every retry of it, so a lost answer never makes a second server.
+    public static func idempotencyKey() -> String { UUID().uuidString.lowercased() }
+
+    /// Makes the server `name`; for one this account already made, that
+    /// server. `idempotencyKey` (`idempotencyKey()`) is the create's: the
+    /// same key again answers the server it made.
+    public func create(_ name: String, idempotencyKey: String) async throws -> CloudServer {
         struct Response: Decodable { let server: CloudServer }
-        return try await call("POST", "/v1/servers", body: ["name": name], as: Response.self).server
+        return try await call("POST", "/v1/servers", body: ["name": name, "idempotency_key": idempotencyKey], as: Response.self).server
     }
 
     /// What `invite` offers, before it is taken and before anyone signs
@@ -386,24 +402,24 @@ public actor CloudAccount {
     /// refreshed first; a 401 refreshes it once and repeats the request. The
     /// API refusing the refresh, a second 401, or the session running out
     /// ends the account; a refresh that fails on the network keeps it.
-    func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json",
+    func send(_ method: String, url: URL, body: Data? = nil, accept: String = "application/json", headers extra: [String: String] = [:],
                       refuse: (HTTPResponse) -> any Error = { refusal($0) }) async throws -> HTTPResponse {
         guard !ended, isLive(at: now()) else { throw CloudAccountError.signInRequired }
         if let expiry = access.expiresAt, expiry.timeIntervalSince(now()) <= 60 { try await refresh(after: access.token) }
         var used = access.token
-        var response = try await send(method, url: url, body: body, accept: accept, token: used)
+        var response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
         if response.status == 401 {
             try await refresh(after: used)
             used = access.token
-            response = try await send(method, url: url, body: body, accept: accept, token: used)
+            response = try await send(method, url: url, body: body, accept: accept, headers: extra, token: used)
             if response.status == 401 { ended = true }
         }
         guard (200..<300).contains(response.status) else { throw refuse(response) }
         return response
     }
 
-    private func send(_ method: String, url: URL, body: Data?, accept: String, token: String) async throws -> HTTPResponse {
-        var headers = ["Accept": accept, "Authorization": "Bearer \(token)"]
+    private func send(_ method: String, url: URL, body: Data?, accept: String, headers extra: [String: String], token: String) async throws -> HTTPResponse {
+        var headers = extra.merging(["Accept": accept, "Authorization": "Bearer \(token)"]) { $1 }
         if body != nil { headers["Content-Type"] = "application/json" }
         return try await http.send(HTTPRequest(method: method, url: url, headers: headers, body: body).cloudCredentials())
     }

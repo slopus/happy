@@ -15,4 +15,87 @@
     <string name="cloud_chat_gone">The conversation moved on from that question.</string>
     <string name="cloud_chat_too_long">That message is too long.</string>
     <string name="cloud_chat_reconnecting">Reconnecting…</string>
+    <!-- setup steps -->
+    <string name="cloud_chat_step_optional">Optional</string>
+    <string name="cloud_chat_step_required">Required</string>
+    <string name="cloud_chat_step_done">Done</string>
+    <string name="cloud_chat_step_skipped">Skipped</string>
+    <string name="cloud_chat_step_skip">Skip</string>
+    <string name="cloud_chat_step_later">Later</string>
+    <string name="cloud_chat_step_approved">Approved on this phone</string>
+    <string name="cloud_chat_step_continued">Continued below</string>
+    <string name="cloud_chat_step_working">Working</string>
+    <string name="cloud_chat_step_connecting">Connecting</string>
+    <string name="cloud_chat_step_connect_later">Connect it later in Settings.</string>
+    <string name="cloud_chat_step_computer_title">Your computer</string>
+    <string name="cloud_chat_step_computer_busy">Scanning</string>
+    <string name="cloud_chat_step_computer_waiting">Waiting for your computer</string>
+    <string name="cloud_chat_step_inference_title">AI account</string>
+    <string name="cloud_chat_step_inference_body">Sign in once in the browser. Your agents then run on your ChatGPT plan.</string>
+    <string name="cloud_chat_step_inference_primary">Sign in with ChatGPT</string>
+    <string name="cloud_chat_step_inference_busy">Signing in</string>
+    <string name="cloud_chat_step_inference_waiting">Waiting for ChatGPT</string>
+    <string name="cloud_chat_step_inference_skipped">Connect one later in Settings.</string>
+    <string name="cloud_chat_step_github_body">Opens GitHub, where you choose the account and repositories agents can use.</string>
+    <string name="cloud_chat_step_github_primary">Connect GitHub</string>
+    <string name="cloud_chat_step_github_waiting">Waiting for GitHub</string>
+    <string name="cloud_chat_step_gitlab_body">Opens GitLab, where you sign in and approve access to your projects.</string>
+    <string name="cloud_chat_step_gitlab_primary">Connect GitLab</string>
+    <string name="cloud_chat_step_gitlab_waiting">Waiting for GitLab</string>
+    <string name="cloud_chat_step_plugins_title">Tools</string>
+    <string name="cloud_chat_step_plugins_body">Opens each service to sign in. You can add more in Settings later.</string>
+    <string name="cloud_chat_step_plugins_primary">Choose tools</string>
+    <string name="cloud_chat_step_plugins_skipped">Add them later in Settings.</string>
+    <string name="cloud_chat_step_teammates_title">Teammates</string>
+    <string name="cloud_chat_step_teammates_body">Makes an invite link to send. Each person joins with their own account.</string>
+    <string name="cloud_chat_step_teammates_primary">Share invite link</string>
+    <string name="cloud_chat_step_teammates_busy">Sharing</string>
+    <string name="cloud_chat_step_teammates_waiting">Making your link</string>
+    <string name="cloud_chat_step_teammates_skipped">Invite people later from Settings.</string>
+    <string name="cloud_chat_step_other_body">This step is finished in Happy Desktop or in Settings.</string>
+    <string name="cloud_chat_step_other_skipped">It’s in Settings.</string>
+    <string name="cloud_chat_theme_use">Use %1$s</string>
+    <string name="cloud_chat_step_github_title" translatable="false">GitHub</string>
+    <string name="cloud_chat_step_gitlab_title" translatable="false">GitLab</string>
+    <!-- The words the server writes for a look picked, so the bubble on its way is the one that stays. -->
+    <string name="cloud_chat_theme_picked" translatable="false">Picked the %1$s theme</string>
+    <string name="cloud_chat_step_offline">Couldn\'t connect</string>
+    <string name="cloud_chat_step_computer_waiting_named">Waiting for %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Connecting your computer</string>
+    <string name="cloud_chat_step_computer_linking_named">Connecting %1$s</string>
+    <string name="cloud_chat_step_computer_linked">Linked %1$s</string>
+    <!-- The AI step's sign-ins found on the person's own computer, each imported with a tap. -->
+    <string name="cloud_chat_found_on">%1$s on %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s on your computer</string>
+    <string name="cloud_chat_found_key">%1$s API key</string>
+    <string name="cloud_chat_found_looking">Looking for sign-ins on %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Looking for sign-ins on your computer…</string>
+    <string name="cloud_chat_found_none">No sign-ins found on %1$s</string>
+    <string name="cloud_chat_found_none_yours">No sign-ins found on your computer</string>
+    <string name="cloud_chat_found_import">Import</string>
+    <string name="cloud_chat_found_importing">Importing</string>
+    <string name="cloud_chat_found_imported">Imported</string>
+    <string name="cloud_chat_found_failed">Couldn’t import it.</string>
+    <string name="cloud_chat_step_profile_title">Your name</string>
+    <string name="cloud_chat_step_profile_body">How your teammates and agents will see you here.</string>
+    <string name="cloud_chat_step_profile_primary">Add your name</string>
+    <string name="cloud_chat_step_card_primary">Add a card</string>
+    <string name="cloud_chat_step_credit_primary">Add credit</string>
+    <string name="cloud_chat_step_payment_waiting">Waiting for Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy is on this phone</string>
+    <string name="cloud_chat_found_sign_in">%1$s sign-in</string>
+    <string name="cloud_chat_step_inference_body_claude">Connect your Claude account and your agents run on your Claude plan.</string>
+    <string name="cloud_chat_step_inference_primary_claude">Connect Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Waiting for Claude</string>
+    <string name="cloud_chat_found_import_named">Import %1$s</string>
+    <string name="cloud_chat_found_where">On %1$s</string>
+    <string name="cloud_chat_found_where_yours">On your computer</string>
+    <string name="cloud_chat_step_notifications_primary">Turn on mobile notifications</string>
+    <string name="cloud_chat_step_notifications_skipped">Turn them on later in Settings.</string>
+    <string name="cloud_chat_handoff_card_title">Get Happy on your computer</string>
+    <string name="cloud_chat_handoff_card_body">Let agents work on your files and apps, right from your computer.</string>
+    <string name="cloud_chat_handoff_continue">Continue on desktop</string>
+    <string name="cloud_chat_handoff_title">Continue on your computer</string>
+    <string name="cloud_chat_handoff_waiting_title">Continuing on your computer</string>
+    <string name="cloud_chat_handoff_waiting_body">Finish setup on your computer. This screen moves on by itself once it\'s done.</string>
 </resources>

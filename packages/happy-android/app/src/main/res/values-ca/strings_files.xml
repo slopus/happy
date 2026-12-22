@@ -23,4 +23,17 @@
         <item quantity="many">Mostra %1$d blocs sense canvis</item>
         <item quantity="other">Mostra %1$d blocs sense canvis</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent ha enviat una resposta que Happy no ha pogut llegir.</string>
+    <string name="files_git_unavailable">Els canvis de Git no estan disponibles per a aquesta sessió.</string>
+    <string name="files_git_too_large">Aquest fitxer és massa gran per previsualitzar-lo al telèfon.</string>
+    <string name="files_git_binary">Els canvis en fitxers binaris no es poden previsualitzar.</string>
+    <string name="files_git_no_side">Aquest fitxer no té cap versió per comparar.</string>
+    <string name="files_git_image_empty">La imatge és buida.</string>
+    <string name="files_git_too_many_lines">Aquest fitxer té massa línies per previsualitzar-lo aquí.</string>
+    <string name="files_git_not_utf8">Aquest fitxer no és text UTF-8 vàlid.</string>
+    <string name="files_git_binary_data">Aquest fitxer conté dades binàries i no es pot mostrar com a text.</string>
+    <string name="files_git_conflicted">Aquest fitxer té conflictes sense resoldre i no es pot previsualitzar.</string>
+    <string name="files_git_submodule">Els canvis de submòduls no es poden previsualitzar.</string>
+    <string name="files_git_type_changed">Aquest fitxer ha canviat de tipus i no es pot previsualitzar.</string>
+    <string name="diff_too_large">Aquests canvis són massa grans per mostrar-los en aquest dispositiu.</string>
 </resources>

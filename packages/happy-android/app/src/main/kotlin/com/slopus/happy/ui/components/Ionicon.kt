@@ -33,6 +33,7 @@ enum class Ionicon(val codepoint: Int) {
     OpenOutline(0xf488), // open-outline
     MoveOutline(0xf464), // move-outline
     ArrowUndoOutline(0xf143), // arrow-undo-outline
+    ArrowRedoOutline(0xf13d), // arrow-redo-outline
     SwapVerticalOutline(0xf5b4), // swap-vertical-outline
     ArrowDown(0xf12d), // arrow-down
     BrowsersOutline(0xf1b5), // browsers-outline
@@ -42,10 +43,16 @@ enum class Ionicon(val codepoint: Int) {
     AlertCircleOutline(0xf114), // alert-circle-outline
     AnalyticsOutline(0xf11c), // analytics-outline
     AppsOutline(0xf122), // apps-outline
+    GridOutline(0xf356), // grid-outline
+    BookOutline(0xf1a6), // book-outline
+    ShareSocialOutline(0xf575), // share-social-outline
+    ArrowForward(0xf133), // arrow-forward
+    AddCircleOutline(0xf105), // add-circle-outline
     Archive(0xf124), // archive
     ArchiveOutline(0xf125), // archive-outline
     ArrowBack(0xf127), // arrow-back
     ArrowDownOutline(0xf131), // arrow-down-outline
+    ArrowDownCircleOutline(0xf12f), // arrow-down-circle-outline
     ArrowUp(0xf145), // arrow-up
     BugOutline(0xf1bb), // bug-outline
     BulbOutline(0xf1c1), // bulb-outline

@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">ツール実行中</string>
     <string name="agent_page_status_working">作業中</string>
     <string name="agent_page_terminal_running">実行中</string>
-    <string name="agent_page_tokens">%1$sトークン</string>
     <string name="agent_page_details">詳細</string>
     <string name="agent_page_provider">プロバイダー</string>
     <string name="agent_page_parent">開始元</string>

@@ -103,7 +103,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
         view.accessibilityIdentifier = "cloud-email-step"
         primary.accessibilityIdentifier = "cloud-email-send"
         field.text.accessibilityIdentifier = "cloud-email-address"
-        field.text.accessibilityLabel = "Email address"
+        field.text.accessibilityLabel = L.native_cloudOnboarding_emailLabel
         field.text.keyboardType = .emailAddress
         field.text.textContentType = .emailAddress
         field.text.returnKeyType = .send

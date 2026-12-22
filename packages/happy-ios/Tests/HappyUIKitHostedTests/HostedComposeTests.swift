@@ -717,8 +717,9 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(navigation.viewControllers.count, 2)
         assertHeader(of: newWork, shown: false)
         XCTAssertTrue(navigation.isToolbarHidden, "home actions leave with home")
-        try await until { Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder == true }
+        // The keyboard down: the New Tab page's cards in full view.
         try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNotEqual(Self.subview(AgentInputCardView.self, in: newWork.view)?.textView.isFirstResponder, true, "new work took the keyboard")
         keep(window, "main-new-work")
 
 
@@ -752,13 +753,13 @@ final class HostedComposeTests: XCTestCase {
     // MARK: Helpers
 
     /// A conversation's header: Back alone while it is empty
-    /// (`ConversationHeader`), its name and Compose once it has a message.
+    /// (`ConversationHeader`), its name once it has a message; never Compose.
     private func assertHeader(of chat: UIViewController, shown: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let item = chat.navigationItem
         let title = item.titleView as? ChatHeaderView
         XCTAssertEqual(title?.capsule.alpha, shown ? 1 : 0, "the name's capsule", file: file, line: line)
         XCTAssertEqual(title?.accessibilityElementsHidden, !shown, file: file, line: line)
-        XCTAssertEqual(item.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], shown ? ["compose"] : [], "Compose", file: file, line: line)
+        XCTAssertEqual(item.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], [], "Compose is home's alone", file: file, line: line)
     }
 
     private func composerCard(in chat: LegacyChatViewController) async throws -> AgentInputCardView {

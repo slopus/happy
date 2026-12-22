@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">보낼 곳…</string>
+    <string name="share_nothing">Happy에서 열 수 없습니다.</string>
+    <string name="share_partial_title">일부 항목이 제외되었습니다</string>
+    <string name="share_sign_in_title">먼저 Happy에 로그인하세요</string>
+    <string name="share_sign_in_message">로그인하는 동안 공유한 내용은 여기에 보관됩니다. 채팅을 선택하고 보내기를 탭하기 전에는 아무것도 전송되지 않습니다.</string>
+    <string name="share_not_taken_words">\"%1$s\" 항목이 제외되었습니다. 이 세션은 텍스트만 받을 수 있습니다.</string>
+    <string name="share_not_taken_pictures">\"%1$s\" 항목이 제외되었습니다. 이 세션은 이미지만 받을 수 있습니다.</string>
+    <string name="share_not_taken">\"%1$s\" 항목이 제외되었습니다. 이 세션은 이런 종류의 파일을 받을 수 없습니다.</string>
+    <string name="share_target_gone">이 채팅은 더 이상 여기에서 사용할 수 없습니다.</string>
+    <string name="share_not_kept">공유한 내용을 추가하지 못했습니다. 다시 시도하세요.</string>
+    <plurals name="share_left_out">
+        <item quantity="other">%1$d개 항목이 더 제외되었습니다. 여기서는 메시지 하나에 최대 %2$d개까지 추가할 수 있습니다.</item>
+    </plurals>
+</resources>

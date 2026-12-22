@@ -1169,8 +1169,8 @@ final class HappyCloudUITests: XCTestCase {
         print("LIVE_GENUI button: \(label)")
     }
 
-    /// Notifications on a real deployment whose tenant asks for the
-    /// mobile app (`onboarding.gates.mobileApp` optional), on an install
+    /// Notifications on a real deployment whose tenant asks for them
+    /// (`onboarding.gates.notifications` optional), on an install
     /// already signed in and past the rest: the step shows, Allow answers
     /// iOS's prompt, and the registration completes the step.
     func testHDNotificationsStepOnARealDeployment() throws {

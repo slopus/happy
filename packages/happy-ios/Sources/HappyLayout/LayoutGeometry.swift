@@ -36,6 +36,14 @@ public struct LayoutInsets: Equatable, Sendable {
     public func sides(of size: CGSize) -> CGRect {
         CGRect(x: max(0, left), y: 0, width: max(0, size.width - max(0, left) - max(0, right)), height: max(0, size.height))
     }
+
+    /// Both sides as deep as the deeper one, top and bottom as they are:
+    /// what is centred inside stays centred on the screen when only one
+    /// side is inset, as an iPhone Duo's vertical bar is.
+    public var evenSides: LayoutInsets {
+        let side = max(0, left, right)
+        return LayoutInsets(top: top, left: side, bottom: bottom, right: side)
+    }
 }
 
 /// Content whose size depends on the width it is offered, such as wrapping

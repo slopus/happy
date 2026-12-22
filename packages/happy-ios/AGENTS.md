@@ -40,7 +40,7 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
    notices in `Sources/HappyIcons/LICENSES.md`.
    The avatar placeholders are Crafted Studios' shaders (MIT); their
    license and notice sit beside them in
-   `Sources/HappyUI/Resources/AvatarPlaceholders`.
+   `Sources/HappyDrawing/Resources/AvatarPlaceholders`.
 7. **Telegram-iOS code may be adapted, not pasted.** Steve Korshakov has
    personal permission to use Telegram-iOS code in happy-ios (recorded
    2026-10-31). Study its techniques (async text layout, bubble
@@ -373,7 +373,7 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     this install's APNs token becomes the relay's `HappyPushToken`, which
     is registered on the server (`PUT /v0/cloud/push/registrations/:id`,
     one id kept per connection). A Happy Cloud server always takes it, and
-    its onboarding's `mobileApp` step asks for the permission, and is
+    its onboarding's `notifications` step asks for the permission, and is
     passed over while it doesn't block once iOS's permission is decided
     (`Onboarding.notificationsDecided`). Any other
     server (a paired computer's Happy Agent daemon, a team's own) takes
@@ -701,6 +701,26 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     tier's change (`ViewerTiers.nextChange`).
   - No haptic on an arrival: `Haptics` plays only for the person's own
     acts.
+- **Sharing Spaces and automata** (Steve, every client; `capabilities.shares`,
+  `HappyCore/Agents/Shares.swift`, `HappyUI/Shares/`). Share… opens a
+  searchable people picker with an optional message (`ShareViewController`,
+  `POST /v0/shares`); it shows only where the item's `canShare` is true
+  (missing is no) and the server shares, and a refusal says why. Share Link…
+  is the system share sheet. Both are in the Space viewer's ⋯ button, the
+  Spaces list's menu, a shared row's menu, and an automaton conversation's
+  header (`AutomatonShare`). Where the new sidebar draws home
+  (`capabilities.sidebarLayout`), what was shared is said by its entries'
+  `shared` (`SidebarArrangement.shared`, `SidebarArrangementRows.sharing`);
+  only where the old list draws it is `GET /v0/shares` read (after each home
+  read, on `sidebar.updated` and on foreground) and merged into Tasks'
+  Recent by when it was shared (`SidebarRows.make(shares:)`). Either way it
+  is bold with a dot and "Shared by <name>" while new; opening it clears that at once (`SyncEngine.markShareSeen`, which
+  posts `/v0/shares/seen`). Automata are read from `GET /v0/automata` by
+  their conversation (`HomeSnapshot.automata`). While a Space or an
+  automaton is on screen the viewers stream names it (`ViewerTarget.space`,
+  `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
+  Search finds joined Spaces and the automata the phone holds, fused with
+  the computer's results (`space:<id>`, `agent:<agentId>`).
 - **Speed (Regular, Fast, Ultrafast)** is the effort chip's list's
   Speed heading, shown only when the selected model's menu has two
   choices or more (`ModelMenus.speeds`). Its menu is the daemon's
@@ -790,6 +810,8 @@ the observed session projection. Equal visible snapshots are not re-emitted.
 | `HappyCore` | all | Server config, HTTP API, auth, QR login, pairing, record decryption, the delta `SyncEngine`, Socket.IO client, `AccountSession`, `AccountController`, what home shows (`MachineChoice`, `HomeState`, `SessionList`), settings logic, and the chat's model and seams (`Chat/`). |
 | `HappyLayout` | all | Pure layout functions, design tokens, the wordmark's vector paths. |
 | `HappyIcons` | all | happy-app's icon fonts as generated vector outlines, looked up by RN name (`Icon.ionicons("chevron-forward")`). |
+| `HappyDrawing` | iOS (UIKit) | What more than the app draws: the theme, fonts, icon and avatar images. Extension-safe: no `UIApplication.shared`. |
+| `HappyPicker` | iOS (UIKit) | The chat picker forwarding and sharing use. Extension-safe too; `HappyPickerKit` is both. |
 | `HappyUI` | iOS (UIKit) | Views, screens and the coordinator. Wrapped in `#if canImport(UIKit)`. |
 | `HappyApp` | iOS | `@main` AppDelegate, SceneDelegate, the composition root and push notifications. |
 
@@ -958,7 +980,7 @@ change a file another workstream owns, ask the coordinator.
 
 | Workstream | Owns |
 | --- | --- |
-| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyUI/Theme/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
+| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyDrawing/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
 | Home | `Screens/HomeScreens.swift`, `Screens/SessionListScreens.swift`, `Screens/HomeUltraListView.swift`, `Screens/HomeRowDrawing.swift`, `Components/NoSessionsViews.swift`, home header and dock, new session screen, `Core/Home/` (including the new-session draft store and `SessionStarter`) |
 | Settings | `Screens/SettingsScreens.swift` and every settings screen, the account switcher UI, `Core/Settings/` |
 | Chat | `Sources/HappyUI/Chat/`, `Sources/HappyLayout/Chat/`, the session screen, `docs/telegram-notes.md` |

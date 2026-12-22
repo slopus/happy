@@ -318,6 +318,33 @@ final class ComposerSuggestionRowView: UIControl {
             tagLabel.isHidden = true
             showPerson(user)
             accessibilityLabel = [user.name, user.role ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        case .happy:
+            // The writer's own agent: Happy's picture, "Your agent" under it.
+            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(Strings.Messaging.happy, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+            detailLabel.attributedText = style(TextStyles.suggestionDescription).attributedString(Strings.Messaging.yourAgent, color: UIColor(Palette.textSecondary),
+                                                                                                  lineBreakMode: .byTruncatingTail)
+            nameLabel.isHidden = false
+            detailLabel.isHidden = false
+            iconCircle.isHidden = false
+            iconView.isHidden = true
+            tagLabel.isHidden = true
+            showPicture(nil)
+            pictureView.isHidden = false
+            pictureView.image = ClayIconImages.chiefOfStaff
+            accessibilityLabel = Strings.Messaging.happy + ", " + Strings.Messaging.yourAgent
+        case .channel:
+            // Everyone: a people glyph, what it does under it.
+            nameLabel.attributedText = style(TextStyles.suggestionCommand).attributedString(MessagingRules.channelToken, color: UIColor(Palette.text), lineBreakMode: .byTruncatingTail)
+            detailLabel.attributedText = style(TextStyles.suggestionDescription).attributedString(Strings.Messaging.notifyChannel, color: UIColor(Palette.textSecondary),
+                                                                                                  lineBreakMode: .byTruncatingTail)
+            iconView.icon = .ionicons("people-outline")
+            nameLabel.isHidden = false
+            detailLabel.isHidden = false
+            iconCircle.isHidden = false
+            iconView.isHidden = false
+            tagLabel.isHidden = true
+            showPicture(nil)
+            accessibilityLabel = MessagingRules.channelToken + ", " + Strings.Messaging.notifyChannel
         case nil:
             break
         }
@@ -411,6 +438,18 @@ final class ComposerSuggestionRowView: UIControl {
             )
             iconCircle.setLayoutFrame(layout.icon ?? .zero)
             pictureView.setLayoutFrame(layout.icon ?? .zero)
+            nameLabel.setLayoutFrame(layout.name ?? .zero)
+            detailLabel.setLayoutFrame(layout.description ?? .zero)
+        case .happy:
+            let layout = ComposerSuggestionRowLayout(width: bounds.width, input: .person(name: natural(nameLabel), role: natural(detailLabel)))
+            iconCircle.setLayoutFrame(layout.icon ?? .zero)
+            pictureView.setLayoutFrame(layout.icon ?? .zero)
+            nameLabel.setLayoutFrame(layout.name ?? .zero)
+            detailLabel.setLayoutFrame(layout.description ?? .zero)
+        case .channel:
+            let layout = ComposerSuggestionRowLayout(width: bounds.width, input: .agentCommand(name: natural(nameLabel), description: natural(detailLabel), label: nil))
+            iconCircle.setLayoutFrame(layout.icon ?? .zero)
+            iconView.setLayoutFrame(layout.iconGlyph ?? .zero)
             nameLabel.setLayoutFrame(layout.name ?? .zero)
             detailLabel.setLayoutFrame(layout.description ?? .zero)
         case nil:

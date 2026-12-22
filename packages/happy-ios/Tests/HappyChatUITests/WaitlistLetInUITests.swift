@@ -16,7 +16,7 @@ final class WaitlistLetInUITests: XCTestCase {
     private func admitted(withOtherAccount: Bool) -> XCUIApplication {
         reserve()
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "waitlistKeep", "-home", "-letIn", "-gates", "profile:done,avatar,mobileApp"]
+        app.launchArguments = ["-screen", "waitlistKeep", "-home", "-letIn", "-gates", "profile:done,avatar,notifications"]
         if withOtherAccount { app.launchArguments.append("-other") }
         app.launch()
         return app

@@ -356,8 +356,25 @@ paired release, build both from the same commit and verify the release versions
 match before upload. Each store keeps its own build numbers. `next` prints the version without writing anything. Never move or
 reuse an existing tag.
 
-For production and preview iOS on headless Macs, use the [local Xcode export](../../../packages/happy-ios/scripts/export/README.md).
-Require `verified.json` before upload. Never hand-package an IPA.
+### Build
+
+Build store artifacts with `scripts/mobile-release/mobile_release.py` (see
+`AGENTS.md`, "Building mobile releases"). It runs Step 0 and the version
+check itself, so don't run them by hand first:
+
+1. Take N from the store: App Store Connect's highest build of the variant's
+   app + 1, or Play's highest versionCode + 1.
+2. Run the script with its secrets attached: `ios --variant production
+   --build N --push`, `ios --variant preview --build N --profile <path>`
+   (download the preview's `IOS_APP_STORE` profile with the plugin), or
+   `android --version-code N`. iOS variants run one after another.
+3. Upload the `file` from the printed `manifest.json` with the App Store
+   Connect or Google Play plugin, check the sha256, and watch processing.
+4. Run `mobile_release.py clean` and leave the Mac.
+
+The iOS step wraps the [local Xcode export](../../../packages/happy-ios/scripts/export/README.md),
+which writes `verified.json`; the script refuses to write a manifest without
+it. Never hand-package an IPA or AAB.
 
 ### Debug symbols
 

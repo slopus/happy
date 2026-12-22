@@ -23,4 +23,17 @@
         <item quantity="many">Mostra %1$d blocchi invariati</item>
         <item quantity="other">Mostra %1$d blocchi invariati</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent ha inviato una risposta che Happy non riesce a leggere.</string>
+    <string name="files_git_unavailable">Le modifiche Git non sono disponibili per questa sessione.</string>
+    <string name="files_git_too_large">Questo file è troppo grande per l’anteprima sul telefono.</string>
+    <string name="files_git_binary">Le modifiche ai file binari non possono essere visualizzate in anteprima.</string>
+    <string name="files_git_no_side">Questo file non ha una versione da confrontare.</string>
+    <string name="files_git_image_empty">L’immagine è vuota.</string>
+    <string name="files_git_too_many_lines">Questo file ha troppe righe per l’anteprima qui.</string>
+    <string name="files_git_not_utf8">Questo file non è testo UTF-8 valido.</string>
+    <string name="files_git_binary_data">Questo file contiene dati binari e non può essere mostrato come testo.</string>
+    <string name="files_git_conflicted">Questo file ha conflitti non risolti e non può essere visualizzato in anteprima.</string>
+    <string name="files_git_submodule">Le modifiche ai sottomoduli non possono essere visualizzate in anteprima.</string>
+    <string name="files_git_type_changed">Questo file ha cambiato tipo e non può essere visualizzato in anteprima.</string>
+    <string name="diff_too_large">Queste modifiche sono troppo grandi per essere mostrate su questo dispositivo.</string>
 </resources>

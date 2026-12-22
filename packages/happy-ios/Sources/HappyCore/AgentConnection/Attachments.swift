@@ -50,6 +50,11 @@ public enum Attachments {
         Hashing.sha256(bytes).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// A file's, read a piece at a time.
+    public static func id(file: URL) throws -> String {
+        try Hashing.sha256(file: file).map { String(format: "%02x", $0) }.joined()
+    }
+
     /// The next bytes to send of a file of `size`, `received` (inclusive
     /// ranges, in order) already there: from the first missing byte up to
     /// the next received range, at most `chunk` of them. Nil once all are there.
@@ -244,11 +249,11 @@ extension AgentClient {
             guard values.isRegularFile == true, values.fileSize == file.size else {
                 throw AttachmentRules.invalid("The queued attachment is unavailable or its size changed.")
             }
-            let id = try Hashing.sha256(file: file.fileURL).map { String(format: "%02x", $0) }.joined()
+            let id = try Attachments.id(file: file.fileURL)
             try await attached(.file(file.fileURL, size: file.size), id: id, name: AttachmentRules.safeName(file.name), mimeType: file.mimeType, key: fileKeys[index])
         }
         try Task.checkCancellation()
-        let caption = message.text.isEmpty ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
-        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, mode: mode)
+        let caption = message.text.isEmpty && message.forward == nil ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
+        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode)
     }
 }

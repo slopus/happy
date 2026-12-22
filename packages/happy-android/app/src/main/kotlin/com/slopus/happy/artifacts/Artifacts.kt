@@ -227,8 +227,15 @@ sealed interface ArtifactShow {
                     val shown = if (file == entry) version.files.filter { it.isVisual } else listOf(file)
                     Gallery(shown.ifEmpty { listOf(file) })
                 }
-                file.isWebPage -> Page(file)
-                else -> com.slopus.happy.ui.files.ModelFormats.of(file.path)?.let { Model(file, it) } ?: Openable(file)
+                else -> {
+                    // A model (an OBJ or glTF is text too) goes to the model viewer before the browser.
+                    val model = com.slopus.happy.ui.files.ModelFormats.of(file.path, file.mimeType)
+                    when {
+                        model != null -> Model(file, model)
+                        file.isWebPage -> Page(file)
+                        else -> Openable(file)
+                    }
+                }
             }
         }
     }

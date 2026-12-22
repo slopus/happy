@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_initializing">Dieser Arbeitsbereich wird noch eingerichtet. Versuche es gleich noch einmal.</string>
+    <string name="workspace_unreachable">Der Computer ist gerade nicht erreichbar.</string>
+    <string name="workspace_not_found">Dieser Ordner oder diese Datei ist nicht mehr vorhanden.</string>
+    <string name="workspace_file_too_large">Diese Datei ist zu groß, um sie auf dem Smartphone zu öffnen.</string>
+    <string name="workspace_folder">Ordner</string>
+    <string name="workspace_folder_empty">Dieser Ordner ist leer</string>
+    <string name="workspace_rendered">Gerendert</string>
+    <string name="workspace_source">Quelltext</string>
+    <string name="file_save">Herunterladen</string>
+    <string name="file_saving">Wird heruntergeladen…</string>
+    <string name="file_saved">Gespeichert</string>
+    <string name="file_save_failed">Download fehlgeschlagen. Tippe, um es erneut zu versuchen.</string>
+    <string name="attach_files_workspace">Arbeitsbereich</string>
+    <string name="attach_files_workspace_detail">Eine Datei angeben, die schon auf dem Computer ist</string>
+    <plurals name="markdown_diff_unchanged">
+        <item quantity="one">%1$d unveränderten Block anzeigen</item>
+        <item quantity="other">%1$d unveränderte Blöcke anzeigen</item>
+    </plurals>
+    <string name="files_git_unreadable">Happy Agent hat eine Antwort gesendet, die Happy nicht lesen konnte.</string>
+    <string name="files_git_unavailable">Git-Änderungen sind für diese Sitzung nicht verfügbar.</string>
+    <string name="files_git_too_large">Diese Datei ist zu groß für eine Vorschau auf dem Smartphone.</string>
+    <string name="files_git_binary">Für Änderungen an Binärdateien gibt es keine Vorschau.</string>
+    <string name="files_git_no_side">Diese Datei hat keine Seite zum Vergleichen.</string>
+    <string name="files_git_image_empty">Das Bild ist leer.</string>
+    <string name="files_git_too_many_lines">Diese Datei hat zu viele Zeilen für eine Vorschau hier.</string>
+    <string name="files_git_not_utf8">Diese Datei ist kein gültiger UTF-8-Text.</string>
+    <string name="files_git_binary_data">Diese Datei enthält Binärdaten und kann nicht als Text angezeigt werden.</string>
+    <string name="files_git_conflicted">Diese Datei hat ungelöste Konflikte und kann nicht in der Vorschau angezeigt werden.</string>
+    <string name="files_git_submodule">Für Änderungen an Submodulen gibt es keine Vorschau.</string>
+    <string name="files_git_type_changed">Der Typ dieser Datei hat sich geändert, daher gibt es keine Vorschau.</string>
+    <string name="diff_too_large">Dieser Diff ist zu groß, um ihn auf diesem Gerät anzuzeigen.</string>
+</resources>

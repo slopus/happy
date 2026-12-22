@@ -1,37 +1,93 @@
 package com.slopus.happy.messaging
 
+import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
-/** Unsent words are local to the connection and channel, not to the page on the stack. */
+/**
+ * What is unsent is local to the connection and channel, not to the page on
+ * the stack: each channel's words ([text]) and the message they answer
+ * ([replies], by its ID) or the one that goes with them to be forwarded
+ * there ([forwards]), never both: the newer takes the other's place. On disk
+ * a channel with neither is its words alone, as every version wrote it.
+ */
 internal class MessagingTextDrafts(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     kept: suspend () -> JsonObject?,
-    keep: suspend (JsonObject) -> Unit,
+    /** Whether it is on disk now. */
+    private val keep: suspend (JsonObject) -> Boolean,
 ) {
     private val state = MutableStateFlow<Map<String, String>>(emptyMap())
     val text = state.asStateFlow()
+    private val replyState = MutableStateFlow<Map<String, String>>(emptyMap())
+    val replies = replyState.asStateFlow()
+    private val forwardState = MutableStateFlow<Map<String, PendingForward>>(emptyMap())
+    val forwards = forwardState.asStateFlow()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val changedWhileLoading = mutableSetOf<String>()
+    /** Whose reply or forward changed before the disk was read. */
+    private val attachedWhileLoading = mutableSetOf<String>()
     private var loaded = false
+    private val keeping = Mutex()
+
+    private val loading = scope.launch {
+        val saved = kept().orEmpty()
+        synchronized(this@MessagingTextDrafts) {
+            state.value = saved.pick { it.str ?: it.obj?.get(TEXT).str }.filterKeys { it !in changedWhileLoading } + state.value
+            replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in attachedWhileLoading } + replyState.value
+            forwardState.value = saved.mapNotNull { (id, value) -> PendingForward.parse(value.obj?.get(FORWARD))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + forwardState.value
+            loaded = true
+            changedWhileLoading.clear()
+            attachedWhileLoading.clear()
+        }
+    }
 
     init {
         scope.launch {
-            val saved = kept()?.mapNotNull { (id, value) -> value.str?.let { id to it } }?.toMap().orEmpty()
-            synchronized(this@MessagingTextDrafts) {
-                state.value = saved.filterKeys { it !in changedWhileLoading } + state.value
-                loaded = true
-                changedWhileLoading.clear()
-            }
-            for (change in changes) keep(JsonObject(state.value.mapValues { JsonPrimitive(it.value) }))
+            loading.join()
+            for (change in changes) keeping.withLock { keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value) }) }
         }
     }
+
+    /**
+     * Puts [words] over what waits for [id], once the disk was read, and keeps
+     * both. True once that is on disk; when it can't be, nothing has changed,
+     * so asking again never puts them there twice.
+     */
+    suspend fun prepend(id: String, words: String): Boolean {
+        loading.join()
+        return keeping.withLock {
+            val kept = synchronized(this) {
+                if (!loaded) return false
+                toJson(state.value + (id to over(id, words)), replyState.value, forwardState.value)
+            }
+            // The connection is gone, and its files with it.
+            if (!scope.isActive || !keep(kept)) return false
+            // Over what was typed meanwhile, too, which its own change keeps.
+            synchronized(this) { change(id, over(id, words)) }
+            true
+        }
+    }
+
+    private fun over(id: String, words: String): String {
+        val before = state.value[id].orEmpty()
+        return if (before.isBlank()) words else "$words\n\n$before"
+    }
+
+    private fun Map<String, JsonElement>.pick(of: (JsonElement) -> String?): Map<String, String> =
+        mapNotNull { (id, value) -> of(value)?.takeIf(String::isNotEmpty)?.let { id to it } }.toMap()
 
     @Synchronized
     fun change(id: String, words: String) {
@@ -40,5 +96,43 @@ internal class MessagingTextDrafts(
         changes.trySend(Unit)
     }
 
-    companion object { const val RESOURCE = "messagingDrafts" }
+    /** What channel [id]'s next message answers: [messageId], or nothing with null. */
+    @Synchronized
+    fun reply(id: String, messageId: String?) {
+        if (!loaded) attachedWhileLoading += id
+        if (loaded && replyState.value[id] == messageId) return
+        replyState.value = if (messageId == null) replyState.value - id else replyState.value + (id to messageId)
+        if (messageId != null) forwardState.value -= id
+        changes.trySend(Unit)
+    }
+
+    /** What goes to channel [id] with its next message: [forward], or nothing with null. */
+    @Synchronized
+    fun forward(id: String, forward: PendingForward?) {
+        if (!loaded) attachedWhileLoading += id
+        forwardState.value = if (forward == null) forwardState.value - id else forwardState.value + (id to forward)
+        if (forward != null) replyState.value -= id
+        changes.trySend(Unit)
+    }
+
+    companion object {
+        const val RESOURCE = "messagingDrafts"
+        private const val TEXT = "text"
+        private const val REPLY = "replyToId"
+        private const val FORWARD = "forward"
+
+        private fun toJson(text: Map<String, String>, replies: Map<String, String>, forwards: Map<String, PendingForward>) = JsonObject(
+            (text.keys + replies.keys + forwards.keys).associateWith { id ->
+                val words = text[id].orEmpty()
+                val reply = replies[id]
+                val forward = forwards[id]
+                if (reply == null && forward == null) return@associateWith JsonPrimitive(words)
+                buildJsonObject {
+                    put(TEXT, words)
+                    reply?.let { put(REPLY, it) }
+                    forward?.let { put(FORWARD, it.toJson()) }
+                }
+            },
+        )
+    }
 }

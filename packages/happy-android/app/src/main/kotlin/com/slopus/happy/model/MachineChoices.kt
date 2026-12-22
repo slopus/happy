@@ -61,9 +61,9 @@ fun MachineMetadata?.isRigMachine(): Boolean =
 val MachineMetadata.siblingMachineId: String?
     get() = (raw["siblingMachineId"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
 
-/** machineChoices.ts `getMachineName` */
-fun Machine.displayName(): String =
-    metadata?.displayName?.takeIf { it.isNotEmpty() } ?: metadata?.host?.takeIf { it.isNotEmpty() } ?: "Unknown machine"
+/** machineChoices.ts `getMachineName`; [unknown] is the screen's words for a machine that published no name. */
+fun Machine.displayName(unknown: String = ""): String =
+    metadata?.displayName?.takeIf { it.isNotEmpty() } ?: metadata?.host?.takeIf { it.isNotEmpty() } ?: unknown
 
 /**
  * One computer as a person picks it (machineChoices.ts `MachineChoice`). A
@@ -95,12 +95,12 @@ fun pairedMachineIds(machine: Machine, machines: List<Machine>): List<String> {
 private fun preferLiveliest(machines: List<Machine>): Machine? =
     machines.sortedWith(compareByDescending<Machine> { it.isOnline }.thenByDescending { it.activeAt }).firstOrNull()
 
-private fun computerName(happy: Machine?, rig: Machine?): String {
-    val named = happy ?: rig ?: return "Unknown machine"
+private fun computerName(happy: Machine?, rig: Machine?, unknown: String): String {
+    val named = happy ?: rig ?: return unknown
     // A lone Happy Agent is named by its host, not the suffixed display name it publishes.
     val host = named.metadata?.host
     if (happy == null && !host.isNullOrEmpty()) return host
-    return named.displayName()
+    return named.displayName(unknown)
 }
 
 /** Every machine reachable through pairing pointers, followed all the way out. */
@@ -121,9 +121,10 @@ private fun connectedMachineIds(start: Machine, machines: List<Machine>, byId: M
 /**
  * machineChoices.ts `collectMachineChoices`: the computers behind the
  * machines, each once. Only published pairings merge machines; a shared host
- * name does not.
+ * name does not. [unknown] names a computer that published no name (empty
+ * where no one sees the names).
  */
-fun collectMachineChoices(machines: List<Machine>): List<MachineChoice> {
+fun collectMachineChoices(machines: List<Machine>, unknown: String = ""): List<MachineChoice> {
     val byId = machines.associateBy { it.id }
     val grouped = HashSet<String>()
     val choices = mutableListOf<MachineChoice>()
@@ -137,7 +138,7 @@ fun collectMachineChoices(machines: List<Machine>): List<MachineChoice> {
         choices.add(
             MachineChoice(
                 id = (happy ?: rig ?: machine).id,
-                name = computerName(happy, rig),
+                name = computerName(happy, rig, unknown),
                 machineIds = ids,
                 happyMachine = happy,
                 rigMachine = rig,

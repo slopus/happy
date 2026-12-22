@@ -54,6 +54,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     /// planned at.
     private var genUI: (block: GenUIBlockView, document: GenUIRenderDocument, files: GenUIArtifactFiles, runs: GenUIRuns)?
     private var genUIPlanned: (width: CGFloat, text: TextEnvironment?)?
+    private var handbookRead: Task<Void, Never>?
     private var servedRead: Task<Void, Never>?
     private var isFirstAppearance = true
     private var documentTap: UITapGestureRecognizer?
@@ -144,6 +145,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
             navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
+            offerIcon()
         }
         loading = Task { [weak self] in await self?.load() }
     }
@@ -358,6 +360,24 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         export.accessibilityIdentifier = "artifact-export"
         navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
     }
+
+    /// Change Icon… and Remove Icon in the bar, desktop's viewer menu's,
+    /// where the person may write and the computer keeps pictures.
+    private func offerIcon() {
+        guard session.gate.allows(.contentWrite) else { return }
+        let actions = ArtifactActions(session: session, controller: self)
+        iconActions = actions
+        let artifactId = artifact.id
+        Task { [weak self] in
+            guard await actions.iconsOffered(), let self else { return }
+            let icon = UIBarButtonItem(image: .icon(.ionicons("image-outline"), size: 22), menu: UIMenu(children: [actions.iconMenu(artifactId)]))
+            icon.accessibilityLabel = Strings.EntityIcons.change
+            icon.accessibilityIdentifier = "artifact-icon"
+            navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
+        }
+    }
+
+    private var iconActions: ArtifactActions?
 
     /// What the files menu holds now.
     private var filesMenu: (() -> [UIMenuElement])?
@@ -584,6 +604,10 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         let fromVault = vault != nil
         block.interaction.onAction = { [weak self, weak block] key, action in
             guard let self, let block else { return }
+            if case .handbookApply(let pages) = action, !fromVault {
+                return GenUIActionRunner.applyHandbook(pages, key: key, card: .version(artifactId: artifactId, version: version.number), in: block,
+                                                       session: self.session, from: self)
+            }
             if case .plugin(let pluginId) = action, !fromVault {
                 return GenUIActionRunner.openPlugin(pluginId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
@@ -598,9 +622,35 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // No conversation to send a `message` into here; a vault's version
         // names no agent.
         let host = GenUIHost(server: session.isCloud ? .cluster : .happyAgent, origin: version.origin != nil, served: session.snapshot.references.genUIServed)
+        // Everyone sees what a review proposes; the button waits for the reader's rights.
+        let approval = vault == nil ? document.handbookApproval : nil
         genUI = (block, document, GenUIArtifactFiles(media: media, files: version.files), GenUIRuns(host: host, sends: false, forms: vault == nil))
         view.setNeedsLayout()
         readServed()
+        if let approval { readHandbookRights(approval, document: document) }
+    }
+
+    /// What the reader may do in the team's handbook, read once for a
+    /// review card: its button runs for one who may apply every page, and
+    /// is taken off the card for one who may not, unless it was applied.
+    /// Until the rights are read it is drawn disabled.
+    private func readHandbookRights(_ approval: (key: String, pages: [GenUIHandbookPage]), document: GenUIRenderDocument) {
+        handbookRead?.cancel()
+        handbookRead = Task { [weak self, session] in
+            let rights = GenUIHandbookRights.mayApply(approval.pages, rights: nil) == true ? nil : try? await session.client.handbookRights()
+            guard !Task.isCancelled, let self, var genUI = self.genUI else { return }
+            let may = GenUIHandbookRights.mayApply(approval.pages, rights: rights)
+            // Unread (a server that doesn't say, or a failed read): it stays disabled; the server decides on a press anyway.
+            guard let may else { return }
+            if may {
+                genUI.runs.handbook = rights ?? GenUIHandbookRights(apply: false, security: false)
+            } else if genUI.block.interaction.answers.state(approval.key) != .done {
+                genUI.document = document.removing(approval.key)
+            }
+            self.genUI = genUI
+            self.genUIPlanned = nil
+            self.view.setNeedsLayout()
+        }
     }
 
     /// What the server runs, as its newest bootstrap says, each time the

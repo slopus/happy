@@ -5,9 +5,9 @@ import Foundation
 extension Strings {
     enum ArtifactApp {
         /// Its kind on its card, where a page says "Web page".
-        static let kind = "App"
-        static let open = "Open"
+        static var kind: String { L.native_artifactApp_kind }
+        static var open: String { L.native_artifactApp_open }
         /// The full-screen app's one way out, as VoiceOver reads it.
-        static let close = "Close"
+        static var close: String { L.native_artifactApp_close }
     }
 }

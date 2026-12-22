@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="forms_category_security">Sicurezza</string>
+    <string name="forms_category_development">Sviluppo</string>
+    <string name="forms_category_general">Generale</string>
+    <string name="forms_kind_question">Domanda</string>
+    <string name="forms_kind_permission">Serve un permesso</string>
+    <string name="forms_kind_join_computer">Serve un’approvazione</string>
+    <string name="forms_kind_handbook_apply">Serve una revisione</string>
+    <string name="forms_kind_secret">Segreto richiesto</string>
+    <string name="forms_kind_other">Serve il tuo intervento</string>
+    <string name="forms_time_left">%1$s per rispondere</string>
+    <string name="forms_send_failed">Impossibile inviare la risposta. Riprova.</string>
+    <string name="forms_record_answered">%1$s da %2$s · %3$s · %4$s</string>
+    <string name="forms_record_answered_no_device">%1$s da %2$s · %3$s</string>
+    <string name="forms_record_answer">Risposto</string>
+    <string name="forms_record_expired_deny">Scaduto — rifiutato automaticamente</string>
+    <string name="forms_record_expired_cancel">Scaduto — annullato automaticamente</string>
+    <string name="forms_record_expired_default">Scaduto — scelto automaticamente “%1$s”</string>
+    <string name="forms_record_expired">Scaduto</string>
+    <string name="forms_record_pending">In attesa di risposta</string>
+    <string name="forms_record_canceled">Annullato</string>
+    <string name="forms_record_superseded">Sostituito da una richiesta più recente</string>
+    <string name="forms_device_desktop">Desktop</string>
+    <string name="forms_device_web">Web</string>
+    <string name="forms_list_security">Domanda di sicurezza</string>
+    <string name="forms_list_general">Domanda in attesa</string>
+    <string name="forms_expiring">In scadenza…</string>
+    <string name="forms_waiting_for">In attesa di qualcuno che possa rispondere</string>
+    <string name="forms_secret_placeholder">Incolla il valore</string>
+    <string name="forms_secret_note">Va direttamente all’archivio dei segreti del server. L’agente non lo vede mai.</string>
+    <string name="forms_action_approved">Approvato</string>
+    <string name="forms_action_denied">Rifiutato</string>
+    <string name="forms_action_applied">Applicato</string>
+    <string name="forms_action_dismissed">Ignorato</string>
+    <string name="forms_page">%1$d di %2$d</string>
+    <string name="forms_previous">Richiesta precedente</string>
+    <string name="forms_next">Richiesta successiva</string>
+    <string name="forms_show_changes">Mostra modifiche</string>
+    <string name="forms_hide_changes">Nascondi modifiche</string>
+    <string name="forms_deny_in">Rifiutato tra %1$s se nessuno risponde</string>
+    <string name="forms_cancel_in">Annullato tra %1$s se nessuno risponde</string>
+    <string name="forms_default_in">Tra %1$s viene scelto “%2$s” se nessuno risponde</string>
+</resources>

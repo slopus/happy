@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharing_tasks">다른 사람의 작업에 참여</string>
+    <string name="sharing_surfaces">다른 사람의 문서, 목록, 캘린더에 참여</string>
+    <string name="sharing_footer">내가 나간 항목은 제외됩니다. 끄더라도 이미 참여한 항목은 유지됩니다.</string>
+    <string name="sharing_update">이 설정을 변경하려면 이 연결의 Happy Agent를 업데이트하세요.</string>
+    <string name="sharing_unsupported">이 연결은 사용자 설정을 제공하지 않습니다.</string>
+</resources>

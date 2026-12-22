@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -405,6 +406,10 @@ internal fun InstallSteps(
     @StringRes download: Int = R.string.start_install_step_download,
     second: AnnotatedString? = null,
     third: AnnotatedString? = null,
+    /** Where the block stands in its width: centred under a title, or at the start in a chat bubble. */
+    alignment: Alignment = Alignment.TopCenter,
+    /** The steps' type: the screens' body, or the words of the chat bubble they are part of. */
+    type: TextStyle = StartGallerySpec.body,
 ) {
     val unseen = if (unseenRoom) Modifier.clearAndSetSemantics {} else Modifier
     val domain = stringResource(R.string.onboarding_install_body_link)
@@ -418,10 +423,10 @@ internal fun InstallSteps(
         second ?: AnnotatedString(stringResource(R.string.start_install_step_setup)),
     ) + listOfNotNull(third)
     val numbers = listOf("1.", "2.", "3.").take(steps.size)
-    val style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading)
+    val style = type.copy(lineBreak = LineBreak.Heading)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.fillMaxWidth().then(if (unseenRoom) Modifier else Modifier.testTag(InstallDesktopTags.DESCRIPTION)), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier.fillMaxWidth().then(if (unseenRoom) Modifier else Modifier.testTag(InstallDesktopTags.DESCRIPTION)), contentAlignment = alignment) {
         val numberWidth = numbers.maxOf { measurer.measure(it, style).size.width }
         val gap = with(density) { InstallStepsSpec.numberGap.roundToPx() }
         val room = minOf(constraints.maxWidth - numberWidth - gap, with(density) { InstallStepsSpec.textMaxWidth.roundToPx() }).coerceAtLeast(1)

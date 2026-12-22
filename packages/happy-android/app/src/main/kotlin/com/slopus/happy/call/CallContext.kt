@@ -1454,7 +1454,7 @@ class CallContext(
             }
             kept = kept.trimEnd(::isSpace)
             val left = text.substring(kept.length).split(' ', '\t', '\n', '\r').count { it.isNotEmpty() }
-            return kept + " … (cut, $left more ${if (left == 1) "word" else "words"})"
+            return kept + " … (cut, $left more ${if (left == 1) "word" else "words"})" // i18n-ignore: sent to the voice model
         }
 
         /**

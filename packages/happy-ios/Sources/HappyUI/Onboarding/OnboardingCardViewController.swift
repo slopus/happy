@@ -154,27 +154,31 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
     // MARK: Adding a card
 
     /// Stripe's page, then the wait for the person to come back from it;
-    /// the button keeps its spinner until onboarding is read again.
+    /// the button keeps its spinner until the page closes.
     func addCard() async {
         warn(nil)
         Analytics.shared.controlUsed(.gatePaymentMethodAdd, on: .gate(.paymentMethod))
         let attempt = Analytics.shared.configStarted(.paymentMethodAdd, on: .gate(.paymentMethod))
-        // Ended with the card on file, or the step left; else when Stripe's page is closed.
-        defer { if leaving { attempt.succeeded() } else { attempt.cancelled() } }
+        // Ended with the card on file, or the step left; else once Stripe's page is closed and the server asked.
+        let end = { @MainActor [self] in if leaving { attempt.succeeded() } else { attempt.cancelled() } }
         let url: URL
         do { url = try await session.client.paymentsSetup() }
         catch {
             if Payments.unavailable(error) { attempt.failed(.unsupported); showUnavailable() } else { attempt.ended(error); warn(Strings.CloudOnboarding.cardFailed) }
             return
         }
-        guard !leaving, view.window != nil else { return }
+        guard !leaving, view.window != nil else { return end() }
         waiting = true
         warn(Strings.CloudOnboarding.cardWaiting)
         await withCheckedContinuation { continuation in
             closed = continuation
             open(url)
         }
-        await checkBack(attempt)
+        // Asked behind the step, not before it: Stripe's page can be opened again, or the step skipped, at once.
+        Task {
+            await checkBack(attempt)
+            end()
+        }
         guard !leaving else { return }
         waiting = false
         if toast.message == Strings.CloudOnboarding.cardWaiting { warn(nil) }
@@ -186,6 +190,10 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         page.delegate = self
         browser = page
         present(page, animated: true)
+        // Closes once it is done: the gate turned done (`showDone` puts it away), or Stripe sent the person back.
+        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] in
+            page?.dismiss(animated: true) { MainActor.assumeIsolated { self?.browserClosed() } }
+        })
     }
 
     /// The browser closed by hand, or put away for the step to move on.

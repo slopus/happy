@@ -223,6 +223,7 @@ fun rememberArtifactListWords(): ArtifactListWords {
         "video" to stringResource(R.string.artifact_kind_video),
         "document" to stringResource(R.string.artifact_kind_document),
         "gen_ui" to stringResource(R.string.artifact_kind_gen_ui),
+        "model" to stringResource(R.string.artifact_kind_model),
     )
     val live = stringResource(R.string.artifact_kind_live)
     val unknown = stringResource(R.string.artifact_kind_unknown)
@@ -300,6 +301,7 @@ internal fun artifactTile(type: String): Pair<Ionicon, RowTile> = when (type) {
     "image_series" -> Ionicon.AlbumsOutline to RowTile.Orange
     "video" -> Ionicon.FilmOutline to RowTile.Red
     "gen_ui" -> Ionicon.CodeWorkingOutline to RowTile.Teal
+    "model" -> Ionicon.CubeOutline to RowTile.Indigo
     CollaborativeType.DOCUMENT -> Ionicon.DocumentTextOutline to RowTile.Blue
     CollaborativeType.TODO -> Ionicon.CheckboxOutline to RowTile.Green
     CollaborativeType.CALENDAR -> Ionicon.CalendarOutline to RowTile.Red
@@ -346,8 +348,10 @@ fun ArtifactsScreen(
     spaces: (@Composable (String) -> Unit)? = null,
     /** Makes a [CollaborativeType] artifact of that title and opens it; null where this Happy Agent makes none, and then there is no +. */
     onNew: (suspend (type: String, title: String) -> Unit)? = null,
+    /** Opens on Spaces rather than Recent. */
+    opensSpaces: Boolean = false,
 ) {
-    var spacesPicked by rememberSaveable { mutableStateOf(false) }
+    var spacesPicked by rememberSaveable { mutableStateOf(opensSpaces) }
     val showingSpaces = spacesPicked && spaces != null
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }

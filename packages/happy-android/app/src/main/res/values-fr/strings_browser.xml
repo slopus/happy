@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_browser.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="browser_stop">Arrêter</string>
+    <string name="browser_try_again">Réessayer</string>
+    <string name="browser_problem_offline_title">Vous êtes hors ligne</string>
+    <string name="browser_problem_offline_message">Ce téléphone n’est pas connecté à Internet. Les pages s’ouvriront dès qu’il le sera.</string>
+    <string name="browser_problem_unreachable_title">Impossible de joindre %1$s</string>
+    <string name="browser_problem_unreachable_message">Les pages s’ouvrent via %1$s, qui ne répond pas. Vérifiez qu’il est allumé et que Happy y tourne.</string>
+    <string name="browser_problem_unavailable_title">Impossible d’ouvrir cette page</string>
+    <string name="browser_problem_unavailable_message">Les pages s’ouvrent via un ordinateur qui exécute Happy Agent, et aucune connexion n’est disponible pour ouvrir celle-ci.</string>
+    <string name="browser_problem_live_unavailable_title">L’ordinateur de cette page n’est pas disponible</string>
+    <string name="browser_problem_live_unavailable_message">Cette page tourne sur l’ordinateur où travaille l’agent qui l’a partagée. Cet ordinateur n’est pas disponible pour le moment, ou la page n’est plus partagée.</string>
+    <string name="browser_problem_compute_disconnected_title">Ordinateur déconnecté</string>
+    <string name="browser_problem_compute_disconnected_message">L’ordinateur sur lequel travaille cet agent a été déconnecté. La page se rouvrira à son retour.</string>
+    <string name="browser_problem_host_not_found_title">Serveur introuvable</string>
+    <string name="browser_problem_host_not_found_message">%1$s ne trouve pas « %2$s ». Vérifiez l’adresse.</string>
+    <string name="browser_problem_host_not_found_message_no_host">%1$s ne trouve pas le serveur. Vérifiez l’adresse.</string>
+    <string name="browser_problem_server_title">Le serveur ne répond pas</string>
+    <string name="browser_problem_server_message">Le serveur à l’adresse « %1$s » sur votre ordinateur ne répond pas. Vérifiez qu’il tourne, puis réessayez.</string>
+    <string name="browser_problem_server_message_no_host">Le serveur sur votre ordinateur ne répond pas. Vérifiez qu’il tourne, puis réessayez.</string>
+    <string name="browser_problem_timed_out_title">La page a mis trop de temps</string>
+    <string name="browser_problem_timed_out_message">« %1$s » n’a pas répondu à temps.</string>
+    <string name="browser_problem_timed_out_message_no_host">Le serveur n’a pas répondu à temps.</string>
+    <string name="browser_problem_insecure_title">Ouverture sécurisée impossible</string>
+    <string name="browser_problem_insecure_message">Impossible d’établir une connexion sécurisée avec « %1$s ».</string>
+    <string name="browser_problem_insecure_message_no_host">Impossible d’établir une connexion sécurisée avec le serveur.</string>
+    <string name="browser_problem_cleartext_message">Android n’ouvre les pages http:// non chiffrées que depuis localhost. Ouvrez plutôt « %1$s » en https://.</string>
+    <string name="browser_problem_cleartext_message_no_host">Android n’ouvre les pages http:// non chiffrées que depuis localhost. Utilisez plutôt une adresse https://.</string>
+    <string name="browser_problem_http_title">Erreur de page %1$d</string>
+    <string name="browser_problem_http_message">Le serveur a répondu « %1$s », sans rien à afficher.</string>
+    <string name="browser_problem_http_message_no_reason">Le serveur a répondu par une erreur, sans rien à afficher.</string>
+    <string name="browser_problem_crashed_title">Cette page a cessé de fonctionner</string>
+    <string name="browser_problem_crashed_message">Un problème s’est répété pendant son chargement. Essayez de la rouvrir.</string>
+    <string name="browser_problem_unsupported_title">Impossible d’ouvrir ce lien</string>
+    <string name="browser_problem_unsupported_message">Aucune app de ce téléphone n’ouvre les liens « %1$s: ».</string>
+    <string name="browser_problem_unsupported_message_no_scheme">Aucune app de ce téléphone n’ouvre ce lien.</string>
+    <string name="browser_allow">Autoriser</string>
+    <string name="browser_dont_allow">Ne pas autoriser</string>
+    <string name="browser_permission_camera">Autoriser « %1$s » à utiliser votre caméra ?</string>
+    <string name="browser_permission_microphone">Autoriser « %1$s » à utiliser votre micro ?</string>
+    <string name="browser_permission_camera_microphone">Autoriser « %1$s » à utiliser votre caméra et votre micro ?</string>
+    <string name="browser_permission_message">« %1$s » ne peut l’utiliser que tant que cette page est ouverte.</string>
+</resources>

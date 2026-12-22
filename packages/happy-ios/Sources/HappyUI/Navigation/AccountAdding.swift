@@ -53,8 +53,12 @@ enum AccountAdding {
 
     /// Signing in to the team server at `server`: one a scanned code named
     /// (`instanceId` is the installation it must be), or one here already
-    /// whose sign-in is renewed.
+    /// whose sign-in is renewed. A Happy Cloud server never signs in on its
+    /// own: its token comes from the Happy Cloud account, so it goes to
+    /// Happy Cloud's sign-in and servers instead. What its
+    /// `/v0/authentication` advertises leads only to an "update Happy" page.
     static func signInToServer(context: AppContext, from controller: UIViewController, server: String, instanceId: String?) {
+        if HappyCloud.isCloud(server) { return connectToCloud(context: context, from: controller) }
         show(ServerSignInViewController(context: context, server: server, installation: instanceId.map { .expected($0) } ?? .unchecked), context: context, from: controller)
     }
 
@@ -93,10 +97,14 @@ enum AccountAdding {
         if let start = first as? StartViewController {
             start.onClose = close
         } else {
-            // The flow's, not the welcome's: a welcome put back after the pass
-            // ends wears the same button.
-            let step = (first as? CloudFullscreenViewController)?.onboardingStep
-            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in
+            // The flow moves the button to whatever screen is its first
+            // (`CloudFlowDriver`): it leaves the step on screen as it is
+            // pressed, else the one it opened on. The onboarding chat is
+            // never another's step, before its first page either.
+            let opened = (first as? CloudFullscreenViewController)?.onboardingStep
+            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
+                let top = navigation?.topViewController as? CloudFullscreenViewController
+                let step = top is CloudOnboardingChatViewController ? top?.onboardingStep : top?.onboardingStep ?? opened
                 if let step {
                     Analytics.shared.controlUsed(.close, on: step)
                     Analytics.shared.onboardingLeft(step, how: .close)

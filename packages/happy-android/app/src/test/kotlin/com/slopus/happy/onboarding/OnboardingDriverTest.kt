@@ -182,4 +182,52 @@ class OnboardingDriverTest {
         scope.runCurrent()
         assertEquals(false, kept.last())
     }
+
+    @Test
+    fun aChatsServerIsReadOnEventsAndOnComingBackAndNeverOnATimer() {
+        val scope = TestScope(StandardTestDispatcher())
+        val events = MutableSharedFlow<AgentEvent>(extraBufferCapacity = 8)
+        // Its onboarding chat is on screen (the link runs), and it is not the open connection.
+        val active = MutableStateFlow(false)
+        val open = MutableStateFlow(false)
+        var reads = 0
+        // A Desktop handoff the open connection's walk would read every 5 s for.
+        val waiting = CloudOnboarding(false, desktopHandoff = DesktopHandoff(DesktopHandoff.State.Waiting, required = false, expiresAt = Long.MAX_VALUE))
+        val driver = OnboardingDriver({ reads++; waiting }, { null }, events, active, scope, open = open)
+        scope.advanceTimeBy(60_000)
+        scope.runCurrent()
+        assertEquals(0, reads)
+        // The chat shows: one read.
+        active.value = true
+        scope.runCurrent()
+        assertEquals(1, reads)
+        // No events: no reads, however long.
+        scope.advanceTimeBy(120_000)
+        scope.runCurrent()
+        assertEquals(1, reads)
+        // One read for each event that may move a gate, and for a reconnect's hello.
+        events.tryEmit(event("onboarding.updated"))
+        scope.runCurrent()
+        assertEquals(2, reads)
+        events.tryEmit(event(AgentEvent.HELLO))
+        scope.runCurrent()
+        assertEquals(3, reads)
+        scope.advanceTimeBy(120_000)
+        scope.runCurrent()
+        assertEquals(3, reads)
+        // Away and back in front: one read.
+        active.value = false
+        scope.runCurrent()
+        active.value = true
+        scope.runCurrent()
+        assertEquals(4, reads)
+        assertTrue(driver.answered.value!!.desktopHandoff!!.waiting)
+        // Opened after Complete, the walk's own timed reads run as they always did.
+        open.value = true
+        scope.runCurrent()
+        val opened = reads
+        scope.advanceTimeBy(5_100)
+        scope.runCurrent()
+        assertTrue(reads > opened)
+    }
 }

@@ -34,6 +34,12 @@ final class ChatUltraKeyboard: NSObject {
         var compensates: Bool?
         /// The library's motion has ended: nothing may keep animating.
         var finishes = false
+        /// Where the keyboard is headed, once it is no longer the
+        /// finger's: away (`down`) or back up (`up`); nil while a finger
+        /// tracks it, or for a move that is neither.
+        var heading: Heading?
+
+        enum Heading { case up, down }
     }
 
     /// Kept until this is dropped, even past a renderer switch, so what the
@@ -50,6 +56,57 @@ final class ChatUltraKeyboard: NSObject {
     /// Read the layout guide at the next layout: the keyboard wasn't
     /// followed while the screen was away.
     private var resync = true
+    /// Until then every layout reads the layout guide: the system is
+    /// moving the keyboard without telling (a foldable's hinge bent).
+    private var followsGuideUntil: CFTimeInterval = 0
+    var followsGuide: Bool { isActive && CACurrentMediaTime() < followsGuideUntil }
+    /// A foldable half open as a laptop (`FoldWatch`): the card rests on
+    /// the keys themselves (the system frames the keyboard higher, with
+    /// empty room over them), but never below the fold, so the whole
+    /// conversation is on the upper half.
+    var bent = false {
+        didSet { if bent != oldValue { hingeMoved(bending: bent) } }
+    }
+    /// The controller's heights onto ours, for one drive while bent: it
+    /// measures the keys, the card rests at the fold, so a finger's drag
+    /// carries the card from its rest to the screen's foot with no jump.
+    private var driveScale: CGFloat?
+    /// Until then a keyboard the system moves at once (its notification
+    /// with no duration) is moved on a motion of the app's: the hinge moved.
+    private var hingeMotionUntil: CFTimeInterval = 0
+
+    /// Bent, the system moves the keyboard up with no notification until
+    /// later: the guide is followed. Straightened, its notification comes
+    /// at once, while the guide still reads the bent rest: only that.
+    private func hingeMoved(bending: Bool) {
+        hingeMotionUntil = CACurrentMediaTime() + 2
+        if bending { followGuide(for: 1); return }
+        followsGuideUntil = 0
+        settling = nil
+        // Its notification may have come while still bent, clamped to the
+        // fold: the keyboard it framed, unclamped now, eases the card down.
+        // If it is yet to come, it comes within a frame or two and is
+        // the one that moves the card.
+        generation &+= 1
+        let generation = generation
+        // The keys may still be on their way: looked at twice.
+        for delay in [0.15, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.isActive, self.generation == generation, !self.isDriving, self.notifiedCovered > 0 else { return }
+                let target = self.rested(self.notifiedCovered)
+                guard abs(target - self.height) > 0.5 else { return }
+                self.notifiedHeight = target
+                let held = self.list.isTracking || self.list.isDragging || self.list.isDecelerating
+                self.take(target, Change(transition: .easeInOut(0.3), compensates: !held, heading: target > self.height ? .up : .down))
+            }
+        }
+    }
+    /// How far the last notification's keyboard covers `view`, as the
+    /// system frames it.
+    private var notifiedCovered: CGFloat = 0
+
+    /// A height the guide was read at while it is followed, on its way.
+    private var settling: CGFloat?
     /// Moves when the screen goes, with every notification and with every
     /// update of the controller's, so only the latest notification queued
     /// behind the list's pass applies, and none once the screen has gone or
@@ -107,6 +164,7 @@ final class ChatUltraKeyboard: NSObject {
         guard isActive else { return }
         isActive = false
         generation &+= 1
+        driveScale = nil
         dismissal?.invalidate()
         dismissal = nil
     }
@@ -130,10 +188,25 @@ final class ChatUltraKeyboard: NSObject {
     /// would hold the dock up by the old safe area after a turn or a resized
     /// window.
     func prepareLayout(guideTop: CGFloat) {
-        guard isActive, resync, let view, view.window != nil, !isDriving else { return }
-        resync = false
+        guard isActive, resync || followsGuide, let view, view.window != nil, !isDriving else { return }
         let covered = view.bounds.maxY - guideTop
-        height = covered > view.safeAreaInsets.bottom + 0.5 ? covered : 0
+        let target = covered > view.safeAreaInsets.bottom + 0.5 ? rested(covered) : 0
+        if resync {
+            resync = false
+            height = target
+            return
+        }
+        // The hinge moved the keyboard: the card goes there on a motion of
+        // its own, with the newest row, after this pass.
+        guard abs(target - height) > 0.5, abs(target - (settling ?? -1)) > 0.5 else { return }
+        settling = target
+        let generation = generation
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isActive, self.generation == generation, !self.isDriving else { return }
+            self.settling = nil
+            let held = self.list.isTracking || self.list.isDragging || self.list.isDecelerating
+            self.take(target, Change(transition: .easeInOut(0.3), compensates: !held))
+        }
     }
 
     /// A swipe back let go of: the keyboard came back with the screen,
@@ -145,6 +218,15 @@ final class ChatUltraKeyboard: NSObject {
         guard isActive else { return }
         generation &+= 1
         resync = true
+    }
+
+    /// The hinge bent or straightened: the system moves the keyboard to
+    /// its new rest with no notification, and the layout guide follows it.
+    /// For `duration`, every layout reads the keyboard off the guide.
+    func followGuide(for duration: TimeInterval) {
+        guard isActive else { return }
+        generation &+= 1
+        followsGuideUntil = CACurrentMediaTime() + duration
     }
 
     /// After the screen's layout: the controller finds the keyboard and
@@ -171,9 +253,17 @@ final class ChatUltraKeyboard: NSObject {
         // leave the rows coasting before its return arrives: moved against
         // that, they'd ride up with the composer and turn back.
         let held = list.isTracking || list.isDragging || list.isDecelerating
-        take(CGFloat(update.height), Change(
+        var height = CGFloat(update.height)
+        if driveScale == nil {
+            driveScale = bent && height > 0.5 && self.height > 0.5 ? self.height / height : 1
+        }
+        height *= driveScale ?? 1
+        let finishes = update.transition.isImmediate && update.phase != .tracking
+        if finishes { driveScale = nil }
+        take(height, Change(
             transition: update.transition, compensates: !held,
-            finishes: update.transition.isImmediate && update.phase != .tracking
+            finishes: finishes,
+            heading: update.phase == .dismissing ? .down : update.phase == .returning ? .up : nil
         ))
     }
 
@@ -182,12 +272,57 @@ final class ChatUltraKeyboard: NSObject {
     /// that took the keyboard meanwhile keeps it.
     private func notified(height: CGFloat, _ change: Change) {
         generation &+= 1
+        if !isDriving { driveScale = nil }
         let generation = generation
         let apply: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, self.isActive, self.generation == generation, !self.isDriving else { return }
             self.take(height, change)
         }
         list.performAfterCurrentPass(apply)
+    }
+
+    /// How far the card stands over the foot for a keyboard the system
+    /// frames `covered` high: while bent, on its keys, but at the fold at
+    /// the lowest, where the fold runs across the screen.
+    private func rested(_ covered: CGFloat) -> CGFloat {
+        guard covered > 0, let view, let window = view.window else { return covered }
+        var top = view.bounds.maxY - covered
+        // The keys themselves: a foldable frames its keyboard higher than
+        // they are drawn, bent always and flat now and then (as it opens,
+        // or the bent frame kept after straightening).
+        if let keys = Self.keysTop(in: window).map({ view.convert(CGPoint(x: 0, y: $0), from: window).y }), keys < view.bounds.maxY {
+            top = max(top, keys)
+        }
+        guard bent else { return max(0, view.bounds.maxY - top) }
+        let space = window.screen.coordinateSpace
+        if space.bounds.height > space.bounds.width {
+            top = min(top, view.convert(CGPoint(x: 0, y: space.bounds.height / 2), from: space).y)
+        }
+        return max(0, view.bounds.maxY - top)
+    }
+
+    /// The top of the keyboard's host view in `window`, found as
+    /// UltraView's controller finds it (`KeyboardHostLookup`): nil where
+    /// the private hierarchy isn't there.
+    private static func keysTop(in window: UIWindow) -> CGFloat? {
+        let delegateSelector = NSSelectorFromString("keyboardSceneDelegate")
+        let windowSelector = NSSelectorFromString("keyboardWindow")
+        guard let scene = window.windowScene, scene.responds(to: delegateSelector),
+              let delegate = scene.perform(delegateSelector)?.takeUnretainedValue() as? NSObject,
+              delegate.responds(to: windowSelector),
+              let keyboard = delegate.perform(windowSelector)?.takeUnretainedValue() as? UIWindow,
+              !keyboard.isHidden else { return nil }
+        func named(_ view: UIView, _ suffixes: [String]) -> Bool {
+            let name = NSStringFromClass(type(of: view))
+            return name.hasPrefix("UI") && suffixes.contains(where: name.hasSuffix)
+        }
+        for container in keyboard.subviews where named(container, ["InputSetContainerView", "TrackingWindowView"]) && !container.isHidden {
+            for host in container.subviews where named(host, ["InputSetHostView", "KeyboardItemContainerView"]) && !host.isHidden && host.bounds.height > 0 {
+                let frame = host.convert(host.bounds, to: keyboard)
+                return frame.minY + keyboard.frame.minY - window.frame.minY
+            }
+        }
+        return nil
     }
 
     private func take(_ height: CGFloat, _ change: Change) {
@@ -211,8 +346,76 @@ final class ChatUltraKeyboard: NSObject {
         // with `followsUndockedKeyboard` off.
         let docked = local.maxY >= view.bounds.maxY - 1
         notifiedMotionEnd = CACurrentMediaTime() + max(0, duration)
-        notifiedHeight = docked ? max(0, view.bounds.maxY - local.minY) : 0
-        notified(height: notifiedHeight, Change(transition: duration > 0 ? .keyboard(duration) : .immediate))
+        let before = height
+        notifiedCovered = docked ? max(0, view.bounds.maxY - local.minY) : 0
+        notifiedHeight = rested(notifiedCovered)
+        // A move the system makes at once that the eye should see: the
+        // hinge just moved, or the keyboard opens (a foldable can announce
+        // its keyboard with no motion). The card eases there.
+        let eases = duration == 0 && abs(notifiedHeight - before) > 0.5
+            && (CACurrentMediaTime() < hingeMotionUntil || (before < 0.5 && notifiedHeight > 0))
+        let held = list.isTracking || list.isDragging || list.isDecelerating
+        // Opening flat, the keys not yet where the frame says: the system
+        // is still laying the keyboard out (its first open comes framed as
+        // if bent). The card waits for the keys rather than rise past them.
+        if before < 0.5, !bent, abs(notifiedHeight - notifiedCovered) > 0.5 {
+            openOnceSettled(duration: duration)
+            return
+        }
+        notified(height: notifiedHeight, Change(
+            transition: duration > 0 ? .keyboard(duration) : eases ? .easeInOut(0.3) : .immediate,
+            compensates: eases ? !held : nil,
+            heading: duration > 0 || eases ? (notifiedHeight > before ? .up : .down) : nil
+        ))
+        if notifiedCovered > 0 { watchKeys(for: max(0.3, duration)) }
+    }
+
+    private func openOnceSettled(duration: Double) {
+        generation &+= 1
+        let generation = generation
+        let start = CACurrentMediaTime()
+        func look() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in
+                guard let self, self.isActive, self.generation == generation, !self.isDriving, self.notifiedCovered > 0 else { return }
+                let target = self.rested(self.notifiedCovered)
+                let elapsed = CACurrentMediaTime() - start
+                guard abs(target - self.notifiedHeight) > 0.5 || elapsed > 0.2 else {
+                    self.notifiedHeight = target
+                    return look()
+                }
+                self.notifiedHeight = target
+                let left = duration - elapsed
+                self.notified(height: target, Change(
+                    transition: left > 0.15 ? .keyboard(left) : .easeInOut(0.3),
+                    compensates: left > 0.15 ? nil : true,
+                    heading: .up
+                ))
+                self.watchKeys(for: 0.3)
+            }
+        }
+        look()
+    }
+
+    /// Follow the keys for a moment after a notification: a foldable can
+    /// lay its keyboard out again right after announcing it (the first
+    /// open, flat, comes framed as if bent), and the card retargets in
+    /// flight instead of landing high and then dropping.
+    private func watchKeys(for span: CFTimeInterval) {
+        let generation = generation
+        let until = CACurrentMediaTime() + span
+        func look() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in
+                guard let self, self.isActive, self.generation == generation, !self.isDriving, self.notifiedCovered > 0 else { return }
+                let target = self.rested(self.notifiedCovered)
+                if abs(target - self.notifiedHeight) > 0.5 {
+                    self.notifiedHeight = target
+                    let held = self.list.isTracking || self.list.isDragging || self.list.isDecelerating
+                    self.take(target, Change(transition: .easeInOut(0.25), compensates: !held, heading: target > self.height ? .up : .down))
+                }
+                if CACurrentMediaTime() < until { look() }
+            }
+        }
+        look()
     }
 
     @objc private func keyboardDidHide(_ notification: Notification) {
@@ -242,7 +445,9 @@ final class ChatUltraKeyboard: NSObject {
 @MainActor
 enum ChatComposerMotion {
     static func follow(list: UltraListView, riders: [UIView], scrim: UIView, finishes: Bool, layout: () -> Void) {
-        let drawn = riders.map { $0.layer.presentation()?.frame ?? $0.frame }
+        // Positions, not frames: a rider's own change of size (the card's
+        // fold, anchored at its foot) is no part of the ride.
+        let drawn = riders.map { $0.layer.presentation()?.position.y ?? $0.layer.position.y }
         let scrimHeight = scrim.layer.presentation()?.bounds.height ?? scrim.bounds.height
         let insets = list.viewportInsets
         CATransaction.begin()
@@ -251,7 +456,7 @@ enum ChatComposerMotion {
         let moved = list.viewportInsets != insets
         if moved || finishes {
             for (rider, old) in zip(riders, drawn) {
-                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old.midY - rider.frame.midY) : 0)
+                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old - rider.layer.position.y) : 0)
             }
             list.applyViewportMotion(to: scrim.layer, keyPath: "bounds.size.height", displacement: moved ? Double(scrimHeight - scrim.bounds.height) : 0)
         }

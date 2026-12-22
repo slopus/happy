@@ -28,10 +28,8 @@
     <string name="computer_step_body">Sign in to %1$s on your computer with this phone.</string>
     <string name="computer_step_body_ai">Sign in to %1$s on your computer with this phone. You’ll set up AI on your computer.</string>
     <string name="computer_step_download">Download Happy from %1$s on your computer and open it.</string>
-    <string name="computer_step_switch">Switch to %1$s at the top, then click the rainbow %2$s button.</string>
-    <!-- Named as the computer shows them: desktop's Local / Happy Cloud toggle and its rainbow button. -->
+    <!-- Happy Cloud is a product name. The desktop button is localized in computerStep.desktopButton. -->
     <string name="computer_step_cloud" translatable="false">Happy Cloud</string>
-    <string name="computer_step_desktop_button" translatable="false">Continue mobile onboarding</string>
     <string name="computer_step_scan">Tap the rainbow %1$s button below and scan the code your computer shows.</string>
     <string name="computer_step_not_code">This isn\'t a sign-in code. Scan the QR code Happy shows on your computer.</string>
 </resources>

@@ -6,34 +6,42 @@ import HappyCore
 extension Strings {
     enum CloudOnboardingChat {
         /// The typing indicator, to VoiceOver.
-        static let typing = "Happy is writing"
-        static let placeholder = "Message"
-        static let send = "Send"
-        static let complete = "Complete"
-        static let tryAgain = "Try again"
+        static var typing: String { L.native_cloudOnboardingChat_typing }
+        static var placeholder: String { L.native_cloudOnboardingChat_placeholder }
+        static var send: String { L.native_cloudOnboardingChat_send }
+        static var complete: String { L.native_cloudOnboardingChat_complete }
+        /// The theme picker's pill, naming the look tried.
+        static func useTheme(_ name: String) -> String { L.native_cloudOnboardingChat_useTheme(name: name) }
+        static var tryAgain: String { L.native_cloudOnboardingChat_tryAgain }
+        /// Under options ticked several at a time: sends those ticked.
+        static var continueAction: String { L.native_cloudOnboardingChat_continueAction }
         /// A server in Your servers whose chat is still open.
-        static let listedTitle = "New server"
-        static let listedSubtitle = "Finish setting it up"
+        static var listedTitle: String { L.native_cloudOnboardingChat_listedTitle }
+        static var listedSubtitle: String { L.native_cloudOnboardingChat_listedSubtitle }
 
         /// Under an answer that hasn't reached the server after a few tries.
-        static let reconnecting = "Reconnecting…"
+        static var reconnecting: String { L.native_cloudOnboardingChat_reconnecting }
+        /// The phone couldn't sign in to the server a setup step is done on; it keeps trying.
+        static var notJoined: String { L.native_cloudOnboardingChat_notJoined }
+        /// The agent hasn't moved on for much longer than it takes.
+        static var stalled: String { L.native_cloudOnboardingChat_stalled }
 
         static func problem(_ problem: OnboardingChatState.Problem) -> String {
             let reason: OnboardingChatState.Reason
             let what: String
             switch problem {
-            case .read(let r): (reason, what) = (r, "The chat couldn’t be loaded.")
-            case .send(let r): (reason, what) = (r, "Your answer wasn’t taken.")
-            case .complete(let r): (reason, what) = (r, "Your server couldn’t be set up.")
+            case .read(let r): (reason, what) = (r, L.native_cloudOnboardingChat_reason_read)
+            case .send(let r): (reason, what) = (r, L.native_cloudOnboardingChat_reason_send)
+            case .complete(let r): (reason, what) = (r, L.native_cloudOnboardingChat_reason_complete)
             }
             switch reason {
-            case .unknownMessage: return "\(what) The chat moved on; answer its latest message."
+            case .unknownMessage: return L.native_cloudOnboardingChat_problem_unknownMessage(what: "\(what)")
             case .invalidAnswer(let message?): return "\(what) \(message)"
-            case .invalidAnswer(nil): return "\(what) Try a different answer."
-            case .tooLong: return "That’s too long for one message. Try something shorter."
-            case .tooMany: return "This chat has taken all the messages it can."
-            case .notCompletable: return "The chat isn’t finished yet."
-            case .unreadable: return "\(what) The app couldn’t read Happy Cloud’s answer. Updating the app may help."
+            case .invalidAnswer(nil): return L.native_cloudOnboardingChat_problem_invalidAnswer(what: "\(what)")
+            case .tooLong: return L.native_cloudOnboardingChat_problem_tooLong
+            case .tooMany: return L.native_cloudOnboardingChat_problem_tooMany
+            case .notCompletable: return L.native_cloudOnboardingChat_problem_notCompletable
+            case .unreadable: return L.native_cloudOnboardingChat_problem_unreadable(what: "\(what)")
             case .refused(let message?): return "\(what) \(message)"
             case .refused(nil): return what
             }

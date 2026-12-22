@@ -267,6 +267,17 @@ class MessagingLayoutTest {
         rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
     }
 
+    /** The server's layout never places what the reader hid, so a row for it would stand on top for good. */
+    @Test
+    fun whatTheReaderHidHasNoRow() {
+        val list = MessagingFixtures.list.copy(channels = MessagingFixtures.list.channels.map {
+            if (it.id == "d-group" || it.id == "c-random") it.copy(membership = it.membership.copy(hidden = true)) else it
+        })
+        val ids = feed(list).rows.mapNotNull { (it as? AgentFeedRow.Channel)?.channelId ?: (it as? AgentFeedRow.DirectMessage)?.channelId }
+        assertEquals(setOf("c-general", "c-design", "c-releases", "d-grace"), ids.toSet())
+        assertEquals(4, ids.size)
+    }
+
     @Test
     fun aServerWithoutMessagingHasNoSections() {
         val rows = feed(MessagingList(available = false, loaded = true)).rows
@@ -286,7 +297,7 @@ class MessagingLayoutTest {
             androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {
             ChannelScreen(
-                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
+                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions, _ -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
                 onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
             )
         }
@@ -381,7 +392,12 @@ class MessagingLayoutTest {
         val status = rule.node(ConversationScreenTags.STATUS).bounds
         assertEquals("the status line's top", channelStatus.top, status.top)
         assertEquals("the status line's height", channelStatus.height, status.height)
-        assertEquals("the action's box is compose's", rule.node(ConversationScreenTags.COMPOSE).bounds, channelAction)
+        // The agent chat has no action (compose is home's alone); the channel's mirrors Back across the bar.
+        val bar = channel[0]
+        val back = channel[1]
+        assertEquals("the action is Back's size", back.width, channelAction.width)
+        assertEquals("the action stands where Back does", back.top, channelAction.top)
+        assertEquals("the action is as far in from the end as Back is from the start", back.left - bar.left, bar.right - channelAction.right)
     }
 
     @Test
@@ -785,7 +801,7 @@ class MessagingLayoutTest {
         rule.setHappyContent {
             ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
                 draftFiles = draft.value, onAddAttachments = {},
-                onSendAttached = { text, _ -> attached += text; true })
+                onSendAttached = { text, _, _ -> attached += text; true })
         }
         rule.node(ConversationComposerTags.MORE).assertExists()
         rule.node(ConversationComposerTags.PICTURES).assertExists()

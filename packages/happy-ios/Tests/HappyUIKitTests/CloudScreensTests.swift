@@ -1060,13 +1060,21 @@ final class CloudScreensTests: XCTestCase {
     /// list loads again and the new server is there.
     /// The API out of reach, or the session's refresh failing on the
     /// network, says so over Try Again and keeps the account: no sign-out.
+    /// It is said about the connection, never Happy Cloud (`Connectivity`):
+    /// the error's own word where it has one, else Happy couldn't connect.
     func testAnUnreachableAPIKeepsTheAccountAndSaysSo() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
-        for error: any Error in [OAuthError.network, URLError(.notConnectedToInternet)] {
+        let said: [(any Error, String)] = [
+            (OAuthError.network, "Happy couldn’t connect. Check your internet connection and try again."),
+            (URLError(.notConnectedToInternet), "You’re offline. Happy will reconnect when you’re back online."),
+        ]
+        for (error, words) in said {
+            // No earlier check stands in for this one's words.
+            HappyCore.Connectivity.shared.stub(.failed(nil))
             let (_, navigation) = flow(account, context: context(), load: { throw error })
             let screen = try await list(in: navigation)
             await settle { screen.toast.isShowing }
-            XCTAssertEqual(screen.toast.message, "Happy Cloud couldn’t be reached. Check your connection and try again.")
+            XCTAssertEqual(screen.toast.message, words)
             XCTAssertFalse(screen.primary.isHidden, "no Try Again")
             XCTAssertTrue(navigation.topViewController === screen, "still on the servers, not signed out")
             XCTAssertTrue(CloudScreens.account === account)
@@ -1298,8 +1306,10 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// The API out of reach: Try Again asks for the invite again; and when
-    /// it is the join that failed, Try Again joins again.
+    /// it is the join that failed, Try Again joins again. A gateway's 503
+    /// is said as Happy not connecting, never in the server's words.
     func testTryAgainRepeatsWhatFailed() async throws {
+        let couldntConnect = "Happy couldn’t connect. Check your internet connection and try again."
         let http = CloudHTTP()
         await http.answer("POST /v1/invites/preview", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
         let (screen, navigation) = inviteScreen(http, account: CloudAccount.preview(token: "account", http: http))
@@ -1308,9 +1318,9 @@ final class CloudScreensTests: XCTestCase {
         let loading = frames(screen)
         await settle { screen.phase != .loading }
         screen.view.layoutIfNeeded()
-        XCTAssertEqual(screen.phase, .failed("Try again in a moment."))
+        XCTAssertEqual(screen.phase, .failed(couldntConnect))
         XCTAssertEqual(screen.primary.title, "Try Again")
-        XCTAssertEqual(screen.toast.message, "Try again in a moment.", "what went wrong is the toast's")
+        XCTAssertEqual(screen.toast.message, couldntConnect, "what went wrong is the toast's")
         XCTAssertEqual(screen.status.string, "", "and takes no line of the screen")
         XCTAssertEqual(frames(screen), loading, "nothing moved for the failure")
         let card = screen.toast.cardFrame
@@ -1328,10 +1338,10 @@ final class CloudScreensTests: XCTestCase {
         screen.primary.tapped()
         await settle { if case .failed = screen.phase { true } else { false } }
         screen.view.layoutIfNeeded()
-        XCTAssertEqual(screen.phase, .failed("Try again in a moment."))
+        XCTAssertEqual(screen.phase, .failed(couldntConnect))
         XCTAssertEqual(screen.titleLabel.string, "Join Acme", "the server stays")
         XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Viewer.", "and what it offers")
-        XCTAssertEqual(screen.toast.message, "Try again in a moment.")
+        XCTAssertEqual(screen.toast.message, couldntConnect)
         XCTAssertEqual(screen.primary.title, "Try Again")
         XCTAssertFalse(screen.primary.isLoading)
         XCTAssertEqual(frames(screen), loading)
@@ -1562,7 +1572,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(navigation.viewControllers.contains { $0 === screen }, "the invite's screen is over once it is taken")
         XCTAssertTrue(navigation.viewControllers.first is CloudServersViewController, "over the account's list: \(navigation.viewControllers)")
         await settle { !connecting.primary.isHidden }
-        XCTAssertEqual(connecting.toast.message, "Try again in a moment.")
+        XCTAssertEqual(connecting.toast.message, "Happy couldn’t connect. Check your internet connection and try again.", "a gateway's 503, said as Happy not connecting")
 
         // Try Again, now working.
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)

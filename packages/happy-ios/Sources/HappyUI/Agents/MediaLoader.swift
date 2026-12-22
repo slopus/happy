@@ -24,6 +24,8 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     let library: MediaLibrary?
     private var tools: [String: Media] = [:]
     private var sent: [String: Data] = [:]
+    /// The attachment each picture on its way becomes, once hashed.
+    private var attachments: [String: String] = [:]
     /// Files still on their way, read from their copy on this phone.
     private var local: [String: ChatItem.SentFile] = [:]
     private var streams: [String: MediaStream] = [:]
@@ -85,15 +87,18 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
                 case .sentFile(let file): local[Self.sentKey(file.id)] = file
                 case .gallery(let media, _), .tree(let media, _): for one in media { tools[one.key] = one }
                 case .file(let one): tools[one.key] = one
-                case .genUI(let toolCallId, _, let pictures, _, _):
+                case .genUI(let toolCallId, _, let pictures, _, _), .widget(_, _, .genUI(let toolCallId, _, let pictures, _, _)):
                     // A card's pictures are its call's media, read as the chat's own are.
                     for one in pictures.values.map({ GenUIMessageFiles.media(toolCallId: toolCallId, $0) }) { tools[one.key] = one }
-                case .text, .artifact, .sidebarProposal: break
+                case .text, .artifact, .sidebarProposal, .space, .widget: break
                 }
             }
         }
         startAutomatic()
     }
+
+    /// A file the composer's bar shows, of no row yet.
+    func register(_ one: Media) { if tools[one.key] == nil { tools[one.key] = one } }
 
     nonisolated static func sentKey(_ id: String) -> String { "sent/\(id)" }
 
@@ -111,6 +116,9 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     /// Where its bytes come from: the computer's media or attachment
     /// route, a range at a time. A 404 is a file no longer there.
     func source(_ media: Media) -> MediaSource {
+        // Of a message on its way here from a channel: read there, and kept
+        // under the attachment it becomes.
+        if let origin = media.origin { return client.messagingMedia(origin.channelId, file: origin.file) }
         let client = client
         let agentId = agentId
         return MediaSource(length: media.item.size.map { Int($0) }) { range in
@@ -175,20 +183,35 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
     func image(_ key: String, pixels: Int) async -> UIImage? {
         if let cached = cachedImage(key, pixels: pixels) { return cached }
         let image: UIImage?
+        // A picture on its way is kept under the attachment it becomes
+        // too (`Media.key`), so its tile keeps it once the computer has it
+        // rather than reading it back.
+        var attachment = attachments[key]
         if let data = sent[key] {
-            image = await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
+            let known = attachment
+            (image, attachment) = await Task.detached(priority: .userInitiated) { (Images.decode(data, maxPixels: pixels), known ?? Attachments.id(data)) }.value
         } else if let file = local[key] {
             image = await Self.picture(file, pixels: pixels)
+            if attachment == nil, !file.isVideo { attachment = await Task.detached(priority: .utility) { try? Attachments.id(file: file.file) }.value }
         } else if let media = tools[key] {
             image = media.isVideo ? await poster(media, pixels: pixels) : await picture(media, pixels: pixels)
         } else {
             image = nil
         }
-        if let image, pixels > images.object(forKey: key as NSString)?.pixels ?? 0 {
-            let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-            images.setObject(Decoded(pixels: pixels, image: image), forKey: key as NSString, cost: cost)
+        if let image {
+            keep(image, pixels: pixels, key: key)
+            if let attachment {
+                attachments[key] = attachment
+                keep(image, pixels: pixels, key: "attachment/\(attachment)")
+            }
         }
         return image
+    }
+
+    private func keep(_ image: UIImage, pixels: Int, key: String) {
+        guard pixels > images.object(forKey: key as NSString)?.pixels ?? 0 else { return }
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        images.setObject(Decoded(pixels: pixels, image: image), forKey: key as NSString, cost: cost)
     }
 
     /// A tool's picture from the library: read first where the rules or a

@@ -270,7 +270,7 @@ final class ComputeViewController: SettingsPageViewController {
             concurrency.footer = Text.concurrencyNote(most: node.concurrencyRange.upperBound)
             cards.append([concurrency])
         }
-        let lastSeen = node.lastSeenAt.map { Date(timeIntervalSince1970: $0 / 1000).formatted(date: .abbreviated, time: .shortened) } ?? Text.unknown
+        let lastSeen = node.lastSeenAt.map { Date(timeIntervalSince1970: $0 / 1000).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale)) } ?? Text.unknown
         let system = [Text.platform(node.os), node.osVersion, node.arch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         cards.append([
             fact("compute-os", Text.operatingSystem, system.isEmpty ? Text.unknown : system),
@@ -284,7 +284,7 @@ final class ComputeViewController: SettingsPageViewController {
             disk.footer = Text.hostNote
             cards.append([
                 fact("compute-backend", Text.backend, node.backend ?? Text.unknown),
-                fact("compute-host-cpu", Text.cpu, node.host?.cpuCores.map { $0.formatted() } ?? Text.unknown),
+                fact("compute-host-cpu", Text.cpu, node.host?.cpuCores.map { $0.formatted(.number.locale(AppLocalization.locale)) } ?? Text.unknown),
                 fact("compute-host-memory", Text.memory, Self.bytes(node.host?.totalMemoryBytes)), disk,
             ])
         }

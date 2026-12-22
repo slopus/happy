@@ -316,10 +316,8 @@ class ProseRowsTest {
         val paragraph = rule.onNodeWithText("The callback rewrites the URL", substring = true).fetchSemanticsNode()
         val actions = paragraph.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
         assertEquals(listOf("the auth docs"), actions.map { it.label })
-        // The code block stays MarkdownView's own, with its copy button.
+        // The code block stays MarkdownView's own.
         rule.node(MarkdownTags.CODE_BLOCK).assertIsDisplayed()
-        rule.node(MarkdownTags.CODE_COPY).assertIsDisplayed()
-        assertEquals(1, rule.onAllNodesWithTag(MessageTags.AGENT_COPY, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     private class Calls {

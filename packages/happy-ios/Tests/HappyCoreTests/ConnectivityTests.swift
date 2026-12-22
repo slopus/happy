@@ -26,6 +26,16 @@ final class ConnectivityTests: XCTestCase {
         XCTAssertEqual(ConnectivityDiagnosis.classify(pathSatisfied: true, error: nil, probe: .failed(nil)), .unknown)
     }
 
+    /// An ordinary reconnect is never checked: only a link still away after
+    /// `checkAfter` is, and one away that long already is checked at once.
+    func testCheckWaitsOutAnOrdinaryReconnect() {
+        let away = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(Connectivity.checkDelay(awaySince: away, now: away), Connectivity.checkAfter)
+        XCTAssertEqual(Connectivity.checkDelay(awaySince: away, now: away.addingTimeInterval(4)), Connectivity.checkAfter - 4)
+        XCTAssertEqual(Connectivity.checkDelay(awaySince: away, now: away.addingTimeInterval(Connectivity.checkAfter)), 0)
+        XCTAssertEqual(Connectivity.checkDelay(awaySince: away, now: away.addingTimeInterval(60)), 0)
+    }
+
     func testProbeAnswer() {
         let apple = Data("<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>".utf8)
         XCTAssertEqual(ConnectivityDiagnosis.probe(status: 200, redirected: false, body: apple), .success)

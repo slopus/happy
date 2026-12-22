@@ -103,7 +103,8 @@ fun StackHeader(
                 BackOrSidebarToggle {
                     IconButton(
                         onClick = {
-                            com.slopus.happy.analytics.Analytics.control(if (closes) com.slopus.happy.analytics.Control.Close else com.slopus.happy.analytics.Control.Back)
+                            // A dialog's ✕ closes the dialog: the step it is over is not left.
+                            com.slopus.happy.analytics.Analytics.control(if (closes) com.slopus.happy.analytics.Control.Close else com.slopus.happy.analytics.Control.Back, leaves = !closes)
                             onBack()
                         },
                         modifier = Modifier.testTag(HeaderTags.LEFT),

@@ -871,6 +871,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.showThinking, accessory: .toggle, isOn: context.account.localSettings.showsThinking, toggled: { [weak self] on in
                 self?.context.account.localSettings.showsThinking = on
             })].withFooter(Strings.ThinkingShown.description),
+            // This phone's: a chat open under Settings reads it as it comes back.
+            [Row(SettingsIndex.alwaysBubbles, accessory: .toggle, isOn: context.account.localSettings.alwaysBubbles, toggled: { [weak self] on in
+                self?.context.account.localSettings.alwaysBubbles = on
+            })].withFooter(Strings.AlwaysBubbles.description),
             // This phone's: home lays it on as it comes back.
             [Row(SettingsIndex.highlightSubtasks, accessory: .toggle, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
                 self?.context.account.localSettings.highlightsSubtasks = on
@@ -942,9 +946,6 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.chatPages, accessory: .toggle, isOn: context.account.localSettings.chatPages, toggled: { [weak self] on in
                 self?.context.account.localSettings.chatPages = on
             })].withFooter(Strings.ChatPages.settingFooter),
-            [Row(SettingsIndex.contextRing, accessory: .toggle, isOn: context.account.localSettings.contextRing, toggled: { [weak self] on in
-                self?.context.account.localSettings.contextRing = on
-            })].withFooter(Strings.ChatPages.contextRingFooter),
             [Row(SettingsIndex.subtleSend, accessory: .toggle, isOn: context.account.localSettings.subtleSendButton, toggled: { [weak self] on in
                 self?.context.account.localSettings.subtleSendButton = on
             })].withFooter(Strings.ChatPages.subtleSendFooter),
@@ -1022,7 +1023,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// Developer mode's own rows, after Version, in English only.
     private func developerRows() -> [SettingsRow] {
         guard context.account.localSettings.devModeEnabled else { return [] }
-        return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]
+        return [SettingsRow(id: "genui-fixtures", title: "Gen UI fixtures", action: { [weak self] in self?.show(GenUIFixturesViewController()) })]  // localization: ignore (developer-only)
     }
 
     /// A Happy Cloud server's AI providers: the connections its chats run on.

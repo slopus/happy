@@ -7,155 +7,155 @@ import HappyCore
 extension Strings {
     public enum Home {
         /// `tabs.sessions`: the phone header's title.
-        public static var sessionsTitle: String { localized("tabs.sessions", "Sessions") }
+        public static var sessionsTitle: String { L.tabs_sessions }
 
         /// `status.*`, the socket states HomeHeaderTitle.tsx names.
         public static func connectionStatus(_ status: RealtimeStatus) -> String {
             switch status {
-            case .connected: localized("status.connected", "connected")
-            case .connecting: localized("status.connecting", "connecting")
-            case .disconnected: localized("status.disconnected", "disconnected")
-            case .error: localized("status.error", "error")
+            case .connected: L.status_connected
+            case .connecting: L.status_connecting
+            case .disconnected: L.status_disconnected
+            case .error: L.status_error
             }
         }
 
         // Home's notice in place of the list (HomeNoticeViewController);
         // not in happy-app, which showed onboarding screens instead.
-        public static let noComputerTitle = "Connect a computer"
-        public static let noComputerDescription = "Open Happy on your computer and scan the code it shows to connect it to this account."
-        public static let offlineDescription = "Happy on your computer isn't running, or your computer is offline."
+        public static var noComputerTitle: String { L.native_home_noComputerTitle }
+        public static var noComputerDescription: String { L.native_home_noComputerDescription }
+        public static var offlineDescription: String { L.native_home_offlineDescription }
 
         /// `sessionsFilter.title`: the filter menu's accessibility label.
-        public static var filterTitle: String { localized("sessionsFilter.title", "Filter") }
+        public static var filterTitle: String { L.sessionsFilter_title }
         /// `sessionsFilter.appearanceSettings`.
-        public static var appearanceSettings: String { localized("sessionsFilter.appearanceSettings", "Appearance Settings") }
+        public static var appearanceSettings: String { L.sessionsFilter_appearanceSettings }
 
         // The project list (ProjectHomeList.tsx).
         /// `sidebar.bots`.
-        public static var bots: String { localized("sidebar.bots", "Bots") }
+        public static var bots: String { L.sidebar_bots }
         /// `sidebar.projects`.
-        public static var projects: String { localized("sidebar.projects", "Projects") }
+        public static var projects: String { L.sidebar_projects }
         /// `sidebar.showAllWorkspaces`.
-        public static func showAllWorkspaces(_ count: Int) -> String { localized("sidebar.showAllWorkspaces", ["count": .number(count)], "Show all \(count) workspaces") }
+        public static func showAllWorkspaces(_ count: Int) -> String { L.sidebar_showAllWorkspaces(count: count) }
         /// `sidebar.showFewerWorkspaces`.
-        public static var showFewerWorkspaces: String { localized("sidebar.showFewerWorkspaces", "Show fewer") }
+        public static var showFewerWorkspaces: String { L.sidebar_showFewerWorkspaces }
         /// `t('status.unknown')`, the word ProjectHomeList.tsx:128 passes as `unknownMachineText` for a chat with no
         /// computer; `ProjectHomeData` wraps it in `<…>`, as projectHomeList.ts:368 does.
-        public static var unknownMachine: String { localized("status.unknown", "unknown") }
-        public static let createWorkspace = "Create workspace"  // ProjectHomeList.tsx:466, spelled out
-        public static func createWorkspaceIn(_ project: String) -> String { "Create workspace in \(project)" }  // ProjectHomeList.tsx:520, spelled out
+        public static var unknownMachine: String { L.status_unknown }
+        public static var createWorkspace: String { L.native_home_createWorkspace }  // ProjectHomeList.tsx:466, spelled out
+        public static func createWorkspaceIn(_ project: String) -> String { L.native_home_createWorkspaceIn(project: project) }  // ProjectHomeList.tsx:520, spelled out
         /// A row's VoiceOver action for what a long press opens; native only.
-        static let rowActions = "Actions"
+        static var rowActions: String { L.native_home_rowActions }
 
         // The "Session" alert (useSessionQuickActions.ts).
         /// `profile.details`.
-        public static var details: String { localized("profile.details", "Details") }
+        public static var details: String { L.profile_details }
         /// `sessionInfo.resumeSession`.
-        public static var resumeSession: String { localized("sessionInfo.resumeSession", "Resume Session") }
+        public static var resumeSession: String { L.sessionInfo_resumeSession }
         /// `session.forkAction`.
-        public static var forkAction: String { localized("session.forkAction", "Fork session") }
+        public static var forkAction: String { L.session_forkAction }
         /// `session.duplicateAction`.
-        public static var duplicateAction: String { localized("session.duplicateAction", "Duplicate from message…") }
+        public static var duplicateAction: String { L.session_duplicateAction }
         /// `sessionInfo.copyMetadata`.
-        public static var copyMetadata: String { localized("sessionInfo.copyMetadata", "Copy session metadata") }
+        public static var copyMetadata: String { L.sessionInfo_copyMetadata }
         /// `sessionInfo.copyMetadata` + ' & Client Logs'.
         /// useSessionQuickActions.ts: `t('sessionInfo.copyMetadata') + ' & Client Logs'`.
-        public static var copyMetadataAndLogs: String { "\(copyMetadata) & Client Logs" }
+        public static var copyMetadataAndLogs: String { L.native_home_copyMetadataAndLogs(copyMetadata: "\(copyMetadata)") }
         /// `sessionInfo.metadataCopied`.
-        public static var metadataCopied: String { localized("sessionInfo.metadataCopied", "Session metadata copied to clipboard") }
+        public static var metadataCopied: String { L.sessionInfo_metadataCopied }
         /// `sessionInfo.failedToCopyMetadata`.
-        public static var failedToCopyMetadata: String { localized("sessionInfo.failedToCopyMetadata", "Failed to copy session metadata") }
-        public static var resumeSessionSameMachineOnly: String { localized("sessionInfo.resumeSessionSameMachineOnly", "This session can only be resumed on the same machine it started on.") }
-        public static var resumeSessionMachineOffline: String { localized("sessionInfo.resumeSessionMachineOffline", "This machine is offline. Resume is only available while it is online.") }
-        public static var resumeSessionMissingMachine: String { localized("sessionInfo.resumeSessionMissingMachine", "This session is missing its machine metadata, so it cannot be resumed.") }
-        public static var resumeSessionMissingBackendId: String { localized("sessionInfo.resumeSessionMissingBackendId", "This session does not have a resumable Claude or Codex identifier.") }
-        public static var resumeSessionUnexpectedDirectoryPrompt: String { localized("sessionInfo.resumeSessionUnexpectedDirectoryPrompt", "Resume cannot create directories. Start the session manually from its original path.") }
+        public static var failedToCopyMetadata: String { L.sessionInfo_failedToCopyMetadata }
+        public static var resumeSessionSameMachineOnly: String { L.sessionInfo_resumeSessionSameMachineOnly }
+        public static var resumeSessionMachineOffline: String { L.sessionInfo_resumeSessionMachineOffline }
+        public static var resumeSessionMissingMachine: String { L.sessionInfo_resumeSessionMissingMachine }
+        public static var resumeSessionMissingBackendId: String { L.sessionInfo_resumeSessionMissingBackendId }
+        public static var resumeSessionUnexpectedDirectoryPrompt: String { L.sessionInfo_resumeSessionUnexpectedDirectoryPrompt }
         /// `session.forkErrorMissingMetadata`.
-        public static var forkErrorMissingMetadata: String { localized("session.forkErrorMissingMetadata", "Missing session metadata required to fork.") }
+        public static var forkErrorMissingMetadata: String { L.session_forkErrorMissingMetadata }
         /// `session.forkErrorGeneric`.
-        public static var forkErrorGeneric: String { localized("session.forkErrorGeneric", "Failed to fork the session.") }
+        public static var forkErrorGeneric: String { L.session_forkErrorGeneric }
         // useHappyAction.ts's alert, hard-coded there.
-        public static let actionError = "Error"
-        public static let actionUnknownError = "Unknown error"  // useHappyAction.ts:33, spelled out
+        public static var actionError: String { L.native_home_actionError }
+        public static var actionUnknownError: String { L.native_home_actionUnknownError }  // useHappyAction.ts:33, spelled out
 
         // The update banner (UpdateBanner.tsx).
         /// `updateBanner.nativeUpdateAvailable`.
-        public static var nativeUpdateAvailable: String { localized("updateBanner.nativeUpdateAvailable", "App Update Available") }
+        public static var nativeUpdateAvailable: String { L.updateBanner_nativeUpdateAvailable }
         /// `updateBanner.tapToUpdateAppStore`.
-        public static var tapToUpdateAppStore: String { localized("updateBanner.tapToUpdateAppStore", "Tap to update in App Store") }
+        public static var tapToUpdateAppStore: String { L.updateBanner_tapToUpdateAppStore }
         /// `updateBanner.whatsNew`.
-        public static var whatsNew: String { localized("updateBanner.whatsNew", "What's new") }
+        public static var whatsNew: String { L.updateBanner_whatsNew }
         /// `updateBanner.seeLatest`.
-        public static var seeLatest: String { localized("updateBanner.seeLatest", "See the latest updates and improvements") }
+        public static var seeLatest: String { L.updateBanner_seeLatest }
     
         // The dock (HomeDock.tsx), whose copy is written there in English.
-        public static let dockPlaceholder = "Plan, ask, build…"  // HomeDock.tsx:1793, spelled out
-        public static let selectMachine = "Select machine"  // HomeDock.tsx:1298, spelled out
+        public static var dockPlaceholder: String { L.native_home_dockPlaceholder }  // HomeDock.tsx:1793, spelled out
+        public static var selectMachine: String { L.native_home_selectMachine }  // HomeDock.tsx:1298, spelled out
         public static let noProject = "~"  // HomeDock.tsx:1303, spelled out
-        public static let mainWorkspace = "Main"  // HomeDock.tsx:923, spelled out
-        public static let noWorktree = "No worktree"  // HomeDock.tsx:923, spelled out
-        public static let harnessHelp = "Help"  // HomeDock.tsx:1315, spelled out
-        public static let harnessHelpLabel = "Harness setup help"  // HomeDock.tsx:1563, spelled out
+        public static var mainWorkspace: String { L.native_home_mainWorkspace }  // HomeDock.tsx:923, spelled out
+        public static var noWorktree: String { L.native_home_noWorktree }  // HomeDock.tsx:923, spelled out
+        public static var harnessHelp: String { L.native_home_harnessHelp }  // HomeDock.tsx:1315, spelled out
+        public static var harnessHelpLabel: String { L.native_home_harnessHelpLabel }  // HomeDock.tsx:1563, spelled out
         public static let harnessHelpURL = URL(string: "https://happy.engineering/docs/quick-start/")!
         // HomeDock.tsx's pickers spell these out in English (its sheet's
         // "Machine" and "Projects"), so they stay English here too.
-        public static let machineTitle = "Machine"
-        public static let projectTitle = "Project"  // HomeDock.tsx:1395, spelled out
-        public static let projectsSection = "Projects"
-        public static let worktreeTitle = "Worktree"  // HomeDock.tsx:1427, spelled out
-        public static let workspaceTitle = "Workspace"  // HomeDock.tsx:1427, spelled out
-        public static let harnessTitle = "Harness"  // HomeDock.tsx:1442, spelled out
+        public static var machineTitle: String { L.native_home_machineTitle }
+        public static var projectTitle: String { L.native_home_projectTitle }  // HomeDock.tsx:1395, spelled out
+        public static var projectsSection: String { L.native_home_projectsSection }
+        public static var worktreeTitle: String { L.native_home_worktreeTitle }  // HomeDock.tsx:1427, spelled out
+        public static var workspaceTitle: String { L.native_home_workspaceTitle }  // HomeDock.tsx:1427, spelled out
+        public static var harnessTitle: String { L.native_home_harnessTitle }  // HomeDock.tsx:1442, spelled out
         /// `machineLauncher.enterCustomPath`.
-        public static var enterCustomPath: String { localized("machineLauncher.enterCustomPath", "Enter custom path") }
-        public static let customPathPlaceholder = "~/path/to/project"  // HomeDock.tsx:1369, spelled out
-        public static let interruptHint = "To interrupt press stop"  // HomeDock.tsx:2190, spelled out
-        public static let addImage = "Add image"  // HomeDock.tsx:1931, spelled out
+        public static var enterCustomPath: String { L.machineLauncher_enterCustomPath }
+        public static var customPathPlaceholder: String { L.native_home_customPathPlaceholder }  // HomeDock.tsx:1369, spelled out
+        public static var interruptHint: String { L.native_home_interruptHint }  // HomeDock.tsx:2190, spelled out
+        public static var addImage: String { L.native_home_addImage }  // HomeDock.tsx:1931, spelled out
         // useStartSessionFromDraft.ts's directory question.
-        public static let createDirectoryTitle = "Create Directory?"  // useStartSessionFromDraft.ts:644, spelled out
+        public static var createDirectoryTitle: String { L.native_home_createDirectoryTitle }  // useStartSessionFromDraft.ts:644, spelled out
         public static func createDirectoryMessage(_ directory: String) -> String {  // useStartSessionFromDraft.ts:645, spelled out
-            "The directory '\(directory)' does not exist. Would you like to create it?"
+            L.native_home_createDirectoryMessage(directory: directory)
         }
         /// `common.create`.
-        public static var create: String { localized("common.create", "Create") }
+        public static var create: String { L.common_create }
 
         // Making a bot (HomeDock.tsx), in English there.
-        public static let composerSession = "Session"
-        public static let composerBot = "Bot"  // HomeDock.tsx:117, spelled out
-        public static let composerKindLabel = "What to create"  // HomeDock.tsx:2148, spelled out
+        public static var composerSession: String { L.native_home_composerSession }
+        public static var composerBot: String { L.native_home_composerBot }  // HomeDock.tsx:117, spelled out
+        public static var composerKindLabel: String { L.native_home_composerKindLabel }  // HomeDock.tsx:2148, spelled out
         /// What a session is, under a compose chat's rows, as Happy Agent's
         /// new work says what a bot and a task are (`newWorkBotNote`).
-        public static let sessionNote = "A session is an agent working in one folder on your computer, as if you had started it in a terminal."
-        public static let botLede = "Bots are virtual colleagues great for recurring work like releases, competitor analysis, or to own a large feature across several projects and worktrees"  // HomeDock.tsx:121, spelled out
-        public static let createBot = "Create bot"  // HomeDock.tsx:2033, spelled out
+        public static var sessionNote: String { L.native_home_sessionNote }
+        public static var botLede: String { L.native_home_botLede }  // HomeDock.tsx:121, spelled out
+        public static var createBot: String { L.native_home_createBot }  // HomeDock.tsx:2033, spelled out
     }
 
     /// The new-session screen (app/(app)/new/index.tsx). Its picker copy
     /// is written there in English; the rest is `t()`.
     public enum NewSession {
         /// `newSession.title`.
-        public static var title: String { localized("newSession.title", "Start New Session") }
+        public static var title: String { L.newSession_title }
         /// EmptyMainScreen.tsx's button, written there in English.
-        public static let startNewSession = "Start New Session"
+        public static var startNewSession: String { L.native_newSession_startNewSession }
         /// `newSession.machineOffline`.
-        public static var machineOffline: String { localized("newSession.machineOffline", "Machine is offline") }
+        public static var machineOffline: String { L.newSession_machineOffline }
         /// `machine.offlineHelp`.
-        public static var offlineHelp: String { localized("machine.offlineHelp", "• Run `happy daemon start` on your computer\n• Make sure your computer is online\n• Run `happy daemon status` to diagnose\n• Are you running the latest CLI version? Upgrade with `npm install -g happy@latest`") }
-        public static let happyAgentOffline = "Happy Agent is offline on this computer"  // new/index.tsx:1258, spelled out
+        public static var offlineHelp: String { L.machine_offlineHelp }
+        public static var happyAgentOffline: String { L.native_newSession_happyAgentOffline }  // new/index.tsx:1258, spelled out
         /// `newSession.switchMachinesHint`.
-        public static var switchMachinesHint: String { localized("newSession.switchMachinesHint", "• Switch machines by clicking on the machine above") }
-        public static let searchMachines = "search machines..."  // new/index.tsx:1324, spelled out
-        public static let searchWorktrees = "search worktrees..."  // new/index.tsx:1326, spelled out
-        public static let searchWorkspaces = "search workspaces..."  // new/index.tsx:1326, spelled out
-        public static let searchAgents = "search agents..."  // new/index.tsx:1328, spelled out
-        public static let noResults = "no results"  // new/index.tsx:411, spelled out
-        public static let pathPlaceholder = "Enter project path"  // new/index.tsx:656, spelled out
-        public static func usingProject(_ name: String) -> String { "using project \(name)" }  // new/index.tsx:675, spelled out
-        public static let usingCustomPath = "using custom path above"  // new/index.tsx:679, spelled out
-        public static let recent = "Recent"  // new/index.tsx:684, spelled out
-        public static let noRecentProjects = "no recent projects yet"  // new/index.tsx:731, spelled out
+        public static var switchMachinesHint: String { L.newSession_switchMachinesHint }
+        public static var searchMachines: String { L.native_newSession_searchMachines }  // new/index.tsx:1324, spelled out
+        public static var searchWorktrees: String { L.native_newSession_searchWorktrees }  // new/index.tsx:1326, spelled out
+        public static var searchWorkspaces: String { L.native_newSession_searchWorkspaces }  // new/index.tsx:1326, spelled out
+        public static var searchAgents: String { L.native_newSession_searchAgents }  // new/index.tsx:1328, spelled out
+        public static var noResults: String { L.native_newSession_noResults }  // new/index.tsx:411, spelled out
+        public static var pathPlaceholder: String { L.native_newSession_pathPlaceholder }  // new/index.tsx:656, spelled out
+        public static func usingProject(_ name: String) -> String { L.native_newSession_usingProject(name: name) }  // new/index.tsx:675, spelled out
+        public static var usingCustomPath: String { L.native_newSession_usingCustomPath }  // new/index.tsx:679, spelled out
+        public static var recent: String { L.native_newSession_recent }  // new/index.tsx:684, spelled out
+        public static var noRecentProjects: String { L.native_newSession_noRecentProjects }  // new/index.tsx:731, spelled out
         /// `settings.title`.
-        public static var settings: String { localized("settings.title", "Settings") }
-        public static let voiceInput = "Voice input"  // new/index.tsx:2331, spelled out
-        public static func agent(_ label: String) -> String { "Agent: \(label)" }  // new/index.tsx:2286, spelled out
+        public static var settings: String { L.settings_title }
+        public static var voiceInput: String { L.native_newSession_voiceInput }  // new/index.tsx:2331, spelled out
+        public static func agent(_ label: String) -> String { L.native_newSession_agent(label: label) }  // new/index.tsx:2286, spelled out
     }
 }

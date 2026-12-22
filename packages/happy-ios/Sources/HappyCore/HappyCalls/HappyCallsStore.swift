@@ -732,12 +732,12 @@ public actor HappyCallsStore {
     static func words(_ error: any Error) -> String {
         switch error {
         case let error as HappyCallsError: return error.words
-        case AgentClientError.status(_, "call_ended"?, _): return "This call has ended."
-        case AgentClientError.status(_, "not_in_call"?, _): return "You're no longer in this call."
-        case AgentClientError.status(_, "calls_unavailable"?, _): return "This server doesn't offer calls."
-        case AgentClientError.status(_, "archived"?, _): return "This channel is archived, so it can't have calls."
+        case AgentClientError.status(_, "call_ended"?, _): return L.native_happyCallsStore_thisCallHasEnded
+        case AgentClientError.status(_, "not_in_call"?, _): return L.native_happyCallsStore_youreNoLongerIn
+        case AgentClientError.status(_, "calls_unavailable"?, _): return L.native_happyCallsStore_thisServerDoesntOffer
+        case AgentClientError.status(_, "archived"?, _): return L.native_happyCallsStore_thisChannelIsArchived
         case let error as LocalizedError where error.errorDescription != nil: return error.errorDescription ?? ""
-        default: return "The call couldn't be connected. Try again."
+        default: return L.native_happyCallsStore_theCallCouldntBe
         }
     }
 }
@@ -751,8 +751,8 @@ public enum HappyCallsError: Error, Equatable, LocalizedError {
 
     public var words: String {
         switch self {
-        case .off: "Voice calls are turned off on this server."
-        case .gone: "This call isn't here any more."
+        case .off: L.native_happyCallsStore_voiceCallsAreTurned
+        case .gone: L.native_happyCallsStore_thisCallIsntHere
         case .refused(let words), .media(let words): words
         }
     }

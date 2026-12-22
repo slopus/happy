@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="photo_edit_crop">Zuschneiden</string>
+    <string name="photo_edit_draw">Zeichnen</string>
+    <string name="photo_edit_cancel">Abbrechen</string>
+    <string name="photo_edit_done">Fertig</string>
+    <string name="photo_edit_reset">Zurücksetzen</string>
+    <string name="photo_edit_rotate">Drehen</string>
+    <string name="photo_edit_straighten">Begradigen</string>
+    <string name="photo_edit_mirror">Spiegeln</string>
+    <string name="photo_edit_aspect">Seitenverhältnis</string>
+    <string name="photo_edit_original">Original</string>
+    <string name="photo_edit_square">Quadrat</string>
+    <string name="photo_edit_undo">Rückgängig</string>
+    <string name="photo_edit_clear">Alles löschen</string>
+    <string name="photo_edit_clear_title">Zeichnung löschen?</string>
+    <string name="photo_edit_clear_confirm">Löschen</string>
+    <string name="photo_edit_size">Größe</string>
+    <string name="photo_edit_color">Farbe</string>
+    <string name="photo_edit_colors">Farben</string>
+    <string name="photo_edit_grid">Raster</string>
+    <string name="photo_edit_spectrum">Spektrum</string>
+    <string name="photo_edit_opacity">Deckkraft</string>
+    <string name="photo_edit_eyedropper">Farbe aus dem Foto wählen</string>
+    <string name="photo_edit_pen">Stift</string>
+    <string name="photo_edit_arrow">Pfeil</string>
+    <string name="photo_edit_marker">Marker</string>
+    <string name="photo_edit_neon">Neon</string>
+    <string name="photo_edit_blur">Weichzeichnen</string>
+    <string name="photo_edit_eraser">Radierer</string>
+    <string name="photo_edit_edited">Bearbeitet</string>
+    <plurals name="camera_shots">
+        <item quantity="one">%1$d Foto</item>
+        <item quantity="other">%1$d Fotos</item>
+    </plurals>
+</resources>

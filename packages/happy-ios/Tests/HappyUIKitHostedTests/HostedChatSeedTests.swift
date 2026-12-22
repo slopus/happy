@@ -69,8 +69,8 @@ final class HostedChatSeedTests: XCTestCase {
         let installed = try await until { chat.contentInstalled && chat.navigationItem.title == "chat-nav" }
         XCTAssertTrue(installed)
         XCTAssertEqual(chat.navigationItem.title, "chat-nav", "the header names the checkout")
-        // Compose alone at the right; the title opens info, permissions and all.
-        XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["compose"])
+        // Nothing at the right (compose is home's); the title opens info, permissions and all.
+        XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
         let strip = try XCTUnwrap(Self.subview(ChatWorktreeTabStrip.self, in: chat.view))
         XCTAssertFalse(strip.isHidden, "the strip")
 

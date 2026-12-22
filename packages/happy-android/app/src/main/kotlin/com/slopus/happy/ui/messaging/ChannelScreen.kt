@@ -38,8 +38,6 @@ import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.MessagingDraftFile
-import com.slopus.happy.ui.chat.CodeCopy
-import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
@@ -81,22 +79,30 @@ object ChannelTags {
     const val DIVIDER = com.slopus.happy.ui.conversation.SeparatorTags.UNREAD
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
+    const val REPLYING = "channel.replying"
+    const val REPLY_CANCEL = "channel.replyCancel"
+    const val FORWARDING = "channel.forwarding"
+    const val FORWARD_CANCEL = "channel.forwardCancel"
     const val JOIN = "channel.join"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
     fun message(id: String) = "channel.message.$id"
     const val FACE = "channel.face"
+    const val MENU_REPLY = "channel.menu.reply"
+    const val MENU_FORWARD = "channel.menu.forward"
     const val MENU_EDIT = "channel.menu.edit"
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
     const val MENU_COPY_LINK = "channel.menu.copyLink"
     const val MENU_PIN = "channel.menu.pin"
+    const val MENU_AGENT = "channel.menu.agent"
     const val START = "channel.start"
     const val WALLPAPER = "channel.wallpaper"
 }
 
-/** The editing banner over the composer. The bar, the messages and the composer are the agent chat's. */
+/** The editing banner and the reply bar over the composer. The bar, the messages and the composer are the agent chat's. */
 object ChannelSpec {
     val quiet = happyTextStyle(fontSize = 13, lineHeight = 18)
+    val replyName = happyTextStyle(fontSize = 13, lineHeight = 18, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
 }
 
 /** What the page does; each is the channel feed's, or the holder's around it. */
@@ -104,9 +110,17 @@ object ChannelSpec {
 class ChannelScreenActions(
     val onBack: () -> Unit = {},
     val onDetails: () -> Unit = {},
-    val onSend: (text: String, mentions: List<String>) -> Unit = { _, _ -> },
+    val onSend: (text: String, mentions: List<String>, everyone: Boolean) -> Unit = { _, _, _ -> },
     val onEdit: (ChannelMessage, text: String, mentions: List<String>) -> Unit = { _, _, _ -> },
     val onDelete: (ChannelMessage) -> Unit = {},
+    /** The next message answers this one, or none with null ([com.slopus.happy.messaging.ChannelFeed.reply]); null where the server takes no replies. */
+    val onReply: ((ChannelMessage?) -> Unit)? = null,
+    /** Picks where to forward a message; null where the server forwards none. */
+    val onForward: ((ChannelMessage) -> Unit)? = null,
+    /** Takes away what the next send was to forward here ([com.slopus.happy.messaging.ChannelFeed.dropForward]). */
+    val onDropForward: () -> Unit = {},
+    /** Opens a forwarded message's original in its own channel. */
+    val onOpenForwarded: ((com.slopus.happy.conversation.ConversationRow.Forwarded) -> Unit)? = null,
     val onMarkUnread: (ChannelMessage) -> Unit = {},
     val onRetry: (id: String) -> Unit = {},
     val onDiscard: (id: String) -> Unit = {},
@@ -131,7 +145,30 @@ class ChannelScreenActions(
     val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
     /** Joins the public channel read before joining ([ChannelView.preview]). */
     val onJoin: () -> Unit = {},
+    /** Brings a message a reply quotes on screen ([com.slopus.happy.messaging.ChannelFeed.goTo]); null where nothing does. */
+    val onOpenMessage: ((messageId: String) -> Unit)? = null,
+    /** Opens a Space an agent posted; null where Spaces don't open here. */
+    val onOpenSpace: ((com.slopus.happy.spaces.SpaceResult) -> Unit)? = null,
+    /** Opens the reader's own @happy agent's conversation, by its ID. */
+    val onOpenAgent: ((agentId: String) -> Unit)? = null,
 )
+
+/**
+ * "Happy (for Ann) is thinking…" while one member's @happy agent works on a
+ * message here, "2 Happy agents are thinking…" for more, by whom they act
+ * for ([owners]); null for none.
+ */
+@Composable
+internal fun agentThinkingWords(owners: List<String>): String? = when (owners.size) {
+    0 -> null
+    1 -> stringResource(R.string.messaging_agent_thinking, owners[0])
+    else -> pluralStringResource(R.plurals.messaging_agents_thinking, owners.size, owners.size)
+}
+
+/** The picture the bar over the composer shows of [message]: its first photo, or its first recording's first frame. */
+internal fun barFile(message: ChannelMessage?) = message?.attachments?.firstOrNull { it.kind != com.slopus.happy.messaging.MessagingFileKind.Document }
+
+internal fun barPicture(message: ChannelMessage) = barFile(message)?.let { MessagingMediaAccess.ref("bar/${message.channelId}", message.id, 0, it) }
 
 /** What the page under the bar shows. */
 private enum class ChannelPhase { Missing, Failed, Loading, Rows }
@@ -147,14 +184,18 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  *   settings); at the end one 48 action with a 24 people glyph, which
  *   opens them too. The status line is the channel's topic, else how many
  *   members; a group DM's how many members; a DM with one person their
- *   role, else "Direct message". No faces, no divider.
+ *   role, else "Direct message". Someone typing, else a member's @happy
+ *   agent at work ("Happy (for Ann) is thinking…"), says so in its place.
+ *   No faces, no divider.
  * - **Transcript**: the agent chat's list, running under the bar and the
  *   dock, its newest row resting on the composer from the first frame.
  *   Opened on unread messages, it is put on "New messages" before it is
  *   first laid out ([ChannelTranscript]).
  * - **Dock**: the agent chat's composer ("Message #name") floating over
  *   the transcript on glass, riding the keyboard, there while the messages
- *   load so nothing moves when they come; `@` offers the members.
+ *   load so nothing moves when they come; `@` offers the members. While
+ *   the next message answers one, or forwards one here, a bar over it
+ *   says so ([AttachedBar]).
  * - **Bubbles**: the reader's own filled blue with white words
  *   ([OwnPeerBubble]); everyone else's neutral ([peerBubblePalette]).
  * - **Wallpaper**: a tile repeated over the whole page under the bar, the
@@ -180,7 +221,7 @@ internal fun ChannelScreen(
     media: MessagingMediaAccess? = null,
     onRemoveAttachment: (String) -> Unit = {},
     onRetryAttachment: (String) -> Unit = {},
-    onSendAttached: (String, List<String>) -> Boolean = { _, _ -> false },
+    onSendAttached: (String, List<String>, Boolean) -> Boolean = { _, _, _ -> false },
     onAttachmentError: (Int) -> Unit = {},
     bubbleColor: String? = null,
     /** What the messages' Happy references read as ([ChannelReferences]); null reads them as written. */
@@ -203,6 +244,10 @@ internal fun ChannelScreen(
     typing: List<String> = emptyList(),
     /** The channel's read receipts (§5): one tick or two on the reader's messages, and who read each; null where the server keeps none. */
     receipts: com.slopus.happy.conversation.ReceiptBoard? = null,
+    /** The channels the reader is in, by ID: what a forwarded message's original channel is called. */
+    channelNames: Map<String, String> = emptyMap(),
+    /** Counts each time a message to forward was just brought here: the composer takes the focus. */
+    composeAsks: Int = 0,
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -217,7 +262,9 @@ internal fun ChannelScreen(
     }
     val title = if (channel != null && !channel.isDm) "# $names" else names
     val members = channel?.memberCount ?: 0
-    val status = com.slopus.happy.ui.conversation.typingWords(typing) ?: when {
+    // Who is typing, else whose @happy is at work, says itself in the status line's place.
+    val thinking = agentThinkingWords(view.agentsWorking.map { nameOf(it.ownerUserId) }.distinct())
+    val status = com.slopus.happy.ui.conversation.typingWords(typing) ?: thinking ?: when {
         channel == null -> ""
         channel.isDm && dmPeople.size <= 1 -> dmPeople.firstOrNull()?.let { people[it]?.role } ?: stringResource(R.string.messaging_direct_message)
         !channel.isDm && channel.topic.isNotBlank() -> channel.topic
@@ -226,6 +273,16 @@ internal fun ChannelScreen(
     }
     var editingId by rememberSaveable(view.channel?.id) { mutableStateOf<String?>(null) }
     val editing = view.messages.firstOrNull { it.id == editingId && !it.deleted }
+    // The message the next one answers, kept with the draft; a member's, and never an edit's.
+    val replies = actions.onReply.takeIf { view.joined != null }
+    var replyAsks by remember { mutableIntStateOf(0) }
+    val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references, ::barPicture) }?.takeUnless { it.deleted }
+    val forwarding = view.forward?.takeIf { view.joined != null && editing == null }?.let { forward ->
+        val from = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+        replyQuote(forward.message.id, forward.message, nameOf, references, ::barPicture).copy(author = from)
+    }
+    val attached = forwarding?.let { ComposerAttached(ComposerAttached.Kind.Forward, it) } ?: replying?.let { ComposerAttached(ComposerAttached.Kind.Reply, it) }
+    val attachedFile = barFile(forwarding?.let { view.forward?.message } ?: view.replyToId?.let(view::quoted))
     val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
     // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
@@ -307,6 +364,7 @@ internal fun ChannelScreen(
                                 ChannelTranscript(
                                     view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
                                     bar = top, dock = dockHeight, onEdit = { editingId = it.id }, references = references,
+                                    onReply = replies?.let { reply -> { message -> editingId = null; reply(message); replyAsks++ } }, channelNames = channelNames,
                                     calls = callHistory, joinedCallId = call?.active?.callId, pins = pins, receiptBoard = receipts,
                                 )
                             }
@@ -358,6 +416,7 @@ internal fun ChannelScreen(
                                 },
                                 members = view.members.map { it.userId }.filter { it != me },
                                 people = people,
+                                everyone = channel?.isDm == false && com.slopus.happy.ui.conversation.LocalConversationFeatures.current.channelMentions,
                                 glass = glass,
                                 flight = flight,
                                 editing = editing,
@@ -369,16 +428,20 @@ internal fun ChannelScreen(
                                 onRemoveAttachment = onRemoveAttachment,
                                 onRetryAttachment = onRetryAttachment,
                                 onCancelEdit = { editingId = null },
-                                onSend = { text, mentions ->
+                                attached = attached,
+                                loadPicture = if (media == null || attachedFile == null) null else { _ -> media.thumbnail(attachedFile) ?: throw IllegalStateException("No preview") },
+                                attachAsks = replyAsks + composeAsks,
+                                onCancelAttached = { if (attached?.kind == ComposerAttached.Kind.Forward) actions.onDropForward() else replies?.invoke(null) },
+                                onSend = { text, mentions, everyone ->
                                     val edited = editing
                                     if (edited != null) {
                                         actions.onEdit(edited, text, mentions)
                                         editingId = null
                                         true
                                     } else if (draftFiles.isNotEmpty()) {
-                                        onSendAttached(text, mentions)
+                                        onSendAttached(text, mentions, everyone)
                                     } else {
-                                        actions.onSend(text, mentions)
+                                        actions.onSend(text, mentions, everyone)
                                         true
                                     }
                                 },
@@ -390,12 +453,13 @@ internal fun ChannelScreen(
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
-                    Toast(notice, actions.onNoticeClosed)
-                    call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
                 }
             }
         }
-        CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        CompositionLocalProvider(LocalMessageLift provides null) { MessageLiftOverlay(lift) }
+        // Over the bar, which is drawn over the page's content and would hide them.
+        Toast(notice, actions.onNoticeClosed)
+        call?.failure?.let { failure -> Toast(callRefusalWords(failure), callActions.onFailureClosed) }
         ChannelComposerEditor(draft)
         if (callConfirm && call != null) {
             ChannelCallConfirm(join = false, busy = call.busyElsewhere, onConfirm = callActions.onStart, onDismiss = { callConfirm = false })

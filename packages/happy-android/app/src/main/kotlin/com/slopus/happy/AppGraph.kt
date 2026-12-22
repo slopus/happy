@@ -174,6 +174,9 @@ class AppGraph(
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
+    /** A string resource in the app's current language, for services that outlive a screen. */
+    fun string(id: Int): String = appContext.resources.getString(id)
+
     private val services = HashMap<Any, Any>()
 
     /**
@@ -210,10 +213,16 @@ class AppGraph(
     /** Group tool calls in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
     val toolCallsGrouped = com.slopus.happy.config.ToolCallsGroupedSetting(context.getSharedPreferences(com.slopus.happy.config.ToolCallsGroupedSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
+    /** Always use bubbles in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
+    val alwaysBubbles = com.slopus.happy.config.AlwaysBubblesSetting(context.getSharedPreferences(com.slopus.happy.config.AlwaysBubblesSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
     /** Show thinking in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
     val messageSound = com.slopus.happy.config.MessageSoundSetting(context.getSharedPreferences(com.slopus.happy.config.MessageSoundSetting.PREFS_NAME, Context.MODE_PRIVATE))
     private val humanSound by lazy { com.slopus.happy.messaging.HumanSound(appContext) }
     val thinkingShown = com.slopus.happy.config.ThinkingShownSetting(context.getSharedPreferences(com.slopus.happy.config.ThinkingShownSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
+    /** The New Tab page's last Thread, Channel or DM, kept on this phone for every connection. */
+    val newTabStart = com.slopus.happy.config.NewTabStartSetting(context.getSharedPreferences(com.slopus.happy.config.NewTabStartSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
     /** Whether a subtask's row on home wears the unread dot, kept on this phone for every connection. */
     val subtasksHighlighted = com.slopus.happy.config.SubtasksHighlightedSetting(context.getSharedPreferences(com.slopus.happy.config.SubtasksHighlightedSetting.PREFS_NAME, Context.MODE_PRIVATE))
@@ -282,8 +291,10 @@ class AppGraph(
 
     private val removals = AccountRemovals(context.getSharedPreferences(AccountRemovals.PREFS_NAME, Context.MODE_PRIVATE))
 
-    /** A sign-out an earlier run didn't finish took the last account: the language goes back to the device's once it can. */
-    private val wipedAtStart = finishInterruptedRemovals(databaseName != null)
+    init {
+        // A sign-out an earlier run didn't finish.
+        finishInterruptedRemovals(databaseName != null)
+    }
 
     /**
      * Sign-outs the process didn't live to finish ([AccountRemovals]): the
@@ -460,10 +471,14 @@ class AppGraph(
     /** The account's synced settings; a change is uploaded by the next sync. */
     val settings = SettingsRepository(store, scope, onChanged = ::requestSync)
 
-    /** The UI language (text/index.ts), from the synced preferredLanguage at start. */
+    /**
+     * The UI language: the system's, or the one picked for Happy on this device
+     * (Android's per-app language). Not the account's: a sign-out keeps it.
+     */
     val language = LanguageController(context, context.getSharedPreferences(LanguageController.PREFS_NAME, Context.MODE_PRIVATE))
-        .also { if (wipedAtStart) it.apply(null) }
-        .also { it.follow(settings.settings, scope) }
+
+    /** What the onboarding chat's agent is told of this device and its person's languages, place and clock. */
+    val onboardingContext by lazy { com.slopus.happy.connection.DeviceOnboardingContext(appContext) { language.language.value.code } }
 
     /** The newest What's New entry the user has seen (changelog/storage.ts). */
     val changelog = ChangelogReadMarker(context.getSharedPreferences(ChangelogReadMarker.PREFS_NAME, Context.MODE_PRIVATE))
@@ -777,8 +792,8 @@ class AppGraph(
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
         cloudTitle?.let { cloudOnboardingMarks.keepTitle(address, it) }
-        // A Happy Cloud server with the account signed in: its token comes from the account, no browser.
-        val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) && it.signedIn() }
+        // A Happy Cloud server's token comes from the account, no browser; signed out of it, the account signs in first.
+        val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) }
         // Another member signing in again on [replacing]: their own connection takes its place, and opens.
         serverSignInState.value = ServerSignInFlow(
             scope, agentConnections, serverAuth, replacing, instanceId ?: existing?.instanceId, onReplaced = { open(it) },
@@ -790,7 +805,10 @@ class AppGraph(
                 when {
                     resumeWaitlist && existing != null -> flow.resumeKept(address, existing.id)
                     onboarding != null -> flow.onboard(onboarding)
-                    cloud != null -> flow.startWith(address) { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
+                    cloud != null -> {
+                        val token: suspend (com.slopus.happy.connection.AgentOrigin) -> Pair<com.slopus.happy.connection.OAuthGrant, com.slopus.happy.connection.OAuthCredential> = { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
+                        if (cloud.signedIn()) flow.startWith(address, token) else flow.awaitAccount(address, token)
+                    }
                     else -> flow.start(address)
                 }
             }
@@ -914,6 +932,12 @@ class AppGraph(
     }
 
     /** Each agent connection's live link and cached home (AgentSessions). */
+    private fun interviewAvatar(id: String): com.slopus.happy.connection.ChatAvatar? =
+        agentSessions.session(id)?.onboarding?.flow?.value?.onboarding?.interviewAvatar
+
+    /** The Happy Cloud servers whose person consented to notifications, which this phone follows. */
+    val notificationConsents = com.slopus.happy.push.NotificationConsents()
+
     val agentSessions = AgentSessions(
         onUserMessage = reviewStamps::messageSent,
         connections = agentConnections,
@@ -933,10 +957,10 @@ class AppGraph(
         callAudio = { com.slopus.happy.calls.AndroidCallAudio(appContext) },
         sessionChanged = { connectionId, session -> callsFollow(connectionId, session) },
         onboardingCache = cloudOnboardingMarks,
-        notificationsDecided = { com.slopus.happy.push.notificationsDecided(appContext) },
+        notificationConsent = { connectionId, consent -> notificationConsents.take(connectionId, consent) },
         // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
         onboardingCompleted = { connectionId, landing ->
-            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())
+            onboardingWalks.completed(connectionId, if (landing != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis(), interviewAvatar(connectionId))
         },
         clearPushes = { connectionId, agentId, ids ->
             agentConnections.accounts.value.firstOrNull { it.id == connectionId }?.let { com.slopus.happy.push.clearCloudPushes(appContext, it, agentId, ids) }
@@ -984,7 +1008,7 @@ class AppGraph(
     )
 
     /** Each computer that takes it is told this phone's time zone and language. */
-    private val userEnvironment = com.slopus.happy.agent.UserEnvironmentRuntime(
+    val userEnvironment = com.slopus.happy.agent.UserEnvironmentRuntime(
         appContext, openAgentId, isForeground, { agentSessions.session(it)?.client }, installationId, scope,
     ).also { it.start() }
 
@@ -1148,7 +1172,7 @@ class AppGraph(
                     val metadata = chat.session?.metadata
                     val mirror = chat.session?.id?.let { sync.composer.mirrors.value[it] } ?: ComposerMirror()
                     val composer = ComposerModeResolver.resolve(metadata, mirror, settings.settings.value.agentDefaultOverrides, resources::getString)
-                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata) }
+                    return LegacyCallTargets.modes(composer) { key -> ModeOptions.effortLevelsForModel(metadata?.flavor, key, metadata, resources::getString) }
                 }
                 override suspend fun setModes(sessionId: String, model: String?, effort: String?) {
                     val patch = buildMap {
@@ -1286,7 +1310,7 @@ class AppGraph(
         }
     }
 
-    /** With the last account gone: this phone's preferences go, and the language goes back to the device's. */
+    /** With the last account gone: this phone's preferences go. */
     private suspend fun wipeLastAccount() {
         withContext(Dispatchers.IO) {
             // persistence.ts clearPersistence: with the last account, everything in the default MMKV goes.
@@ -1295,8 +1319,6 @@ class AppGraph(
             for (name in WIPED_PREFS) appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
         wipeHooks.forEach { it() }
-        // The language was the account's setting: back to the device's, as after happy-app's reload.
-        language.apply(null)
     }
 
     /**

@@ -80,7 +80,7 @@ private fun ActionOutcomeLine(result: GenUiActionResult, modifier: Modifier) {
     }
     Row(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(SelfNoteTags.ACTION),
         verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +109,7 @@ private fun SelfNoteLine(row: ConversationRow.SelfNote, modifier: Modifier) {
     var open by rememberSaveable(row.key) { mutableStateOf(false) }
     Column(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(if (row.formAnswer) SelfNoteTags.FORM else SelfNoteTags.NOTE),
     ) {

@@ -798,24 +798,29 @@ private fun After(after: @Composable () -> Unit, modifier: Modifier) {
  */
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
-/** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
-private fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false): Modifier =
+/**
+ * Where the words go on past an edge of their scroll, they fade out there rather than being cut. [bottomInset]: what
+ * stands over the box's foot (the onboarding chat's field), in px: the words fade out over it, and nothing shows under it.
+ */
+internal fun Modifier.fadedEdges(scroll: ScrollState, reverse: Boolean = false, bottomInset: () -> Float = { 0f }): Modifier =
     graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
         drawContent()
         val fade = CloudSpec.edgeFade.toPx().coerceAtMost(size.height / 3)
         val fadeTop = if (reverse) scroll.canScrollForward else scroll.canScrollBackward
         val fadeBottom = if (reverse) scroll.canScrollBackward else scroll.canScrollForward
+        val foot = (size.height - bottomInset()).coerceIn(0f, size.height)
         if (fadeTop) {
             drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade), size = Size(size.width, fade), blendMode = BlendMode.DstIn)
         }
         if (fadeBottom) {
             drawRect(
-                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height),
-                topLeft = Offset(0f, size.height - fade),
+                Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = foot - fade, endY = foot),
+                topLeft = Offset(0f, foot - fade),
                 size = Size(size.width, fade),
                 blendMode = BlendMode.DstIn,
             )
         }
+        if (foot < size.height) drawRect(Color.Transparent, topLeft = Offset(0f, foot), size = Size(size.width, size.height - foot), blendMode = BlendMode.Clear)
     }
 
 /**
@@ -1096,11 +1101,15 @@ private fun YourServers(
                     when {
                         failure != null -> Unit
                         servers == null -> CircularProgressIndicator(color = ink, strokeWidth = 3.dp, modifier = Modifier.size(CloudServersSpec.loading))
-                        // One list, those in the app already first; one sign-in at a time on the phone, the others waiting for it.
+                        // One list, as iOS's: those needing onboarding first, then the account's private server, then those in
+                        // the app already; one sign-in at a time on the phone, the others waiting for it.
                         else -> Column(column, verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
-                            val (inApp, joinable) = servers.partition { it.origin in here }
-                            inApp.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onOpenServer(server) } }
-                            joinable.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onJoinServer(server) } }
+                            servers.sortedWith(compareBy({ !it.onboardingChatOpen }, { !it.isPrivate }, { it.origin !in here })).forEach { server ->
+                                val inApp = server.origin in here
+                                ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) {
+                                    if (inApp) onOpenServer(server) else onJoinServer(server)
+                                }
+                            }
                         }
                     }
                 }
@@ -1247,13 +1256,13 @@ internal fun GetHelpMenu(ink: Color) {
  * [end]'s controls; Material's 64 tall, 16 in from the edges.
  */
 @Composable
-internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.() -> Unit)?) {
+internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, opaque: Boolean = false, end: (@Composable RowScope.() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingClose != null || onBack != null) {
-            Box(Modifier.glass(CircleShape)) {
+            Box(Modifier.glass(CircleShape, opaque)) {
                 if (leadingClose != null) {
                     // A close of its own name records itself; an unnamed one is the generic close.
                     val close = if (leadingClose.control != null) leadingClose.onClick else ({ com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); leadingClose.onClick() })
@@ -1289,12 +1298,12 @@ internal fun CloudBarMenu(menu: List<CloudAction>, ink: Color) {
     }
 }
 
-/** iOS's glass under a bar control: the theme's surface see-through, with a light edge. */
+/** iOS's glass under a bar control: the theme's surface see-through, with a light edge; [opaque] where words scroll under it. */
 @Composable
-internal fun Modifier.glass(shape: Shape): Modifier {
+internal fun Modifier.glass(shape: Shape, opaque: Boolean = false): Modifier {
     val colors = HappyTheme.colors
     return clip(shape)
-        .background(colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
+        .background(if (opaque) colors.surface else colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
         .border(hairline(), Color.White.copy(alpha = if (colors.dark) 0.12f else 0.6f), shape)
 }
 
@@ -1768,7 +1777,7 @@ internal fun ServerRow(
     image: suspend (String) -> ByteArray?,
     ink: Color,
     /** What a tap does, as TalkBack says it; null where the screen's own words say it (choosing one). */
-    clickLabel: String? = stringResource(R.string.cloud_server_open_label, server.title),
+    clickLabel: String? = stringResource(if (server.onboardingChatOpen) R.string.cloud_server_continue_label else R.string.cloud_server_open_label, rowTitle(server)),
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1794,11 +1803,24 @@ internal fun ServerRow(
         ServerAvatar(server, image, CloudServersSpec.rowPicture)
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            Text(server.title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("@${server.name}", style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val title = rowTitle(server)
+            // As iOS's: a private server's generated handle means nothing to its person.
+            val subtitle = when {
+                server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_subtitle)
+                server.isPrivate -> stringResource(R.string.cloud_server_private_subtitle)
+                else -> "@${server.name}"
+            }
+            Text(title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
-        Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
+        // As iOS's: picking a server whose onboarding is open continues it, and its button says so.
+        if (server.onboardingChatOpen) {
+            RoundButton(
+                stringResource(R.string.common_continue), onOpen, Modifier.width(IntrinsicSize.Max).testTag(CloudTags.join(server.name)),
+                size = RoundButtonSize.Small, enabled = enabled || opening, loading = opening && spinning,
+            )
+        } else Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
             if (opening && spinning) {
                 CircularProgressIndicator(color = quiet, strokeWidth = 2.dp, modifier = Modifier.requiredSize(CloudServersSpec.rowSpinner).testTag(CloudTags.BUSY))
             } else {
@@ -1806,6 +1828,13 @@ internal fun ServerRow(
             }
         }
     }
+}
+
+/** A server's name in [ServerRow], as iOS's: an open onboarding chat has no real name yet, a private server without one is Personal. */
+@Composable
+private fun rowTitle(server: CloudServer): String = when {
+    server.onboardingChatOpen -> stringResource(R.string.cloud_server_onboarding_title)
+    else -> server.shownTitle(stringResource(R.string.cloud_server_private_title))
 }
 
 /**
@@ -2292,21 +2321,20 @@ internal object CloudEmail {
 
 /**
  * A Happy Cloud server's sign-in, in place of the plain team server screen:
- * "Connecting to @name…" while the server is found, the browser comes back
- * by itself and the code is exchanged; or why it failed, with Try again
- * and the way back to Your servers. Should the browser stay open (closed by
- * hand), it can be opened again. Never a wait without end: after
- * [ServerSignInFlow.CONNECT_MILLIS] outside the browser it says Happy
+ * "Connecting to @name…" while the account's server token is asked for and
+ * checked with the server; or why it failed, with Try again and the way
+ * back to Your servers. Never a wait without end: after
+ * [ServerSignInFlow.CONNECT_MILLIS] it says Happy
  * couldn't connect, and what the network is doing where that is known. Failing moves nothing: the title, the line's room and the
  * actions' are kept either way.
  */
 @Composable
-fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, inBrowser: Boolean, onOpenBrowser: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
+fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, onRetry: () -> Unit, onBack: () -> Unit) {
     var tries by remember { mutableIntStateOf(0) }
     var timedOut by remember { mutableStateOf(false) }
-    LaunchedEffect(failed, inBrowser, tries) {
+    LaunchedEffect(failed, tries) {
         timedOut = false
-        if (failed != null || inBrowser) return@LaunchedEffect
+        if (failed != null) return@LaunchedEffect
         delay(ServerSignInFlow.CONNECT_MILLIS)
         timedOut = true
     }
@@ -2344,7 +2372,6 @@ fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, i
         title = stringResource(R.string.cloud_connecting, handle),
         body = "",
         art = R.raw.state_boba,
-        secondary = if (inBrowser) CloudAction(stringResource(R.string.team_server_reopen), onOpenBrowser, control = com.slopus.happy.analytics.Control.SignInOpenBrowser) else null,
         steadyButtons = true,
         keepsPrimaryRoom = true,
         onBack = onBack,
@@ -2379,6 +2406,8 @@ internal fun CloudProfileScreen(
     onBack: (() -> Unit)?,
     /** Continue's `control_used` name: a gate's own on onboarding's profile step. */
     saveControl: com.slopus.happy.analytics.Control = com.slopus.happy.analytics.Control.ProfileSave,
+    /** The picture over the name; false asks for the name alone (the onboarding chat's profile card). */
+    withPhoto: Boolean = true,
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(suggested.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -2403,7 +2432,7 @@ internal fun CloudProfileScreen(
         primary = CloudAction(stringResource(R.string.common_continue), { onSubmit(name) }, enabled = name.isNotBlank() && !saving, loading = saving, control = saveControl),
         onBack = onBack,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
-        top = { ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) },
+        top = if (withPhoto) ({ ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) }) else null,
         // Continue held above the keyboard, as onboarding's steps are.
         pinActions = true,
     ) {

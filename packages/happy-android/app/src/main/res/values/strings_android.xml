@@ -41,7 +41,7 @@
     <string name="scan_close">Close</string>
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Close</string>
-    <string name="scan_hint">Center the colorful H or QR code in the frame.</string>
+    <string name="scan_hint">Point the camera at the QR code</string>
     <string name="scan_hold_steady">Hold steady</string>
     <string name="scan_h_failed">Couldn’t verify the H. Try a new code or scan the QR code.</string>
     <string name="scan_open_settings">Open Settings</string>

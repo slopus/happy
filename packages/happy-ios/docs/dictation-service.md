@@ -1,10 +1,15 @@
 # Dictation through a transcription service
 
-The chat's microphone and home's turn speech into text on the iPhone by
+An agent chat's microphone and home's turn speech into text on the iPhone by
 default: Apple's on-device recognition (`Dictation`, `DictationRecognition`),
 nothing leaves the phone. Settings › Agents › Dictation can send recordings
 to a transcription service instead: one the person hosts or uses, speaking
 OpenAI's audio transcription API.
+
+The microphone in channels and direct messages always uses the iPhone,
+whatever is chosen here, and appears only in their empty composer: letting
+go sends to people, so going on with a draft or a caption stays the agent
+chat's for now (`AgentInputCardConfiguration.resumesDictation`).
 
 ## Setting it up
 
@@ -62,7 +67,8 @@ gateways.
   since nobody heard them while speaking (the locked button shows a check,
   "Done, as Draft"); on, they are sent as soon as they are back, unless
   the composer differs when the words come back, its text from what was
-  there at the press or its pictures from when the wait began; then everything stays a draft (an
+  there at the press or its pictures from when the wait began, or a
+  forwarded message was attached or let go since the press; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
 - While the agent works, dictation can't be started in its chat, for
   either backend, with or without text or a photo. A tap on Stop stops

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shares_share">Поделиться…</string>
+    <string name="shares_share_link">Поделиться ссылкой</string>
+    <string name="shares_title">Поделиться «%1$s»</string>
+    <string name="shares_search_people">Поиск людей</string>
+    <string name="shares_message_hint">Добавьте сообщение (необязательно)</string>
+    <string name="shares_send">Поделиться</string>
+    <string name="shares_no_people">На этом сервере пока больше никого нет.</string>
+    <string name="shares_done">Отправлено</string>
+    <string name="shares_error_forbidden">Вы не можете поделиться этим.</string>
+    <string name="shares_error_not_visible">Это вам больше недоступно.</string>
+    <string name="shares_error_bad_users">Некоторые из этих людей не могут это получить.</string>
+    <string name="shares_error_too_many">Слишком много людей сразу. Выберите меньше.</string>
+    <string name="shares_error_failed">Happy не удалось подключиться, чтобы поделиться. Попробуйте ещё раз.</string>
+    <string name="shares_new">Новое</string>
+    <string name="shares_shared_by">От %1$s</string>
+</resources>

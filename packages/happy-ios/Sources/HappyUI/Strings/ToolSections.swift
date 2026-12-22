@@ -6,9 +6,9 @@ extension Strings {
     /// happy-app's catalogs: every language's are in
     /// `TranslationCatalog.nativeSources` (`toolSectionsSources`).
     enum ToolSections {
-        static var title: String { localized("native.toolSections.title", "Group tool calls") }
+        static var title: String { L.native_toolSections_title }
         static var description: String {
-            localized("native.toolSections.description", "In an agent's chat, each run of tool calls is one line: the latest call while it works, then a summary. Off, every call is a row of its own.")
+            L.native_toolSections_description
         }
     }
 }

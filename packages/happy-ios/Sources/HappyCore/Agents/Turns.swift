@@ -44,7 +44,7 @@ extension ChatItem {
         public var durationMs: Double?
         /// Its tool calls, every kind.
         public var tools: Int
-        /// The turn's final answer, which the row's copy button copies.
+        /// The turn's final answer, which a voice call reads out.
         public var copyText: String?
         /// It follows a step of the turn, which it keeps 4 more from
         /// (`happy-turn-status--after-trace`); `TurnFold` says.
@@ -61,24 +61,23 @@ extension ChatItem {
         }
 
         /// Desktop's `TurnSummary` status: a steered turn, one that failed
-        /// or was stopped, or one complete, which alone offers its copy.
+        /// or was stopped, or one complete.
         public var complete: Bool { reason == "completed" || reason == "compaction" }
 
-        /// "Completed in 12s": the verb and joiner `words` gives for its
-        /// reason, and the duration as desktop writes it.
-        public func label(_ words: (_ reason: String) -> (verb: String, joiner: String)) -> String {
-            let (verb, joiner) = words(reason)
-            guard let durationMs else { return verb }
-            return "\(verb) \(joiner)\u{00a0}\(Self.duration(durationMs))"
+        /// "Completed in 12s": what `words` says for its reason and the
+        /// duration as desktop writes it, when known.
+        public func label(_ words: (_ reason: String, _ duration: String?) -> String) -> String {
+            words(reason, durationMs.map(Self.duration))
         }
 
         /// TurnSummary.tsx `durationFormat`: 42s, 3m 07s as 3m 7s, 2h 5m.
         public static func duration(_ ms: Double) -> String {
             let total = max(0, Int((ms / 1000).rounded(.down)))
-            if total < 60 { return "\(total)s" }
+            let text = AppLocalization.text
+            if total < 60 { return text.native_turns_durationSeconds(seconds: total) }
             let minutes = total / 60
-            if minutes < 60 { return "\(minutes)m\u{00a0}\(total % 60)s" }
-            return "\(minutes / 60)h\u{00a0}\(minutes % 60)m"
+            if minutes < 60 { return text.native_turns_durationMinutes(minutes: minutes, seconds: total % 60) }
+            return text.native_turns_durationHours(hours: minutes / 60, minutes: minutes % 60)
         }
     }
 
@@ -170,7 +169,7 @@ extension ChatItem {
             let sorted = counts.enumerated().sorted { ($0.element.count, -$0.offset) > ($1.element.count, -$1.offset) }.map(\.element)
             let named = sorted.count > 4 ? Array(sorted.prefix(3)) : sorted
             let rest = sorted.dropFirst(named.count).reduce(0) { $0 + $1.count }
-            return named.map { $0.count > 1 ? "\($0.name) \($0.count)" : $0.name } + (rest > 0 ? ["+\(rest) more"] : [])
+            return named.map { $0.count > 1 ? "\($0.name) \($0.count)" : $0.name } + (rest > 0 ? [L.native_turns_kindsMore(count: rest)] : [])
         }
     }
 
@@ -242,7 +241,7 @@ public enum TurnFold {
             if index == anchor { return true }
             switch group[index].role {
             // A placeholder stays where it is: the message it stands for may not be a step.
-            case .turnEnd, .user, .collaborator, .own, .failure, .trace, .unreadable, .actionResult, .formAnswer, .divider, .configuration, .service, .call: return true
+            case .turnEnd, .user, .collaborator, .own, .failure, .trace, .unreadable, .actionResult, .formAnswer, .formRecord, .divider, .configuration, .service, .call: return true
             case .tool(let tool): return tool.isResult || (spaces && tool.spaceResult != nil)
             // Answered, a question stays as it was filled in: it never folds away.
             case .question: return true

@@ -11,6 +11,9 @@ import CoreGraphics
 public enum SidebarCarryLayout {
     /// The lifted picture's growth, as iOS lifts a dragged cell.
     public static let liftScale: CGFloat = 1.03
+    /// A widget's card is carried as a picture of its top this high at
+    /// most: a tall card moves as easily as a row.
+    public static let cardPreview: CGFloat = 96
     /// The lifted picture's shadow.
     public static let shadowRadius: CGFloat = 14
     public static let shadowOpacity: Float = 0.18

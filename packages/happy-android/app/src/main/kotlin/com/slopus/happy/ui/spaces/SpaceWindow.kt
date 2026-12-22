@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -79,5 +80,55 @@ internal fun SpaceFrame(safe: Sides, back: () -> Unit, content: @Composable (Spa
         ) {
             Icon(Ionicon.ArrowBack, 24.dp, Color.White, contentDescription = stringResource(R.string.common_back))
         }
+    }
+}
+
+/**
+ * The Space's own controls, mirroring the back button at the window's top end (`space.controls`): who
+ * else is on it ([ViewersSlot], the same slot documents and conversations wear) and, for a Space the
+ * reader may share, Share…, on the same 66% black ground. While it is on screen the viewers stream
+ * names it, which also tells the server a share of it was seen; opened here, a new share stops being
+ * new at once. Only where the server has shares ([AgentSession.sharesAvailable]); a draft names nothing.
+ */
+@Composable
+internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: com.slopus.happy.spaces.Space, preview: Boolean, onShareLink: (() -> Unit)? = null) {
+    val shares by session.sharesAvailable.collectAsStateWithLifecycle()
+    val launcher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
+    val item = com.slopus.happy.shares.ShareItem.Space(space.id)
+    LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(item) }
+    val share = if (shares && !preview && space.canShare) ({ launcher.open(com.slopus.happy.ui.shares.ShareTarget(item, space.title)) }) else null
+    if (!shares && onShareLink == null) return
+    SpaceControls {
+        if (shares && !preview) com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.space(space.id))
+        if (share != null || onShareLink != null) {
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { if (share != null && onShareLink == null) share() else menu = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
+                    Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.shares_share))
+                }
+                com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
+                    if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share() })
+                    if (onShareLink != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; onShareLink() })
+                }
+            }
+        }
+    }
+}
+
+/** A 48-high capsule at the window's top end, 8 in from the safe area, as [SpaceFrame]'s back button is at its start. */
+@Composable
+internal fun SpaceControls(content: @Composable RowScope.() -> Unit) {
+    val density = LocalDensity.current
+    val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val top = with(density) { safe.getTop(density).toDp() }
+    val end = with(density) { (if (direction == LayoutDirection.Rtl) safe.getLeft(density, direction) else safe.getRight(density, direction)).toDp() }
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(end = end + 8.dp, top = top + 8.dp).height(48.dp)
+                .background(Color.Black.copy(alpha = 0.66f), CircleShape).padding(horizontal = 4.dp).testTag("space.controls"),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
     }
 }

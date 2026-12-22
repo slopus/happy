@@ -120,7 +120,9 @@ public final class AgentConnections {
     /// The Happy Cloud server `id`'s access token, for the cluster to seal
     /// a computer's grant with; nil for anything else (a pairing, a team
     /// server) and for a server whose session ended or that is waitlisted.
-    public func cloudBearer(for id: String) -> ComputerSignIn.Bearer? {
+    /// It ends once another server is opened, unless `whileActive` is false:
+    /// the onboarding chat's server is signed in without being opened.
+    public func cloudBearer(for id: String, whileActive: Bool = true) -> ComputerSignIn.Bearer? {
         guard let credential = credentials[id], credential.signIn != nil, HappyCloud.isCloud(server(for: id)),
               !signedOut(id), !isWaitlisted(id) else { return nil }
         let authorization = authorization(credential, for: id)
@@ -129,7 +131,7 @@ public final class AgentConnections {
             guard let self else { return false }
             return signIns[id] == revision && credentials[id] != nil && !signedOut(id) && !isWaitlisted(id)
         }
-        let current: @MainActor @Sendable () -> Bool = { [weak self] in self?.activeID == id && original() }
+        let current: @MainActor @Sendable () -> Bool = { [weak self] in (!whileActive || self?.activeID == id) && original() }
         var bearer = ComputerSignIn.Bearer(current: { try await authorization.bearer() }, renew: { refused in
             if case .token(let next) = await authorization.renew(after: refused) { return next }
             return nil
@@ -779,7 +781,10 @@ public final class AgentConnections {
 
     /// Tells `client`'s computer this device's environment, if it changed
     /// since it was last told. A failed report goes again at the next start.
-    private func reportEnvironment(to client: AgentClient) {
+    /// Public for the onboarding chat, whose server counts a phone that
+    /// reported itself as having the app (its mobileApp step) before it is
+    /// the open connection.
+    public func reportEnvironment(to client: AgentClient) {
         guard let source = environment else { return }
         Task.detached(priority: .utility) {
             guard let deviceId = source.deviceId() else { return }

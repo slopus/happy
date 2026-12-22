@@ -79,8 +79,14 @@ final class CloudFlowDriver {
     private func run(_ effect: Model.Effect) {
         switch effect {
         case .load(let ticket): answer(ticket, limit) { await self.load() }
-        case .create(let name, let ticket): answer(ticket, limit) { await self.create(name) }
-        case .createChat(let ticket): answer(ticket, limit) { await self.createChat() }
+        // Each create effect is one create the person asked for: its key is
+        // made here, once, and every send of that create carries it.
+        case .create(let name, let ticket):
+            let key = CloudAccount.idempotencyKey()
+            answer(ticket, limit) { await self.create(name, idempotencyKey: key) }
+        case .createChat(let ticket):
+            let key = CloudAccount.idempotencyKey()
+            answer(ticket, limit) { await self.createChat(idempotencyKey: key) }
         case .ask(let server, let ticket): answer(ticket, limit) { await self.ask(server) }
         case .enter(let server, let pass, let ticket): answer(ticket, nil) { await self.enter(server, with: pass) }
         case .keep(let server, let pass, let ticket):
@@ -192,7 +198,10 @@ final class CloudFlowDriver {
     private func stepped(_ event: Model.Event, why: (any Error)?) {
         if case .signedOut = screen {
             switch event {
-            case .answer(_, .expired), .sessionEnded: Analytics.shared.cloudSignInOffered(again: true)
+            case .answer(_, .expired), .sessionEnded:
+                // Under the chat, signed out of the account it was for: the chat is left unfinished.
+                if shown.last is CloudOnboardingChatViewController { Analytics.shared.onboardingLeft(.interview, how: .signedOut) }
+                Analytics.shared.cloudSignInOffered(again: true)
             case .anotherAccount:
                 Analytics.shared.onboardingLeft(.servers, how: .signedOut)
                 Analytics.shared.cloudSignInOffered(again: false)
@@ -291,7 +300,21 @@ final class CloudFlowDriver {
     /// is one server's.
     private func chatScreen(_ server: CloudFlowServer?) -> CloudOnboardingChatViewController {
         if let chat = shown.last as? CloudOnboardingChatViewController, chat.server == nil || chat.server?.id == server?.server.id { return chat }
-        return made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
+        let chat = made(CloudOnboardingChatViewController(context: context, api: chats ?? CloudScreens.account ?? Self.signedOutChats, store: chatPending))
+        chat.hosts = { [weak self] server in try await self?.stepHost(for: server) }
+        return chat
+    }
+
+    /// The chat's setup steps are done on its server, so the phone signs in
+    /// to it while it chats (`CloudScreens.joinForChat`). Nil where it
+    /// can't yet (a waitlisted server, a played chat): the cards then show
+    /// what the transcript says, their actions dimmed.
+    private func stepHost(for server: CloudServer) async throws -> (any SetupStepHost)? {
+        if let make = CloudScreens.makeStepHost { return make(server) }
+        guard chats == nil, let id = try await CloudScreens.joinForChat(server, context: context, makeFlow: makeFlow),
+              let session = Session.session(for: id, context: context) else { return nil }
+        entered[server.id] = id
+        return ClientStepHost(client: session.client, context: context, handle: server.shownTitle, connection: id, engine: session.engine)
     }
 
     /// The API of a chat with no account: every call is the session ended.
@@ -435,13 +458,13 @@ final class CloudFlowDriver {
         }
     }
 
-    func create(_ name: String) async -> Answer {
+    func create(_ name: String, idempotencyKey: String) async -> Answer {
         if let creates { return await creates(name) }
         guard let account = CloudScreens.account else { return (.expired, nil) }
         let form = shown.last as? CloudCreateViewController
         let asked = Date()
         do {
-            let server = try await account.create(name)
+            let server = try await account.create(name, idempotencyKey: idempotencyKey)
             Analytics.shared.cloudServerCreated(nil, started: asked)
             if let origin = server.origin {
                 OnboardingPresenter.created.insert(origin)
@@ -459,11 +482,11 @@ final class CloudFlowDriver {
     /// A temporary server for the onboarding chat, or the account's own
     /// whose chat is open. The chat off, or the waitlist's limit: the name
     /// form instead.
-    func createChat() async -> Answer {
+    func createChat(idempotencyKey: String) async -> Answer {
         let api: any OnboardingChatAPI
         if let chats { api = chats } else if let account = CloudScreens.account { api = account } else { return (.expired, nil) }
         do {
-            return (.created(CloudFlowServer(try await api.createOnboardingChat())), nil)
+            return (.created(CloudFlowServer(try await api.createOnboardingChat(idempotencyKey: idempotencyKey))), nil)
         } catch CloudAccountError.signInRequired {
             return (.expired, nil)
         } catch let error as OnboardingChatError {
@@ -525,7 +548,7 @@ final class CloudFlowDriver {
             guard let origin = server.server.origin else { throw ServerSignInError.invalidURL }
             let signedIn = try await makeFlow(origin).signedInWaitlisted(access: access, grant: grant)
             entered[server.server.id] = try await accounts.addServer(signedIn, open: false, waitlisted: true).id
-            OnboardingCache.keepTitle(server.server.title, for: signedIn.origin.value)
+            OnboardingCache.keepTitle(server.server.shownTitle, for: signedIn.origin.value)
             CloudScreens.waitlistEmails[signedIn.origin.value] = email
             return (.ready, nil)
         } catch {
@@ -569,9 +592,10 @@ private extension CloudFlowDriver.Model.Screen {
 }
 /// A chat's API with no account under it: the session ended.
 private struct SignedOutChats: OnboardingChatAPI {
-    func createOnboardingChat() async throws -> CloudServer { throw CloudAccountError.signInRequired }
+    func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
     func onboardingChat(_ server: String, after cursor: String?, wait: Int) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
     func sendOnboardingChat(_ server: String, replyTo: String, reply: OnboardingChatReply) async throws -> OnboardingChatRead { throw CloudAccountError.signInRequired }
     func completeOnboardingChat(_ server: String) async throws -> CloudServer { throw CloudAccountError.signInRequired }
+    func onboardingChatMedia(_ server: String, digest: String) async throws -> Data { throw CloudAccountError.signInRequired }
 }
 #endif

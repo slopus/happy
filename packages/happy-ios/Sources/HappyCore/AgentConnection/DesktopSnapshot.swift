@@ -87,6 +87,11 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// `status` is "archiving" and its agent cleans up after itself;
         /// nil otherwise, or from a server without that cleanup.
         public var archivingAt: Double?
+        /// A task's: its owner's alone, for good (`private`); nil from a
+        /// server without private tasks.
+        public var isPrivate: Bool?
+        /// A private task's: when it deletes itself (ms); nil for no timer.
+        public var selfDestructAt: Double?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
                     canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil, canRename: Bool? = nil) {
@@ -119,7 +124,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             status == "archiving" || archivingAt != nil || agent?.archivingAt != nil
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename }
+        enum CodingKeys: String, CodingKey {
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt
+            case isPrivate = "private"
+        }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +145,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
+            isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil
+            selfDestructAt = (try? container.decodeIfPresent(Double.self, forKey: .selfDestructAt)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {
@@ -264,12 +274,26 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     /// The most recently archived agents of the projects and workspaces
     /// listed, which the Feed names as actors; one it can't read is left out.
     public var archivedAgents: [AgentWire.Agent]?
+    /// The server's Chief of Staff bot and the name it goes by there
+    /// (chosen in onboarding, renamed in Settings); nil from a server that
+    /// doesn't say, where `chiefOfStaffName` asks the bots instead.
+    public var chiefOfStaff: ChiefOfStaff?
     public var cursor: String
+
+    public struct ChiefOfStaff: Codable, Equatable, Sendable {
+        public var botId: String
+        public var name: String
+
+        public init(botId: String, name: String) {
+            self.botId = botId
+            self.name = name
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         // Said by the key alone, whatever it holds.
         case recentTasks = "taskPins"
-        case projects, workspaces, bots, tasks, taskMemberships, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, cursor
+        case projects, workspaces, bots, tasks, taskMemberships, conversationReads, health, surfaces, profile, userSettings, feedUnread, inboxUnread, archivedAgents, chiefOfStaff, cursor
     }
 
     public init(from decoder: Decoder) throws {
@@ -290,11 +314,38 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         feedUnread = try container.decodeIfPresent(Int.self, forKey: .feedUnread)
         inboxUnread = (try? container.decodeIfPresent(Int.self, forKey: .inboxUnread)) ?? nil
         archivedAgents = (try? container.decodeIfPresent([Lossy<AgentWire.Agent>].self, forKey: .archivedAgents))?.compactMap(\.value)
+        // One it can't read is none, never a lost bootstrap.
+        chiefOfStaff = (try? container.decodeIfPresent(ChiefOfStaff.self, forKey: .chiefOfStaff)) ?? nil
         cursor = try container.decode(String.self, forKey: .cursor)
     }
 }
 
 extension DesktopSnapshot {
+    /// The name the server's Chief of Staff goes by: the bootstrap's
+    /// `chiefOfStaff`, else its `chief_of_staff` bot's; nil where neither
+    /// names it, for the generic words to stand in.
+    public var chiefOfStaffName: String? {
+        ChiefOfStaffName.shown(chiefOfStaff?.name) ?? ChiefOfStaffName.shown(bots?.first { $0.systemKey == ChiefOfStaffName.systemKey }?.name)
+    }
+
+    /// The Chief of Staff's bot, by the bootstrap's word or its system key.
+    func isChiefOfStaff(botId: String) -> Bool {
+        if let chief = chiefOfStaff { return chief.botId == botId }
+        return bots?.contains { $0.id == botId && $0.systemKey == ChiefOfStaffName.systemKey } == true
+    }
+
+    /// A `bot.updated` that renames the Chief of Staff, laid over the
+    /// bootstrap at once; true when the name changed. Everything else of
+    /// the event is still read again with the bootstrap.
+    mutating func renameChiefOfStaff(_ payload: JSONValue) -> Bool {
+        guard let botId = payload["botId"]?.stringValue, isChiefOfStaff(botId: botId),
+              let name = payload["changes"]?["name"]?.stringValue, ChiefOfStaffName.shown(name) != nil else { return false }
+        let before = chiefOfStaffName
+        if chiefOfStaff != nil { chiefOfStaff?.name = name }
+        if let index = bots?.firstIndex(where: { $0.id == botId }) { bots?[index].name = name }
+        return chiefOfStaffName != before
+    }
+
     /// Whether home lists the person's inbox (§12).
     public var inboxOn: Bool { health?.supports("inbox") == true }
     /// Whether the server keeps "Hide subtasks" for the person (§11).

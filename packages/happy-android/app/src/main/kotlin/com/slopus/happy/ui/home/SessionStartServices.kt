@@ -29,7 +29,7 @@ interface MachineActions {
 /** [MachineActions] over the signed-in account's [MachineOps]. */
 class LiveMachineActions(private val ops: () -> MachineOps?) : MachineActions {
     override suspend fun spawnSession(options: SpawnSessionOptions): SpawnSessionResult =
-        ops()?.spawnSession(options) ?: SpawnSessionResult.Error(SIGNED_OUT)
+        ops()?.spawnSession(options) ?: SpawnSessionResult.Error("")
 
     override suspend fun createWorktree(machineId: String, basePath: String): WorktreeOutcome {
         val ops = ops() ?: return WorktreeOutcome.Failed(Words.ours(R.string.home_not_signed_in))
@@ -42,11 +42,7 @@ class LiveMachineActions(private val ops: () -> MachineOps?) : MachineActions {
     }
 
     override suspend fun stopSession(machineId: String, sessionId: String): OpResult =
-        ops()?.stopSession(machineId, sessionId) ?: OpResult(false, SIGNED_OUT)
-
-    private companion object {
-        const val SIGNED_OUT = "Not signed in"
-    }
+        ops()?.stopSession(machineId, sessionId) ?: OpResult(false)
 }
 
 /** What a first send did: whether it went out, and the alerts it raised on the way (imageUpload.*). */
@@ -86,7 +82,7 @@ class LiveFirstMessageSender(
         if (!plan.send || (text.isBlank() && plan.records.isEmpty())) return FirstSend(false, plan.notices)
         return when (val result = sender.send(sessionId, text, SendOptions(source = "new_session", attachments = plan.records, isCurrent = isCurrent))) {
             is SendResult.Accepted -> FirstSend(true, plan.notices)
-            is SendResult.NotSent -> result.message?.let { throw SendException(it) } ?: FirstSend(false, plan.notices)
+            is SendResult.NotSent -> result.message?.let { throw SendException(it, result.words) } ?: FirstSend(false, plan.notices)
         }
     }
 }

@@ -45,7 +45,7 @@
     <string name="cloud_invites_email">Эл. почта</string>
     <string name="cloud_invites_create_link">Создать ссылку</string>
     <string name="cloud_invites_joins_as">Новые люди присоединятся как %1$s.</string>
-    <string name="cloud_invites_link_made">Присоединиться может любой, у кого есть ссылка. Она показывается только сейчас.</string>
+    <string name="cloud_invites_link_made">По этой ссылке может присоединиться кто угодно. Она показывается только сейчас.</string>
     <string name="cloud_invites_copy_link">Копировать ссылку</string>
     <string name="cloud_invites_share_link">Поделиться ссылкой</string>
     <string name="cloud_invites_sent">Отправлено на %1$s</string>
@@ -59,10 +59,6 @@
     <string name="cloud_invites_reading">Загружаем приглашения…</string>
     <string name="cloud_invites_link">Ссылка</string>
     <string name="cloud_invites_resend">Отправить снова</string>
-    <string name="cloud_invites_revoke">Отозвать</string>
-    <string name="cloud_invites_revoke_title">Отозвать приглашение?</string>
-    <string name="cloud_invites_revoke_message">%1$s перестанет работать. Пригласить можно снова позже.</string>
-    <string name="cloud_invites_the_link">Ссылка</string>
     <string name="cloud_invites_accepted">Принято</string>
     <string name="cloud_invites_expired">Истекло</string>
     <string name="cloud_invites_revoked">Отозвано</string>
@@ -86,5 +82,5 @@
         <item quantity="other">%1$d ожидающего приглашения</item>
     </plurals>
     <string name="cloud_invites_email_failed_short">Письмо не ушло</string>
-    <string name="cloud_invites_link_note">Присоединиться может любой, у кого есть ссылка. Ссылка показывается один раз, поэтому скопируйте её, прежде чем закрыть.</string>
+    <string name="cloud_invites_link_note">По ссылке может присоединиться кто угодно. Ссылка показывается один раз, поэтому скопируйте её, прежде чем закрыть.</string>
 </resources>

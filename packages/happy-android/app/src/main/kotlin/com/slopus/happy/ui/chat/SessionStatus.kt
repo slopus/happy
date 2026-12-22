@@ -8,10 +8,10 @@ import androidx.compose.ui.res.stringResource
 import com.slopus.happy.R
 import com.slopus.happy.model.SessionState
 import com.slopus.happy.text.plural
+import android.text.format.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 
 /** sessionUtils.ts `vibingMessages`: shown, lowercased with "…", while the agent thinks. */
 val VibingMessages = listOf(
@@ -67,8 +67,9 @@ fun formatLastSeen(resources: Resources, activeAt: Long, now: Long): String {
         else -> {
             val date = Calendar.getInstance().apply { timeInMillis = activeAt }
             val thisYear = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.YEAR)
-            val pattern = if (date.get(Calendar.YEAR) != thisYear) "MMM d, yyyy" else "MMM d"
-            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(activeAt))
+            val locale = resources.configuration.locales[0]
+            val skeleton = if (date.get(Calendar.YEAR) != thisYear) "yMMMd" else "MMMd"
+            SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(Date(activeAt))
         }
     }
 }

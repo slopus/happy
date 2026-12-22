@@ -26,12 +26,12 @@ enum PairingStage: Equatable {
 /// under it, then the question over the emoji, the two answers as equal
 /// pills, and one quiet status line under them.
 final class AgentPairingView: UIView {
-    static let title = "Link your computer"
-    static let question = "Does your computer show the same four emoji, in this order?"
+    static var title: String { L.native_pairing_title }
+    static var question: String { L.native_pairing_question }
     /// After Emoji match, until the computer's home takes this screen's
     /// place: true of a computer that asks nothing more, and of an older
     /// one that is still to be answered on.
-    static let waiting = "Waiting for your computer…"
+    static var waiting: String { L.native_pairing_waiting }
 
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let scrollView = UIScrollView()
@@ -53,8 +53,8 @@ final class AgentPairingView: UIView {
     let question = StyledLabel(style: TextStyles.startSlideBody, color: Palette.startText, alignment: .center)
     let emoji = PairingEmojiLabel()
     /// The answers look alike: neither is the filled primary.
-    let decline = RoundButton(title: "Don’t match")
-    let accept = RoundButton(title: "Emoji match")
+    let decline = RoundButton(title: L.native_pairing_dontMatch)
+    let accept = RoundButton(title: L.native_pairing_emojiMatch)
     private var statusLabels: [StyledLabel] = []
     private var checks: [IconView] = []
     private var spinners: [UIActivityIndicatorView] = []
@@ -75,7 +75,7 @@ final class AgentPairingView: UIView {
         addSubview(scrollView)
         questionRoom.string = Self.question
         emojiRoom.string = "🙂"
-        statusRoom.string = "Waiting"
+        statusRoom.string = L.native_pairing_waitingShort
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
         for button in [decline, accept] { button.glass = .regular }
         anchor.attach(to: self)
@@ -99,10 +99,10 @@ final class AgentPairingView: UIView {
         switch stage {
         case .connecting:
             question.string = ""; emoji.string = ""; faded = false
-            shownStatus = [(false, "Connecting to your computer…")]
+            shownStatus = [(false, L.native_pairing_connecting)]
         case .asking(let words):
             question.string = Self.question; show(words); faded = false
-            shownStatus = [(nil, "Only pair if all four match.")]
+            shownStatus = [(nil, L.native_pairing_onlyIfMatch)]
         case .pairing(let words):
             question.string = Self.question; show(words); faded = true
             shownStatus = [(false, Self.waiting)]
@@ -130,7 +130,7 @@ final class AgentPairingView: UIView {
             accept.isHidden = true; decline.isHidden = false
             decline.isEnabled = true
         }
-        decline.title = ended ? "Back" : "Don’t match"
+        decline.title = ended ? L.native_agents_back : L.native_pairing_dontMatch
         // On the gradient in its ink; an outline change sets the theme's.
         for button in [decline, accept] { button.label.color = Palette.startText }
         if faded { accept.alpha = 0.55; decline.alpha = 0.55 }
@@ -146,7 +146,7 @@ final class AgentPairingView: UIView {
 
     private func show(_ words: [String]) {
         emoji.string = words.joined(separator: " ")
-        emoji.accessibilityLabel = "Verification emoji: " + words.joined(separator: ", ")
+        emoji.accessibilityLabel = L.native_pairing_emojiLabel(emoji: words.joined(separator: ", "))
     }
 
     func layout() -> AgentPairingLayout {
@@ -211,7 +211,7 @@ enum PairingFlow {
             controller.navigationController?.pushViewController(pairing, animated: true)
         } catch {
             Analytics.shared.directPairingFailed(error, start: start)
-            Alerts.show("Could not pair", error.localizedDescription, on: controller)
+            Alerts.show(L.native_pairing_couldNotPair, error.localizedDescription, on: controller)
         }
         return true
     }
@@ -389,7 +389,7 @@ public enum AgentPairingPreview {
         }
         let root = UIViewController()
         root.view.backgroundColor = UIColor(Palette.groupedBackground)
-        root.title = "Home"
+        root.title = "Home"  // localization: ignore (preview harness)
         let navigation = UINavigationController(rootViewController: root)
         navigation.pushViewController(pairing, animated: false)
         return navigation

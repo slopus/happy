@@ -6,7 +6,7 @@ import UIKit
 
 /// The walk's last page, for every person: who their Chief of Staff is.
 /// Its picture (`ChiefAvatarView`: the bot's photo where the app has it,
-/// else Happy Cloud's default, played once), "Meet your Chief of Staff", one line, then three short
+/// else Happy Cloud's default, played once), "Meet <its name>", one line, then three short
 /// points, each an icon and a line (`OnboardingPointsLayout`), and Start.
 ///
 /// Finishing onboarding no longer sends the Chief of Staff its first
@@ -27,11 +27,12 @@ final class OnboardingChiefViewController: CloudStageViewController, OnboardingS
     private let points = Strings.CloudOnboarding.chiefPoints.map { OnboardingChiefViewController.pointLabel($0) }
 
     /// `mark`: the Chief of Staff's own, where its row is read and has a
-    /// picture; else Happy's default.
-    init(context: AppContext, mark: Row.Mark, images: Images?) {
+    /// picture; else Happy's default. `chief`: the name it goes by
+    /// (`Session.chiefName`).
+    init(context: AppContext, mark: Row.Mark, images: Images?, chief: String) {
         typealias Text = Strings.CloudOnboarding
         picture = ChiefAvatarView(mark: mark, images: images)
-        super.init(context: context, scene: nil, title: Text.chiefTitle, body: Text.chiefBody, primary: Text.chiefStart)
+        super.init(context: context, scene: nil, title: Text.chiefTitle(chief: chief), body: Text.chiefBody, primary: Text.chiefStart)
         raisesHeader = true
         // Start stays on the bottom line; with large text the rest scrolls
         // under the bar and over its foot fade, as Continue on your

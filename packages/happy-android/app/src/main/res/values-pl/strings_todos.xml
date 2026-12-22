@@ -2,8 +2,6 @@
     <string name="todo_empty">Tu jeszcze nic nie ma. Co trzeba zrobić?</string>
     <string name="todo_loading">Wczytywanie zadań…</string>
     <string name="todo_missing">Nie ma tu tej listy zadań. Może należeć do Happy Agent, z którym ten agent nie może się połączyć.</string>
-    <string name="todo_show_completed">Pokaż ukończone: %1$d</string>
-    <string name="todo_hide_completed">Ukryj ukończone: %1$d</string>
     <string name="todo_completed">Ukończone zadania</string>
     <string name="todo_deleted_todos">Usunięte zadania</string>
     <string name="todo_deleted_empty">Brak usuniętych zadań.</string>
@@ -34,4 +32,16 @@
     <string name="todo_history_restored">Przywrócono</string>
     <string name="todo_history_moved">Przeniesiono</string>
     <string name="todo_history_changed_and">Zmieniono i %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Pokaż ukończone: %1$d</item>
+        <item quantity="few">Pokaż ukończone: %1$d</item>
+        <item quantity="many">Pokaż ukończone: %1$d</item>
+        <item quantity="other">Pokaż ukończone: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Ukryj ukończone: %1$d</item>
+        <item quantity="few">Ukryj ukończone: %1$d</item>
+        <item quantity="many">Ukryj ukończone: %1$d</item>
+        <item quantity="other">Ukryj ukończone: %1$d</item>
+    </plurals>
 </resources>

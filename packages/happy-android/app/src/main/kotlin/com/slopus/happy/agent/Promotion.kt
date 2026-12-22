@@ -102,7 +102,7 @@ object CardSetup {
     /** Stripe's setup page, to open outside the app; [PaymentsUnavailable] where the server takes no payments now. */
     suspend fun start(client: AgentClient): String {
         val answer = try {
-            client.decode<JsonObject>("POST", "/v0/payments/setup", buildJsonObject { put("returnTo", "app") })
+            client.decode<JsonObject>("POST", "/v0/payments/setup", buildJsonObject { put("returnTo", "mobile") })
         } catch (e: AgentApiException) {
             if (e.status == 503 && e.code == "payments_unavailable") throw PaymentsUnavailable()
             throw e
@@ -118,7 +118,7 @@ object CardSetup {
 
 /**
  * Onboarding's Add credit (the `payment` gate): `POST /v0/payments/top-ups` opens Stripe's page paying an
- * amount, which sends the person back to a page that says so (`returnTo: app`); then [CardSetup.sync] once
+ * amount, which sends the person back to the app (`returnTo: mobile`, `happy://payments/…`); then [CardSetup.sync] once
  * they are back. The same [key] answers the same top-up and page.
  */
 object TopUp {
@@ -128,7 +128,7 @@ object TopUp {
             client.decode<JsonObject>("POST", "/v0/payments/top-ups", buildJsonObject {
                 put("amount", buildJsonObject { put("minor", amount.minor); put("currency", amount.currency) })
                 put("idempotencyKey", key)
-                put("returnTo", "app")
+                put("returnTo", "mobile")
             })
         } catch (e: AgentApiException) {
             if (e.status == 503 && e.code == "payments_unavailable") throw PaymentsUnavailable()

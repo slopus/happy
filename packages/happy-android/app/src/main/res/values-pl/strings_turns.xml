@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Błąd po %1$s</string>
     <string name="turn_worked">Praca</string>
     <string name="turn_worked_for">Praca przez %1$s</string>
-    <string name="turn_copy_final">Kopiuj ostatnią wiadomość</string>
-    <string name="turn_final_copied">Skopiowano ostatnią wiadomość</string>
     <string name="turn_view_traces">Pokaż przebieg</string>
     <string name="turn_hide_traces">Ukryj przebieg</string>
     <plurals name="turn_tools">
@@ -83,8 +81,6 @@
     <string name="turn_tool_workflow">Przepływ pracy</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Pokaż całość</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">Kopiuj kod</string>
     <string name="agent_settings_completion_sound">Dźwięk zakończenia</string>
     <string name="agent_settings_completion_sound_always">Zawsze</string>
     <string name="agent_settings_completion_sound_focused">Gdy na pierwszym planie</string>
@@ -112,6 +108,8 @@
     <string name="agent_settings_highlight_subtasks_footer">Wiersz podzadania na ekranie głównym pokazuje kropkę nieprzeczytanych, tak jak wiersz zadania. Gdy wyłączone, tylko zadania i boty.</string>
     <string name="agent_settings_show_thinking">Pokazuj myślenie</string>
     <string name="agent_settings_show_thinking_footer">Myślenie agenta jest widoczne jako cytat pod „Myśli”, zawsze rozwinięte. Gdy wyłączone, czaty go nie pokazują.</string>
+    <string name="agent_settings_always_bubbles">Zawsze używaj dymków</string>
+    <string name="agent_settings_always_bubbles_footer">W czacie agenta jego odpowiedzi i wywołania narzędzi też są dymkami, na tle kanałów i wiadomości bezpośrednich. Domyślnie włączone.</string>
     <string name="agent_settings_message_sound">Dźwięk wiadomości</string>
     <string name="agent_settings_message_sound_footer">Dźwięk, gdy ktoś pisze na kanale lub w wiadomości bezpośredniej, o których dostajesz powiadomienia. To nie sygnał agenta; milczy dla otwartej rozmowy i przy wyciszonym telefonie.</string>
     <string name="notification_channel_humans">Wiadomości od ludzi</string>

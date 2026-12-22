@@ -185,7 +185,7 @@ class LinkComputerLayoutTest {
             )
         }
         rule.onNodeWithText("Your computers are offline").assertExists()
-        rule.onNodeWithText("Linked 3 computers").assertExists()
+        rule.onNodeWithText("Computers linked: 3").assertExists()
         rule.node(LinkComputerChecklistTags.SHOW_ARCHIVED).assertExists()
         val another = rule.node(LinkComputerChecklistTags.LINK_ANOTHER).bounds
         val archived = rule.node(LinkComputerChecklistTags.SHOW_ARCHIVED).bounds

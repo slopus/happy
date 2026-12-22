@@ -33,7 +33,7 @@ public struct ItemIcon: Equatable {
         self.size = size
     }
 
-    @available(*, deprecated, message: "Name happy-app's icon: ItemIcon(.ionicons(\"…\"), tint:)")
+    @available(*, deprecated, message: "Name happy-app's icon: ItemIcon(.ionicons(\"…\"), tint:)")  // localization: ignore (deprecation message)
     public init(_ symbol: String, tint: ColorToken) {
         self.source = .symbol(symbol)
         self.tint = tint

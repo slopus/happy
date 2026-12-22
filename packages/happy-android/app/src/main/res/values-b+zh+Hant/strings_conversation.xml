@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">此手機上沒有能開啟此類檔案的 App。</string>
     <string name="conversation_media_failed">無法開啟。點一下以重試。</string>
     <string name="conversation_picture_close">關閉圖片</string>
-    <string name="conversation_chief_unavailable">無法開啟 Chief of Staff</string>
+    <string name="conversation_chief_unavailable">無法開啟 %1$s</string>
     <string name="conversation_chief_missing">此電腦上沒有 Chief of Staff。</string>
     <string name="conversation_mode_permission">權限</string>
     <string name="conversation_send">傳送</string>
@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">請更新電腦上的 Happy 以開啟此預覽。</string>
     <string name="conversation_preview_no_computer">此對話未連接電腦。</string>
     <string name="conversation_preview_unavailable">無法開啟預覽。請再試一次。</string>
+    <string name="send_unsupported_permission_mode">此工作階段的 Happy CLI (v%2$s) 不支援「%1$s」權限模式。請為此工作階段選擇其他模式，或在那台機器上更新 Happy CLI。</string>
 </resources>

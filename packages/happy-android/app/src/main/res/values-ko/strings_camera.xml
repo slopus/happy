@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_timer">타이머</string>
+    <string name="camera_timer_seconds">%1$d초</string>
+    <string name="camera_shape">사진 비율</string>
+    <string name="camera_grid">격자</string>
+    <string name="camera_flash">플래시</string>
+    <string name="camera_flash_auto">자동</string>
+    <string name="camera_on">켬</string>
+    <string name="camera_off">끔</string>
+    <string name="camera_flip">카메라 전환</string>
+    <string name="camera_exposure">노출</string>
+    <string name="camera_ae_af_lock">AE/AF 잠금</string>
+    <string name="camera_af_lock">AF 잠금</string>
+    <string name="camera_ae_lock">AE 잠금</string>
+    <string name="camera_zoom">줌 %1$s</string>
+    <string name="camera_take_photo">사진 촬영</string>
+    <string name="camera_permission">사진을 찍으려면 설정에서 Happy의 카메라 사용을 허용하세요.</string>
+    <string name="camera_no_camera">이 기기에는 카메라가 없습니다.</string>
+    <string name="camera_unavailable">카메라를 시작할 수 없습니다. 다시 시도하세요.</string>
+    <string name="camera_in_use">다른 앱에서 카메라를 사용 중입니다.</string>
+    <string name="camera_capture_failed">사진을 찍을 수 없습니다. 다시 시도하세요.</string>
+    <string name="camera_viewfinder">뷰파인더</string>
+</resources>

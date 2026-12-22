@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">메모리</string>
+    <string name="memory_graph">그래프</string>
+    <string name="memory_table">표</string>
+    <string name="memory_class">클래스</string>
+    <string name="memory_name">이름</string>
+    <string name="memory_updated">업데이트</string>
+    <string name="memory_links">링크</string>
+    <string name="memory_history">기록</string>
+    <string name="memory_retracted">철회됨</string>
+    <string name="memory_evidence">근거: %1$s</string>
+    <string name="memory_disabled">비활성화됨</string>
+    <string name="memory_open">열기</string>
+    <string name="memory_fit">전체 그래프 보기</string>
+    <string name="memory_truncated">메모리가 커서 최근 부분만 표시합니다</string>
+    <string name="memory_no_records">아직 이 클래스의 레코드가 없습니다</string>
+    <string name="memory_empty_title">아직 기억된 내용이 없습니다</string>
+    <string name="memory_empty_body">팀의 에이전트가 알게 된 내용이 여기에 표시됩니다.</string>
+    <string name="memory_unavailable_title">메모리를 사용할 수 없습니다</string>
+    <string name="memory_unavailable_body">이 서버에서 이 계정의 메모리가 켜져 있지 않습니다.</string>
+    <string name="memory_load_failed">메모리를 불러올 수 없습니다</string>
+    <string name="memory_load_failed_body">Happy가 메모리를 불러오기 위해 연결하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="memory_entity_gone">이 항목은 더 이상 없습니다</string>
+    <plurals name="memory_links">
+        <item quantity="other">링크 %1$d개</item>
+    </plurals>
+</resources>

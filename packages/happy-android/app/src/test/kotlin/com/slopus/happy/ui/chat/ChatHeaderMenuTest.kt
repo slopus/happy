@@ -57,15 +57,12 @@ class ChatHeaderMenuTest {
         }
     }
 
-    @Test fun theHeaderIsComposeAloneAndTheNameOpensTheDetails() {
-        // iOS da5fda505: the More menu is gone; the permission mode is session info's first row.
-        var compose = 0
+    @Test fun theHeaderHasNoActionsAndTheNameOpensTheDetails() {
+        // iOS da5fda505: the More menu is gone; the permission mode is session info's first row. Compose is home's alone (Steve).
         var info = 0
-        show(actions = ChatScreenActions(onCompose = { compose++ }, onInfo = { info++ }))
-        rule.onNode(hasTestTag(ChatScreenTags.COMPOSE) and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertExists()
+        show(actions = ChatScreenActions(onInfo = { info++ }))
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
-        rule.node(ChatScreenTags.COMPOSE).performClick()
-        assertEquals(1, compose)
         rule.node(ChatScreenTags.TITLE_BUTTON).performClick()
         assertEquals(1, info)
         rule.node(ComposerPickerTags.PERMISSION).assertDoesNotExist()

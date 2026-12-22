@@ -94,11 +94,11 @@ extension UIViewController {
     }
 
     /// It went: its back or swipe down, and the place under a closed sheet
-    /// arriving again.
-    func placeDisappeared(_ screen: AnalyticsEvent.Screen?) {
+    /// arriving again. `gate`: the gate a sheet belongs to.
+    func placeDisappeared(_ screen: AnalyticsEvent.Screen?, gate: AnalyticsEvent.OnboardingGate? = nil) {
         let told = placeMarks.told
         guard let how = leaving(), let screen, !told else { return }
-        Analytics.shared.controlUsed(how == .back ? .back : .swipeDismiss, on: screen)
+        Analytics.shared.controlUsed(how == .back ? .back : .swipeDismiss, on: screen, gate: gate)
     }
 
     /// A getting-in step went: back or swiped away is leaving it unfinished.

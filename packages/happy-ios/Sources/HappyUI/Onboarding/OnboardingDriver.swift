@@ -29,6 +29,9 @@ final class OnboardingDriver {
     /// The server's onboarding as it last answered, before the phone's own
     /// step is put in it.
     private var answered: Onboarding?
+    /// The server was set up in the onboarding chat, as the join's own
+    /// snapshot or any read since says: the same answer for every try.
+    private var interviewed: Bool { (answered ?? flow.onboarding)?.interviewAvatar != nil }
     private weak var connections: AgentConnections?
     let revision: UUID?
     private var endedSession = false
@@ -142,8 +145,7 @@ final class OnboardingDriver {
         let check = checkingGrant
         checkingGrant = nil
         let signedIn = onboarding.desktopHandoff == nil && OnboardingCache.computerSignedIn(for: id)
-        let decided = notifications.map { $0 == .granted || $0 == .denied } ?? false
-        send(.read(onboarding.notificationsDecided(decided).paymentsOff(paymentsOff ?? false)
+        send(.read(onboarding.notificationsInChat().paymentsOff(paymentsOff ?? false)
             .computerStep(signedIn: signedIn, walking: flow.screen == .walking)))
         if paymentsOff == nil, onboarding.asksPayments { askPayments() }
         if let lostApproval, redeemed(lostApproval.handoff) {
@@ -302,14 +304,19 @@ final class OnboardingDriver {
             do {
                 guard self?.stopped == false else { return }
                 try Task.checkCancellation()
-                let completion = try await client.completeOnboarding(sessionBinding: binding, chiefIntro: true)
+                // After the onboarding chat the person has met Happy: the Chief
+                // of Staff starts at once, with no page of its own in between.
+                let completion = try await client.completeOnboarding(sessionBinding: binding, chiefIntro: self?.interviewed != true)
                 guard !Task.isCancelled, let self, !stopped else { return }
                 if !completion.chiefStarted {
                     var chief = answered?.chiefOfStaff ?? Onboarding.ChiefOfStaff(agentId: completion.landingAgentId)
                     chief.started = false
                     chiefIntro = chief
+                } else {
+                    // Its first prompt went with the completion: no page of its own is owed.
+                    chiefIntro = nil
                 }
-                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId)
+                Analytics.shared.onboardingCompleted(connection: id, landing: completion.landingAgentId, avatar: (answered ?? flow.onboarding)?.interviewAvatar)
                 ended(ticket, agent: completion.landingAgentId)
             } catch {
                 guard !Task.isCancelled, let self, !stopped else { return }

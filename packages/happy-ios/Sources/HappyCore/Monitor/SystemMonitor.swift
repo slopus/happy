@@ -149,7 +149,8 @@ public enum MonitorFormat {
         var rounded = Decimal()
         NSDecimalRound(&rounded, &decimal, places, .plain)
         let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.locale = AppLocalization.locale
+        formatter.usesGroupingSeparator = false
         formatter.minimumFractionDigits = places
         formatter.maximumFractionDigits = places
         formatter.minimumIntegerDigits = 1
@@ -160,13 +161,13 @@ public enum MonitorFormat {
     public static func uptime(_ seconds: Double) -> String {
         let total = Int(max(0, seconds))
         let days = total / 86_400, hours = total / 3600 % 24, minutes = total / 60 % 60
-        return days > 0 ? "\(days)d \(hours)h" : "\(hours)h \(minutes)m"
+        return days > 0 ? L.native_monitor_uptimeDays(days: days, hours: hours) : L.native_monitor_uptimeHours(hours: hours, minutes: minutes)
     }
 
     /// Grouped thousands: "1,234".
     public static func count(_ value: Int) -> String {
         let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = AppLocalization.locale
         formatter.numberStyle = .decimal
         return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
@@ -177,7 +178,7 @@ public enum MonitorFormat {
         var rounded = Decimal()
         NSDecimalRound(&rounded, &decimal, decimals, .plain)
         let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = AppLocalization.locale
         formatter.numberStyle = .decimal
         formatter.minimumFractionDigits = 0
         formatter.maximumFractionDigits = decimals

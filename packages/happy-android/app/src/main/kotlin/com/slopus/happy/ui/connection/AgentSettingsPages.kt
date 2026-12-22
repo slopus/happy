@@ -122,6 +122,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+        val bubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
         val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
@@ -139,6 +140,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 onSubtasksHighlighted = graph.subtasksHighlighted::set,
                 thinkingShown = thinking,
                 onThinkingShown = graph.thinkingShown::set,
+                alwaysBubbles = bubbles,
+                onAlwaysBubbles = graph.alwaysBubbles::set,
                 messageSound = messageSound.takeIf { session?.messaging != null },
                 onMessageSound = graph.messageSound::set,
                 subtasksHidden = subtasksHidden.takeIf { subtasksKept },
@@ -282,6 +285,8 @@ object AgentPagesTags {
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
     const val SHOW_THINKING = "agentPages.showThinking"
     const val SHOW_THINKING_ROW = "agentPages.showThinkingRow"
+    const val ALWAYS_BUBBLES = "agentPages.alwaysBubbles"
+    const val ALWAYS_BUBBLES_ROW = "agentPages.alwaysBubblesRow"
     const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
     const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
@@ -356,6 +361,8 @@ fun AgentAppearanceScreen(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     /** Message sound, where the connection has channels and DMs; null where it has none, and no row. */
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
@@ -367,7 +374,7 @@ fun AgentAppearanceScreen(
     onReceiptsSent: (Boolean) -> Unit = {},
     library: ThemeLibraryRows? = null,
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, alwaysBubbles, onAlwaysBubbles, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -389,6 +396,8 @@ fun agentAppearanceSections(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
     subtasksHidden: Boolean? = null,
@@ -521,6 +530,21 @@ fun agentAppearanceSections(
             ),
         ),
         footer = stringResource(R.string.agent_settings_show_thinking_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
+                id = AgentPagesTags.ALWAYS_BUBBLES_ROW,
+                control = com.slopus.happy.analytics.Control.SettingAlwaysBubbles,
+                title = stringResource(R.string.agent_settings_always_bubbles),
+                icon = { SettingsTile(Ionicon.ChatbubblesOutline, SettingsTiles.blue) },
+                toggle = alwaysBubbles,
+                onToggle = onAlwaysBubbles,
+                toggleTag = AgentPagesTags.ALWAYS_BUBBLES,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_always_bubbles_footer),
     ),
     SettingsSection(
         listOf(

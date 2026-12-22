@@ -197,7 +197,7 @@ final class ReceiptsFollower {
     static func time(_ at: Double?, now: Date) -> String? {
         guard let at else { return nil }
         let date = Date(timeIntervalSince1970: at / 1000)
-        return Calendar.current.isDate(date, inSameDayAs: now) ? MessageTime.string(at) : date.formatted(date: .abbreviated, time: .shortened)
+        return Calendar.current.isDate(date, inSameDayAs: now) ? MessageTime.string(at) : date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale))
     }
 }
 #endif

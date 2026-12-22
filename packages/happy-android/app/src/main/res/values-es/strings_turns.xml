@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Falló tras %1$s</string>
     <string name="turn_worked">Trabajó</string>
     <string name="turn_worked_for">Trabajó durante %1$s</string>
-    <string name="turn_copy_final">Copiar mensaje final</string>
-    <string name="turn_final_copied">Mensaje final copiado</string>
     <string name="turn_view_traces">Ver trazas</string>
     <string name="turn_hide_traces">Ocultar trazas</string>
     <plurals name="turn_tools">
@@ -81,8 +79,6 @@
     <string name="turn_tool_workflow">Flujo de trabajo</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Mostrar todo</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">Copiar código</string>
     <string name="agent_settings_completion_sound">Sonido al terminar</string>
     <string name="agent_settings_completion_sound_always">Siempre</string>
     <string name="agent_settings_completion_sound_focused">Con el foco</string>
@@ -109,6 +105,8 @@
     <string name="agent_settings_highlight_subtasks_footer">La fila de una subtarea en el inicio muestra el punto de no leído, como la de una tarea. Desactivado, solo lo muestran las tareas y los bots.</string>
     <string name="agent_settings_show_thinking">Mostrar razonamiento</string>
     <string name="agent_settings_show_thinking_footer">El razonamiento del agente se muestra como una cita bajo «Pensando», siempre abierto. Desactivado, los chats no lo muestran.</string>
+    <string name="agent_settings_always_bubbles">Usar siempre burbujas</string>
+    <string name="agent_settings_always_bubbles_footer">En el chat de un agente, sus respuestas y llamadas a herramientas también son burbujas, sobre el fondo de los canales y mensajes directos. Activado por defecto.</string>
     <string name="agent_settings_message_sound">Sonido de mensaje</string>
     <string name="agent_settings_message_sound_footer">Un sonido cuando una persona escribe en un canal o mensaje directo que te notifica. No es el aviso del agente, y no suena en la conversación abierta ni con el teléfono en silencio.</string>
     <string name="notification_channel_humans">Mensajes de personas</string>

@@ -61,6 +61,148 @@ final class AgentChatBubbleTests: XCTestCase {
         }
     }
 
+    /// Always use bubbles: the agent's reply is another person's bubble at
+    /// the left, as a DM's other person's is; off, it lies on the ground.
+    func testAlwaysUseBubblesPutsTheAgentsReplyInABubble() async {
+        let reply = [ChatItem(id: "a", role: .agent, pieces: [.text("Sure, on it.")], delivery: .sent, time: Self.start)]
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        let plain = await ChatPlanner(syntax: CodeSyntaxService()).plans(reply, key: key, copied: nil)
+        key.bubbles = true
+        let bubbled = await ChatPlanner(syntax: CodeSyntaxService()).plans(reply, key: key, copied: nil)
+        func bubbles(_ plans: [ChatRowPlan]) -> [ChatBox] {
+            plans.flatMap { $0.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } } }
+        }
+        XCTAssertTrue(bubbles(plain).isEmpty)
+        let bubble = bubbles(bubbled).first
+        XCTAssertEqual(bubble?.frame.minX ?? 0, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
+        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.otherBubble)))
+        XCTAssertTrue(bubbled[0].revealable)
+    }
+
+    func testAlwaysUseBubblesRunsTheAgentsMessages() {
+        let agent = { (id: String) in ChatItem(id: id, role: .agent, pieces: [.text(id)], delivery: .sent, time: Self.start) }
+        let items = [agent("a"), agent("b"), ChatItem(id: "u", role: .user, pieces: [.text("ok")], delivery: .sent, time: Self.start), agent("c")]
+        let runs = ChatPlanner.runs(items, me: "steve", agents: true)
+        XCTAssertEqual(runs.map(\.continues), [false, true, false, false])
+        XCTAssertEqual(runs.map(\.endsRun), [false, true, true, true])
+    }
+
+    /// The Chief of Staff's face is beside the last of its bubbles, words or
+    /// work, every one of them starting after its lane; on a narrow phone,
+    /// and for any other agent, there is neither.
+    func testTheChiefOfStaffsFaceShowsWhereTheScreenIsWideEnough() async {
+        func item(_ id: String, _ role: ChatItem.Role, _ pieces: [ChatItem.Piece] = []) -> ChatItem {
+            ChatItem(id: id, role: role, pieces: pieces, delivery: .sent, turn: "r", time: role == .user ? Self.start : nil, madeAt: Self.start)
+        }
+        let items = [item("t", .trace(.init(turn: "r", open: false, tools: 2))), item("a", .agent, [.text("Done.")]), item("u", .user, [.text("ok")]), item("b", .agent, [.text("Sure.")])]
+        func plans(_ width: CGFloat, _ face: Row.Mark?) async -> [ChatRowPlan] {
+            var key = ChatPlanner.Key(width: width, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+            key.bubbles = true
+            key.agentFace = face
+            return await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        }
+        func faces(_ plans: [ChatRowPlan]) -> [String] {
+            plans.filter { $0.items.contains { if case .face = $0 { true } else { false } } }.map(\.id)
+        }
+        func starts(_ plans: [ChatRowPlan]) -> Set<CGFloat> {
+            Set(plans.filter { $0.id != "u" }.compactMap { plan in plan.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame.minX } else { nil } }.first })
+        }
+        let wide = await plans(393, .happy), narrow = await plans(375, .happy), other = await plans(393, nil)
+        XCTAssertEqual(faces(wide), ["a", "b"])
+        XCTAssertEqual(starts(wide), [48])
+        XCTAssertEqual(faces(narrow), [])
+        XCTAssertEqual(starts(narrow), [20])
+        XCTAssertEqual(faces(other), [])
+        XCTAssertEqual(starts(other), [20])
+        // Work that comes under a bubble already drawn takes the face from it.
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        key.agentFace = .happy
+        let planner = ChatPlanner(syntax: CodeSyntaxService())
+        _ = await planner.plans(items, key: key, copied: nil)
+        let live = await planner.plans(items + [item("t2", .trace(.init(turn: "r", open: false, tools: 1)))], key: key, copied: nil)
+        XCTAssertEqual(faces(live), ["a", "t2"])
+    }
+
+    /// Held, the agent's message lifts as its bubbles, foot included, and
+    /// with a wide table no wider than the screen, past which the lift
+    /// would put itself back at once.
+    func testAHeldMessageLiftsAsItsBubbles() async throws {
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        key.agentFace = .happy
+        let table = "Here:\n\n| Module | Owner | What happens | Reads lost |\n|---|---|---|---|\n| Store | Platform | Reads land just after the cutoff was taken | 4 of 1,000 |\n\nShip it."
+        for text in ["Done.", table] {
+            let item = ChatItem(id: "a", role: .agent, pieces: [.text(text)], delivery: .sent, turn: "r", madeAt: Self.start)
+            let plan = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+            let held = try XCTUnwrap(plan.selection)
+            XCTAssertFalse(held.card)
+            XCTAssertGreaterThanOrEqual(held.frame.minX, 0)
+            XCTAssertLessThanOrEqual(held.frame.maxX, 393)
+            for case .box(let box) in plan.items where box.radii != nil {
+                XCTAssertTrue(held.frame.insetBy(dx: -0.01, dy: -0.01).contains(box.frame), "\(text.prefix(5)): \(held.frame) leaves out \(box.frame)")
+            }
+        }
+    }
+
+    private func unwrapped<T>(_ value: T?) throws -> T { try XCTUnwrap(value) }
+
+    /// A turn with Always use bubbles: its fold control and calls in quiet
+    /// bubbles of their own, its answer in another person's with how the
+    /// turn ended at the foot, and no row for the end.
+    func testAlwaysUseBubblesPutsTheTurnsWorkInQuietBubbles() async throws {
+        let ended = ChatItem.TurnEnd(reason: "completed", durationMs: 12_000, tools: 2, copyText: "Done.")
+        func item(_ id: String, _ role: ChatItem.Role, _ pieces: [ChatItem.Piece] = []) -> ChatItem {
+            ChatItem(id: id, role: role, pieces: pieces, delivery: .sent, turn: "r", time: Self.start)
+        }
+        let items = [item("r:trace", .trace(.init(turn: "r", open: false, tools: 2))), item("a", .agent, [.text("Done.")]), item("r:status", .turnEnd(ended))]
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil, language: "en")
+        let plain = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        XCTAssertEqual(plain.map(\.id), ["r:trace", "a", "r:status"])
+        key.bubbles = true
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        XCTAssertEqual(plans.map(\.id), ["r:trace", "a"])
+        func ground(_ plan: ChatRowPlan) -> ChatBox? {
+            plan.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } }.first
+        }
+        let work = try XCTUnwrap(ground(plans[0])), words = try XCTUnwrap(ground(plans[1]))
+        XCTAssertEqual(work.fill, Palette.quietBubble)
+        XCTAssertEqual(work.border, Palette.quietBubbleEdge)
+        XCTAssertNil(work.depth, "flat, where the words' bubble is raised")
+        XCTAssertEqual(words.fill, Palette.otherBubble)
+        XCTAssertEqual(work.frame.minX, words.frame.minX, accuracy: 0.01)
+        XCTAssertTrue(plans[1].accessibilityLabel?.hasSuffix("Completed in\u{00a0}12s") == true)
+        // A turn that ended on anything but words keeps its row.
+        let stopped = await ChatPlanner(syntax: CodeSyntaxService()).plans([items[0], items[2]], key: key, copied: nil)
+        XCTAssertEqual(stopped.map(\.id), ["r:trace", "r:status"])
+        XCTAssertEqual(ground(stopped[1])?.fill, Palette.quietBubble)
+    }
+
+    /// A table is a card between the words' bubbles, its strip the whole
+    /// screen, its cells still selected in the message's order.
+    func testATableIsACardBetweenBubbles() async throws {
+        let words = "Here they are:\n\n| Module | Owner | What changed | Status |\n|---|---|---|---|\n| Cache | Platform team | Reads hold eviction until they finish | Done |\n| Clock | Platform team | One clock for reads and eviction | Done |\n\nAll green."
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let item = ChatItem(id: "a", role: .agent, pieces: [.text(words)], delivery: .sent, time: Self.start)
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil)
+        let plan = try XCTUnwrap(plans.first)
+        let bubbles = plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } }
+        XCTAssertEqual(bubbles.count, 2)
+        let strips = plan.items.compactMap { item -> (ChatRowPlan, CGRect)? in if case .scroller(let content, let frame, _, _) = item { (content, frame) } else { nil } }
+        let (content, frame) = try XCTUnwrap(strips.first)
+        XCTAssertEqual(strips.count, 1)
+        XCTAssertEqual(frame.minX, 0)
+        XCTAssertEqual(frame.width, 393)
+        XCTAssertGreaterThan(content.size.width, 393)
+        XCTAssertGreaterThan(frame.minY, bubbles[0].frame.maxY)
+        XCTAssertLessThan(frame.maxY, bubbles[1].frame.minY)
+        XCTAssertEqual(plan.selection?.texts.map(\.layout.string.string).first, "Here they are:")
+        XCTAssertEqual(plan.selection?.texts.map(\.layout.string.string).last, "All green.")
+        XCTAssertTrue(plan.revealable)
+        XCTAssertEqual(plan.revealMap?.size, plan.size)
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)

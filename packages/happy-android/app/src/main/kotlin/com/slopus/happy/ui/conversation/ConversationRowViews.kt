@@ -4,6 +4,7 @@ import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.FailureAction
 import com.slopus.happy.analytics.FailureKind
+import com.slopus.happy.model.settings.ModeOptions
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.ui.artifacts.artifactCardDetail
 import com.slopus.happy.ui.artifacts.ArtifactSlot
@@ -215,6 +216,8 @@ class ConversationRowActions(
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    /** What a person's message offers from a hold on one of its pictures too: Reply and Forward. */
+    val tileMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     /** Opens a person by user ID (an author's name or face, a joining or leaving's name); null where nothing opens one. */
     val onOpenPerson: ((String) -> Unit)? = null,
     /** What a held service message offers under Copy (an admin's Delete). */
@@ -228,6 +231,12 @@ class ConversationRowActions(
     val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
     /** What a message's reaction chips do; null where they are only shown. */
     val reactions: ReactionActions? = null,
+    /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
+    val onOpenReply: ((String) -> Unit)? = null,
+    /** Opens a forwarded message's original in its own channel; null where nothing does. */
+    val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
+    /** A messaging file by its digest, whole: the pictures of a Gen UI card an agent posted in a channel. */
+    val loadDigest: (suspend (String) -> ByteArray)? = null,
 )
 
 /** A held tile's menu ([MediaExportMenu]): what does the actions, and how the file behind a viewer key is staged. */
@@ -244,11 +253,14 @@ internal class TileMenu {
     var open by mutableStateOf(false)
 }
 
+/** What a held tile's message offers, over what its picture does as a file: a picture alone has no bubble to hold ([ConversationRowActions.tileMenu]). */
+internal val LocalTileActions = androidx.compose.runtime.compositionLocalOf<List<com.slopus.happy.ui.chat.CopyMenuAction>> { emptyList() }
+
 /** A held tile's menu, anchored in the tile's box; nothing where [exports] is null. */
 @Composable
 private fun TileExportMenu(menu: TileMenu, exports: MediaExports?, key: String, offered: List<com.slopus.happy.conversation.MediaExportAction>) {
     if (exports == null) return
-    MediaExportMenu(menu.open, { menu.open = false }, offered, exports.exporter, key) { exports.stage(key) }
+    MediaExportMenu(menu.open, { menu.open = false }, offered, exports.exporter, key, LocalTileActions.current) { exports.stage(key) }
 }
 
 /** Plays the recording [ref] whose tile is [key]: in the viewer, once it can ([VideoOpening]). */
@@ -311,7 +323,7 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * line in textSecondary, then Report bug (13/18 semibold, link colour).
  */
 @Composable
-fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier) {
+fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier = Modifier, run: AgentRun? = null) {
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeRow(row.key))
     val content = Modifier.contentMaxWidth(LocalWindowLayout.current)
     // A message the server holds offers its own actions when held: never one still on its way.
@@ -320,80 +332,94 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
         is ConversationRow.Text -> actions.messageExtras(row.key.substringBefore(':'), false)
         else -> null
     }
-    androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier) }
+    androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.chat.LocalLiftExtras provides extras) { RowBody(row, bubble, actions, content, modifier, run) }
 }
 
 @Composable
-private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier) {
+private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier, modifier: Modifier, run: AgentRun?) {
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
-        when (row) {
-            is ConversationRow.User -> UserRow(row, bubble, actions, content)
-            ConversationRow.UnreadDivider -> SeparatorRow(
-                stringResource(R.string.messaging_new_messages), SeparatorSpec.unread(HappyTheme.colors.dark), SeparatorTags.UNREAD, SeparatorTags.UNREAD_PILL, content,
-            )
-            is ConversationRow.Day -> SeparatorRow(
-                dayLabel(row.epochDay), HappyTheme.colors.textSecondary, SeparatorTags.DAY, SeparatorTags.DAY_PILL, content,
-                under = if (row.tight) 0.dp else SeparatorSpec.under,
-                // Stuck under the bar, the sticky pill is drawn in its place.
-                pill = LocalStuckDay.current?.let { stuck -> Modifier.graphicsLayer { alpha = if (stuck.value == row.epochDay) 0f else 1f } } ?: Modifier,
-            )
-            is ConversationRow.Beginning -> Text(
-                row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
-                style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
-                modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
-            )
-            is ConversationRow.Text -> TextRow(row, actions, content)
-            is ConversationRow.Tool -> {
-                val preview = row.tool.preview
-                val opener = if (preview != null) LocalPreviews.current else null
-                val space = row.tool.space
-                if (space != null && actions.onOpenSpace != null) {
-                    com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content)
-                } else if (preview != null && opener != null) {
-                    ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
-                } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
-            }
-            is ConversationRow.Section -> ToolSectionRow(row, actions, content)
-            is ConversationRow.Reasoning -> ReasoningProse(row, content)
-            is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {
-                InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
-            }
-            is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
-            // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
-            is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
-                row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
+        when {
+            run == null -> RowContent(row, bubble, actions, content)
+            row is ConversationRow.Text -> TextRow(row, actions, content, run)
+            run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
+            else -> CardBubble(run, content) { RowContent(row, bubble, actions, Modifier) }
+        }
+    }
+}
+
+/** What a row draws, in its bubble or on the page. */
+@Composable
+private fun RowContent(row: ConversationRow, bubble: BubblePalette, actions: ConversationRowActions, content: Modifier) {
+    when (row) {
+        is ConversationRow.User -> UserRow(row, bubble, actions, content)
+        ConversationRow.UnreadDivider -> SeparatorRow(
+            stringResource(R.string.messaging_new_messages), SeparatorSpec.unread(HappyTheme.colors.dark), SeparatorTags.UNREAD, SeparatorTags.UNREAD_PILL, content,
+        )
+        is ConversationRow.Day -> SeparatorRow(
+            dayLabel(row.epochDay), HappyTheme.colors.textSecondary, SeparatorTags.DAY, SeparatorTags.DAY_PILL, content,
+            under = if (row.tight) 0.dp else SeparatorSpec.under,
+            // Stuck under the bar, the sticky pill is drawn in its place.
+            pill = LocalStuckDay.current?.let { stuck -> Modifier.graphicsLayer { alpha = if (stuck.value == row.epochDay) 0f else 1f } } ?: Modifier,
+        )
+        is ConversationRow.Beginning -> Text(
+            row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
+            style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
+            modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
+        )
+        is ConversationRow.Text -> TextRow(row, actions, content)
+        is ConversationRow.Tool -> {
+            val preview = row.tool.preview
+            val opener = if (preview != null) LocalPreviews.current else null
+            val space = row.tool.space
+            if (space != null && actions.onOpenSpace != null) {
+                com.slopus.happy.ui.spaces.SpaceCard(space, actions.onOpenSpace, content)
+            } else if (preview != null && opener != null) {
+                ToolResult(row.tool, actions, content) { PreviewAction(row.key, preview, opener, it) }
+            } else ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
+        }
+        is ConversationRow.Section -> ToolSectionRow(row, actions, content)
+        is ConversationRow.Reasoning -> ReasoningProse(row, content)
+        is ConversationRow.Picture -> Box(content.fillMaxWidth().padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)) {
+            InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
+        }
+        is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
+        // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
+        is ConversationRow.GenUi -> com.slopus.happy.ui.widgets.PresentedOrSnapshot(row.widget, content.padding(vertical = ConversationRowSpec.marginVertical)) { modifier ->
+            com.slopus.happy.ui.genui.GenUiMessageBlock(
+                row.key, row.document, actions.genUi, modifier,
                 callId = row.tool.id, pictures = row.pictures, recorded = row.recorded, ownerOnly = row.ownerOnly, loadMedia = actions.loadMedia, form = row.form,
             )
-            // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
-            is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
-            is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
-            is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
-            is ConversationRow.Failure -> FailureRow(row, actions, content)
-            is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
-            is ConversationRow.Ask -> AskRow(row, actions.asks, content)
-            is ConversationRow.TurnEnd -> TurnEndRow(row, content)
-            is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
-            is ConversationRow.Notice -> Text(
-                stringResource(
-                    when (row.kind) {
-                        NoticeKind.Compacting -> R.string.conversation_compacting
-                        NoticeKind.Compacted -> R.string.conversation_compacted
-                        NoticeKind.CompactionFailed -> R.string.conversation_compaction_failed
-                    },
-                ),
-                style = ConversationRowSpec.notice,
-                color = HappyTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = content
-                    .fillMaxWidth()
-                    .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
-                    .testTag(ConversationRowTags.NOTICE),
-            )
-            is ConversationRow.Change -> ChangeRow(row.change, content)
-            is ConversationRow.Service -> ServiceRow(row, actions, content)
-            is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
-            is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
         }
+        // Only ever its card, whatever display it asks for, and alone: its call is a step of the turn's work.
+        is ConversationRow.Artifact -> ArtifactCard(row, actions, content)
+        is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
+        is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
+        is ConversationRow.Failure -> FailureRow(row, actions, content)
+        is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
+        is ConversationRow.Ask -> AskRow(row, actions.asks, content)
+        is ConversationRow.FormRecord -> com.slopus.happy.ui.forms.FormRecordRow(row.form, row.ref, content)
+        is ConversationRow.TurnEnd -> TurnEndRow(row, content)
+        is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
+        is ConversationRow.Notice -> Text(
+            stringResource(
+                when (row.kind) {
+                    NoticeKind.Compacting -> R.string.conversation_compacting
+                    NoticeKind.Compacted -> R.string.conversation_compacted
+                    NoticeKind.CompactionFailed -> R.string.conversation_compaction_failed
+                },
+            ),
+            style = ConversationRowSpec.notice,
+            color = HappyTheme.colors.textSecondary,
+            textAlign = TextAlign.Center,
+            modifier = content
+                .fillMaxWidth()
+                .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
+                .testTag(ConversationRowTags.NOTICE),
+        )
+        is ConversationRow.Change -> ChangeRow(row.change, content)
+        is ConversationRow.Service -> ServiceRow(row, actions, content)
+        is ConversationRow.Call -> com.slopus.happy.ui.messaging.ChannelCallCard(row, content)
+        is ConversationRow.ReactionBar -> ReactionBarRow(row, actions.reactions, actions.onOpenPerson, content)
     }
 }
 
@@ -481,7 +507,7 @@ private fun changeText(change: ConfigurationChange): String {
         ConfigurationChange.Field.Model -> stringResource(R.string.conversation_change_model, before.orEmpty(), after.orEmpty())
         ConfigurationChange.Field.Account -> if (before != null && after != null) stringResource(R.string.conversation_change_account, before, after) else stringResource(R.string.conversation_change_account_changed)
         ConfigurationChange.Field.Provider -> stringResource(R.string.conversation_change_provider, before.orEmpty(), after.orEmpty())
-        ConfigurationChange.Field.Effort -> stringResource(R.string.conversation_change_effort, before.orEmpty(), after.orEmpty())
+        ConfigurationChange.Field.Effort -> stringResource(R.string.conversation_change_effort, effortName(before), effortName(after))
         ConfigurationChange.Field.Permissions -> stringResource(R.string.conversation_change_permissions, permissionName(before), permissionName(after))
         ConfigurationChange.Field.Speed -> stringResource(R.string.conversation_change_speed, speedName(before), speedName(after))
     }
@@ -490,6 +516,13 @@ private fun changeText(change: ConfigurationChange): String {
 @Composable
 private fun permissionName(mode: String?): String =
     stringResource(if (mode == HappyAgentPermission.FULL_ACCESS) R.string.conversation_permission_full_access else R.string.conversation_permission_auto)
+
+/** An effort level in the person's language; a level the app doesn't know, as written. */
+@Composable
+private fun effortName(key: String?): String {
+    val id = ModeOptions.EFFORT_NAMES[key] ?: return key.orEmpty()
+    return stringResource(id)
+}
 
 /** A tier's label, else none is Default and `fast` is Fast, else the tier as written. */
 @Composable
@@ -505,13 +538,14 @@ private fun speedName(tier: String?): String = when (tier) {
  * nothing else; [rememberTextReveal] draws them in.
  */
 @Composable
-private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier) {
+private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, modifier: Modifier, run: AgentRun? = null) {
     val live = row.live?.let { framed(it) }
     if (RecomposeProbe.counts != null) RecomposeProbe.mark(ConversationScreenTags.probeText(row.key))
     val reveal = rememberTextReveal(row.key, streaming = row.live != null) { row.live?.isFresh() == true }
     val text = live?.text ?: row.text
     val blocks = live?.blocks ?: row.blocks
-    AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal, copies = row.copies)
+    if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal)
+    else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
 }
 
 /**
@@ -553,7 +587,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val photos = remember {
         movableContentOf { row: ConversationRow.User, actions: ConversationRowActions, bare: Boolean ->
             val sending = row.delivery == Delivery.Sending
-            Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
+            CompositionLocalProvider(LocalTileActions provides if (row.person != null) actions.tileMenu(row) else emptyList()) { Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
                 if (row.pictures.isNotEmpty()) InlinePictures(
                     row.key, row.pictures, actions, MediaFlow.message, alignEnd = !bare && row.person?.own != false, measure = MediaFlow::messageMeasure, limit = true,
                     upload = { index -> if (sending) actions.uploads?.phase(UploadBoard.pictureKey(row.messageId, index)) ?: UploadPhase.Preparing else null },
@@ -562,23 +596,31 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 // Between people the documents are rows in the bubble; only the pictures and recordings are here.
                 val files = row.files.filter { it.item.isVisual }
                 if (files.isNotEmpty()) AttachedFiles(files, actions, alignEnd = !bare && row.person?.own != false)
-            }
+            } }
         }
     }
     val media = row.pictures.isNotEmpty() || row.files.isNotEmpty()
     // Between people ([PeerSpec]): files are rows in the bubble, and pictures alone are the bubble.
     val docs = if (person == null) emptyList() else row.files.filter { !it.item.isVisual }
+    // What was forwarded over the sender's own words or files.
+    val original = row.original?.takeUnless { person?.deleted == true }
+    val originalProse = if (original != null && original.text.isNotEmpty()) rememberProse(ProseSource("${row.key}:original", row.proseKind, original.text, original.blocks)) else null
+    val originalCut = remember(originalProse) { originalProse?.cut(UserFold.FOLD_LINES) }
     val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
     // A refused one keeps a bubble to say so and be sent again.
-    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && (visual.isNotEmpty() || row.pictures.isNotEmpty())
+    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && row.reply == null && row.forwarded == null && row.embeds == null &&
+        (visual.isNotEmpty() || row.pictures.isNotEmpty())
     val named = person != null && person.faced && person.startsGroup
     val colors = HappyTheme.colors
+    val agent = person?.agent
+    val embeds = row.embeds?.takeUnless { person?.deleted == true }
     // A bubble between people is a share of the column wide: this row tells the typesetter the column ([ProseKind.reportsColumn]).
     val typesetter = Typesetter.of(LocalContext.current)
     val geometry = rememberProseGeometry(typesetter)
     val density = LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val nameColor = if (person != null) PersonColors.of(person.id, colors.dark) else colors.text
+    // Every member's Happy wears one colour: it is told apart by whom it is for.
+    val nameColor = if (person != null) PersonColors.of(if (agent != null) com.slopus.happy.messaging.HappyAgent.COLOR_KEY else person.id, colors.dark) else colors.text
     val peer = person?.let {
         PeerBubble(
             name = it.name.takeIf { named },
@@ -593,14 +635,15 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             edited = it.edited,
             deleted = it.deleted,
             mediaOnly = mediaOnly,
-            onOpen = if (it.own) null else actions.onOpenPerson?.let { open -> { open(it.id) } },
+            onOpen = if (it.own || agent != null) null else actions.onOpenPerson?.let { open -> { open(it.id) } },
+            note = agent?.let { a -> stringResource(R.string.messaging_agent_for, a.ownerName) },
         )
     }
     // Past its first lines it is cut, and a tap on the bubble opens it or cuts it back ([UserFold]).
     val prose = if (row.text.isNotEmpty()) rememberProse(ProseSource(row.key, row.proseKind, row.text, row.blocks)) else null
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
-    if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && media) {
+    if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && (media || embeds != null || row.reply != null || row.forwarded != null)) {
         val rowTag = Modifier.testTag("channel.message.${row.messageId}").layout { measurable, constraints ->
             if (constraints.hasBoundedWidth) typesetter.reportColumn(constraints.maxWidth, density, rtl)
             val placeable = measurable.measure(constraints)
@@ -616,13 +659,14 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 onRetry = if (failed) ({ actions.legacy.onRetry(row.messageId) }) else null,
                 onDiscard = if (failed) ({ actions.legacy.onDiscard(row.messageId) }) else null,
                 attachments = when {
-                    !media -> null
+                    !media && embeds?.cards.isNullOrEmpty() -> null
                     mediaOnly -> { {
                         val time = peerTime(rememberMessageTime(row.createdAt), peer)
                         PeerMediaBubble(
                             name = peer?.name,
                             nameColor = nameColor,
                             onOpenName = peer?.onOpen,
+                            nameNote = peer?.note,
                             bubble = bubble,
                             shape = peer?.shape ?: androidx.compose.foundation.shape.RoundedCornerShape(PeerSpec.radius),
                             modifier = Modifier.peerWidth(peer?.maxWidth ?: Int.MAX_VALUE),
@@ -631,18 +675,47 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             },
                         ) { CompositionLocalProvider(LocalMediaBare provides true) { photos(row, actions, true) } }
                     } }
-                    visual.isEmpty() && row.pictures.isEmpty() -> null
-                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap).peerWidth(peer?.maxWidth ?: Int.MAX_VALUE)) { photos(row, actions, false) } } }
+                    visual.isEmpty() && row.pictures.isEmpty() && embeds?.cards.isNullOrEmpty() -> null
+                    else -> { {
+                        if (visual.isNotEmpty() || row.pictures.isNotEmpty()) {
+                            Box(Modifier.padding(top = PeerSpec.attachmentsGap).peerWidth(peer?.maxWidth ?: Int.MAX_VALUE)) { photos(row, actions, false) }
+                        }
+                        // An agent's Gen UI cards, display-only, under its words and pictures.
+                        embeds?.cards?.forEach { card ->
+                            EmbeddedGenUiCard(card, peerBubblePalette(colors).background, actions.loadDigest, Modifier.padding(top = MessageEmbedSpec.cardGap))
+                        }
+                    } }
                 },
-                cards = if (docs.isEmpty() || person?.deleted == true) null else {
-                    { Column { docs.forEach { ref -> PresentedFile(ref, actions, bare = true) } } }
+                cards = if ((docs.isEmpty() && row.reply == null && row.forwarded == null) || person?.deleted == true) null else {
+                    {
+                        Column {
+                            row.forwarded?.let { from ->
+                                if (original == null) ForwardedLine(from, actions.onOpenForwarded)
+                                else ForwardedOriginal(from, actions.onOpenForwarded, endsInWords = original.files.isEmpty() && original.blocks.lastOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text) {
+                                    // The bubble's time rides on the sender's words, never on these, and nothing flies to them.
+                                    if (originalProse != null) CompositionLocalProvider(com.slopus.happy.ui.chat.LocalTrailingSlot provides null, LocalSendFlight provides null, LocalLinkGround provides bubble.background) {
+                                        UserProse(row, originalProse, originalCut, actions.legacy)
+                                    }
+                                    if (original.files.isNotEmpty()) Box(Modifier.padding(top = if (originalProse == null) PeerSpec.attachmentsGap else 0.dp)) {
+                                        AttachedFiles(original.files, actions, alignEnd = false, bareFiles = true)
+                                    }
+                                }
+                            }
+                            // The quoted author's own colour; white on the reader's own filled bubble.
+                            row.reply?.let { quote ->
+                                val accent = if (person?.own != false) Color.White else quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor
+                                ReplyQuoteLine(quote, accent, actions.onOpenReply, actions.loadMedia)
+                            }
+                            docs.forEach { ref -> PresentedFile(ref, actions, bare = true) }
+                        }
+                    }
                 },
-                onTap = if (cut != null) ({ actions.onToggleMessage(row.key) }) else null,
+                onTap = if (cut != null || originalCut != null) ({ actions.onToggleMessage(row.key) }) else null,
                 tapLabel = toggle,
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
-                closing = row.artifact?.let { artifact -> { ArtifactLinkCard(artifact, actions) } },
+                closing = closingCards(row.artifact, embeds, actions),
             )
         }
     } else if (media) {
@@ -651,6 +724,23 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 .fillMaxWidth()
                 .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical),
         ) { photos(row, actions, false) }
+    }
+}
+
+/**
+ * What closes a bubble under its words: the artifact its words name, then
+ * each artifact and Space an agent posted, [MessageEmbedSpec.cardGap] apart;
+ * null for none.
+ */
+private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationRow.Embeds?, actions: ConversationRowActions): (@Composable () -> Unit)? {
+    val artifacts = listOfNotNull(named) + embeds?.artifacts.orEmpty()
+    val spaces = embeds?.spaces.orEmpty()
+    if (artifacts.isEmpty() && spaces.isEmpty()) return null
+    return {
+        Column(verticalArrangement = Arrangement.spacedBy(MessageEmbedSpec.cardGap)) {
+            artifacts.forEach { ArtifactLinkCard(it, actions) }
+            spaces.forEach { SpaceLinkCard(it, actions.onOpenSpace) }
+        }
     }
 }
 
@@ -751,7 +841,7 @@ private fun MediaRow(row: ConversationRow.Media, actions: ConversationRowActions
  * thumbhash first, the bytes kept once read); other files are cards.
  */
 @Composable
-private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions, alignEnd: Boolean = true) {
+private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions, alignEnd: Boolean = true, bareFiles: Boolean = false) {
     val visual = files.filter { it.item.isVisual }
     val other = files.filter { !it.item.isVisual }
     Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
@@ -772,7 +862,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
                 modifier = Modifier.testTag(ConversationRowTags.PICTURE),
             ) { index -> PresentedTile(shown[index], loads[index], posters[index], actions, more = if (index == shown.lastIndex) more else 0) }
         }
-        other.forEach { ref -> PresentedFile(ref, actions) }
+        other.forEach { ref -> PresentedFile(ref, actions, bare = bareFiles) }
     }
 }
 

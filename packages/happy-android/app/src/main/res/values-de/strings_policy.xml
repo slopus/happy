@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_policy.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="policy_instructions">Anweisungen</string>
+    <string name="policy_security">Sicherheitsrichtlinie</string>
+    <string name="policy_about_instructions">Jeder Agent auf diesem Server befolgt diese Anweisungen (AGENTS.md).</string>
+    <string name="policy_about_security">Jeder Agent auf diesem Server muss diese Sicherheitsrichtlinie befolgen (SECURITY.md).</string>
+    <string name="policy_owners_only">Nur Owner können das ändern. Agenten nicht.</string>
+    <string name="policy_empty">Noch nichts hier.</string>
+    <string name="policy_load_failed">Konnte nicht geladen werden.</string>
+    <string name="policy_try_again">Erneut versuchen</string>
+    <string name="policy_save_failed">Speichern fehlgeschlagen. Versuche es erneut.</string>
+    <string name="policy_not_allowed">Nur Owner können das ändern.</string>
+    <string name="policy_too_long">Zu lang: Der Server speichert bis zu %1$d KB.</string>
+    <string name="policy_discard_title">Änderungen verwerfen?</string>
+    <string name="policy_discard">Verwerfen</string>
+    <string name="policy_keep_editing">Weiter bearbeiten</string>
+</resources>

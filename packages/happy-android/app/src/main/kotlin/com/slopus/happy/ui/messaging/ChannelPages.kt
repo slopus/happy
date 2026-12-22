@@ -60,6 +60,7 @@ object ChannelPagesTags {
     const val TOPIC = "channelPages.topic"
     const val PRIVATE = "channelPages.private"
     const val RECEIPTS = "channelPages.receipts"
+    const val OPEN_AGENT = "channelPages.openAgent"
     const val PEOPLE = "channelPages.people"
     const val DONE = "channelPages.done"
     const val SEARCH = "channelPages.search"
@@ -80,7 +81,7 @@ private val fieldPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
 /** A filled field in a card's column, the forms' one look. */
 @Composable
-private fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
+internal fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
     Box(Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = 16.dp)) {
         HappyTextField(
             value = value,
@@ -121,7 +122,7 @@ private fun FieldFooter(text: String) {
 
 /** The bar's text action (Create, Start, Save), greyed out until it can go. */
 @Composable
-private fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+internal fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.testTag(ChannelPagesTags.DONE)) {
         Text(label, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
@@ -328,6 +329,8 @@ class ChannelSettingsActions(
     val onNoticeClosed: () -> Unit = {},
     /** The channel's read receipts switched on or off. */
     val onReceipts: (Boolean) -> Unit = {},
+    /** Opens the reader's own @happy agent's conversation here ([ChannelView.ownAgentId]), by its ID. */
+    val onOpenAgent: ((agentId: String) -> Unit)? = null,
 )
 
 /**
@@ -335,6 +338,8 @@ class ChannelSettingsActions(
  * and Private, saved from the bar; how it notifies the reader; its people,
  * with Add people (a channel only) and, for an admin, removing one; then
  * Leave, and Archive for an admin. A DM is its people and notifications.
+ * Above them all, once the reader has summoned their own @happy here, "Open
+ * my Happy conversation" with Happy's face opens its agent conversation.
  */
 @Composable
 fun ChannelSettingsScreen(
@@ -384,6 +389,19 @@ fun ChannelSettingsScreen(
         avoidKeyboard = true,
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // Their own @happy here, once they have summoned it: the agent conversation it works in.
+            val agentId = view.ownAgentId
+            val openAgent = actions.onOpenAgent
+            if (agentId != null && openAgent != null) {
+                ItemGroup {
+                    Item(
+                        title = stringResource(R.string.messaging_open_my_agent),
+                        icon = { com.slopus.happy.ui.connection.ChiefOfStaffMark(32.dp, 16.dp) },
+                        onClick = { openAgent(agentId) },
+                        modifier = Modifier.testTag(ChannelPagesTags.OPEN_AGENT),
+                    )
+                }
+            }
             if (!channel.isDm) {
                 if (admin) {
                     FieldLabel(stringResource(R.string.messaging_name))

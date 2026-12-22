@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">ejecutando herramientas</string>
     <string name="agent_page_status_working">trabajando</string>
     <string name="agent_page_terminal_running">en ejecución</string>
-    <string name="agent_page_tokens">%1$s tokens</string>
     <string name="agent_page_details">Detalles</string>
     <string name="agent_page_provider">Proveedor</string>
     <string name="agent_page_parent">Iniciado por</string>

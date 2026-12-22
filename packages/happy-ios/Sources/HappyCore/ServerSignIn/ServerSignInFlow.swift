@@ -136,6 +136,20 @@ public struct ServerSignInFlow: Sendable {
         return name?.isEmpty == false ? name : nil
     }
 
+    /// A name for a member who has none to give: the server's suggestion,
+    /// else one made from the email it suggests (`ProfileName.from(email:)`).
+    /// The onboarding chat signs the phone in with it, so an account with
+    /// an email alone still gets its setup steps (renamed later in Settings).
+    public func someName(for signedIn: SignedIn) async -> String? {
+        let transport = makeTransport(origin)
+        defer { Task { await transport.close() } }
+        guard let current = try? await transport.request("/v0/profile", credential: signedIn.access.token), current.status == 200 else { return nil }
+        struct Profile: Decodable { struct Body: Decodable { let name: String?; let email: String? }; let profile: Body }
+        let read = (try? JSONDecoder().decode(Profile.self, from: current.body))?.profile
+        if let name = read?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        return read?.email.flatMap(ProfileName.from(email:))
+    }
+
     /// The join's first snapshot travels with this sign-in only. A second
     /// member or login on the same server can be in a different handoff.
     public func readOnboarding(for signedIn: SignedIn) async -> Onboarding? {
@@ -187,5 +201,21 @@ public struct ServerSignInFlow: Sendable {
             if SignInRequired.check(saved) { throw ServerSignInError.rejected }
             throw AgentClientError.status(saved.status, code: nil, message: nil)
         }
+    }
+}
+
+/// A profile's name made up where the person gave none.
+public enum ProfileName {
+    /// The words of an email's local part, each capitalised, without its
+    /// `+tag` or digits-only words: `sam.rivera+happy@x.com` is "Sam Rivera",
+    /// `kirill2003de@gmail.com` "Kirill2003de". Nil where nothing is left.
+    public static func from(email: String) -> String? {
+        guard let local = email.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "@").first else { return nil }
+        let base = local.split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false).first ?? local
+        let words = base.split(whereSeparator: { ".-_ ".contains($0) })
+            .filter { word in word.contains { $0.isLetter } }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        let name = words.joined(separator: " ")
+        return name.isEmpty ? nil : String(name.prefix(64))
     }
 }

@@ -7,6 +7,7 @@ import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.Normalizer
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.ln
@@ -106,7 +107,11 @@ enum class MonitorLevel {
     }
 }
 
-/** The desktop's numbers, said the same way (`en-US`, its own rules), as iOS's `MonitorFormat`. */
+/**
+ * The desktop's numbers, said the same way (its own rules, as iOS's
+ * `MonitorFormat`), in the app's locale: its decimal and grouping
+ * separators and percent sign ("26.1%" in English, "26,1 %" in Russian). The app's locale is the default one (LanguageController).
+ */
 object MonitorFormat {
     private val units = listOf("B", "KB", "MB", "GB", "TB", "PB")
     const val NONE = "—"
@@ -123,7 +128,11 @@ object MonitorFormat {
     fun rate(value: Double?): String = if (value == null) NONE else "${bytes(value)}/s"
 
     /** One decimal: "26.1%". */
-    fun percent(value: Double?): String = value?.let { "${fixed(it, 1)}%" } ?: NONE
+    fun percent(value: Double?): String {
+        if (value == null || !value.isFinite()) return NONE
+        val format = NumberFormat.getPercentInstance(Locale.getDefault()).apply { minimumFractionDigits = 1; maximumFractionDigits = 1 }
+        return format.format(BigDecimal(value.toString()).setScale(1, RoundingMode.HALF_UP).movePointLeft(2))
+    }
 
     fun temperature(value: Double?): String = value?.let { "${fixed(it, 0)} °C" } ?: NONE
     fun watts(value: Double?): String = value?.let { "${fixed(it, 1)} W" } ?: NONE
@@ -137,25 +146,28 @@ object MonitorFormat {
         if (!value.isFinite()) return NONE
         return BigDecimal(value.toString()).setScale(places, RoundingMode.HALF_UP).toPlainString().let {
             if (it.startsWith("-") && it.trimStart('-').all { c -> c == '0' || c == '.' }) it.drop(1) else it
-        }
+        }.replace('.', DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator)
     }
 
-    /** "3d 4h" past a day, else "4h 12m". */
+    /** "3d 4h" past a day, else "4h 12m": the desktop's, for a machine; people read ui/monitor uptimeText in their locale. */
     fun uptime(seconds: Double): String {
-        val total = seconds.coerceAtLeast(0.0).toLong()
-        val days = total / 86_400
-        val hours = total / 3600 % 24
-        val minutes = total / 60 % 60
+        val (days, hours, minutes) = uptimeParts(seconds)
         return if (days > 0) "${days}d ${hours}h" else "${hours}h ${minutes}m"
     }
 
+    /** Uptime's days, hours and minutes. */
+    fun uptimeParts(seconds: Double): Triple<Long, Long, Long> {
+        val total = seconds.coerceAtLeast(0.0).toLong()
+        return Triple(total / 86_400, total / 3600 % 24, total / 60 % 60)
+    }
+
     /** Grouped thousands: "1,234". */
-    fun count(value: Int): String = DecimalFormat("#,##0", DecimalFormatSymbols(Locale.US)).format(value)
+    fun count(value: Int): String = NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
 
     /** At most [decimals] places, trailing zeros dropped, thousands grouped. */
     fun number(value: Double, decimals: Int): String {
         val rounded = BigDecimal(value.toString()).setScale(decimals, RoundingMode.HALF_UP)
-        val format = DecimalFormat(if (decimals > 0) "#,##0." + "#".repeat(decimals) else "#,##0", DecimalFormatSymbols(Locale.US))
+        val format = DecimalFormat(if (decimals > 0) "#,##0." + "#".repeat(decimals) else "#,##0", DecimalFormatSymbols.getInstance(Locale.getDefault()))
         return format.format(rounded)
     }
 

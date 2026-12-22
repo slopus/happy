@@ -59,9 +59,9 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
 
     public var card: GenUICard
     public var element: String
-    /// The action's type: `plugin` or `cluster_secret`.
+    /// The action's type: `plugin`, `cluster_secret` or `handbook_apply`.
     public var kind: String
-    /// The plugin's or the secret's name.
+    /// The plugin's or the secret's name, or the handbook pages' titles.
     public var title: String?
     public var userId: String?
     /// When, in ms.
@@ -85,6 +85,7 @@ public struct GenUIActionResult: Equatable, Sendable, Codable {
     public var isFailure: Bool { if case .failure = outcome { true } else { false } }
     public var isKnown: Bool { if case .unknown = outcome { false } else { true } }
     public var isPlugin: Bool { kind == "plugin" }
+    public var isHandbookApply: Bool { kind == "handbook_apply" }
 
     /// The secret a success saved: its form reopens on it.
     public var secretId: String? {
@@ -243,21 +244,34 @@ public enum GenUIActionAnswer: Equatable, Sendable {
 }
 
 extension AgentClient {
-    /// Submits a `plugin` element once its plugin is set up: no secret, no
-    /// plugin; the server reads both from the stored document.
-    public func submitPluginAction(_ submission: GenUIActionSubmission) async throws -> GenUIActionResult? {
+    /// Submits an element that carries nothing of its own: a `plugin` once
+    /// its plugin is set up, a `handbook_apply`. The server reads what it
+    /// names from the stored document.
+    public func submitAction(_ submission: GenUIActionSubmission) async throws -> GenUIActionResult? {
         struct Answer: Decodable { var action: Lossy<GenUIActionResult>? }
         let body: JSONValue = .object(["id": .string(submission.id), "element": .string(submission.element), "messageId": .string(submission.messageId)])
         let answer = try await decode(Answer.self, "POST", submission.card.actionsPath, json: body)
         return answer.action?.value
     }
+
+    /// What the reader may do in the team's handbook (`GET /v0/handbook`'s
+    /// `access`, which the handbook's policies decide); nil from a server
+    /// that doesn't say.
+    public func handbookRights() async throws -> GenUIHandbookRights? {
+        struct Answer: Decodable {
+            struct Access: Decodable { var apply: Bool?; var security: Bool? }
+            var access: Access?
+        }
+        guard let access = try await decode(Answer.self, "GET", "/v0/handbook").access else { return nil }
+        return GenUIHandbookRights(apply: access.apply == true, security: access.security == true)
+    }
 }
 
-/// Each `plugin` element's submission on one client: its IDs kept for
-/// every try, one request at a time, and none once it was stored. A
-/// failed try is tried again after each of `delays`; past them, the next
-/// call tries again under the same IDs.
-public actor GenUIPluginSubmissions {
+/// Each `plugin` or `handbook_apply` element's submission on one client:
+/// its IDs kept for every try, one request at a time, and none once it was
+/// stored. A failed try is tried again after each of `delays`; past them,
+/// the next call tries again under the same IDs.
+public actor GenUIActionSubmissions {
     private struct Key: Hashable { var card: GenUICard; var element: String }
 
     private let delays: [Duration]
@@ -287,7 +301,7 @@ public actor GenUIPluginSubmissions {
         let task = Task { () -> GenUIActionAnswer in
             var answer = GenUIActionAnswer.failed
             for attempt in 0...delays.count {
-                do { return .stored(try await client.submitPluginAction(submission)) }
+                do { return .stored(try await client.submitAction(submission)) }
                 catch { answer = .of(error) }
                 guard answer == .failed, attempt < delays.count, !Task.isCancelled else { return answer }
                 try? await Task.sleep(for: delays[attempt])

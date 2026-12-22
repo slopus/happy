@@ -25,7 +25,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DesktopHandoffTest {
     private val blocked = OnboardingGate("inference", requirement = Requirement.Required, kind = Kind.Inference(listOf("openai"), false))
-    private val mobile = OnboardingGate("mobileApp", kind = Kind.MobileApp(false, null, null))
+    // Any optional gate the walk shows (notifications is the chat's alone).
+    private val mobile = OnboardingGate("plugins", kind = Kind.Plugins(emptyList(), emptyList()))
     private val gates = listOf(blocked, OnboardingGate("teammates", kind = Kind.Teammates(false, 1)), mobile)
     private val required = CloudOnboarding(false, gates = gates, desktopHandoff = DesktopHandoff(State.None, true))
     private val optional = required.copy(gates = listOf(mobile), desktopHandoff = DesktopHandoff(State.None, false))
@@ -43,7 +44,7 @@ class DesktopHandoffTest {
         driver.send(Event.Shown(Top.Home))
         runCurrent()
         assertEquals(Screen.Walking, driver.flow.value.screen)
-        assertEquals("mobileApp", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertEquals(0, calls)
     }
 
@@ -52,13 +53,13 @@ class DesktopHandoffTest {
         val driver = OnboardingDriver({ snapshot }, { null }, MutableSharedFlow(), MutableStateFlow(true), backgroundScope)
         driver.send(Event.Shown(Top.Home))
         runCurrent()
-        driver.skip("mobileApp") { request ->
+        driver.skip("plugins") { request ->
             assertEquals(binding, request.binding)
             snapshot = snapshot.copy(desktopHandoff = snapshot.desktopHandoff!!.copy(sessionBinding = "b".repeat(43)))
             snapshot
         }
         runCurrent()
-        assertEquals("mobileApp", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertTrue(driver.flow.value.passed.isEmpty())
     }
 
@@ -161,7 +162,7 @@ class DesktopHandoffTest {
             MutableSharedFlow(), MutableStateFlow(true), backgroundScope, generation = { generation })
         driver.send(Event.Shown(Top.Home))
         runCurrent()
-        driver.send(Event.Leave("mobileApp"))
+        driver.send(Event.Leave("plugins"))
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
         runCurrent()
         assertEquals(1, calls)
@@ -201,9 +202,9 @@ class DesktopHandoffTest {
         driver.send(Event.Leave("inference"))
         assertEquals("teammates", driver.flow.value.pinned)
         driver.send(Event.Leave("teammates"))
-        assertEquals("mobileApp", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         snapshot = required.copy(gates = gates.dropLast(1) + mobile.copy(status = Status.Skipped))
-        driver.skip("mobileApp") { snapshot }
+        driver.skip("plugins") { snapshot }
         assertEquals(CONTINUE_ON_COMPUTER, driver.flow.value.pinned)
         assertFalse(driver.flow.value.plan!!.skippable)
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
@@ -267,7 +268,7 @@ class DesktopHandoffTest {
         runCurrent()
         snapshot = optional.copy(finished = true, gates = listOf(mobile.copy(status = Status.Done)))
         driver.check()
-        driver.send(Event.Leave("mobileApp"))
+        driver.send(Event.Leave("plugins"))
         assertTrue(driver.flow.value.plan!!.skippable)
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
         driver.send(Event.Leave(CONTINUE_ON_COMPUTER))
@@ -293,7 +294,7 @@ class DesktopHandoffTest {
         old.complete(waiting)
         runCurrent()
         assertEquals(State.None, driver.answered.value!!.desktopHandoff!!.state)
-        assertEquals("mobileApp", driver.flow.value.pinned)
+        assertEquals("plugins", driver.flow.value.pinned)
         assertNull(driver.answered.value!!.desktopHandoff!!.handoffId)
     }
 
@@ -308,5 +309,18 @@ class DesktopHandoffTest {
             assertEquals(Screen.Away, driver.flow.value.screen)
             assertEquals(0, count)
         }
+    }
+
+    /** The kept answer is from before the sign-in's handoff: the first live one starts the flow over, still from the chat. */
+    @Test fun theFirstLiveAnswerKeepsThatTheServerOpenedFromItsChat() = runTest {
+        val owed = completed.copy(finished = true, gates = emptyList(), chiefOfStaff = CloudOnboarding.ChiefOfStaff("chief", canTalk = true, started = false))
+        val driver = OnboardingDriver({ owed }, { error("the server finished already") }, MutableSharedFlow(), MutableStateFlow(true),
+            backgroundScope, initial = CloudOnboarding(finished = false))
+        driver.send(Event.Opened(joined = true, chatted = true))
+        driver.send(Event.Shown(Top.Home))
+        runCurrent()
+        assertTrue(driver.flow.value.startsChief)
+        driver.startChief { "chief" }
+        assertEquals(Screen.Landing("chief"), driver.flow.value.screen)
     }
 }

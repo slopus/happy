@@ -23,32 +23,32 @@ extension Strings {
             name == kind ? name : "\(name), \(kind)"
         }
 
-        public static var addCLIAccount: String { localized("native.accountKind.addCLIAccount", "Add Happy CLI account") }
+        public static var addCLIAccount: String { L.native_accountKind_addCLIAccount }
         /// The pairing screen's title.
-        public static var connectAgent: String { localized("native.accountKind.connectAgent", "Connect Happy Agent") }
+        public static var connectAgent: String { L.native_accountKind_connectAgent }
         /// The scanner's ⋯: restoring a Happy CLI account from its key.
-        public static var restoreCLIAccount: String { localized("native.accountKind.restoreCLIAccount", "Restore Happy CLI account") }
+        public static var restoreCLIAccount: String { L.native_accountKind_restoreCLIAccount }
         /// The scanner's ⋯: the relay server Happy CLI accounts sign in on.
-        public static var cliServer: String { localized("native.accountKind.cliServer", "Happy CLI server") }
-        public static var disconnectAgentTitle: String { localized("native.accountKind.disconnectAgentTitle", "Disconnect Happy Agent?") }
-        public static var signOutCLITitle: String { localized("native.accountKind.signOutCLITitle", "Sign out of Happy CLI?") }
+        public static var cliServer: String { L.native_accountKind_cliServer }
+        public static var disconnectAgentTitle: String { L.native_accountKind_disconnectAgentTitle }
+        public static var signOutCLITitle: String { L.native_accountKind_signOutCLITitle }
         public static var deviceNeedsCLIAccount: String {
-            localized("native.accountKind.deviceNeedsCLIAccount", "This code asks for a Happy CLI account. Add one on this phone first.")
+            L.native_accountKind_deviceNeedsCLIAccount
         }
         public static var accountNotShareable: String {
-            localized("native.accountKind.accountNotShareable", "This account was made for your computer, and its key never leaves this phone. Only a Happy CLI account with a secret key to back up can be linked to another device.")
+            L.native_accountKind_accountNotShareable
         }
         public static var enterLinkMessage: String {
-            localized("native.accountKind.enterLinkMessage", "Paste the link from Happy CLI on your computer or from Happy Agent.")
+            L.native_accountKind_enterLinkMessage
         }
         /// A page the browser loads through an agent connection.
         public static func agentUnreachable(_ name: String) -> String {
-            localized("native.accountKind.agentUnreachable", ["name": .text(name)], "Can’t reach \(name).\nCheck the Happy Agent connection, then reload.")
+            L.native_accountKind_agentUnreachable(name: name)
         }
         /// Backup & Restore's row: another Happy CLI account beside this one.
-        public static var restoreAnotherCLIAccount: String { localized("native.accountKind.restoreAnotherCLIAccount", "Restore a Happy CLI Account") }
+        public static var restoreAnotherCLIAccount: String { L.native_accountKind_restoreAnotherCLIAccount }
         public static var restoreAnotherFooter: String {
-            localized("native.accountKind.restoreAnotherFooter", "Sign in to another Happy CLI account with its secret key, or with a phone that has it. This account stays here.")
+            L.native_accountKind_restoreAnotherFooter
         }
     }
 }

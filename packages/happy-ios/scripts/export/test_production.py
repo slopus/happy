@@ -27,7 +27,7 @@ class ProductionTests(unittest.TestCase):
         self.root = fixture_folder(self)
 
     def test_wrapper_forwards_inputs_and_withholds_report_on_failure(self):
-        def worker(_, inputs):
+        def worker(_, inputs, **_kwargs):
             self.assertEqual({name: inputs[name] for name in INPUTS}, INPUTS)
             out = Path(inputs['HAPPY_OUTPUT'])
             (out / 'export').mkdir()
@@ -176,7 +176,7 @@ class PreviewTests(unittest.TestCase):
         profile = self.root / 'preview.mobileprovision'
         profile.write_bytes(b'profile')
 
-        def worker(_, inputs):
+        def worker(_, inputs, **_kwargs):
             self.assertEqual(inputs['HAPPY_VARIANT'], 'preview')
             self.assertEqual(inputs['HAPPY_BUILD_NUMBER'], '2')
             self.assertEqual(inputs['HAPPY_VARIANT_PROFILE_BASE64'], 'cHJvZmlsZQ==')

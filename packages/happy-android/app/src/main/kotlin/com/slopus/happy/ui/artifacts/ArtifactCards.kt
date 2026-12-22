@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.R
+import com.slopus.happy.artifacts.CollaborativeType
 
 /**
  * An artifact card's detail (iOS's `Strings.artifactDetail`): a creation's
@@ -25,6 +26,11 @@ private fun artifactCardKind(type: String): String =
         "video" -> stringResource(R.string.artifact_kind_video)
         "document" -> stringResource(R.string.artifact_card_kind_document)
         "gen_ui" -> stringResource(R.string.artifact_kind_gen_ui)
+        "model" -> stringResource(R.string.artifact_kind_model)
+        CollaborativeType.DOCUMENT -> stringResource(R.string.agent_search_kind_document)
+        CollaborativeType.TODO -> stringResource(R.string.agent_search_kind_todo)
+        CollaborativeType.CALENDAR -> stringResource(R.string.agent_search_kind_calendar)
+        // A type this build doesn't know is an artifact all the same.
         else -> stringResource(R.string.artifact_kind_unknown)
     }
 

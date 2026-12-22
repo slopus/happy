@@ -42,7 +42,9 @@ class CloudOnboardingTest {
          "data":{"required":["github"],"plugins":[{"id":"github","name":"GitHub","required":true,"active":false}]}},
         {"id":"teammates","scope":"server","requirement":"optional","status":"skipped","blocking":false,"canComplete":true,"data":{"invited":false,"members":1}},
         {"id":"mobileApp","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,
-         "data":{"registered":false,"appStoreUrl":"https://apps.apple.com/x","playStoreUrl":"https://play.google.com/x"}},
+         "data":{"phone":false,"appStoreUrl":"https://apps.apple.com/x","playStoreUrl":"https://play.google.com/x"}},
+        {"id":"notifications","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,
+         "data":{"phone":false,"registered":true}},
         {"id":"paymentMethod","scope":"server","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{"hasPaymentMethod":false,"hasCredit":true}}
       ]
     }"""
@@ -54,10 +56,13 @@ class CloudOnboardingTest {
         assertFalse(onboarding.finished)
         assertEquals(listOf("Olga Petrova"), onboarding.owners)
         // The retired avatar and adminBot gates are never steps.
-        assertEquals(listOf("profile", "inference", "plugins", "teammates", "mobileApp", "paymentMethod"), onboarding.gates.map { it.id })
+        assertEquals(listOf("profile", "inference", "plugins", "teammates", "mobileApp", "notifications", "paymentMethod"), onboarding.gates.map { it.id })
         assertEquals(Kind.Inference(emptyList(), freeModel = true), onboarding.gate("inference")!!.kind)
         assertEquals(listOf("github"), (onboarding.gate("plugins")!!.kind as Kind.Plugins).required)
         assertEquals("https://play.google.com/x", (onboarding.gate("mobileApp")!!.kind as Kind.MobileApp).playStoreUrl)
+        assertEquals(Kind.Notifications(registered = true), onboarding.gate("notifications")!!.kind)
+        // This phone has the app: the mobileApp gate is never a step here.
+        assertTrue(OnboardingPlan.passesOver(onboarding.gate("mobileApp")!!))
         assertEquals(Kind.PaymentMethod, onboarding.gate("paymentMethod")!!.kind)
         assertEquals(Status.Skipped, onboarding.gate("teammates")!!.status)
         assertEquals(Kind.Computer(), parse("""{"finished":false,"gates":[{"id":"computer","scope":"member","requirement":"required","status":"open","blocking":true,"canComplete":true,"data":{}}]}""").gates.single().kind)
@@ -84,7 +89,6 @@ class CloudOnboardingTest {
     private val inference = Kind.Inference(emptyList(), false)
     private val plugins = Kind.Plugins(emptyList(), emptyList())
     private val teammates = Kind.Teammates(false, 1)
-    private val mobileApp = Kind.MobileApp(false, null, null)
 
     @Test
     fun nothingLatchesAGateMadeRequiredLaterBlocksAgain() {
@@ -241,7 +245,7 @@ class CloudOnboardingTest {
         val server = Server(mapOf(setup to (200 to """{"url":"https://checkout.stripe.com/c/pay/x"}"""), "POST /v0/payments/sync" to (200 to "{}")))
         val client = AgentClient(server, "t")
         assertEquals("https://checkout.stripe.com/c/pay/x", CardSetup.start(client))
-        assertEquals("""{"returnTo":"app"}""", server.lastBody)
+        assertEquals("""{"returnTo":"mobile"}""", server.lastBody)
         CardSetup.sync(client)
         assertEquals(listOf(setup, "POST /v0/payments/sync"), server.asked)
         // A server that takes no payments now leaves only Skip for now.
@@ -259,7 +263,7 @@ class CloudOnboardingTest {
         val server = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"open"},"url":"https://checkout.stripe.com/c/pay/t"}""")))
         assertEquals("https://checkout.stripe.com/c/pay/t", TopUp.start(AgentClient(server, "t"), Money(1000, "usd"), "visit-1000"))
         assertEquals(listOf(path), server.asked)
-        assertEquals("""{"amount":{"minor":1000,"currency":"usd"},"idempotencyKey":"visit-1000","returnTo":"app"}""", server.lastBody)
+        assertEquals("""{"amount":{"minor":1000,"currency":"usd"},"idempotencyKey":"visit-1000","returnTo":"mobile"}""", server.lastBody)
         // Paid or ended already: no page.
         val paid = Server(mapOf(path to (201 to """{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"paid"},"url":null}""")))
         assertNull(TopUp.start(AgentClient(paid, "t"), Money(1000, "usd"), "k"))
@@ -329,22 +333,21 @@ class CloudOnboardingTest {
     }
 
     /**
-     * The notification permission already decided on this phone: Turn on notifications is passed
-     * over, never shown, unless the gate holds the person; undecided, it stays where the server put it.
+     * The walk passes notifications over unless the gate holds the person: the onboarding agent asks for them in its
+     * chat, with the step's card, whatever the phone allowed before.
      */
     @Test
-    fun aDecidedNotificationPermissionPassesTheMobileAppGateOver() {
+    fun theWalkPassesTheNotificationsGateOverToTheChat() {
         fun read(requirement: String, blocking: Boolean) = parse(
-            """{"finished":false,"blocking":${if (blocking) "[\"mobileApp\"]" else "[]"},"gates":[
-              {"id":"mobileApp","scope":"member","requirement":"$requirement","status":"open","blocking":$blocking,"canComplete":true,"data":{"registered":false}},
+            """{"finished":false,"blocking":${if (blocking) "[\"notifications\"]" else "[]"},"gates":[
+              {"id":"notifications","scope":"member","requirement":"$requirement","status":"open","blocking":$blocking,"canComplete":true,"data":{"phone":true,"registered":false}},
               {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}]}""",
         )
         val optional = read("optional", blocking = false)
-        assertEquals(listOf("mobileApp", "teammates"), optional.withNotificationsDecided(false).gates.map { it.id })
-        assertEquals(listOf("teammates"), optional.withNotificationsDecided(true).gates.map { it.id })
-        assertEquals("teammates", OnboardingPlan.of(optional.withNotificationsDecided(true)).current?.id)
+        assertEquals(listOf("teammates"), optional.withNotificationsInChat().gates.map { it.id })
+        assertEquals("teammates", OnboardingPlan.of(optional.withNotificationsInChat()).current?.id)
         val required = read("required", blocking = true)
-        assertEquals(listOf("mobileApp", "teammates"), required.withNotificationsDecided(true).gates.map { it.id })
+        assertEquals(listOf("notifications", "teammates"), required.withNotificationsInChat().gates.map { it.id })
     }
 
 }

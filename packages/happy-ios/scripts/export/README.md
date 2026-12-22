@@ -1,5 +1,10 @@
 # Local Happy iOS export
 
+Release builds normally go through `scripts/mobile-release/mobile_release.py ios`
+(root `AGENTS.md`, "Building mobile releases"), which runs this export with the
+right PATH, bumps production's build number and verifies the result. Use
+`export.py` directly only to debug the export.
+
 From clean `main` on a headless Happy Mac, attach **iOS signing** and
 **Mobile build config (shared)**. Run one export at a time on the workload
 account. The wrapper requires an empty user keychain list.
@@ -51,6 +56,16 @@ bundle ID that includes the distribution certificate in **iOS signing**
 `create_profile`); that secret's own profile is production's. The same
 shared inputs, overlay and checks apply, with the preview's variant and
 Google client.
+
+The signing job runs in a launchd Background session (`ios_session.py`). The
+launcher hands it the inputs as one length-prefixed message and the job
+acknowledges them, then reports each stage (`profile`, `keychain`, `archive`,
+`export`, `cleanup`). Each wait has its own deadline: seconds for connecting
+and the handoff, minutes for setup, an hour only for the archive. A stuck
+session fails with the side and the stage it waited in, plus launchd's state;
+the job's own output is in `session.log` beside the build logs. A handoff that
+fails before the job took its inputs is retried once, only when the user
+keychain list is still empty.
 
 The temporary keychain never locks itself: macOS's default five-minute lock
 would otherwise end an archive with `errSecInternalComponent`. Keep `Happy.xcarchive`,

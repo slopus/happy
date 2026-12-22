@@ -2,13 +2,13 @@ import HappyCore
 
 extension Strings {
     public enum Scanner {
-        public static var hint: String { localized("native.scanner.hint", "Center the colorful H or QR code in the frame.") }
-        public static var explanation: String { localized("native.scanner.explanation", "Open Happy on your computer.") }
-        static var reading: String { localized("native.scanner.reading", "Scanning the H") }
-        static var checking: String { localized("native.scanner.checking", "Checking the H…") }
-        static var fallback: String { localized("native.scanner.fallback", "Couldn’t verify the H. Scan the QR code on your computer.") }
-        public static let openSettings = "Open Settings"
-        public static let unavailable = "This device has no camera that can scan QR codes."
-        public static let close = "Close"
+        public static var hint: String { L.native_scanner_hint }
+        public static var explanation: String { L.native_scanner_explanation }
+        static var reading: String { L.native_scanner_reading }
+        static var checking: String { L.native_scanner_checking }
+        static var fallback: String { L.native_scanner_fallback }
+        public static var openSettings: String { L.native_scanner_openSettings }
+        public static var unavailable: String { L.native_scanner_unavailable }
+        public static var close: String { L.native_scanner_close }
     }
 }

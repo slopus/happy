@@ -76,7 +76,7 @@ final class StartUITests: XCTestCase {
         let local = app.buttons["start-toggle-self-hosted"]
         XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
         XCTAssertEqual(local.label, "Self Hosted")
-        XCTAssertEqual(cloud.label, "Happy Cloud, Beta")
+        XCTAssertEqual(cloud.label, "Cloud, Beta")
         XCTAssertTrue(local.isSelected, "Self Hosted is chosen first")
         XCTAssertLessThan(local.frame.maxX, cloud.frame.minX + 1, "Self Hosted comes first")
         XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
@@ -90,7 +90,7 @@ final class StartUITests: XCTestCase {
 
         cloud.tap()
         XCTAssertTrue(cloud.isSelected)
-        XCTAssertEqual(start.label, "Sign up")
+        XCTAssertEqual(start.label, "Continue")
         XCTAssertTrue((app.pageIndicators["start-dots"].value as? String)?.hasSuffix(" of 4") == true, "the toggle changed the slides")
         assertOrAndScan(under: start)
         pause(1)

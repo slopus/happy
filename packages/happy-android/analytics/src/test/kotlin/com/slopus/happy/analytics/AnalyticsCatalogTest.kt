@@ -23,6 +23,16 @@ import java.io.File
  * send boundary's [AnalyticsSchema] and the typed [AnalyticsEvent]s.
  */
 class AnalyticsCatalogTest {
+    @Test fun serverAvatarTagsOnlyInterviewExposureAndCompletion() {
+        for (avatar in InterviewAvatar.entries) {
+            val exposure = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Interview, OnboardingSurface.FirstLaunch, avatar = avatar)
+            assertEquals("interview", exposure.properties["step"])
+            assertEquals(avatar.wire, exposure.properties["interview_avatar"])
+            assertEquals(avatar.wire, AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null, avatar).properties["interview_avatar"])
+        }
+        assertTrue("interview_avatar" !in AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null).properties)
+    }
+
     private val catalog = Json.parseToJsonElement(File("../../../docs/analytics-catalog.json").readText()).jsonObject
     private val shared = catalog.getValue("shared_enums").jsonObject
 
@@ -66,7 +76,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(12, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(14, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -235,6 +245,23 @@ class AnalyticsCatalogTest {
             }
             SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
+            // v14: the signup chat.
+            OnboardingSurface.entries.forEach { surface ->
+                ChatPrompt.entries.forEach { prompt ->
+                    val asked = AnalyticsEvent.ChatAsked(prompt, 1, ChatTopic.Work, ChatStep.Inference, ChatFocus.Claude, optionCount = 3, isMultiple = true, hasText = false)
+                    add(AnalyticsEvent.ChatPromptShown(asked, DurationBucket.Under10s, surface, InterviewAvatar.Happy))
+                    if (prompt != ChatPrompt.Complete) ChatHow.entries.forEach {
+                        add(AnalyticsEvent.ChatPromptAnswered(asked, it, DurationBucket.Under10s, surface, InterviewAvatar.Founder, ChatAnswer.JustMe, optionIndex = 1, pickedCount = 2, ChatTheme.Dark))
+                    }
+                    ChatFailedAction.entries.forEach { add(AnalyticsEvent.ChatFailed(it, ErrorCode.Offline, surface, InterviewAvatar.Happy, prompt, ChatStep.Payment)) }
+                }
+                add(AnalyticsEvent.ChatCompleted(DurationBucket.From2mTo5m, 9, surface, InterviewAvatar.Founder))
+            }
+            ChatTopic.entries.forEach { add(AnalyticsEvent.ChatPromptShown(AnalyticsEvent.ChatAsked(ChatPrompt.Text, 2, it), null, OnboardingSurface.FirstLaunch)) }
+            ChatFocus.entries.forEach { add(AnalyticsEvent.ChatPromptShown(AnalyticsEvent.ChatAsked(ChatPrompt.Step, 2, step = ChatStep.Plugins, focus = it), null, OnboardingSurface.FirstLaunch)) }
+            ChatAnswer.entries.forEach { add(AnalyticsEvent.ChatPromptAnswered(AnalyticsEvent.ChatAsked(ChatPrompt.Options, 3), ChatHow.Option, DurationBucket.Under10s, OnboardingSurface.FirstLaunch, answer = it)) }
+            ChatTheme.entries.forEach { add(AnalyticsEvent.ChatPromptAnswered(AnalyticsEvent.ChatAsked(ChatPrompt.Theme, 4), ChatHow.Theme, DurationBucket.Under10s, OnboardingSurface.FirstLaunch, theme = it)) }
+            ChatStep.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.step(OnboardingStep.Interview), Control.ChatStepStart, surface = OnboardingSurface.FirstLaunch, step = it)) }
             add(AnalyticsEvent.SignInStarted(SignInFlow.HappyCloud, OnboardingSurface.FirstLaunch, SignInProvider.Email))
             add(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, OnboardingSurface.SignInAgain))
             add(AnalyticsEvent.PermissionResult(PermissionKind.Camera, granted = false, PermissionSurface.QrScan))

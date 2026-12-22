@@ -88,6 +88,22 @@ object AnalyticsSchema {
         "gate" to oneOf<OnboardingGateId>(optional = true),
     )
 
+    private val surface = oneOf<OnboardingSurface>()
+    private val avatar = oneOf<InterviewAvatar>(optional = true)
+    private val optionalCount = Field(Rule.Count, optional = true)
+    private val optionalBool = Field(Rule.Bool, optional = true)
+
+    /** What the signup chat's prompt events share: the prompt, as this phone showed it. */
+    private val chatAsked = mapOf(
+        "topic" to oneOf<ChatTopic>(optional = true),
+        "step" to oneOf<ChatStep>(optional = true),
+        "focus" to oneOf<ChatFocus>(optional = true),
+        "option_count" to optionalCount,
+        "prompt_index" to Field(Rule.Count),
+        "surface" to surface,
+        "interview_avatar" to avatar,
+    )
+
     val events: Map<String, Map<String, Field>> = mapOf(
         "chat_failure_shown" to mapOf(
             "kind" to oneOf<FailureKind>(),
@@ -180,9 +196,39 @@ object AnalyticsSchema {
             "sign_in_provider" to provider,
         ),
         "onboarding_step_viewed" to mapOf(
+            "interview_avatar" to oneOf<InterviewAvatar>(optional = true),
             "step" to Field(Rule.OneOf(OnboardingStep.entries.map { it.wire }.toSet() + stepsNotSent)),
             "surface" to oneOf<OnboardingSurface>(optional = true),
             "previous_screen" to previous,
+        ),
+        "onboarding_chat_prompt_shown" to chatAsked + mapOf(
+            "prompt" to oneOf<ChatPrompt>(),
+            "is_multiple" to optionalBool,
+            "has_text" to optionalBool,
+            "wait" to oneOf<DurationBucket>(optional = true),
+        ),
+        "onboarding_chat_prompt_answered" to chatAsked + mapOf(
+            "prompt" to values("text", "options", "step", "theme"),
+            "how" to oneOf<ChatHow>(),
+            "answer" to oneOf<ChatAnswer>(optional = true),
+            "option_index" to optionalCount,
+            "picked_count" to optionalCount,
+            "theme" to oneOf<ChatTheme>(optional = true),
+            "duration" to duration,
+        ),
+        "onboarding_chat_failed" to mapOf(
+            "action" to oneOf<ChatFailedAction>(),
+            "error_code" to oneOf<ErrorCode>(optional = true),
+            "prompt" to oneOf<ChatPrompt>(optional = true),
+            "step" to oneOf<ChatStep>(optional = true),
+            "surface" to surface,
+            "interview_avatar" to avatar,
+        ),
+        "onboarding_chat_completed" to mapOf(
+            "duration" to duration,
+            "prompt_count" to Field(Rule.Count),
+            "surface" to surface,
+            "interview_avatar" to avatar,
         ),
         "cloud_delivery_changed" to mapOf("outcome" to oneOf<AnalyticsEvent.CloudDeliveryChanged.Outcome>(), "duration" to duration),
         "cloud_recovery_completed" to mapOf("duration" to duration),
@@ -204,6 +250,7 @@ object AnalyticsSchema {
         ),
         "onboarding_gate_blocked" to mapOf("gate" to gate, "reason" to oneOf<GateBlock>()),
         "onboarding_completed" to mapOf(
+            "interview_avatar" to oneOf<InterviewAvatar>(optional = true),
             "part" to oneOf<OnboardingPart>(optional = true),
             "lands_on" to oneOf<LandsOn>(optional = true),
             "duration" to oneOf<DurationBucket>(optional = true),
@@ -223,6 +270,7 @@ object AnalyticsSchema {
             "provider_kind" to oneOf<ProviderKind>(optional = true),
             "gate" to oneOf<OnboardingGateId>(optional = true),
             "surface" to oneOf<OnboardingSurface>(optional = true),
+            "step" to oneOf<ChatStep>(optional = true),
         ),
         "config_started" to configCommon,
         "config_ended" to configCommon + mapOf(

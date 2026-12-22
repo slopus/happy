@@ -30,14 +30,14 @@
     <string name="cloud_leave">Sair do servidor</string>
     <string name="cloud_leave_confirm_title">Sair de %1$s?</string>
     <string name="cloud_leave_confirm_message">Você perde os agentes e as tarefas dele em todos os dispositivos. Pode voltar com um novo link de convite.</string>
-    <string name="cloud_leave_last_owner">Você é o único proprietário, então não pode sair.</string>
+    <string name="cloud_leave_last_owner">Você é a única pessoa proprietária, então não pode sair.</string>
     <string name="cloud_test_title">Entre com uma conta de teste.</string>
     <string name="cloud_test_login">Login</string>
     <string name="cloud_test_password">Senha</string>
     <string name="cloud_test_sign_in">Entrar</string>
     <string name="cloud_test_wrong">Login ou senha incorretos.</string>
     <string name="cloud_test_locked">Muitas tentativas. Tente de novo em %1$d min.</string>
-    <string name="cloud_role_admin">Administrador</string>
+    <string name="cloud_role_admin">Admin</string>
     <string name="cloud_role_viewer">Leitor</string>
     <string name="cloud_slide_cloud_body">Um plano de controle robusto e de alto desempenho para seus agentes, hospedado pela Happy.</string>
     <string name="cloud_slide_teams_title">Feito para equipes</string>
@@ -47,7 +47,7 @@
     <string name="cloud_slide_permissions_title">Permissões programáveis</string>
     <string name="cloud_slide_permissions_body">Decida o que cada agente pode ver e fazer, e mantenha cada um isolado.</string>
     <string name="cloud_slide_yours_title">Sem aprisionamento</string>
-    <string name="cloud_slide_yours_body">Nunca preso à computação de outros. Use a nossa ou a sua, e obtenha tokens e RAM de qualquer lugar.</string>
+    <string name="cloud_slide_yours_body">Nunca dependa da computação de outros. Use a nossa ou a sua, e obtenha tokens e RAM de qualquer lugar.</string>
     <string name="cloud_slide_source_title">Código aberto privado</string>
     <string name="cloud_slide_source_body">Compartilhamos cada linha do Happy Cloud com clientes selecionados e empresas de segurança para revisão.</string>
     <string name="cloud_servers_detail">Abra qualquer servidor em que sua conta esteja.</string>
@@ -77,7 +77,7 @@
     <string name="cloud_invite_title">Entrar em %1$s</string>
     <string name="cloud_invite_detail">%1$s · Você entrará como %2$s.</string>
     <string name="cloud_invite_sign_in">Entrar para participar</string>
-    <string name="cloud_invite_wrong_email">Use o e-mail convidado</string>
+    <string name="cloud_invite_wrong_email">Use o e-mail do convite</string>
     <string name="cloud_invite_title_invalid">Convite inválido</string>
     <string name="cloud_invite_title_expired">Convite expirado</string>
     <string name="cloud_invite_title_revoked">Convite revogado</string>
@@ -98,8 +98,8 @@
     <string name="cloud_invite_loading">Consultando o Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Não foi possível conectar</string>
     <string name="cloud_servers_title">Seus servidores</string>
-    <string name="cloud_signed_in">Conectado ao Happy Cloud</string>
-    <string name="cloud_signed_in_as">Conectado como %1$s</string>
+    <string name="cloud_signed_in">Sessão iniciada no Happy Cloud</string>
+    <string name="cloud_signed_in_as">Sessão iniciada como %1$s</string>
     <string name="cloud_use_another_account">Usar outra conta</string>
     <string name="cloud_server_open_label">Abrir %1$s</string>
     <string name="cloud_last_used">Último usado</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">Use de 3 a 32 letras minúsculas, dígitos ou hifens.</string>
     <string name="cloud_account_waitlist_handle_check_failed">Não foi possível verificar %1$s. Verifique sua conexão.</string>
     <string name="cloud_account_waitlist_join_failed">Não foi possível entrar na lista, então %1$s ainda não está reservado. Tente novamente.</string>
+    <string name="cloud_server_private_title">Pessoal</string>
+    <string name="cloud_server_private_subtitle">Privado · só você</string>
+    <string name="cloud_server_onboarding_title">Novo servidor</string>
+    <string name="cloud_server_onboarding_subtitle">Precisa de configuração</string>
+    <string name="cloud_server_continue_label">Continuar configurando %1$s</string>
 </resources>

@@ -51,6 +51,7 @@
     <string name="artifact_kind_video">動画</string>
     <string name="artifact_kind_document">ファイル</string>
     <string name="artifact_kind_unknown">アーティファクト</string>
+    <string name="artifact_kind_model">3Dモデル</string>
     <string name="artifact_kind_app">アプリ</string>
 
     <string name="artifact_card_kind_image_series">画像シリーズ</string>
@@ -140,9 +141,6 @@
     <string name="artifact_name">名前</string>
     <string name="artifact_create_failed">作成できませんでした。</string>
     <string name="artifact_rename_failed">名前を変更できませんでした。</string>
-    <string name="artifact_picture_choose">画像を選択…</string>
-    <string name="artifact_picture_change">画像を変更…</string>
-    <string name="artifact_picture_remove">画像を削除</string>
     <string name="artifact_picture_failed">画像を変更できませんでした。</string>
     <string name="feed_team_view">チーム</string>
     <string name="feed_team_empty_title">チームからはまだ何もありません</string>

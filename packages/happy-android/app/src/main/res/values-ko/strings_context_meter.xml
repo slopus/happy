@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_context_used">컨텍스트 토큰 %2$s 중 %1$s 사용</string>
+    <string name="conversation_context_used_approximate">컨텍스트 토큰 %2$s 중 %1$s 사용(추정치)</string>
+    <string name="conversation_context_pending">첫 컨텍스트 측정을 기다리는 중(%1$s 토큰 창)</string>
+    <string name="conversation_context_compacts_at">%1$s에서 압축</string>
+    <string name="conversation_context_compact_soon">곧 압축됩니다. 원하는 시점을 정하려면 지금 압축하세요</string>
+    <string name="conversation_context_compact_next">다음 턴에서 대화가 압축됩니다</string>
+    <string name="conversation_usage_week_limit">주간 한도</string>
+    <string name="conversation_usage_session_limit">세션 한도</string>
+    <string name="conversation_usage_left">%1$s · %2$d%% 남음</string>
+    <string name="conversation_usage_reached">%1$s 도달</string>
+</resources>

@@ -35,6 +35,13 @@ internal fun SpaceMenu(
     space: Space, people: Map<String, TeamUser>, busy: Boolean,
     preview: () -> Unit, share: (Set<String>?) -> Unit, draft: (Boolean) -> Unit,
     fork: (SpaceTarget) -> Unit, memory: (SpaceTarget) -> Unit,
+    /** Share… with people on the server; null where the server has no shares or the reader may not. */
+    shareWith: (() -> Unit)? = null,
+    /** Its link to the Android sharesheet; null where it has none. */
+    shareLink: (() -> Unit)? = null,
+    /** Change icon… and Remove icon (desktop's Space menu); null where neither is offered. */
+    changeIcon: (() -> Unit)? = null,
+    removeIcon: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -44,6 +51,8 @@ internal fun SpaceMenu(
     Box {
         BarIconButton(Ionicon.EllipsisVertical, stringResource(R.string.cloud_team_more), { if (!busy) menu = true })
         HappyDropdownMenu(menu, { menu = false }) {
+            if (shareWith != null) HappyMenuItem(stringResource(R.string.shares_share), { menu = false; shareWith() })
+            if (shareLink != null) HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; shareLink() })
             if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_open_draft), { menu = false; preview() })
             if (hasLive) HappyMenuItem(stringResource(R.string.spaces_memory), { menu = false; memory(SpaceTarget(space, false)) })
             if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_memory_preview), { menu = false; memory(SpaceTarget(space, true)) })
@@ -54,6 +63,8 @@ internal fun SpaceMenu(
                 HappyMenuItem(stringResource(R.string.spaces_fork) + " · " + spaceVersion(true, requireNotNull(space.draftVersion)),
                     { menu = false; fork(SpaceTarget(space, true)) })
             }
+            if (changeIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_change), { menu = false; changeIcon() })
+            if (removeIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_remove), { menu = false; removeIcon() })
             if (space.managed) {
                 HappyMenuItem(stringResource(R.string.spaces_sharing), { menu = false; sharing = true })
                 if (hasDraft) {

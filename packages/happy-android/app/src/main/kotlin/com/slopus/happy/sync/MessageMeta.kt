@@ -1,5 +1,6 @@
 package com.slopus.happy.sync
 
+import com.slopus.happy.R
 import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.model.AgentAttention
 import com.slopus.happy.model.SessionMetadata
@@ -14,6 +15,7 @@ import com.slopus.happy.model.rigSelectedModel
 import com.slopus.happy.model.settings.AgentDefaultOverrides
 import com.slopus.happy.model.settings.AgentDefaults
 import com.slopus.happy.model.settings.Versions
+import com.slopus.happy.text.Words
 
 /**
  * The session or a saved default carries a permission mode the session's CLI
@@ -23,7 +25,10 @@ import com.slopus.happy.model.settings.Versions
 class UnsupportedPermissionModeException(val mode: String, val cliVersion: String) : IllegalStateException(
     "This session's Happy CLI (v$cliVersion) does not support the '$mode' permission mode. " +
         "Pick a different mode for this session, or update the Happy CLI on that machine.",
-)
+) {
+    /** What the person reads. */
+    val words: Words get() = Words.ours(R.string.send_unsupported_permission_mode, mode, cliVersion)
+}
 
 /** messageMeta.ts: the meta a sent message carries about delivery and the picks it runs with. */
 object MessageMetaResolver {

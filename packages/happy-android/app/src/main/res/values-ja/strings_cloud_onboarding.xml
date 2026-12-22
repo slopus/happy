@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">ツール</string>
     <string name="cloud_onboarding_step_teammates">チーム</string>
     <string name="cloud_onboarding_step_mobile_app">電話</string>
+    <string name="cloud_onboarding_step_notifications">通知</string>
     <string name="cloud_onboarding_step_payment_method">支払い</string>
     <string name="cloud_onboarding_step_payment">クレジット</string>
     <string name="cloud_onboarding_step_unknown">その他</string>
@@ -87,13 +88,13 @@
     <string name="cloud_onboarding_credit_unavailable">このサーバーは現在支払いを受け付けられません。いったんスキップして、後でクレジットを追加してください。</string>
     <string name="cloud_onboarding_credit_unavailable_later">このサーバーは現在支払いを受け付けられません。後でもう一度お試しください。</string>
     <string name="cloud_onboarding_credit_failed">支払いページを開けませんでした。もう一度お試しください。</string>
-    <string name="cloud_onboarding_chief_title">Chief of Staff のご紹介</string>
+    <string name="cloud_onboarding_chief_title">%1$s のご紹介</string>
     <string name="cloud_onboarding_chief_subtitle">あなた専用のエージェント。</string>
     <string name="cloud_onboarding_chief_point_knows">あなたと仕事の進め方を知る</string>
     <string name="cloud_onboarding_chief_point_sets_up">リポジトリ、コンピュータ、ツールを設定</string>
     <string name="cloud_onboarding_chief_point_hands_off">大きな仕事は他のエージェントに任せる</string>
     <string name="cloud_onboarding_chief_start">始める</string>
-    <string name="cloud_onboarding_chief_failed">Chief of Staff を開始できませんでした。もう一度お試しください。</string>
+    <string name="cloud_onboarding_chief_failed">%1$s を開始できませんでした。もう一度お試しください。</string>
     <string name="cloud_onboarding_perk_ai_title">エージェントのための AI</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference：GPT、Gemini、Grok、DeepSeek、Kimi。API キーは不要</string>
     <string name="cloud_onboarding_perk_images_title">画像生成</string>

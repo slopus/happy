@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_photo_edit.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="photo_edit_crop">Rogner</string>
+    <string name="photo_edit_draw">Dessiner</string>
+    <string name="photo_edit_cancel">Annuler</string>
+    <string name="photo_edit_done">OK</string>
+    <string name="photo_edit_reset">Réinitialiser</string>
+    <string name="photo_edit_rotate">Pivoter</string>
+    <string name="photo_edit_straighten">Redresser</string>
+    <string name="photo_edit_mirror">Miroir</string>
+    <string name="photo_edit_aspect">Format</string>
+    <string name="photo_edit_original">Original</string>
+    <string name="photo_edit_square">Carré</string>
+    <string name="photo_edit_undo">Annuler</string>
+    <string name="photo_edit_clear">Tout effacer</string>
+    <string name="photo_edit_clear_title">Effacer le dessin ?</string>
+    <string name="photo_edit_clear_confirm">Effacer</string>
+    <string name="photo_edit_size">Taille</string>
+    <string name="photo_edit_color">Couleur</string>
+    <string name="photo_edit_colors">Couleurs</string>
+    <string name="photo_edit_grid">Grille</string>
+    <string name="photo_edit_spectrum">Spectre</string>
+    <string name="photo_edit_opacity">Opacité</string>
+    <string name="photo_edit_eyedropper">Prélever une couleur dans la photo</string>
+    <string name="photo_edit_pen">Stylo</string>
+    <string name="photo_edit_arrow">Flèche</string>
+    <string name="photo_edit_marker">Surligneur</string>
+    <string name="photo_edit_neon">Néon</string>
+    <string name="photo_edit_blur">Flou</string>
+    <string name="photo_edit_eraser">Gomme</string>
+    <string name="photo_edit_edited">Modifiée</string>
+    <plurals name="camera_shots">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d de photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+</resources>

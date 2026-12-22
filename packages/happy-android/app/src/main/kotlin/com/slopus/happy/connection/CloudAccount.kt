@@ -46,11 +46,25 @@ data class CloudServer(
     val image: CloudServerImage? = null,
     /** Its onboarding chat is open: the flow opens the chat, not the server ([CloudOnboardingChat]). */
     @SerialName("onboarding_chat_open") val onboardingChatOpen: Boolean = false,
+    /**
+     * The account's private server, its alone (`"private": true`, absent on a team's). An account has at most
+     * one; it is listed first, and without a display name of its own it is "Personal" (happy-cluster docs/private-servers.md).
+     */
+    @SerialName("private") val isPrivate: Boolean = false,
 ) {
     /** The server's origin, as its connection keeps it; null for a URL that isn't one. */
     val origin: String? get() = runCatching { ServerAuthClient.parseAddress(url).value }.getOrNull()
     val owner: Boolean get() = role == "owner"
     val title: String get() = displayName?.takeIf { it.isNotBlank() } ?: name
+
+    /** Its display name, if it has one of its own (not just [name]). */
+    val ownDisplayName: String? get() = displayName?.takeIf { it.isNotBlank() && it != name }
+
+    /**
+     * Its name as the app says it: its display name, and a private server's generated host label never ([personal],
+     * "Personal", without one). The steps and the server list say the same.
+     */
+    fun shownTitle(personal: String): String = if (isPrivate) ownDisplayName ?: personal else title
 }
 
 /** A server's picture: its ThumbHash to paint first, and its bytes at [url] on the API's origin, with the account's session. */
@@ -73,6 +87,12 @@ data class CloudMe(
     val name: String?,
     val email: String?,
 )
+
+/**
+ * A fresh key for one server create the person asked for (`POST /v1/servers`'s `idempotency_key`): a UUID v4,
+ * made once as the create starts and sent on every retry of it, never again for another.
+ */
+fun newIdempotencyKey(): String = java.util.UUID.randomUUID().toString()
 
 /** What `GET /v1/servers/availability` says of a name. */
 enum class CloudName { Available, Taken, Reserved, Invalid }
@@ -650,8 +670,11 @@ class CloudAccount(
     /**
      * A new server named [name], the person its owner. While Happy Cloud has
      * a waitlist an account holds one server at most: another is [CloudException.Reason.Limit].
+     * [idempotencyKey] is the create's own ([newIdempotencyKey]), the same on every retry of it:
+     * the API answers the server that key made rather than making another.
      */
-    suspend fun create(name: String): CloudServer = server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name)))).second)
+    suspend fun create(name: String, idempotencyKey: String): CloudServer =
+        server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name), "idempotency_key" to JsonPrimitive(idempotencyKey)))).second)
 
     /**
      * What [invite] opens (`POST /v1/invites/preview`, no session, so it
@@ -813,8 +836,8 @@ class CloudAccount(
      * ([CloudOnboardingChat]): the status and the JSON object, if it was one. A session that is over
      * is SignInRequired, offline Unreachable, as every call's.
      */
-    internal suspend fun request(verb: String, path: String, body: JsonObject? = null): Pair<Int, JsonObject?> =
-        authorized(verb, path, body).let { it.status to it.body }
+    internal suspend fun request(verb: String, path: String, body: JsonObject? = null, headers: Map<String, String> = emptyMap()): Pair<Int, JsonObject?> =
+        authorized(verb, path, body, headers = headers).let { it.status to it.body }
 
     private fun server(body: JsonObject): CloudServer =
         json.decodeFromJsonElement(CloudServer.serializer(), body["server"]?.jsonObject ?: throw CloudException(CloudException.Reason.Failed))
@@ -844,11 +867,11 @@ class CloudAccount(
      * before it is sent again, it isn't: SignInRequired, and the session
      * there by then is left alone.
      */
-    private suspend fun authorized(verb: String, path: String, body: JsonObject?, signIn: Long? = null): Answer {
+    private suspend fun authorized(verb: String, path: String, body: JsonObject?, signIn: Long? = null, headers: Map<String, String> = emptyMap()): Answer {
         val (used, pinned) = bearer(signIn)
-        val answer = send(verb, api, path, body, used)
+        val answer = send(verb, api, path, body, used, headers = headers)
         if (answer.status != 401) return answer
-        val again = send(verb, api, path, body, renew(used, pinned))
+        val again = send(verb, api, path, body, renew(used, pinned), headers = headers)
         if (again.status == 401) {
             expire(pinned)
             throw CloudException(CloudException.Reason.SignInRequired)
@@ -859,9 +882,12 @@ class CloudAccount(
     /** An API answer: its status, its JSON object if it was one, and a `Retry-After` in seconds. */
     private data class Answer(val status: Int, val body: JsonObject?, val retryAfter: Long? = null)
 
-    private suspend fun send(verb: String, at: AgentOrigin, path: String, body: JsonObject?, token: String?, limit: Long = MAX_BODY): Answer = withContext(Dispatchers.IO) {
+    private suspend fun send(
+        verb: String, at: AgentOrigin, path: String, body: JsonObject?, token: String?, limit: Long = MAX_BODY, headers: Map<String, String> = emptyMap(),
+    ): Answer = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("${at.value}$path")
             .header("Accept", "application/json")
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
             .apply { if (token != null) header("Authorization", "Bearer $token") }
             .method(verb, body?.let { json.encodeToString(JsonObject.serializer(), it).toRequestBody("application/json".toMediaType()) })
             .build()

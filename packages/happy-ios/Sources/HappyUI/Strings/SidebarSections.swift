@@ -6,10 +6,10 @@ extension Strings {
     enum SectionAdd {
         static func label(_ add: HappyCore.SectionAdd) -> String {
             switch add {
-            case .bot: "New Bot"
-            case .task: "New Task"
-            case .channel: "Add Channels"
-            case .directMessage: "New Message"
+            case .bot: L.native_sectionAdd_label_bot
+            case .task: L.native_sectionAdd_label_task
+            case .channel: L.native_sectionAdd_label_channel
+            case .directMessage: L.native_sectionAdd_label_directMessage
             }
         }
     }

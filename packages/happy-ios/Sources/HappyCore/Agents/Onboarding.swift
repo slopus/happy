@@ -11,6 +11,9 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// `completed` alone, which meant the same then; since, `completed`
     /// stays true with optional gates open, for shipped clients.
     public var finished: Bool
+    /// The server was named in the onboarding chat: whose face its agent had there.
+    public var interviewAvatar: InterviewAvatar?
+    private struct Interview: Decodable { let completed: Bool; let avatar: InterviewAvatar? }
     /// The IDs of the gates that block the person.
     public var blocking: [String]
     public var gates: [OnboardingGate]
@@ -63,7 +66,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, desktopHandoff, steps, interview }
     private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
@@ -88,6 +91,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         gates.removeAll { OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
         chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
+        if let chat = try? c.decode(Interview.self, forKey: .interview), chat.completed { interviewAvatar = chat.avatar ?? .founder }
     }
 
     // MARK: Legacy: delete once happy-cluster serves gates everywhere
@@ -122,15 +126,14 @@ public struct Onboarding: Decodable, Equatable, Sendable {
 
     public func gate(_ id: String) -> OnboardingGate? { gates.first { $0.id == id } }
 
-    /// The phone's notification permission is decided, allowed or turned
-    /// off: Turn on notifications has nothing to ask, so the mobileApp gate
-    /// is passed over unless it holds the person back. Allowed, the phone
-    /// registers on its own and the server marks the gate done; finishing
-    /// skips it otherwise.
-    public func notificationsDecided(_ decided: Bool) -> Onboarding {
-        guard decided else { return self }
+    /// The walk's notifications gate: the onboarding agent asks for
+    /// notifications in its chat, with the step's card, and nowhere else
+    /// (Steve, 2026-12-21), so the walk passes the gate over unless it holds
+    /// the person back; finishing skips it. Whether the phone allowed them
+    /// before says nothing of the step.
+    public func notificationsInChat() -> Onboarding {
         var shaped = self
-        shaped.gates.removeAll { if case .mobileApp = $0.kind { !$0.blocking } else { false } }
+        shaped.gates.removeAll { if case .notifications = $0.kind { !$0.blocking } else { false } }
         return shaped
     }
 
@@ -173,7 +176,13 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         /// computer, so a phone passes it over (`OnboardingPlan.passesOver`).
         case computer(Computer)
         case teammates(Teammates)
+        /// One of the person's phones or tablets has reported itself
+        /// (`PUT /v0/environment`): this phone does as it signs in, so a
+        /// phone passes it over (`OnboardingPlan.passesOver`).
         case mobileApp(MobileApp)
+        /// Turn on notifications: done once the person consents
+        /// (`NotificationConsent`), on any device.
+        case notifications(Notifications)
         /// A card on file (`hasPaymentMethod`), through Stripe's page: Add
         /// a card. Only owners (`payments.manage`) can complete it.
         case paymentMethod
@@ -197,17 +206,51 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
     public static let retired: Set<String> = ["avatar", "adminBot"]
 
     /// `connected`: the team's or the person's own providers;
-    /// `freeModel`: whether the operator's free model runs meanwhile.
+    /// `freeModel`: whether the operator's free model runs meanwhile;
+    /// `found`: the AI sign-ins and keys a look at the person's own
+    /// computers found that can still be imported (`Found`).
     public struct Inference: Decodable, Equatable, Sendable {
         public var connected: [String]
         public var freeModel: Bool
+        public var found: [Found]
 
-        enum CodingKeys: String, CodingKey { case connected, freeModel }
-        public init(connected: [String] = [], freeModel: Bool = false) { self.connected = connected; self.freeModel = freeModel }
+        /// A previous onboarding search was denied, declined or timed out.
+        var discoveryAccessDecided = false
+        enum CodingKeys: String, CodingKey { case connected, freeModel, found, discoveryAccess }
+        public init(connected: [String] = [], freeModel: Bool = false, found: [Found] = []) {
+            self.connected = connected; self.freeModel = freeModel; self.found = found
+        }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            discoveryAccessDecided = c.contains(.discoveryAccess) && (try? c.decodeNil(forKey: .discoveryAccess)) != true
             connected = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .connected)) ?? []).compactMap(\.value)
             freeModel = (try? c.decodeIfPresent(Bool.self, forKey: .freeModel)) ?? false
+            found = ((try? c.decodeIfPresent([Lossy<Found>].self, forKey: .found)) ?? []).compactMap(\.value)
+        }
+    }
+
+    /// One AI sign-in or key the latest look at one of the person's own
+    /// computers found (`/v0/computers/{id}/inference-discovery`), which
+    /// the computer imports when asked: no secret, email or account name.
+    public struct Found: Decodable, Equatable, Sendable, Identifiable {
+        public enum Kind: String, Decodable, Sendable { case oauth, apiKey = "api_key" }
+        public var computerId: String
+        /// The computer's name; nil when it has none.
+        public var computer: String?
+        /// The discovery item's ID on that computer.
+        public var itemId: String
+        /// `codex`, `claude-code`, `openai`, …
+        public var provider: String
+        /// The vendor as people know it: `ChatGPT`, `Claude`, `OpenAI`.
+        public var service: String
+        /// `max`, `plus`, `pro`; nil when the sign-in says none.
+        public var plan: String?
+        public var kind: Kind
+        public var id: String { computerId + ":" + itemId }
+
+        public init(computerId: String, computer: String?, itemId: String, provider: String, service: String, plan: String? = nil, kind: Kind) {
+            self.computerId = computerId; self.computer = computer; self.itemId = itemId
+            self.provider = provider; self.service = service; self.plan = plan; self.kind = kind
         }
     }
 
@@ -383,18 +426,44 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
     public struct Computer: Decodable, Equatable, Sendable {
         public var own: Bool
 
-        enum CodingKeys: String, CodingKey { case own }
+        // The gate lists only the caller's private computers and team-shared ones.
+        // The discovery API additionally checks ownership and personal status.
+        var discoveryCandidates: Set<String> = []
+        private struct Listed: Decodable {
+            var id, access, status: String
+            var runsWork: Bool
+        }
+        enum CodingKeys: String, CodingKey { case own, computers }
         public init(own: Bool = false) { self.own = own }
         public init(from decoder: Decoder) throws {
-            own = (try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .own)) ?? false
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            own = (try? c.decode(Bool.self, forKey: .own)) ?? false
+            guard own, let listed = try? c.decode([Lossy<Listed>].self, forKey: .computers) else { return }
+            for case let computer? in listed.map(\.value) where computer.access == "private" && computer.status == "online" && computer.runsWork && !computer.id.isEmpty {
+                discoveryCandidates.insert(computer.id)
+            }
         }
     }
 
-    /// `registered`: this person has a live push registration from a phone.
+    /// The stores' pages, where the server names them.
     public struct MobileApp: Decodable, Equatable, Sendable {
-        public var registered: Bool
         public var appStoreUrl: String?
         public var playStoreUrl: String?
+        public init(appStoreUrl: String? = nil, playStoreUrl: String? = nil) { self.appStoreUrl = appStoreUrl; self.playStoreUrl = playStoreUrl }
+    }
+
+    /// `registered`: this person has a live push registration from a phone.
+    public struct Notifications: Decodable, Equatable, Sendable {
+        public var registered: Bool
+        /// The person's consent on this server, which is what completes the gate.
+        public var consent: NotificationConsent
+        enum CodingKeys: String, CodingKey { case registered, consent }
+        public init(registered: Bool = false, consent: NotificationConsent = .unasked) { self.registered = registered; self.consent = consent }
+        public init(from decoder: Decoder) throws {
+            let c = try? decoder.container(keyedBy: CodingKeys.self)
+            registered = (try? c?.decodeIfPresent(Bool.self, forKey: .registered)) ?? false
+            consent = (try? c?.decodeIfPresent(NotificationConsent.self, forKey: .consent)) ?? .unasked
+        }
     }
 
     public var id: String
@@ -437,7 +506,8 @@ public struct OnboardingGate: Decodable, Equatable, Sendable {
         case "inference": .inference(data(Inference.self) ?? Inference())
         case "plugins": .plugins(data(Plugins.self) ?? Plugins())
         case "teammates": .teammates(data(Teammates.self) ?? Teammates())
-        case "mobileApp": data(MobileApp.self).map(Kind.mobileApp) ?? .unknown
+        case "mobileApp": .mobileApp(data(MobileApp.self) ?? MobileApp())
+        case "notifications": .notifications(data(Notifications.self) ?? Notifications())
         case "paymentMethod": .paymentMethod
         case "payment": .payment(data(Payment.self) ?? Payment())
         default: .unknown
@@ -523,6 +593,40 @@ extension AgentClient {
         try await decode(Onboarding.self, "POST", "/v0/onboarding/gates/\(Self.escape(id))/skip", json: Self.onboardingBody(sessionBinding))
     }
 
+    /// The person's consent to notifications on this server, shared by all
+    /// their devices (`GET /v0/notifications/consent`).
+    public func notificationConsent() async throws -> NotificationConsent {
+        try await decode(NotificationConsent.Answer.self, "GET", "/v0/notifications/consent").consent
+    }
+
+    /// Records it (`PUT /v0/notifications/consent`): the notifications
+    /// card's Turn on mobile notifications grants it, which is the step
+    /// done. Each of the person's phones then asks its OS when it next
+    /// shows (`NotificationConsent.follow`).
+    @discardableResult
+    public func setNotificationConsent(_ consent: NotificationConsent) async throws -> NotificationConsent {
+        try await decode(NotificationConsent.Answer.self, "PUT", "/v0/notifications/consent", json: .object(["consent": .string(consent.rawValue)])).consent
+    }
+
+    /// The onboarding chat's step card the agent waits on, on this server
+    /// (`GET /v0/onboarding/chat`): its item and step; nil when it waits on
+    /// none (another input, working, or no chat).
+    public func awaitedOnboardingStep() async throws -> (item: String, step: String)? {
+        let read = try await decode(JSONValue.self, "GET", "/v0/onboarding/chat")
+        guard read["status"]?.stringValue == "waiting", let item = read["awaiting"]?.stringValue,
+              read["input"]?["kind"]?.stringValue == "step", let step = read["input"]?["step"]?.stringValue else { return nil }
+        return (item, step)
+    }
+
+    /// Answers the step card `replyTo` from this app (`POST /v0/onboarding/chat/messages {reply_to, step}`): what the
+    /// step came to here, `installed` or `skipped`. A hidden item: the card says it. Refused (another card is live,
+    /// or the step is another device's) it changes nothing.
+    public func answerOnboardingStep(replyTo: String, step: String, outcome: OnboardingStepAnswer) async throws {
+        _ = try await decode(JSONValue.self, "POST", "/v0/onboarding/chat/messages", json: .object([
+            "reply_to": .string(replyTo), "step": .object(["id": .string(step), "outcome": .string(outcome.rawValue)]),
+        ]))
+    }
+
     private static func onboardingBody(_ sessionBinding: String?) -> JSONValue {
         .object(sessionBinding.map { ["sessionBinding": .string($0)] } ?? [:])
     }
@@ -570,4 +674,27 @@ extension AgentClient {
         guard response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" else { return nil }
         return OnboardingIncomplete(blocking: body["blocking"]?.arrayValue?.compactMap(\.stringValue) ?? [])
     }
+}
+
+/// Whether the person wants notifications on a server: one value per
+/// server and member, shared by every device of theirs. Given on any of
+/// them (the onboarding chat's notifications card, on a computer too), each
+/// phone asks its OS for permission the next time it shows.
+/// What a step came to on the app that did it, as the step card's answer.
+public enum OnboardingStepAnswer: String, Codable, Equatable, Sendable {
+    case installed, skipped
+}
+
+public enum NotificationConsent: String, Codable, Equatable, Sendable {
+    case granted, declined, unasked
+
+    /// A value this build doesn't know reads as not asked.
+    public init(from decoder: any Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unasked
+    }
+
+    /// Its change, as the server publishes it to the person.
+    public static let event = "notifications.consent.updated"
+
+    struct Answer: Decodable { var consent: NotificationConsent }
 }

@@ -12,7 +12,10 @@
     <string name="agent_voice_support_manage">Manage your subscription</string>
     <string name="agent_voice_support_thanks_spoken">Thank you for supporting Happy. Manage your subscription</string>
     <string name="agent_voice_title">Voice</string>
-    <string name="agent_voice_minutes_left">%1$d min left</string>
+    <plurals name="agent_voice_minutes_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
     <string name="agent_voice_used_up">Used up</string>
     <string name="agent_voice_plan">Plan</string>
     <string name="agent_voice_free">Free</string>

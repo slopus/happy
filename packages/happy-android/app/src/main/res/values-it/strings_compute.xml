@@ -14,7 +14,7 @@
     <string name="compute_empty_manage">Aggiungi un computer perché gli agenti abbiano dove lavorare.</string>
     <string name="compute_empty_use">Nessun computer si è ancora unito a questo server. Puoi aggiungerne uno privato tuo.</string>
     <string name="compute_computers_title">Computer</string>
-    <string name="compute_computers_footer_manage">Gli agenti scelgono un computer e si uniscono. Un computer condiviso può essere usato dagli agenti di qualsiasi membro; uno privato solo da quelli del proprietario.</string>
+    <string name="compute_computers_footer_manage">Gli agenti scelgono un computer e si uniscono. Un computer condiviso può essere usato dagli agenti di qualsiasi membro; uno privato solo da quelli di chi ne è titolare.</string>
     <string name="compute_computers_footer_use">Gli agenti scelgono un computer e si uniscono. Puoi aggiungere un computer privato tuo.</string>
     <string name="compute_no_computers">Nessun computer si è ancora unito.</string>
     <string name="compute_add">Aggiungi computer</string>
@@ -59,7 +59,7 @@
     <string name="compute_create_failed">Nessun comando di installazione</string>
     <string name="compute_no_command">Happy Cloud non ha inviato un comando di installazione.</string>
     <string name="compute_create">Crea comando di installazione</string>
-    <string name="compute_install_shared">Eseguilo come amministratore sul computer che useranno gli agenti del server. Installa il supervisor di Happy per tutto il sistema e unisce il computer come condiviso.</string>
+    <string name="compute_install_shared">Eseguilo con privilegi di admin sul computer che useranno gli agenti del server. Installa il supervisor di Happy per tutto il sistema e unisce il computer come condiviso.</string>
     <string name="compute_install_private">Eseguilo sul tuo computer, con il tuo account. Installa il supervisor di Happy e unisce il computer come tuo.</string>
     <string name="compute_command_note">Il comando funziona una sola volta e contiene un segreto, quindi tienilo privato.</string>
     <string name="compute_expires">Scade il %1$s</string>

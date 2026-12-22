@@ -8,6 +8,8 @@
     <string name="sidebar_new_bot">新建机器人</string>
     <string name="sidebar_new_bot_ask">帮我创建一个新机器人。设置之前先问问我需要什么。我想要一个能够</string>
     <string name="sidebar_rename_bot">重命名机器人</string>
+    <string name="sidebar_ask_chief_picture">请%1$s换一张新图片</string>
+    <string name="sidebar_ask_chief_rename">请%1$s重命名</string>
     <string name="sidebar_bot_change_failed">无法更改机器人，请重试。</string>
     <string name="messaging_join_channel">加入 #%1$s</string>
     <string name="settings_hide_subtasks">隐藏子任务</string>

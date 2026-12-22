@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="todo_empty">Noch nichts hier. Was ist zu tun?</string>
+    <string name="todo_loading">To-dos werden geladen…</string>
+    <string name="todo_missing">Diese To-do-Liste ist nicht hier. Vielleicht gehört sie zu einem Happy Agent, den dieser nicht erreicht.</string>
+    <string name="todo_completed">Erledigte To-dos</string>
+    <string name="todo_deleted_todos">Gelöschte To-dos</string>
+    <string name="todo_deleted_empty">Keine gelöschten To-dos.</string>
+    <string name="todo_deleted_loading">Gelöschte To-dos werden gelesen…</string>
+    <string name="todo_undo">Rückgängig</string>
+    <string name="todo_deleted">„%1$s“ gelöscht</string>
+    <string name="todo_failure">Diese Änderung konnte nicht gespeichert werden und wurde rückgängig gemacht: %1$s</string>
+    <string name="todo_failure_generic">Diese Änderung konnte nicht gespeichert werden und wurde rückgängig gemacht.</string>
+    <string name="todo_text">To-do-Text</string>
+    <string name="todo_not_sent">Noch nicht gesendet</string>
+    <string name="todo_move_up">Nach oben</string>
+    <string name="todo_move_down">Nach unten</string>
+    <string name="todo_someone">Jemand</string>
+    <string name="todo_agent">Ein Agent</string>
+    <string name="todo_mark_done">„%1$s“ als erledigt markieren</string>
+    <string name="todo_mark_not_done">„%1$s“ als nicht erledigt markieren</string>
+    <string name="todo_delete_heading">Überschrift „%1$s“ löschen</string>
+    <string name="todo_added_by">Hinzugefügt von %1$s</string>
+    <string name="todo_done">Erledigt</string>
+    <string name="todo_not_done">Nicht erledigt</string>
+    <string name="todo_heading">Überschrift</string>
+    <string name="todo_history_empty">Kein Verlauf vorhanden.</string>
+    <string name="todo_history_unavailable">Der Verlauf konnte nicht gelesen werden. Prüfe, ob dein Computer eingeschaltet ist.</string>
+    <string name="todo_history_loading">Verlauf wird gelesen…</string>
+    <string name="todo_history_edited">Geändert von „%1$s“</string>
+    <string name="todo_history_done">Als erledigt markiert</string>
+    <string name="todo_history_not_done">Als nicht erledigt markiert</string>
+    <string name="todo_history_restored">Wiederhergestellt</string>
+    <string name="todo_history_moved">Verschoben</string>
+    <string name="todo_history_changed_and">Geändert und %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">%1$d erledigtes anzeigen</item>
+        <item quantity="other">%1$d erledigte anzeigen</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">%1$d erledigtes ausblenden</item>
+        <item quantity="other">%1$d erledigte ausblenden</item>
+    </plurals>
+</resources>

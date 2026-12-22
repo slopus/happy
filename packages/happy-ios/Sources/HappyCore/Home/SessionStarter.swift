@@ -144,9 +144,9 @@ public final class SessionStarter {
     static let maxPendingResults = 3
 
     public enum Message {
-        public static let worktreeFailed = "Failed to create worktree"
-        public static let stillSyncing = "The session was created, but it is still syncing. It should appear shortly."
-        public static let startFailed = "Failed to start session"
+        public static var worktreeFailed: String { L.native_sessionStarter_failedToCreateWorktree }
+        public static var stillSyncing: String { L.native_sessionStarter_theSessionWasCreated }
+        public static var startFailed: String { L.native_sessionStarter_failedToStartSession }
     }
 
     private let environment: Environment

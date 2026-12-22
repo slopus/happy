@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Восстановлено из корзины в %1$s</string>
     <string name="vaults_activity_unpinned">Откреплена версия %1$d</string>
     <string name="vaults_activity_version">Создана версия %1$d</string>
-    <string name="vaults_activity_version_restored">Создана версия %1$d из версии %2$d</string>
+    <string name="vaults_activity_version_restored">Создана версия %1$d (из версии %2$d)</string>
     <string name="vaults_actor_via">%1$s через %2$s</string>
     <string name="vaults_add">Добавить</string>
     <string name="vaults_add_tier">Добавить шаг</string>
@@ -150,4 +150,12 @@
         <item quantity="other">%1$d версий</item>
     </plurals>
     <string name="vaults_no_access">У вас нет доступа к этому хранилищу.</string>
+    <string name="vaults_files_title">Файлы</string>
+    <string name="vaults_files_loading">Загрузка хранилищ…</string>
+    <string name="vaults_files_empty_title">Хранилищ пока нет</string>
+    <string name="vaults_files_empty_body">Здесь появятся хранилища, в которых команда держит файлы.</string>
+    <string name="vaults_files_untitled">Хранилище без названия</string>
+    <string name="vaults_files_read_only">Только просмотр</string>
+    <string name="vaults_files_no_access">Нет доступа</string>
+    <string name="vaults_files_policy">Хранилище политик</string>
 </resources>

@@ -51,4 +51,7 @@
     <string name="push_not_enabled">Push notifications are not enabled for this device yet.</string>
     <string name="push_refresh_failed">Failed to refresh this device push token.</string>
     <string name="push_delete_failed">Failed to delete push token.</string>
+    <!-- Android notification channel names, as Settings lists them. -->
+    <string name="notification_channel_default">Default</string>
+    <string name="notification_channel_messages">Messages</string>
 </resources>

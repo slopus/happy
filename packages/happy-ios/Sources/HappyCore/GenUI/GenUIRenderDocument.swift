@@ -120,6 +120,36 @@ public struct GenUIRenderDocument: Equatable, Sendable {
     }
 }
 
+extension GenUIRenderDocument {
+    /// A handbook review's approval: the element that applies its pages,
+    /// and the pages. A card holds one.
+    public var handbookApproval: (key: String, pages: [GenUIHandbookPage])? {
+        for key in elements.keys.sorted() {
+            if case .handbookApply(let pages)? = GenUIAction(elements[key]?["props"]?["action"]) { return (key, pages) }
+        }
+        return nil
+    }
+
+    /// The document without `key`, for someone who may not press it; a
+    /// box left holding nothing goes too, so no empty row stays behind.
+    public func removing(_ key: String) -> GenUIRenderDocument {
+        var document = self
+        var gone = [key]
+        while let removed = gone.popLast() {
+            document.elements[removed] = nil
+            for (parent, element) in document.elements {
+                guard case .object(var object) = element, let children = object["children"]?.arrayValue,
+                      children.contains(.string(removed)) else { continue }
+                let kept = children.filter { $0 != .string(removed) }
+                object["children"] = .array(kept)
+                document.elements[parent] = .object(object)
+                if kept.isEmpty, parent != document.root { gone.append(parent) }
+            }
+        }
+        return document
+    }
+}
+
 /// An image in a document's `viewers` group, for the host's image viewer.
 public struct GenUIViewerItem: Equatable, Sendable {
     public var file: String

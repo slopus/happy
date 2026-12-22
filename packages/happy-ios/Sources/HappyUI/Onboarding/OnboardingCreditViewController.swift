@@ -102,14 +102,14 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
     // MARK: Adding credit
 
     /// Stripe's page for the chosen amount, then the wait for the person to
-    /// come back from it; the button keeps its spinner until onboarding is
-    /// read again. A top-up already paid has no page: it is only synced.
+    /// come back from it; the button keeps its spinner until the page
+    /// closes. A top-up already paid has no page: it is only synced.
     func addCredit() async {
         warn(nil)
         Analytics.shared.controlUsed(.gatePaymentBuy, on: .gate(.payment))
         let attempt = Analytics.shared.configStarted(.creditPurchase, on: .gate(.payment))
-        // Ended with the team holding credit, or the step left; else when Stripe's page is closed.
-        defer { if leaving { attempt.succeeded() } else { attempt.cancelled() } }
+        // Ended with the team holding credit, or the step left; else once Stripe's page is closed and the server asked.
+        let end = { @MainActor [self] in if leaving { attempt.succeeded() } else { attempt.cancelled() } }
         let url: URL?
         do { url = try await session.client.paymentsTopUp(Money(minor: chosen, currency: payment.currency), idempotencyKey: "\(visit)-\(chosen)") }
         catch {
@@ -119,9 +119,9 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         guard let url else {
             await checkBack(attempt)
             if !leaving { attempt.failed(.timeout) }
-            return
+            return end()
         }
-        guard !leaving, view.window != nil else { return }
+        guard !leaving, view.window != nil else { return end() }
         waiting = true
         amounts.isUserInteractionEnabled = false
         warn(Strings.CloudOnboarding.creditWaiting)
@@ -129,7 +129,11 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
             closed = continuation
             open(url)
         }
-        await checkBack(attempt)
+        // Asked behind the step, not before it: Stripe's page can be opened again, or the step skipped, at once.
+        Task {
+            await checkBack(attempt)
+            end()
+        }
         guard !leaving else { return }
         waiting = false
         amounts.isUserInteractionEnabled = true
@@ -142,6 +146,10 @@ final class OnboardingCreditViewController: CloudStageViewController, Onboarding
         page.delegate = self
         browser = page
         present(page, animated: true)
+        // Closes once it is done: the gate turned done (`showDone` puts it away), or Stripe sent the person back.
+        StripePageWatch.watch(page, check: { [weak self] in await self?.checkBack() }, back: { [weak self, weak page] in
+            page?.dismiss(animated: true) { MainActor.assumeIsolated { self?.browserClosed() } }
+        })
     }
 
     private func browserClosed() {

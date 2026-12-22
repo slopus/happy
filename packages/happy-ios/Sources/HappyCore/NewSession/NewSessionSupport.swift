@@ -23,9 +23,9 @@ public enum NewSessionProgress {
     public static func label(phase: NewSessionStartPhase?, agentName: String, picksWorkspaces: Bool, createsBot: Bool = false, createsTask: Bool = false) -> String? {
         switch phase {
         case nil: return nil
-        case .worktree: return picksWorkspaces ? "Creating workspace…" : "Creating worktree…"
-        case .spawning: return createsBot ? "Creating bot…" : createsTask ? "Creating task…" : "Starting \(agentName)…"
-        case .opening: return createsBot ? "Opening bot…" : createsTask ? "Opening task…" : "Opening session…"
+        case .worktree: return picksWorkspaces ? L.native_newSessionSupport_creatingWorkspace : L.native_newSessionSupport_creatingWorktree
+        case .spawning: return createsBot ? L.native_newSessionSupport_creatingBot : createsTask ? L.native_newSessionSupport_creatingTask : L.native_newSessionSupport_starting(agent: agentName)
+        case .opening: return createsBot ? L.native_newSessionSupport_openingBot : createsTask ? L.native_newSessionSupport_openingTask : L.native_newSessionSupport_openingSession
         }
     }
 

@@ -42,10 +42,12 @@ sealed interface SpawnSessionResult {
 
     data class RequestToApproveDirectoryCreation(val directory: String) : SpawnSessionResult
 
+    /** [errorMessage] is the machine's words, empty when it gave none (the screen then says it in its own). */
     data class Error(val errorMessage: String) : SpawnSessionResult
 
     companion object {
-        const val UNREADABLE = "The machine answered with something Happy could not read."
+        /** No words of the machine's to show: the screen says the step failed in its own. */
+        const val UNREADABLE = ""
 
         /**
          * ops.ts `normalizeSpawnSessionResult`: a refusal always under
@@ -63,8 +65,7 @@ sealed interface SpawnSessionResult {
                 }
                 "requestToApproveDirectoryCreation" -> answer.string("directory")?.let(::RequestToApproveDirectoryCreation)
                 "error" -> Error(
-                    listOf(answer.string("errorMessage"), answer.string("message")).firstOrNull { !it.isNullOrEmpty() }
-                        ?: "Failed to spawn session",
+                    listOf(answer.string("errorMessage"), answer.string("message")).firstOrNull { !it.isNullOrEmpty() }.orEmpty(),
                 )
                 else -> null
             } ?: Error(UNREADABLE)

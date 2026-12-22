@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.calendar
 
+import com.slopus.happy.text.list
 import android.content.res.Resources
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.R
@@ -38,7 +39,7 @@ internal data class CalendarWeekPlan(val days: List<MonthDay> = emptyList(), val
 
 internal fun calendarWeekPlan(items: List<CalendarItem>, window: CalendarWindow, zone: ZoneId, words: Resources): CalendarWeekPlan {
     val locale = words.configuration.locales[0]
-    val dayFormat = DateTimeFormatter.ofPattern("EEE d", locale)
+    val dayFormat = DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(locale, "EEEd"), locale)
     val fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
     val timeFormat = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
     fun title(item: CalendarItem) = item.event.title.takeIf { it.isNotBlank() } ?: words.getString(R.string.calendar_no_title)
@@ -113,7 +114,7 @@ internal fun calendarEventDetails(event: CalendarEvent, viewerZone: ZoneId, loca
         }
         "${words.getString(R.string.calendar_repeat)}: " + listOfNotNull(words.getString(frequencyWord(rule.frequency)),
             "${words.getString(R.string.calendar_repeat_interval)} ${rule.interval}",
-            rule.weekdays?.sortedBy { it.value }?.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, locale) }, ending).joinToString(" · ")
+            rule.weekdays?.sortedBy { it.value }?.map { it.getDisplayName(TextStyle.SHORT, locale) }?.let(words::list), ending).joinToString(" · ")
     }
     return listOfNotNull(event.title.takeIf { it.isNotBlank() } ?: words.getString(R.string.calendar_no_title), whenText,
         event.location, event.notes, repeat).joinToString("\n")

@@ -143,6 +143,30 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
     }
 
+    func testTapAfterModelControlsFocusesDraft() throws {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        app.launchArguments = ["-screen", "agentChat", "-composerKeyboardProbe", "-draft", draft]
+        app.launch()
+        let ready = try waitForState { $0["draft"] as? String == self.draft && $0["compact"] as? Bool == false }
+        XCTAssertEqual(ready["firstResponder"] as? Bool, false)
+        // The offline chat has no model catalog. The chip should still take its own tap.
+        try tapChip("model", state: ready)
+        XCTAssertEqual(try read()["firstResponder"] as? Bool, false)
+        let chips = try XCTUnwrap(ready["chips"] as? [[String: Any]])
+        let end = try XCTUnwrap(chips.map { try rectangle($0["frame"]).maxX }.max())
+        let send = try rectangle(ready["primaryFrame"])
+        XCTAssertGreaterThan(send.minX, end)
+        let gap = CGVector(dx: (end + send.minX) / 2, dy: send.midY)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Gap tap left the keyboard closed")
+        let focused = try read()
+        XCTAssertEqual(focused["firstResponder"] as? Bool, true)
+        XCTAssertEqual(focused["draft"] as? String, draft)
+    }
+
     func testMainModelPanelPreservesKeyboardDraftAndSelection() throws {
         let baseline = try startAgent()
         try tapChip("model", state: baseline)
@@ -205,13 +229,12 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
 
     func testTheDetailsPermissionModeKeepsTheDraft() throws {
         let baseline = try startAgent()
-        let compose = app.buttons["compose"]
-        XCTAssertTrue(compose.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["chat-more"].exists, "Back, the name, and Compose alone")
-        let composeFrame = compose.frame
+        // Back and the name alone: compose is home's.
+        XCTAssertFalse(app.navigationBars.firstMatch.buttons["compose"].exists, "a conversation has Compose")
+        XCTAssertFalse(app.buttons["chat-more"].exists, "Back and the name alone")
         let titleFrame = try rectangle(baseline["headerTitleFrame"])
-        XCTAssertLessThanOrEqual(titleFrame.maxX, composeFrame.minX + 1, "title must fit before Compose")
-        let headerFrames = XCTAttachment(string: "title=\(titleFrame) compose=\(composeFrame)")
+        XCTAssertLessThanOrEqual(titleFrame.maxX, app.windows.firstMatch.frame.maxX, "title must fit on screen")
+        let headerFrames = XCTAttachment(string: "title=\(titleFrame)")
         headerFrames.name = "actual portrait header frames"
         headerFrames.lifetime = .keepAlways
         add(headerFrames)

@@ -263,9 +263,9 @@ class AgentHomeLayoutTest {
         assertDp("compose at the end", list.right - 16.dp, compose.right)
         assertDp("compose at the bottom", list.bottom - 16.dp, compose.bottom)
         assertDp("compose is a 56 FAB", 56, compose.width)
-        // New work is "New thread" (was "New task", happy-ios 7a605f6ce).
+        // New work is "New Tab" (was "New thread", before that "New task").
         // The FAB, and Recent's + over its card.
-        rule.onAllNodesWithContentDescription("New thread", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithContentDescription("New Tab", useUnmergedTree = true).assertCountEquals(2)
         rule.node(HomeSectionTags.add("tasks")).assertExists()
         rule.node(AgentHomeTags.COMPOSE).performClick()
         rule.node(AgentHomeTags.SETTINGS).performClick()
@@ -602,16 +602,16 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("appear")
         rule.waitForIdle()
         rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.APPEARANCE}")).assertExists()
-        // happy-ios 7a605f6ce: "New thread", and "New thread with a picture" opening new work with "+"'s sheet up.
-        rule.node(AgentSearchTags.FIELD).performTextReplacement("new thread")
-        rule.onNodeWithText("New thread with a picture").assertExists()
+        // happy-ios 7a605f6ce: "New Tab", and "New Tab with a picture" opening new work with "+"'s sheet up.
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("new tab")
+        rule.onNodeWithText("New Tab with a picture").assertExists()
         rule.node(AgentSearchTags.result("entry-new-work-picture")).performClick()
         assertEquals(1, composedWithPicture)
         // New work takes the screen, so the search gives it back first.
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.node(AgentHomeTags.SEARCH).performClick()
-        rule.node(AgentSearchTags.FIELD).performTextInput("new thread")
+        rule.node(AgentSearchTags.FIELD).performTextInput("new tab")
         rule.node(AgentSearchTags.result("entry-new-work")).performClick()
         assertEquals(1, composed)
         rule.waitForIdle()

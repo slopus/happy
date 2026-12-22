@@ -105,7 +105,7 @@ class CloudMembersTest {
             ),
         )
         rule.onNodeWithText("Owner").assertIsDisplayed()
-        rule.onNodeWithText("Design, Ops").assertIsDisplayed()
+        rule.onNodeWithText("Design and Ops").assertIsDisplayed()
         // In no custom team: in members alone.
         rule.onNodeWithText("Member").assertIsDisplayed()
         // A team the server didn't name reads as its id.

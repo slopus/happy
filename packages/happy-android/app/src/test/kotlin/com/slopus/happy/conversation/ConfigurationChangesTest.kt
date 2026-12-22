@@ -26,7 +26,7 @@ class ConfigurationChangesTest {
 
     @Test fun `Persistent effort is named in the change`() {
         val before = setup(modelId = "openai/gpt-6.3-astra", effort = "high")
-        assertEquals(listOf(ConfigurationChange(Field.Effort, "High", "Persistent")), changes(before, before.copy(effort = "persistent")))
+        assertEquals(listOf(ConfigurationChange(Field.Effort, "high", "persistent")), changes(before, before.copy(effort = "persistent")))
     }
 
     @Test fun `the first record says nothing`() {
@@ -40,7 +40,7 @@ class ConfigurationChangesTest {
             listOf(
                 ConfigurationChange(Field.Model, "GPT-6.2 Sol", "Opus 5.5"),
                 ConfigurationChange(Field.Provider, "OpenAI", "Anthropic"),
-                ConfigurationChange(Field.Effort, "Medium", "Extra high"),
+                ConfigurationChange(Field.Effort, "medium", "xhigh"),
                 ConfigurationChange(Field.Permissions, "auto", "full_access"),
                 // The tier's label on its model, else the tier: the line words Default and Fast.
                 ConfigurationChange(Field.Speed, "Regular", "fast"),
@@ -54,7 +54,7 @@ class ConfigurationChangesTest {
             listOf(
                 ConfigurationChange(Field.Model, "x/one", "x/two"),
                 ConfigurationChange(Field.Provider, "p1", "p2"),
-                ConfigurationChange(Field.Effort, "turbo", "High"),
+                ConfigurationChange(Field.Effort, "turbo", "high"),
             ),
             changes(setup(providerId = "p1", modelId = "x/one", effort = "turbo"), setup(providerId = "p2", modelId = "x/two", effort = "high"), catalog = null),
         )

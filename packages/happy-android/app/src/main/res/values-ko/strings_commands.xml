@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_desc_compact">대화 기록 압축</string>
+    <string name="command_desc_clear">대화 지우기</string>
+    <string name="command_desc_goal">세션 목표 설정</string>
+    <string name="command_desc_mcp">연결된 MCP 서버 보기</string>
+    <string name="command_desc_skills">사용 가능한 스킬 보기</string>
+    <string name="command_desc_help">사용 가능한 명령 보기</string>
+    <string name="command_desc_reset">세션 초기화</string>
+    <string name="command_desc_export">대화 내보내기</string>
+    <string name="command_desc_debug">디버그 정보 보기</string>
+    <string name="command_desc_status">연결 상태 보기</string>
+    <string name="command_desc_stop">현재 작업 중지</string>
+    <string name="command_desc_abort">현재 작업 중단</string>
+    <string name="command_desc_cancel">현재 작업 취소</string>
+</resources>

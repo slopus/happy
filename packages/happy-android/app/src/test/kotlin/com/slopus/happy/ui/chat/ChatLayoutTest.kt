@@ -153,18 +153,17 @@ class ChatLayoutTest {
         assertDp("chip ends 16 in", (PHONE_WIDTH - 16).dp, chip.right)
     }
 
-    // Agent text: 16 margins, 10 above and below; a 20-high copy button at the text's left edge.
+    // Agent text: 16 margins, 10 above and below, and no copy button.
     @Test
     fun agentText() {
         val row = ChatReduction.buildRow(ChatMessage.AgentText("a", 0, "Done."), isClaudeFlavor = true)!!
         rule.setHappyContent { MessageView(row, gray, MessageCallbacks()) }
         val container = rule.node(MessageTags.AGENT).bounds
         val text = rule.node(MarkdownTags.TEXT).bounds
-        val copy = rule.node(MessageTags.AGENT_COPY).bounds
         assertDp("10 margin above", 10, container.top)
         assertBox("text", text, 16.dp, container.top + 8.dp, text.right - text.left, 25.dp)
-        assertBox("copy", copy, 16.dp, text.bottom + 10.dp, 16.dp, 20.dp)
-        assertDp("copy button ends the block", 0, container.bottom - copy.bottom)
+        assertDp("the words and their margin end the block", 10, container.bottom - text.bottom)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Copy"), useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -282,11 +281,8 @@ class ChatLayoutTest {
         }
         rule.onNodeWithText("Fix the login").assertExists()
         rule.onNodeWithText("online").assertExists()
-        val bar = rule.node(HeaderTags.BAR).bounds
-        val compose = rule.node(ChatScreenTags.COMPOSE).bounds
-        assertDp("compose touch target", 48, compose.right - compose.left)
-        assertDp("compose centred in the bar", (bar.top + bar.bottom) / 2, (compose.top + compose.bottom) / 2)
-        // Compose alone, as iOS da5fda505 left it: the details open from the name.
+        // No compose (Steve: home's alone) and no More, as iOS da5fda505 left it: the details open from the name.
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(HeaderTags.BAR))).assertDoesNotExist()
         // Inverted: the newest row sits lowest, 8 above the composer.
         val agent = rule.node(MessageTags.AGENT).bounds
@@ -366,7 +362,6 @@ class ChatLayoutTest {
             )
         }
         rule.onNode(hasContentDescription("Back") and hasRole(Role.Button)).assertExists()
-        rule.node(ChatScreenTags.COMPOSE).assert(hasContentDescription("New chat") and hasRole(Role.Button))
         rule.onNode(hasContentDescription("Send") and hasRole(Role.Button)).assertExists()
         rule.onNode(hasSetTextAction()).assert(hasText("Draft"))
         rule.assertActionsLabelled()
@@ -412,14 +407,12 @@ class ChatLayoutTest {
         assertDp("40 under the path", 40, status.top - path.bottom)
     }
 
-    // MarkdownView code block: radius 8 card with 16 padding, the copy button 8 from the top right.
+    // MarkdownView code block: radius 8 card with 16 padding, no copy button.
     @Test
     fun codeBlock() {
         rule.setHappyContent { MarkdownView(parseMarkdown("```kotlin\nval x = 1\n```"), Modifier.fillMaxWidth()) }
         val block = rule.node(MarkdownTags.CODE_BLOCK).bounds
-        val copy = rule.node(MarkdownTags.CODE_COPY).bounds
-        assertDp("copy 8 from the right", 8, block.right - copy.right)
-        assertDp("copy 8 into the card", 8, copy.top - block.top)
+        rule.onNodeWithText("Copy").assertDoesNotExist()
         assertDp("8 above the card", 8, block.top)
         rule.onNodeWithText("kotlin").assertExists()
     }

@@ -96,8 +96,7 @@ private actor LimitsComputer: AgentTransport {
     """
 }
 
-/// The agent chat's composer as desktop's: the context meter at the end of
-/// the row under the card, moving live as a turn reports its context; the
+/// The agent chat's composer: the
 /// model chip's ring and its lists' headings warning as the account runs
 /// low; and the lists leaving out what the configuration hides.
 ///
@@ -149,74 +148,6 @@ final class HostedContextLimitsTests: XCTestCase {
 
     private func event(_ type: String, _ payload: [String: JSONValue]) async {
         await session.store.externalEvent(.object(["type": .string(type), "payload": .object(payload)]))
-    }
-
-    // MARK: The meter
-
-    /// Before the first measurement the model's window shows, empty; then
-    /// each `agent.context.updated` moves the bar, live, and it turns the
-    /// warning colour within a fifth of the compaction point and red at it.
-    /// It stands under the card, its bar ending where send does.
-    func testTheMeterFollowsTheConversationsContextLive() async throws {
-        try await open()
-        try await wait { self.chat.gauge != nil && !self.chat.meter.isHidden }
-        XCTAssertEqual(chat.gauge, AgentContextGauge(usedTokens: 0, totalTokens: 1_000_000, compactTokens: 400_000, measured: false))
-        let meter = chat.meter
-        XCTAssertEqual(meter.frame.minY, card.frame.maxY, accuracy: 0.5)
-        XCTAssertEqual(meter.frame.maxX, card.frame.maxX - ContextMeterLayout.Metrics.trailingInset, accuracy: 0.5)
-        XCTAssertEqual(meter.frame.height, ContextMeterLayout.Metrics.height)
-        XCTAssertEqual(meter.accessibilityLabel, "Waiting for the first context measurement (1M token window · compacts at 400k)")
-        try await keep("context-meter-unmeasured")
-
-        await event("agent.context.updated", ["agentId": .string("limits"), "context": measured(120_000)])
-        try await wait { self.chat.gauge?.usedTokens == 120_000 }
-        XCTAssertEqual(chat.gauge?.tone, .ample)
-        XCTAssertEqual(meter.layout.fill.width, 64 * 0.12, accuracy: 0.01)
-        XCTAssertEqual(meter.accessibilityLabel, "120k of 1M context tokens used · compacts at 400k")
-        try await keep("context-meter-ample")
-
-        // Another agent's measurement moves nothing.
-        await event("agent.context.updated", ["agentId": .string("other"), "context": measured(900_000)])
-        await event("agent.context.updated", ["agentId": .string("limits"), "context": measured(330_000)])
-        try await wait { self.chat.gauge?.usedTokens == 330_000 }
-        XCTAssertEqual(chat.gauge?.tone, .compact)
-        XCTAssertEqual(meter.accessibilityLabel, "330k of 1M context tokens used · compacts at 400k — compaction is close; compact now to choose the moment")
-        meter.reveal(true)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertGreaterThan(meter.layout.readout.width, 0)
-        XCTAssertEqual(meter.layout.track.height, ContextMeterLayout.Metrics.revealedTrackHeight)
-        try await keep("context-meter-compact-revealed")
-        meter.reveal(false)
-
-        await event("agent.context.updated", ["agentId": .string("limits"), "context": measured(405_000, approximate: true)])
-        try await wait { self.chat.gauge?.usedTokens == 405_000 }
-        XCTAssertEqual(chat.gauge?.tone, .critical)
-        XCTAssertEqual(meter.accessibilityLabel, "405k of 1M context tokens used (approximate) · compacts at 400k — the next turn compacts the conversation")
-        try await keep("context-meter-critical")
-
-        // Compacted: the fill drops back.
-        await event("agent.context.updated", ["agentId": .string("limits"), "context": measured(40_000)])
-        try await wait { self.chat.gauge?.usedTokens == 40_000 }
-        XCTAssertEqual(chat.gauge?.tone, .ample)
-    }
-
-    /// The bootstrap's measurement shows at once, and a tap brings the
-    /// numbers out and puts them away again.
-    func testTheBootstrapsMeasurementAndATapOnTheBar() async throws {
-        try await open(context: measured(84_000))
-        try await wait { self.chat.gauge?.usedTokens == 84_000 }
-        XCTAssertTrue(chat.gauge?.measured == true)
-        let meter = chat.meter
-        XCTAssertFalse(meter.revealed)
-        // The 4pt bar takes a finger.
-        let bar = meter.layout.track
-        XCTAssertTrue(meter.point(inside: CGPoint(x: bar.midX, y: bar.midY + 10), with: nil))
-        XCTAssertFalse(meter.point(inside: CGPoint(x: 0, y: bar.midY), with: nil), "the empty readout's room is not the meter's")
-        meter.reveal(true)
-        try await Task.sleep(for: .milliseconds(300))
-        XCTAssertTrue(meter.revealed)
-        XCTAssertEqual(views(meter).compactMap { ($0 as? UILabel)?.text }, ["8%", "84k/1M"])
-        try await keep("context-meter-revealed")
     }
 
     // MARK: Limits

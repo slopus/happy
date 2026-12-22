@@ -85,7 +85,6 @@ object MessageTags {
     const val COMMAND_CHIP = "message.user.command"
     const val GOAL_ROW = "message.user.goal"
     const val AGENT = "message.agent"
-    const val AGENT_COPY = "message.agent.copy"
     const val EVENT = "message.event"
 }
 
@@ -122,8 +121,6 @@ object MessageSpec {
     val chipText = happyTextStyle(fontSize = 13, family = AppMono)
     val agentMarginHorizontal = 16.dp
     val agentMarginVertical = 10.dp
-    val copyHeight = 20.dp
-    val copyIcon = 16.dp
     val eventMarginHorizontal = 8.dp
     val eventPaddingVertical = 8.dp
     val eventText = happyTextStyle(fontSize = 14)
@@ -286,8 +283,8 @@ fun UserMessage(
             // The foot stacks these: the name, the files, the words.
             val words = @Composable {
                 val name = peer?.name
-                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text, onOpen = peer.onOpen)
-                if (cards != null && !selectable) cards()
+                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text, onOpen = peer.onOpen, note = peer.note)
+                if (cards != null && !selectable) CompositionLocalProvider(LocalMessageHold provides if (lift != null) ({ hold[0]?.invoke() }) else null) { cards() }
                 when {
                     deleted -> PeerDeleted()
                     blocks.isEmpty() && cards != null -> {}
@@ -529,11 +526,9 @@ private fun rememberPendingStatusVisible(pending: Boolean, queuedWhileBusy: Bool
 
 /**
  * Agent text (`AgentTextBlock`). Spec: 16 side margins, 10 above and below;
- * the markdown, selectable; under it a copy button the width of its 16
- * glyph and 20 high at the text's left edge, copy-outline swapping to a
- * checkmark for 1.5 s after a copy. While the words stream, [reveal]
- * draws them in as Telegram does ([TextReveal]): the copy button shows
- * once they are all there.
+ * the markdown, selectable (a hold copies and selects; there is no copy
+ * button). While the words stream, [reveal] draws them in as Telegram does
+ * ([TextReveal]).
  */
 @Composable
 fun AgentMessage(row: ChatRow.AgentText, callbacks: MessageCallbacks, modifier: Modifier = Modifier, reveal: TextReveal? = null) {
@@ -577,12 +572,11 @@ fun AgentMessage(row: ChatRow.AgentText, callbacks: MessageCallbacks, modifier: 
                     }
                 }
             }
-            MessageCopyButton(row.message.text)
         }
     }
 }
 
-/** An answer's words as the lift lays them out to select: AgentMessage's margins, without its copy button. */
+/** An answer's words as the lift lays them out to select: AgentMessage's margins. */
 @Composable
 fun AgentSelectable(blocks: List<com.slopus.happy.chat.markdown.MarkdownBlock>, callbacks: MessageCallbacks) {
     MarkdownView(
@@ -590,35 +584,6 @@ fun AgentSelectable(blocks: List<com.slopus.happy.chat.markdown.MarkdownBlock>, 
         modifier = Modifier.fillMaxWidth().padding(horizontal = MessageSpec.agentMarginHorizontal, vertical = MessageSpec.agentMarginVertical),
         onOptionPress = callbacks.onOptionPress,
     )
-}
-
-@Composable
-private fun MessageCopyButton(text: String) {
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1500)
-            copied = false
-        }
-    }
-    Box(
-        modifier = Modifier
-            .testTag(MessageTags.AGENT_COPY)
-            .height(MessageSpec.copyHeight)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.common_copy)) {
-                copy(text)
-                copied = true
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon = if (copied) Ionicon.Checkmark else Ionicon.CopyOutline,
-            size = MessageSpec.copyIcon,
-            color = HappyTheme.colors.text,
-            contentDescription = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
-        )
-    }
 }
 
 /**

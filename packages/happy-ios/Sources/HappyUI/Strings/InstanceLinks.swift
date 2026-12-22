@@ -5,20 +5,20 @@ import Foundation
 // contract's words.
 extension Strings {
     enum InstanceLinks {
-        static let unknownTitle = "Can’t Open Link"
-        static let unknown = "This link belongs to a Happy server you’re not connected to."
+        static var unknownTitle: String { L.native_instanceLinks_unknownTitle }
+        static var unknown: String { L.native_instanceLinks_unknown }
         /// A Happy Cloud server's web link, `@acme`'s, on a phone not signed in to it.
         static func unknownServer(_ handle: String) -> String {
-            "This link belongs to \(handle) on Happy Cloud, which you’re not signed in to on this phone."
+            L.native_instanceLinks_unknownServer(handle: handle)
         }
-        static let signIn = "Sign In"
-        static let notOpenedTitle = "Can’t Open Link"
-        static let notOpened = "This link doesn’t say which Happy server it belongs to, so it can’t be opened from outside Happy."
-        static let copyLink = "Copy Link"
+        static var signIn: String { L.native_instanceLinks_signIn }
+        static var notOpenedTitle: String { L.native_instanceLinks_notOpenedTitle }
+        static var notOpened: String { L.native_instanceLinks_notOpened }
+        static var copyLink: String { L.native_instanceLinks_copyLink }
         /// Desktop's words: "Copy link to task", "… to artifact".
-        static func copyLink(to noun: String) -> String { "Copy link to \(noun)" }
-        static let copied = "Link copied"
+        static func copyLink(to noun: String) -> String { L.native_instanceLinks_copyLink_2(noun: noun) }
+        static var copied: String { L.native_instanceLinks_copied }
         /// A held message's, desktop's words.
-        static let copyMessageLink = "Copy link"
+        static var copyMessageLink: String { L.native_instanceLinks_copyMessageLink }
     }
 }

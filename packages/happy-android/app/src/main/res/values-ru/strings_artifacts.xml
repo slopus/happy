@@ -57,6 +57,7 @@
     <string name="artifact_kind_video">Видео</string>
     <string name="artifact_kind_document">Файл</string>
     <string name="artifact_kind_unknown">Артефакт</string>
+    <string name="artifact_kind_model">3D-модель</string>
     <string name="artifact_kind_app">Приложение</string>
 
     <string name="artifact_card_kind_image_series">Серия изображений</string>
@@ -164,9 +165,6 @@
     <string name="artifact_name">Название</string>
     <string name="artifact_create_failed">Не удалось создать.</string>
     <string name="artifact_rename_failed">Не удалось переименовать.</string>
-    <string name="artifact_picture_choose">Выбрать картинку…</string>
-    <string name="artifact_picture_change">Сменить картинку…</string>
-    <string name="artifact_picture_remove">Убрать картинку</string>
     <string name="artifact_picture_failed">Не удалось изменить картинку.</string>
     <string name="feed_team_view">Команда</string>
     <string name="feed_team_empty_title">От команды пока ничего</string>

@@ -321,6 +321,10 @@ object DeepLinks {
             offer(DeepLink.Session(sessionId))
             return true
         }
+        com.slopus.happy.share.ShareTargets.opened(intent)?.let {
+            offer(it)
+            return true
+        }
         if (intent?.action != Intent.ACTION_VIEW) return false
         val link = intent.dataString?.let(::parseDeepLink) ?: return false
         if (link is DeepLink.PhoneSignIn || link is DeepLink.ComputerSignIn || link is DeepLink.AgentPairing) {

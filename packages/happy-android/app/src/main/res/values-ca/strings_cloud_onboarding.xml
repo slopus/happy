@@ -8,7 +8,7 @@
     <string name="cloud_onboarding_update_title">Actualitza Happy per continuar</string>
     <string name="cloud_onboarding_update_body">Aquest servidor demana un pas que aquesta versió de Happy no pot mostrar. Instal·la l’última versió de Happy i torna a iniciar la sessió. Continuaràs just aquí.</string>
     <string name="cloud_onboarding_update_action">Obre Google Play</string>
-    <string name="cloud_onboarding_waiting_title">Esperant el teu administrador</string>
+    <string name="cloud_onboarding_waiting_title">Esperant l\'admin</string>
     <string name="cloud_onboarding_not_ready_title">Gairebé a punt</string>
     <string name="cloud_onboarding_not_ready_body">Aquest servidor encara no pot comprovar «%1$s». Aquí no cal fer res. Aquesta pàgina avançarà sola tan aviat com pugui.</string>
     <string name="cloud_onboarding_open_web">Obre al web</string>
@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">Eines</string>
     <string name="cloud_onboarding_step_teammates">Equip</string>
     <string name="cloud_onboarding_step_mobile_app">Telèfon</string>
+    <string name="cloud_onboarding_step_notifications">Notificacions</string>
     <string name="cloud_onboarding_step_payment_method">Pagament</string>
     <string name="cloud_onboarding_step_payment">Crèdit</string>
     <string name="cloud_onboarding_step_unknown">Més</string>
@@ -49,9 +50,9 @@
     <string name="cloud_onboarding_open_settings">Obre la configuració</string>
     <string name="cloud_onboarding_notifications_unsupported">Aquesta versió de Happy no pot rebre les notificacions d’aquest servidor. Baixa Happy de Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">No s’han pogut activar les notificacions. Torna-ho a provar.</string>
-    <string name="cloud_onboarding_waiting_body_owner">Un propietari d’aquest servidor ha d’acabar «%1$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
+    <string name="cloud_onboarding_waiting_body_owner">Una persona titular d’aquest servidor ha d’acabar «%1$s» abans que puguis començar. Avisa-la que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa aquesta persona que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
-    <string name="cloud_onboarding_waiting_body_owners">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
+    <string name="cloud_onboarding_waiting_body_owners">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa una persona titular que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_owners_or">%1$s o %2$s</string>
     <string name="cloud_onboarding_step_computer">Ordinador</string>
     <string name="cloud_onboarding_connect">Connecta</string>
@@ -89,13 +90,13 @@
     <string name="cloud_onboarding_credit_unavailable">Aquest servidor no pot acceptar pagaments ara. Omet aquest pas i afegeix crèdit més tard.</string>
     <string name="cloud_onboarding_credit_unavailable_later">Aquest servidor no pot acceptar pagaments ara. Torna-ho a provar més tard.</string>
     <string name="cloud_onboarding_credit_failed">No s\'ha pogut obrir la pàgina de pagament. Torna-ho a provar.</string>
-    <string name="cloud_onboarding_chief_title">Coneix el teu Chief of Staff</string>
+    <string name="cloud_onboarding_chief_title">Coneix %1$s</string>
     <string name="cloud_onboarding_chief_subtitle">El teu agent personal.</string>
     <string name="cloud_onboarding_chief_point_knows">Et coneix a tu i la teva manera de treballar</string>
     <string name="cloud_onboarding_chief_point_sets_up">Configura repositoris, ordinadors i eines</string>
     <string name="cloud_onboarding_chief_point_hands_off">Passa les feines grans a altres agents</string>
     <string name="cloud_onboarding_chief_start">Comença</string>
-    <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar el teu Chief of Staff. Torna-ho a provar.</string>
+    <string name="cloud_onboarding_chief_failed">No s’ha pogut iniciar %1$s. Torna-ho a provar.</string>
     <string name="cloud_onboarding_perk_ai_title">IA per als teus agents</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference: GPT, Gemini, Grok, DeepSeek i Kimi, sense clau d\'API</string>
     <string name="cloud_onboarding_perk_images_title">Generació d\'imatges</string>

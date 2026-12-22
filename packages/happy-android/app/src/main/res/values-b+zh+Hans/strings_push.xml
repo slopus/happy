@@ -48,4 +48,6 @@
     <string name="push_not_enabled">此设备尚未启用推送通知。</string>
     <string name="push_refresh_failed">无法刷新此设备的推送令牌。</string>
     <string name="push_delete_failed">无法删除推送令牌。</string>
+    <string name="notification_channel_default">默认</string>
+    <string name="notification_channel_messages">消息</string>
 </resources>

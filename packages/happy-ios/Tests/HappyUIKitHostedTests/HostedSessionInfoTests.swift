@@ -171,8 +171,8 @@ final class HostedSessionInfoTests: XCTestCase {
         let title = try XCTUnwrap(chat.navigationItem.titleView as? ChatHeaderView)
         let shown = try await until { chat.transitionCoordinator == nil && chat.contentInstalled && title.window != nil }
         XCTAssertTrue(shown, "the title never showed")
-        // Back, the name, and Compose: no More, no debug fixtures.
-        XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["compose"])
+        // Back and the name: no Compose (home's alone), no More, no debug fixtures.
+        XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
         XCTAssertNil(chat.navigationItem.leftBarButtonItems)
         for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
             window.overrideUserInterfaceStyle = style

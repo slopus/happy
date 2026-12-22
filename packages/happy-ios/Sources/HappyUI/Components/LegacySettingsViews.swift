@@ -47,7 +47,7 @@ public final class SettingsHeaderView: UIView {
         // logotype-dark is the dark artwork for light backgrounds.
         let dark = traitCollection.userInterfaceStyle == .dark
         logoView.image = .happy(dark ? "logotype-light" : "logotype-dark")
-        logoView.accessibilityLabel = "Happy"
+        logoView.accessibilityLabel = "Happy"  // localization: ignore (brand)
         card.layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
         card.layer.borderWidth = 0.5
     }

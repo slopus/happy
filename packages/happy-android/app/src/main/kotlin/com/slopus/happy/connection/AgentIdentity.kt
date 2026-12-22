@@ -36,6 +36,8 @@ data class AgentInfo(
     val hostSystemMonitor: Boolean = false,
     /** Health's `capabilities.taskDrafts`: `POST /v0/tasks` takes `draft: true`, a private task made before its first message. */
     val taskDrafts: Boolean = false,
+    /** Health's `capabilities.privateTasks`: new work may be made private, its owner's alone, with a self-destruct timer. */
+    val privateTasks: Boolean = false,
     /** Health's `capabilities.pushRegistrations`; null when health wasn't read, and what is known stays. */
     val pushRegistrations: Boolean? = null,
     /** Health's `capabilities.calls`: the server has Happy Calls (shown only with `voice_calls` among the config's `featureFlags` too). */
@@ -65,7 +67,7 @@ object AgentIdentity {
     private const val MAX_AVATAR_BYTES = 8 * 1024 * 1024
 
     @Serializable private class Version(val protocol: Int, val daemon: String? = null)
-    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val spaces: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false, val calls: Boolean = false)
+    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val spaces: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false, val privateTasks: Boolean = false, val calls: Boolean = false)
     @Serializable private class Health(val ready: Boolean, val version: Version, val capabilities: Capabilities? = null, val instanceId: String? = null)
     @Serializable private class Avatar(val thumbhash: String? = null)
     @Serializable private class Node(val name: String, val avatar: Avatar? = null)
@@ -121,6 +123,7 @@ object AgentIdentity {
             systemMonitorSurfaces = health.capabilities?.systemMonitorSurfaces == true,
             hostSystemMonitor = health.capabilities?.hostSystemMonitor == true,
             taskDrafts = health.capabilities?.taskDrafts == true,
+            privateTasks = health.capabilities?.privateTasks == true,
             pushRegistrations = health.capabilities?.pushRegistrations == true,
             calls = health.capabilities?.calls == true,
         )
@@ -180,6 +183,7 @@ object AgentIdentity {
             systemMonitorSurfaces = state?.capabilities?.systemMonitorSurfaces == true,
             hostSystemMonitor = state?.capabilities?.hostSystemMonitor == true,
             taskDrafts = state?.capabilities?.taskDrafts == true,
+            privateTasks = state?.capabilities?.privateTasks == true,
             pushRegistrations = state?.let { it.capabilities?.pushRegistrations == true },
             calls = state?.capabilities?.calls == true,
         )

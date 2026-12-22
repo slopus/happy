@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.chat
 
+import com.slopus.happy.text.plural
 import com.slopus.happy.text.words
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -320,7 +321,7 @@ fun rememberComposeChat(graph: AppGraph, routeId: String): ComposeChat? {
  * harness (a Happy Agent's own catalog, by provider), so what they show
  * is what the start sends. Nothing to pick until the computers are known.
  */
-fun composeChatModes(options: NewSessionOptions?): ComposerModes {
+fun composeChatModes(options: NewSessionOptions?, translate: (Int) -> String): ComposerModes {
     if (options == null) return ComposerModes.None
     val models = options.models.flatMap { section ->
         // HomeDock's one untitled section is a flat list, not a provider.
@@ -328,7 +329,7 @@ fun composeChatModes(options: NewSessionOptions?): ComposerModes {
         section.options.map { ModeOption(it.key, it.name, it.description, providerId = provider, providerName = section.title, providerKind = provider) }
     }
     // A Happy Agent's levels are its bare keys.
-    val efforts = options.efforts.map { ModeOption(it.key, if (it.name == it.key) ModeOptions.effortDisplayName(it.key) else it.name, it.description) }
+    val efforts = options.efforts.map { ModeOption(it.key, if (it.name == it.key) ModeOptions.effortDisplayName(it.key, translate) else it.name, it.description) }
     val permissions = options.permissions.map { ModeOption(it.key, it.name, it.description) }
     return ComposerModes(
         availableModes = permissions,
@@ -588,9 +589,9 @@ internal fun compactAgo(resources: android.content.res.Resources, activeAt: Long
         minutes < 60 -> resources.getString(R.string.compose_ago_minutes, minutes.toInt())
         hours < 24 -> resources.getString(R.string.compose_ago_hours, hours.toInt())
         days < 7 -> resources.getString(R.string.compose_ago_days, days.toInt())
-        days < 30 -> resources.getString(R.string.compose_ago_weeks, (days / 7).toInt())
-        days < 365 -> resources.getString(R.string.compose_ago_months, (days / 30).toInt())
-        else -> resources.getString(R.string.compose_ago_years, (days / 365).toInt())
+        days < 30 -> (days / 7).toInt().let { resources.plural(R.plurals.compose_ago_weeks, it, it) }
+        days < 365 -> (days / 30).toInt().let { resources.plural(R.plurals.compose_ago_months, it, it) }
+        else -> (days / 365).toInt().let { resources.plural(R.plurals.compose_ago_years, it, it) }
     }
 }
 

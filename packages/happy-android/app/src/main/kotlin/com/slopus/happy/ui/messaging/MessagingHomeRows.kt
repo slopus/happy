@@ -63,8 +63,11 @@ object MessagingTags {
     const val MARK_READ = "messaging.menu.read"
     const val MARK_UNREAD = "messaging.menu.unread"
     const val LEAVE = "messaging.menu.leave"
+    const val HIDE = "messaging.menu.hide"
     const val FOLLOW = "messaging.menu.follow"
     const val NOTIFICATIONS = "messaging.menu.notifications"
+    const val ICON_CHANGE = "messaging.menu.icon.change"
+    const val ICON_REMOVE = "messaging.menu.icon.remove"
     fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
 }
 
@@ -101,12 +104,26 @@ class MessagingRowActions(
     val onNotify: (channelId: String, NotifyLevel?) -> Unit,
     /** `messaging.channels.create`: the person may make channels. */
     val canCreate: Boolean = true,
-)
+    /** Hide from sidebar, as desktop: until its next message. */
+    val onHide: (channelId: String) -> Unit = {},
+    /**
+     * Change icon… and Remove icon for a channel (not a DM), where the server keeps icons and the person is
+     * a server owner ([owner]) or the channel's admin; null where it keeps none.
+     */
+    val onChangeIcon: ((channelId: String, name: String) -> Unit)? = null,
+    val onRemoveIcon: ((channelId: String, name: String) -> Unit)? = null,
+    val owner: Boolean = false,
+) {
+    /** These actions with [also] told of every channel or DM opened. */
+    fun withOpen(also: (channelId: String) -> Unit) = MessagingRowActions(
+        { channelId -> also(channelId); onOpen(channelId) },
+        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate, onHide, onChangeIcon, onRemoveIcon, owner,
+    )
+}
 
 /** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
 @Composable
 fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
-    val privateLabel = stringResource(R.string.messaging_private_channel)
     MessagingRow(
         channelId = row.channelId,
         title = row.name,
@@ -118,14 +135,32 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         inherited = row.notifyInherited,
         dm = false,
         actions = actions,
-        mark = {
-            MarkTile {
-                if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = privateLabel)
-                else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
-            }
-        },
+        icon = if (actions?.onChangeIcon != null && (actions.owner || row.admin)) ChannelIconMenu(row.name, row.icon != null) else null,
+        mark = { ChannelMark(row) },
     )
 }
+
+/** A channel's mark on home and in the chat picker: its own icon, else `#`, a lock when private. */
+@Composable
+internal fun ChannelMark(row: AgentFeedRow.Channel) {
+    val icon = row.icon
+    if (icon != null) com.slopus.happy.ui.connection.AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
+    else MarkTile {
+        if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = stringResource(R.string.messaging_private_channel))
+        else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
+    }
+}
+
+/** A direct message's: the other person's face, or the people glyph. */
+@Composable
+internal fun DirectMessageMark(row: AgentFeedRow.DirectMessage) {
+    val first = row.people.firstOrNull()
+    if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
+    else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
+}
+
+/** What a channel's hold offers of its icon: its [name], for a refusal, and whether it has one to remove. */
+private data class ChannelIconMenu(val name: String, val set: Boolean)
 
 /** A DM's row: the first other person's face, everyone's names. */
 @Composable
@@ -139,11 +174,7 @@ fun DirectMessageHomeRow(row: AgentFeedRow.DirectMessage, actions: MessagingRowA
         notify = row.notify,
         dm = true,
         actions = actions,
-        mark = {
-            val first = row.people.firstOrNull()
-            if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
-            else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
-        },
+        mark = { DirectMessageMark(row) },
     )
 }
 
@@ -172,10 +203,14 @@ private fun MessagingRow(
     inherited: Boolean = false,
     dm: Boolean,
     actions: MessagingRowActions?,
+    icon: ChannelIconMenu? = null,
     mark: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    // In the new sidebar the hold leads with where the row stands; carrying it closes the menu.
+    val layout = com.slopus.happy.ui.connection.LocalHomeLayout.current
+    if (layout != null) androidx.compose.runtime.LaunchedEffect(layout, layout.carried) { menu = false }
     val isUnread = unread > 0 || marked
     val state = when {
         mentions > 0 -> pluralStringResource(R.plurals.messaging_mention_count, mentions, mentions)
@@ -222,7 +257,8 @@ private fun MessagingRow(
             }
         }
         if (actions != null) {
-            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions)
+            val layoutActions = remember(menu, layout) { if (menu) layout?.holdActions(if (dm) "dm-$channelId" else "channel-$channelId").orEmpty() else emptyList() }
+            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, defaultNotify, inherited, dm, actions, layoutActions, icon)
         }
     }
 }
@@ -249,7 +285,7 @@ fun UnreadBadge(unread: Int, mentioned: Boolean, modifier: Modifier = Modifier, 
     }
 }
 
-/** A row's hold: mark read or unread, how it notifies (checked where it stands), and, for a channel, leave. */
+/** A row's hold: mark read or unread, how it notifies (checked where it stands), hide from sidebar, and, for a channel, leave. */
 @Composable
 private fun ChannelMenu(
     expanded: Boolean,
@@ -261,6 +297,10 @@ private fun ChannelMenu(
     inherited: Boolean = false,
     dm: Boolean,
     actions: MessagingRowActions,
+    /** The new sidebar's Pin, Unpin and Remove from sidebar, first. */
+    layoutActions: List<com.slopus.happy.ui.connection.HoldAction> = emptyList(),
+    /** Change icon… and, with one, Remove icon; null where they aren't offered. */
+    icon: ChannelIconMenu? = null,
 ) {
     var levels by remember { mutableStateOf(false) }
     val close = {
@@ -270,6 +310,9 @@ private fun ChannelMenu(
     val colors = HappyTheme.colors
     HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
         if (!levels) {
+            for (action in layoutActions) {
+                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, colors.text) })
+            }
             if (unread) {
                 HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
             } else {
@@ -282,6 +325,15 @@ private fun ChannelMenu(
                 supporting = notifyWords(notify),
                 leading = { Icon(Ionicon.NotificationsOutline, 20.dp, colors.text) },
             )
+            if (icon != null) {
+                actions.onChangeIcon?.let { change ->
+                    HappyMenuItem(stringResource(R.string.entity_icon_change), { close(); change(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_CHANGE), leading = { Icon(Ionicon.ImageOutline, 20.dp, colors.text) })
+                }
+                if (icon.set) actions.onRemoveIcon?.let { remove ->
+                    HappyMenuItem(stringResource(R.string.entity_icon_remove), { close(); remove(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_REMOVE), leading = { Icon(Ionicon.TrashOutline, 20.dp, colors.text) })
+                }
+            }
+            HappyMenuItem(stringResource(R.string.messaging_hide), { close(); actions.onHide(channelId) }, Modifier.testTag(MessagingTags.HIDE), leading = { Icon(Ionicon.EyeOffOutline, 20.dp, colors.text) })
             if (!dm) {
                 HappyMenuItem(stringResource(R.string.messaging_leave), { close(); actions.onLeave(channelId) }, Modifier.testTag(MessagingTags.LEAVE), destructive = true, leading = { Icon(Ionicon.ExitOutline, 20.dp, colors.textDestructive) })
             }

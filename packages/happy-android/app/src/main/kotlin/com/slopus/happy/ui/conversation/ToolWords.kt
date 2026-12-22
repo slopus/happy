@@ -9,6 +9,7 @@ import com.slopus.happy.conversation.Question
 import com.slopus.happy.conversation.ToolHint
 import com.slopus.happy.conversation.ToolUse
 import com.slopus.happy.model.compactCount
+import com.slopus.happy.text.plural
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Octicon
 
@@ -58,7 +59,7 @@ data class ToolWords(
             when (val hint = tool.hint) {
                 is ToolHint.Plan -> return ToolWords(
                     verb = res.getString(if (tool.failed) R.string.turn_failed_call else if (tool.running) R.string.turn_updating else R.string.turn_updated),
-                    subject = res.getString(R.string.tool_plan_progress, hint.done, hint.total),
+                    subject = res.plural(R.plurals.tool_plan_progress, hint.total, hint.done, hint.total),
                     mono = false,
                     glyph = glyph,
                 )

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -261,7 +260,7 @@ internal fun ToolSectionRow(row: ConversationRow.Section, actions: ConversationR
         clock.run()
         line.leaving = null
     }
-    Box(modifier.fillMaxWidth().testTag(ToolSectionTags.SECTION)) {
+    Box(modifier.workWidth().testTag(ToolSectionTags.SECTION)) {
         line.leaving?.let { ToolLine(it.tool, Modifier.clearAndSetSemantics {}, motion = it.motion, interactive = false) }
         if (summary) {
             SectionSummary(row, line.current)
@@ -299,7 +298,7 @@ internal fun sectionKinds(kinds: List<String>, more: (Int) -> String): List<Stri
 private fun SectionSummary(row: ConversationRow.Section, motion: LineMotion) {
     val colors = HappyTheme.colors
     val res = LocalContext.current.resources
-    val ink = colors.textSecondary
+    val ink = workInk()
     val kinds = remember(row.calls, res) {
         sectionKinds(row.calls.map { ToolWords.kind(it, res) }) { res.plural(R.plurals.turn_kinds_more, it, it) }.joinToString(" · ")
     }
@@ -307,7 +306,7 @@ private fun SectionSummary(row: ConversationRow.Section, motion: LineMotion) {
     val spoken = kinds + duration.orEmpty()
     Row(
         Modifier
-            .fillMaxWidth()
+            .workWidth()
             .testTag(ToolSectionTags.SUMMARY)
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(horizontal = TurnRowSpec.margin, vertical = TurnRowSpec.paddingV)

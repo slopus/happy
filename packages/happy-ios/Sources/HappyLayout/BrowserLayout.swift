@@ -34,9 +34,15 @@ public struct BrowserLayout: Equatable, Sendable {
 }
 
 /// Spaces fill the whole window. The page can paint beneath the host's
-/// Back button, with an inset for content that needs to stay clear of it.
+/// Back button, its actions button at the other end and the viewers' slot
+/// inside that, with an inset for content that needs to stay clear of them.
 public struct SpacePageLayout: Equatable, Sendable {
     public let back: CGRect
+    /// Share… and Share Link…, at the trailing end, level with Back.
+    public let actions: CGRect
+    /// Who else has the Space open, just inside the actions, centred on
+    /// their line.
+    public let viewers: CGRect
     public let insets: LayoutInsets
 
     public init(width: CGFloat, safe: LayoutInsets, rightToLeft: Bool) {
@@ -45,6 +51,11 @@ public struct SpacePageLayout: Equatable, Sendable {
         let size: CGFloat = 44, margin: CGFloat = 8, side: CGFloat = 16
         let x = rightToLeft ? width - right - side - size : left + side
         back = CGRect(x: positive(x), y: positive(safe.top) + margin, width: size, height: size)
+        let actionsX = rightToLeft ? left + side : width - right - side - size
+        actions = CGRect(x: positive(actionsX), y: back.minY, width: size, height: size)
+        let slot = CGSize(width: ViewersSlotLayout.Metrics.width, height: ViewersSlotLayout.Metrics.height)
+        let viewersX = rightToLeft ? actions.maxX + margin : actions.minX - margin - slot.width
+        viewers = CGRect(x: viewersX, y: back.midY - slot.height / 2, width: slot.width, height: slot.height)
         insets = LayoutInsets(top: back.maxY + margin, left: left, bottom: positive(safe.bottom), right: right)
     }
 }

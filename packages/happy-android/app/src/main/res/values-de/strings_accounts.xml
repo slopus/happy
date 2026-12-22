@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_menu_title">Konten</string>
+    <string name="account_unlock_failed_title">Konto konnte nicht entsperrt werden</string>
+    <string name="account_unlock_failed_body">Der sichere Speicher deines Smartphones hat nicht reagiert. Dein Konto ist weiterhin auf diesem Smartphone gespeichert.</string>
+    <string name="account_unlock_failed_add">Konto hinzufügen</string>
+    <string name="account_unlock_failed_short">Entsperren nicht möglich</string>
+    <string name="account_unlock_failed_body_permanent">Dieses Smartphone kann dein gespeichertes Konto nicht mehr entschlüsseln. Stelle es mit deinem geheimen Schlüssel wieder her oder entferne es.</string>
+    <string name="account_unlock_failed_restore">Mit geheimem Schlüssel wiederherstellen</string>
+    <string name="account_unlock_failed_remove">Von diesem Smartphone entfernen</string>
+    <string name="account_unlock_failed_remove_title">Dieses Konto von diesem Smartphone entfernen?</string>
+    <string name="account_unlock_failed_remove_message">Die gespeicherte Anmeldung wird von diesem Smartphone gelöscht. Du kannst das Konto später mit seinem geheimen Schlüssel wiederherstellen.</string>
+    <string name="account_unlock_failed_remove_confirm">Entfernen</string>
+    <string name="account_menu_add">Hinzufügen</string>
+</resources>

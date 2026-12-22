@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="calendar_month">Mois</string>
+    <string name="calendar_view">Vue du calendrier</string>
+    <string name="calendar_all_day">Toute la journée</string>
+    <string name="calendar_no_title">(Sans titre)</string>
+    <string name="calendar_no_events">Aucun événement ce jour-là</string>
+    <string name="calendar_previous">Période précédente</string>
+    <string name="calendar_next">Période suivante</string>
+    <string name="calendar_loading">Chargement du calendrier…</string>
+    <string name="calendar_missing">Ce calendrier n’est plus disponible.</string>
+    <string name="calendar_unsupported">Ce Happy Agent ne prend pas encore en charge les calendriers.</string>
+    <string name="calendar_retrying">Le calendrier est injoignable. Nouvelle tentative automatique.</string>
+    <string name="calendar_truncated">Seules les 5 000 premières occurrences sont affichées. Choisissez une période plus courte.</string>
+    <plurals name="calendar_more"><item quantity="one">+%1$d autre</item><item quantity="many">+%1$d autres</item><item quantity="other">+%1$d autres</item></plurals>
+    <plurals name="calendar_event_count"><item quantity="one">%1$d événement</item><item quantity="many">%1$d d’événements</item><item quantity="other">%1$d événements</item></plurals>
+    <string name="calendar_event">Événement</string>
+    <string name="calendar_new_event">Nouvel événement</string>
+    <string name="calendar_delete_event">Supprimer l’événement ?</string>
+    <string name="calendar_delete_message">Cet événement sera supprimé.</string>
+    <string name="calendar_series_delete">Tous les événements de cette série seront supprimés.</string>
+    <string name="calendar_series_edit">Modifie tous les événements de cette série</string>
+    <string name="calendar_starts">Début</string>
+    <string name="calendar_ends">Fin</string>
+    <string name="calendar_time_zone">Fuseau horaire</string>
+    <string name="calendar_location">Lieu</string>
+    <string name="calendar_notes">Notes</string>
+    <string name="calendar_invalid">Vérifiez les dates, le fuseau horaire et les paramètres de répétition.</string>
+    <string name="calendar_save_failed">Impossible d’enregistrer la modification. Réessayez.</string>
+    <string name="calendar_conflict">Cet événement a été modifié ailleurs</string>
+    <string name="calendar_use_updated">Utiliser l’événement mis à jour</string>
+    <string name="calendar_deleted_elsewhere">Cet événement a été supprimé ailleurs.</string>
+    <string name="calendar_repeat">Répéter</string>
+    <string name="calendar_repeat_none">Jamais</string>
+    <string name="calendar_repeat_interval">Tous les</string>
+    <string name="calendar_repeat_end">Fin de la répétition</string>
+    <string name="calendar_repeat_forever">Jamais</string>
+    <string name="calendar_repeat_until">À une date</string>
+    <string name="calendar_repeat_count">Nombre d’événements</string>
+    <string name="calendar_repeat_daily">Tous les jours</string>
+    <string name="calendar_repeat_weekly">Toutes les semaines</string>
+    <string name="calendar_repeat_monthly">Tous les mois</string>
+    <string name="calendar_repeat_yearly">Tous les ans</string>
+    <string name="calendar_move_earlier">Avancer de 15 minutes</string>
+    <string name="calendar_move_later">Reculer de 15 minutes</string>
+    <string name="calendar_move_previous_day">Déplacer au jour précédent</string>
+    <string name="calendar_move_next_day">Déplacer au jour suivant</string>
+    <string name="calendar_shorten">Raccourcir de 15 minutes</string>
+    <string name="calendar_extend">Prolonger de 15 minutes</string>
+</resources>

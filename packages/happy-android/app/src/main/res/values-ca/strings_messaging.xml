@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">Marca com a no llegit</string>
     <string name="messaging_mark_unread_here">Marca com a no llegit des d’aquí</string>
     <string name="messaging_leave">Surt del canal</string>
+    <string name="messaging_hide">Amaga de la barra lateral</string>
     <string name="messaging_channel_default">Notificacions predeterminades del canal</string>
     <string name="messaging_my_notifications">Les meves notificacions</string>
     <string name="messaging_follow_default">Fes servir el valor predeterminat del canal</string>
@@ -60,7 +61,7 @@
     <string name="messaging_join">Uneix-t’hi</string>
     <string name="messaging_browse_empty">No hi ha cap altre canal públic per unir-s’hi.</string>
     <string name="messaging_loading">S’està carregant…</string>
-    <string name="messaging_admin">Administrador</string>
+    <string name="messaging_admin">Admin</string>
     <string name="messaging_remove_member">Treu del canal</string>
     <string name="messaging_archive">Arxiva el canal</string>
     <string name="messaging_archive_title">Vols arxivar #%1$s?</string>
@@ -88,5 +89,18 @@
         <item quantity="one">%1$d membre</item>
         <item quantity="many">%1$d membres</item>
         <item quantity="other">%1$d membres</item>
+    </plurals>
+    <string name="messaging_agent_for">per a %1$s</string>
+    <string name="messaging_your_agent">El teu agent</string>
+    <string name="messaging_mention_channel">Notifica a tothom en aquest canal</string>
+    <string name="messaging_replying_to">En resposta a %1$s</string>
+    <string name="messaging_replying_to_message">En resposta a un missatge</string>
+    <string name="messaging_open_my_agent">Obre la meva conversa amb Happy</string>
+    <string name="messaging_open_my_agent_short">Obre el meu Happy</string>
+    <string name="messaging_agent_thinking">Happy (per a %1$s) està pensant…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d agent Happy està pensant…</item>
+        <item quantity="many">%1$d agents Happy estan pensant…</item>
+        <item quantity="other">%1$d agents Happy estan pensant…</item>
     </plurals>
 </resources>

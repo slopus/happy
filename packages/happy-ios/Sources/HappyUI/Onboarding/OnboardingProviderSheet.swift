@@ -30,6 +30,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// onboarding again.
     private let added: (String?) -> Void
     /// The server has no such sign-in: it is offered no more.
+    var startPrivatePlan = false
     var unavailable: ((CloudSignIn.CLI) -> Void)?
     /// The onboarding gate that opened it, if one did.
     var gate: AnalyticsEvent.OnboardingGate?
@@ -439,12 +440,17 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     private func close() {
         guard phase != .busy else { return }
+        used(.close)
         dismiss(animated: true)
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
+        if startPrivatePlan {
+            startPrivatePlan = false
+            if way == .plan, saveTo == .mine { startSignIn(pressed: false) }
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -455,7 +461,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard isBeingDismissed || presentingViewController == nil else { return }
-        placeDisappeared(analyticsScreen)
+        placeDisappeared(analyticsScreen, gate: gate)
         abandonSignIn()
     }
 
@@ -578,13 +584,14 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// ChatGPT's sign-in into where the account is kept: OpenAI's page
     /// over the app and the button spinning until the server's word. A
     /// closed page puts the button back; anything else is a system alert.
-    private func startSignIn() {
+    /// `pressed` false: it began as the sheet opened, from a button elsewhere that said itself.
+    private func startSignIn(pressed: Bool = true) {
         guard phase == .idle else { return }
         abandonSignIn()
         phase = .busy
         problem.text = nil
         render(rebuild: false)
-        used(.providerSignIn, provider: .codex)
+        if pressed { used(.providerSignIn, provider: .codex) }
         let attempt = begin(.providerSignIn, provider: .codex)
         self.attempt = attempt
         let container = saveTo.container(vendor: "codex"), run = chatGPT

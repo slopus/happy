@@ -10,21 +10,47 @@ struct MenuItem {
     var run: () -> Void
 }
 
+/// A conversation a hold shows or opens: where its rows show, and word
+/// once they do, so nothing is shown empty.
+@MainActor
+protocol HoldConversation: UIViewController {
+    /// Where its rows show, in its view.
+    var holdRows: CGRect { get }
+    /// `shown` runs once its rows are laid out, at once if they are.
+    func holdWhenShown(_ shown: @escaping () -> Void)
+}
+
+/// A preview the reader moves in, as a conversation scrolled: a tap that
+/// only stops it moving doesn't open it, and the row opens on what it
+/// showed.
+@MainActor
+protocol HoldPreview: HoldConversation {
+    /// Whether it is being dragged or still gliding.
+    var holdPreviewMoving: Bool { get }
+    /// The card was tapped: the row opens next. True: it opens with the
+    /// row the preview shows at its top there too; false: on its newest.
+    func holdPreviewWillOpen() -> Bool
+}
+
 /// What a hold on a sidebar row shows, as Telegram's chat list shows a held
 /// chat (`ContextControllerImpl`, `ContextControllerExtractedPresentationNode`):
 /// the screen blurred and dimmed, the row's conversation in a rounded card
 /// grown out of the row, and the menu under it. A row without a preview is
-/// lifted where it is with its menu beside it. A tap on the card opens the
-/// row; a tap on an item does it once the overlay has gone; a tap anywhere
-/// else puts it away.
-final class HoldOverlay: UIView {
-    /// The card was tapped: the row opens under the overlay, which then fades.
-    var onOpen: (() -> Void)?
+/// lifted where it is with its menu beside it. The card scrolls as the
+/// conversation does; a tap on it opens the row; a tap on an item does it
+/// once the overlay has gone; a tap anywhere else puts it away.
+final class HoldOverlay: UIView, UIGestureRecognizerDelegate {
+    /// The card was tapped: the row opens under the overlay, which grows
+    /// into it; given the conversation it opened.
+    var onOpen: (() -> UIViewController?)?
     /// Going, however it goes: from here a new hold may open.
     var onLeave: (() -> Void)?
     /// Gone.
     var onClose: (() -> Void)?
 
+    /// The screen as it was, under the blur once the row opens under it,
+    /// so what the blur shows doesn't change.
+    private let frozen: UIView?
     private let backdrop = UIVisualEffectView(effect: nil)
     private let dim = HoldDim()
     private let card = UIView()
@@ -34,6 +60,9 @@ final class HoldOverlay: UIView {
     private let source: CGRect
     private var closing = false
     private var finished = false
+    private var presented = false
+    /// The opened conversation, drawn whole, growing out of the card.
+    private let opening = UIView()
     /// What runs once it is gone (a picked item).
     private var after: (() -> Void)?
 
@@ -46,12 +75,18 @@ final class HoldOverlay: UIView {
         self.host = host
         self.source = source
         menuView = HoldMenuView(items: items)
+        frozen = preview == nil ? nil : (host?.view ?? window).snapshotView(afterScreenUpdates: false)
         super.init(frame: window.bounds)
         menuView.onPick = { [weak self] item in self?.close(animated: true) { item.run() } }
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         accessibilityViewIsModal = true
         backdrop.frame = bounds
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        if let frozen {
+            frozen.frame = bounds
+            frozen.isHidden = true
+            addSubview(frozen)
+        }
         dim.frame = bounds
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dim.backgroundColor = UIColor(Palette.holdDim)
@@ -78,7 +113,9 @@ final class HoldOverlay: UIView {
             preview.view.frame = card.bounds
             preview.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             card.addSubview(preview.view)
-            card.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedCard)))
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedCard))
+            tap.delegate = self
+            card.addGestureRecognizer(tap)
             card.isAccessibilityElement = false
             card.accessibilityElements = [preview.view as Any]
         } else if let snapshot {
@@ -140,7 +177,21 @@ final class HoldOverlay: UIView {
         return CGPoint(x: 0, y: -distance + direction * menuView.bounds.height / 2 - HoldLayout.Metrics.spacing)
     }
 
-    func present() {
+    /// Shown once the preview's rows are, as Telegram waits for its
+    /// preview to be ready, so the card never grows out empty; a preview
+    /// slower than `wait` grows out as it is.
+    func present(wait: TimeInterval = 0.8) {
+        guard let preview = preview as? HoldConversation else { return show() }
+        alpha = 0
+        preview.holdWhenShown { [weak self] in self?.show() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.show() }
+    }
+
+    private func show() {
+        guard !presented, !closing else { return }
+        presented = true
+        alpha = 1
+        Haptics.play(.hold)
         // The blur and dim in over 0.2 s; the card from the row and the menu
         // from the card, on Telegram's spring.
         backdrop.effect = UIBlurEffect(style: traitCollection.userInterfaceStyle == .dark ? .dark : .light)
@@ -168,7 +219,7 @@ final class HoldOverlay: UIView {
         closing = true
         after = then
         onLeave?()
-        guard animated else { return finish() }
+        guard animated, presented else { return finish() }
         // From wherever the way in has got to.
         func now<T>(_ layer: CALayer, _ keyPath: String, _ model: T) -> T {
             layer.presentation()?.value(forKeyPath: keyPath) as? T ?? model
@@ -229,18 +280,85 @@ final class HoldOverlay: UIView {
 
     @objc private func tappedAway() { close(animated: true) }
 
-    /// The row opens under the card, which then fades into it.
+    /// The row opens under the overlay; once its conversation shows, it
+    /// grows out of the card to fill its place, as Telegram carries a
+    /// previewed chat into the navigation, and the overlay goes.
     @objc private func tappedCard() {
         guard !closing else { return }
         closing = true
         onLeave?()
-        onOpen?()
+        let top = (preview as? HoldPreview)?.holdPreviewWillOpen() ?? false
+        frozen?.isHidden = false
+        guard let opened = onOpen?() as? HoldConversation else { return fadeAway() }
+        opened.holdWhenShown { [weak self, weak opened] in
+            guard let self, let opened else { return }
+            grow(into: opened, top: top)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak opened] in
+            guard let self, let opened else { return }
+            grow(into: opened, top: top)
+        }
+    }
+
+    private func grow(into opened: HoldConversation, top: Bool) {
+        guard opening.superview == nil, !finished else { return }
+        // Its navigation, bar and all; its own view without one.
+        let screen: UIView = opened.navigationController?.view ?? opened.view
+        screen.layoutIfNeeded()
+        guard let picture = screen.snapshotView(afterScreenUpdates: true) else { return fadeAway() }
+        let target = screen.convert(screen.bounds, to: self)
+        let from = card.layer.presentation()?.frame ?? card.frame
+        let cardRows = (preview as? HoldConversation)?.holdRows ?? card.bounds
+        let layout = HoldOpenLayout(card: from, cardRows: cardRows, screen: target.size,
+                                    screenRows: opened.view.convert(opened.holdRows, to: screen), top: top)
+        opening.frame = from
+        opening.clipsToBounds = true
+        opening.layer.cornerCurve = .continuous
+        opening.layer.cornerRadius = HoldLayout.Metrics.cardCorner
+        opening.isUserInteractionEnabled = false
+        picture.bounds = CGRect(origin: .zero, size: target.size)
+        picture.center = CGPoint(x: layout.start.midX, y: layout.start.midY)
+        picture.transform = CGAffineTransform(scaleX: layout.scale, y: layout.scale)
+        opening.addSubview(picture)
+        insertSubview(opening, belowSubview: card)
+        for key in ["in-y", "in-scale", "in-position"] {
+            card.layer.removeAnimation(forKey: key)
+            menuView.layer.removeAnimation(forKey: key)
+        }
+        card.frame = from
+        // The card fades over the conversation, whose rows are on its rows.
+        Self.fade(card.layer, from: 1, to: 0, duration: 0.2, keep: true)
+        Self.fade(menuView.layer, from: menuView.layer.presentation()?.opacity ?? 1, to: 0, duration: 0.15, keep: true)
+        let opening = opening
+        UIView.animate(springDuration: 0.45, bounce: 0) {
+            opening.frame = target
+            opening.layer.cornerRadius = 0
+            picture.transform = .identity
+            picture.center = CGPoint(x: target.width / 2, y: target.height / 2)
+        } completion: { [weak self] _ in
+            self?.finish()
+        }
+    }
+
+    /// Without a conversation to grow into: the overlay fades over what opened.
+    private func fadeAway() {
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in self?.finish() }
         for layer in [backdrop.layer, dim.layer, card.layer, menuView.layer] {
             Self.fade(layer, from: layer.presentation()?.opacity ?? 1, to: 0, duration: 0.2, keep: true)
         }
         CATransaction.commit()
+    }
+
+    /// A touch that catches the card's conversation gliding only stops it.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !((preview as? HoldPreview)?.holdPreviewMoving ?? false)
+    }
+
+    /// The conversation's own drag takes the touch as it lands; the tap
+    /// still fails by itself once the finger moves.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 
     override func accessibilityPerformEscape() -> Bool {

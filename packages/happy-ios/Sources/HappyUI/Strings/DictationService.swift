@@ -2,86 +2,86 @@ import Foundation
 import HappyCore
 
 /// Settings › Agents › Dictation and the microphone's wait for a
-/// transcription service. New with the native apps: nothing here is in
-/// en.ts.
+/// transcription service. New with the native apps: the words are in
+/// Localization/*.json.
 extension Strings {
     enum DictationService {
         /// Settings › Agents: the row, and the page it opens.
-        static var title: String { "Dictation" }
-        static var onDevice: String { "On this iPhone" }
-        static var service: String { "Transcription service" }
-        static var footer: String { "On this iPhone, what you say never leaves the phone. A transcription service gets each recording once you stop, and the words come back as text. Nothing is uploaded unless you choose a service here." }
-        static var backend: String { "Transcribe" }
-        static var url: String { "Server URL" }
-        static var urlNotSet: String { "Not set" }
+        static var title: String { L.native_dictation_title }
+        static var onDevice: String { L.native_dictation_onDevice }
+        static var service: String { L.native_dictation_service }
+        static var footer: String { L.native_dictation_footer }
+        static var backend: String { L.native_dictation_backend }
+        static var url: String { L.native_dictation_url }
+        static var urlNotSet: String { L.native_dictation_urlNotSet }
         static var urlPlaceholder: String { "https://transcribe.example.com" }
-        static var urlMessage: String { "The base URL of an OpenAI-compatible service. Recordings go to /v1/audio/transcriptions there." }
-        static var urlInvalid: String { "Enter an https:// address, or http:// to a device on your local network." }
-        static var model: String { "Model" }
-        static var modelOther: String { "Other…" }
-        static var modelsNeedURL: String { "Set a server URL to see models." }
-        static var modelsLoading: String { "Loading models…" }
-        static var modelsEmpty: String { "No transcription models listed. Enter a name." }
-        static var modelUnlisted: String { "Not listed by the server" }
-        static var modelWarning: String { "The server doesn’t list this model. It may use a different model or reject the recording." }
-        static var testUnlisted: String { "Model not listed by the server" }
+        static var urlMessage: String { L.native_dictation_urlMessage }
+        static var urlInvalid: String { L.native_dictation_urlInvalid }
+        static var model: String { L.native_dictation_model }
+        static var modelOther: String { L.native_dictation_modelOther }
+        static var modelsNeedURL: String { L.native_dictation_modelsNeedURL }
+        static var modelsLoading: String { L.native_dictation_modelsLoading }
+        static var modelsEmpty: String { L.native_dictation_modelsEmpty }
+        static var modelUnlisted: String { L.native_dictation_modelUnlisted }
+        static var modelWarning: String { L.native_dictation_modelWarning }
+        static var testUnlisted: String { L.native_dictation_testUnlisted }
         static func modelsFailure(_ error: TranscriptionFailure) -> String {
             switch error {
-            case .unauthorized: "Check the API key to see models."
-            case .rejected(404): "No model list here (404). Enter a name."
-            case .timedOut: "Model list timed out. Enter a name."
-            case .malformed: "Can’t read the model list. Enter a name."
-            default: "Can’t fetch models. Enter a name."
+            case .unauthorized: L.native_dictation_modelsUnauthorized
+            case .rejected(404): L.native_dictation_modelsNotFound
+            case .timedOut: L.native_dictation_modelsTimedOut
+            case .malformed: L.native_dictation_modelsMalformed
+            default: L.native_dictation_modelsFailed
             }
         }
-        static var modelMessage: String { "The model name the service expects, for example whisper-1." }
-        static var key: String { "API key" }
-        static var keySet: String { "Set" }
-        static var keyNotSet: String { "None" }
-        static var keyMessage: String { "Sent as a bearer token. It is kept in this iPhone’s Keychain and never shown again." }
-        static var keyRemove: String { "Remove Key" }
-        static var keyFailed: String { "The key couldn’t be saved in the Keychain." }
-        static var test: String { "Test Connection" }
-        static var testing: String { "Testing…" }
-        static var testOK: String { "The service answered." }
-        static var testWorks: String { "Works" }
-        static var testFailed: String { "Failed" }
-        static var testOutdated: String { "The settings changed during the test. Test again." }
-        static var serviceFooter: String { "Works with any service that offers OpenAI’s audio transcription API, including one you host yourself. If it fails, nothing goes into the chat; you can send the recording again, or try it on this iPhone." }
-        static var sendsRightAway: String { "Send Right Away" }
+        static var modelMessage: String { L.native_dictation_modelMessage }
+        static var key: String { L.native_dictation_key }
+        static var keySet: String { L.native_dictation_keySet }
+        static var keyNotSet: String { L.native_dictation_keyNotSet }
+        static var keyMessage: String { L.native_dictation_keyMessage }
+        static var keyRemove: String { L.native_dictation_keyRemove }
+        static var keyFailed: String { L.native_dictation_keyFailed }
+        static var test: String { L.native_dictation_test }
+        static var testing: String { L.native_dictation_testing }
+        static var testOK: String { L.native_dictation_testOK }
+        static var testWorks: String { L.native_dictation_testWorks }
+        static var testFailed: String { L.native_dictation_testFailed }
+        static var testOutdated: String { L.native_dictation_testOutdated }
+        static var serviceFooter: String { L.native_dictation_serviceFooter }
+        static var sendsRightAway: String { L.native_dictation_sendsRightAway }
         /// The microphone's VoiceOver hint when a service's words come as a draft.
-        static var dictateToDraftHint: String { "Hold to talk, let go to get the words as a draft. Slide left to cancel, up to keep talking hands-free." }
+        static var dictateToDraftHint: String { L.native_dictation_dictateToDraftHint }
         /// The locked button then: it ends the recording, the words come as a draft.
-        static var finishToDraft: String { "Done, as Draft" }
-        static var sendsFooter: String { "Off: when you let go, or tap the check while talking hands-free, the service’s words come as a draft to check before you send. On: they’re sent as soon as they’re back, unless the text or pictures in the composer differ from before by then; then everything stays a draft. Stop always leaves a draft, and so does dictating into text already in the composer. Otherwise dictation on this iPhone sends when you let go." }
-        static var needsURL: String { "Set the server URL first." }
-        static var save: String { "Save" }
+        static var finishToDraft: String { L.native_dictation_finishToDraft }
+        static var sendsFooter: String { L.native_dictation_sendsFooter }
+        static var needsURL: String { L.native_dictation_needsURL }
+        static var save: String { L.native_dictation_save }
 
         /// The composer's placeholder while the service works.
-        static var transcribing: String { "Transcribing…" }
+        static var transcribing: String { L.native_dictation_transcribing }
         /// VoiceOver for the microphone meanwhile: a tap cancels.
-        static var cancelTranscribing: String { "Cancel transcription" }
-        static var cancelTranscribingHint: String { "Tap to stop waiting; the recording is discarded." }
-        static var failedTitle: String { "Transcription failed" }
+        static var cancelTranscribing: String { L.native_dictation_cancelTranscribing }
+        static var cancelTranscribingHint: String { L.native_dictation_cancelTranscribingHint }
+        static var failedTitle: String { L.native_dictation_failedTitle }
         /// The same recording to the service once more.
-        static var retryService: String { "Try Again" }
-        static var retryOnDevice: String { "Try on This iPhone" }
-        static var discard: String { "Discard" }
-        static var recordingFailed: String { "The recording couldn’t be saved, so nothing was sent." }
+        static var retryService: String { L.native_dictation_retryService }
+        static var retryOnDevice: String { L.native_dictation_retryOnDevice }
+        static var discard: String { L.native_dictation_discard }
+        static var recordingFailed: String { L.native_dictation_recordingFailed }
 
         static func failure(_ failure: TranscriptionFailure) -> String {
             switch failure {
-            case .unreachable: "The transcription service can’t be reached. Check your connection or VPN."
-            case .timedOut: "The transcription service took too long to answer."
-            case .unauthorized: "The transcription service refused the API key."
-            case .tooLarge: "The recording is too long for the transcription service."
-            case .serverError(let status): "The transcription service had a problem (\(status))."
+            case .unreachable: L.native_dictation_unreachable
+            case .timedOut: L.native_dictation_timedOut
+            case .unauthorized: L.native_dictation_unauthorized
+            case .tooLarge: L.native_dictation_tooLarge
+            case .serverError(let status): L.native_dictation_serverError(status: "\(status)")
             // Often not the service at all: a server name that leads
             // elsewhere while the VPN it needs is off.
-            case .rejected(404): "Nothing at this address takes recordings (404). Check the server URL, or whether a VPN the service needs is on."
-            case .rejected(let status): "The transcription service refused the recording (\(status))."
-            case .malformed: "The transcription service’s answer couldn’t be read."
-            case .cancelled: "The transcription was cancelled."
+            case .rejected(404): L.native_dictation_notFound
+            case .rejected(let status): L.native_dictation_rejected(status: "\(status)")
+            case .malformed: L.native_dictation_malformed
+            case .cancelled: L.native_dictation_cancelled
             }
         }
     }

@@ -428,7 +428,7 @@ class CloudAiProvidersTest {
     fun shotTeammates() = shot("3-teammates") { step(OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)))() }
 
     @Test
-    fun shotNotifications() = shot("4-notifications") { step(OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)))() }
+    fun shotNotifications() = shot("4-notifications") { step(OnboardingGate("notifications", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Notifications(false)))() }
 
     /** The sheet as it lies over the step: the panel on a sheet's ground, since a capture of the root leaves the sheet's window out. */
     private fun sheetShot(name: String, provider: AiProvider, host: InferenceHost, dark: Boolean = false) = shot(name, dark) {

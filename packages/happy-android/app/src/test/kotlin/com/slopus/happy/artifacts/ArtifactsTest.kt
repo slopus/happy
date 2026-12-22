@@ -78,6 +78,28 @@ class ArtifactsTest {
         val svg = version("""{"path":"logo.svg","mimeType":"image/svg+xml","size":1}""", """{"path":"logo.svg"}""")
         assertEquals(ArtifactShow.Gallery(svg.files), ArtifactShow.of(svg))
         assertEquals(ArtifactShow.Unavailable, ArtifactShow.of(version("", "null")))
+
+        // A `model` artifact: its entry in the model viewer, its companions beside it.
+        val model = version(
+            """{"path":"chair.bin","mimeType":"application/octet-stream","size":1},{"path":"chair.gltf","mimeType":"model/gltf+json","size":1},{"path":"wood.png","mimeType":"image/png","size":1}""",
+            """{"path":"chair.gltf"}""",
+        )
+        assertEquals(ArtifactShow.Model(model.files[1], "gltf"), ArtifactShow.of(model, type = "model"))
+        // A model whose name says nothing is known by its `model/*` type.
+        val odd = version("""{"path":"scan.bin3","mimeType":"model/stl","size":1}""", """{"path":"scan.bin3"}""")
+        assertEquals(ArtifactShow.Model(odd.files[0], "stl"), ArtifactShow.of(odd, type = "model"))
+    }
+
+    @Test fun aModelIsKnownByItsNameOrItsModelType() {
+        val formats = com.slopus.happy.ui.files.ModelFormats
+        assertEquals("glb", formats.of("Robot.GLB", "application/octet-stream"))
+        assertEquals("glb", formats.of("robot", "model/gltf-binary"))
+        assertEquals("stl", formats.of("part", "model/x-stl"))
+        assertEquals("obj", formats.of("mesh.data", "model/obj"))
+        assertEquals("usdz", formats.of("scene", "model/vnd.usdz+zip"))
+        // An OBJ's materials are its companion, never a model.
+        assertNull(formats.of("materials", "model/mtl"))
+        assertNull(formats.of("notes.txt", "text/plain"))
     }
 
     @Test fun aFileIsAWebPageOnlyWhenTheWebViewDrawsIt() {

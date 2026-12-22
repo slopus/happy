@@ -58,7 +58,8 @@ import com.slopus.happy.ui.connection.openBilling
 import kotlinx.serialization.Serializable
 
 /** The agent's artifacts, home's Artifacts row. */
-@Serializable data class AgentArtifactsRoute(val connectionId: String)
+/** The connection's artifacts; [spaces] opens on its Spaces (the New Tab's Go to). */
+@Serializable data class AgentArtifactsRoute(val connectionId: String, val spaces: Boolean = false)
 
 /**
  * One artifact of an agent connection, as something named it
@@ -145,6 +146,7 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
         onOpen = { nav.openArtifact(route.connectionId, it.ref) },
         thumbnails = holder.thumbnails,
         spaces = if (hasSpaces) { query -> com.slopus.happy.ui.spaces.ArtifactSpaces(graph, nav, route.connectionId, query) } else null,
+        opensSpaces = route.spaces,
         link = link,
         covers = session?.feedCovers,
         shareLink = { shareLink(graph, route.connectionId, HappyLink.Reference(HappyReferenceKind.Artifact, it.id)) },

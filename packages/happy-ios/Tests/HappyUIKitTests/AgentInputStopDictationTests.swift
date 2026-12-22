@@ -51,7 +51,7 @@ final class AgentInputStopDictationTests: XCTestCase {
         XCTAssertEqual(record.alpha, 0)
     }
 
-    private func attachPhoto(to card: AgentInputCardView) {
+    private func attachPhoto(to card: AgentInputCardView, resumes: Bool = true) {
         card.configuration.attachments = [
             AgentInputAttachmentPreview(
                 id: "photo", fileURL: TestScratch.directory.appendingPathComponent("photo.jpg"),
@@ -62,6 +62,7 @@ final class AgentInputStopDictationTests: XCTestCase {
             hasComposerContent: !card.configuration.attachments.isEmpty, isSendBlocked: false,
             isSendDisabled: false, showAbortButton: false, canAbort: true, canRecord: true
         )
+        card.configuration.resumesDictation = resumes
         card.frame.size.height = card.height(fitting: card.bounds.width)
         card.layoutIfNeeded()
     }
@@ -100,8 +101,20 @@ final class AgentInputStopDictationTests: XCTestCase {
         record.endTracking(nil, with: nil)
         XCTAssertEqual(delegate.primaryPresses, 1)
         card.configuration.attachments = []
+        card.configuration.resumesDictation = false
         XCTAssertFalse(record.holdsFirst)
         XCTAssertFalse(record.isUserInteractionEnabled)
+    }
+
+    /// A channel's composer: its dictation has no place in a draft, and
+    /// goes as it is let go.
+    func testAPhotoWhereDictationDoesNotResumeHasNoHold() {
+        let (card, record) = card(.record)
+        attachPhoto(to: card, resumes: false)
+        XCTAssertEqual(card.configuration.primaryAction, .send)
+        XCTAssertFalse(record.holdsFirst)
+        XCTAssertFalse(record.isUserInteractionEnabled)
+        XCTAssertEqual(record.alpha, 0)
     }
 
     func testPhotoArrivingUnderStopDoesNotTurnATapIntoSend() {

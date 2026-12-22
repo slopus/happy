@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Renders every avatar on shaders.craftedstudios.co's front page to the
-// still pictures in Sources/HappyUI/Resources/AvatarPlaceholders.
+// still pictures in Sources/HappyDrawing/Resources/AvatarPlaceholders.
 //
 // The page is a wall of five effects, 40 seeds each. Each one is drawn by the
 // page's own still exporter (@craftedstudios/shaders `toBlob`: one frame at
@@ -24,7 +24,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const site = 'https://shaders.craftedstudios.co/';
-const out = new URL('../Sources/HappyUI/Resources/AvatarPlaceholders/', import.meta.url).pathname;
+const out = new URL('../Sources/HappyDrawing/Resources/AvatarPlaceholders/', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'avatar-placeholders-'));
 mkdirSync(out, { recursive: true });
 

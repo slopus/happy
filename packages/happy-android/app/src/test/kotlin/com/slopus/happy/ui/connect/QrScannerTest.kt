@@ -177,7 +177,7 @@ class QrScannerTest {
         assertBox("viewfinder", rule.node(QrScannerTags.VIEWFINDER).bounds, 75.5.dp, 315.5.dp, 260.dp, 260.dp)
         val hint = rule.node(QrScannerTags.HINT).bounds
         assertBox("hint", hint, 0.dp, 599.5.dp, 411.dp, hint.bottom - hint.top)
-        rule.onNodeWithText("Center the colorful H or QR code in the frame.").assertExists()
+        rule.onNodeWithText("Point the camera at the QR code").assertExists()
         rule.node(QrScannerTags.PROGRESS).assertDoesNotExist()
         assertBox("torch", rule.node(QrScannerTags.TORCH).bounds, 177.5.dp, 803.dp, 56.dp, 56.dp)
         rule.onNodeWithContentDescription("Turn on flashlight").performClick()

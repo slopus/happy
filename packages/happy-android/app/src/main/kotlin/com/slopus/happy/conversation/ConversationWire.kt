@@ -114,7 +114,23 @@ sealed interface Presentation {
     data class Media(val items: List<MediaItem>, val columns: Int = 0) : Presentation
     data class Artifact(val artifactId: String, val artifactType: String?, val title: String?, val version: Int?, val shows: String? = null) : Presentation
     /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
-    data class GenUi(val document: JsonElement?, val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap()) : Presentation
+    data class GenUi(
+        val document: JsonElement?,
+        val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap(),
+        /** A presented widget (`widget_present`): drawn live where the server keeps widgets; [document] is its snapshot. */
+        val widget: PresentedWidget? = null,
+    ) : Presentation
+
+    /** A `gen_ui` presentation's `widget`; one without an ID is none, never a failure of the card. */
+    data class PresentedWidget(val id: String, val name: String) {
+        companion object {
+            fun parse(value: JsonElement?): PresentedWidget? {
+                val o = value as? kotlinx.serialization.json.JsonObject ?: return null
+                val id = (o["id"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
+                return PresentedWidget(id, (o["name"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty())
+            }
+        }
+    }
     /** An answered question as the person was shown it, and the values they gave (`user_input`). */
     data class UserInput(val prompts: List<Question.Prompt>, val answers: Map<String, List<String>>) : Presentation
     /**
@@ -174,7 +190,7 @@ sealed interface Presentation {
                 )
                 "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]))
                 "artifact" -> Artifact(o["artifactId"].str ?: return null, o["artifactType"].str, o["title"].str, o["version"].num?.toInt(), o["shows"].str)
-                "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]))
+                "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]), PresentedWidget.parse(o["widget"]))
                 "user_input" -> UserInput(
                     o["questions"].arr.orEmpty().mapNotNull { value ->
                         val q = value.obj ?: return@mapNotNull null
@@ -322,6 +338,8 @@ sealed interface Block {
         val cut: Boolean = false,
         /** A `gen_ui` form's state, as the server keeps it beside the presentation (`form`); [com.slopus.happy.genui.GenUiForm] reads it. */
         val form: JsonObject? = null,
+        /** The GenUI form the call raised (`formRef`): with the server's forms on, its record line stands in for the card. */
+        val formRef: JsonObject? = null,
     ) : Block {
         val running: Boolean get() = status == "running"
         val failed: Boolean get() = status == "failed"
@@ -446,6 +464,7 @@ sealed interface Block {
                         elevated = o["elevated"].bool,
                         cut = arguments?.cut == true || result?.cut == true,
                         form = o["form"].obj,
+                        formRef = o["formRef"].obj,
                     )
                 }
                 "file" -> {
@@ -485,6 +504,8 @@ data class Message(
     val genUiAction: JsonObject? = null,
     /** A Gen UI form's answer this person's message tells the agent of (`metadata.genUiForm`), kept as sent. */
     val genUiForm: JsonObject? = null,
+    /** What the person forwarded with it from Happy Messaging (`metadata.forwarded`); null for none. */
+    val forwarded: ForwardedMessage? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -549,6 +570,7 @@ data class Message(
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
                 genUiForm = o["metadata"].obj?.get("genUiForm").obj,
+                forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,

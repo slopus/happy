@@ -27,6 +27,9 @@ public struct MobileComposerMetrics: Equatable, Sendable {
     public var primaryActionSize: CGFloat
     public var primaryActionMarginLeft: CGFloat
     public var attachmentExtraHeight: CGFloat
+    /// The chips start right after add and the slack goes to their right,
+    /// rather than pushing the model against send.
+    public var chipsLead: Bool
 
     public init(
         shellRadius: CGFloat,
@@ -45,7 +48,8 @@ public struct MobileComposerMetrics: Equatable, Sendable {
         secondaryActionHeight: CGFloat,
         primaryActionSize: CGFloat,
         primaryActionMarginLeft: CGFloat,
-        attachmentExtraHeight: CGFloat
+        attachmentExtraHeight: CGFloat,
+        chipsLead: Bool = false
     ) {
         self.shellRadius = shellRadius
         self.shellInset = shellInset
@@ -64,6 +68,7 @@ public struct MobileComposerMetrics: Equatable, Sendable {
         self.primaryActionSize = primaryActionSize
         self.primaryActionMarginLeft = primaryActionMarginLeft
         self.attachmentExtraHeight = attachmentExtraHeight
+        self.chipsLead = chipsLead
     }
 
     public static let mobile = MobileComposerMetrics(
@@ -85,6 +90,36 @@ public struct MobileComposerMetrics: Equatable, Sendable {
         primaryActionMarginLeft: 8,
         // The photos 18 down instead of the 8 the text starts at, 64, 8 below.
         attachmentExtraHeight: 82
+    )
+
+    /// The agent chat's glass card: smaller than `mobile`, 84 with its two
+    /// rows and a 44 capsule as one, so a 22 radius rounds both. The text
+    /// and the add glyph's ink start 13 in; `addIconSize` is that ink's
+    /// width (the 26 glyph draws an 18 cross), which the text lines up with.
+    ///
+    ///     ┌ glass ─────────────────────────────────────── r 22 ┐ 2 top
+    ///     │ 13 text (16pt on 22, 40…120)                       │ input 40+
+    ///     │ 4 [+36] 2 [ model · effort ······ ] 2 8 [36] 4     │ row 40
+    ///     └────────────────────────────────────────────────────┘ 2 bottom
+    public static let glass = MobileComposerMetrics(
+        shellRadius: 22,
+        shellInset: 4,
+        shellPaddingTop: 2,
+        shellPaddingBottom: 2,
+        inputMinHeight: 40,
+        inputMaxHeight: 120,
+        inputFontSize: 16,
+        inputLineHeight: 22,
+        inputPaddingTop: 4,
+        inputPaddingBottom: 4,
+        actionRowHeight: 40,
+        actionSize: 36,
+        addIconSize: 18,
+        secondaryActionHeight: 32,
+        primaryActionSize: 36,
+        primaryActionMarginLeft: 8,
+        attachmentExtraHeight: 82,
+        chipsLead: true
     )
 
     /// `MOBILE_COMPOSER_BASE_HEIGHT`: an empty one-line composer.

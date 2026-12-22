@@ -27,6 +27,13 @@ import UIKit
 ///   (the picture's, the longest line's, three rows'), so the choice holds
 ///   still as it changes (Kirill).
 ///
+/// `.work` made private (`isPrivate`, Private picked in the bar's
+/// Shared | Private where the server makes private tasks) says so in the
+/// task's note's place, its title over its lede, with the self-destruct
+/// timer in the name's place, and the hear-no-evil monkey stands in the
+/// magic wand's, played once as it comes. Its room is kept either way, so
+/// the mode moves nothing.
+///
 /// A bot stands under the robot and a task under the magic wand, the
 /// empty states' 128 (`NewWorkLayout.Metrics.art`), or 77 for a legacy
 /// account (`givingWayArt`), still: each plays only when tapped, once, and
@@ -48,7 +55,11 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     let folder = NewWorkMenuRow(icon: .ionicons("folder-outline"))
     let harness = NewWorkMenuRow(icon: .ionicons("hardware-chip-outline"))
     let note = UILabel()
-    let art = StateSceneView(scene: .magicWand, size: NewWorkLayout.Metrics.art, play: .onDemand, replayLabel: Strings.Tablet.replayIllustration, immediate: true)
+    /// `.work`, private: the self-destruct timer, in the name's place.
+    let timer = NewWorkMenuRow(icon: .ionicons("timer-outline"))
+    /// `.work`, private: its title over what it means, in the note's place.
+    let privateNote = UILabel()
+    let art = AnimatedSceneView(scene: .magicWand, size: NewWorkLayout.Metrics.art, play: .onDemand, replayLabel: Strings.Tablet.replayIllustration, immediate: true)
     /// The kind's picture; nil for a session.
     private(set) var artScene: StateScene?
 
@@ -89,15 +100,54 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         get {
             let bot = offersBot && kind.selectedSegmentIndex == 1
             // A task is never named here: it goes as a blank name does.
-            return NewTask.Choice(kind: bot ? .bot : .task, name: bot ? name.text ?? "" : "")
+            return NewTask.Choice(kind: bot ? .bot : .task, name: bot ? name.text ?? "" : "",
+                                  isPrivate: !bot && isPrivate, selfDestructAfterMs: !bot && isPrivate ? selfDestruct.afterMs : nil)
         }
         set {
             let bot = offersBot && newValue.kind == .bot
             kind.selectedSegmentIndex = bot ? 1 : 0
             if bot, name.text != newValue.name { name.text = newValue.name }
+            selfDestruct = SelfDestructTimer(afterMs: newValue.selfDestructAfterMs)
+            setPrivate(!bot && newValue.isPrivate, playing: false)
             showNote()
-            showArt(bot ? .robot : .magicWand)
+            showArt(bot ? .robot : workArt)
         }
+    }
+
+    /// `.work`: made private, its owner's alone for good.
+    private(set) var isPrivate = false
+    /// `.work`, private: when it deletes itself.
+    private(set) var selfDestruct = SelfDestructTimer.off {
+        didSet {
+            timer.title = Strings.PrivateTasks.timer(selfDestruct)
+            timer.menu = timerMenu()
+        }
+    }
+
+    /// A task's picture: the monkey while private.
+    private var workArt: StateScene { isPrivate ? .monkeyHearNoEvil : .magicWand }
+
+    /// `.work`: Shared or Private, as the bar's mode says; `playing`, the
+    /// monkey plays once as it comes.
+    func setPrivate(_ on: Bool, playing: Bool = true) {
+        guard mode == .work, on != isPrivate else { return }
+        isPrivate = on
+        guard kind.selectedSegmentIndex != 1 else { return }
+        showNote()
+        showArt(workArt)
+        if on, playing { art.replay() }
+        onChange?(choice)
+    }
+
+    private func timerMenu() -> UIMenu {
+        UIMenu(title: Strings.PrivateTasks.selfDestruct, options: .singleSelection, children: SelfDestructTimer.allCases.map { timer in
+            UIAction(title: Strings.PrivateTasks.timer(timer), state: timer == selfDestruct ? .on : .off) { [weak self] _ in
+                guard let self, timer != selfDestruct else { return }
+                Haptics.play(.pick)
+                selfDestruct = timer
+                onChange?(choice)
+            }
+        })
     }
 
     /// `.session`: whether the computer is asked.
@@ -172,6 +222,18 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
             room.numberOfLines = 0
             room.text = text
         }
+        privateNote.attributedText = Self.privateText
+        privateNote.textAlignment = .center
+        privateNote.numberOfLines = 0
+        privateNote.accessibilityIdentifier = "new-work-private-note"
+        privateNote.isHidden = true
+        privateNoteRoom.attributedText = privateNote.attributedText
+        privateNoteRoom.numberOfLines = 0
+        timer.label = Strings.PrivateTasks.selfDestruct
+        timer.title = Strings.PrivateTasks.timer(selfDestruct)
+        timer.menu = timerMenu()
+        timer.accessibilityIdentifier = "new-work-self-destruct"
+        timer.isHidden = true
         art.accessibilityIdentifier = "new-work-art"
         art.isHidden = true
         addSubview(art)
@@ -182,7 +244,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
             kind.isHidden = !offersBot
             name.attributedPlaceholder = Self.placeholder(Strings.newWorkName)
             name.autocapitalizationType = .sentences
-            for view in [kind, field, note] { addSubview(view) }
+            for view in [kind, field, note, timer, privateNote] { addSubview(view) }
             showNote()
             showArt(.magicWand)
         case .session:
@@ -234,13 +296,34 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     /// nothing; a task's stands in the name's place, over that room.
     private let botNoteRoom = UILabel()
     private let taskNoteRoom = UILabel()
+    /// A private task's words, under the timer: laid out for every kind,
+    /// so Shared | Private moves nothing either.
+    private let privateNoteRoom = UILabel()
     private var measuredRoom: Measurable {
-        let bot = Self.measured(botNoteRoom), task = Self.measured(taskNoteRoom)
+        let bot = Self.measured(botNoteRoom), task = Self.measured(taskNoteRoom), secret = Self.measured(privateNoteRoom)
         return Measurable { width in
             let room = bot.size(fitting: width)
             let task = task.size(fitting: width).height - NewWorkLayout.Metrics.rowHeight - NewWorkLayout.Metrics.rowsToNote
-            return CGSize(width: room.width, height: max(room.height, task))
+            return CGSize(width: room.width, height: max(room.height, task, secret.size(fitting: width).height))
         }
+    }
+
+    /// "Create a private thread" over what that means, centred.
+    private static var privateText: NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.paragraphSpacing = 4
+        let text = NSMutableAttributedString(string: Strings.PrivateTasks.title + "\n", attributes: [
+            .font: Fonts.ui(.semiBold, size: 15),
+            .foregroundColor: UIColor(Palette.text),
+            .paragraphStyle: paragraph,
+        ])
+        text.append(NSAttributedString(string: Strings.PrivateTasks.lede, attributes: [
+            .font: Fonts.ui(.regular, size: 13),
+            .foregroundColor: UIColor(Palette.textSecondary),
+            .paragraphStyle: paragraph,
+        ]))
+        return text
     }
 
     private static func measured(_ label: UILabel) -> Measurable {
@@ -281,7 +364,13 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         note.frame = layout.note ?? .zero
         switch mode {
         case .work:
-            if let frame = layout.rows.first { field.frame = frame }
+            if let frame = layout.rows.first {
+                field.frame = frame
+                timer.frame = frame
+            }
+            if let room = layout.note {
+                privateNote.frame = CGRect(x: room.minX, y: room.minY, width: room.width, height: Self.measured(privateNote).size(fitting: room.width).height)
+            }
             // A task's note, top-aligned in the name's place.
             if field.isHidden, let row = layout.rows.first, let room = layout.note {
                 let height = Self.measured(note).size(fitting: room.width).height
@@ -302,7 +391,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
     /// Only the controls take touches: a drag anywhere else is the
     /// transcript's, which takes the keyboard down.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        let controls: [UIView] = mode == .work ? [art, kind, field] : [art, kind, machine, folder, harness, field]
+        let controls: [UIView] = mode == .work ? [art, kind, field, timer] : [art, kind, machine, folder, harness, field]
         return controls.contains { !$0.isHidden && $0.frame.insetBy(dx: -8, dy: -8).contains(point) }
     }
 
@@ -311,6 +400,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         didSet {
             kind.isEnabled = !isLocked
             name.isEnabled = !isLocked
+            timer.isEnabled = !isLocked
             machine.isEnabled = !isLocked
             folder.isEnabled = !isLocked
             harness.isEnabled = !isLocked
@@ -334,6 +424,11 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         let bot = kind.selectedSegmentIndex == 1
         let text = bot ? Strings.newWorkBotNote : Strings.newWorkTaskNote
         if note.text != text { note.text = text }
+        // Private: the timer and its words, in the task's note's place.
+        let secret = !bot && isPrivate
+        note.isHidden = secret
+        timer.isHidden = !secret
+        privateNote.isHidden = !secret
         guard field.isHidden == bot else { return }
         field.isHidden = !bot
         if !bot, name.isFirstResponder { onReturn?() }
@@ -390,7 +485,7 @@ final class NewWorkPanel: UIView, UITextFieldDelegate {
         switch mode {
         case .work:
             showNote()
-            showArt(kind.selectedSegmentIndex == 1 ? .robot : .magicWand)
+            showArt(kind.selectedSegmentIndex == 1 ? .robot : workArt)
             onChange?(choice)
         case .session:
             guard sessionKinds.indices.contains(kind.selectedSegmentIndex) else { return }

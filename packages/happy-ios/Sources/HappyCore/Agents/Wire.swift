@@ -151,6 +151,9 @@ extension AgentWire {
             public var collaborativeArtifacts: Bool?
             /// An artifact's picture (`/v0/artifacts/:id/image`); missing is none.
             public var artifactImages: Bool?
+            /// Icons of their own on tasks, Spaces and channels
+            /// (`PUT`/`DELETE …/avatar`), which people may change; missing is none.
+            public var entityAvatars: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -161,6 +164,13 @@ extension AgentWire {
             public var pushRegistrations: Bool?
             /// Draft tasks (`POST /v0/tasks` with `draft: true`); missing is none.
             public var taskDrafts: Bool?
+            /// Private tasks (`POST /v0/tasks` with `private`, `PATCH` and
+            /// `DELETE /v0/tasks/:id`); missing is none.
+            public var privateTasks: Bool?
+            /// GenUI Forms (`/v0/forms`, `form.*` events, a tool call's
+            /// `formRef`): the tray over the composer; missing is none, and
+            /// the inline cards stay as they are.
+            public var genuiForms: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -291,6 +301,21 @@ extension AgentWire {
 
     public struct Avatar: Equatable, Sendable, Codable {
         public var thumbhash: String?
+        /// A task's, Space's or channel's: `image` for a picture of its own
+        /// (`capabilities.entityAvatars`); a bot's says none.
+        public var kind: String?
+
+        public init(thumbhash: String? = nil, kind: String? = nil) {
+            self.thumbhash = thumbhash
+            self.kind = kind
+        }
+
+        /// A task's, Space's or channel's icon as the row draws it, read
+        /// from `path` over its ThumbHash; nil for anything but a picture.
+        public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
+            guard let avatar, avatar.kind == "image" else { return nil }
+            return .image(path: path, thumbhash: avatar.thumbhash)
+        }
     }
 
     public struct Bot: Equatable, Sendable, Codable {
@@ -505,9 +530,37 @@ extension AgentWire {
         /// its presentation (`Block`'s decoder moves it here); kept here so
         /// a stored copy holds it too.
         public var form: GenUIFormState?
+        /// The GenUI Forms request the call raised. The server sends it on
+        /// the call, beside its presentation (`Block`'s decoder moves it
+        /// here); kept here so a stored copy holds it too.
+        public var formRef: FormRef?
+        /// A `gen_ui` card that is a presented widget (`widget_present`):
+        /// which, and its name when presented. Where the server keeps
+        /// widgets, it is drawn live; `document` is its snapshot.
+        public var widget: PresentedWidget?
         private enum CodingKeys: String, CodingKey {
             case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
-            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form
+            case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
+        }
+
+        /// A presentation's `widget`; one that can't be read is none, never
+        /// a failure of the card.
+        public struct PresentedWidget: Equatable, Sendable, Codable {
+            public var id: String
+            public var name: String
+
+            public init(id: String, name: String = "") {
+                self.id = id
+                self.name = name
+            }
+
+            /// Never throws, so nothing in it can cost the card its presentation:
+            /// one without an ID is read as "" and is no widget (`Conversation`).
+            public init(from decoder: any Decoder) throws {
+                let value = try? JSONValue(from: decoder)
+                id = value?["id"]?.stringValue ?? ""
+                name = value?["name"]?.stringValue ?? ""
+            }
         }
 
         /// One `exploration` step: `list` a `target`, `read` a `name`, or
@@ -618,7 +671,7 @@ extension AgentWire {
         case configuration(Configuration)
         case unknown(String)
 
-        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review, form }
+        enum CodingKeys: String, CodingKey { case type, text, mimeType, data, blob, id, name, status, presentation, arguments, result, elevated, review, form, formRef }
         enum ResultKeys: String, CodingKey { case output }
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -646,6 +699,10 @@ extension AgentWire {
                 // A form's state rides beside its card (FORMS.md); an unreadable one is none.
                 if presentation?.type == "gen_ui", let form = (try? container.decodeIfPresent(GenUIFormState.self, forKey: .form)) ?? nil {
                     presentation?.form = form
+                }
+                // The GenUI Forms request it raised (v1.2); an unreadable one is none.
+                if let formRef = (try? container.decodeIfPresent(FormRef.self, forKey: .formRef)) ?? nil {
+                    presentation?.formRef = formRef
                 }
                 let keepsRaw = ToolRaw.keeps(name: name, presentation: presentation?.type)
                 let result = asks ? try? container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result) : nil
@@ -955,6 +1012,9 @@ extension AgentWire {
         /// The person's answer to a non-blocking Gen UI form, on the
         /// message the agent hears it in.
         public var genUiForm: GenUIFormAnswer?
+        /// The channel message a person forwarded here, which the message's
+        /// first blocks hold.
+        public var forwarded: ForwardedMessage?
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -964,7 +1024,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -977,6 +1037,28 @@ extension AgentWire {
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
             genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
+            forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
+        }
+    }
+
+    /// A Happy Messaging message forwarded into an agent's conversation
+    /// (`metadata.forwarded`): whose it is, its words, and how many of the
+    /// message's first blocks hold it. Of those only the files are shown;
+    /// their text is the server's to the model.
+    public struct ForwardedMessage: Equatable, Sendable, Codable {
+        public var from: MessagingWire.Message.ForwardedFrom { boxed.value }
+        private var boxed: Boxed<MessagingWire.Message.ForwardedFrom>
+        public var text: String
+        public var blocks: Int
+
+        private enum CodingKeys: String, CodingKey {
+            case boxed = "from", text, blocks
+        }
+
+        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int) {
+            boxed = .value(from)
+            self.text = text
+            self.blocks = blocks
         }
     }
 

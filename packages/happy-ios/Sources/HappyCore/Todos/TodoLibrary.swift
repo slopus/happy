@@ -159,7 +159,7 @@ public actor TodoLibrary {
 
     private func refused(_ rejection: IntentOutbox.Rejection) {
         guard rejection.intent.kind.isTodo, let op = TodoOp(rejection.intent), lists[op.artifactId] != nil else { return }
-        lists[op.artifactId]?.failure = rejection.reason.isEmpty ? "The computer refused it." : rejection.reason
+        lists[op.artifactId]?.failure = rejection.reason.isEmpty ? L.native_todoLibrary_theComputerRefusedIt : rejection.reason
         publish(op.artifactId)
     }
 

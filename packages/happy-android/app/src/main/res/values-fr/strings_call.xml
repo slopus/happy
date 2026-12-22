@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_call.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="call_start">Démarrer un appel vocal</string>
+    <string name="call_voice_call">Appel vocal</string>
+    <string name="call_muted">Micro coupé</string>
+    <string name="call_mute">Couper le micro</string>
+    <string name="call_unmute">Réactiver le micro</string>
+    <string name="call_end">Raccrocher</string>
+    <string name="call_close">Fermer</string>
+    <string name="call_listening">À l’écoute</string>
+    <string name="call_user_speaking">Vous parlez</string>
+    <string name="call_agent_speaking">Happy parle</string>
+    <string name="call_not_set_up">La voix n’est pas encore configurée pour cette connexion</string>
+    <string name="call_microphone">L’accès au micro est désactivé</string>
+    <string name="call_subscription">La voix nécessite un abonnement</string>
+    <string name="call_limit">Temps vocal gratuit épuisé : 20 min par période de 30 jours</string>
+    <string name="call_authentication">Reconnectez-vous pour utiliser la voix</string>
+    <string name="call_connection">Appel terminé : connexion perdue</string>
+    <string name="call_open_settings">Ouvrir les Paramètres</string>
+    <string name="call_paywall_title">Temps vocal</string>
+    <string name="call_welcome_title">Parlez à vos agents</string>
+    <string name="call_welcome_ask">Demandez où en est votre travail</string>
+    <string name="call_welcome_act">Ouvrez et envoyez à la voix</string>
+    <string name="call_welcome_free">20 minutes gratuites</string>
+    <string name="call_start_session">Démarrer une session vocale</string>
+    <string name="call_used_today">Votre temps vocal gratuit est épuisé. Il se recharge à %1$s.</string>
+    <string name="call_used_week">Votre temps vocal gratuit est épuisé. Il se recharge %1$s à %2$s.</string>
+    <string name="call_used_date">Votre temps vocal gratuit est épuisé. Il se recharge le %1$s.</string>
+    <string name="call_used_later">Votre temps vocal gratuit est épuisé. Il se recharge à mesure que les anciens appels dépassent 30 jours.</string>
+    <string name="call_support_for">Soutenez Happy pour %1$s/mois</string>
+    <string name="call_subscribe_allowance">2 heures de voix en temps réel incluses</string>
+    <string name="call_subscribe_support">Happy est open source. L’abonnement vocal finance son développement.</string>
+    <string name="call_subscribe">S’abonner</string>
+    <string name="call_preview_note">Aperçu de test. Rien n’est facturé.</string>
+    <string name="call_preview_title">Aperçu uniquement</string>
+    <string name="call_preview_message">Les abonnements vocaux ne sont pas encore en vente. Aucun achat ni débit n’a eu lieu, et votre temps vocal n’a pas changé.</string>
+    <string name="call_paid_used">Les 2 heures de voix de ce mois sont épuisées. Elles se rechargent le %1$s.</string>
+    <string name="call_paid_used_later">Les 2 heures de voix de ce mois sont épuisées.</string>
+    <string name="call_restore">Restaurer les achats</string>
+    <string name="call_restore_done">Votre abonnement est restauré.</string>
+    <string name="call_restore_none">Aucun abonnement vocal trouvé pour ce compte de la boutique.</string>
+    <string name="call_restore_failed">Impossible de joindre la boutique. Réessayez plus tard.</string>
+    <string name="call_purchase_unconfirmed">Votre achat n’est pas encore confirmé. Happy vérifiera à nouveau à votre retour.</string>
+</resources>

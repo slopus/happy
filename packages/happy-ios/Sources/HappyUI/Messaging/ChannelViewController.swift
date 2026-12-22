@@ -26,8 +26,10 @@ enum MessagingScreens {
 /// reader hadn't read when it opened, and a send flies in from the composer,
 /// which rides the keyboard with an `@` picker of the channel's members.
 /// What is read is marked read once the reader is at the foot. A hold on a
-/// message lifts it with Copy and Select, Mark unread from here, and for
-/// one's own Edit and Delete; on one not sent, Send again and Discard.
+/// message lifts it with Copy and Select, Reply and Forward, Mark unread
+/// from here, and for one's own Edit and Delete; on one not sent, Send
+/// again and Discard. Reply puts the message on a bar over the composer
+/// (`ComposerReplyBar`) until it is sent or closed.
 final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     let session: Session
     let channelId: String
@@ -69,6 +71,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var preview: FilePreview?
     /// The items last shown, for the picture viewer to swipe through.
     private var shownItems: [ChatItem] = []
+    /// The message the shown rows' window was read around, if one was.
+    private var shownAround: String?
     /// The day each row's message was written on, by plan ID, as its pill
     /// names it: what the pill held at the top says (`sticky`).
     private var dayOf: [String: String] = [:]
@@ -79,16 +83,19 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var committing = false
     private var restoringDraft = false
     private var lastDraftEdit: Double = 0
-    private var editor: ComposerEditorViewController?
     private let mentions: MentionPalette
     private let composerScrim = HeaderScrimView(edge: .bottom)
+    private let record = RecordButton(style: .composer)
+    private let fold = FoldWatch()
+    /// The text and selection before a recording, which its words follow.
+    private var dictationOriginal: (text: String, selection: NSRange)?
     private let keyboardTracker = UIView()
     private var keyboard: ChatUltraKeyboard?
     private var insetMotion: ChatUltraKeyboard.Change?
     private var following: [Task<Void, Never>] = []
     /// The latest planning pass: only its rows are shown.
     private var planning: Task<Void, Never>?
-    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: [HappyCallEntry], receipts: ConversationReceipts.Shown)?
+    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>, calls: [HappyCallEntry], receipts: ConversationReceipts.Shown, channels: [String: String])?
     /// Happy Calls here: the header's call button, the strip under the
     /// header, and the channel's calls among its messages.
     private lazy var calls = HappyCallChannel(store: session.engine.calls, channelId: channelId, me: { [weak self] in self?.session.home.userId })
@@ -105,6 +112,24 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var dividerDecided = false
     /// The people picked in the draft, by ID, with their names.
     private var picked: [String: String] = [:]
+    /// `@channel` was picked in the draft: sent while the text still says it.
+    private var pickedChannel = false
+    /// The server takes `@channel` (`capabilities.channelMentions`).
+    private var channelMentionsServed = false
+    /// The message the draft answers, as the feed holds it, and its bar.
+    private var replyTo: MessagingWire.Message?
+    /// The message the draft forwards, in the same bar; never beside `replyTo`.
+    private var forward: MessageForward?
+    /// The message the bar over the composer shows.
+    private var attached: MessagingWire.Message? { forward?.message ?? replyTo }
+    /// The keyboard comes up as the screen does: a message was picked to be sent here.
+    var startsWriting = false
+    private let replyBar = ComposerReplyBar()
+    /// The refused replies already said (`Pending.replyDeleted`): those here
+    /// when the channel opened, and each once after.
+    private var saidReplyDeleted: Set<String>?
+    /// The channels this phone knows, by ID, with their names.
+    private var channelNames: [String: String] = [:]
     private var lastReadSent: Int?
     private var visible = false
     /// Marked unread here: nothing is marked read again until the reader scrolls.
@@ -122,6 +147,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var referencesWatch: Watch?
     /// The messages' words already looked through for references to read, by ID.
     private var scannedTexts: [String: String] = [:]
+    /// The web link each message shows a card for, by message ID, and when
+    /// each link was last asked about from here.
+    private var links: [String: String] = [:]
+    private var linksAsked: [String: Date] = [:]
 
     init(session: Session, channelId: String, title: String? = nil, focusing messageId: String? = nil) {
         self.session = session
@@ -129,7 +158,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         self.channelId = channelId
         library = session.engine.messaging
         feed = session.engine.messaging.feed(for: channelId)
-        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, showsExpand: true))
+        // The agent chat's glass card, add and the microphone, as one row
+        // that grows with its text: never the full card, so no fold.
+        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, compact: true, compactLines: 5), metrics: .glass)
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
                                        maxFileBytes: MessagingRules.maxFileBytes, maxPhotoBytes: MessagingRules.maxPhotoBytes, maxItems: 10)
         mentions = MentionPalette(images: session.images)
@@ -197,7 +228,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         empty.textAlignment = .center
         empty.numberOfLines = 0
 
+        card.usesGlass = true
+        // The card's glass reads what is under it: no ground fading in
+        // behind it.
+        composerScrim.alpha = 0
         card.delegate = self
+        setUpRecord()
         card.textView.accessibilityIdentifier = "composer"
         card.accessibilityIdentifier = "input"
         pictures.host = { [weak self] in self }
@@ -205,6 +241,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         card.textView.onPasteAttachment = { [weak self] in self?.pictures.paste() }
         composerScrim.isUserInteractionEnabled = false
         view.addSubview(composerScrim)
+        replyBar.alpha = 0
+        replyBar.onClose = { [weak self] in self?.detach() }
+        view.addSubview(replyBar)
         view.addSubview(card)
         joinBar.isHidden = true
         joinBar.accessibilityIdentifier = "channel-join"
@@ -213,6 +252,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         joinBar.configuration?.baseForegroundColor = UIColor(Palette.background)
         joinBar.addAction(UIAction { [weak self] _ in self?.join() }, for: .primaryActionTriggered)
         view.addSubview(joinBar)
+        mentions.offersHappy = true
+        Task { [weak self, library] in
+            let served = await library.channelMentionsOffered()
+            guard let self, served else { return }
+            channelMentionsServed = true
+            updateMentionPeople()
+        }
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
         view.addSubview(mentions.list)
@@ -229,12 +275,20 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        fold.changed = { [weak self] in
+            guard let self else { return }
+            keyboard?.bent = fold.bent
+            guard isViewLoaded, view.window != nil else { return }
+            view.setNeedsLayout()
+        }
+        fold.watch(view)
         keyboard = ChatUltraKeyboard(list: transcript.list, view: view,
             accessoryHeight: { [weak self] in
                 guard let self else { return 0 }
-                return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - card.frame.minY)
+                return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - composerFrame.minY)
             }, hasInput: { [weak self] in self?.card.textView.isFirstResponder == true },
             changed: { [weak self] change in self?.followKeyboard(change) })
+        keyboard?.bent = fold.bent
         restoreDraft()
 
         // Back, the name's capsule and Compose, as an agent conversation
@@ -284,6 +338,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         super.viewDidAppear(animated)
         visible = true
         focusIfReady()
+        if startsWriting {
+            startsWriting = false
+            card.focus()
+        }
+        sayForwardDeleted()
         MessageSound.shared.onScreen = channelId
         markReadIfAtFoot()
     }
@@ -340,12 +399,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             leave()
             return
         }
-        let changed = joined != self.joined || state.people != people
+        let names = Dictionary(state.channels.compactMap { held in held.channel.name.map { (held.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        let changed = joined != self.joined || state.people != people || names != channelNames
+        channelNames = names
         self.joined = joined
         people = state.people
         applyPreview()
         guard changed else { return }
         updateMentionPeople()
+        followReply()
         applyHeader()
         referencesChanged()
         replan()
@@ -355,6 +417,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func follow(_ snapshot: Snapshot) {
         rows = snapshot.allRows
         guard snapshot.references != known else { return }
+        if snapshot.references.linkPreviews != known.linkPreviews { transcript.keepNewest() }
         known = snapshot.references
         referencesChanged()
     }
@@ -382,6 +445,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         for message in feedState.messages where message.status == .active && !message.isService && !message.text.isEmpty {
             guard scannedTexts[message.id] != message.text else { continue }
             scannedTexts[message.id] = message.text
+            if session.client.signsIn { links[message.id] = LinkPreview.url(in: message.text) }
             artifacts += references.unread(in: message.text)
             users += references.unknownUsers(in: message.text)
             agents += references.unreadAgents(in: message.text)
@@ -399,6 +463,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         updatePrimary()
         decideDivider()
         updateMentionPeople()
+        followReply()
+        sayReplyDeleted()
+        sayForwardDeleted()
         showUploads()
         replan()
     }
@@ -413,6 +480,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateMentionPeople() {
         let teammates = feedState.members.compactMap { people[$0.userId] }.filter { !$0.name.isEmpty }
         mentions.update(teammates: teammates, me: session.home.userId)
+        // Everyone, in a channel only: a DM's people are named.
+        mentions.offersChannel = channelMentionsServed && joined?.channel.kind == .channel
     }
 
     /// The preview's Join in the composer's place, or the composer.
@@ -421,6 +490,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard joinBar.isHidden == previewing else { return }
         joinBar.isHidden = !previewing
         card.isHidden = previewing
+        replyBar.isHidden = previewing
         if previewing {
             let name = (title ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
             joinBar.configuration?.title = joining ? "…" : Strings.Messaging.joinChannel(name)
@@ -459,15 +529,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         card.configuration = configuration
     }
 
-    /// Compose, at the bar's right, as an agent conversation's.
-    private lazy var composeItems = HeaderBar.trailing([
-        .compose: HeaderBar.composeItem { [weak self] in self?.compose() },
-    ])
-
+    /// The call button at the bar's right, as an agent conversation's;
+    /// compose is home's alone (Steve).
     private func showHeader(animated: Bool) {
-        var items = mayWrite ? composeItems : []
-        // The call button, as an agent conversation's: outermost but for compose.
-        if let call = calls.headerItem() { items = HeaderBar.trailing([.call: call]) + items }
+        let items = calls.headerItem().map { HeaderBar.trailing([.call: $0]) } ?? []
         ConversationHeader.show(true, title: header, items: items, on: navigationItem, animated: animated)
     }
 
@@ -477,8 +542,20 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func updateHeaderStatus() {
         let state = LinkState.chat(home: linkState, historyRead: feedState.loaded || feedState.failed)
         let spins = Strings.HeaderStatus.spins(state)
-        header.status = spins ? Strings.HeaderStatus.text(state) : typing?.words ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
+        header.status = spins ? Strings.HeaderStatus.text(state)
+            : typing?.words ?? thinking ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
         header.statusSpins = spins
+    }
+
+    /// "Happy (for Olga) is thinking…" while members' agents work on a
+    /// summons here, as the channel's snapshot and its live events say.
+    private var thinking: String? {
+        let owners = joined?.channel.working.map(\.ownerUserId) ?? []
+        guard !owners.isEmpty else { return nil }
+        let me = session.home.userId
+        let names = people.mapValues(\.name)
+        var seen: Set<String> = []
+        return Strings.Messaging.thinking(owners.filter { seen.insert($0).inserted }.map { $0 == me ? Strings.Messaging.forYou : MessagingRules.name(of: $0, in: names) })
     }
 
     /// The bar's compose: a new task in this screen's place, so Back still
@@ -492,7 +569,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             let task = await store.newTask(drafts: session.drafts)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
-            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), traits: card.textView, keyboardUp: card.textView.isFirstResponder)
+            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), keyboard: false)
         }
     }
 
@@ -504,7 +581,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Transcript
 
     private var transcriptWidth: CGFloat {
-        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size).width
+        ChatScreenLayout.transcript(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets)).width
     }
 
     private var planKey: ChatPlanner.Key {
@@ -523,22 +600,35 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let key = planKey
         let callEntries = calls.entries
         let shownReceipts = receipts?.shown ?? .init()
-        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.receipts == shownReceipts { return }
-        planned = (feedState, key, opened, callEntries, shownReceipts)
+        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened, planned.calls == callEntries, planned.receipts == shownReceipts, planned.channels == channelNames { return }
+        planned = (feedState, key, opened, callEntries, shownReceipts, channelNames)
         wantReceipts()
         var files: [String: MessagingWire.File] = [:]
-        for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
+        var cardPictures: Set<String> = []
+        // What quotes show may not be in the history.
+        for message in feedState.referenced.values {
+            for file in message.attachments { files[file.digest] = file }
+        }
+        for message in feedState.messages {
+            for file in message.attachments { files[file.digest] = file }
+            for case .genui(_, let media) in message.embeds { cardPictures.formUnion(media.map(\.digest)) }
+        }
         channelMedia.files = files
-        channelMedia.sent = Dictionary(feedState.pending.flatMap { $0.files ?? [] }.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
-        let (feed, me, first, opened, planner) = (feedState, session.home.userId, firstUnread, opened, planner)
+        channelMedia.cardPictures = cardPictures
+        readForwardFiles()
+        let sending = feedState.pending.flatMap { $0.files ?? [] }
+        channelMedia.sent = Dictionary(sending.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
+        channelMedia.digests = Dictionary(sending.map { ($0.id, $0.digest) }, uniquingKeysWith: { first, _ in first })
+        let (feed, me, first, opened, planner, channels, references) = (feedState, session.home.userId, firstUnread, opened, planner, channelNames, references)
         planning?.cancel()
         planning = Task { [weak self] in
             let receipt = self?.receipts.map { follower in { (id: String) in follower.receipt(id) } }
-            let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.authorUserId == me && $0.status == .active && !$0.isService }.map { ($0.id, receipt($0.id)) }) }
-            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, receipts: states) }.value
+            let states = receipt.map { receipt in Dictionary(uniqueKeysWithValues: feed.messages.filter { $0.isOwn(me) && $0.status == .active }.map { ($0.id, receipt($0.id)) }) }
+            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first, calls: callEntries, receipts: states, channels: channels, references: references) }.value
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
             shownItems = items
+            shownAround = feed.windowAround
             dayOf = ChannelChat.days(items)
             show(plans)
         }
@@ -560,6 +650,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         firstApply = false
         focusIfReady()
         placeSticky()
+        readLinkPreviews()
         DispatchQueue.main.async { [weak self] in self?.markReadIfAtFoot() }
     }
 
@@ -597,8 +688,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return
         }
         if shownItems.contains(where: { $0.id == id }) { return }
-        // Its window is held and it shows in no row.
+        // Its window is held: its rows may still be planned (`show` asks
+        // again), and once they show without it, it isn't here.
         if feedState.windowAround == id {
+            guard shownAround == id else { return }
             focusMessageId = nil
             return sayUnavailable(unavailable)
         }
@@ -608,7 +701,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             guard let self else { return }
             focusReading = false
             switch opening {
-            case .opened: focusIfReady()
+            // The feed's state may come after; its rows ask again.
+            case .opened: if feedState.windowAround == id { focusIfReady() }
             case .missing: focusMessageId = nil; sayUnavailable(unavailable)
             case .failed: focusMessageId = nil
             }
@@ -654,7 +748,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let receipts else { return }
         let me = session.home.userId
         let shown = transcript.onScreen.ids
-        receipts.want(feedState.messages.filter { $0.authorUserId == me && !$0.isService && $0.status == .active && shown.contains($0.id) }.map(\.id))
+        receipts.want(feedState.messages.filter { $0.isOwn(me) && $0.status == .active && shown.contains($0.id) }.map(\.id))
     }
 
     private func followPins() {
@@ -674,14 +768,21 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let maxWidth = ContentWidth.maxWidth
         let guide = keyboardTracker.frame.minY
         let safe = LayoutInsets(view.safeAreaInsets)
+        if keyboard?.followsGuide == true, let up = keyboardTop, up < view.bounds.maxY { keyboardTop = guide }
         let rest = keyboardTop ?? (guide < view.bounds.maxY - safe.bottom - 0.5 ? guide : .greatestFiniteMagnitude)
-        let compact = ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safe, keyboardTop: rest, maxContentWidth: maxWidth, restingCardHeight: card.restingHeight(fitting:))
-        if card.configuration.compact != compact { card.configuration.compact = compact }
         keyboard?.prepareLayout(guideTop: guide)
         let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? rest
         header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
-        let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
-        card.setLayoutFrame(layout.card)
+        let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, placement: .glass,
+                                      cardHeight: { [card] width in card.height(fitting: width) + self.replyRoom(width) })
+        // The reply bar over the card, or, put away, behind it.
+        let composer = ComposerReplyLayout.split(layout.card, room: replyRoom(layout.card.width))
+        card.setLayoutFrame(composer.card)
+        if attached != nil {
+            replyBar.setLayoutFrame(composer.bar)
+        } else {
+            replyBar.setLayoutFrame(CGRect(origin: composer.card.origin, size: replyBar.layout(width: composer.card.width).size))
+        }
         if !joinBar.isHidden {
             let height = min(card.frame.height, 50)
             joinBar.frame = CGRect(x: card.frame.minX, y: card.frame.maxY - height, width: card.frame.width, height: height)
@@ -707,7 +808,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         contentTop = listTop
         transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
-        mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
+        mentions.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
         keyboard?.refresh()
         replan()
         placeSticky()
@@ -740,7 +841,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         sticky.isHidden = false
     }
 
-    private var keyboardRiders: [UIView] { [card, composerScrim, mentions.list] }
+    private var keyboardRiders: [UIView] { [card, replyBar, composerScrim, mentions.list] }
+
+    /// What the reply bar takes over the composer's card; none without one.
+    private func replyRoom(_ width: CGFloat) -> CGFloat {
+        attached == nil ? 0 : replyBar.layout(width: width).room
+    }
+
+    /// The card and the reply bar over it.
+    private var composerFrame: CGRect { attached == nil ? card.frame : card.frame.union(replyBar.frame) }
 
     private func followKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard viewIfLoaded?.window != nil else { return }
@@ -765,6 +874,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func scrolled() {
         headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
         placeSticky()
+        readLinkPreviews()
         if transcript.distanceFromOldest < 200 { loadOlder() }
         // Read on as the reader scrolls down, not as the list settles on the message opened.
         if transcript.list.isTracking || transcript.list.isDecelerating { loadNewerIfNear() }
@@ -772,6 +882,23 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     }
 
     @objc private func becameActive() { markReadIfAtFoot() }
+
+    /// The cards of the web links in the messages near the screen are read,
+    /// as an agent conversation reads them.
+    private func readLinkPreviews() {
+        guard !links.isEmpty else { return }
+        let now = Date()
+        var urls: [String] = []
+        for id in transcript.planIDsNearScreen {
+            guard let url = links[id] else { continue }
+            if let asked = linksAsked[url], now.timeIntervalSince(asked) < LinkPreviewCache.retryAfter { continue }
+            linksAsked[url] = now
+            urls.append(url)
+        }
+        guard !urls.isEmpty else { return }
+        let store = session.store
+        Task { await store.readLinkPreviews(urls) }
+    }
 
     /// At the foot, on screen, with the app in front: read up to the last message.
     private func markReadIfAtFoot() {
@@ -785,6 +912,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     }
 
     // MARK: Composer
+
 
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         updatePrimary()
@@ -801,10 +929,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {
         guard card.animatesHeightChange else { view.setNeedsLayout(); return }
+        composerResized()
+    }
+
+    /// The composer grows or shrinks, the transcript riding its edge.
+    private func composerResized(_ alongside: @escaping () -> Void = {}) {
         let ultra = transcript.list
         insetMotion = .init(transition: .easeInOut(0.2), compensates: !(ultra.isTracking || ultra.isDragging || ultra.isDecelerating))
         defer { insetMotion = nil }
-        UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
+        UIView.animate(withDuration: 0.2) { alongside(); self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
     }
 
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) { send() }
@@ -822,9 +955,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     func agentInputCardShouldInsertTab(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
 
     private func updatePrimary() {
-        let hasContent = !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasContent = forward != nil || !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var configuration = card.configuration
-        configuration.primaryAction = hasContent ? .send : .idle
+        configuration.primaryAction = AgentInputPrimaryAction.resolve(
+            hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: false, canAbort: false, canRecord: true
+        )
         configuration.isPrimaryBusy = committing
         // A sent file's ring is on its tile in the transcript, as the agent
         // chat's is: the composer doesn't hold it too, so it doesn't shrink
@@ -836,6 +971,59 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         card.configuration = configuration
     }
 
+    /// The agent chat's microphone in send's place while the card is
+    /// empty: what is said goes as the next message, or, stopped while
+    /// locked, waits typed in; thrown away, the card is as it was.
+    private func setUpRecord() {
+        record.bar = { [weak self] in
+            guard let self, card.window != nil else { return nil }
+            let button = record.convert(record.bounds, to: nil)
+            let leading = card.convert(card.actionRowFrame, to: nil).minX
+            return RecordBar(frame: RecordOverlayLayout.capsule(button: button, leading: leading), cornerRadius: button.height / 2, ground: .grown)
+        }
+        record.onResult = { [weak self] result in self?.dictated(result) }
+        record.onRecording = { [weak self] recording in
+            guard let self else { return }
+            if recording { dictationOriginal = (card.text, card.selectedRange) }
+            card.isDictating = recording
+        }
+        record.onTranscript = { [weak self] finalized, volatile in
+            let words = finalized.isEmpty || volatile.isEmpty ? finalized + volatile : finalized + " " + volatile
+            self?.showDictation(words, volatileLength: (volatile as NSString).length)
+        }
+        record.onDiscard = { [weak self] in self?.discardDictation() }
+        record.multilingual = { [weak self] in self?.session.localSettings.multilingualDictation ?? true }
+        record.binSpot = { [weak self] in RecordBinSpot(icon: self?.card.addControl) }
+        card.recordButton = record
+    }
+
+    private func dictated(_ result: RecordButton.Result) {
+        let words: String
+        switch result {
+        case .send(let said), .draft(let said): words = said
+        }
+        showDictation(words, volatileLength: 0)
+        dictationOriginal = nil
+        card.recordEnded()
+        switch result {
+        case .send: send()
+        case .draft: card.focus()
+        }
+    }
+
+    private func showDictation(_ words: String, volatileLength: Int) {
+        guard let original = dictationOriginal else { return }
+        let separator = original.text.isEmpty || original.text.last?.isWhitespace == true || words.isEmpty ? "" : " "
+        card.setDictatedText(original.text + separator + words, volatileLength: volatileLength)
+    }
+
+    private func discardDictation() {
+        guard let original = dictationOriginal else { return }
+        dictationOriginal = nil
+        if card.text != original.text { card.setText(original.text, selection: original.selection) }
+        card.recordEnded()
+    }
+
     private func restoreDraft() {
         let (store, id) = (session.drafts, channelId)
         Task { [weak self] in
@@ -843,39 +1031,158 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             restoringDraft = true
             lastDraftEdit = draft.updatedAt
             picked = draft.mentions ?? [:]
+            pickedChannel = draft.mentionsChannel == true
             card.setText(draft.text, selection: NSRange(location: (draft.text as NSString).length, length: 0), animatesHeight: false)
             restoringDraft = false
             updatePrimary()
+            if let forward = draft.forward {
+                guard attached == nil, lastDraftEdit == draft.updatedAt else { return }
+                show(reply: nil, forward: forward, animated: false)
+            } else if let answered = draft.replyTo {
+                await feed.refer(to: answered)
+                // Its newest copy: it may have been deleted since.
+                let held = await feed.current.quoted(answered.id) ?? answered
+                guard attached == nil, lastDraftEdit == draft.updatedAt, held.isAnswerable else { return }
+                show(reply: held, forward: nil, animated: false)
+            }
         }
     }
 
     private func draftEdited(_ text: String) {
         let at = max((Date().timeIntervalSince1970 * 1000).rounded(), lastDraftEdit + 1)
         lastDraftEdit = at
-        let (store, id, mentions) = (session.drafts, channelId, picked)
-        Task { await store.keepChannel(id, text: text, mentions: mentions, at: at) }
+        let (store, id, mentions, everyone, answered, forward) = (session.drafts, channelId, picked, pickedChannel, replyTo, forward)
+        Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, replyTo: answered, forward: forward, at: at) }
     }
 
-    func agentInputCardDidPressExpand(_ card: AgentInputCardView) {
-        guard presentedViewController == nil else { return }
-        let keyboardY = keyboardTop.flatMap { $0 < view.bounds.maxY ? view.convert(CGPoint(x: 0, y: $0), to: nil).y : nil }
-        let editor = ComposerEditorViewController(text: card.text, selection: card.selectedRange, keyboardTop: keyboardY)
-        editor.onChange = { [weak self] text in self?.draftEdited(text) }
-        editor.onClose = { [weak self] text, selection, focused in
-            guard let self else { return }
-            restoringDraft = true
-            card.setText(text, selection: selection, animatesHeight: false)
-            restoringDraft = false
-            updatePrimary()
-            if focused { card.focus() }
+    // MARK: Replies and forwards
+
+    /// The next message answers `message`, kept with the draft.
+    private func reply(to message: MessagingWire.Message) {
+        guard message.id != replyTo?.id else { return card.focus() }
+        show(reply: message, forward: nil, animated: true)
+        draftEdited(card.text)
+        // Kept for its bar though the history may let it go.
+        Task { [feed] in await feed.refer(to: message) }
+        card.focus()
+        UIAccessibility.post(notification: .layoutChanged, argument: replyBar)
+    }
+
+    /// The next send forwards `forward`, after what is typed.
+    func attach(_ forward: MessageForward) {
+        show(reply: nil, forward: forward, animated: true)
+        draftEdited(card.text)
+        card.focus()
+        UIAccessibility.post(notification: .layoutChanged, argument: replyBar)
+    }
+
+    /// Closed: the next message answers and forwards nothing.
+    private func detach(animated: Bool = true) {
+        guard attached != nil else { return }
+        show(reply: nil, forward: nil, animated: animated)
+        draftEdited(card.text)
+    }
+
+    private func show(reply: MessagingWire.Message?, forward next: MessageForward?, animated: Bool) {
+        replyTo = reply
+        forward = next
+        let shows = attached != nil
+        updateReplyBar()
+        updatePrimary()
+        guard isViewLoaded, view.window != nil, animated else {
+            replyBar.alpha = shows ? 1 : 0
+            view.setNeedsLayout()
+            return
         }
-        self.editor = editor
-        present(editor, animated: true)
+        composerResized { [replyBar] in replyBar.alpha = shows ? 1 : 0 }
+    }
+
+    private func updateReplyBar() {
+        replyBar.accessibilityElementsHidden = attached == nil
+        guard let message = attached else { return }
+        readForwardFiles()
+        for file in message.attachments where channelMedia.files[file.digest] == nil { channelMedia.files[file.digest] = file }
+        if let forward {
+            replyBar.show(forwarding: forward, references: references) { [people] in people[$0]?.name }
+        } else {
+            replyBar.show(answering: message, references: references) { [people] in people[$0]?.name }
+        }
+    }
+
+    /// The files of messages on their way here are read where those are.
+    private func readForwardFiles() {
+        for forward in feedState.pending.compactMap(\.forward) + [forward].compactMap({ $0 }) where forward.message.channelId != channelId {
+            for file in forward.message.attachments {
+                channelMedia.files[file.digest] = file
+                channelMedia.origins[file.digest] = forward.message.channelId
+            }
+            for case .genui(_, let media) in forward.message.embeds {
+                for one in media {
+                    channelMedia.cardPictures.insert(one.digest)
+                    channelMedia.origins[one.digest] = forward.message.channelId
+                }
+            }
+        }
+    }
+
+    /// Says once that a message to be forwarded was deleted; the feed let it go.
+    private func sayForwardDeleted() {
+        guard feedState.forwardDeleted, visible, presentedViewController == nil else { return }
+        Task { [feed] in await feed.saidForwardDeleted() }
+        Alerts.show(Strings.Messaging.notSent, Strings.Messaging.messageDeleted, on: self)
+    }
+
+    /// The message being answered as it is now: edited, its bar says so;
+    /// deleted, there is nothing to answer.
+    private func followReply() {
+        if let forward {
+            // Forwarded where it stands, it is followed as it changes.
+            guard forward.message.channelId == channelId, let now = feedState.quoted(forward.message.id) else { return updateReplyBar() }
+            guard now.isAnswerable else {
+                detach()
+                return Alerts.show(Strings.Messaging.forward, Strings.Messaging.messageDeleted, on: self)
+            }
+            self.forward?.message = now
+            return updateReplyBar()
+        }
+        guard let answered = replyTo else { return }
+        let now = feedState.quoted(answered.id) ?? answered
+        guard now.isAnswerable else {
+            return detach()
+        }
+        replyTo = now
+        updateReplyBar()
+    }
+
+    /// Says once why a reply wasn't sent: it stays, with its words, to be
+    /// sent again on its own or discarded.
+    private func sayReplyDeleted() {
+        let refused = Set(feedState.pending.filter { $0.replyDeleted == true }.map(\.id))
+        guard let said = saidReplyDeleted else {
+            if feedState.loaded { saidReplyDeleted = refused }
+            return
+        }
+        guard !refused.isSubset(of: said), presentedViewController == nil else { return }
+        saidReplyDeleted = said.union(refused)
+        Alerts.show(Strings.Messaging.notSent, Strings.Messaging.replyDeleted, on: self)
     }
 
     /// A member picked for the `@` word at the caret: "@Name" in the text,
     /// and their ID sent with it while that stays.
     private func mentioned(_ person: ComposerSuggestion) {
+        // Happy: `@happy` in the text, which summons the writer's own agent; no one is mentioned.
+        if case .happy = person.kind {
+            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
+            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+            return
+        }
+        // Everyone: `@channel` in the text, sent as `mentionsChannel` while it stays.
+        if case .channel = person.kind {
+            pickedChannel = true
+            let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
+            card.setText(result.text, selection: NSRange(location: result.cursor, length: 0))
+            return
+        }
         guard case .person(let teammate) = person.kind else { return }
         picked[teammate.id] = teammate.name
         let result = Mentions.apply(person, to: card.text, selection: card.selectedRange)
@@ -885,12 +1192,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func send() {
         let typed = card.text
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !committing, !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
+        guard !committing, forward != nil || !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
         committing = true
         updatePrimary()
         typing?.stopped()
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
+        let everyone = MessagingRules.mentionsChannel(in: text, picked: pickedChannel)
         let original = pictures.images.map(\.id)
+        let (answered, forwarded) = (replyTo, forward)
         let directory = library.attachmentDirectory
         // Telegram's send: at the foot the message flies in from the
         // composer, from history it arrives with the scroll.
@@ -903,7 +1212,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             await pictures.ready()
             let selection = pictures.images.filter { original.contains($0.id) }
             // A failed preparation must not silently send only the text.
-            guard selection.count == original.count, !text.isEmpty || !selection.isEmpty else { transcript.flight = nil; return }
+            guard selection.count == original.count, forwarded != nil || !text.isEmpty || !selection.isEmpty else { transcript.flight = nil; return }
             do {
                 let files = try await Task.detached(priority: .userInitiated) {
                     var files: [MessagingDraftFile] = []
@@ -915,10 +1224,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                         throw error
                     }
                 }.value
-                await feed.send(id: id, text: text, mentions: mentioned, files: files)
+                await feed.send(id: id, text: text, mentions: mentioned, mentionsChannel: everyone, files: files, replyTo: answered, forward: forwarded)
+                if let sent = forwarded?.message ?? answered, attached?.id == sent.id, (forward == nil) == (forwarded == nil) { detach(animated: false) }
                 // Text the person typed during file preparation is still their draft.
                 if card.text == typed {
                     picked = [:]
+                    pickedChannel = false
                     card.setText("", selection: NSRange(location: 0, length: 0))
                 }
                 pictures.removeSent(selection.map(\.id))
@@ -934,6 +1245,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     // MARK: Messages
 
+    /// The same, for the harness and tests.
+    func heldActions(_ id: String) -> [MenuItem] { actions(id) }
+
     /// What a hold on message `id` offers besides Copy and Select.
     private func actions(_ id: String) -> [MenuItem] {
         if let pending = feedState.pending.first(where: { $0.id == id }) {
@@ -946,9 +1260,42 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
         let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
         let pin = message.isService ? nil : pinned?.item(for: message.id)
-        let info = message.authorUserId == session.home.userId && !message.isService
+        let info = message.isOwn(session.home.userId)
             ? receipts?.infoItem(message.id, host: self) { [weak self] userId in self?.openProfile(userId) } : nil
-        return [link, pin, info].compactMap { $0 } + ownActions(message)
+        // The reader's own agent's message: its conversation, which only they may open.
+        let happy = message.isAgent && message.agent?.ownerUserId == session.home.userId
+            ? MenuItem(title: Strings.Messaging.openMyHappy, icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
+        // Answered where the reader may post; forwarded from a preview too.
+        let reply = message.isAnswerable && joined != nil && session.home.serves("channelReplies")
+            ? MenuItem(title: Strings.Messaging.reply, icon: "arrow-undo-outline") { [weak self] in self?.reply(to: message) } : nil
+        let forward = message.isAnswerable && session.home.serves("channelForwards")
+            ? MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
+                guard let self else { return }
+                // Only a public channel is previewed.
+                let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
+                Forwarding.start(MessageForward(message, isPublic: isPublic), session: session, from: self)
+            } : nil
+        return [reply, forward, happy, link, pin, info].compactMap { $0 } + ownActions(message)
+    }
+
+    /// The reader's own @happy agent's conversation here: `agentId` when a
+    /// message of its names it, else the one the server says is theirs;
+    /// none until they first summoned it.
+    func openMyHappy(_ agentId: String? = nil) {
+        let (routes, channelId) = (library.routesForScreens, channelId)
+        Task { @MainActor [weak self] in
+            let found: String?
+            if let agentId { found = agentId } else {
+                do { found = try await routes.channelAgent(channelId) }
+                catch {
+                    if let self { Alerts.show(Strings.Messaging.failed, Store.describe(error), on: self) }
+                    return
+                }
+            }
+            guard let self else { return }
+            guard let found else { return Alerts.show(Strings.Messaging.noHappyYet, Strings.Messaging.noHappyYetBody, on: self) }
+            navigationController?.pushViewController(ChatViewController(session: session, agentId: found, title: Strings.Messaging.happy, spaceId: nil, intro: nil), animated: true)
+        }
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -987,10 +1334,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             return [MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) }]
         }
         var actions = [MenuItem(title: Strings.Messaging.markUnreadFromHere, icon: "mail-outline") { [weak self] in self?.markUnread(from: message) }]
-        if message.authorUserId == me {
+        // A forwarded message holds someone else's words: nobody edits it.
+        if message.isOwn(me), message.forwardedFrom == nil {
             actions.append(MenuItem(title: Strings.Messaging.edit, icon: "pencil") { [weak self] in self?.edit(message) })
         }
-        if message.authorUserId == me || admin || owner {
+        if message.isOwn(me) || admin || owner {
             actions.append(MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) })
         }
         return actions
@@ -1067,7 +1415,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// The channel's page: its members, topic and settings.
     private func openSettings() {
-        navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId, receipts: receipts), animated: true)
+        let settings = ChannelSettingsViewController(session: session, channelId: channelId, receipts: receipts)
+        settings.openMyHappy = { [weak self] in self?.openMyHappy() }
+        navigationController?.pushViewController(settings, animated: true)
     }
 }
 
@@ -1146,6 +1496,13 @@ extension ChannelViewController: AgentChatTranscriptHost {
             react(messageId, emoji: emoji)
         case .openArtifact(let artifact):
             openArtifact(artifact, session: session)
+        case .openSpace(let id, let title):
+            guard presentedViewController == nil else { return }
+            present(SpaceViewController(session: session, id: id, preview: false, title: title.isEmpty ? nil : title), animated: true)
+        case .openReply(let messageId):
+            _ = focus(HappyLink.Message(conversation: .channel(channelId), messageId: messageId))
+        case .openForwarded(let channelId, let messageId):
+            openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: rows, session: session)
         default:
             break
         }

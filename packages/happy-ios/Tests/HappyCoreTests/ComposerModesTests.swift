@@ -294,7 +294,7 @@ final class ModelModeOptionsTests: XCTestCase {
             ["yolo", "Yolo"],
             ["default", "Default"],
         ])
-        XCTAssertEqual(modes.first { $0.key == "safe-yolo" }?.description, "sandboxed, can escalate")
+        XCTAssertEqual(modes.first { $0.key == "safe-yolo" }?.description, "Runs in a sandbox and can request more access")
     }
 
     func testHacksApplyToMetadataOperatingModes() {

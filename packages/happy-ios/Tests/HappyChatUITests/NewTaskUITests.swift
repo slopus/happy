@@ -29,6 +29,10 @@ final class NewTaskUITests: XCTestCase {
         compose.tap()
         let composer = app.textViews["composer"]
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        // New work opens with the keyboard down; a tap brings it up.
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "new work brought the keyboard up")
+        composer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         composer.typeText("Half a thought")
         capture("new-task-typed")
@@ -43,6 +47,9 @@ final class NewTaskUITests: XCTestCase {
         compose.tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
         XCTAssertEqual(composer.value as? String, "Half a thought", "what was typed didn't come back")
+        // Tapped past its words, so the caret is at their end.
+        composer.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         composer.typeText(" about billing")
         let send = app.buttons["Send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))

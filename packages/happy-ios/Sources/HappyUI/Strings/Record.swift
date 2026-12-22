@@ -6,28 +6,28 @@ import Foundation
 extension Strings {
     enum Record {
         /// VoiceOver for the button.
-        static var dictate: String { "Dictate" }
-        static var dictateHint: String { "Hold to talk, let go to send. Slide left to cancel, up to keep talking hands-free." }
-        static var slideToCancel: String { "Slide to cancel" }
-        static var cancel: String { "Cancel" }
-        static var send: String { "Send" }
+        static var dictate: String { L.native_record_dictate }
+        static var dictateHint: String { L.native_record_dictateHint }
+        static var slideToCancel: String { L.native_record_slideToCancel }
+        static var cancel: String { L.native_record_cancel }
+        static var send: String { L.native_record_send }
         /// The locked pill: stop, and have the words as a draft.
-        static var stop: String { "Stop and edit" }
+        static var stop: String { L.native_record_stop }
         /// Settings › Agents: whether a task started from home's
         /// microphone opens.
-        static var opensTask: String { "Open task after dictating" }
-        static var opensTaskFooter: String { "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background. With a transcription service and Send Right Away off (Dictation), letting go opens a new task with the words as a draft instead, whatever this says." }
+        static var opensTask: String { L.native_record_opensTask }
+        static var opensTaskFooter: String { L.native_record_opensTaskFooter }
         /// Settings › Agents: whether a recording listens in two languages.
-        static var multilingual: String { "Multilingual dictation" }
-        static var multilingualFooter: String { "Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language." }
-        static var lock: String { "Slide up to lock" }
-        static var microphoneTitle: String { "Microphone access is off" }
-        static var microphoneMessage: String { "Allow Happy to use the microphone in Settings to dictate." }
-        static var speechTitle: String { "Speech recognition is off" }
-        static var speechMessage: String { "Allow Happy to recognize speech in Settings to dictate." }
-        static var unavailableTitle: String { "Dictation isn’t available" }
-        static var unavailableMessage: String { "This iPhone can’t recognize speech in your language on the device." }
-        static var nothingHeard: String { "Nothing was heard" }
-        static var openSettings: String { "Open Settings" }
+        static var multilingual: String { L.native_record_multilingual }
+        static var multilingualFooter: String { L.native_record_multilingualFooter }
+        static var lock: String { L.native_record_lock }
+        static var microphoneTitle: String { L.native_record_microphoneTitle }
+        static var microphoneMessage: String { L.native_record_microphoneMessage }
+        static var speechTitle: String { L.native_record_speechTitle }
+        static var speechMessage: String { L.native_record_speechMessage }
+        static var unavailableTitle: String { L.native_record_unavailableTitle }
+        static var unavailableMessage: String { L.native_record_unavailableMessage }
+        static var nothingHeard: String { L.native_record_nothingHeard }
+        static var openSettings: String { L.native_record_openSettings }
     }
 }

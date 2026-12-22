@@ -144,7 +144,6 @@ enum SettingsAnalytics {
         case I.dictationOpensTask.id: (.settingDictationOpensTask, nil)
         case I.multilingualDictation.id: (.settingMultilingualDictation, nil)
         case I.chatPages.id: (.settingChatPages, nil)
-        case I.contextRing.id: (.settingContextRing, nil)
         case I.subtleSend.id: (.settingSubtleSend, nil)
         case "server-sign-in": (.accountSignInAgain, nil)
         case "disconnect": (.phoneUnpair, nil)

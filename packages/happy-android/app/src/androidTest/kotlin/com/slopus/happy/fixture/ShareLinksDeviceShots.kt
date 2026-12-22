@@ -127,8 +127,12 @@ class ShareLinksDeviceShots {
             added.id
         }
         connection = id
-        val files = ArtifactClient(AgentClient(Agent(request), "fixture"))
-        val reader = ReferenceReader(scope, MutableStateFlow(AgentCatalog()), emptyFlow(), readArtifact = { files.artifact(it) }, readUsers = { emptyMap() })
+        val client = AgentClient(Agent(request), "fixture")
+        val files = ArtifactClient(client)
+        val reader = ReferenceReader(
+            scope, MutableStateFlow(AgentCatalog()), emptyFlow(),
+            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+        )
         val conversation = Conversation(
             api = ConversationApi(request),
             signals = emptyFlow(),

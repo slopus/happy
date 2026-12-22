@@ -2,6 +2,7 @@ package com.slopus.happy.ui.messaging
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,11 +21,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.HappyLink
@@ -41,7 +47,10 @@ import com.slopus.happy.autocomplete.findActiveWord
 import com.slopus.happy.autocomplete.mentionMarkdown
 import com.slopus.happy.autocomplete.searchPeople
 import com.slopus.happy.autocomplete.shownDraft
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.messaging.ChannelMention
 import com.slopus.happy.messaging.ChannelMessage
+import com.slopus.happy.messaging.HappyAgent
 import com.slopus.happy.messaging.MAX_MENTIONS
 import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.MESSAGING_FILE_LIMIT
@@ -52,6 +61,7 @@ import com.slopus.happy.references.HappyMarkdownLinks
 import com.slopus.happy.ui.autocomplete.rememberComposerAutocomplete
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.GlassSource
+import com.slopus.happy.ui.components.glass
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.conversation.ComposerAttachment
 import com.slopus.happy.ui.conversation.ComposerAttachmentBridge
@@ -59,20 +69,47 @@ import com.slopus.happy.ui.conversation.ComposerEditor
 import com.slopus.happy.ui.conversation.ComposerReturn
 import com.slopus.happy.ui.conversation.ComposerSuggestionDock
 import com.slopus.happy.ui.conversation.ConversationComposer
+import com.slopus.happy.ui.conversation.ConversationComposerSpec
+import com.slopus.happy.ui.conversation.QuotePicture
 import com.slopus.happy.ui.conversation.SendFlight
+import com.slopus.happy.ui.conversation.quoteWords
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
 
 private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxPhotoBytes = MESSAGING_PHOTO_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
 
-/** Channels offer only their own members, with the agent composer's person rows and caret handling. */
-internal class ChannelMentionSuggestions(private val members: List<TeamUser>) : SuggestionSource {
+/**
+ * Channels offer the reader's own Happy first ([Suggestion.Happy], where the
+ * server has channel agents, [happy]) while the word could still be `@happy`,
+ * then `@channel` ([Suggestion.Channel], in a channel whose server takes it,
+ * [everyone]) while the word could still be that, then only their own
+ * members, with the agent composer's person rows and caret handling.
+ * [onEveryone] hears `@channel` picked, so the send can say so.
+ */
+internal class ChannelMentionSuggestions(
+    private val members: List<TeamUser>,
+    private val happy: Boolean = true,
+    private val everyone: Boolean = false,
+    private val onEveryone: () -> Unit = {},
+) : SuggestionSource {
     override fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, listOf('@'))?.activeWord
 
-    override suspend fun suggestions(query: String): List<Suggestion> = searchPeople(members, query.removePrefix("@"), self = null)
-        .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+    override suspend fun suggestions(query: String): List<Suggestion> {
+        val typed = query.removePrefix("@")
+        val agent = if (happy && HappyAgent.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Happy) else emptyList()
+        val channel = if (everyone && ChannelMention.TOKEN.removePrefix("@").startsWith(typed, ignoreCase = true)) listOf(Suggestion.Channel) else emptyList()
+        return agent + channel + searchPeople(members, typed, self = null).mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+    }
+
+    override fun pick(suggestion: Suggestion): Boolean {
+        if (suggestion == Suggestion.Channel) onEveryone()
+        return false
+    }
 }
+
+/** Whether a send mentions everyone: `@channel` was picked ([picked]) and the words still hold it. */
+internal fun channelMentionsEveryone(picked: Boolean, words: String): Boolean = picked && ChannelMention.WORD.containsMatchIn(words)
 
 /** The draft carries explicit user links; the wire carries plain text and separate IDs. */
 internal fun channelDraftMessage(draft: String, members: Collection<String>): Pair<String, List<String>> {
@@ -140,6 +177,61 @@ internal fun ChannelComposerEditor(draft: ChannelDraft) {
     ComposerEditor(opened = draft.caret, text = draft.text, onTextChange = draft.change, onClose = draft::collapse)
 }
 
+/** What stands over the composer to go with the next send: the message it answers ([Reply]) or the one it forwards here ([Forward]). */
+@androidx.compose.runtime.Immutable
+data class ComposerAttached(val kind: Kind, val quote: ConversationRow.ReplyQuote) {
+    enum class Kind(val tag: String, val cancelTag: String) {
+        Reply(ChannelTags.REPLYING, ChannelTags.REPLY_CANCEL), Forward(ChannelTags.FORWARDING, ChannelTags.FORWARD_CANCEL)
+    }
+}
+
+/**
+ * What goes with the next message, over the composer in the editing banner's
+ * place, on the composer's own glass ([backdrop]) so nothing of the page or
+ * its wallpaper shows through its words: a card of the pill's edges
+ * ([ConversationComposerSpec.inset]) and corner, 8 over it, 48 high at least.
+ * In it a 16 undo-arrow glyph (redo for a forward) 16 in, 6 from the
+ * message's first picture where it has one (28 square, 8 before the words),
+ * then "Replying to <name>" or "Forwarding from <name>" (13/18 semibold)
+ * over its first words, or what it is (13/18), each on one line in
+ * textSecondary, and a 48 Close at the end. "Replying to a message" alone
+ * while the original isn't read. TalkBack reads its words as one stop, as
+ * it comes.
+ */
+@Composable
+internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)?, onCancel: () -> Unit, backdrop: GlassSource? = null) {
+    val colors = HappyTheme.colors
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(ConversationComposerSpec.restCorner)
+    val quote = attached.quote
+    val forward = attached.kind == ComposerAttached.Kind.Forward
+    Row(
+        Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = ConversationComposerSpec.inset, end = ConversationComposerSpec.inset, top = 8.dp)
+            .testTag(attached.kind.tag)
+            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors.dark), com.slopus.happy.ui.components.rememberGlassBlur())
+            .clip(shape)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (forward) Ionicon.ArrowRedoOutline else Ionicon.ArrowUndoOutline, 16.dp, colors.textSecondary)
+        val picture = quote.media
+        if (picture != null && loadPicture != null) Box(Modifier.padding(start = 6.dp, end = 2.dp)) { QuotePicture(picture, loadPicture) }
+        Column(Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp).weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(
+                when {
+                    forward -> stringResource(R.string.messaging_forwarding_from, quote.author.orEmpty())
+                    quote.author != null -> stringResource(R.string.messaging_replying_to, quote.author)
+                    else -> stringResource(R.string.messaging_replying_to_message)
+                },
+                style = ChannelSpec.replyName, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            quoteWords(quote)?.let { Text(it, style = ChannelSpec.quiet, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        IconButton(onClick = onCancel, modifier = Modifier.testTag(attached.kind.cancelTag)) {
+            Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(if (forward) R.string.messaging_forward_cancel else R.string.messaging_reply_cancel))
+        }
+    }
+}
+
 /** Adapts channel text, members and transfers to the existing conversation composer; it owns no input UI. */
 @Composable
 internal fun ChannelComposerDock(
@@ -147,6 +239,8 @@ internal fun ChannelComposerDock(
     placeholder: String,
     members: List<String>,
     people: Map<String, TeamUser>,
+    /** `@channel` is offered: a channel, not a DM, whose server takes it. */
+    everyone: Boolean = false,
     glass: GlassSource,
     flight: SendFlight,
     editing: ChannelMessage?,
@@ -159,7 +253,15 @@ internal fun ChannelComposerDock(
     onRemoveAttachment: (String) -> Unit,
     onRetryAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
-    onSend: (String, List<String>) -> Boolean,
+    /** What goes with the next message; null for nothing. */
+    attached: ComposerAttached? = null,
+    /** Reads [attached]'s picture. */
+    loadPicture: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)? = null,
+    /** Counts each time something was just put over the composer, which brings it the focus; what was kept from before doesn't. */
+    attachAsks: Int = 0,
+    onCancelAttached: () -> Unit = {},
+    /** The words, the members they name, and whether they mention everyone (`@channel`). */
+    onSend: (String, List<String>, Boolean) -> Boolean,
 ) {
     val resources = LocalResources.current
     val context = LocalContext.current
@@ -170,13 +272,19 @@ internal fun ChannelComposerDock(
     var queuedCount by remember { mutableIntStateOf(0) }
     val text = draft.text
     val changeText = draft.change
+    // `@channel` counts only once picked from the list, and while the draft still holds it; an edit can't change it.
+    var everyonePicked by rememberSaveable(editing?.id) { mutableStateOf(false) }
     fun submit(words: String): Boolean {
         val (plain, ids) = channelDraftMessage(words, members)
-        val sent = onSend(plain, ids)
-        if (sent && editing == null) changeText("")
+        val sent = onSend(plain, ids, editing == null && everyone && channelMentionsEveryone(everyonePicked, plain))
+        if (sent && editing == null) {
+            changeText("")
+            everyonePicked = false
+        }
         return sent
     }
     LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
+    LaunchedEffect(attachAsks) { if (attachAsks > 0) focusAsks++ }
     LaunchedEffect(queuedCaption, text, editing?.id, draftFiles) {
         val caption = queuedCaption ?: return@LaunchedEffect
         if (editing != null || text != caption || draftFiles.any { it.failure != null }) queuedCaption = null
@@ -186,7 +294,9 @@ internal fun ChannelComposerDock(
         }
     }
     BackHandler(enabled = editing != null, onBack = onCancelEdit)
-    val suggestions = remember(members, people) { ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }) }
+    val suggestions = remember(members, people, everyone, editing == null) {
+        ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }, everyone = everyone && editing == null, onEveryone = { everyonePicked = true })
+    }
     val autocomplete = rememberComposerAutocomplete(text, suggestions, changeText)
     val transfers = if (editing != null || onAddAttachments == null) null else ComposerAttachmentBridge(
         accepts = ChannelFiles,
@@ -225,6 +335,7 @@ internal fun ChannelComposerDock(
                 }
             }
         }
+        if (editing == null && attached != null) AttachedBar(attached, loadPicture, onCancelAttached, glass)
         ConversationComposer(
             state = null,
             text = text,
@@ -242,7 +353,8 @@ internal fun ChannelComposerDock(
             barFoot = barFoot,
             placeholder = placeholder,
             attachments = transfers,
-            extraContent = editing?.attachments?.isNotEmpty() == true,
+            // A forward goes with no words of its own.
+            extraContent = if (editing != null) editing.attachments.isNotEmpty() else attached?.kind == ComposerAttached.Kind.Forward,
             showAttach = transfers != null,
             savingEdit = editing != null,
         )

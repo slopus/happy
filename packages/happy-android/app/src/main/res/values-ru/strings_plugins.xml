@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">Подключено</string>
     <string name="plugins_connected_body">Теперь агенты могут пользоваться %1$s.</string>
     <string name="plugins_guide">Инструкция</string>
-    <string name="plugins_groups_on">Включено групп: %1$d из %2$d</string>
     <string name="plugins_done">Готово</string>
     <string name="plugins_play_video">Смотреть видео</string>
     <plurals name="plugins_action_count">
@@ -108,4 +107,5 @@
         <item quantity="other">в %1$d группы</item>
     </plurals>
     <string name="plugins_discover_empty">Вы установили все плагины.</string>
+    <string name="plugins_groups_on">Включено групп: %1$d из %2$d</string>
 </resources>

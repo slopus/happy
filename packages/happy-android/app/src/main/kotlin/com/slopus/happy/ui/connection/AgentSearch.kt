@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -266,7 +267,7 @@ sealed interface AgentSearchResult {
         val title: String = "",
         val detail: String? = null,
     ) : AgentSearchResult {
-        /** Home's own pages (Activity, Artifacts, Plugins, Pipelines), which only the phone has, draw as home draws them. */
+        /** Home's own pages (Activity, Artifacts, Automations, Plugins, Pipelines), which only the phone has, draw as home draws them. */
         val drawn: AgentSearchResult?
             get() = local.takeIf { (it as? Home)?.item?.row?.homePage == true }
     }
@@ -286,6 +287,10 @@ data class AgentSearchSources(
     val artifacts: List<Artifact> = emptyList(),
     /** The active tasks the person isn't in, which home doesn't list (desktop's task directory). */
     val tasks: List<Task> = emptyList(),
+    /** The Spaces the phone holds (open ones and those shared with the person), found as the daemon finds them. */
+    val spaces: List<SearchHit.Space> = emptyList(),
+    /** The automata the person sees (`GET /v0/automata`), each opening its conversation. */
+    val automata: List<SearchHit.Automaton> = emptyList(),
 ) {
     data class Surface(val row: AgentFeedRow.Surface, val joined: Boolean, val updatedAt: Long = 0)
 
@@ -410,7 +415,9 @@ private class Local(
     /** What it is and where, under its title (desktop's own rows' meta). */
     val detail: String? = null,
     val updatedAt: Long = 0,
-    val result: (HomeCardPlace) -> AgentSearchResult,
+    /** What it is as the daemon would have said it, for what the phone draws no row of (a Space, an automaton). */
+    val hit: SearchHit? = null,
+    val result: (HomeCardPlace) -> AgentSearchResult?,
 ) {
     /** How well its name answers the query ([AgentSearch.rank]), once ranked. */
     var rank = 0
@@ -448,6 +455,14 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
         // The daemon finds a document by this key too, so one found here by its title isn't offered again for its words.
         val key = if (artifact.ref.type == CollaborativeType.DOCUMENT) "document:${artifact.ref.id}" else "artifact:${artifact.ref.id}"
         candidates += Local(key, artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt) { AgentSearchResult.Artifact(artifact.ref, it) }
+    }
+    // Spaces and automata have no home row: found here, they draw and open as the daemon's own results do.
+    if (feed.spaces) for (space in sources.spaces) {
+        candidates += Local(space.key, space.title, listOf(words.space), if (space.joined) 0 else 1, hit = space) { null }
+    }
+    for (automaton in sources.automata) {
+        if (automaton.archived || automaton.agentId == null) continue
+        candidates += Local(SearchHit.fusionKey(automaton), automaton.name, listOfNotNull(words.automaton, automaton.username), 0, hit = automaton) { null }
     }
     val folders = conversationFolders(feed)
     // The depth of the bot or task the rows under it are subtasks of, and the titles they add to what finds it.
@@ -579,8 +594,8 @@ fun agentSearchResults(
     val found = ArrayList<AgentSearchResult>()
     fused.forEachIndexed { index, one ->
         val place = HomeCardPlace(first = index == 0, last = index == fused.lastIndex)
-        val hit = one.remote
         val mine = one.local
+        val hit = one.remote ?: mine?.hit
         // A thing both found is the phone's row, with the words the daemon found it by under it.
         val snippet = hit?.let(::searchHitSnippet)
         found += AgentSearchResult.Found(
@@ -771,6 +786,8 @@ fun AgentSearchResults(
     onOpenInbox: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    onOpenAutomations: () -> Unit = {},
+    onOpenWidgets: (String?) -> Unit = {},
     /** Opens what the daemon found that the phone draws no row of; null for what opens nothing (a project, as on home). */
     onOpenHit: (SearchHit) -> (() -> Unit)? = { null },
     /** The team members read so far ([com.slopus.happy.agent.TeamDirectory]), whose pictures People wear. */
@@ -796,23 +813,7 @@ fun AgentSearchResults(
                 // A search result is drawn as the phone's row where it has one, else as the daemon's.
                 val result = if (found is AgentSearchResult.Found) found.drawn ?: found else found
                 when (result) {
-                    is AgentSearchResult.Heading -> Box(
-                        modifier = Modifier
-                            .contentMaxWidth(LocalWindowLayout.current)
-                            .padding(top = AgentSearchSpec.headingGap)
-                            .height(AgentSearchSpec.headingHeight)
-                            .padding(start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset, end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd, bottom = AgentSearchSpec.headingBottom),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        Text(
-                            result.title,
-                            style = AgentSearchSpec.heading,
-                            color = colors.grouped.sectionTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
+                    is AgentSearchResult.Heading -> SearchHeading(result.title)
                     is AgentSearchResult.Home -> AgentHomeCardRow(
                         item = result.item,
                         modifier = Modifier,
@@ -822,6 +823,8 @@ fun AgentSearchResults(
                         onOpenArtifacts = onOpenArtifacts,
                         onOpenPlugins = onOpenPlugins,
                         onOpenPipelines = onOpenPipelines,
+                        onOpenAutomations = onOpenAutomations,
+                        onOpenWidgets = onOpenWidgets,
                         onOpenSurface = onOpenSurface,
                         onOpenFeed = onOpenFeed,
                         onOpenInbox = onOpenInbox,
@@ -853,7 +856,8 @@ fun AgentSearchResults(
                         when (val local = result.local) {
                             is AgentSearchResult.Home -> when (val row = local.item.row) {
                                 is AgentFeedRow.Conversation -> AgentSearchEntryRow(
-                                    result.title.ifBlank { untitled }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
+                                    result.title.ifBlank { draftTitle(row.draft, null, untitled) }, Ionicon.ChatbubbleEllipsesOutline, result.place, tag, result.detail,
+                                    placeholder = result.title.isBlank() && row.draft,
                                     onClick = { onOpenConversation(row.agentId) },
                                     mark = { if (AgentHomeSpec.hasMark(row.kind)) ConversationMark(row, AgentHomeSpec.mark) else Icon(Ionicon.ChatbubbleEllipsesOutline, 22.dp, colors.text) },
                                 )
@@ -876,23 +880,44 @@ fun AgentSearchResults(
             }
         }
         if (query.isNotBlank() && results.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = AgentSearchSpec.nothingFoundGap - AgentSearchSpec.pillVertical, start = AgentSearchSpec.nothingFoundSide, end = AgentSearchSpec.nothingFoundSide)
-                    .clip(CircleShape)
-                    .background(colors.surfaceHigh)
-                    .padding(horizontal = AgentSearchSpec.pillHorizontal, vertical = AgentSearchSpec.pillVertical),
-            ) {
-                Text(
-                    stringResource(R.string.settings_nothing_found),
-                    style = AgentSearchSpec.nothingFound,
-                    color = colors.text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag(AgentSearchTags.NO_RESULTS),
-                )
-            }
+            SearchNothingFound(stringResource(R.string.settings_nothing_found), AgentSearchTags.NO_RESULTS, Modifier.align(Alignment.TopCenter))
         }
+    }
+}
+
+/** A section's title over its card, in search and in the chat picker. */
+@Composable
+internal fun SearchHeading(title: String) {
+    Box(
+        modifier = Modifier
+            .contentMaxWidth(LocalWindowLayout.current)
+            .padding(top = AgentSearchSpec.headingGap)
+            .heightIn(min = AgentSearchSpec.headingHeight)
+            .padding(start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset, end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd, bottom = AgentSearchSpec.headingBottom),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            title,
+            style = AgentSearchSpec.heading,
+            color = HappyTheme.colors.grouped.sectionTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+    }
+}
+
+/** Nothing answers what was typed: one line in a capsule, where the results would start. */
+@Composable
+internal fun SearchNothingFound(text: String, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(top = AgentSearchSpec.nothingFoundGap - AgentSearchSpec.pillVertical, start = AgentSearchSpec.nothingFoundSide, end = AgentSearchSpec.nothingFoundSide)
+            .clip(CircleShape)
+            .background(HappyTheme.colors.surfaceHigh)
+            .padding(horizontal = AgentSearchSpec.pillHorizontal, vertical = AgentSearchSpec.pillVertical),
+    ) {
+        Text(text, style = AgentSearchSpec.nothingFound, color = HappyTheme.colors.text, textAlign = TextAlign.Center, modifier = Modifier.testTag(tag))
     }
 }
 
@@ -907,6 +932,7 @@ private fun artifactGlyph(type: String): Ionicon = when (type) {
     CollaborativeType.TODO -> Ionicon.CheckboxOutline
     CollaborativeType.CALENDAR -> Ionicon.CalendarOutline
     "gen_ui" -> Ionicon.CodeWorkingOutline
+    "model" -> Ionicon.CubeOutline
     else -> Ionicon.CubeOutline
 }
 

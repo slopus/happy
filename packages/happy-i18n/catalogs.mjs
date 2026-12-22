@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-export const languages = ['en', 'ru', 'pl', 'es', 'it', 'pt', 'ca', 'zh-Hans', 'zh-Hant', 'ja'];
+export const languages = ['en', 'ru', 'pl', 'es', 'it', 'pt', 'ca', 'zh-Hans', 'zh-Hant', 'ja', 'de', 'ko', 'fr'];
 export const parameters = JSON.parse(readFileSync(new URL('./translations/parameters.json', import.meta.url), 'utf8'));
 
 export function readCatalog(code) {
@@ -19,6 +19,12 @@ function pluralCategory(kind, value) {
         if (n === 1) return 'one';
         if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return 'few';
         return 'many';
+    }
+    if (kind === 'plural-fr') {
+        // CLDR French: 0 and 1 are `one`; exact millions are `many`.
+        if (n === 0 || n === 1) return 'one';
+        if (Number.isInteger(n) && n % 1_000_000 === 0) return 'many';
+        return 'other';
     }
     return value === 1 ? 'one' : 'other';
 }

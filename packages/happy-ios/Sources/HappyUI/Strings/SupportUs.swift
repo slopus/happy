@@ -3,22 +3,22 @@ import Foundation
 extension Strings {
     public enum SupportUs {
         // Existing happy-app copy, including its graceful purchase failure.
-        public static var title: String { localized("settings.supportUs", "Support us") }
-        public static var subtitle: String { localized("settings.supportUsSubtitle", "Support project development") }
-        public static var thankYou: String { localized("settings.supportUsSubtitlePro", "Thank you for your support!") }
-        public static let unavailable = "Purchases are unavailable right now. Please try again later."
+        public static var title: String { L.settings_supportUs }
+        public static var subtitle: String { L.settings_supportUsSubtitle }
+        public static var thankYou: String { L.settings_supportUsSubtitlePro }
+        public static var unavailable: String { L.native_supportUs_unavailable }
 
         // Native's interim purchase page; the RN app hosts these controls
         // inside its remotely configured paywall instead.
-        public static let subscriptions = "Subscriptions"
-        public static let subscribe = "Subscribe"
-        public static let restore = "Restore purchases"
-        public static let notAvailable = "Unavailable"
-        public static let restoreUnavailable = "Restoring purchases is unavailable right now. Please try again later."
-        public static let statusUnavailable = "Subscription status is unavailable in this version. Manage existing subscriptions in the store where you subscribed."
-        public static let manage = "Manage subscriptions"
-        public static let appStore = "App Store"
-        public static let manageFooter = "App Store opens subscriptions for your Apple Account. For subscriptions bought elsewhere, use the original store."
-        public static let linkFailed = "Couldn't open the link. Please try again."
+        public static var subscriptions: String { L.native_supportUs_subscriptions }
+        public static var subscribe: String { L.native_supportUs_subscribe }
+        public static var restore: String { L.native_supportUs_restore }
+        public static var notAvailable: String { L.native_supportUs_notAvailable }
+        public static var restoreUnavailable: String { L.native_supportUs_restoreUnavailable }
+        public static var statusUnavailable: String { L.native_supportUs_statusUnavailable }
+        public static var manage: String { L.native_supportUs_manage }
+        public static var appStore: String { L.native_supportUs_appStore }
+        public static var manageFooter: String { L.native_supportUs_manageFooter }
+        public static var linkFailed: String { L.native_supportUs_linkFailed }
     }
 }

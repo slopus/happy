@@ -148,7 +148,7 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
                     guard !self.closed else { return }
                     self.microphoneWanted = allowed
                     if !allowed {
-                        self.events.microphone(.unavailable("Microphone access is off. Turn it on in Settings."))
+                        self.events.microphone(.unavailable(AppLocalization.text.native_happyCalls_micOff))
                         return
                     }
                     self.events.microphone(.opening)
@@ -192,7 +192,7 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
         guard !closed else { return }
         Self.current.withLock { $0 = self }
         microphoneWanted = microphone
-        if !microphone { events.microphone(.unavailable("Microphone access is off. Turn it on in Settings.")) }
+        if !microphone { events.microphone(.unavailable(AppLocalization.text.native_happyCalls_micOff)) }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: nil) { [weak self] note in
             guard let self, let changed = note.object as? AVAudioEngine else { return }
@@ -238,7 +238,7 @@ public final class HappyCallMediaEngine: HappyCallMedia, @unchecked Sendable {
             } catch {
                 HappyCallMediaLog.note("microphone \(error)")
                 audioStop()
-                events.microphone(.unavailable("Microphone unavailable. Try again"))
+                events.microphone(.unavailable(AppLocalization.text.native_happyCalls_micUnavailable))
             }
         }
         do {

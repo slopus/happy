@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_shares.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="shares_share">Teilen…</string>
+    <string name="shares_share_link">Link teilen</string>
+    <string name="shares_title">„%1$s“ teilen</string>
+    <string name="shares_search_people">Personen suchen</string>
+    <string name="shares_message_hint">Nachricht hinzufügen (optional)</string>
+    <string name="shares_send">Teilen</string>
+    <string name="shares_no_people">Noch niemand sonst ist auf diesem Server.</string>
+    <string name="shares_done">Geteilt</string>
+    <string name="shares_error_forbidden">Du kannst das nicht teilen.</string>
+    <string name="shares_error_not_visible">Das ist für dich nicht mehr verfügbar.</string>
+    <string name="shares_error_bad_users">Einige dieser Personen können es nicht empfangen.</string>
+    <string name="shares_error_too_many">Zu viele Personen auf einmal. Wähle weniger aus.</string>
+    <string name="shares_error_failed">Happy konnte keine Verbindung zum Teilen herstellen. Versuche es erneut.</string>
+    <string name="shares_new">Neu</string>
+    <string name="shares_shared_by">Geteilt von %1$s</string>
+</resources>

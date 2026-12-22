@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 import UltraView
 
@@ -124,6 +125,9 @@ final class GenUIForm {
     private(set) var served = false
     private(set) var call: (agentId: String, callId: String)?
     weak var client: AgentClient?
+    /// Where `submit` sends a GenUI Forms request's answer (the tray's,
+    /// through `FormInbox`), in place of a tool call's route.
+    var sink: ((_ element: String, _ values: [String: JSONValue]) async -> GenUIFormReply)?
     private let shown = NSHashTable<GenUIFormBinding>.weakObjects()
 
     init(identity: String) {
@@ -227,7 +231,8 @@ final class GenUIForm {
     /// was activated: every field is checked here first, then the answer
     /// goes, once, under one ID for every try.
     func submit(element: String) {
-        guard editable, let call, let client else { return }
+        let sink = sink
+        guard editable, sink != nil || (call != nil && client != nil) else { return }
         let values = Dictionary(uniqueKeysWithValues: inputs.map { ($0.input.name, value($0.input.name)) })
         let found = GenUIFormCheck.issues(inputs.map(\.input), values)
         guard found.isEmpty else {
@@ -243,8 +248,12 @@ final class GenUIForm {
         phase = .sending(element: element)
         changedAll()
         let answers = Dictionary(uniqueKeysWithValues: inputs.map { ($0.input.name, values[$0.input.name]!.json(for: $0.input)) })
+        let call = call, client = client
         Task { [weak self] in
-            let reply = await client.formSubmissions.submit(agentId: call.agentId, callId: call.callId, element: element, values: answers, via: client)
+            let reply: GenUIFormReply
+            if let sink { reply = await sink(element, answers) }
+            else if let call, let client { reply = await client.formSubmissions.submit(agentId: call.agentId, callId: call.callId, element: element, values: answers, via: client) }
+            else { reply = .failed }
             self?.heard(reply)
         }
     }

@@ -100,7 +100,7 @@ final class DocumentHistoryViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: DocumentHistoryCell.reuse, for: indexPath) as! DocumentHistoryCell
         let change = changes[indexPath.row]
-        let when = Date(timeIntervalSince1970: change.createdAt / 1000).formatted(date: .abbreviated, time: .shortened)
+        let when = Date(timeIntervalSince1970: change.createdAt / 1000).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale))
         let detail = indexPath.row == 0 ? "\(when) · \(Strings.Documents.current)" : "\(when) · \(Strings.Documents.size(change.size))"
         cell.show(title: author(change), detail: detail, face: change.actor.userId.flatMap { faces[$0] }, seed: change.actor.userId ?? change.actor.agentId ?? "agent")
         cell.accessibilityIdentifier = "document.history.\(change.seq)"

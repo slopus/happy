@@ -12,18 +12,41 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- GenUI Forms: the tray over the composer, transcript records and home's labels, over fixtures (ui/forms/FormsFixturesActivity). -->
+        <activity
+            android:name=".ui.forms.FormsFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- A Happy Agent chat's Group tool calls over an in-memory computer (ui/conversation/ToolSectionsFixturesActivity). -->
         <activity
             android:name=".ui.conversation.ToolSectionsFixturesActivity"
+            android:exported="true" />
+        <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
+        <activity
+            android:name=".ui.knowledge.KnowledgeFixturesActivity"
             android:exported="true" />
         <!-- The Pipelines page over an in-memory Happy Cloud server (ui/pipelines/PipelinesFixturesActivity). -->
         <activity
             android:name=".ui.pipelines.PipelinesFixturesActivity"
             android:exported="true" />
+        <!-- A channel with members' @happy agents in it over fixed data (ui/messaging/ChannelAgentsFixturesActivity). -->
+        <activity
+            android:name=".ui.messaging.ChannelAgentsFixturesActivity"
+            android:exported="true" />
         <!-- A channel naming an artifact, and the 3D model viewer, over fixed data (ui/messaging/ReferencesFixturesActivity). -->
         <activity
             android:name=".ui.messaging.ReferencesFixturesActivity"
             android:exported="true" />
+        <!-- Home drawn from the new sidebar's layout over the sidebar routes in memory (ui/connection/SidebarFixturesActivity). -->
+        <activity
+            android:name=".ui.connection.SidebarFixturesActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
+        <!-- The New Tab page over in-memory channels, DMs and people (ui/conversation/NewTabFixturesActivity). -->
+        <activity
+            android:name=".ui.conversation.NewTabFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- The header's viewers over an in-memory computer (ui/viewers/ViewersFixturesActivity). -->
         <activity
             android:name=".ui.viewers.ViewersFixturesActivity"

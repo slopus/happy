@@ -458,7 +458,7 @@ internal fun SessionInfoContent(
                     modifier = Modifier.testTag(SessionInfoTags.COPY_METADATA),
                 )
                 Item(
-                    title = stringResource(R.string.session_info_copy_metadata) + "\n& Client Logs",
+                    title = stringResource(R.string.session_info_copy_metadata_and_logs),
                     icon = { SettingsTile(Ionicon.DocumentTextOutline, SettingsTiles.blue) },
                     onClick = {
                         scope.launch {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shares_share">分享…</string>
+    <string name="shares_share_link">分享連結</string>
+    <string name="shares_title">分享「%1$s」</string>
+    <string name="shares_search_people">搜尋成員</string>
+    <string name="shares_message_hint">新增訊息（選填）</string>
+    <string name="shares_send">分享</string>
+    <string name="shares_no_people">此伺服器上尚無其他成員。</string>
+    <string name="shares_done">已分享</string>
+    <string name="shares_error_forbidden">你無法分享此內容。</string>
+    <string name="shares_error_not_visible">此內容對你已無法使用。</string>
+    <string name="shares_error_bad_users">其中有些人無法接收。</string>
+    <string name="shares_error_too_many">一次選擇的人數過多，請減少人數。</string>
+    <string name="shares_error_failed">Happy 無法連線以分享此內容，請重試。</string>
+    <string name="shares_new">新</string>
+    <string name="shares_shared_by">%1$s 分享</string>
+</resources>

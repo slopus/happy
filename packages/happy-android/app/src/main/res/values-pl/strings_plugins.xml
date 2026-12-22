@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">Połączono</string>
     <string name="plugins_connected_body">Agenci mogą już korzystać z %1$s.</string>
     <string name="plugins_guide">Poradnik</string>
-    <string name="plugins_groups_on">Włączone grupy: %1$d z %2$d</string>
     <string name="plugins_done">Gotowe</string>
     <string name="plugins_play_video">Odtwórz wideo</string>
     <plurals name="plugins_action_count">
@@ -108,4 +107,5 @@
         <item quantity="other">w %1$d grupy</item>
     </plurals>
     <string name="plugins_discover_empty">Masz już zainstalowane wszystkie wtyczki.</string>
+    <string name="plugins_groups_on">Włączone grupy: %1$d z %2$d</string>
 </resources>

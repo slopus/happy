@@ -6,31 +6,31 @@ import Foundation
 // (`cloud_account_waitlist_*`). English only, as the welcome's are.
 extension Strings {
     enum CloudWaitlist {
-        static let title = "Reserve server handle"
+        static var title: String { L.native_cloudWaitlist_title }
         /// His note, one paragraph, where the address isn't known.
-        static let body = "Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll hold it until it’s your turn."
+        static var body: String { L.native_cloudWaitlist_body }
         /// His note with the address in bold; never the person's name.
         static func contact(_ email: String) -> String {
-            "Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll email you at \(email) when it’s your turn."
+            L.native_cloudWaitlist_contact(email: email)
         }
         /// Right under his note, beside the picture: who is speaking.
-        static let signature = "Kirill, Happy co-founder"
-        static let join = "Reserve and join waitlist"
+        static var signature: String { L.native_cloudWaitlist_signature }
+        static var join: String { L.native_cloudWaitlist_join }
 
         /// Joined: the handle held.
-        static let joinedTitle = "You’re on the waitlist!"
+        static var joinedTitle: String { L.native_cloudWaitlist_joinedTitle }
         /// At the locked field's end once joined, before the green check.
-        static let secured = "Secured"
+        static var secured: String { L.native_cloudWaitlist_secured }
         /// Joined, under the field, over Email me, X and Discord.
-        static let offer = "Don’t want to wait your turn? Just message me :D"
-        static let email = "Email me"
+        static var offer: String { L.native_cloudWaitlist_offer }
+        static var email: String { L.native_cloudWaitlist_email }
         /// Where Email me writes to.
         static let kirillEmail = "kirill@happy.engineering" // TODO: confirm address with Kirill
         /// Email me's subject and body, `handle` with its `@`; the body ends
         /// where the person writes on.
-        static func mailSubject(_ handle: String) -> String { "Let me in: \(handle)" }
+        static func mailSubject(_ handle: String) -> String { L.native_cloudWaitlist_mailSubject(handle: handle) }
         static func mailBody(_ handle: String) -> String {
-            "Hey Kirill, I reserved \(handle) and would love to get in early. Here’s what I’d use Happy Cloud for: "
+            L.native_cloudWaitlist_mailBody(handle: handle)
         }
         /// Email me's `mailto:`, prefilled, percent-encoded (a space as
         /// %20, never +).
@@ -42,20 +42,20 @@ extension Strings {
             return mail.url!
         }
         /// The joined action, which opens Start's Pair my computer.
-        static let pair = "Set up Happy on my machine"
+        static var pair: String { L.native_cloudWaitlist_pair }
 
         // What the name check says under the field, `handle` with its `@`.
-        static func checking(_ handle: String) -> String { "Checking \(handle)…" }
-        static func available(_ handle: String) -> String { "\(handle) is available" }
-        static func taken(_ handle: String) -> String { "\(handle) is taken. Try another." }
-        static func unavailable(_ handle: String) -> String { "\(handle) isn’t available. Try another." }
-        static let rules = "Use 3–32 lowercase letters, digits or hyphens."
-        static func checkFailed(_ handle: String) -> String { "Couldn’t check \(handle). Check your connection." }
+        static func checking(_ handle: String) -> String { L.native_cloudWaitlist_checking(handle: handle) }
+        static func available(_ handle: String) -> String { L.native_cloudWaitlist_available(handle: handle) }
+        static func taken(_ handle: String) -> String { L.native_cloudWaitlist_taken(handle: handle) }
+        static func unavailable(_ handle: String) -> String { L.native_cloudWaitlist_unavailable(handle: handle) }
+        static var rules: String { L.native_cloudWaitlist_rules }
+        static func checkFailed(_ handle: String) -> String { L.native_cloudWaitlist_checkFailed(handle: handle) }
 
-        static func joinFailed(_ handle: String) -> String { "Couldn’t join the waitlist, so \(handle) isn’t reserved yet. Try again." }
+        static func joinFailed(_ handle: String) -> String { L.native_cloudWaitlist_joinFailed(handle: handle) }
 
-        static let xLabel = "Kirill on X"
-        static let discordLabel = "Happy on Discord"
+        static var xLabel: String { L.native_cloudWaitlist_xLabel }
+        static var discordLabel: String { L.native_cloudWaitlist_discordLabel }
         static let x = URL(string: "https://x.com/bra1n_dump")!
         static let discord = URL(string: "https://discord.gg/fX9WBAhyfD")!
     }
@@ -64,5 +64,5 @@ extension Strings {
 extension Strings.AccountSwitcher {
     /// A waitlisted Happy Cloud server's row, under its `@handle`. Android's
     /// word too.
-    static let waitlist = "Waitlist"
+    static var waitlist: String { L.native_accountSwitcher_waitlist }
 }

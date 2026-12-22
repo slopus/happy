@@ -173,7 +173,7 @@ Preserve credential and push compatibility on upgrades.
    itself under `LocalSidebarHome`, which gives it the sidebar's chrome: the
    bar holds the account and its name alone, agent home's search is a 36
    field at the top of the list with Cancel while open, and the foot has a
-   48 settings circle and a 48 "New thread" / "New session" pill
+   48 settings circle and a 48 "New Tab" / "New session" pill
    (`SidebarFootBar`; settings alone with nothing to start). The sidebar
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
@@ -265,7 +265,8 @@ win:
   and swapped with a 6 slide and fade over 250 ms; offline keeps the
   name, since home's list says why. No logo, filter menu
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
-  bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
+  bottom right of both homes (`ComposeFab`, a plus, as the tablet foot's
+  pill is), and nowhere else: no chat or channel bar has one (Steve); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
@@ -428,6 +429,28 @@ win:
   `AgentCatalog.emptyDraftAgent`) rather than making another. Its first
   message publishes it (`task.updated` with `draft: false`).
   `unsentWork` is then only a draft not yet made (offline).
+- **Home suggestion cards** (Steve, Desktop and iOS the same): a server's
+  cards, set in Desktop's server settings, where health says
+  `capabilities.homeCards` (`AgentSession.homeCards`, `HomeCardsStore`):
+  `GET /v0/home-cards` on every connect (an app start, a server switch, a
+  reconnect) and on `home_cards.updated`, in memory only; a failed read is
+  logged and shows none. A card is id, title, text, an icon and its
+  action's label; its context and prompt never reach the phone. The icon
+  is the card's `image` if it has one, else its `emoji`, else none: an
+  image is one the agent uploaded, kept by the server at a path of its own
+  (`/v0/home-cards/images/<digest>`, never an address elsewhere), read with
+  the member's bearer through `AgentPicture` (kept by path and ThumbHash)
+  over its ThumbHash, transparency kept, with no tile behind it. They stand on a task's new work (not a
+  bot's choice or a private task) in the wand's and note's place
+  (`HomeCardsRoom`): collapsed, "Hello again 👋" over the first card's pill
+  (radius 28, one line each) with up to two narrower ones peeking 8 under
+  it; tapped, every card as a list with its action as a full-width outlined
+  pill, scrolling under the composer, a ✕ at its top closing it. An action
+  is `POST /v0/home-cards/:id/start` under the composer's mode (the same
+  task id on a retry) and the new task's chat opens in new work's place
+  (`openConversationInPlace`); the server sends the card's context and
+  prompt as hidden input, so the chat opens on the agent's reply. A refusal
+  is an alert; new work stays. No cards: new work as it was.
 - **Home cards:** the legacy home's rows sit in the agent home's inset
   cards (`HomeCardRow`: 16 in, radius 26, 24 between cards, hairlines
   inside). Day and section headings become gaps; a computer heads its
@@ -779,9 +802,9 @@ tools/translations/  generates string resources from shared JSON catalogs
 
 ## Localization
 
-Shared UI text comes from the ten JSON catalogs in
+Shared UI text comes from the thirteen JSON catalogs in
 `packages/happy-i18n/translations`, generated into
-`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant}/strings.xml`.
+`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant,de,ko,fr}/strings.xml`.
 After the JSON catalogs change, regenerate and commit the output:
 
 ```
@@ -790,6 +813,62 @@ node tools/translations/generate.mjs
 
 `TranslationResourcesTest` fails until you do.
 
+**Every build checks the translations** (app/build.gradle.kts):
+
+- `generate.mjs` refuses catalogs where a language misses or adds a key, a
+  plural uses another language's rule (`plural-ru`, `plural-pl`,
+  `plural-fr`, else `plural`) or misses one of its CLDR categories, or a template's
+  placeholders differ from English's. It lists every problem and writes
+  nothing.
+- `checkTranslations` runs before `preBuild`. It fails on `Text("…")` or
+  `contentDescription = "…"` with words in the literal (string templates
+  don't count), hand-written plurals (`if (n == 1) "file" else "files"`,
+  `== 1) stringResource(…)`, `else "s"`), and `Locale.US`/`ENGLISH`/`UK` in
+  ui/. It also fails on languages that disagree between
+  `res/xml/locales_config.xml` and the values-* folders, and on strings.xml
+  generated from older catalogs. A line that must keep English (a brand,
+  code, sample input, text for a model or a machine) ends with
+  `// i18n-ignore: <reason>`.
+- `assemble<Variant>` and `bundle<Variant>` depend on `lint<Variant>`. That
+  lint checks only MissingTranslation, ExtraTranslation, MissingQuantity,
+  ImpliedQuantity, PluralsCandidate, StringFormatMatches, StringFormatInvalid,
+  StringFormatCount, SetTextI18n and HardcodedText, as errors;
+  `-Phappy.lint=all` runs every check. It is up to date when nothing changed,
+  else it takes a few minutes (4 on happy-arm under load). For a quick local
+  loop `-x lintDebug` skips it; never for a build anyone else gets. A count
+  followed by a noun is a `<plurals>`. Where a number isn't a count
+  ("between 1 and 5"), reword the string so no word follows the number;
+  for a shared catalog key, add it to `notPlurals` in generate.mjs.
+- `androidResources.localeFilters` keeps only the thirteen languages, so
+  dependencies' other translations don't ship.
+
+**The app's language** is Android's per-app language
+(`model/settings/LanguageController.kt`): System, the device's locales
+resolved to one of the thirteen (`Languages.resolve`), unless the person picks
+one in Settings > Language, which applies at once. On Android 13+ it is the
+platform's `LocaleManager` setting, the same one as App info > Language
+(fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
+reads it again on create. It belongs to the device, not the account: a
+sign-out keeps it, and an agent connection's Settings has the Language row
+too (after Appearance and Server; iOS shows it on a Happy CLI account's
+page alone). The device's own locales come from
+`LocaleManager.systemLocales` on 13+, since the platform puts the per-app
+language into `Resources.getSystem()` as well. The account's `preferredLanguage` is still written for
+other clients, but it is never read back. `LanguageController.locale` (the
+language with the device's region where the device speaks it) drives
+`LocalizedContent` and is the process's default locale. Format dates,
+numbers, currency and lists for people in it: `DateFormat.getBestDateTimePattern`,
+`ofLocalizedTime`, `NumberFormat`, `CompactDecimalFormat`, `MeasureFormat`,
+`Resources.list`/`listResource` (text/Translations.kt). Keep `Locale.ROOT`
+for machine formats and comparisons.
+
+**Wording for people is gender-neutral in every language**, for the person
+using the app and for anyone else (teammates, invitees, `%1$s`): no
+participles, past tenses, adjectives or pronouns that agree with a person's
+gender. Rephrase with a noun, an impersonal or passive form, the name
+instead of a pronoun, or (Russian) the polite plural. Never use slash or
+parenthesis forms.
+
 A string happy-app's catalogs don't have (iOS's words, Android's own) first
 reuses a catalog key whose English and meaning match exactly
 (`session_new_chat`, `common_back`, `settings_account_status`…). Otherwise it
@@ -797,8 +876,8 @@ goes in `res/values/strings_<area>.xml` (`strings_settings.xml`,
 `strings_conversation.xml`, `strings_android.xml`…) **and** in every
 language, `values-<locale>/strings_<area>.xml` under the same name, with the
 same placeholders and each plural with that language's categories (one/few/
-many/other in Russian and Polish, one/many/other in the Romance languages,
-other alone in Japanese and Chinese). `AndroidStringsTranslatedTest` fails
+many/other in Russian and Polish, one/many/other in the Romance languages and
+French, one/other in German, other alone in Japanese, Chinese and Korean). `AndroidStringsTranslatedTest` fails
 while one is missing, stale or mismatched. Brand and product names and
 literal examples (`Happy`, `Happy Cloud`, `Chief of Staff`, `deploy-api`) are
 `translatable="false"`.
@@ -818,12 +897,30 @@ alerts are a `Problem`, an agent turn's failure a `FailureReason`
 a start refusal carries `StartRefusal.text`, and spawn, worktree, bot name
 and changes errors are `Words` (`text/Words.kt`): `Words.Ours` for our
 sentence, `Words.Said` for what the server, daemon or git said, shown as it
-came. Raw agent, daemon and server messages are never translated, but our
-wrapper around them is. What stays a Kotlin literal: tool titles
-(`chat/tools`), slash-command descriptions (`autocomplete`), reducer events,
-the developer-only voice diagnostics, and brand and product names ("Claude
-Code", "OpenAI Codex", "Happy Engineering"). When happy-app moves one of these
-into its catalogs, switch to the key.
+came, and `Words.Counted` for a plural. An exception the screen shows
+carries its words as `Worded` (`RpcException`, `SendException`,
+`SignedOutException`); screens say it with `Words.of(e, fallback)` or
+`Resources.errorText(e)`. Where the app wrote an English fallback only
+because the daemon or server said nothing (`Unknown error`, `Failed to
+delete session`), leave the message null or empty so the screen's own
+localized fallback says it. Raw agent, daemon and server messages are never
+translated, but our wrapper around them is.
+
+Everything a person sees is translated (Steve), tool titles (`chat/tools`,
+`strings_tools.xml`), slash-command descriptions (`autocomplete`,
+`strings_commands.xml`), effort levels and model descriptions included.
+What stays an English Kotlin literal: brand and product names ("Claude
+Code", "OpenAI Codex", "Happy Engineering"), what echoes code
+(`grep(pattern: …)`, `Bash(cmd)`), raw agent, daemon and server messages,
+text the agent or the voice model reads (a message's "Attached file:", the
+call's tool results and context), reducer events, logs, HTTP status
+phrases, the developer-only voice diagnostics and the connection report
+copied for support. A count is never followed by an English noun chosen
+with `== 1`; it is a `<plurals>`. The build's guard fails on `Text("…")`
+and `contentDescription = "…"` with letters and on hand-written plurals;
+a line that must keep one (a brand, code, sample input, words for a model)
+ends with `// i18n-ignore: <reason>`. When happy-app moves a string into
+its catalogs, switch to the key.
 
 How a catalog entry becomes a resource:
 
@@ -1344,6 +1441,15 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   (`keystore.properties.example` lists the keys). Without them `release`
   builds unsigned and `preview` debug-signed, so `assembleRelease` works
   anywhere, CI included.
+- Store builds: `/usr/bin/python3 -B scripts/mobile-release/mobile_release.py
+  android --version-code N` from the repository root on a Happy Mac, with
+  **Android signing (Play upload key)** and **Mobile build config (shared)**
+  attached; N is Play's highest versionCode + 1. It maps those secrets to the
+  variables below, decodes the keystore into a private folder deleted after
+  Gradle, builds `:app:bundleRelease` with JDK 21 and the SDK that has the
+  pinned NDK (`~/android-sdk` on the Macs), verifies the signer (`CN=Happy
+  Android Upload, O=Happy, C=US`), versionCode and versionName, and prints
+  `manifest.json` (see root `AGENTS.md`, "Building mobile releases").
 - Every `release` and `preview` build, signed or not, needs the voice agent:
   `HAPPY_CALL_AGENT_V3_ID` (or `-Phappy.callAgentV3Id`, or `happy.callAgentV3Id`
   in `local.properties`), an ElevenLabs `agent_…` ID. Without it the build
@@ -1366,13 +1472,30 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
 - Release and preview bundles request native debug symbols at `FULL`; inspect
   their `BUNDLE-METADATA` before upload and follow the release skill's "Debug symbols" rules.
 - There is no Android CI: run `assembleDebug assembleRelease
-  testDebugUnitTest :crypto:test` locally. Without signing secrets or a voice
+  testDebugUnitTest :crypto:test` locally, in one invocation (`:app:bundleRelease`
+  too for a store build: it shares R8 with `assembleRelease`). Without signing secrets or a voice
   agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`.
 
 The JDK toolchain (21) is provisioned by the foojay resolver if the machine
 only has a JRE. In the agent sandbox Gradle needs network and local sockets:
 run it with full access and keep caches in the workspace, e.g.
 `GRADLE_USER_HOME=$PWD/../../.context/gradle-home ./gradlew …`.
+
+Builds and unit tests also run on x86_64 Linux (core; not happy-arm, which
+Robolectric doesn't run on). It needs JDK 21, an SDK with platform 37 and
+build-tools 36, the NDK from `libs.versions.toml`, and rustup's three Android
+targets with `cargo-ndk` for the calls core. Device checks stay on a phone or
+the Macs. `tools/warm/build.sh` resets a clone of `main` under
+`~/.cache/happy-android` to `origin/main` and runs the release flow's builds
+and tests in one Gradle invocation on a warm `GRADLE_USER_HOME` there
+(`gradle-home`, with the machine's own `gradle.properties`); its header says
+how to schedule it. Build any other checkout with
+`GRADLE_USER_HOME=$HOME/.cache/happy-android/gradle-home` to share its
+dependencies and build cache. `buildCallsCore` goes through the build cache,
+so a checkout of a commit already built skips the Rust. Unit tests run in
+`happy.testForks` JVMs (default a quarter of the cores, at most four; a build
+box sets more). `HAPPY_GRADLE_CACHE_URL` adds a shared HTTP build cache
+(`settings.gradle.kts`), written to only with `HAPPY_GRADLE_CACHE_PUSH=1`.
 
 Crypto vectors (`crypto/src/test/resources/happy-ts-vectors.json`) and send
 vectors (`app/src/test/resources/happy-ts-send-vectors.json`) are preserved
@@ -2101,7 +2224,17 @@ change its wire behaviour on Android alone.
   `refresh_token` grant, `resource` the server, and no account session, so a
   server stays signed in without the account. Signing in
   again on a cloud server does the same while the account is signed in; signed
-  out of it, the server's own browser sign-in opens by itself. Each server is its own connection; one already here
+  out of it (the session is in memory only, so after every restart), the flow
+  waits on the account (`ServerSignInState.AccountRequired`,
+  `ServerSignInFlow.awaitAccount`): the account's welcome opens over the
+  server's screen by itself, and once signed in it pops back there
+  (`CloudFlowPage`) and the server's token is asked for as above; back from
+  the welcome without signing in, the server's screen goes too. **A Happy
+  Cloud server never goes through `/v0/authentication` discovery or a
+  browser sign-in of its own** (`ServerSignInFlow.start` refuses one): what
+  it advertises there is a legacy method the accounts service answers with
+  "Update Happy". Every way in (scan, invite, sign in again, a waitlist let
+  in) goes through `AppGraph.startServerSignIn`. Each server is its own connection; one already here
   just opens. The addresses are the app's own, never typed or pasted, so no
   code and no `instanceId` check them.
   **A server may hold its members out (waitlist).** Before the check, every
@@ -2676,7 +2809,7 @@ until the same member signs in again.
 Who is asked for the permission, and when (one ask each, never two):
 a Happy account at every foreground while the system would still show its
 prompt (`PushRegistrationEffect`); a Happy Cloud server from its
-onboarding's mobileApp gate; a paired Happy Agent or a server of one's own
+onboarding's notifications gate; a paired Happy Agent or a server of one's own
 that registers, once, when its home is on screen and the system was never
 asked (`PushPermissionPromptEffect`, `asksForPushPermission`; iOS asks at
 the same moment), and a yes registers at once. After any answer only
@@ -2952,13 +3085,41 @@ Each run of a Happy Agent conversation is a turn, drawn as desktop draws it
 / `toolGlyph`, so it reads "Shell ls", "Edit x.ts +3 −1" or "Explored a.ts",
 in the present tense while the call runs. `ui/chat/ToolView` is not used
 here. Once a run has `endedAt`, `Conversation.derive` adds a
-`ConversationRow.TurnEnd` ("Completed in 12s", which also copies the final
-answer, so that answer has no copy button of its own). `conversation/TurnFold`
-then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
+`ConversationRow.TurnEnd` ("Completed in 12s", light 12/16 italics).
+`conversation/TurnFold` then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
 the turn keeps the person's words, the answer, file edits, media, artifacts
 and failures. `Conversation.toggleTurn` opens or folds it, and
 `FoldHold` in ConversationScreen keeps the trace row where it was on screen.
 Words are in `strings_turns.xml`.
+
+**Always use bubbles** (an Appearance switch kept on the phone,
+`AlwaysBubblesSetting`, on unless turned off, as iOS's; off draws the chat
+on the plain page). `ui/conversation/AgentBubbles.kt` draws the agent's
+words, and cards that are its reply, in another person's bubble
+(`PeerSpec`), and its work (tool lines and sections, traces, thinking,
+notes) in quieter bubbles of their own: flat, outlined, greyer
+(`AgentBubbleSpec`, iOS `QuietBubbleLayout`; change both together), as wide
+as what they say but for a live section. Words and work each make their own
+runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
+bubble, at the start of the time's line, for display only: the state keeps
+its `TurnEnd` row. The page is the channels' wallpaper. A question, a
+failure and a message that can't be shown are in the words' bubble too, so
+everything the agent says starts at one edge. In the Chief of Staff's own
+conversation its face (28, round) is beside the last of its bubbles, which
+all start after its lane (48 in); a column under 380 wide has neither
+(`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
+together). No other agent's face shows.
+
+**Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
+`MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),
+8 from what is over and under it, starting at the bubbles' edge. One too wide
+scrolls whole across the pane, edge to edge, so that row takes the pane's
+width and finds the content column in it (`WindowLayout.contentColumn`). The
+foot is in the last bubble, alone there under a table that ends the answer.
+A quoted table, and every table elsewhere, stays a bordered grid (`TableBlock`).
+
+**No copy buttons**: no message, code block, quote or turn end has one.
+A hold offers Copy and Select.
 
 **Group tool calls** (desktop's tool sections, an agent connection's
 Appearance switch kept on the phone, `ToolCallsGroupedSetting`, on unless
@@ -3026,11 +3187,7 @@ name over its version and how it ended, the cluster's `summary` as sent
 when the run is read. A run's result still `pending` isn't drawn: the
 cluster may withdraw it. The kept history keeps both fields (version 3).
 
-Code in a Happy Agent chat works as on desktop (3365ef9f, 3e08585d).
-ConversationScreen provides `LocalCodeCopy` = `CodeCopy.Icon`, so
-MarkdownView's code block shows a quiet 14 copy glyph in a 24 box, 6 in
-from its corner, which turns into a check for 1.6 s. The relay chat keeps
-its "Copy" pill. `proseSpans` marks inline code with `INLINE_CODE`. A long
+A code block or quote has no copy button. `proseSpans` marks inline code with `INLINE_CODE`. A long
 press on that code selects the whole span, both in place (`SelectionStart`)
 and in the lift's Select (`LiftSelection`).
 
@@ -3345,6 +3502,26 @@ home's project folders read the wire's `avatar`: `kind: "image"` is
 anything else the placeholder (happy-ios still looks for a `url` the wire
 doesn't carry).
 
+Tasks, Happy Spaces and channels may wear an icon of their own (happy-cluster
+API.md "Pictures of tasks, Spaces and channels", health's
+`capabilities.entityAvatars`, `AgentSession.entityAvatarsAvailable`): the
+wire's `avatar`, `{kind: "image", thumbhash, source}` or null, read from
+`/v0/tasks|spaces|messaging/channels/:id/avatar` through `AgentPicture` over
+its ThumbHash (`EntityIcon`). A task's replaces its owner's face on home and
+in Activity; a Space's its layers tile in Artifacts' Spaces and on its opened
+row; a channel's its # or lock on home. Without one they look as before.
+Change icon… and Remove icon (`strings_entity_icons.xml`, desktop's words in
+every language; the system photo picker's square JPEG) sit in a task's held
+row (`TaskIconActions`, not a draft's), a Space's ⋮ for its managers
+(`SpaceMenu`) and a channel's held row for its admins and the server's owners
+(`ChannelMenu`); an artifact's ⋮ says Change icon… and Remove icon too. Nothing
+changes before the server answers: a task's `{task, membership}` and a
+channel's `{channel}` go to their stores at once, a Space's list is read
+again (`spaces.changed` says nothing more), and `task.updated`'s
+`changes.avatar` merges as any other change. A refusal says the server's
+reason (an alert naming the task or Space; home's messaging notice for a
+channel).
+
 ### Gen UI
 
 A `gen_ui` artifact is drawn natively from its version's
@@ -3439,6 +3616,20 @@ Without that ID the row goes. A refusal removes the row and marks the
 element failed; `409 not_set_up` removes the row and leaves the plugin tap
 armed. An unreachable server or a 5xx is retried under the same IDs.
 
+`handbook_apply` (a `request_handbook_review` card, desktop's port) is
+`Action.HandbookApply`, its pages parsed as desktop's `handbookPage`.
+It is origin-bound, and enabled only for a reader who may apply every
+page (`GenUiActions.mayApply`): private pages always; team pages need
+`apply`, and security pages `security` too. Those rights come from `GET
+/v0/handbook`'s `access`, never `/v0/permissions`. The button is disabled
+until they are read. For a reader who may not apply it,
+`genUiArtifactDocument` drops the button and the footer it empties, unless
+the card was already applied. A press (`GenUiHandbookApprovals`) posts `{id,
+element, messageId}` to the card's actions route, with no optimistic
+message. It holds the button while pending, marks it applied on 2xx, and on
+a refusal shows the server's `error` under the button. A 5xx or a lost
+connection is retried on the next press under the same IDs.
+
 A recorded inline card, a `request_secret` call's `gen_ui` presentation
 (`ConversationRow.GenUi.recorded`), is named by its call
 (`GenUiCard.ToolCall`): where health reports `inlineSecretActions`, its
@@ -3485,6 +3676,49 @@ animation (composition), layout and draw with main-thread CPU
 frame is per-element Compose work (composition and text measure), not text
 length or glyphs. Charts record into a layer per size and glyphs are decoded
 once per density, so neither is redone as rows enter or a list scrolls.
+
+### GenUI Forms
+
+Every "ask a human" (agent questions, permission and sandbox prompts,
+joining a private computer, handbook reviews, secret requests) becomes one
+form (happy-cluster `docs/genui-forms.md`, contract v1.2). `forms/` holds the model (`FormRequest`, read leniently
+by `FormWire`), `FormSource`, the one seam to the server, with
+`HttpFormSource` for its routes and `form.*` events, and `FormLook`: only
+`origin == "system" && security` gets the security glyph (a small shield
+or key in the top label); no origin words are shown anywhere (Steve), so
+that glyph is the whole anti-impersonation mark. The
+`topLabel` is shown verbatim, in the chat list too (styled by
+`summary.security` alone), and a record's verb is the form's `outcome`,
+never guessed from a button. `ui/forms/FormViews.kt` draws the tray over
+the composer (`ConversationScreen(formTray = …)`) the way Steve asked
+(2026-12-19, "too loud"): one calm card at a time in neutral surface colours,
+no red frame, pill or stack. The top label carries security, critical and
+urgent in words, with only a small glyph (muted red for system security);
+"2 of 4" with ‹ › and a swipe pages between forms; an answered form gives way
+to the next, and the tray goes with the last. The card shares the composer's edges
+(`ConversationComposerSpec.inset`) and corners (`cardShape`); it caps at
+55% of the chat less the keyboard, its middle scrolling and its buttons
+pinned. A foot shows the time left in plain figures, red only in its last
+10 s. A ```diff fence folds behind "Show changes". The transcript keeps
+one line per settled form (`ConversationRow.FormRecord`, `FormRecordRow`);
+home shows the label in textSecondary and a neutral count
+(`AgentFeedRow.Conversation.forms`, through `AgentFeed.withForms`).
+Live, `AgentSession.genuiForms` (`HttpFormSource`) is followed only while
+bootstrap health says `capabilities.genuiForms: true` (not
+`capabilities.forms`, the older Gen UI forms): each (re)connect reads
+`/v0/forms/pending` and every chat `watch`ed (the open ones,
+`/v0/agents/:id/forms?status=all`), `form.*` events keep both current, the
+greater `version` winning (`FormMerge`), and answers carry the
+`X-Happy-Device-*` headers. Only then does `ConversationEntry` pass the tray
+and run `FormRows`: a call with `formRef`, or one a form names by
+`toolCallId`, shows its record line in place of its card, Ask row or docked
+question, the record preferring the tray's copy of the form (live status,
+who answered) over the block's projection. Off, every chat is exactly as
+before. Debug builds: `FormsFixturesActivity` (`--es forms.scene chat|list`,
+`--es forms.theme dark`, `--es forms.only join|handbook|question|secret|readonly`,
+`--ei forms.page 1`, `--ez forms.resolved true`, `--ez forms.live true` for
+the legacy join card swapped by `FormRows`, `--ez forms.off true` for the
+same chat without the capability); `FormTrayTest`, `FormWiringTest`.
 
 ### Mermaid
 
@@ -3946,8 +4180,8 @@ repeats it equal to `artifactId` (desktop's stores do the same). The title
 is the catalog's (`ArtifactCatalogFeed`). The bar holds the viewers
 (`ViewerTarget.artifact`) and `ArtifactMenu`: the editor's own items
 (Deleted Todos, History), Rename (`PATCH /v0/artifacts/:id` `{title}`, a
-new minor version), Choose/Change picture and Remove picture where health
-says `capabilities.artifactImages` (`PUT`/`DELETE .../image`, the profile
+new minor version), Change icon… and Remove icon where health says
+`capabilities.artifactImages` or `entityAvatars` (`PUT`/`DELETE .../image`, the profile
 picker's square JPEG as base64), Copy link to artifact, and Delete. Every
 change names the version read (`If-Match`), once more over a `409`'s
 `currentVersion`, and the answer goes to the catalog at once
@@ -4034,7 +4268,7 @@ all but the places card). A title (`HomeSectionSpec`: 15 semibold, 36 high)
 has a 28 + at its end where it has
 one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
 Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
-and the person has `bots.manage`), Recent is New thread, Channels makes or
+and the person has `bots.manage`), Recent is New Tab, Channels makes or
 browses channels (a search glyph named Browse where the person may only
 join), Direct messages starts one. Projects and Spaces have none. Channels
 and Direct messages are listed empty too, so a home with nothing else is
@@ -4046,6 +4280,80 @@ saying why, and a picked picture goes to the bot it was picked for
 (`rememberPhotoPickerFor` keeps the target across recreation). Bot Settings
 takes its name and picture from `canRename` and its instructions from
 `editable`.
+
+### New Tab
+
+Steve's New Tab (the same on desktop and iOS): every "New thread" entry is
+"New Tab" (`agent_search_new_task`), and the page is new work as it was
+(`ConversationRoute` with no agent) with two groups of cards under its block
+(`ui/conversation/NewTab.kt`, `NewTabRoutes.kt`): Start's Thread, Channel and
+DM, one picked and remembered on this phone (`NewTabStartSetting`, Thread
+when none), and under them one slot: Go to's six cards under Thread, in
+two rows of three (Spaces, Plugins, Automations; Widgets, Artifacts on its
+own tab, Activity, the `AgentFeedRoute`; each dimmed where the connection
+has no such place), a channel's finder under Channel ("+ New
+channel", Recent, "Create #name"), a person's or a DM with people under DM, people only, no bots or agents ("+ New
+group DM", Recent). Channel and DM add the In: / To: row over the composer,
+whose room is kept with Thread too: switching moves nothing and nothing
+animates but the cards' pictures: the app's own state animations, untinted
+(`NewTabAnimation`: robot, mirror ball, open hands, magic wand, sparkles,
+owl, tickets, cloud, llama, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
+once as the page shows and again on a tap, a still with animations off.
+Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
+inclusive). The page opens with the keyboard down (Steve): nothing asks the
+composer for focus as new work starts, here or in a Happy CLI empty chat.
+An empty draft task left unsent stays in Recent as "New Tab"; opened again,
+from its row or reused by the next compose, it is the New Tab with its cards
+(`ConversationRoutes`: `route.agentId == null || draft`), never a bare chat.
+While the composer is open (focused, or holding words or pictures; its
+`onOpenChange`), Go to's cards step back (`NewTabGoToFade`): drawn only, their
+room kept so nothing else moves, they fade while shrinking to 0.96 from their
+top and sinking 8, on one critically damped spring (`GO_TO_STIFFNESS`, about
+0.25 s) that a change midway turns from where it is; hidden they take no
+touch and aren't read out. With animations off, a 150 ms fade. A channel's or DM's words go to `ChannelRoute(send)`, which
+sends them once as its own composer would; pictures wait in its composer.
+
+The cards rest between the header's foot and the In: / To: row; scrolled,
+they pass under the header, which is clear on the New Tab (only Back and
+the pill draw, `GlassBarLayout(clear)`), up to the top of the screen, so no
+room is lost to it. The foot is measured, not assumed: the header's column
+(Back, the Shared/Private pill and what is pinned under them) reports its
+bottom in the window (`onGloballyPositioned`); `NewTabRoom` runs from the
+top of the screen and the scroll's first room is that foot. It
+reads the keyboard's lift as it places and draws, so the room follows the
+keyboard frame by frame. Start and the slot are one plain `verticalScroll`
+Column, scrolled as one piece: no pinning, no inner scroll, no edge fades;
+a finder's rows are part of it. They stand where Start and Go to's two rows
+would (measured from an unshown copy, so it grows with the font) whichever is
+picked, so switching moves nothing: while that fits it is centred, or rests
+12 over the In: row, and nothing scrolls; short of room Start rests at the
+header's foot (or that place) and the Column scrolls, under the header too.
+Under Thread it then runs on over the In: row's empty room, which is the
+room's own foot (`NewTabRoom` is laid out down to the composer and keeps
+`NewTabSpec.target` clear there itself), so a phone on its side with the
+keyboard up still shows a strip of Start to drag; the empty row never takes
+a touch. A drag scrolls the cards first; only what is left of one down past
+the top hides the keyboard (`NewTabHidesKeyboard`), not `imeNestedScroll`,
+which takes a downward drag before the scroll and swallows it where it
+can't move the keyboard. Back sits on a raised round with a light shadow
+over the clear header (`ConversationBar(floating)`). A longer finder scrolls on past the same foot. A new pick starts at
+the top, at once. The block over the cards (new work's picture and note, or
+the home cards) fades over the last `NewTabSpec.fade` (60) of the keyboard's
+travel before it would reach the header. The In: / To: row keeps its room and fades
+before it would reach the header. Cards are at least 112 and grow with the
+font, all three alike (a description may take a third line).
+`NewTabLayoutTest` and `NewTabShortScreenTest` check nothing shown intersects
+the header, with the pill and home cards at font 1.3 too, that switching moves
+nothing, and that short screens scroll Start and the slot as one instead of
+hiding. With home cards (`HomeCardsRoom`) the room still starts at the
+header's foot. `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
+`--ez newTab.cards true` (home cards).
+
+A draft task with no title of its own is called "New Tab" wherever it is
+listed or titled (home's rows, the agent page, search, the bar), italic in
+the secondary colour, a placeholder never stored as its title
+(`ui/connection/DraftTitle.kt`); its real title then shows upright in the
+same line, which italic leaves the same height, so nothing moves.
 
 ### Hide subtasks
 
@@ -4092,9 +4400,156 @@ Recent over every task the person is in, then projects. On Happy Cloud
 ID; elsewhere (a Happy Agent) by the list's `orderKey`. A Space stays in the
 places card while open (`OpenSpace`), and automata have no home section
 (desktop's sidebar has none either): search finds them (`searchV2`'s
-`automaton`). A held draft task's preview menu ends with Discard draft.
+`automaton`, and the phone's own from `GET /v0/automata`). What was shared
+with the person joins Recent (see "Sharing Spaces and automata"). A held draft task's preview menu ends with Discard draft.
 Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
 Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
+Where health says `capabilities.sidebarLayout`, the sidebar layout below
+replaces this order; the old pins stay gone.
+
+### Sidebar layout (spaces, pinned widgets, drag and drop)
+
+Steve's new sidebar (happy-cluster docs/sidebar-layout.md; desktop's
+`sidebar-layout` the reference), behind health's `capabilities.sidebarLayout`
+(`AgentSession.sidebarLayoutAvailable`, kept). Without it home is exactly as
+above. With it, home and the phone's drawer draw the server's layout.
+
+- **Data** (`sidebar/`): `SidebarLayout` parses `GET /v0/sidebar` and
+  applies each `SidebarOp` at once as desktop's `apply` does. The layout is
+  kept with the chosen space under `sidebar-layout`, so it draws offline.
+  `SidebarLayoutStore` reads on every HELLO and on a newer
+  `sidebar.updated`, and never takes an older revision. Writes go in order,
+  one at a time, each with one `mutationId` across its tries. A network
+  failure is tried again until it is taken. A 4xx drops the op, reads
+  again and says so (`failed`). New spaces and widgets carry `local-` ids
+  until the server names them. Every widget made here goes first in its
+  space (`afterWidgetId: null`), on the phone at once and on the server.
+  An avatars widget holds bots alone, three at most (`SidebarWidget.admits`,
+  the server's `not_a_bot` and `too_many_avatars`): a move it would refuse
+  changes nothing, and a carried entry isn't shown going in.
+- **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
+  item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
+  DMs are listed, and a subtask folds under its task's block; a shared Space
+  or automaton is `space:` or `automaton:`, its hold adding where it stands
+  to Share…, and opening it is an open). Listed items
+  the space hasn't placed show at the top of Recent. Hidden items show
+  nowhere, and Plugins stays in the places card.
+- **Screen** (`HomeLayout`, `HomeLayoutViews.kt`): the space strip is
+  "Name ⌄" (Rename, Add pinned list, Add pinned icons, Add large bot
+  avatars, Delete space, which
+  never deletes the last space), one dot per space, and + (New space, New
+  bot, channel actions). A horizontal swipe changes space when there is
+  one beside it, so the drawer's own swipe still works. List widgets are
+  cards of rows, icons widgets a grid of 4 tiles, avatars widgets desktop's
+  large grid of 3 (each the bot's 44 avatar over its name, 12 medium, its
+  name shimmering while it works); every tile is its own small card, tiles
+  6 apart and a grid 6 from what is before and after it
+  (`HomeLayoutSpec`). An empty widget is a hint card whose ✕ removes it,
+  except an empty avatars widget, which is nothing at all (no card, no
+  gap) as on desktop until a bot is pinned into it, and a card to drop on
+  only while an entry is carried.
+- **Pins and removal:** a row's or tile's held menu (and the chat preview's)
+  starts with Pin / Pin as icon, or Unpin, then Pin as large avatar for a
+  bot where the space's avatars have room (or it has none), then Remove
+  from sidebar.
+  Removing only hides the item (`entries/remove`), never leaves the task,
+  and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
+  unplaced item sends `entries/open`.
+- **Drag:** hold, then move, carries a row or tile, which takes the shape
+  of the section under it. A drop sends `entries/move`, with `afterItem`
+  the nearest item above that the server placed. The dropped order holds
+  until the server's matches it (at most 1.5 s), so nothing jumps.
+- **Split tabs:** an entry `split:<id>` with its two items in the read's
+  `splits` (`SidebarSplit`), made on desktop, which shows them side by side.
+  The phone never does: `AgentFeedRow.Split` is one 48 row in two equal
+  halves (`SplitRow`: mark, 15/20 name, dot, a hairline between), and a tap
+  on a half opens that entry as its own row would. It stands in list widgets
+  and the recents alone (Steve, 2026-12-21): icons and avatars refuse one
+  (`SidebarWidget.admits`), its hold offers no Pin as icon, and one the
+  server still sent among icons is its leading item's plain tile. Subtasks under the two aren't drawn. A hold on either half
+  is the split's: Separate tabs first (`DELETE splits/{id}`, only where
+  health says `capabilities.sidebarSplits`,
+  `AgentSession.sidebarSplitsAvailable`), then pins and Remove, which hides
+  both. It is carried as one. With only one of the two in the feed, that
+  row stands alone. A split can't be made here; Undo of a removed one is
+  the only `POST splits` (the halves come back equal).
+- **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
+  real store over `SidebarFixtureServer` (in memory, the server's
+  refusals included), with extras `sidebar.space`, `sidebar.empty`,
+  `sidebar.raise` (an item the server adds), `sidebar.offline` and
+  `sidebar.latency`. It logs the server's layout after each write under the
+  tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
+  tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
+  shows split tabs in the pinned list and the recents.
+
+### Handbook, Memory and Files
+
+Three team pages, each a place on home and the drawer, a sidebar item
+(`nav:handbook`, `nav:memory`, `nav:files`; the keys aren't gated) and a
+"Go to" card on New Tab, as Widgets and Artifacts are. `AgentFeedRow`
+`Handbook`, `Memory` and `Files` are `homePage` rows (`teamPage`), opened
+through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
+`agentPlaceRoute`; on a tablet each is its own `MainPanelKey`.
+
+- **When shown.** Handbook: health's `capabilities.handbook`
+  (`AgentSession.handbookAvailable`, kept). Memory has no health flag (it is
+  the `memory` feature plugin): it shows where the handbook does and the
+  feature isn't known off; a `403 feature_not_installed` from its routes
+  notes it off (`features.note`). Files: `capabilities.vaults`.
+- **Data.** `handbook/Handbook.kt` reads `GET /v0/handbook` and
+  `/v0/handbook/{id}` (a page with no applied text reads `?seq=draftSeq`
+  and says it is a draft); `memory/Memory.kt` reads `GET /v0/memory/graph`
+  and `/v0/memory/entities/{id}`. `ui/knowledge/KnowledgeSource.kt`'s
+  `rememberLive` shows the kept copy first, reads on HELLO and on its event
+  (`handbook.*`, `memory.changed`), and keeps what it shows through a
+  network failure; 403/404/501 is "not available". Labels are the server's:
+  `crm/billing_contact` is "Billing contact" (`Memory.labelOf`, a
+  predicate's hint label first).
+- **Handbook** (`ui/handbook/`): search, then loose pages, each top-level
+  category (its subfolders' pages in it), the reader's private folder last,
+  each an `ItemGroup`. Badges are pills; unapplied changes are faces then
+  an orange dot. Read-only.
+- **Memory** (`ui/memory/`): Graph and Table. `MemoryLayout` is a
+  deterministic force layout (classes held apart, turned to run down a
+  phone); classes take home's tile tones by their rank in the graph
+  (`MemoryColors.learn`), so the largest seven never share one. Names are
+  placed selection first, then classes, and never cross. The table has one
+  column per field, links as chips. An entity's page is its Gen UI card
+  (only HTTPS opens), its links and its history.
+- **Files** (`ui/vaults/FilesScreen.kt`): every vault Surface the reader
+  sees; a row opens the vault viewer (`openSurface`).
+- **Fixtures.** `KnowledgeFixturesActivity` (debug):
+  `--es knowledge.open handbook|page|draft|memory|table|entity|files`,
+  `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
+  Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
+
+### Sharing Spaces and automata
+
+Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
+`AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
+`SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
+when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
+and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+shared item (`SharesStore.seen`) clears its New at once, and `POST
+/v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
+viewers stream naming the item clears it on the server too.
+`AgentFeed.derive(shared)` puts an `AgentFeedRow.Shared` in Recent by its `at`
+(on Happy Cloud among the tasks by activity, elsewhere before them). A new
+row is 66 high, with "Shared by <name>" and a New pill; once opened it is a
+plain 48 row (`SharedRowLayoutTest`). Its hold offers Share… (only where the
+entry's `canShare` is true) and Share link (the Android sharesheet,
+`shareLink`). Share… (`ui/shares/ShareDialog`) is a searchable multi-select
+of the server's members, with an optional message, that posts `POST
+/v0/shares`. Each refusal (403, 404, 400, 409, other) has its own words. Share…
+also appears in the Spaces catalog's ⋮ (`Space.canShare`), in the Space
+window's top-end controls (`SpacePresence`), and in an automaton's
+conversation bar (`AutomatonBarActions`). Each place hides it when
+`canShare` is missing. While a Space or automaton is on screen, the viewers
+stream names `{type:"space"}` or `{type:"automaton"}`
+(`ViewerTarget.space`/`automaton`). The Space window shows the same
+`ViewersSlot`. Search finds open and shared Spaces and the automata locally
+(`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
+results are. Words are `strings_shares.xml` in every locale.
 
 ### Read receipts
 
@@ -4373,7 +4828,7 @@ way.
   bar both pages call, on the same glass (`GlassBarLayout`). The title is
   "# name" (a DM: its people's names) and it and the status line are one
   button that opens the details (people, topic, settings); the one action, a
-  people glyph where the agent chat has compose, opens them too. The status
+  people glyph at the bar's end, opens them too. The status
   line is the channel's topic, else its member count; a group DM's member
   count; a DM with one person their role, else "Direct message". No faces in
   the bar, no divider.
@@ -4534,7 +4989,8 @@ way.
   own ground colour. The tile is the one every platform uses (320dp,
   seamless line doodles, vectors made from the design's SVG): ground
   `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
-  change it on every platform together. The agent chat has no wallpaper.
+  change it on every platform together. An agent chat has it with Always
+  use bubbles on, and none with it off.
 - **Attachments are the agent chat's.** A channel has no tile, viewer,
   player or file card of its own, and must not grow one.
   `MessagingMediaAccess` is the boundary: it turns a message's files into
@@ -4564,7 +5020,128 @@ way.
   or glyph, then its title on one line over its summary on two, on the
   text's 6% ground at radius 10; a tap opens the artifact. `fixture.scene
   channel` in debug `ReferencesFixturesActivity` shows it.
-- `MessagingLayoutTest` pins all of this, the bar against the agent chat's
+- **@happy agents** (happy-cluster docs/channel-agents.md): every member has
+  their own agent per channel or DM, woken by their own `@happy`. Its
+  messages (`kind: "agent"`, `ChannelMessage.agent`; `authorUserId` is the
+  owner) are never the owner's bubble (`writtenBy`): they are another's,
+  signed "Happy" in Happy's one colour with "for <owner>" after it
+  (`PeerBubble.note`) and Happy's face (`ChiefOfStaffMark`), named and faced
+  even in a DM, and a run of their own. Embeds
+  (`ConversationRow.Embeds`): artifacts and Spaces close the bubble as the
+  artifact link card does (`SpaceLinkCard`), Gen UI goes under it on the
+  bubble's ground, display-only (`EmbeddedGenUiCard`: nothing acts, its
+  `media/<n>` read by digest through `MessagingMediaAccess.digest`). The
+  literal `@happy` is a mention chip in every message (`HappyAgent.SUMMONS`,
+  the server's rule), and `@` offers Happy ("Your agent") first, which
+  writes `@happy ` and never a mention. "Happy (for Ann) is thinking…"
+  takes the status line after typing (`MessagingSource.working`: snapshots'
+  `agentsWorking`, `messaging.agent_working` between). The reader's own agent
+  (`ownAgents`, `GET …/agent`) opens from the details page's first row and a
+  hold on its messages. An own agent's reply is unread and heard by its
+  owner. Every new field is optional on the wire. `fixture.scene` in debug
+  `ChannelAgentsFixturesActivity` shows it all.
+- **@channel** (health's `capabilities.channelMentions`): in a channel, never
+  a DM, and not while editing, `@` offers `@channel` ("Notify everyone in
+  this channel") after Happy (`Suggestion.Channel`). Picking it writes the
+  plain `@channel `; a send carries `mentionsChannel: true` only when it was
+  picked and the words still hold it (`channelMentionsEveryone`); the server
+  never reads the text, and an edit keeps the flag. A message's
+  `mentionsChannel` mentions every member but its author
+  (`ChannelMessage.mentioning`, for the local mention count and sound), and
+  `@channel` is a chip, the reader's own where it mentions them.
+- **Replies** (happy-cluster docs/messaging-replies-forwards.md): a reply
+  (`replyToId`) is one quoted line at the bubble's top in the quoted author's
+  colour that brings the original on screen (`ReplyQuoteLine`,
+  `ChannelFeed.goTo`). The original is the history's own copy, else
+  `ChannelView.referenced`: the `referencedMessages` of every page, answer and
+  event, by ID. Only quotes read that map; never put it in `messages`, paging
+  or unread. An update of a message in it is laid in before `receive` leaves
+  out what the history doesn't hold. Reply in the menu (where health has
+  `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
+  over the composer; which message is answered is kept with the channel's
+  draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
+  sent, closed or its original is deleted. `409 reply_deleted` leaves the
+  message unsent with its words and no reply, so sending again works.
+- **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
+  and is never editable. Forward in the menu (`capabilities.channelForwards`)
+  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
+  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
+  comes to the picker. Nothing is sent before Send, which posts what was typed
+  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
+  the forward never goes before its comment, and a retry repeats neither. The
+  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
+  too); a reply and a forward take each other's place. `409 deleted` says so
+  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
+  files are read from the original's channel
+  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
+  hold: its tile's menu has Reply and Forward too
+  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+- **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
+  person's own sidebar and knows nothing of what goes there: its owner gives it
+  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
+  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  shown space, a split as its two items; the order is held still while it is
+  up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
+  A chat's last line is `JoinedChannel.preview`: the joined list's
+  `lastMessage`, kept current by the events, unknown on an older server or once
+  the channel moved on without saying to what.
+- `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
+- **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
+  that writes, the picker lists bots, tasks and shared automata too, mixed in
+  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
+  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
+  `forward` and the typed words as its comment, never a command, an answer or
+  the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
+  The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
+  its first `blocks` are the agent's to read and never shown. With no comment
+  the row is the original's alone; with one, the original stands over it as a
+  quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
+  nothing: the words go back to an empty composer, or stay as a failed message
+  without the forward. `AgentForwardTest` and `ConversationTest` pin it.
+- **Shares from other apps** (`share/`, `ui/share/`): one `SEND` and
+  `SEND_MULTIPLE` filter for `*/*` on `.MainActivity`, and no other exported
+  component. What arrives is another app's word for it, so `SharedAddresses`
+  reads only `content://` and never an authority of this app's own;
+  `SharedReader` copies into `cacheDir/shares/<id>` at once, off the main
+  thread and in no screen's scope (the grant goes with the sharing app), holds
+  each file to its limit as the bytes come, makes its name safe, and goes by
+  the bytes for its type. Never log or count a share's words, names or
+  addresses. `SharedInbox` holds one share until `ShareEffect` has a connection
+  whose home may show, through signing in and setting up; MainActivity gives it
+  a new intent once (not from Recents, not again on rotation) and only the
+  share's ID outlives the process. `SharePage` is the chat picker over the open
+  account's chats; the chat chosen opens with everything in its own composer
+  and **nothing is sent before Send**. Behind the open account's picture is
+  every other this phone has (`ShareServers`): servers, paired computers, Happy
+  CLI accounts, and those that can't be used now, which say why (`unusable`; a
+  computer that gives no answer is `AgentSessions.unreachable`, and a server is
+  never said to be down). On a Happy CLI account (`CliSharePage`) it lists the
+  sessions home does outside the archive, newest activity first, in home's own
+  row (`FlatSessionPickRow`, no swipe or menu). A session takes what
+  `AttachAccepts.relay` says, as its attachment sheet does; each file it doesn't
+  is named with the reason (`forSession`, `NotTaken`), and one it takes nothing
+  of leaves the share in the picker. The words go over its draft
+  (`SessionComposer.prepend`). On every kind of account the words are stored
+  first and the share is taken after (`SharedInbox.place`, in no page's scope,
+  one chat at a time): a write that fails is said and leaves the share in the
+  picker. Sessions are not offered in the system's sheet: a
+  shortcut has no link that opens one. What
+  didn't come along is always said (`ShareAlerts`), and Back goes to the app it
+  came from. `ShareTargets` offers the chats the person has sent to in the
+  system's sheet, only the open account's; `ShareTargetsEffect` takes them back
+  when the chat or the account goes. The ID in a share only picks a chat the
+  account has. `ShareTeam` (tests) is a whole server in memory for it, and `ShareCliFlowTest` puts it beside the in-memory relay. Words
+  shared to an agent wait on disk (`AgentSession.sharedWords`) until its draft
+  has them (`Conversation.putInDraft`; `prefill` still saves nothing). Files in
+  an agent's composer are the page's, as picked ones are: leaving the chat lets
+  go of them. Copies older than two days are swept at each new share and once
+  after the first screen is up (`SharedInbox.sweep`).
+- The bar stands on the composer's own glass, so a chat's wallpaper never
+  shows through its words.
+- `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
+  `RepliesShots` writes them.
+- `MessagingLayoutTest` pins the rest, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.
 

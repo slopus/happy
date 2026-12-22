@@ -1,6 +1,7 @@
 package com.slopus.happy.onboarding
 
 import com.slopus.happy.chat.arr
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
@@ -29,6 +30,13 @@ data class CloudOnboarding(
     val chiefOfStaff: ChiefOfStaff? = null,
     /** Absent on older deployments. This answer belongs to this sign-in alone. */
     val desktopHandoff: DesktopHandoff? = null,
+    /**
+     * The person finished the signup chat with Happy's agent (`interview.completed`), which set the server up
+     * with them: completing lands them in their Chief of Staff with no intro page between ([OnboardingApi.complete]).
+     */
+    val interviewed: Boolean = false,
+    /** Whose face that chat had (`interview.avatar`), for analytics; null without one. */
+    val interviewAvatar: ChatAvatar? = null,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
@@ -87,6 +95,8 @@ data class CloudOnboarding(
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
                 desktopHandoff = handoff,
+                interviewed = json["interview"].obj?.get("completed").bool == true,
+                interviewAvatar = json["interview"].obj?.takeIf { it["completed"].bool == true }?.let { ChatAvatar.from(it["avatar"].str) },
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
                 chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let {
@@ -117,19 +127,30 @@ data class OnboardingGate(
     sealed interface Kind {
         data object Profile : Kind
         /** [connected]: the team's or the person's own providers; [freeModel]: the operator's free model runs meanwhile. */
-        data class Inference(val connected: List<String>, val freeModel: Boolean) : Kind
+        /**
+         * [found]: the person's own computers whose last look found sign-ins to import (`data.found`), by id, each with
+         * its name where it has one ([com.slopus.happy.agent.InferenceDiscovery]).
+         */
+        data class Inference(val connected: List<String>, val freeModel: Boolean, val found: Map<String, String?> = emptyMap()) : Kind
         /** The plugins asked for; with none required, any one active completes it. */
         data class Plugins(val required: List<String>, val plugins: List<Plugin>) : Kind {
             data class Plugin(val id: String, val name: String, val required: Boolean, val active: Boolean)
         }
         /**
          * One of the person's computers runs their agents' work: added on a computer, so a phone passes it over
-         * ([OnboardingPlan.passesOver]). [own]: one of the person's own computers runs work now.
+         * ([OnboardingPlan.passesOver]). [own]: one of the person's own computers runs work now. [mine]: the
+         * person's own computers, by id, each with its name where it has one: what the AI step looks on for
+         * sign-ins to import ([com.slopus.happy.agent.InferenceDiscovery]).
          */
-        data class Computer(val own: Boolean = false) : Kind
+        data class Computer(val own: Boolean = false, val mine: Map<String, String?> = emptyMap()) : Kind
         data class Teammates(val invited: Boolean, val members: Int) : Kind
-        /** [registered]: a live push registration from a phone. */
-        data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
+        /**
+         * One of the person's phones or tablets has reported itself (`PUT /v0/environment`): this phone does as it
+         * signs in, so a phone passes it over ([OnboardingPlan.passesOver]). The stores' pages, where the server names them.
+         */
+        data class MobileApp(val appStoreUrl: String?, val playStoreUrl: String?) : Kind
+        /** Turn on notifications: done once the person consents ([consent]), on any of their devices. */
+        data class Notifications(val registered: Boolean, val consent: NotificationConsent = NotificationConsent.Unasked) : Kind
         /**
          * A card on file for the server (`hasPaymentMethod`), added on Stripe's
          * page; only an owner (`payments.manage`) can. Any credit for it is the
@@ -214,8 +235,16 @@ data class OnboardingGate(
 
         private fun kind(id: String, data: JsonObject): Kind = when (id) {
             "profile" -> Kind.Profile
-            "computer" -> Kind.Computer(data["own"].bool ?: false)
-            "inference" -> Kind.Inference(data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false)
+            "computer" -> Kind.Computer(
+                data["own"].bool ?: false,
+                // Only the person's own and the team's shared ones are listed; a private one is theirs.
+                data["computers"].arr.orEmpty().mapNotNull { it.obj }.filter { it["access"].str == "private" }
+                    .mapNotNull { c -> c["id"].str?.let { id -> id to c["name"].str?.takeIf(String::isNotBlank) } }.toMap(),
+            )
+            "inference" -> Kind.Inference(
+                data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false,
+                data["found"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { f -> f["computerId"].str?.let { id -> id to f["computer"].str?.takeIf(String::isNotBlank) } }.toMap(),
+            )
             "plugins" -> Kind.Plugins(
                 data["required"].strings.orEmpty(),
                 data["plugins"].arr.orEmpty().mapNotNull { it.obj }.mapNotNull { p ->
@@ -224,7 +253,8 @@ data class OnboardingGate(
                 },
             )
             "teammates" -> Kind.Teammates(data["invited"].bool ?: false, data["members"].num?.toInt() ?: 1)
-            "mobileApp" -> Kind.MobileApp(data["registered"].bool ?: false, data["appStoreUrl"].str, data["playStoreUrl"].str)
+            "mobileApp" -> Kind.MobileApp(data["appStoreUrl"].str, data["playStoreUrl"].str)
+            "notifications" -> Kind.Notifications(data["registered"].bool ?: false, NotificationConsent.parse(data["consent"].str))
             "paymentMethod" -> Kind.PaymentMethod
             "payment" -> Kind.Payment(
                 amounts = data["amounts"].arr.orEmpty().mapNotNull { it.long }
@@ -240,12 +270,15 @@ data class OnboardingGate(
 }
 
 /**
- * The phone's notification permission is decided, allowed or turned off: Turn on notifications
- * has nothing to ask, so the mobileApp gate is passed over unless it holds the person back. Allowed,
- * the phone registers on its own and the server marks the gate done; finishing skips it otherwise.
+ * The walk's notifications gate: the onboarding agent asks for notifications in its chat, with the step's card, and
+ * nowhere else (Steve, 2026-12-21), so the walk passes the gate over unless it holds the person back; finishing skips
+ * it. Whether the phone allowed them before says nothing of the step.
  */
-fun CloudOnboarding.withNotificationsDecided(decided: Boolean): CloudOnboarding =
-    if (!decided) this else copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.MobileApp && !it.blocking })
+fun CloudOnboarding.withNotificationsInChat(): CloudOnboarding =
+    copy(gates = gates.filterNot { it.kind is OnboardingGate.Kind.Notifications && !it.blocking })
+
+/** Google Play's page for Happy, as the mobileApp gate names it; null where the server names none. */
+val CloudOnboarding.playStoreUrl: String? get() = gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.MobileApp }?.playStoreUrl
 
 /**
  * The server takes no payments now (`GET /v0/payments` says `enabled: false`), yet still reports both payment
@@ -296,8 +329,8 @@ fun CloudOnboarding.withComputerStep(mark: ComputerStepMark?): CloudOnboarding {
  * OnboardingPlan: desktop's flow (happy-desktop
  * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
  * steps and their order are desktop's. A phone passes over what is
- * only done on a computer ([passesOver]: adding a computer): never a
- * step, never waited on.
+ * only done on a computer, and what it does by being here ([passesOver]:
+ * adding a computer, getting the app): never a step, never waited on.
  *
  * The gate on screen stays there after it turns done until the person
  * continues ([pinned]), so a step finished in the background still says so
@@ -370,14 +403,16 @@ data class OnboardingPlan(
 
         /**
          * Done on a computer, so a phone never shows or waits on it: adding a
-         * computer. Both payment gates are steps here: Steve decided on
+         * computer. Getting the app is done by this phone itself, which
+         * reports itself as it signs in ([com.slopus.happy.agent.UserEnvironmentRuntime]);
+         * Turn on notifications is its own gate. Both payment gates are steps here: Steve decided on
          * 2026-12-15 that Cloud onboarding asks owners to add a card (for the
          * server's credit promotion), and on 2026-12-16 that it shows the
          * top-up too (Add credit, paid on Stripe's page, required while the
          * team runs on Happy Inference with no credit), on Android in every
          * country, accepting Google Play's billing-policy risk for both.
          */
-        fun passesOver(gate: OnboardingGate): Boolean = gate.kind is OnboardingGate.Kind.Computer
+        fun passesOver(gate: OnboardingGate): Boolean = gate.kind is OnboardingGate.Kind.Computer || gate.kind is OnboardingGate.Kind.MobileApp
 
         /**
          * Whether the person can stand on this gate: one that holds them
@@ -401,3 +436,24 @@ data class OnboardingPlan(
         }
     }
 }
+
+/**
+ * Whether the person wants notifications on a server: one value per server and member, shared by every device of
+ * theirs. Given on any of them (the onboarding chat's notifications card, on a computer too), each phone asks its OS
+ * for permission the next time it shows ([com.slopus.happy.push.NotificationConsentPromptEffect]).
+ */
+enum class NotificationConsent(val wire: String) {
+    Granted("granted"), Declined("declined"), Unasked("unasked");
+
+    companion object {
+        /** Its change, as the server publishes it to the person. */
+        const val EVENT = "notifications.consent.updated"
+
+        /** A value this build doesn't know reads as not asked. */
+        fun parse(wire: String?): NotificationConsent = entries.firstOrNull { it.wire == wire } ?: Unasked
+    }
+}
+
+/** The person's consent as [this] says it, from its notifications gate; null where it has none. */
+val CloudOnboarding.notificationConsent: NotificationConsent?
+    get() = (gate("notifications")?.kind as? OnboardingGate.Kind.Notifications)?.consent

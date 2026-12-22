@@ -25,6 +25,8 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     var recorded: GenUIRecordedCard?
     /// A form's state as the server keeps it with the call (FORMS.md).
     var form: GenUIFormState?
+    /// A card an agent posted to a channel: drawn, nothing in it runs.
+    var displayOnly = false
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
          served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil) {
@@ -57,6 +59,11 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     /// with its secret action where the server saves inline cards; any
     /// other only what direct Gen UI runs.
     var runs: GenUIRuns {
+        if displayOnly {
+            var runs = GenUIRuns(host: GenUIHost(server: .happyAgent, origin: false, secretActions: false, plugins: false), sends: false)
+            runs.displayOnly = true
+            return runs
+        }
         if card != nil {
             let host = GenUIHost(server: .cluster, origin: true, secretActions: served.inlineSecretActions, plugins: served.plugins,
                                  actionResults: served.actionResults)
@@ -74,7 +81,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.agentId == b.agentId && a.toolCallId == b.toolCallId && a.document == b.document && a.width == b.width && a.served == b.served
-            && a.pictures == b.pictures && a.recorded == b.recorded && a.form == b.form && a.planner === b.planner
+            && a.pictures == b.pictures && a.recorded == b.recorded && a.form == b.form && a.displayOnly == b.displayOnly && a.planner === b.planner
     }
 }
 
@@ -117,7 +124,8 @@ final class GenUIMessageFiles: GenUIFiles {
 
     init(block: GenUIBlockView, toolCallId: String, pictures: [String: GenUIPicture]) {
         self.block = block
-        keys = pictures.mapValues { Self.media(toolCallId: toolCallId, $0).key }
+        // A channel's card names the channel's files, which its screen reads by digest.
+        keys = pictures.mapValues { picture in picture.digest.map { "attachment/\($0)" } ?? Self.media(toolCallId: toolCallId, picture).key }
     }
 
     /// The call's media item a picture is, as the conversation registers it.
@@ -144,7 +152,7 @@ extension GenUIBlockView {
         let card = embed.card
         let ownerOnly = embed.recorded?.ownerOnly ?? false
         // A call's form: shared by every view of the call, its state the server's.
-        if embed.document.isForm {
+        if embed.document.isForm, !embed.displayOnly {
             let form = GenUIForm.of(identity: embed.identity)
             form.update(document: embed.document, state: embed.form, served: embed.sendsForm,
                         call: embed.agentId.map { (agentId: $0, callId: embed.toolCallId) })

@@ -1,0 +1,188 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Review 2 handbook changes: Computers: Macs only for iOS, Core rules.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "section",
+        "section-2",
+        "card.actions"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.heading"
+      ]
+    },
+    "card.heading": {
+      "type": "box",
+      "props": {
+        "gap": "tight",
+        "grow": true
+      },
+      "children": [
+        "card.title",
+        "card.subtitle"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Review 2 handbook changes"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "card.subtitle": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "These drafts take effect only after approval."
+          }
+        ],
+        "role": "subtitle"
+      }
+    },
+    "section": {
+      "type": "box",
+      "props": {
+        "role": "section",
+        "gap": "heading"
+      },
+      "children": [
+        "section.title",
+        "section.about",
+        "handbook_preview_hb_computers"
+      ]
+    },
+    "section.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Computers: Macs only for iOS"
+          }
+        ],
+        "role": "heading"
+      }
+    },
+    "section.about": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Which computer to use · Always in context"
+          }
+        ],
+        "role": "note"
+      }
+    },
+    "handbook_preview_hb_computers": {
+      "type": "code",
+      "props": {
+        "text": "# Computers: Macs only for iOS\n\nUse the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators. Use the Mac minis only for mobile work: iOS and Android builds, iOS simulators and Android emulators.\n\n## Which Mac\n\nPick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux; Pick the one with the fewest agents on it, use it just for the iOS or Android step and do the rest on Linux;\n\n- **Kirills-Mini**\n- **happy-mac-1**\n- **happy-mac-2**\n",
+        "language": "markdown"
+      }
+    },
+    "section-2": {
+      "type": "box",
+      "props": {
+        "role": "section",
+        "gap": "heading"
+      },
+      "children": [
+        "section-2.title",
+        "section-2.about",
+        "handbook_preview_hb_core"
+      ]
+    },
+    "section-2.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Core rules"
+          }
+        ],
+        "role": "heading"
+      }
+    },
+    "section-2.about": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Always in context"
+          }
+        ],
+        "role": "note"
+      }
+    },
+    "handbook_preview_hb_core": {
+      "type": "code",
+      "props": {
+        "text": "@@ -1,4 +1,5 @@\n # Core rules\n \n-Don't open PRs unless asked.\n+Don't open PRs or issues unless a human explicitly asks.\n+Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one. Agents may draft them locally and describe them in their report, so a person can decide whether to open one.",
+        "language": "diff"
+      }
+    },
+    "card.actions": {
+      "type": "box",
+      "props": {
+        "role": "actions",
+        "direction": "row",
+        "gap": "inline",
+        "wrap": true
+      },
+      "children": [
+        "approve"
+      ]
+    },
+    "approve": {
+      "type": "button",
+      "props": {
+        "label": "Approve & Apply all 2",
+        "action": {
+          "type": "handbook_apply",
+          "pages": [
+            {
+              "itemId": "hb_computers",
+              "seq": 3,
+              "title": "Computers: Macs only for iOS",
+              "description": "Which computer to use",
+              "alwaysInContext": true
+            },
+            {
+              "itemId": "hb_core",
+              "seq": 7,
+              "baseRevision": 1,
+              "title": "Core rules",
+              "description": "",
+              "alwaysInContext": true
+            }
+          ]
+        },
+        "variant": "primary"
+      }
+    }
+  }
+}

@@ -13,6 +13,14 @@ import Foundation
 public enum AppLocalization {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalog: TranslationCatalog?
+    nonisolated(unsafe) private static var words: any AppText = EnglishText()
+    nonisolated(unsafe) private static var currentLocale: Locale = locale(for: "en")
+
+    /// The screens' words as typed members (`Strings` reads them), English
+    /// included. Any thread may read it; what it says changes with `use`.
+    public static var text: any AppText {
+        lock.withLock { words }
+    }
 
     /// The screens' catalog, or nil while they speak English, whose words
     /// the screens hold themselves. Main thread only: Debug builds stop
@@ -38,7 +46,35 @@ public enum AppLocalization {
         return lock.withLock {
             guard next?.language != self.catalog?.language else { return false }
             self.catalog = next
+            words = next?.text ?? EnglishText()
+            currentLocale = locale(for: next?.language ?? "en")
             return true
         }
     }
+
+    /// The screens' locale, for every date, number, list and name shown to
+    /// people: the device's own (its region, its 24-hour clock) while it
+    /// speaks the screens' language, else that language's. Any thread.
+    /// Machine formats (ISO dates, wire numbers) keep `en_US_POSIX`.
+    public static var locale: Locale {
+        lock.withLock { currentLocale }
+    }
+
+    /// `language`'s locale, as `locale` describes.
+    public static func locale(for language: String, device: Locale = .current) -> Locale {
+        if AppLanguage.resolve(preferred: nil, deviceLanguages: [device.identifier(.bcp47)]) == language { return device }
+        return Locale(identifier: language)
+    }
+
+    /// The week's short day names in the screens' language, Sunday first
+    /// or Monday first.
+    public static func weekdaySymbols(mondayFirst: Bool) -> [String] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let symbols = calendar.shortStandaloneWeekdaySymbols
+        return mondayFirst ? Array(symbols[1...] + symbols[..<1]) : symbols
+    }
 }
+
+/// The screens' words, as `AppLocalization.text` says them: any thread.
+var L: any AppText { AppLocalization.text }

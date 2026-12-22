@@ -274,5 +274,12 @@
   },
   "botFailed": {
     "reason": "text"
+  },
+  "switch": {
+    "cloud": "text",
+    "desktopButton": "text"
+  },
+  "revokeMessage": {
+    "email": "text"
   }
 }

@@ -95,7 +95,10 @@ class MessagingSourceTest {
         incoming(12)
         runCurrent()
         assertEquals(1, reads)
-        assertEquals(snapshot, source.list.value["c"])
+        val joined = source.list.value["c"]!!
+        assertEquals(snapshot, joined.copy(lastMessage = null))
+        // The snapshot was silent on the last line; the one the event brought still stands.
+        assertEquals("m12", joined.lastMessage?.id)
     }
 
     @Test fun defaultsAndOverridesRoundTripAndOnlyFollowersChangeLive() = runTest {
@@ -125,5 +128,23 @@ class MessagingSourceTest {
         runCurrent()
         assertEquals(1, reads)
         assertEquals(snapshot, joined())
+    }
+
+    @Test fun hidingKeepsTheChannelHiddenUntilItsNextMessage() = runTest {
+        val source = MessagingSource(backend, events, backgroundScope, { "me" })
+        source.put(initial)
+        fun joined() = source.list.value["c"]!!
+        source.setHidden("c", true)
+        assertEquals(listOf("""{"hidden":true}"""), changes)
+        assertTrue(joined().membership.hidden)
+        assertEquals(joined(), MessagingSource.fromJson(MessagingSource.toJson(source.list.value))!!["c"])
+        incoming(11)
+        runCurrent()
+        assertFalse(joined().membership.hidden)
+    }
+
+    @Test fun aHiddenMembershipParses() {
+        assertTrue(Membership.parse(json("""{"notify":"all","hidden":true}"""), ChannelKind.Dm)!!.hidden)
+        assertFalse(Membership.parse(json("""{"notify":"all"}"""), ChannelKind.Dm)!!.hidden)
     }
 }

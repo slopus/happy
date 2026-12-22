@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sharing a Space or an automaton with people on the server, and what was shared in Recent.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="shares_share">Share…</string>
+    <string name="shares_share_link">Share link</string>
+    <string name="shares_title">Share “%1$s”</string>
+    <string name="shares_search_people">Search people</string>
+    <string name="shares_message_hint">Add a message (optional)</string>
+    <string name="shares_send">Share</string>
+    <string name="shares_no_people">No one else is on this server yet.</string>
+    <string name="shares_done">Shared</string>
+    <string name="shares_error_forbidden">You can’t share this.</string>
+    <string name="shares_error_not_visible">This is no longer available to you.</string>
+    <string name="shares_error_bad_users">Some of these people can’t receive it.</string>
+    <string name="shares_error_too_many">Too many people at once. Pick fewer.</string>
+    <string name="shares_error_failed">Happy couldn’t connect to share this. Try again.</string>
+    <string name="shares_new">New</string>
+    <string name="shares_shared_by">Shared by %1$s</string>
+</resources>

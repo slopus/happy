@@ -77,7 +77,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             deviceId: { (try? installation.read())?.lowercased() }, current: { .current(kind: kind) })
         coordinator.start()
         // New work's pictures, read now off the main thread, are on screen in its first frame.
-        StateSceneView.preload([.magicWand, .robot])
+        // New work's art and the New Tab page's cards, pre-rendered.
+        AnimatedSceneView.preloadNewWork()
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.installIfAsked(in: window)
         ScreenFilm.startIfAsked()
@@ -129,6 +130,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func open(_ url: URL) {
+        // Back from Stripe's page: it closes by itself.
+        if StripePageWatch.returned(url) { return }
         guard GuestInvitation(url: url) != nil, let root = window?.rootViewController else {
             coordinator?.open(url)
             return

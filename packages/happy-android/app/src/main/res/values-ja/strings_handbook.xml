@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">ハンドブック</string>
+    <string name="handbook_search">ハンドブックを検索</string>
+    <string name="handbook_search_clear">検索をクリア</string>
+    <string name="handbook_private">プライベート</string>
+    <string name="handbook_untitled">無題のページ</string>
+    <string name="handbook_untitled_folder">無題のフォルダ</string>
+    <string name="handbook_always_in_context">常にコンテキストに含む</string>
+    <string name="handbook_security">セキュリティ文書</string>
+    <string name="handbook_unapplied">未適用の変更</string>
+    <string name="handbook_unapplied_note">このページにはまだ適用されていない変更があります。表示しているのは適用済みの内容です。</string>
+    <string name="handbook_draft_only">このページはまだ適用されていません。これは下書きです。</string>
+    <string name="handbook_empty_title">ハンドブックは空です</string>
+    <string name="handbook_empty_body">チームとそのエージェントが書いたページがここに表示されます。</string>
+    <string name="handbook_no_results">「%1$s」に一致するページはありません</string>
+    <string name="handbook_unavailable_title">ここにはハンドブックがありません</string>
+    <string name="handbook_unavailable_body">このサーバーにはハンドブックがありません。</string>
+    <string name="handbook_load_failed">ハンドブックを読み込めませんでした</string>
+    <string name="handbook_load_failed_body">Happy はハンドブックを読み込むために接続できませんでした。接続を確認してもう一度お試しください。</string>
+    <string name="handbook_page_gone">このページはなくなりました</string>
+</resources>

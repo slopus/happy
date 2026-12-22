@@ -118,6 +118,16 @@ public final class Connectivity: @unchecked Sendable {
     public static let freshFor: TimeInterval = 10
     /// How long the last answer may stand in for a new one in a message.
     public static let recentFor: TimeInterval = 60
+    /// How long a link stays away before it is checked. Less is an ordinary
+    /// reconnect (back from the background, a deploy, a daemon restarting):
+    /// it says "connecting…" and nothing else, never a notice, and a check
+    /// made meanwhile would blame a network that is fine.
+    public static let checkAfter: TimeInterval = 10
+
+    /// How long to wait, from `now`, before checking a link away since `awaySince`.
+    public static func checkDelay(awaySince: Date, now: Date) -> TimeInterval {
+        max(0, awaySince.addingTimeInterval(checkAfter).timeIntervalSince(now))
+    }
 
     private let path: @Sendable () -> (satisfied: Bool, moves: Int)
     private let runProbe: @Sendable () async -> ConnectivityProbe
@@ -219,7 +229,10 @@ public enum CaptivePortalProbe {
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
+        #if canImport(Darwin)
+        // swift-corelibs-foundation has no setter; Linux never waits anyway.
         configuration.waitsForConnectivity = false
+        #endif
         let delegate = NoRedirects()
         let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }

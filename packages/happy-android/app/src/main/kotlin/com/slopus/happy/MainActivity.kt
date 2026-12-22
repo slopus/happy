@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.push.BackgroundSendNotifications
+import com.slopus.happy.share.SharedInbox
 import com.slopus.happy.ui.AfterStart
 import com.slopus.happy.ui.FirstFrame
 import com.slopus.happy.ui.HappyApp
@@ -61,13 +62,17 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString("openChat.agent")?.let { connection to it }
         }
         MaxRefreshRate.follow(this)
-        if (savedInstanceState == null && !oauthCallback(intent)) DeepLinks.offer(intent)
+        if (savedInstanceState == null) take(intent)
+        // A share still waiting for its chat when the process died goes on from its own copy; no intent is read twice.
+        else savedInstanceState.getString("share.waiting")?.let { SharedInbox.restore(applicationContext, it) }
         val ready = (application as HappyApplication).graphReady
         // The first frame waits for the graph (the system's splash stays up meanwhile); the main thread doesn't.
         if (!ready.isCompleted) holdFirstFrame()
         lifecycleScope.launch {
             val built = ready.await()
             seedChat(built)
+            // The system's language or Happy's App info > Language may have changed since the last activity.
+            built.language.refresh()
             graph.value = built
             // Start's shaders and grain, made off the main thread while its first frame is put together.
             if (built.openAccount.value == OpenAccount.None) StartWarmup.warm(this@MainActivity)
@@ -102,6 +107,7 @@ class MainActivity : ComponentActivity() {
             withTimeoutOrNull(START_GRACE_MS) { fullyDrawn() }
             awaitFrame()
             started.complete(Unit)
+            launch(Dispatchers.IO) { SharedInbox.sweep(applicationContext) }
             // What ProfileInstallerInitializer did before the first frame, now after it, as late as it did its work.
             delay(PROFILE_DELAY_MS)
             withContext(Dispatchers.IO) { ProfileInstaller.writeProfile(applicationContext) }
@@ -130,6 +136,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        SharedInbox.pending.value?.let { outState.putString("share.waiting", it.id) }
         val chat = navigation?.currentBackStackEntry?.takeIf { it.destination.hasRoute<ConversationRoute>() }?.toRoute<ConversationRoute>()
         chat?.agentId?.let { agent ->
             outState.putString("openChat.connection", chat.connectionId)
@@ -191,9 +198,26 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        // In front again: Stripe's page, if it was over the app, is gone (closed by hand, or done).
+        com.slopus.happy.ui.browser.StripePage.back()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!oauthCallback(intent)) DeepLinks.offer(intent)
+        take(intent)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Left: the app a share came from is no longer the one behind this.
+        if (!isChangingConfigurations) SharedInbox.returning.value = null
+    }
+
+    /** What an intent asks, once: a share, a sign-in coming back, or a link. */
+    private fun take(intent: Intent?) {
+        if (!SharedInbox.offer(applicationContext, intent) && !oauthCallback(intent)) DeepLinks.offer(intent)
     }
 
     /**
@@ -208,6 +232,8 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
         // ChatGPT's sign-in page's way back (agent/Loopback.kt): coming to the front is all it asks.
         if (uri == com.slopus.happy.agent.LoopbackServer.RETURN) return true
+        // Stripe's page done: coming to the front closes it, and the step reads what the server says.
+        if (com.slopus.happy.ui.browser.StripePage.returned(uri)) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
         val ready = (application as HappyApplication).graphReady
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)

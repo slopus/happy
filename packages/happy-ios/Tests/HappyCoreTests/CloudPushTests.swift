@@ -4,7 +4,7 @@ import XCTest
 @testable import HappyCore
 
 /// This phone's push on Happy Cloud servers: the relay's token for its
-/// APNs token, then each server's registration, as onboarding's mobileApp
+/// APNs token, then each server's registration, as onboarding's notifications
 /// gate and a server's quiet renewal ask for them.
 final class CloudPushTests: XCTestCase {
     static let token = "HappyPushToken[3MTQ1KZhQAh5CdD4rY7xRX]"

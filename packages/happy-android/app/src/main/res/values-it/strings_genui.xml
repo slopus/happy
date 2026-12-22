@@ -90,6 +90,8 @@
     <string name="genui_saved">Salvato</string>
     <string name="genui_plugin_set_up">Configurato</string>
     <string name="genui_failed">Non riuscito</string>
+    <string name="genui_handbook_applied">Applicato</string>
+    <string name="genui_handbook_refused">Non è stato possibile applicare la modifica.</string>
     <string name="genui_action_set_up">%1$s configurato</string>
     <string name="genui_action_saved">%1$s salvato</string>
     <string name="genui_action_failed">%1$s: non riuscito</string>
@@ -109,8 +111,6 @@
     <string name="genui_form_clear">Cancella</string>
     <string name="genui_form_required">Obbligatorio</string>
     <string name="genui_form_required_on">Attivalo per continuare</string>
-    <string name="genui_form_too_short">Almeno %1$d caratteri</string>
-    <string name="genui_form_too_long">Al massimo %1$d caratteri</string>
     <string name="genui_form_email">Inserisci un indirizzo email</string>
     <string name="genui_form_url">Inserisci un indirizzo web che inizia con https://</string>
     <string name="genui_form_number">Inserisci un numero</string>
@@ -120,4 +120,14 @@
     <string name="genui_form_too_few">Scegline almeno %1$d</string>
     <string name="genui_form_too_many">Scegline al massimo %1$d</string>
     <string name="genui_form_other_empty">Scrivi la tua risposta</string>
+    <plurals name="genui_form_too_short">
+        <item quantity="one">Almeno %1$d carattere</item>
+        <item quantity="many">Almeno %1$d caratteri</item>
+        <item quantity="other">Almeno %1$d caratteri</item>
+    </plurals>
+    <plurals name="genui_form_too_long">
+        <item quantity="one">Al massimo %1$d carattere</item>
+        <item quantity="many">Al massimo %1$d caratteri</item>
+        <item quantity="other">Al massimo %1$d caratteri</item>
+    </plurals>
 </resources>

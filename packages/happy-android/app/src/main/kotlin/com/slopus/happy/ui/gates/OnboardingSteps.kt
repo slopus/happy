@@ -171,6 +171,21 @@ internal class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
             }
         }
     }
+
+    /** [act] behind the step: nothing waits on it, so the person can go on, or skip, meanwhile. */
+    fun behind(failed: String, act: suspend () -> Unit) {
+        problem = null
+        scope.launch {
+            try {
+                act()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never over what was started since.
+                if (running == null) problem = failed
+            }
+        }
+    }
 }
 
 @Composable
@@ -924,7 +939,7 @@ private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Uni
 /** What came of Turn on notifications. */
 enum class PushOutcome { Registered, Denied, Unsupported }
 
-/** The mobileApp gate's push: asking Android, then registering this phone on the server. */
+/** The notifications gate's push: asking Android, then registering this phone on the server. */
 class NotificationsHost(
     /** Asks for notifications where they can still be asked for, then registers; throws where the server didn't take it. */
     val turnOn: suspend () -> PushOutcome,
@@ -937,17 +952,14 @@ class NotificationsHost(
 )
 
 /**
- * The mobileApp gate, on the phone: the app is here already, so what the
- * server waits for is this phone's push registration. Turn on
- * notifications asks Android, then registers, and the server says the
- * gate is done. Turned off for Happy, it opens the settings, and coming
- * back registers quietly; a build without push offers Google Play's.
- * Once the server says the gate is done, Continue. Skip in the bar while
- * optional. A phone whose permission is already decided never shows it
- * unless it holds the person ([com.slopus.happy.onboarding.withNotificationsDecided]).
+ * The notifications gate, on the phone, where it holds the person (the walk otherwise leaves it to the onboarding
+ * chat's card, [com.slopus.happy.onboarding.withNotificationsInChat]). Turn on notifications asks Android, registers,
+ * then completes the gate ([NotificationsHost.turnOn]): a registration alone never does. Turned off for Happy, it
+ * opens the settings; a build without push offers Google Play's. Once the server says the gate is done, Continue.
+ * Skip in the bar while optional.
  */
 @Composable
-internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mobileApp") {
+internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "notifications") {
     val host = actions.notifications
     val off = stringResource(R.string.cloud_onboarding_notifications_off)
     // Decided before the first frame, so the action never changes under the person without a tap.
@@ -1042,14 +1054,10 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect
-        runner.run(0, checkFailed) {
-            try {
-                host.sync()
-            } finally {
-                away = false
-                status = null
-            }
-        }
+        // Back from Stripe: its page can be opened again, or the step skipped, while the server is asked.
+        away = false
+        status = null
+        runner.behind(checkFailed) { host.sync() }
     }
     val add = {
         if (host == null) {
@@ -1207,14 +1215,10 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect
-        runner.run(0, checkFailed) {
-            try {
-                host.sync()
-            } finally {
-                away = false
-                status = null
-            }
-        }
+        // Back from Stripe: its page can be opened again, or the step skipped, while the server is asked.
+        away = false
+        status = null
+        runner.behind(checkFailed) { host.sync() }
     }
     val add = {
         if (host == null) {
@@ -1326,11 +1330,13 @@ internal object AmountSpec {
 class ChiefIntro(
     /** Sends its first prompt, then the walk lands in its conversation. */
     val start: suspend () -> Unit,
+    /** Its name as the server calls it ([com.slopus.happy.agent.AgentSession.chiefOfStaffName]); null for the generic words. */
+    val name: String? = null,
 )
 
 /**
  * Its own default avatar, animated once ([ChiefOfStaffAvatar]; never a server
- * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet your Chief of Staff",
+ * picture or a placeholder, Steve), in the scene's place ([CloudSpec.raisedArt]), "Meet" and its name,
  * one subtitle line, then three short points, each a glyph and a line, in
  * a compact block left-aligned under it (the same on every app), and one
  * action: Start, spinning while the first prompt goes. A failure, or no
@@ -1340,13 +1346,14 @@ class ChiefIntro(
 @Composable
 internal fun ChiefIntroStep(intro: ChiefIntro) {
     val runner = rememberRunner()
-    val failed = stringResource(R.string.cloud_onboarding_chief_failed)
+    val chief = intro.name ?: stringResource(R.string.conversation_chief_of_staff)
+    val failed = stringResource(R.string.cloud_onboarding_chief_failed, chief)
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     CloudFrame(
         pinActions = true,
         raised = true,
-        // Always these words, never the bot's name (Steve).
-        title = stringResource(R.string.cloud_onboarding_chief_title),
+        // Steve, 2026-12-21: onboarding uses the Chief of Staff's name (the generic words until known).
+        title = stringResource(R.string.cloud_onboarding_chief_title, chief),
         onBack = null,
         body = stringResource(R.string.cloud_onboarding_chief_subtitle),
         bodyMinLines = 1,
@@ -1397,7 +1404,7 @@ internal object ChiefIntroSpec {
 }
 
 /** A provider on the inference gate as `provider_kind`. */
-private fun inferenceKind(provider: AiProvider): com.slopus.happy.analytics.ProviderKind = when (provider) {
+internal fun inferenceKind(provider: AiProvider): com.slopus.happy.analytics.ProviderKind = when (provider) {
     AiProvider.ChatGpt -> com.slopus.happy.analytics.ProviderKind.OpenAi
     AiProvider.Claude -> com.slopus.happy.analytics.ProviderKind.Claude
     AiProvider.Xai -> com.slopus.happy.analytics.ProviderKind.Grok

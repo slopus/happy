@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">このノードはスキップされ、何もしませんでした。</string>
     <string name="pipelines_log_pending">このノードはまだ開始していません。</string>
     <string name="pipelines_log_not_run">このノードは実行されませんでした。</string>
-    <string name="pipelines_log_dropped">サーバーが古いエントリを %1$d 件削除しました。</string>
     <string name="pipelines_log_out_of_date">ログが最新でない可能性があります：前回の読み込みに失敗しました。</string>
     <string name="pipelines_log_exit">終了コード %1$d</string>
     <string name="pipelines_log_exit_unknown">終了コード ?</string>
@@ -218,4 +217,7 @@
     <string name="pipelines_instructions_none">指示はありません。</string>
     <string name="pipelines_child_pipeline">子パイプライン</string>
     <string name="pipelines_child_pipeline_words">%1$s の現在のバージョンを子実行として実行します。</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="other">サーバーが最も古いエントリ %1$d 件を破棄しました。</item>
+    </plurals>
 </resources>

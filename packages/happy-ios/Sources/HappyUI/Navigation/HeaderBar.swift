@@ -11,7 +11,7 @@ import UIKit
 enum HeaderBar {
     /// The right group as it reads from the left, shared across screens.
     enum Trailing: CaseIterable {
-        case filter, search, compose, call, settings
+        case filter, search, share, compose, spaces, call, settings
     }
 
     /// Every bar's look, set once on the navigation bar
@@ -55,8 +55,9 @@ enum HeaderBar {
         return item
     }
 
+    /// New work: a plus, home's alone (Steve); a conversation has none.
     static func composeItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: .composeIcon(), primaryAction: UIAction { _ in action() })
+        let item = UIBarButtonItem(image: .newWorkIcon(), primaryAction: UIAction { _ in action() })
         item.accessibilityLabel = Strings.newWork
         item.accessibilityIdentifier = "compose"
         return item

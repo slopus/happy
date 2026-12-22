@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">Oznacz jako nieprzeczytane</string>
     <string name="messaging_mark_unread_here">Oznacz jako nieprzeczytane od tego miejsca</string>
     <string name="messaging_leave">Opuść kanał</string>
+    <string name="messaging_hide">Ukryj na pasku bocznym</string>
     <string name="messaging_channel_default">Domyślne powiadomienia kanału</string>
     <string name="messaging_my_notifications">Moje powiadomienia</string>
     <string name="messaging_follow_default">Użyj ustawień domyślnych kanału</string>
@@ -91,5 +92,19 @@
         <item quantity="few">%1$d członków</item>
         <item quantity="many">%1$d członków</item>
         <item quantity="other">%1$d członka</item>
+    </plurals>
+    <string name="messaging_agent_for">dla %1$s</string>
+    <string name="messaging_your_agent">Twój agent</string>
+    <string name="messaging_mention_channel">Powiadom wszystkich na tym kanale</string>
+    <string name="messaging_replying_to">Odpowiedź do %1$s</string>
+    <string name="messaging_replying_to_message">Odpowiedź na wiadomość</string>
+    <string name="messaging_open_my_agent">Otwórz moją rozmowę z Happy</string>
+    <string name="messaging_open_my_agent_short">Mój Happy</string>
+    <string name="messaging_agent_thinking">Happy (dla %1$s) myśli…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d agent Happy myśli…</item>
+        <item quantity="few">%1$d agenci Happy myślą…</item>
+        <item quantity="many">%1$d agentów Happy myśli…</item>
+        <item quantity="other">%1$d agenta Happy myśli…</item>
     </plurals>
 </resources>

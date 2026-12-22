@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.pipelines
 
+import com.slopus.happy.text.listResource
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -211,8 +212,8 @@ internal fun leadsTo(definition: PipelineDefinition, id: String): List<String> {
     val success = definition.next(id, onSuccess = true)
     val failure = definition.next(id, onSuccess = false)
     return listOfNotNull(
-        if (success.isEmpty()) stringResource(R.string.pipelines_ends_run) else stringResource(R.string.pipelines_on_success, success.joinToString(", ")),
-        failure.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.pipelines_on_failure, it.joinToString(", ")) },
+        if (success.isEmpty()) stringResource(R.string.pipelines_ends_run) else stringResource(R.string.pipelines_on_success, listResource(success)),
+        failure.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.pipelines_on_failure, listResource(it)) },
     )
 }
 
@@ -220,7 +221,7 @@ internal fun leadsTo(definition: PipelineDefinition, id: String): List<String> {
 @Composable
 private fun Output(definition: PipelineDefinition) {
     val ends = definition.ends
-    val footer = if (ends.size == 1) stringResource(R.string.pipelines_output_footer_one, ends[0].id) else stringResource(R.string.pipelines_output_footer)
+    val footer = if (ends.size == 1) stringResource(R.string.pipelines_output_footer_one, ends[0].id) else stringResource(R.string.pipelines_output_footer) // i18n-ignore: a single end node is named, not counted
     ItemGroup(title = stringResource(R.string.pipelines_output), footer = footer, modifier = Modifier.testTag(PipelineDefinitionTags.OUTPUT)) {
         val notDeclared = stringResource(R.string.pipelines_type_not_declared)
         ends.forEach { node ->

@@ -193,12 +193,12 @@ public enum Payments {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency.uppercased()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: "en_US")  // localization: machine (digits only)
         return formatter.maximumFractionDigits
     }
 
     /// An amount as money is read, for example "$25.00", or "$25" `whole`.
-    public static func text(_ money: Money, whole: Bool = false, locale: Locale = .current) -> String {
+    public static func text(_ money: Money, whole: Bool = false, locale: Locale = AppLocalization.locale) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = locale
@@ -211,7 +211,7 @@ public enum Payments {
     }
 
     /// "+$25.00" or "−$1.20".
-    public static func signed(_ money: Money, locale: Locale = .current) -> String {
+    public static func signed(_ money: Money, locale: Locale = AppLocalization.locale) -> String {
         let text = text(Money(minor: abs(money.minor), currency: money.currency), locale: locale)
         return money.minor < 0 ? "−" + text : "+" + text
     }
@@ -239,22 +239,22 @@ extension AgentClient {
     }
 
     /// `POST /v0/payments/setup`: Stripe's page for putting a card on file,
-    /// which sends the person back to a page that says so (`returnTo: app`).
+    /// which sends the person back to the app (`returnTo: mobile`, `happy://payments/…`).
     public func paymentsSetup() async throws -> URL {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/payments/setup", json: .object(["returnTo": .string("app")]))
+        let answer = try await decode(JSONValue.self, "POST", "/v0/payments/setup", json: .object(["returnTo": .string("mobile")]))
         guard let text = Payments.text(answer["url"]), text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }
         return url
     }
 
     /// `POST /v0/payments/top-ups`: Stripe's page paying `amount`, which
-    /// sends the person back to a page that says so (`returnTo: app`). The
+    /// sends the person back to the app (`returnTo: mobile`). The
     /// same `idempotencyKey` answers the same top-up and page; nil once it
     /// was paid or ended, when there is nothing left to open.
     public func paymentsTopUp(_ amount: Money, idempotencyKey: String) async throws -> URL? {
         let answer = try await decode(JSONValue.self, "POST", "/v0/payments/top-ups", json: .object([
             "amount": .object(["minor": .number(Double(amount.minor)), "currency": .string(amount.currency)]),
             "idempotencyKey": .string(idempotencyKey),
-            "returnTo": .string("app"),
+            "returnTo": .string("mobile"),
         ]))
         guard let text = Payments.text(answer["url"]) else { return nil }
         guard text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }

@@ -121,7 +121,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                                     when (push) {
                                         "denied" -> PushOutcome.Denied
                                         "unsupported" -> PushOutcome.Unsupported
-                                        else -> PushOutcome.Registered.also { change("mobileApp", Status.Done) }
+                                        else -> PushOutcome.Registered.also { change("notifications", Status.Done) }
                                     }
                                 },
                                 openSettings = {},
@@ -279,7 +279,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             ))
             "unavailable" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
-                OnboardingGate("mobileApp", Scope.Member, Requirement.Required, Status.Unavailable, canComplete = true, kind = Kind.MobileApp(false, null, null)),
+                OnboardingGate("notifications", Scope.Member, Requirement.Required, Status.Unavailable, canComplete = true, kind = Kind.Notifications(false)),
             ))
             "update" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
@@ -296,7 +296,8 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
             "team" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
-                OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),
+                OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Done, kind = Kind.MobileApp(null, null)),
+                OnboardingGate("notifications", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Notifications(false)),
             ))
             else -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Profile),
@@ -304,7 +305,8 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 OnboardingGate("computer", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Computer()),
                 OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = github),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
-                OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),
+                OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Done, kind = Kind.MobileApp(null, null)),
+                OnboardingGate("notifications", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Notifications(false)),
                 OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
             ))
         }

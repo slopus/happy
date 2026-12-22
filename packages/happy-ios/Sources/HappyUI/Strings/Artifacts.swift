@@ -8,48 +8,47 @@ import HappyCore
 // history's, translated as those are.
 extension Strings {
     enum Artifacts {
-        static let title = "Artifacts"
-        static let search = "Search artifacts"
-        static let empty = "No artifacts yet. Ask an agent to make one."
-        static let noMatches = "No artifacts match."
-        static let unsupported = "This Happy Agent doesn’t keep artifacts."
-        static let unavailable = "Artifacts couldn’t be loaded. Check that your computer is on."
-        static let loading = "Loading artifacts…"
-        static let open = "Open"
-        static let copyTitle = "Copy Title"
-        static let new = "New"
-        static let newDocument = "New document"
-        static let newTodoList = "New todo list"
-        static let namePlaceholder = "Name"
-        static let create = "Create"
-        static let cancel = "Cancel"
-        static let save = "Save"
-        static let notMadeTitle = "Not made"
-        static func notMade(_ reason: String) -> String { "It couldn’t be made. \(reason)" }
-        static let rename = "Rename"
-        static let renameTitle = "Rename"
-        static let choosePicture = "Choose Picture"
-        static let removePicture = "Remove Picture"
-        static let pictureFailedTitle = "Picture not changed"
-        static func pictureFailed(_ reason: String) -> String { "The picture couldn’t be changed. \(reason)" }
+        static var title: String { L.native_artifacts_title }
+        static var search: String { L.native_artifacts_search }
+        static var empty: String { L.native_artifacts_empty }
+        static var noMatches: String { L.native_artifacts_noMatches }
+        static var unsupported: String { L.native_artifacts_unsupported }
+        static var unavailable: String { L.native_artifacts_unavailable }
+        static var loading: String { L.native_artifacts_loading }
+        static var open: String { L.native_artifacts_open }
+        static var copyTitle: String { L.native_artifacts_copyTitle }
+        static var new: String { L.native_artifacts_new }
+        static var newDocument: String { L.native_artifacts_newDocument }
+        static var newTodoList: String { L.native_artifacts_newTodoList }
+        static var namePlaceholder: String { L.native_artifacts_namePlaceholder }
+        static var create: String { L.native_artifacts_create }
+        static var cancel: String { L.native_artifacts_cancel }
+        static var save: String { L.native_artifacts_save }
+        static var notMadeTitle: String { L.native_artifacts_notMadeTitle }
+        static func notMade(_ reason: String) -> String { L.native_artifacts_notMade(reason: reason) }
+        static var rename: String { L.native_artifacts_rename }
+        static var renameTitle: String { L.native_artifacts_renameTitle }
+        static var pictureFailedTitle: String { L.native_artifacts_pictureFailedTitle }
+        static func pictureFailed(_ reason: String) -> String { L.native_artifacts_pictureFailed(reason: reason) }
         /// A calendar opens on the computer: the phone has no calendar.
-        static let calendarElsewhere = "Open this calendar on your computer."
+        static var calendarElsewhere: String { L.native_artifacts_calendarElsewhere }
 
         /// A kind's name, as a row's subtitle says it.
         nonisolated static func kind(_ type: String, live: Bool = false) -> String {
-            if live { return "Live page" }
+            if live { return L.native_artifacts_kind }
             switch type {
             case "markdown": return "Markdown"
-            case "html": return "Web page"
-            case "image": return "Image"
-            case "image_series": return "Images"
-            case "video": return "Video"
-            case "document": return "File"
-            case "gen_ui": return "Gen UI"
-            case "rich_document": return "Document"
-            case "todo": return "Todo list"
-            case "calendar": return "Calendar"
-            default: return type.isEmpty ? "Artifact" : type.replacingOccurrences(of: "_", with: " ").capitalized
+            case "html": return L.native_artifacts_kind_2
+            case "image": return L.native_artifacts_kind_3
+            case "image_series": return L.native_artifacts_kind_4
+            case "video": return L.native_artifacts_kind_5
+            case "document": return L.native_artifacts_kind_6
+            case "gen_ui": return L.native_artifacts_kind_7
+            case "rich_document": return L.native_artifacts_kind_8
+            case "todo": return L.native_artifacts_kind_9
+            case "calendar": return L.native_artifacts_kind_10
+            case "model": return L.native_artifacts_kindModel
+            default: return type.isEmpty ? L.native_artifacts_kind_11 : type.replacingOccurrences(of: "_", with: " ").capitalized
             }
         }
 
@@ -71,8 +70,8 @@ extension Strings {
                 switch bucket {
                 case .today: return today
                 case .yesterday: return yesterday
-                case .previous7Days: return "Previous 7 Days"
-                case .previous30Days: return "Previous 30 Days"
+                case .previous7Days: return L.native_artifacts_dateWords_bucket_previous7Days
+                case .previous30Days: return L.native_artifacts_dateWords_bucket_previous30Days
                 case .month(let year, let month):
                     let thisYear = calendar.component(.year, from: now)
                     let formatter = formatter(calendar)

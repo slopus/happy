@@ -73,8 +73,8 @@ object NotificationChannels {
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         listOf(
-            NotificationChannel(DEFAULT, "Default", NotificationManager.IMPORTANCE_MAX),
-            NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(DEFAULT, context.getString(R.string.notification_channel_default), NotificationManager.IMPORTANCE_MAX),
+            NotificationChannel(MESSAGES, context.getString(R.string.notification_channel_messages), NotificationManager.IMPORTANCE_HIGH),
         ).forEach { channel ->
             channel.vibrationPattern = VIBRATION
             channel.lightColor = LIGHT

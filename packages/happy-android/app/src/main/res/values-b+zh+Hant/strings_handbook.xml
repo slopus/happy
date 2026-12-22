@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">手冊</string>
+    <string name="handbook_search">搜尋手冊</string>
+    <string name="handbook_search_clear">清除搜尋</string>
+    <string name="handbook_private">私人</string>
+    <string name="handbook_untitled">未命名頁面</string>
+    <string name="handbook_untitled_folder">未命名資料夾</string>
+    <string name="handbook_always_in_context">一律在上下文中</string>
+    <string name="handbook_security">安全文件</string>
+    <string name="handbook_unapplied">未套用的變更</string>
+    <string name="handbook_unapplied_note">此頁面有尚未套用的變更。這裡顯示的是已套用的內容。</string>
+    <string name="handbook_draft_only">此頁面尚未套用。這是它的草稿。</string>
+    <string name="handbook_empty_title">手冊是空的</string>
+    <string name="handbook_empty_body">你的團隊及其代理撰寫的頁面會顯示在這裡。</string>
+    <string name="handbook_no_results">沒有符合「%1$s」的頁面</string>
+    <string name="handbook_unavailable_title">這裡沒有手冊</string>
+    <string name="handbook_unavailable_body">此伺服器沒有手冊。</string>
+    <string name="handbook_load_failed">無法載入手冊</string>
+    <string name="handbook_load_failed_body">Happy 無法連線以載入手冊。請檢查網路連線後再試一次。</string>
+    <string name="handbook_page_gone">此頁面已不存在</string>
+</resources>

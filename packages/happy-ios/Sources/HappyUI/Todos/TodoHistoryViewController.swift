@@ -78,7 +78,7 @@ final class TodoHistoryViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: DocumentHistoryCell.reuse, for: indexPath) as! DocumentHistoryCell
         let row = rows[indexPath.row]
-        let when = Date(timeIntervalSince1970: row.revision.todo.updatedAt / 1000).formatted(date: .abbreviated, time: .shortened)
+        let when = Date(timeIntervalSince1970: row.revision.todo.updatedAt / 1000).formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale))
         cell.show(title: actor(row.revision), detail: "\(Strings.Todos.change(row.change)) · \(when)", face: nil, seed: row.revision.userId ?? row.revision.agentId ?? "someone")
         cell.accessoryType = .none
         cell.accessibilityTraits = .staticText

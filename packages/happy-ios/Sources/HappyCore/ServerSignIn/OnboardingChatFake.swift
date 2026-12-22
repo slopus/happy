@@ -48,7 +48,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         self.named = named
     }
 
-    public func createOnboardingChat() async throws -> CloudServer {
+    public func createOnboardingChat(idempotencyKey: String) async throws -> CloudServer {
         try await Task.sleep(for: .milliseconds(400))
         return temporary
     }
@@ -82,8 +82,15 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         guard status == .waiting, replyTo == awaiting else { return read(after: 0, answer: .init(replyTo: replyTo, outcome: .superseded)) }
         let item: OnboardingChatItem
         switch reply {
+        case .installed(let step):
+            var result = say(.user, "", replyTo: replyTo)
+            result.step = .init(id: step, outcome: .done)
+            result.hidden = true
+            items[items.count - 1] = result
+            item = result
         case .text(let text): item = say(.user, text, replyTo: replyTo)
         case .option(let option): item = say(.user, option.label, option: option.id, replyTo: replyTo)
+        case .options(let options): item = say(.user, reply.text, options: options.map(\.id), replyTo: replyTo)
         }
         answered[replyTo] = item
         set(.working)
@@ -102,14 +109,19 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         return CloudServer(id: temporary.id, name: named, url: "", role: .owner, displayName: named.capitalized)
     }
 
+    /// No media in these scenes.
+    public func onboardingChatMedia(_ server: String, digest: String) async throws -> Data {
+        throw CloudAccountError.refused(status: 404, code: nil, message: nil)
+    }
+
     private func read(after: Int, answer: OnboardingChatAnswer? = nil) -> OnboardingChatRead {
         OnboardingChatRead(status: status, items: Array(items.dropFirst(after)), input: status == .waiting ? input : .none,
                            awaiting: status == .waiting ? awaiting : nil, server: temporary, cursor: String(items.count), answer: answer)
     }
 
     @discardableResult
-    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, replyTo: String? = nil) -> OnboardingChatItem {
-        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, replyTo: replyTo)
+    private func say(_ role: OnboardingChatItem.Role, _ text: String, option: String? = nil, options: [String]? = nil, replyTo: String? = nil) -> OnboardingChatItem {
+        let item = OnboardingChatItem(id: "m\(items.count)", role: role, text: text, optionId: option, optionIds: options, replyTo: replyTo)
         items.append(item)
         return item
     }
@@ -169,7 +181,7 @@ public actor OnboardingChatFake: OnboardingChatAPI {
         case .text(let text):
             say(.agent, "Nice to meet *\(text)*. How many people will use it?")
             set(.waiting, Self.sizes)
-        case .option:
+        case .option, .options, .installed:
             say(.agent, Self.done(named))
             set(.completable)
         }

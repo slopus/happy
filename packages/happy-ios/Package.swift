@@ -41,7 +41,9 @@ let package = Package(
         // The app itself. xtool expects this to be the product it packages.
         .library(name: "HappyApp", targets: ["HappyApp"]),
         // Everything the app is built from, for the XcodeGen app target.
-        .library(name: "HappyKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyAnalytics", "HappyLayout", "HappyIcons", "HappyUI"]),
+        .library(name: "HappyKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyAnalytics", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker", "HappyUI"]),
+        // What the share extension links: the chat picker and nothing of HappyUI.
+        .library(name: "HappyPickerKit", targets: ["HappyWire", "HappyCore", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker"]),
         .library(name: "HappyGuestKit", targets: ["HappyGuest", "HappyGuestUI"]),
         // Native platform shells share services/models, never UI frameworks.
         .library(name: "HappyClientKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyLayout", "HappyIcons"]),
@@ -56,7 +58,7 @@ let package = Package(
         .package(url: "https://github.com/elevenlabs/elevenlabs-swift-sdk.git", exact: "3.4.0"),
         // Native Home and chat's optional renderer. Pin the pre-1.0 API used by
         // NodeRow and the custom keyframe scroller.
-        .package(url: "https://github.com/slopus/ultraview.git", revision: "f8ddf59370296aa764100049073eecdd67909ab5"),
+        .package(url: "https://github.com/slopus/ultraview.git", revision: "ef2c300584ed770a8d1a47a0f56c087f746762c4"),
         .package(url: "https://github.com/slopus/tailcat-swift.git", revision: "98ab07701e7d420b9ee3e0bc452100b830dfb0ae"),
         // The state pictures (`StateSceneView`), desktop's Lottie scenes.
         // lottie-spm is Lottie's prebuilt xcframework, so it adds no source
@@ -121,9 +123,23 @@ let package = Package(
             exclude: ["LICENSES.md"]
         ),
         .target(
+            // What the app's screens and the share extension both draw with:
+            // fonts, colours, icons and marks. Extension-safe: no
+            // `UIApplication.shared`, and none of HappyUI's dependencies.
+            name: "HappyDrawing",
+            dependencies: ["HappyCore", "HappyLayout", "HappyIcons"],
+            resources: [.process("Resources")]
+        ),
+        .target(
+            // The chat picker (`ChatPickerViewController`), extension-safe
+            // as HappyDrawing is.
+            name: "HappyPicker",
+            dependencies: ["HappyCore", "HappyWire", "HappyLayout", "HappyDrawing"]
+        ),
+        .target(
             name: "HappyUI",
             dependencies: [
-                "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
+                "HappyDrawing", "HappyPicker", "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
                 .product(name: "HappyPrism", package: "happy-prism", condition: .when(platforms: [.iOS])),
                 .product(name: "ElevenLabs", package: "elevenlabs-swift-sdk", condition: .when(platforms: [.iOS])),
                 .product(name: "UltraView", package: "ultraview", condition: .when(platforms: [.iOS])),
@@ -131,6 +147,9 @@ let package = Package(
                 .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS", condition: .when(platforms: [.iOS])),
                 .product(name: "RaTeX", package: "RaTeX", condition: .when(platforms: [.iOS])),
             ] + (callsCore ? [.product(name: "HappyCallsCore", package: "happy-calls-core", condition: .when(platforms: [.iOS]))] : []),
+            // Links to HappyDrawing's, for what reads them by this path
+            // (happy-android's avatars, scripts/mobile-captures).
+            exclude: ["Resources/Fonts", "Resources/AvatarPlaceholders"],
             // Fonts and images live with the code that draws them, so
             // `Bundle.module` resolves the same way under xtool and Xcode.
             resources: [.process("Resources")]

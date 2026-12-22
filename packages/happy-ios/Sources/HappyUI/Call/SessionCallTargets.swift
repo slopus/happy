@@ -191,7 +191,7 @@ final class SessionCallTargets: LiveCallTargets {
     private static func target(_ agentId: String, _ choice: NewTask.Choice) -> CallTarget {
         let kind: CallTarget.Kind = choice.kind == .bot ? .bot : .task
         let name = CallTarget.clean(choice.name)
-        return CallTarget(agentId: agentId, title: name.isEmpty ? (kind == .bot ? "New Bot" : "New Task") : name, kind: kind, status: .idle)
+        return CallTarget(agentId: agentId, title: name.isEmpty ? (kind == .bot ? L.native_sectionAdd_label_bot : L.native_sectionAdd_label_task) : name, kind: kind, status: .idle)
     }
 
     /// New work's screen under `agentId`, if one is on the stack and not made yet.

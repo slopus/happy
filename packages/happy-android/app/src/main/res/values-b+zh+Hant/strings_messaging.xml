@@ -11,6 +11,7 @@
     <string name="messaging_mark_unread">標為未讀</string>
     <string name="messaging_mark_unread_here">從這裡標為未讀</string>
     <string name="messaging_leave">退出頻道</string>
+    <string name="messaging_hide">從側邊欄隱藏</string>
     <string name="messaging_channel_default">頻道預設通知</string>
     <string name="messaging_my_notifications">我的通知</string>
     <string name="messaging_follow_default">使用頻道預設值</string>
@@ -82,5 +83,16 @@
     </plurals>
     <plurals name="messaging_member_count">
         <item quantity="other">%1$d 位成員</item>
+    </plurals>
+    <string name="messaging_agent_for">為 %1$s</string>
+    <string name="messaging_your_agent">你的代理</string>
+    <string name="messaging_mention_channel">通知此頻道中的所有人</string>
+    <string name="messaging_replying_to">回覆 %1$s</string>
+    <string name="messaging_replying_to_message">回覆一則訊息</string>
+    <string name="messaging_open_my_agent">開啟我的 Happy 對話</string>
+    <string name="messaging_open_my_agent_short">我的 Happy</string>
+    <string name="messaging_agent_thinking">Happy（為 %1$s）正在思考…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="other">%1$d 個 Happy 代理正在思考…</item>
     </plurals>
 </resources>

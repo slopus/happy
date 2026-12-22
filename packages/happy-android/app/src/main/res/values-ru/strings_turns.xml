@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Ошибка через %1$s</string>
     <string name="turn_worked">Работа</string>
     <string name="turn_worked_for">Работа: %1$s</string>
-    <string name="turn_copy_final">Скопировать итоговое сообщение</string>
-    <string name="turn_final_copied">Итоговое сообщение скопировано</string>
     <string name="turn_view_traces">Показать ход работы</string>
     <string name="turn_hide_traces">Скрыть ход работы</string>
     <plurals name="turn_tools">
@@ -34,7 +32,7 @@
     <string name="turn_waiting">Ждёт</string>
     <string name="turn_waited">Ожидание</string>
     <string name="turn_for_subagents">субагентов</string>
-    <string name="turn_shell">Shell</string>
+    <string name="turn_shell">Оболочка</string>
     <string name="turn_reading">Читает</string>
     <string name="turn_read">Прочитано</string>
     <string name="turn_editing">Редактирует</string>
@@ -83,8 +81,6 @@
     <string name="turn_tool_workflow">Рабочий процесс</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Показать полностью</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">Скопировать код</string>
     <string name="agent_settings_completion_sound">Звук завершения</string>
     <string name="agent_settings_completion_sound_always">Всегда</string>
     <string name="agent_settings_completion_sound_focused">Когда в фокусе</string>
@@ -112,6 +108,8 @@
     <string name="agent_settings_highlight_subtasks_footer">Строка подзадачи на главном экране показывает точку непрочитанного, как строка задачи. Если выключено — только задачи и боты.</string>
     <string name="agent_settings_show_thinking">Показывать размышления</string>
     <string name="agent_settings_show_thinking_footer">Размышления агента показываются цитатой под «Думает», всегда раскрытыми. Если выключено, в чатах их нет.</string>
+    <string name="agent_settings_always_bubbles">Всегда использовать пузыри</string>
+    <string name="agent_settings_always_bubbles_footer">В чате агента его ответы и вызовы инструментов тоже показываются пузырями, на фоне каналов и личных сообщений. По умолчанию включено.</string>
     <string name="agent_settings_message_sound">Звук сообщения</string>
     <string name="agent_settings_message_sound_footer">Звук, когда человек пишет в канале или личном сообщении, о которых вас уведомляют. Это не сигнал агента; он молчит для открытого разговора и в беззвучном режиме.</string>
     <string name="notification_channel_humans">Сообщения от людей</string>

@@ -44,9 +44,30 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var botKinds = false
     /// The server keeps "Hide subtasks" (`DesktopSettingKeys.hideSubtasks`).
     public var hidesSubtasksServed = false
+    /// The new sidebar's rows for the shown space, where the server lays the
+    /// sidebar out (`capabilities.sidebarLayout`, `SidebarArrangementRows`):
+    /// home draws these instead of `rows`; nil where it doesn't.
+    public var arranged: [Row]?
+    /// The new sidebar's spaces and the one shown, with it.
+    public var arrangement: SidebarArrangementStore.State?
+    /// Every live widget, where the server keeps them (`capabilities.widgets`);
+    /// nil where it doesn't.
+    public var widgets: WidgetLibrary.State?
     /// The capability flags the server's health says are on
     /// (`reactions`, `messagePins`, `typing`…): a feature shows only when its flag does.
     public var capabilities: Set<String> = []
+    /// What was shared with the person (`Shares`), newest first, as home
+    /// lists it in Recent; empty without `capabilities.shares`.
+    public var shares: [Shares.Entry] = []
+    /// The automata the person sees, by their conversation's agent ID: a
+    /// conversation that is one offers Share… and names it to the viewers.
+    public var automata: [String: Automaton] = [:]
+    /// The same automata in the server's order, for the Automations screen;
+    /// nil until a read of them succeeds, as on a server that has none.
+    public var automataListed: [Automaton]?
+    /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
+    /// nil until a bootstrap names it.
+    public var chiefOfStaffName: String?
 
     public func serves(_ flag: String) -> Bool { capabilities.contains(flag) }
     /// The tasks whose agents are cleaning up before their archive: a chat
@@ -60,9 +81,10 @@ public struct HomeSnapshot: Equatable, Sendable {
     public func quietingSubtasks(_ quiet: Bool) -> HomeSnapshot {
         guard quiet else { return self }
         var snapshot = self
-        func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; return row } }
+        func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; row.tiles = quieted(row.tiles); return row } }
         snapshot.rows = quieted(rows)
         snapshot.allRows = quieted(allRows)
+        snapshot.arranged = arranged.map(quieted)
         return snapshot
     }
 }
@@ -106,6 +128,15 @@ public actor SyncEngine {
     public nonisolated let messaging: MessagingLibrary
     /// Happy Calls in the account's channels and DMs (`HappyCallsStore`).
     public nonisolated let calls: HappyCallsStore
+    /// The new sidebar's layout, where the server keeps one
+    /// (`capabilities.sidebarLayout`): followed while it does.
+    public nonisolated let arrangement: SidebarArrangementStore
+    /// The server's widgets (`capabilities.widgets`): followed while it has them.
+    public nonisolated let widgets: WidgetLibrary
+    private var widgetsState: WidgetLibrary.State?
+    private var widgetsFollowing: Task<Void, Never>?
+    private var arrangementState: SidebarArrangementStore.State?
+    private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
     private var messagingState = MessagingLibrary.State()
     private var messagingFollowing: Task<Void, Never>?
@@ -132,6 +163,17 @@ public actor SyncEngine {
     /// home lists them under Plugins. Kept beside `plugins`.
     private var pipelines = false
     private var servesSpaces = false
+    /// What was shared with the person and the automata they see, as last
+    /// read (`SyncEngine+Shares`); one read of each at a time, news
+    /// meanwhile reading once more after.
+    var sharesHeld: [Shares.Entry] = []
+    var sharesRead = (reading: false, again: false)
+    var automataHeld: [String: Automaton] = [:]
+    var automataListed: [Automaton]?
+    var automataRead = (reading: false, again: false, done: false)
+    /// Opened here and told to the server, kept seen over a read that may
+    /// have begun before the server took it.
+    var sharesSeenHere: Set<Shares.Item> = []
     private var openedSpaces = OpenedSpaces()
     private var refreshingSpaces: Task<Void, Never>?
     /// What is available to the person's whole account, by its feature
@@ -346,6 +388,8 @@ public actor SyncEngine {
         lookups = FeedLookups(routes: client, keep: keep)
         messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
+        arrangement = SidebarArrangementStore(routes: client, keep: keep)
+        widgets = WidgetLibrary(routes: client)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
@@ -404,6 +448,7 @@ public actor SyncEngine {
         guard !backgrounded else { return }
         backgrounded = true
         if cloud { await messaging.setOnline(false) }
+        await arrangement.setOnline(false)
         // Only a verified stream is held: a held winner brings no hello to verify.
         // Unheld, its close ends what it looked at on the server.
         guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await pause(); return }
@@ -451,6 +496,8 @@ public actor SyncEngine {
         } else { start() }
         await release?()
         readFeatures()
+        readShares()
+        readAutomata()
     }
 
     /// Whether this pause still owns the engine when done: no other pause
@@ -515,6 +562,7 @@ public actor SyncEngine {
         guard generation == pausedGeneration else { return false }
         await intents.setOnline(false)
         if cloud { await messaging.setOnline(false) }
+        await arrangement.setOnline(false)
         guard generation == pausedGeneration else { return false }
         await documents.closed()
         await viewers.closed()
@@ -592,6 +640,10 @@ public actor SyncEngine {
         await artifacts.stop()
         await messaging.finish()
         await calls.finish()
+        await arrangement.finish()
+        arrangementFollowing?.cancel()
+        widgetsFollowing?.cancel()
+        await widgets.stop()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -666,7 +718,7 @@ public actor SyncEngine {
             // What this phone keeps could not be read: nothing to do with the link.
             // No bootstrap will come: whoever waits for health asks.
             client.servedHealth.letGo()
-            snapshot.error = "Could not open this connection on this device."
+            snapshot.error = L.native_syncEngine_couldNotOpenThis
             publish()
             return
         }
@@ -783,6 +835,8 @@ public actor SyncEngine {
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync() }
+                        if arrangementFollowing != nil { await arrangement.resync() }
+                        if widgetsFollowing != nil { await widgets.resync() }
                         if cloud { await calls.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
@@ -822,6 +876,9 @@ public actor SyncEngine {
                         await calls.receive(event)
                     }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
+                    if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
+                    if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
+                    if let type = event["type"]?.stringValue { sharesNews(type) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
                        let id = event["payload"]?["workspaceId"]?.stringValue,
@@ -860,6 +917,13 @@ public actor SyncEngine {
                     // laid over the held bootstrap, it is read again only when a
                     // version was missed (`AgentUpdate`).
                     if event["type"] == .string("conversation.read.updated") { readNews(event["payload"] ?? .null) }
+                    // The Chief of Staff renamed: said everywhere at once,
+                    // ahead of the bootstrap read again for the rest of it.
+                    if event["type"] == .string("bot.updated"), (frame.id.flatMap { id in cursor.map { id <= $0 } } ?? false) == false,
+                       desktop?.renameChiefOfStaff(event["payload"] ?? .null) == true {
+                        if let id = frame.id { appliedNews.append((id, event)) }
+                        deriveSoon()
+                    }
                     if let type = event["type"]?.stringValue, desktop?.inboxOn == true { inboxNews(type, event["payload"] ?? .null) }
                     if event["type"] == .string("agent.updated"), desktop != nil {
                         if agentIndex == nil, let desktop { agentIndex = AgentIndex(desktop) }
@@ -903,7 +967,7 @@ public actor SyncEngine {
                 let revokedStream = eventStream; eventStream = nil
                 await revokedStream?.close()
                 snapshot.live = false; snapshot.reconnecting = false
-                snapshot.error = client.signsIn ? "Your sign-in to this server has ended. Sign in again." : "This device was disconnected. Pair it again."
+                snapshot.error = client.signsIn ? L.native_syncEngine_yourSignInTo : L.native_syncEngine_thisDeviceWasDisconnected
                 publish()
                 // A sign-in's ending is its authorization's to say.
                 if !client.signsIn { await heard?(.revoked) }
@@ -984,6 +1048,7 @@ public actor SyncEngine {
         beginMessageDelivery(generation)
         await intents.setOnline(deliveryAllowed)
         if cloud { await messaging.setOnline(deliveryAllowed) }
+        await arrangement.setOnline(deliveryAllowed)
         // Conversations send what waited for this.
         for listener in messageListeners.values { listener.continuation.yield(.allowed) }
         // On its own task: the picture it may read waits behind what home needs.
@@ -1124,7 +1189,7 @@ public actor SyncEngine {
         if let owner = value["profile"]?["userId"], owner == .null || owner.stringValue != nil {
             let bound = try await database.checkpoint("owner")?.value
             if let bound, bound != owner {
-                let message = "This connection belongs to a different person. Pair it again."
+                let message = L.native_syncEngine_thisConnectionBelongsTo
                 stopped = true; verified = false; self.generation += 1
                 [runner, refresh, delivery, messageDelivery, messageBackoff].forEach { $0?.cancel() }
                 for worker in messageWorkers.values { worker.task.cancel() }
@@ -1150,7 +1215,9 @@ public actor SyncEngine {
         covered = max(covered, asOf)
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
         appliedNews.removeAll { $0.id <= desktop.cursor }
-        for news in appliedNews { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+        for news in appliedNews {
+            if news.event["type"] == .string("bot.updated") { _ = self.desktop!.renameChiefOfStaff(news.event["payload"] ?? .null) } else { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+        }
         agentIndex = nil
         cursor = desktop.cursor
         await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
@@ -1171,6 +1238,8 @@ public actor SyncEngine {
         }
         derive()
         deriveDirectory()
+        readShares()
+        if !automataRead.done { readAutomata() }
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
     }
@@ -1365,12 +1434,19 @@ public actor SyncEngine {
     public func openedSpace(_ edition: SpaceApp.Edition, preview: Bool, viewer: UUID? = nil, restoring: Bool = false) {
         guard servesSpaces, !stopped, edition.version.number == (preview ? edition.space.draftVersion : edition.space.publishedVersion) else { return }
         let old = openedSpaces.items
-        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview)
+        let item = SpaceApp.Opened(id: edition.space.id, title: edition.version.title, preview: preview, icon: edition.space.icon)
         if restoring {
             guard let viewer else { return }
             openedSpaces.restore(item, viewer: viewer)
             guard openedSpaces.items != old else { return }
-        } else { openedSpaces.open(item, viewer: viewer) }
+        } else {
+            openedSpaces.open(item, viewer: viewer)
+            // Opened from elsewhere: it joins the shown space's recents.
+            if arrangementFollowing != nil {
+                let arrangement = arrangement
+                Task { await arrangement.itemOpened("space:\(item.id)") }
+            }
+        }
         // An in-flight answer may predate this new authorization, even if
         // the label and scope of the shortcut are unchanged.
         if refreshingSpaces != nil { recheckOpenedSpaces() }
@@ -1440,8 +1516,10 @@ public actor SyncEngine {
         if var desktop {
             tellMessaging(me: desktop.profile?.userId)
             // What the person changed here, over what the server last said.
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines),
-                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought))
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, openedSpaces: openedSpaces.items, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), automations: automataListed != nil, widgets: widgetsState != nil,
+                                                              handbook: desktop.health?.supports(Handbook.capability) == true,
+                                                              memory: cloud && features.available(AccountFeatures.memory), files: desktop.health?.supports(Files.capability) == true,
+                                                              messaging: messagingRows(me: desktop.profile?.userId), brought: overlay.brought, shares: sharesShown))
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
@@ -1450,11 +1528,19 @@ public actor SyncEngine {
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
+            followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
+            followWidgets(desktop.health?.supports(Widget.capability) == true)
+            snapshot.widgets = widgetsState
+            arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
+            snapshot.chiefOfStaffName = desktop.chiefOfStaffName
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
+            snapshot.shares = sharesShown
+            snapshot.automata = automataHeld
+            snapshot.automataListed = automataListed
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash
@@ -1520,7 +1606,10 @@ public actor SyncEngine {
                 redrawn = true
             }
         }
-        if redrawn { publish(rowsMoved: false) }
+        if redrawn {
+            arrange()
+            publish(rowsMoved: false)
+        }
     }
 
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
@@ -1608,6 +1697,84 @@ public actor SyncEngine {
             changed = true
         }
         if changed { derive() }
+    }
+
+    // MARK: The new sidebar
+
+    /// Follows the layout while the server keeps one, and stops when it no
+    /// longer says it does: home draws its old list again.
+    private func followArrangement(_ served: Bool) {
+        if served, arrangementFollowing == nil, !stopped {
+            let arrangement = arrangement
+            let online = deliveryAllowed
+            arrangementFollowing = Task { [weak self] in
+                await arrangement.start()
+                await arrangement.setOnline(online)
+                for await state in await arrangement.states() {
+                    guard let self else { return }
+                    await self.arrangementChanged(state)
+                }
+            }
+        } else if !served, let following = arrangementFollowing {
+            following.cancel()
+            arrangementFollowing = nil
+            arrangementState = nil
+            let arrangement = arrangement
+            Task { await arrangement.stop() }
+        }
+    }
+
+    private func arrangementChanged(_ state: SidebarArrangementStore.State) {
+        guard arrangementFollowing != nil, state != arrangementState else { return }
+        arrangementState = state
+        // The server has them seen now: nothing more to hold.
+        sharesSeenHere = sharesSeenHere.filter { item in state.shared[item.key]?.new == true || sharesHeld.contains { $0.item == item && $0.new } }
+        arrange()
+        publish()
+    }
+
+    /// The shown space's rows from home's, once the layout is known.
+    private func arrange() {
+        guard arrangementFollowing != nil, let state = arrangementState, state.loaded else {
+            snapshot.arranged = nil
+            snapshot.arrangement = nil
+            return
+        }
+        snapshot.arrangement = state
+        // Shared items are marked from the layout's own entries (`shared`).
+        let placeable = WidgetRows.inserting(widgetsState?.widgets ?? [], into: snapshot.allRows)
+        let rows = SidebarArrangementRows.sharing(placeable, shared: state.shared, users: users, automata: automataHeld, seen: Set(sharesSeenHere.map(\.key)))
+        snapshot.arranged = Rows.visible(SidebarArrangementRows.make(rows, space: state.space, heading: state.spaces.count > 1 ? state.space.name : nil))
+    }
+
+    // MARK: Widgets
+
+    /// Follows the widgets while the server keeps them, and forgets them
+    /// when it no longer says it does.
+    private func followWidgets(_ served: Bool) {
+        if served, widgetsFollowing == nil, !stopped {
+            let widgets = widgets
+            widgetsFollowing = Task { [weak self] in
+                let states = await widgets.states()
+                await widgets.start()
+                for await state in states {
+                    guard let self else { return }
+                    await self.widgetsChanged(state)
+                }
+            }
+        } else if !served, let following = widgetsFollowing {
+            following.cancel()
+            widgetsFollowing = nil
+            widgetsState = nil
+            let widgets = widgets
+            Task { await widgets.stop() }
+        }
+    }
+
+    private func widgetsChanged(_ state: WidgetLibrary.State) {
+        guard widgetsFollowing != nil, state != widgetsState else { return }
+        widgetsState = state
+        derive()
     }
 
     // MARK: Messaging
@@ -2086,7 +2253,7 @@ public actor SyncEngine {
             guard let files = message.files, files.indices.contains(index) else { return (message, false) }
             message.files?.remove(at: index)
         }
-        if message.text.isEmpty, message.pictures.isEmpty, (message.files ?? []).isEmpty {
+        if message.isEmpty {
             try await database.acknowledgeMessage(id)
             deliveryMeasurements[id] = nil
             messageRetries[id] = nil
@@ -2211,7 +2378,23 @@ public actor SyncEngine {
             guard current(generation), var latest = try? await database.queuedMessage(head.id), current(generation) else { return }
             if let error = error as? AgentClientError {
                 let status = error.status ?? 0
-                if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
+                if latest.forward != nil, MessageForward.isRefused(error) {
+                    // What it forwards is gone for good: said once, and the
+                    // person's own words stay to be sent on their own.
+                    let reason = MessageForward.refusal(error)
+                    latest.forward = nil
+                    latest.failure = reason
+                    do {
+                        if latest.isEmpty { try await database.acknowledgeMessage(latest.id) } else { try await database.updateMessage(latest) }
+                        guard current(generation) else { return }
+                        messageRetries[latest.id] = nil
+                        deliveryChanged(latest.id, .failed)
+                        for listener in messageListeners.values where listener.agentID == latest.agentID {
+                            listener.continuation.yield(.forwardRefused(latest.id, reason))
+                        }
+                        return
+                    } catch { /* Back off on a local write failure too. */ }
+                } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
                     latest.failure = Store.describe(error)
                     do {
                         try await database.updateMessage(latest)
@@ -2267,4 +2450,100 @@ final class EngineResources: TodoKeep, FeedKeep, MessagingKeep, @unchecked Senda
 
     func read(_ key: String) async -> JSONValue? { try? await engine?.cachedResource(key) }
     func write(_ key: String, _ value: JSONValue) async { try? await engine?.keepResource(key, value: value) }
+}
+
+// MARK: Shares
+
+extension SyncEngine {
+    /// What home lists of what was shared with the person: nothing
+    /// without `capabilities.shares`, nor where the new sidebar draws home,
+    /// whose entries say it themselves (`SidebarArrangement.shared`).
+    var sharesShown: [Shares.Entry] {
+        sharesListed ? sharesHeld : []
+    }
+
+    /// The old list draws home and the server shares: `GET /v0/shares` is
+    /// what says what was shared.
+    private var sharesListed: Bool {
+        desktop?.health?.capabilities[Shares.capability] == true && desktop?.health?.supports(SidebarArrangementStore.capability) != true
+    }
+
+    /// An event that may change what was shared, or the automata.
+    func sharesNews(_ type: String) {
+        if type == Shares.refreshEvent { readShares() }
+        if type.hasPrefix("automaton.") { readAutomata() }
+    }
+
+    /// Reads what was shared with the person again (`GET /v0/shares`):
+    /// after each home read, on `sidebar.updated` and on coming back to
+    /// the foreground. A read that fails keeps what was read.
+    func readShares() {
+        guard !stopped, sharesListed else { return }
+        guard !sharesRead.reading else { sharesRead.again = true; return }
+        sharesRead = (true, false)
+        let client = client
+        Task {
+            let read = try? await client.shares()
+            await self.landShares(read)
+        }
+    }
+
+    private func landShares(_ read: [Shares.Entry]?) {
+        let again = sharesRead.again
+        sharesRead = (false, false)
+        if again { readShares(); return }
+        guard let read, !stopped else { return }
+        var next = read
+        for item in sharesSeenHere { next = Shares.seen(item, in: next) }
+        // The server has them seen now: nothing more to hold.
+        sharesSeenHere = sharesSeenHere.filter { item in read.contains { $0.item == item && $0.new } }
+        guard next != sharesHeld else { return }
+        sharesHeld = next
+        derive()
+    }
+
+    /// `item` was opened here: no longer new on home at once, and said to
+    /// the server (`POST /v0/shares/seen`) beside the viewers stream, which
+    /// names it too. Nothing is said for one that wasn't new.
+    public func markShareSeen(_ item: Shares.Item) {
+        let listedNew = sharesHeld.contains { $0.item == item && $0.new }
+        let arrangedNew = arrangementState?.shared[item.key]?.new == true
+        guard !stopped, listedNew || arrangedNew, !sharesSeenHere.contains(item) else { return }
+        sharesSeenHere.insert(item)
+        sharesHeld = Shares.seen(item, in: sharesHeld)
+        derive()
+        let client = client
+        Task { try? await client.sharesSeen(item) }
+    }
+
+    /// Reads the automata again: a conversation opened that home doesn't
+    /// know may be one.
+    public func refreshAutomata() { readAutomata() }
+
+    /// Reads the automata the person sees (`GET /v0/automata`): after the
+    /// first home read, on coming back to the foreground and on an
+    /// `automaton.` event. A server without them has none.
+    func readAutomata() {
+        guard !stopped, desktop != nil else { return }
+        guard !automataRead.reading else { automataRead.again = true; return }
+        automataRead.reading = true
+        automataRead.again = false
+        let client = client
+        Task {
+            let read = try? await client.automata()
+            await self.landAutomata(read)
+        }
+    }
+
+    private func landAutomata(_ read: [Automaton]?) {
+        let again = automataRead.again
+        automataRead.reading = false
+        automataRead.again = false
+        if again { readAutomata(); return }
+        automataRead.done = true
+        guard let read, !stopped, read != automataListed else { return }
+        automataListed = read
+        automataHeld = Automaton.byAgent(read)
+        derive()
+    }
 }

@@ -21,5 +21,5 @@
     <string name="cloud_custom_endpoint_models">Modele w endpoincie</string>
     <string name="cloud_custom_pick_help">Wybierz jeden lub więcej. Każdy trafia do endpointu dokładnie tak, jak tu wygląda.</string>
     <string name="cloud_custom_no_models">Endpoint nie podaje żadnych modeli. Wpisz nazwę modelu powyżej.</string>
-    <string name="cloud_custom_context">Kontekst: %1$s tokenów</string>
+    <string name="cloud_custom_context">Tokeny kontekstu: %1$s</string>
 </resources>

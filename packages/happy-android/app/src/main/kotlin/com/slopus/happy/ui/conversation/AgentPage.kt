@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalResources
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,6 +89,7 @@ import com.slopus.happy.conversation.SharedLink
 import com.slopus.happy.conversation.SharedMedia
 import com.slopus.happy.conversation.ViewerItem
 import com.slopus.happy.model.settings.ModeOptions
+import com.slopus.happy.text.compactTokenCount
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.browser.LocalLinkOpener
 import com.slopus.happy.ui.chat.rememberCopyText
@@ -110,6 +112,9 @@ import com.slopus.happy.ui.components.barInsetTop
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
+import com.slopus.happy.ui.connection.shownTitle
+import com.slopus.happy.ui.connection.untitledDraft
+import com.slopus.happy.ui.connection.placeholder
 import com.slopus.happy.ui.connection.AgentHomeSpec
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.ConversationMark
@@ -153,6 +158,10 @@ object AgentPageTags {
     const val PERMISSION = "agentPage.controls.permission"
     /** An editable bot's settings, under the tiles. */
     const val BOT_SETTINGS = "agentPage.botSettings"
+    /** A bot's asks of the Chief of Staff, under the tiles: a new picture, a new name. */
+    const val ASK_CHIEF = "agentPage.askChief"
+    const val ASK_CHIEF_PICTURE = "agentPage.askChief.picture"
+    const val ASK_CHIEF_RENAME = "agentPage.askChief.rename"
     const val DETAILS = "agentPage.details"
     const val DETAILS_ROW = "agentPage.details.row"
     const val CHANGES = "agentPage.details.changes"
@@ -268,9 +277,16 @@ data class AgentPageState(
     val chatMode: Mode? = null,
     /** It is a bot the person may change (its `editable`): a row opens its settings. */
     val botSettings: Boolean = false,
+    /** A bot's asks of the Chief of Staff, where the person may write to it ([com.slopus.happy.ui.bots.BotAsks]); null for none. */
+    val chiefAsks: com.slopus.happy.ui.bots.BotAsks? = null,
     /** Its read receipts as they apply to the reader (§5.4); its switch shows where they may change it. */
     val receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
+    /** A private task the reader owns: its card sets its self-destruct timer and deletes it. */
+    val privateTask: PrivateTaskInfo? = null,
 )
+
+/** A private task's own: when it deletes itself (ms), null for no timer. */
+data class PrivateTaskInfo(val selfDestructAt: Long?)
 
 class AgentPageActions(
     val onBack: () -> Unit = {},
@@ -298,8 +314,14 @@ class AgentPageActions(
     val link: String? = null,
     /** The bot's settings ([com.slopus.happy.ui.bots.BotSettingsRoute]), where [AgentPageState.botSettings]. */
     val onOpenBotSettings: () -> Unit = {},
+    /** Opens the Chief of Staff's chat with this draft unsent ([AgentPageState.chiefAsks]). */
+    val onAskChief: (String) -> Unit = {},
     /** The conversation's read receipts switched on or off ([AgentPageState.receipts]). */
     val onReceiptsChange: (Boolean) -> Unit = {},
+    /** A private task's self-destruct timer picked ([AgentPageState.privateTask]). */
+    val onSelfDestruct: (SelfDestructTimer) -> Unit = {},
+    /** A private task deleted for good, once confirmed. */
+    val onDeleteTask: () -> Unit = {},
 )
 
 /**
@@ -387,12 +409,25 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
         BotSettingsCard(actions.onOpenBotSettings)
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
+    state.chiefAsks?.let { asks ->
+        val chief = state.row?.happy == true
+        AskChiefCard(
+            asks,
+            onPicture = { actions.onAskChief(asks.pictureDraft(state.name, state.agentId, chief)) },
+            onRename = { actions.onAskChief(asks.renameDraft(state.name, state.agentId, chief)) },
+        )
+        Spacer(Modifier.height(AgentPageSpec.cardGap))
+    }
     state.chatMode?.let {
         Controls(it, actions)
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
     state.receipts?.takeIf { it.canChange }?.let {
         ReceiptsCard(it.conversation, actions.onReceiptsChange)
+        Spacer(Modifier.height(AgentPageSpec.cardGap))
+    }
+    state.privateTask?.let {
+        PrivateTaskCard(it.selfDestructAt, actions.onSelfDestruct, actions.onDeleteTask)
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
     SharedSections(state, actions)
@@ -450,7 +485,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 
 /** One card: the page's surface, rounded 26, on the content column's 16 inset. */
 @Composable
-private fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .padding(horizontal = AgentPageSpec.side)
@@ -484,9 +519,9 @@ private fun FamilyRow(member: AgentFamily.Member, last: Boolean, actions: AgentP
         ) {
             if (marked) Box(Modifier.size(AgentHomeSpec.mark)) { ConversationMark(row, AgentHomeSpec.mark) }
             ShimmerText(
-                text = row.title ?: stringResource(R.string.session_new_chat),
-                style = AgentHomeSpec.title,
-                baseColor = colors.text,
+                text = row.shownTitle(),
+                style = AgentHomeSpec.title.placeholder(row.untitledDraft),
+                baseColor = com.slopus.happy.ui.connection.placeholderColor(row.untitledDraft, colors.text),
                 highlightColor = ShimmerSpec.sheen(colors.text, ground),
                 shimmering = row.running,
                 modifier = Modifier
@@ -526,7 +561,7 @@ private fun Tiles(state: AgentPageState, now: Long) {
     val tokens = state.detail?.tokens
     val tiles = buildList {
         add((state.modelName ?: mode?.modelId ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_model))
-        add((mode?.effort?.let(ModeOptions::effortDisplayName) ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_effort))
+        add((mode?.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) } ?: none.takeUnless { reading }) to stringResource(R.string.conversation_details_effort))
         add((created?.let { profileStartedText(it, now) } ?: none.takeUnless { reading }) to stringResource(R.string.agent_page_started))
         if (tokens != null) add(DetailFormat.tokens(tokens) to stringResource(R.string.usage_tokens))
     }
@@ -847,7 +882,7 @@ private fun ListRow(
 
 /** A glyph on its tinted tile, 30 square rounded 8; [tile] null is the quiet grey of a terminal or a settled agent. */
 @Composable
-private fun GlyphTile(glyph: Ionicon, tile: RowTile?) {
+internal fun GlyphTile(glyph: Ionicon, tile: RowTile?) {
     val colors = HappyTheme.colors
     val fill = tile?.fill(colors.dark) ?: colors.surfaceHighest
     val ink = tile?.ink(colors.dark) ?: colors.textSecondary
@@ -943,7 +978,7 @@ private fun ChildRow(child: AgentChild, last: Boolean, tile: RowTile?, actions: 
             else -> R.string.agent_page_status_working
         },
     )
-    val tokens = child.tokens?.let { stringResource(R.string.agent_page_tokens, DetailFormat.tokens(it)) }
+    val tokens = child.tokens?.let { LocalResources.current.compactTokenCount(it, DetailFormat.tokens(it)) }
     ListRow(
         glyph = Ionicon.PeopleOutline,
         tile = tile,
@@ -1095,6 +1130,31 @@ private fun BotSettingsCard(onClick: () -> Unit) {
             Box(Modifier.width(AgentPageSpec.textX), contentAlignment = Alignment.Center) { GlyphTile(Ionicon.CreateOutline, RowTile.Purple) }
             Text(stringResource(R.string.bot_settings_title), style = AgentPageSpec.title, color = colors.text, maxLines = 1, modifier = Modifier.weight(1f))
             Icon(Ionicon.ChevronForward, 18.dp, colors.textSecondary, Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+/** A bot's two asks of the Chief of Staff ([com.slopus.happy.ui.bots.BotAsks]), as [BotSettingsCard]'s row each. */
+@Composable
+private fun AskChiefCard(asks: com.slopus.happy.ui.bots.BotAsks, onPicture: () -> Unit, onRename: () -> Unit) {
+    val colors = HappyTheme.colors
+    Card(AgentPageTags.ASK_CHIEF) {
+        listOf(
+            Triple(asks.picture, Ionicon.ImageOutline, AgentPageTags.ASK_CHIEF_PICTURE) to onPicture,
+            Triple(asks.rename, Ionicon.CreateOutline, AgentPageTags.ASK_CHIEF_RENAME) to onRename,
+        ).forEachIndexed { index, (row, onClick) ->
+            val (title, glyph, tag) = row
+            Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = AgentPageSpec.row).padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(AgentPageSpec.textX), contentAlignment = Alignment.Center) { GlyphTile(glyph, RowTile.Purple) }
+                    Text(title, style = AgentPageSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(Ionicon.ChevronForward, 18.dp, colors.textSecondary, Modifier.padding(start = 6.dp))
+                }
+                if (index == 0) Divider(AgentPageSpec.textX)
+            }
         }
     }
 }

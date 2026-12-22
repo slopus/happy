@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">Otwórz szczegóły</string>
     <string name="tool_open_file">Otwórz plik</string>
-    <string name="tool_plan_progress">plan · ukończono %1$d z %2$d</string>
     <string name="tool_unavailable">Tego wywołania narzędzia nie ma już w rozmowie.</string>
     <string name="tool_reading_whole">Wczytywanie całego wywołania…</string>
     <string name="tool_whole_failed">Nie udało się wczytać całego wywołania. Pokazano to, co było w czacie.</string>
@@ -59,5 +58,11 @@
         <item quantity="few">%1$d kolejne pliki nie są pokazane</item>
         <item quantity="many">%1$d kolejnych plików nie pokazano</item>
         <item quantity="other">%1$d kolejnego pliku nie pokazano</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="one">plan · ukończono %1$d z %2$d</item>
+        <item quantity="few">plan · ukończono %1$d z %2$d</item>
+        <item quantity="many">plan · ukończono %1$d z %2$d</item>
+        <item quantity="other">plan · ukończono %1$d z %2$d</item>
     </plurals>
 </resources>

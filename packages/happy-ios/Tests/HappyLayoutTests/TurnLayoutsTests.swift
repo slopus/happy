@@ -82,19 +82,18 @@ final class TurnLayoutsTests: XCTestCase {
 
     // MARK: How a turn ended
 
-    func testTheStatusLeadsWithItsCopyButton() {
-        let status = TurnStatusLayout(width: 390, labelWidth: 130.2, copies: true, afterStep: false)
+    func testALineCanBeLedByAGlyph() {
+        let status = TurnStatusLayout(width: 390, labelWidth: 130.2, leads: true, afterStep: false)
         XCTAssertEqual(status.size, CGSize(width: 390, height: 32))
-        XCTAssertEqual(status.copy, CGRect(x: 14, y: 6, width: 20, height: 20))
         XCTAssertEqual(status.glyph, CGRect(x: 16, y: 8, width: 16, height: 16))
         XCTAssertEqual(status.label, CGRect(x: 42, y: 4, width: 131, height: 24))
     }
 
     func testAfterAStepTheStatusKeepsFourMore() {
-        let status = TurnStatusLayout(width: 390, labelWidth: 130.2, copies: false, afterStep: true)
+        let status = TurnStatusLayout(width: 390, labelWidth: 130.2, lineHeight: 16, leads: false, afterStep: true)
         XCTAssertEqual(status.size, CGSize(width: 390, height: 36))
-        XCTAssertNil(status.copy)
-        XCTAssertEqual(status.label, CGRect(x: 16, y: 8, width: 131, height: 24))
+        XCTAssertNil(status.glyph)
+        XCTAssertEqual(status.label, CGRect(x: 16, y: 12, width: 131, height: 16))
     }
 
     // MARK: The fold control

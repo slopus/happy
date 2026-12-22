@@ -2,8 +2,6 @@
     <string name="todo_empty">這裡還沒有內容。有什麼需要做的？</string>
     <string name="todo_loading">正在載入待辦事項…</string>
     <string name="todo_missing">這裡沒有此待辦清單。它可能屬於此代理無法連線的 Happy Agent。</string>
-    <string name="todo_show_completed">顯示 %1$d 項已完成事項</string>
-    <string name="todo_hide_completed">隱藏 %1$d 項已完成事項</string>
     <string name="todo_completed">已完成的待辦事項</string>
     <string name="todo_deleted_todos">已刪除的待辦事項</string>
     <string name="todo_deleted_empty">沒有已刪除的待辦事項。</string>
@@ -34,4 +32,10 @@
     <string name="todo_history_restored">已還原</string>
     <string name="todo_history_moved">已移動</string>
     <string name="todo_history_changed_and">已變更並%1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="other">顯示已完成的 %1$d 項</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="other">隱藏已完成的 %1$d 項</item>
+    </plurals>
 </resources>

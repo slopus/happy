@@ -517,7 +517,7 @@ final class HostedSpaceTests: XCTestCase {
 
     func testJoinedAndDiscoverReconcileWithoutManualRefresh() async throws {
         var selected = false
-        try await exerciseAccessChanges(make: ArtifactsViewController.init(session:)) { screen, visible in
+        try await exerciseAccessChanges(make: { ArtifactsViewController(session: $0) }) { screen, visible in
             guard let sections = screen.navigationItem.titleView as? UISegmentedControl else {
                 return selected && !visible && screen.children.isEmpty && screen.navigationItem.searchController?.searchBar.placeholder == Strings.Artifacts.search
             }

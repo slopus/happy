@@ -116,7 +116,7 @@ private actor GroupedHomeTransport: AgentTransport {
 
     /// `GET /v0/health`'s answer, which the bootstrap carries too.
     private func health() -> [String: Any] {
-        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts]]
+        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts, "sidebarLayout": sidebar != nil, "sidebarSplits": sidebar != nil]]
         if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
         return health
     }
@@ -349,6 +349,212 @@ private actor GroupedHomeTransport: AgentTransport {
         ]
     }
 
+    // MARK: Automata
+
+    /// `GET /v0/automata` (`-automata`, or `-automata empty` for none): a
+    /// server's automata in its order, one of each state, two seen by only
+    /// some people and one archived, which no list shows; with it, the
+    /// new sidebar's Home pins Automations. Without it the route is
+    /// missing, as on a computer without automata.
+    private var automata: String?
+
+    func setAutomata(_ kind: String?) { automata = kind }
+
+    private func automataAnswer() -> [String: Any] {
+        guard automata != "empty" else { return ["automata": []] }
+        func automaton(_ id: String, _ name: String, agentId: String, state: String, outcome: String? = nil, title: String, minutes: Double,
+                       restricted: Bool = false, picture: Bool = false, archived: Bool = false) -> [String: Any] {
+            var status: [String: Any] = ["state": state, "title": title, "summary": "", "updatedAt": Self.now - minutes * 60_000]
+            if let outcome { status["outcome"] = outcome }
+            let audience: [String: Any] = restricted ? ["kind": "users", "userIds": ["steve"]] : ["kind": "everyone"]
+            var value: [String: Any] = ["id": id, "name": name, "username": id, "agentId": agentId, "status": status, "canShare": true, "audience": audience]
+            if picture { value["avatar"] = ["url": "/v0/automata/\(id)/avatar"] }
+            if archived { value["archivedAt"] = Self.now }
+            return value
+        }
+        return ["automata": [
+            automaton("triage", "Nightly issue triage", agentId: "research-agent", state: "ongoing", title: "Sorting 4 new issues by area", minutes: 2, picture: true),
+            automaton("release", "Release watcher", agentId: "release-agent", state: "blocked", title: "Waiting for approval to tag 2026.12.5", minutes: 14, restricted: true),
+            automaton("digest", "Weekly team digest", agentId: "report-agent", state: "completed", outcome: "success", title: "Sent Friday’s digest to #general", minutes: 190),
+            automaton("flaky", "Flaky test hunter", agentId: "crash-agent", state: "completed", outcome: "failure", title: "Couldn’t reproduce the CI failure", minutes: 320, restricted: true),
+            automaton("prices", "Competitor price check", agentId: "landing-agent", state: "paused", title: "Paused until Monday", minutes: 2 * 24 * 60),
+            automaton("old", "Old backup check", agentId: "onboarding-agent", state: "paused", title: "Archived", minutes: 9000, archived: true),
+        ]]
+    }
+
+    // MARK: The new sidebar
+
+    /// The new sidebar's layout as the server keeps it (`-sidebarLayout`;
+    /// docs/sidebar-layout.md in happy-cluster): Home pins Activity and a
+    /// task in a list and two bots as icons, has hidden Artifacts, and
+    /// lists the rest in its recents; Work pins the nav items alone. With
+    /// `-avatars` Home's first widget is three bots as large avatars, and
+    /// its icons two tasks; with `-splits` Home has a split in its list
+    /// and one in its recents. Each
+    /// change is the phone's own optimistic apply, answered with the whole
+    /// sidebar and announced as `sidebar.updated`; a creation is named
+    /// here and found again by its mutation ID.
+    private var sidebar: SidebarArrangement?
+    private var sidebarCreated: [String: [String: Any]] = [:]
+    private var sidebarNames = 0
+
+    func setSidebarLayout(_ on: Bool, avatars: Bool = false, splits: Bool = false) {
+        let pins = SidebarArrangement.Widget(id: "home-pins", kind: .list, items: ["nav:activity"] + (automata == nil ? [] : ["nav:automations"]) + ["task:crash"])
+        let home: SidebarArrangement.Space = splits
+            ? .init(id: "home", name: "Home", widgets: [
+                .init(id: "home-pins", kind: .list, items: ["nav:activity", "split:pins"]),
+                .init(id: "home-icons", kind: .icons, items: ["bot:research", "task:onboarding"]),
+            ], recents: ["bot:release", "split:recents"], hidden: ["nav:artifacts"], splits: [
+                .init(id: "pins", items: ["bot:happy", "task:crash"]),
+                .init(id: "recents", items: ["task:landing", "task:report"], ratio: 0.4),
+            ])
+            : avatars
+            ? .init(id: "home", name: "Home", widgets: [
+                .init(id: "home-avatars", kind: .avatars, items: ["bot:happy", "bot:research", "bot:release"]),
+                pins,
+                .init(id: "home-icons", kind: .icons, items: ["task:report", "task:onboarding"]),
+            ], recents: ["task:landing"], hidden: ["nav:artifacts"])
+            : .init(id: "home", name: "Home", widgets: [
+                pins,
+                .init(id: "home-icons", kind: .icons, items: ["bot:happy", "bot:release"]),
+            ], recents: ["task:landing", "bot:research", "task:report"], hidden: ["nav:artifacts"])
+        sidebar = on ? SidebarArrangement(spaces: [
+            home,
+            .init(id: "work", name: "Work", widgets: [
+                .init(id: "work-pins", kind: .list, items: SidebarArrangement.startingPins),
+            ]),
+        ], revision: 1) : nil
+    }
+
+    /// The bots and tasks every space lists on its own.
+    private var implicitItems: [String] {
+        bots.filter { $0["status"] as? String != "archived" }.compactMap { ($0["id"] as? String).map { "bot:\($0)" } }
+            + joined.compactMap { ($0["id"] as? String).map { "task:\($0)" } }
+    }
+
+    /// Every read places what has no entry yet at the bottom of the recents.
+    private func placeImplicit() {
+        guard var layout = sidebar else { return }
+        for index in layout.spaces.indices {
+            let space = layout.spaces[index]
+            for item in implicitItems where !space.places(item) && !space.hidden.contains(item) {
+                layout.spaces[index].recents.append(item)
+            }
+        }
+        if layout != sidebar {
+            layout.revision += 1
+            sidebar = layout
+        }
+    }
+
+    /// Something new happened in `item`: on top of the recents wherever it
+    /// isn't pinned, shown again where it was hidden.
+    private func raise(_ item: String) {
+        guard var layout = sidebar else { return }
+        for index in layout.spaces.indices {
+            // Half of a split raises the split.
+            let item = layout.spaces[index].split(holding: item)?.item ?? item
+            guard layout.spaces[index].widget(pinning: item) == nil else { continue }
+            layout.spaces[index].hidden.removeAll { $0 == item }
+            layout.spaces[index].recents.removeAll { $0 == item }
+            layout.spaces[index].recents.insert(item, at: 0)
+        }
+        layout.revision += 1
+        sidebar = layout
+        tell("sidebar.updated", ["revision": layout.revision])
+    }
+
+    private func sidebarAnswer(_ extra: [String: Any] = [:]) -> [String: Any] {
+        guard let layout = sidebar else { return [:] }
+        func key(_ index: Int) -> String { String(format: "a%04d", index) }
+        var entries: [[String: Any]] = []
+        var hidden: [[String: Any]] = []
+        var spaces: [[String: Any]] = []
+        var splits: [[String: Any]] = []
+        for (place, space) in layout.spaces.enumerated() {
+            for split in space.splits { splits.append(["id": split.id, "spaceId": space.id, "items": split.items, "ratio": split.ratio]) }
+            for widget in space.widgets {
+                for (index, item) in widget.items.enumerated() { entries.append(["spaceId": space.id, "item": item, "widgetId": widget.id, "orderKey": key(index)]) }
+            }
+            for (index, item) in space.recents.enumerated() { entries.append(["spaceId": space.id, "item": item, "widgetId": NSNull(), "orderKey": key(index)]) }
+            for item in space.hidden.sorted() { hidden.append(["spaceId": space.id, "item": item]) }
+            spaces.append(["id": space.id, "name": space.name, "orderKey": key(place),
+                           "widgets": space.widgets.enumerated().map { ["id": $1.id, "kind": $1.kind.rawValue, "orderKey": key($0)] }])
+        }
+        return ["spaces": spaces, "entries": entries, "hidden": hidden, "splits": splits, "revision": layout.revision, "cursor": "c\(sequence)"].merging(extra) { $1 }
+    }
+
+    /// `/v0/sidebar…`: read, or changed as the server changes it.
+    private func sidebarRequest(method: String, parts: [String], sent: [String: Any]) throws -> HTTP1Response {
+        guard let layout = sidebar else { return .init(status: 404, body: Data("{}".utf8)) }
+        func answer(_ extra: [String: Any] = [:]) throws -> HTTP1Response {
+            .init(status: 200, body: try JSONSerialization.data(withJSONObject: sidebarAnswer(extra)))
+        }
+        func refuse(_ status: Int, _ code: String) throws -> HTTP1Response {
+            .init(status: status, body: try JSONSerialization.data(withJSONObject: ["code": code, "error": code]))
+        }
+        let mutationId = sent["mutationId"] as? String
+        if let mutationId, let created = sidebarCreated[mutationId] { return try answer(created) }
+        let rest = Array(parts.dropFirst(2))
+        var ops: [SidebarArrangement.Op] = []
+        var extra: [String: Any] = [:]
+        switch (method, rest.first ?? "", rest.count) {
+        case ("GET", "", 0):
+            placeImplicit()
+            return try answer()
+        case ("POST", "spaces", 1):
+            sidebarNames += 1
+            let id = "space-\(sidebarNames)"
+            ops = [.spaceCreate(spaceId: id, name: sent["name"] as? String ?? "Space \(layout.spaces.count + 1)")]
+            extra["spaceId"] = id
+        case ("PATCH", "spaces", 2):
+            if let name = sent["name"] as? String { ops.append(.spaceRename(spaceId: rest[1], name: name)) }
+            if sent.keys.contains("afterSpaceId") { ops.append(.spaceMove(spaceId: rest[1], afterSpaceId: sent["afterSpaceId"] as? String)) }
+        case ("DELETE", "spaces", 2):
+            if layout.spaces.count == 1 { return try refuse(409, "last_space") }
+            ops = [.spaceRemove(spaceId: rest[1])]
+        case ("POST", "spaces", 3) where rest[2] == "widgets":
+            sidebarNames += 1
+            let id = "widget-\(sidebarNames)"
+            ops = [.widgetCreate(spaceId: rest[1], widgetId: id, kind: SidebarArrangement.WidgetKind(rawValue: sent["kind"] as? String ?? "") ?? .list)]
+            extra["widgetId"] = id
+        case ("DELETE", "widgets", 2):
+            guard let space = layout.spaces.first(where: { $0.widgets.contains { $0.id == rest[1] } }) else { return try answer() }
+            ops = [.widgetRemove(spaceId: space.id, widgetId: rest[1])]
+        case ("DELETE", "splits", 2):
+            guard let space = layout.spaces.first(where: { $0.splits.contains { $0.id == rest[1] } }) else { return try answer() }
+            ops = [.splitRemove(spaceId: space.id, splitId: rest[1])]
+        case ("POST", "entries", 2):
+            guard let spaceId = sent["spaceId"] as? String, let item = sent["item"] as? String else { return try refuse(400, "invalid_request") }
+            switch rest[1] {
+            case "move":
+                let after: SidebarArrangement.Op.Place = !sent.keys.contains("afterItem") ? .stays : (sent["afterItem"] as? String).map { .after($0) } ?? .first
+                // An avatars widget takes bots only, three at most (migration 0415).
+                if let widgetId = sent["widgetId"] as? String,
+                   let widget = layout.spaces.first(where: { $0.id == spaceId })?.widgets.first(where: { $0.id == widgetId }), !widget.admits(item) {
+                    return try refuse(400, item.hasPrefix("bot:") ? "too_many_avatars" : "not_a_bot")
+                }
+                ops = [.itemMove(spaceId: spaceId, item: item, widgetId: sent["widgetId"] as? String, after: after)]
+            case "remove": ops = [.itemRemove(spaceId: spaceId, item: item)]
+            case "open": ops = [.itemOpen(spaceId: spaceId, item: item)]
+            default: return try refuse(404, "not_found")
+            }
+        default:
+            return try refuse(404, "not_found")
+        }
+        var next = ops.reduce(layout) { $0.applying($1) }
+        if next != layout {
+            next.revision = layout.revision + 1
+            sidebar = next
+            placeImplicit()
+            var told: [String: Any] = ["revision": sidebar!.revision]
+            if let mutationId { told["mutationId"] = mutationId }
+            tell("sidebar.updated", told)
+        }
+        if let mutationId, !extra.isEmpty { sidebarCreated[mutationId] = extra }
+        return try answer(extra)
+    }
+
     private func tell(_ type: String, _ payload: [String: Any]) {
         sequence += 1
         guard let data = try? JSONSerialization.data(withJSONObject: ["type": type, "payload": payload]) else { return }
@@ -359,6 +565,13 @@ private actor GroupedHomeTransport: AgentTransport {
         let route = path.split(separator: "?").first.map(String.init) ?? path
         if route == "/v0/projects/p1/avatar" { return .init(status: 200, body: avatar) }
         let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if route == "/v0/automata", automata != nil {
+            return .init(status: 200, body: try JSONSerialization.data(withJSONObject: automataAnswer()))
+        }
+        if route.hasPrefix("/v0/automata/"), route.hasSuffix("/avatar"), automata != nil { return .init(status: 200, body: avatar) }
+        if route == "/v0/sidebar" || route.hasPrefix("/v0/sidebar/") {
+            return try sidebarRequest(method: method, parts: route.split(separator: "/").map(String.init), sent: sent)
+        }
         if route == "/v0/git/watch" {
             if churns {
                 var snapshots: [String: Any] = [:]
@@ -394,10 +607,12 @@ private actor GroupedHomeTransport: AgentTransport {
             if bot {
                 madeBots.insert(made, at: 0)
                 tell("bot.created", ["bot": made])
+                raise("bot:\(made["id"]!)")
                 return .init(status: 201, body: try JSONSerialization.data(withJSONObject: ["bot": made]))
             }
             self.made.insert(made, at: 0)
             tell("task.created", ["task": made])
+            raise("task:\(made["id"]!)")
             if taskDrafts { tell("task.joined", ["membership": ["taskId": made["id"]!, "orderKey": "0"]]) }
             return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["task": made, "membership": ["taskId": made["id"]!]]))
         }
@@ -679,6 +894,9 @@ final class GroupedHomeHarness {
         await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
         await transport.setCustomTheme(ProcessInfo.processInfo.arguments.contains("-customTheme"))
         await transport.setThemeChat(ProcessInfo.processInfo.arguments.contains("-themeChat"))
+        let launch = ProcessInfo.processInfo.arguments
+        await transport.setAutomata(launch.firstIndex(of: "-automata").map { launch.indices.contains($0 + 1) && launch[$0 + 1] == "empty" ? "empty" : "list" })
+        await transport.setSidebarLayout(launch.contains("-sidebarLayout"), avatars: launch.contains("-avatars"), splits: launch.contains("-splits"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",
@@ -701,6 +919,19 @@ final class GroupedHomeHarness {
             let arguments = ProcessInfo.processInfo.arguments
             // The open server's themes, as `AppCoordinator` follows them.
             ThemeController.follow(context)
+            // `-openAutomations`: the Automations screen over home, as its row
+            // opens it; `-select <row>` then as a tap on that row.
+            if arguments.contains("-openAutomations") {
+                try? await Task.sleep(for: .seconds(2))
+                if let session = Session.session(for: connection.id, context: context) {
+                    let automations = AutomationsViewController(session: session)
+                    navigation.pushViewController(automations, animated: false)
+                    if let index = arguments.firstIndex(of: "-select"), arguments.indices.contains(index + 1) {
+                        try? await Task.sleep(for: .seconds(1))
+                        automations.list.onSelect?(arguments[index + 1])
+                    }
+                }
+            }
             // `-openAppearance`: Settings › Appearance over home.
             if arguments.contains("-openAppearance") {
                 try? await Task.sleep(for: .seconds(2))

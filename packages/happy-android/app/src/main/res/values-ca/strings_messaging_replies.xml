@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Respon</string>
+    <string name="messaging_forward">Reenvia</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Vídeo</string>
+    <string name="messaging_reply_card">Targeta</string>
+    <string name="messaging_reply_earlier">Missatge anterior</string>
+    <string name="messaging_reply_deleted">Missatge suprimit</string>
+    <string name="messaging_reply_open">Mostra el missatge original</string>
+    <string name="messaging_reply_gone">El missatge al qual respons s\'ha suprimit.</string>
+    <string name="messaging_reply_cancel">Cancel·la la resposta</string>
+    <string name="messaging_agent_name">Happy (per a %1$s)</string>
+    <string name="messaging_forwarded_from">Reenviat de %1$s</string>
+    <string name="messaging_forwarded_from_in">Reenviat de %1$s a #%2$s</string>
+    <string name="messaging_forward_to">Reenvia a…</string>
+    <string name="messaging_forwarding_from">Reenviant de %1$s</string>
+    <string name="messaging_forward_cancel">Cancel·la el reenviament</string>
+    <string name="messaging_forward_gone">El missatge s\'ha suprimit.</string>
+</resources>

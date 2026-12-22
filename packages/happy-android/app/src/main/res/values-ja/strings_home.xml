@@ -91,9 +91,12 @@
     <string name="home_first_message_failed">最初のメッセージを送信できませんでした</string>
     <string name="home_not_signed_in">サインインしていません</string>
     <string name="home_bot_name_empty">ボットに名前を付けてください</string>
-    <string name="home_bot_name_too_long">ボットの名前は %1$d 文字以内です</string>
     <string name="home_bot_name_control">ボットの名前に改行や制御文字は使えません</string>
     <string name="home_worktree_unreachable">マシンに接続できませんでした</string>
     <string name="home_worktree_not_git">Git リポジトリではありません</string>
     <string name="home_worktree_failed">Worktree を作成できませんでした</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="other">ボットの名前は %1$d 文字以内です</item>
+    </plurals>
+    <string name="machine_unknown_name">不明なマシン</string>
 </resources>

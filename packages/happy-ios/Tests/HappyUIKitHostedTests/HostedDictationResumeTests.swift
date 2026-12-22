@@ -312,6 +312,7 @@ final class HostedDictationResumeTests: XCTestCase {
         try await open()
         attachPhoto()
         card.configuration.primaryAction = .send
+        card.configuration.resumesDictation = true
         let allowed = await hold()
         XCTAssertEqual(allowed, true)
     }
@@ -502,6 +503,18 @@ final class HostedDictationResumeTests: XCTestCase {
         XCTAssertEqual(card.configuration.attachments.map(\.id), ["photo"])
         try await assertNothingSent("Look at this please", rows: rows)
         XCTAssertEqual(card.configuration.attachments.map(\.id), ["photo"])
+    }
+
+    /// A forward that comes under a recording was never said to go.
+    func testAForwardAttachedMeanwhileKeepsTheWordsADraft() async throws {
+        try await open()
+        let rows = chat.plans.count
+        record.onRecording?(true)
+        record.onTranscript?("", "Have a look")
+        chat.attach(MessageForward(MessagingWire.Message(id: "m1", channelId: "plans", seq: 1, authorUserId: "olga", text: "We ship on Monday.", createdAt: 5, version: "v"), isPublic: true), animated: false)
+        record.onRecording?(false)
+        record.onResult?(.send("Have a look"))
+        try await assertNothingSent("Have a look", rows: rows)
     }
 
     func testALoneLineBreakIsADraftToo() async throws {

@@ -94,6 +94,7 @@ final class AccountSwitcher: NSObject {
         didSet {
             guard isTitle != oldValue else { return }
             button.ownsGlass = isTitle
+            button.centresOnContent = isTitle
             if !isTitle { item.customView = button }
             layout()
         }
@@ -470,8 +471,40 @@ final class AccountSwitcherButton: UIButton {
     override func sizeThatFits(_ size: CGSize) -> CGSize { measured().size }
     override var intrinsicContentSize: CGSize { measured().size }
 
+    /// The bar's title: UIKit centres it in the room its items leave,
+    /// which beside an iPhone Duo's vertical bar isn't over the rows. It
+    /// moves itself onto their middle (`ChatScreenLayout.sides`), as a
+    /// chat's title does.
+    var centresOnContent = false {
+        didSet { if centresOnContent != oldValue { centreOnContent() } }
+    }
+
+    override var center: CGPoint {
+        didSet { if center != oldValue { centreOnContent() } }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        centreOnContent()
+    }
+
+    private func centreOnContent() {
+        var ancestor = superview
+        while let view = ancestor, !(view is UINavigationBar) { ancestor = view.superview }
+        guard centresOnContent, let bar = ancestor, let superview else {
+            if transform != .identity { transform = .identity }
+            return
+        }
+        let content = ChatScreenLayout.sides(size: bar.bounds.size, safeArea: LayoutInsets(bar.safeAreaInsets)).sides(of: bar.bounds.size)
+        let placed = superview.convert(center, to: bar).x
+        let shift = (content.midX - placed).rounded()
+        let moved = CGAffineTransform(translationX: shift, y: 0)
+        if transform != moved { transform = moved }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        centreOnContent()
         let layout = measured(maxWidth: bounds.width)
         let outset = AccountSwitcherLayout.Metrics.barGlassOutset
         glass?.frame = bounds.insetBy(dx: -outset, dy: -outset)

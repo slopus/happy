@@ -73,6 +73,7 @@ class OnboardingChatFixturesActivity : ComponentActivity() {
                     state = state,
                     onSend = model::send,
                     onPick = { model.pick(it.id, it.label) },
+                    onPickAll = model::pickAll,
                     onComplete = { model.complete(done) },
                     onRetry = { model.retry(done) },
                     onBack = ::finish,
@@ -107,7 +108,7 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         }
     }
 
-    override suspend fun create(): CloudServer = SERVER
+    override suspend fun create(idempotencyKey: String): CloudServer = SERVER
 
     override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat {
         delay(250)
@@ -133,8 +134,12 @@ internal class FakeOnboardingChat(private val scene: String) : OnboardingChatApi
         if (current.items.none { it.id == replyTo }) throw OnboardingChatException(OnboardingChatException.Reason.UnknownMessage)
         if (current.awaiting != replyTo) return ChatAnswer(answer(current, 0), ChatOutcome.Superseded)
         val text = when (message) {
+            is ChatMessage.Step -> error("This fixture has no installable step")
             is ChatMessage.Text -> message.text
             is ChatMessage.Option -> (current.input as? ChatInput.Options)?.options?.firstOrNull { it.id == message.id }?.label
+                ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
+            // The labels in the options' order, as the server writes them.
+            is ChatMessage.Options -> (current.input as? ChatInput.Options)?.options?.filter { it.id in message.ids }?.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label }
                 ?: throw OnboardingChatException(OnboardingChatException.Reason.InvalidAnswer)
         }
         val user = item(ChatRole.User, text, (message as? ChatMessage.Option)?.id, current.items.size, replyTo)

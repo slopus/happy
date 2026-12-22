@@ -118,6 +118,8 @@ public actor Store {
     private var artifactApps: [String: Int] = [:]
     private var artifactPreviews: [String: References.Preview] = [:]
     private var artifactReads: Set<String> = []
+    /// The web links people's messages show a card for, as read.
+    private var linkPreviews = LinkPreviewCache()
     /// Agents messages name that the lists don't hold, as read by ID; those
     /// being read; and those whose read failed, asked again when the stream opens.
     private var agentsRead: [String: References.AgentRead] = [:]
@@ -614,6 +616,32 @@ public actor Store {
         publish()
     }
 
+    /// Reads the previews of web links in people's messages on screen,
+    /// each once (`LinkPreviewCache`), on a server signed in to only: a
+    /// paired computer keeps none. Failing, a link has no card, quietly.
+    public func readLinkPreviews(_ urls: [String]) {
+        guard client.signsIn else { return }
+        let now = Date()
+        let wanted = Array(Set(urls)).filter { linkPreviews.ask($0, now: now) }
+        guard !wanted.isEmpty else { return }
+        let client = client
+        for url in wanted {
+            Task {
+                do {
+                    let value = try await client.linkPreview(url)
+                    await linkPreviewRead(url, LinkPreview.read(url, value), failed: false)
+                } catch {
+                    await linkPreviewRead(url, nil, failed: true)
+                }
+            }
+        }
+    }
+
+    private func linkPreviewRead(_ url: String, _ preview: LinkPreview?, failed: Bool) {
+        guard linkPreviews.settle(url, preview, failed: failed) else { return }
+        publish()
+    }
+
     /// The person's membership of a task they hold, as it is now: a
     /// loop-in mark set or cleared shows at once.
     private func adoptMembership(_ membership: JSONValue) {
@@ -792,10 +820,14 @@ public actor Store {
         case "task.membership.updated":
             guard let membership = payload["membership"] else { return }
             adoptMembership(membership)
-        case "task.removed":
+        case "task.removed", "task.deleted":
             // Deleted for good, its memberships with it, as home takes it
             // (`HomeEvent`); a read on its way may still hold it.
             guard let id = payload["taskId"]?.stringValue else { return }
+            // A private task's deletion closes its conversation wherever it is open.
+            if type == "task.deleted", let agentId = payload["agentId"]?.stringValue ?? tasks.first(where: { $0["id"]?.stringValue == id })?["agent"]?["id"]?.stringValue {
+                NotificationCenter.default.post(name: Self.taskDeleted, object: nil, userInfo: ["agentId": agentId, "taskId": id])
+            }
             if placesHeld != nil { placesHeld?.append(event) }
             announcedTasks[id] = nil
             tasks.removeAll { $0["id"]?.stringValue == id }
@@ -935,6 +967,7 @@ public actor Store {
         references.artifacts = artifactTitles
         references.apps = artifactApps
         references.previews = artifactPreviews
+        references.linkPreviews = linkPreviews.ready
         references.genUIServed = GenUIServed(capabilities)
         references.servesSpaces = capabilities.spaces == true
         references.users = userNames
@@ -1065,6 +1098,10 @@ public actor Store {
         if active { attentionSend("interacting") } else { released() }
     }
 
+    /// Posted when a private task is deleted for good (`task.deleted`),
+    /// with its `agentId` and `taskId`: its conversation closes.
+    public static let taskDeleted = Notification.Name("HappyStore.taskDeleted")
+
     // MARK: New work
 
     /// The task compose opens, until its first message makes it: compose
@@ -1091,6 +1128,26 @@ public actor Store {
             // Made behind the screen opening it; a failure is tried again by its first message.
             Task { _ = try? await task.make() }
         }
+        return task
+    }
+
+    /// A draft task's row opened: the draft as the new work it still is, so
+    /// it opens on the New Tab page as compose opens it, never as an
+    /// ordinary conversation. Leaving new work empty leaves its draft in
+    /// Recent (made the moment compose opened it), and that row opened as a
+    /// plain conversation lost the Thread | Channel | DM selector for good.
+    /// The one compose holds if it is this; else the draft as the computer
+    /// keeps it, made already, which compose then opens again too. Nil for
+    /// a draft no longer one (published, archived) or unknown here.
+    public func newTask(openingDraft taskId: String) async -> NewTask? {
+        if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
+        guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["archivedAt"].map({ $0 == .null }) ?? true,
+              let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
+        let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
+        let task = NewTask(client: client, identity: Identity(taskId: taskId, workspaceId: workspaceId, agentId: agentId), draft: true)
+        await task.adopt(agentId: agentId, isPrivate: kept["private"]?.boolValue == true)
+        unsent = task
         return task
     }
 

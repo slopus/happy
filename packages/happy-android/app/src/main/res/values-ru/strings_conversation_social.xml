@@ -33,9 +33,9 @@
     <string name="receipts_read_by_at">Прочитано: %1$s · %2$s</string>
     <string name="receipts_none">Ещё не прочитано</string>
     <string name="receipts_off">Отчёты о прочтении в этом разговоре отключены</string>
-    <string name="receipts_failed">Не удалось загрузить, кто прочитал это сообщение</string>
+    <string name="receipts_failed">Не удалось загрузить отметки о прочтении</string>
     <string name="receipts_conversation">Отчёты о прочтении</string>
-    <string name="receipts_conversation_footer">Показывать, кто прочитал каждое сообщение. Если выключить, отчёты о прочтении скроются для всех в этом разговоре.</string>
+    <string name="receipts_conversation_footer">Показывать отметки о прочтении у каждого сообщения. Если выключить, они скроются для всех в этом разговоре.</string>
     <string name="receipts_send">Отправлять отчёты о прочтении</string>
     <string name="receipts_send_footer">Если выключено, другие не увидят, что вы прочитали их сообщения.</string>
     <plurals name="receipts_more">
@@ -53,7 +53,7 @@
     <string name="server_read_times_none">Не хранить</string>
     <string name="server_read_times_year">1 год</string>
     <string name="server_small_group">Время прочтения в разговорах до</string>
-    <string name="server_small_group_footer">В более крупных разговорах видно, кто прочитал сообщение, но не когда.</string>
+    <string name="server_small_group_footer">В более крупных разговорах видно, кем прочитано сообщение, но не когда.</string>
     <string name="server_default">%1$s (по умолчанию)</string>
     <plurals name="server_days">
         <item quantity="one">%d день</item>

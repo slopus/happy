@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_home.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_home_working">작업 중…</string>
+    <string name="agent_home_empty_title">아직 대화가 없습니다</string>
+    <string name="agent_home_empty_body">이 에이전트와 채팅을 시작하면 여기에 표시됩니다.</string>
+    <string name="agent_home_revoked">Happy Agent에서 이 휴대폰이 삭제되었습니다. 사용하려면 에이전트를 다시 연결하세요.</string>
+    <string name="agent_home_update_required">이 에이전트를 사용하려면 최신 버전의 Happy가 필요합니다. 앱을 업데이트하세요.</string>
+
+    <string name="agent_artifacts_untitled">제목 없음</string>
+    <string name="agent_surface_add_todo">할 일 추가</string>
+    <string name="agent_surface_open_on_computer">사용하려면 컴퓨터에서 여세요.</string>
+
+    <string name="agent_search_clear">지우기</string>
+    <string name="agent_search_actions">빠른 작업</string>
+    <string name="agent_search_open_settings">설정 열기</string>
+    <string name="agent_search_todos">할 일</string>
+    <string name="agent_search_kind_todo">할 일 목록</string>
+    <string name="agent_search_kind_document">문서</string>
+    <string name="agent_search_kind_calendar">캘린더</string>
+    <string name="agent_search_kind_system_monitor">시스템 모니터</string>
+    <string name="agent_search_kind_chat">채팅</string>
+    <string name="agent_search_kind_web_page">웹 페이지</string>
+    <string name="agent_search_kind_image">이미지</string>
+    <string name="agent_search_kind_image_series">이미지 시리즈</string>
+    <string name="agent_search_kind_video">동영상</string>
+    <string name="agent_search_kind_artifact">아티팩트</string>
+    <string name="agent_search_kind_shared">공유됨</string>
+    <string name="agent_search_by_agent">에이전트</string>
+    <string name="agent_search_task_not_joined">참여하지 않은 작업</string>
+    <string name="agent_search_not_joined">참여 안 함</string>
+
+    <string name="agent_settings_edit_name">에이전트 이름 변경</string>
+    <string name="agent_settings_edit_avatar">에이전트 아바타 변경</string>
+    <!-- Typed into the Chief of Staff's composer, unsent; the trailing space is deliberate. -->
+    <string name="agent_settings_edit_name_prefix">"이름을 다음으로 바꿔 주세요: "</string>
+    <string name="agent_settings_edit_avatar_prefix">"아바타를 다음으로 바꿔 주세요: "</string>
+    <string name="agent_settings_connected">연결됨</string>
+    <string name="agent_settings_connecting">연결 중</string>
+    <string name="agent_settings_revoked">Happy Agent에서 삭제됨</string>
+    <string name="agent_settings_update">업데이트 필요</string>
+    <string name="agent_settings_remove_message">이 휴대폰의 Happy에서 이 에이전트 정보가 삭제됩니다. Happy Agent에서도 삭제하기 전까지는 Happy Agent 목록에 이 휴대폰이 계속 표시됩니다.</string>
+</resources>

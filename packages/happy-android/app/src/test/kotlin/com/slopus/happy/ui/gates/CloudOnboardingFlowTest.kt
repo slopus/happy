@@ -311,11 +311,11 @@ class CloudOnboardingFlowTest {
     private fun notifications(outcome: PushOutcome, opened: MutableList<String>): (OnboardingPlan) -> OnboardingActions =
         { plan -> actions(plan, notifications = NotificationsHost(turnOn = { outcome }, openSettings = { opened += "settings" }, store = { opened += "store" })) }
 
-    private val mobileAppGate = CloudOnboarding(false, gates = listOf(OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null))))
+    private val notificationsGate = CloudOnboarding(false, gates = listOf(OnboardingGate("notifications", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Notifications(false))))
 
     @Test
     fun notificationsTurnedOnRegisterAndTheServerIsReadAgain() {
-        show(mobileAppGate, build = notifications(PushOutcome.Registered, mutableListOf()))
+        show(notificationsGate, build = notifications(PushOutcome.Registered, mutableListOf()))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         assertEquals(listOf("check"), asked)
@@ -324,7 +324,7 @@ class CloudOnboardingFlowTest {
     @Test
     fun notificationsTurnedOffOpenTheSettingsAndABuildWithoutPushGooglePlay() {
         val opened = mutableListOf<String>()
-        show(mobileAppGate, build = notifications(PushOutcome.Denied, opened))
+        show(notificationsGate, build = notifications(PushOutcome.Denied, opened))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Notifications are off for Happy. Turn them on in Settings, then come back.").assertIsDisplayed()
@@ -336,7 +336,7 @@ class CloudOnboardingFlowTest {
     @Test
     fun aBuildWithoutPushOffersGooglePlay() {
         val opened = mutableListOf<String>()
-        show(mobileAppGate, build = notifications(PushOutcome.Unsupported, opened))
+        show(notificationsGate, build = notifications(PushOutcome.Unsupported, opened))
         rule.onNodeWithTag(CloudTags.PRIMARY).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Open Google Play").performClick()
@@ -437,6 +437,26 @@ class CloudOnboardingFlowTest {
         assertEquals(listOf("setup", "open https://checkout.stripe.com/x", "sync"), asked)
         rule.onNodeWithText("Add card").assertIsEnabled()
         rule.barSkip().assertIsDisplayed()
+    }
+
+    /** Back from Stripe with the server slow to answer: Add card opens it again and Skip works, nothing waited out (Kirill, 2026-12-22). */
+    @Test
+    fun theCardStepIsThePersonsWhileTheServerIsAsked() {
+        val owner = Owner()
+        val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = CardHost(null, start = { asked += "setup"; "https://checkout.stripe.com/x" }, open = { asked += "open" }, sync = { asked += "sync"; answer.await() })
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), slow, owner)
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open", "sync"), asked)
+        rule.barSkip().assertIsEnabled()
+        rule.onNodeWithText("Add card").assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open", "sync", "setup", "open"), asked)
+        answer.complete(Unit)
     }
 
     /** Claimed or not eligible: plain words, no credit promised, and still what credit buys (Steve, 2026-12-16). */

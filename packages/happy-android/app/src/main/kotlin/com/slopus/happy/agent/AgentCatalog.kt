@@ -47,7 +47,48 @@ data class AgentCatalog(
     val userSettingsSupported: Boolean = false,
     /** The person's reads of agent conversations by agent ID (§3.3): their unread mentions there. */
     val conversationReads: Map<String, JsonObject> = emptyMap(),
+    /**
+     * The server's Chief of Staff as bootstrap names it (`chiefOfStaff`), renamed by its
+     * `bot.updated`; kept with the rest of the catalog, so it is known before the next
+     * bootstrap. Null from a server that doesn't say ([chiefOfStaffName] falls back).
+     */
+    val chiefOfStaff: ChiefOfStaff? = null,
 ) {
+    /** The server's Chief of Staff: its bot, its name, and the bot's `version` that name is current to (null where unknown). */
+    @Serializable
+    data class ChiefOfStaff(val botId: String, val name: String, val version: String? = null) {
+        companion object {
+            /** Bootstrap's `chiefOfStaff` (`{ botId, name }`); null when absent, null, or missing either. */
+            fun of(json: JsonObject?, bots: Map<String, JsonObject>): ChiefOfStaff? {
+                val botId = json?.string("botId") ?: return null
+                val name = json.string("name")?.takeIf { it.isNotBlank() } ?: return null
+                return ChiefOfStaff(botId, name, bots[botId]?.string("version"))
+            }
+        }
+    }
+
+    /**
+     * The Chief of Staff's name as the server calls it: bootstrap's [chiefOfStaff], else the
+     * `chief_of_staff` bot's (an older server); null where neither is known, for the generic words.
+     */
+    fun chiefOfStaffName(): String? =
+        chiefOfStaff?.name?.takeIf { it.isNotBlank() }
+            ?: bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.string("name")?.takeIf { it.isNotBlank() }
+
+    /** The Chief of Staff's bot, where [agentId] is its conversation. */
+    fun chiefOfStaff(agentId: String): JsonObject? =
+        bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() && (it["agent"] as? JsonObject)?.string("id") == agentId }
+
+    /** [chiefOfStaff] renamed by its bot's `bot.updated` ([data]) with `changes.name`, unless an as new or newer version is held. */
+    private fun withChiefOfStaffUpdate(data: JsonObject): AgentCatalog {
+        val chief = chiefOfStaff ?: return this
+        if (data.string("botId") != chief.botId) return this
+        val name = (data["changes"] as? JsonObject)?.string("name")?.takeIf { it.isNotBlank() } ?: return this
+        val version = data.string("version")
+        if (version != null && chief.version != null && chief.version >= version) return this
+        return copy(chiefOfStaff = chief.copy(name = name, version = version ?: chief.version))
+    }
+
     /** The person's reads ([ConversationRead]) by agent ID. */
     fun reads(): Map<String, ConversationRead> = conversationReads.mapNotNull { (id, json) -> ConversationRead.of(json)?.let { id to it } }.toMap()
 
@@ -145,10 +186,11 @@ data class AgentCatalog(
         fun owners(list: List<JsonObject>) = list.mapNotNull { owner -> owner.string("id")?.let { it to indexOwner(owner, index) } }.toMap()
         // Agents read anew win over older cached copies, never over newer ones a live event left.
         agents.forEach { (id, agent) -> index[id] = agent }
+        val bots = owners(bootstrap.bots)
         return AgentCatalog(
             projects = owners(bootstrap.projects),
             workspaces = owners(bootstrap.workspaces),
-            bots = owners(bootstrap.bots),
+            bots = bots,
             tasks = owners(bootstrap.tasks),
             memberships = bootstrap.taskMemberships.mapNotNull { m -> m.string("taskId")?.let { it to m } }.toMap(),
             agents = index,
@@ -166,6 +208,7 @@ data class AgentCatalog(
             loaded = true,
             userSettingsSupported = bootstrap.userSettings != null,
             conversationReads = bootstrap.conversationReads?.mapNotNull { read -> read.string("agentId")?.let { it to read } }?.toMap().orEmpty(),
+            chiefOfStaff = ChiefOfStaff.of(bootstrap.chiefOfStaff, bots),
         )
     }
 
@@ -210,6 +253,19 @@ data class AgentCatalog(
     fun isDraft(agentId: String): Boolean = tasks.values.any { task ->
         (task["draft"] as? JsonPrimitive)?.content == "true" && (task["agent"] as? JsonObject)?.string("id") == agentId
     }
+
+    /** The task whose agent is [agentId]; null for none here. */
+    fun taskOf(agentId: String): JsonObject? = tasks.values.firstOrNull { (it["agent"] as? JsonObject)?.string("id") == agentId }
+
+    /** Whether [task] is private (`private: true`): its owner's alone, for good. */
+    fun isPrivate(task: JsonObject?): Boolean = (task?.get("private") as? JsonPrimitive)?.content == "true"
+
+    /** A private [task]'s self-destruct time (ms); null for no timer. */
+    fun selfDestructAt(task: JsonObject?): Long? = (task?.get("selfDestructAt") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()
+
+    /** [taskId] gone for good, with the person's membership of it. */
+    fun withoutTask(taskId: String): AgentCatalog =
+        if (taskId !in tasks && taskId !in memberships) this else copy(tasks = tasks - taskId, memberships = memberships - taskId)
 
     /** One conversation as read on its own (bootstrap, `GET /v0/agents/:id`); the newer copy wins. */
     fun withAgent(agent: JsonObject): AgentCatalog {
@@ -300,7 +356,7 @@ data class AgentCatalog(
             "agent.created" -> Applied(moved.agentCreated(data["agent"] as? JsonObject ?: return Applied(moved)))
             "project.updated" -> moved.updated("project", data.string("projectId"), data)
             "workspace.updated" -> moved.updated("workspace", data.string("workspaceId"), data)
-            "bot.updated" -> moved.updated("bot", data.string("botId"), data)
+            "bot.updated" -> moved.withChiefOfStaffUpdate(data).updated("bot", data.string("botId"), data)
             "task.updated" -> moved.updated("task", data.string("taskId"), data)
             "agent.updated" -> moved.updated("agent", data.string("agentId"), data)
             "task.joined", "task.reordered", "task.membership.updated" -> {
@@ -312,6 +368,8 @@ data class AgentCatalog(
                     Applied(moved.copy(memberships = memberships + (taskId to membership)), if (taskId in tasks) emptyList() else listOf(Stale("task", taskId)))
                 }
             }
+            // A private task deleted for good, by its owner or its timer: told to the owner alone.
+            "task.deleted" -> Applied(data.string("taskId")?.let(moved::withoutTask) ?: moved)
             "task.left" -> {
                 val taskId = (data["membership"] as? JsonObject)?.string("taskId")
                 Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId))

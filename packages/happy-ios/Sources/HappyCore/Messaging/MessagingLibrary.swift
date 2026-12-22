@@ -21,19 +21,23 @@ public protocol MessagingRoutes: Sendable {
     func joinChannel(_ id: String) async throws -> MessagingWire.JoinedChannel
     func leaveChannel(_ id: String) async throws
     func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership
+    func setChannelHidden(_ id: String, _ hidden: Bool) async throws -> MessagingWire.Membership
     func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
     func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
     func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer
     func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
-    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
-    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
+    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
+    func channelAgent(_ id: String) async throws -> String?
+    func channelMentionsOffered() async throws -> Bool
 }
 
 extension AgentClient: MessagingRoutes {}
@@ -378,6 +382,10 @@ public actor MessagingLibrary {
             return true
         case .reread: load()
         case .readChannel(let id): readChannel(id)
+        case .changedReading(let list, let id):
+            state.channels = list
+            readChannel(id)
+            return true
         }
         return false
     }
@@ -459,6 +467,32 @@ public actor MessagingLibrary {
         }
     }
 
+    /// Hides the channel from the person's list (or shows it) at once;
+    /// back if the server refuses. They stay in it, and its next message
+    /// shows it again.
+    public func setHidden(_ channelId: String, _ hidden: Bool) async throws {
+        guard let index = state.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        let before = state.channels[index].membership
+        guard before.hidden != hidden else { return }
+        state.channels[index].membership.hidden = hidden
+        publish()
+        do {
+            let membership = try await routes.setChannelHidden(channelId, hidden)
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = membership
+                state.channels[index].followDefault()
+                save()
+                publish()
+            }
+        } catch {
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = before
+                publish()
+            }
+            throw error
+        }
+    }
+
     /// Leaves at once; back if the server refuses.
     public func leave(_ channelId: String) async throws {
         let held = state.joined(channelId)
@@ -494,6 +528,14 @@ public actor MessagingLibrary {
     public func update(_ channelId: String, _ change: AgentClient.ChannelChange) async throws -> MessagingWire.Channel {
         guard let held = state.joined(channelId) else { throw AgentClientError.invalidResponse }
         let channel = try await routes.updateChannel(channelId, change, version: held.channel.version, mutationId: ClientID.make())
+        changed(channel)
+        return channel
+    }
+
+    /// A channel as the server answered a change to it (its icon's, for
+    /// one): held at once, before its `messaging.channel.updated` comes.
+    public func changed(_ channel: MessagingWire.Channel) {
+        let channelId = channel.id
         if channel.archivedAt != nil {
             state.channels.removeAll { $0.id == channelId }
             save()
@@ -505,7 +547,12 @@ public actor MessagingLibrary {
             save()
             publish()
         }
-        return channel
+    }
+
+    /// Whether the server takes `@channel` (`capabilities.channelMentions`);
+    /// no when it can't be told.
+    public func channelMentionsOffered() async -> Bool {
+        (try? await routes.channelMentionsOffered()) ?? false
     }
 
     public func browse() async throws -> [MessagingWire.Channel] {

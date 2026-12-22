@@ -246,6 +246,7 @@ final class ChatUltraRowView: ListRowView, UIGestureRecognizerDelegate {
             drawing.isHidden = isLifted
             canvas.isHidden = isLifted
             reveal.overlay.isHidden = isLifted
+            reveal.ground.alpha = isLifted ? 0 : 1
         }
     }
 

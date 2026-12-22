@@ -28,6 +28,7 @@ final class ChatCoverView: UIView {
         self.cover = cover
         isHidden = cover == nil
         layer.cornerRadius = cover?.radius ?? 0
+        layer.maskedCorners = cover?.rounded == true ? .all : .top
         show()
     }
 

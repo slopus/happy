@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">Enviar a…</string>
+    <string name="share_nothing">Happy no puede abrir esto.</string>
+    <string name="share_partial_title">Algunas cosas quedaron fuera</string>
+    <string name="share_sign_in_title">Primero inicia sesión en Happy</string>
+    <string name="share_sign_in_message">Lo que compartiste espera aquí mientras inicias sesión. No se envía nada hasta que elijas un chat y toques Enviar.</string>
+    <string name="share_not_taken_words">«%1$s» quedó fuera. Esta sesión solo admite texto.</string>
+    <string name="share_not_taken_pictures">«%1$s» quedó fuera. Esta sesión solo admite imágenes.</string>
+    <string name="share_not_taken">«%1$s» quedó fuera. Esta sesión no admite este tipo de archivo.</string>
+    <string name="share_target_gone">Este chat ya no está disponible aquí.</string>
+    <string name="share_not_kept">No se pudo añadir lo que compartiste. Inténtalo de nuevo.</string>
+    <plurals name="share_left_out">
+        <item quantity="one">Quedó fuera %1$d elemento más. Un mensaje aquí admite hasta %2$d.</item>
+        <item quantity="many">Quedaron fuera %1$d elementos más. Un mensaje aquí admite hasta %2$d.</item>
+        <item quantity="other">Quedaron fuera %1$d elementos más. Un mensaje aquí admite hasta %2$d.</item>
+    </plurals>
+</resources>

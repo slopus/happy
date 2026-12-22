@@ -38,12 +38,12 @@ final class AccountPictureImagesTests: XCTestCase {
     }
 
     func testAThumbhashIsItsPixels() throws {
-        let decoded = try XCTUnwrap(AccountPictureImages.placeholder("HwgKPJxwd3dweHiHiHdwgAf3iA"))
+        let decoded = try XCTUnwrap(ThumbHashImages.placeholder("HwgKPJxwd3dweHiHiHdwgAf3iA"))
         let image = try XCTUnwrap((decoded.picture as? UIImage)?.cgImage)
         XCTAssertEqual(image.width, 32)
         XCTAssertEqual(image.height, 18)
         XCTAssertEqual(decoded.cost, 32 * 18 * 4)
-        XCTAssertNil(AccountPictureImages.placeholder("not base64!"))
+        XCTAssertNil(ThumbHashImages.placeholder("not base64!"))
     }
 
     func testAViewShowsOnlyItsAccountsPicture() async throws {

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_push.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="push_background_send_pending_title">메시지를 보내지 못함</string>
+    <string name="push_background_send_pending_body">메시지를 아직 백그라운드에서 보내는 중입니다. 30초 안에 전달되지 않으면 실패합니다.</string>
+    <string name="push_background_send_failed_title">메시지 전송 실패</string>
+    <string name="push_background_send_failed_body">앱이 백그라운드에 있는 동안 메시지를 보내지 못했습니다. Happy를 열고 다시 시도하세요.</string>
+
+    <string name="push_permission">권한</string>
+    <string name="push_request_again">권한 다시 요청</string>
+    <string name="push_reregister">이 기기 다시 등록</string>
+    <string name="push_current_token">현재 토큰 %1$s</string>
+    <string name="push_label_loading">불러오는 중</string>
+    <string name="push_label_unavailable">사용할 수 없음</string>
+    <string name="push_label_allowed">허용됨</string>
+    <string name="push_label_denied">거부됨</string>
+    <string name="push_label_not_requested">요청 안 함</string>
+    <string name="push_subtitle_checking">이 기기의 푸시 알림 권한을 확인하는 중입니다.</string>
+    <string name="push_subtitle_unsupported">푸시 알림 권한은 모바일 기기에서만 관리됩니다.</string>
+    <string name="push_subtitle_granted">이 기기에서 푸시 알림을 받을 수 있습니다.</string>
+    <string name="push_subtitle_can_ask">앱에서 시스템 권한 요청을 다시 표시할 수 있습니다.</string>
+    <string name="push_subtitle_stopped">시스템이 더 이상 권한을 요청하지 않습니다. 알림을 다시 켜려면 시스템 설정을 여세요.</string>
+    <string name="push_request_unsupported">푸시 알림 권한은 iPhone과 Android에서만 사용할 수 있습니다.</string>
+    <string name="push_request_can_ask">시스템에서 허용하는 경우 시스템 권한 요청을 다시 표시합니다.</string>
+    <string name="push_request_settings">시스템이 더 이상 요청하지 않으면 시스템 설정을 엽니다.</string>
+    <string name="push_tokens_hint">계정에 등록된 모든 푸시 토큰을 표시합니다. 오래된 토큰을 탭하면 삭제할 수 있습니다.</string>
+    <string name="push_tokens_footer">등록된 토큰(%1$d개). 현재 기기의 메타데이터는 이 휴대폰에서 가져옵니다. 이전 토큰은 토큰 지문과 서버 타임스탬프를 사용합니다.</string>
+    <string name="push_no_tokens">등록된 푸시 토큰 없음</string>
+    <string name="push_this_device">이 기기</string>
+    <string name="push_delete_title">푸시 토큰 삭제</string>
+    <string name="push_delete_message">계정에서 %1$s을(를) 삭제할까요?</string>
+    <string name="push_other_device">다른 기기 또는 오래된 등록</string>
+    <string name="push_registered">등록: %1$s</string>
+    <string name="push_last_seen">마지막 확인: %1$s</string>
+    <string name="push_server_id">서버 ID: %1$s</string>
+    <string name="push_token">토큰: %1$s</string>
+    <string name="push_build">빌드 %1$s</string>
+    <string name="push_simulator">시뮬레이터</string>
+    <string name="push_android_device">Android 기기</string>
+    <string name="push_load_failed">푸시 알림 설정을 불러오지 못했습니다.</string>
+    <string name="push_enabled">이 기기에서 푸시 알림이 켜져 있습니다.</string>
+    <string name="push_opened_settings">시스템에서 권한 요청을 다시 표시하지 않으므로 Happy가 대신 설정을 열었습니다.</string>
+    <string name="push_not_granted">푸시 알림 권한이 허용되지 않았습니다.</string>
+    <string name="push_request_failed">푸시 알림 권한을 요청하지 못했습니다.</string>
+    <string name="push_refreshed">이 기기의 푸시 토큰을 갱신했습니다.</string>
+    <string name="push_not_enabled">이 기기에서는 아직 푸시 알림이 켜져 있지 않습니다.</string>
+    <string name="push_refresh_failed">이 기기의 푸시 토큰을 갱신하지 못했습니다.</string>
+    <string name="push_delete_failed">푸시 토큰을 삭제하지 못했습니다.</string>
+    <string name="notification_channel_default">기본</string>
+    <string name="notification_channel_messages">메시지</string>
+</resources>

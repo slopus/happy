@@ -28,8 +28,6 @@ class OnboardingDriver(
     initial: CloudOnboarding? = null,
     private val completeLimit: Long = 10_000L,
     private val mark: () -> ComputerStepMark? = { null },
-    /** Whether the phone's notification permission is decided ([CloudOnboarding.withNotificationsDecided]). */
-    private val notificationsDecided: () -> Boolean = { false },
     /** Whether the server takes payments now (`GET /v0/payments`'s `enabled`), asked once an open payment gate comes. */
     private val paymentsEnabled: suspend () -> Boolean = { true },
     private val generation: () -> Long = { 0L },
@@ -38,6 +36,12 @@ class OnboardingDriver(
     private val now: () -> Long = System::currentTimeMillis,
     /** Keeps [OnboardingFlow.walks] for the next launch, each time it is known. */
     private val keepWalking: (Boolean) -> Unit = {},
+    /**
+     * The connection is the open one, in front: its walk shows, and what the walk alone needs runs (a closed walk
+     * opening again, the timed reads below). [active] too while only its server's onboarding chat is on screen, which
+     * reads on events and on coming back, never on a timer.
+     */
+    open: Flow<Boolean> = active,
 ) {
     private val state = MutableStateFlow(OnboardingFlow(onboarding = initial))
     val flow = state.asStateFlow()
@@ -59,10 +63,10 @@ class OnboardingDriver(
             events.collect { if (it.type == AgentEvent.HELLO || it.type in CloudOnboarding.REFRESH_EVENTS) asks.trySend(Unit) }
         }
         scope.launch {
-            active.distinctUntilChanged().collect {
-                if (!it) return@collect
+            combine(active, open, ::Pair).distinctUntilChanged().collect { (on, opened) ->
+                if (!on) return@collect
                 // Closed over a step that blocks: back in front, so are its steps.
-                if (state.value.closed) send(Event.Opened())
+                if (opened && state.value.closed) send(Event.Opened())
                 asks.trySend(Unit)
             }
         }
@@ -71,7 +75,7 @@ class OnboardingDriver(
         }
         scope.launch {
             // Recover even when SSE is disconnected, the grant expires silently or the first read failed.
-            combine(active, state, live, retryAt) { front, flow, answer, retry ->
+            combine(open, state, live, retryAt) { front, flow, answer, retry ->
                 val handoff = answer?.desktopHandoff
                 when {
                     !front -> null
@@ -167,7 +171,7 @@ class OnboardingDriver(
         if (paymentsOff == null && onboarding.asksPayments) {
             paymentsOff = try { !paymentsEnabled() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
         }
-        val answer = onboarding.withNotificationsDecided(notificationsDecided()).withPaymentsOff(paymentsOff == true).withComputerStep(mark())
+        val answer = onboarding.withNotificationsInChat().withPaymentsOff(paymentsOff == true).withComputerStep(mark())
         synchronized(this) {
             grantChanged()
             if (current != grant) return
@@ -178,7 +182,8 @@ class OnboardingDriver(
             val upgraded = state.value.onboarding != null && previous == null && answer.desktopHandoff != null
             if (upgraded || previous != null && previous.sessionBinding != answer.desktopHandoff?.sessionBinding) {
                 retryAt.value = null
-                state.value = OnboardingFlow(top = state.value.top, joined = upgraded && state.value.joined)
+                val chatted = upgraded && state.value.chatted
+                state.value = OnboardingFlow(top = state.value.top, joined = upgraded && state.value.joined, chatted = chatted, covered = chatted && state.value.covered)
             }
             live.value = answer
             val retry = retryAt.value?.let { now() >= it && answer.canFinishPair } == true

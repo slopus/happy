@@ -5,23 +5,21 @@ import Foundation
 
 extension Strings {
     enum ChatPages {
-        static let setting = "Chat pages (preview)"
-        static let settingFooter = "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next."
-        static let contextRing = "Context ring"
-        static let contextRingFooter = "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field."
-        static let subtleSend = "Subtle send button"
-        static let subtleSendFooter = "With chat pages, the send and microphone button is a shade off the message field, or white."
-        static let chat = "Chat"
-        static let activity = "Activity"
-        static let browser = "Browser"
-        static let now = "Now"
-        static let subtasks = "Subtasks"
-        static let steps = "Steps"
-        static let nothingYet = "Nothing yet"
-        static let activityHint = "What the agent does shows here as it works."
-        static let noPage = "No page open"
-        static let browserHint = "Pages the agent opens on its computer, like a dev server, show here."
-        static let backToChat = "Back to the chat"
-        static func new(_ count: Int) -> String { "\(count) new" }
+        static var setting: String { L.native_chatPages_setting }
+        static var settingFooter: String { L.native_chatPages_settingFooter }
+        static var subtleSend: String { L.native_chatPages_subtleSend }
+        static var subtleSendFooter: String { L.native_chatPages_subtleSendFooter }
+        static var chat: String { L.native_chatPages_chat }
+        static var activity: String { L.native_chatPages_activity }
+        static var browser: String { L.native_chatPages_browser }
+        static var now: String { L.native_chatPages_now }
+        static var subtasks: String { L.native_chatPages_subtasks }
+        static var steps: String { L.native_chatPages_steps }
+        static var nothingYet: String { L.native_chatPages_nothingYet }
+        static var activityHint: String { L.native_chatPages_activityHint }
+        static var noPage: String { L.native_chatPages_noPage }
+        static var browserHint: String { L.native_chatPages_browserHint }
+        static var backToChat: String { L.native_chatPages_backToChat }
+        static func new(_ count: Int) -> String { L.native_chatPages_new(count: count) }
     }
 }

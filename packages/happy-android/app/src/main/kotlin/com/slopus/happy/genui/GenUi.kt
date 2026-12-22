@@ -91,6 +91,9 @@ sealed interface Action {
     /** Opens the connection's Billing page, or its Settings where Billing isn't offered; the tap changes nothing. */
     data object Billing : Action
 
+    /** Publishes every one of [pages] together, or none (a `request_handbook_review` card's approval). */
+    data class HandbookApply(val pages: List<HandbookPage>) : Action
+
     /**
      * Sends the card's form (FORMS.md): every input's answer, checked here
      * first. [values] are fixed answers the server merges in; never sent.
@@ -235,7 +238,8 @@ data class InputOption(val value: String, val label: String, val description: St
 
 /** A select's free-form answer: one more option that opens a text field. */
 @Immutable
-data class OtherOption(val label: String, val placeholder: String?)
+/** A select's free answer; a null [label] is the app's own "Other". */
+data class OtherOption(val label: String?, val placeholder: String?)
 
 @Immutable
 data class RenderDocument(
@@ -358,7 +362,7 @@ object GenUi {
             options.size > 8 && !multiple -> SelectLayout.Dropdown
             else -> SelectLayout.List
         }
-        val other = p.obj("other")?.let { OtherOption(it.string("label") ?: "Other", it.string("placeholder")) }
+        val other = p.obj("other")?.let { OtherOption(it.string("label"), it.string("placeholder")) }
         return Element.Input(
             name, label, kind, p.string("help"), p.bool("required"), p.string("placeholder"), p["default"]?.takeIf { it !is JsonNull },
             p.number("minLength")?.toInt(), p.number("maxLength")?.toInt(), p.number("min"), p.number("max"), p.string("description"),
@@ -486,6 +490,7 @@ object GenUi {
             "cluster_secret" -> GenUiActions.clusterSecret(a.obj("secret"))
             "plugin" -> GenUiActions.plugin(a.obj("plugin"))
             "billing" -> GenUiActions.billing(a)
+            "handbook_apply" -> GenUiActions.handbookApply(a)
             "submit" -> when (val values = a["values"]) {
                 null -> Action.Submit(JsonObject(emptyMap()))
                 is JsonObject -> Action.Submit(values)

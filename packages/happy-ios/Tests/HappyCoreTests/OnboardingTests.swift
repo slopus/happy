@@ -18,7 +18,9 @@ final class OnboardingTests: XCTestCase {
        "data":{"required":["github"],"plugins":[{"id":"github","name":"GitHub","required":true,"active":false}]}},
       {"id":"teammates","scope":"server","requirement":"optional","status":"open","blocking":false,"canComplete":true,"data":{"invited":false,"members":1}},
       {"id":"mobileApp","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,
-       "data":{"registered":false,"appStoreUrl":"https://apps.apple.com/app/id1","playStoreUrl":"https://play.google.com/store/apps/details?id=x"}},
+       "data":{"phone":false,"appStoreUrl":"https://apps.apple.com/app/id1","playStoreUrl":"https://play.google.com/store/apps/details?id=x"}},
+      {"id":"notifications","scope":"member","requirement":"optional","status":"open","blocking":false,"canComplete":true,
+       "data":{"phone":false,"registered":true}},
       {"id":"paymentMethod","scope":"server","requirement":"required","status":"unavailable","blocking":true,"canComplete":false,"data":{}}
     ],"steps":{}}
     """#
@@ -34,7 +36,7 @@ final class OnboardingTests: XCTestCase {
         let onboarding = try Self.read(Self.sample)
         XCTAssertFalse(onboarding.finished)
         XCTAssertEqual(onboarding.blocking, ["adminBot"])
-        XCTAssertEqual(onboarding.gates.map(\.id), ["profile", "inference", "plugins", "teammates", "mobileApp", "paymentMethod"],
+        XCTAssertEqual(onboarding.gates.map(\.id), ["profile", "inference", "plugins", "teammates", "mobileApp", "notifications", "paymentMethod"],
                        "the photo and the Chief of Staff's name are retired gates: never a step")
         let profile = try XCTUnwrap(onboarding.gate("profile"))
         XCTAssertEqual(profile, OnboardingGate(id: "profile", scope: .member, requirement: .required, status: .done, blocking: false, kind: .profile))
@@ -42,8 +44,9 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.gate("plugins")?.kind, .plugins(.init(required: ["github"], plugins: [.init(id: "github", name: "GitHub", required: true, active: false)])))
         XCTAssertEqual(onboarding.gate("teammates")?.kind, .teammates(.init(invited: false, members: 1)))
         guard case .mobileApp(let app) = onboarding.gate("mobileApp")?.kind else { return XCTFail("mobileApp") }
-        XCTAssertFalse(app.registered)
         XCTAssertEqual(app.appStoreUrl, "https://apps.apple.com/app/id1")
+        XCTAssertTrue(OnboardingPlan.passesOver(try XCTUnwrap(onboarding.gate("mobileApp"))), "this phone has the app")
+        XCTAssertEqual(onboarding.gate("notifications")?.kind, .notifications(.init(registered: true)))
         let payment = try XCTUnwrap(onboarding.gate("paymentMethod"))
         XCTAssertEqual(payment.kind, .paymentMethod)
         XCTAssertEqual(payment.status, .unavailable)
@@ -53,24 +56,23 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(computer.gate("computer")?.kind, .computer(.init(own: false)), "known, so it is passed over rather than asking for an update")
     }
 
-    /// The notification permission already decided on this phone: Turn on
-    /// notifications is passed over, never shown, unless the gate holds the
-    /// person; undecided, it stays where the server put it.
-    func testADecidedNotificationPermissionPassesTheMobileAppGateOver() throws {
+    /// The walk passes notifications over unless the gate holds the person:
+    /// the onboarding agent asks for them in its chat, with the step's card,
+    /// whatever the phone allowed before.
+    func testTheWalkPassesTheNotificationsGateOverToTheChat() throws {
         func read(_ requirement: String, blocking: Bool) throws -> Onboarding {
             try Self.read(#"""
-            {"finished":false,"blocking":\#(blocking ? #"["mobileApp"]"# : "[]"),"gates":[
-              {"id":"mobileApp","scope":"member","requirement":"\#(requirement)","status":"open","blocking":\#(blocking),"canComplete":true,"data":{"registered":false}},
+            {"finished":false,"blocking":\#(blocking ? #"["notifications"]"# : "[]"),"gates":[
+              {"id":"notifications","scope":"member","requirement":"\#(requirement)","status":"open","blocking":\#(blocking),"canComplete":true,"data":{"phone":true,"registered":false}},
               {"id":"teammates","scope":"member","requirement":"optional","status":"open","canComplete":true}
             ]}
             """#)
         }
         let optional = try read("optional", blocking: false)
-        XCTAssertEqual(optional.notificationsDecided(false).gates.map(\.id), ["mobileApp", "teammates"])
-        XCTAssertEqual(optional.notificationsDecided(true).gates.map(\.id), ["teammates"])
-        XCTAssertEqual(OnboardingPlan(optional.notificationsDecided(true)).current?.id, "teammates")
+        XCTAssertEqual(optional.notificationsInChat().gates.map(\.id), ["teammates"])
+        XCTAssertEqual(OnboardingPlan(optional.notificationsInChat()).current?.id, "teammates")
         let required = try read("required", blocking: true)
-        XCTAssertEqual(required.notificationsDecided(true).gates.map(\.id), ["mobileApp", "teammates"], "a gate that holds the person shows")
+        XCTAssertEqual(required.notificationsInChat().gates.map(\.id), ["notifications", "teammates"], "a gate that holds the person shows")
     }
 
     /// `GET /v0/onboarding` as production happy-cluster (f592164a) sent it
@@ -86,7 +88,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(onboarding.gate("plugins")?.kind, .plugins(.init(required: [], plugins: [.init(id: "github", name: "GitHub", required: false, active: false)])))
         XCTAssertEqual(onboarding.gate("teammates")?.kind, .teammates(.init(invited: false, members: 1)))
         guard case .mobileApp(let app) = onboarding.gate("mobileApp")?.kind else { return XCTFail("mobileApp") }
-        XCTAssertTrue(app.registered)
+        XCTAssertNotNil(app.appStoreUrl)
         XCTAssertEqual(onboarding.owners.map(\.name), ["QA ios"])
     }
 
@@ -210,7 +212,7 @@ final class OnboardingTests: XCTestCase {
         ]}
         """#)
         XCTAssertEqual(onboarding.gates.map(\.id), ["billing2", "teammates", "mobileApp", "profile"], "a gate without an ID, or retired, is dropped")
-        XCTAssertEqual(onboarding.gates.map(\.kind), [.unknown, .unknown, .unknown, .profile])
+        XCTAssertEqual(onboarding.gates.map(\.kind), [.unknown, .unknown, .mobileApp(.init()), .profile])
         XCTAssertTrue(onboarding.gates[0].blocking)
         XCTAssertTrue(try Self.read(#"{"completed":true}"#).gates.isEmpty)
     }

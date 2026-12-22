@@ -42,9 +42,51 @@ final class MentionRowTests: XCTestCase {
         XCTAssertFalse(palette.isShown)
     }
 
+    func testTheChannelRowSaysItNotifiesEveryone() {
+        let row = self.row(Mentions.channel)
+
+        XCTAssertEqual(row.accessibilityLabel, "@channel, Notify everyone in this channel")
+        XCTAssertEqual(labels(in: row), ["@channel", "Notify everyone in this channel"])
+    }
+
+    func testThePaletteOffersTheChannelOnlyWhereAsked() {
+        let palette = MentionPalette(images: Images(client: AgentClient(transport: MentionOffline(), token: "test")))
+        var picked: [String] = []
+        palette.onPick = { picked.append($0.text) }
+        palette.update(teammates: [TeamUser(id: "u-chad", name: "Chad")], me: nil)
+        palette.update(units: "hi @cha" as NSString, selection: NSRange(location: 7, length: 0))
+        XCTAssertTrue(palette.pickOnKey())
+        XCTAssertEqual(picked, ["[Chad](happy://users/u-chad)"], "no @channel unless offered")
+
+        palette.offersChannel = true
+        XCTAssertTrue(palette.pickOnKey())
+        XCTAssertEqual(picked.last, "@channel")
+    }
+
+    func testAChannelMentionIsLitAsTheReadersUnlessTheyWroteIt() {
+        let people = ChatPeople(me: "u-steve", messaging: true)
+        let plain = NSAttributedString(string: "lunch @channel")
+        let token = NSRange(location: 6, length: 8)
+        func background(_ item: ChatItem) -> UIColor? {
+            ChatPlanner.mentioning(plain, item: item, people: people, in: nil).attribute(.backgroundColor, at: token.location, effectiveRange: nil) as? UIColor
+        }
+        var theirs = ChatItem(id: "m", role: .user, pieces: [.text(plain.string)], delivery: .sent, time: 0, author: "u-ann")
+        XCTAssertNil(background(theirs), "without the flag it is only words")
+        theirs.mentionsChannel = true
+        XCTAssertNotNil(background(theirs))
+        var mine = theirs
+        mine.author = "u-steve"
+        XCTAssertNil(background(mine))
+        XCTAssertNotNil(ChatPlanner.mentioning(plain, item: mine, people: people, in: nil).attribute(.font, at: token.location, effectiveRange: nil))
+    }
+
     private func row(_ user: TeamUser) -> ComposerSuggestionRowView {
+        row(Mentions.suggestions("@", in: [user], me: nil)[0])
+    }
+
+    private func row(_ suggestion: ComposerSuggestion) -> ComposerSuggestionRowView {
         let list = ComposerSuggestionListView()
-        list.set(Mentions.suggestions("@", in: [user], me: nil), selected: 0)
+        list.set([suggestion], selected: 0)
         list.frame = CGRect(x: 0, y: 0, width: 361, height: 49)
         list.layoutIfNeeded()
         let row = list.hitTest(CGPoint(x: 100, y: 24), with: nil) as? ComposerSuggestionRowView

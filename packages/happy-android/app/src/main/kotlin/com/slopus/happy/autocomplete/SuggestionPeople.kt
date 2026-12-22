@@ -37,7 +37,7 @@ fun mentionMarkdown(user: TeamUser): String? {
     return if (label.isEmpty()) null else "[$label]($url)"
 }
 
-/** A person's mention in a draft: [start] to [end] of its Markdown, shown as [shown] ("@Name"). */
+/** A person's (or, in the composer, an agent's) mention in a draft: [start] to [end] of its Markdown, shown as [shown] ("@Name"). */
 data class DraftMention(val start: Int, val end: Int, val shown: String)
 
 /**
@@ -46,18 +46,27 @@ data class DraftMention(val start: Int, val end: Int, val shown: String)
  * "@" and its label, everything else stays as written. A link with no words
  * is left as its Markdown.
  */
-fun draftMentions(draft: String): List<DraftMention> {
+fun draftMentions(draft: String): List<DraftMention> = draftMentions(draft, HappyReferences::mention)
+
+/**
+ * What the composer shows as "@Name" in [draft]: [draftMentions]' people and
+ * the agents it links (`happy://agents/…`, a bot named in a Chief of Staff
+ * ask), as desktop's composer does. Display only: what is sent stays the Markdown.
+ */
+fun composerMentions(draft: String): List<DraftMention> = draftMentions(draft, HappyReferences::composerMention)
+
+private fun draftMentions(draft: String, shown: (String) -> Boolean): List<DraftMention> {
     if (!draft.contains("happy:", ignoreCase = true)) return emptyList()
     return HappyMarkdownLinks.matches(draft).mapNotNull { match ->
-        if (match.image || !HappyReferences.mention(match.url)) return@mapNotNull null
+        if (match.image || !shown(match.url)) return@mapNotNull null
         val name = HappyReferences.label(match.label).removePrefix("@")
         if (name.isEmpty()) null else DraftMention(match.start, match.end, "@$name")
     }
 }
 
-/** [draft] as the composer shows it: each mention as its "@Name" ([draftMentions]). */
-fun shownDraft(draft: String): String {
-    val mentions = draftMentions(draft)
+/** [draft] with each person it mentions as their "@Name" ([draftMentions]); [agents] too, as the composer shows it ([composerMentions]). */
+fun shownDraft(draft: String, agents: Boolean = false): String {
+    val mentions = if (agents) composerMentions(draft) else draftMentions(draft)
     if (mentions.isEmpty()) return draft
     return buildString(draft.length) {
         var at = 0

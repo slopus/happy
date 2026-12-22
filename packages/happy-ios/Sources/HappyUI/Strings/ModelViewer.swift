@@ -4,27 +4,27 @@ import Foundation
 // words (`ModelViewer.tsx`), and the phone's own where it has no reader.
 extension Strings {
     public enum ModelViewer {
-        public static let surface = "Surface"
-        public static let lighting = "Lighting"
-        public static let background = "Background"
-        public static let turnModel = "Turn the model"
-        public static let circleLights = "Circle the lights"
-        public static let resetView = "Reset view"
-        public static func opening(_ name: String) -> String { "Opening \(name)…" }
-        public static func failed(_ name: String) -> String { "\(name) could not be opened" }
-        public static func noPreview(_ name: String) -> String { "\(name) has no preview" }
-        public static let noPreviewDetail = "This file is not a model Happy can show on this phone. Save it to open it in another app, or open it in Happy on your computer."
-        public static let unreadable = "This model could not be read."
-        public static let empty = "This model has nothing in it to show."
-        public static let readFailed = "The file could not be read."
+        public static var surface: String { L.native_modelViewer_surface }
+        public static var lighting: String { L.native_modelViewer_lighting }
+        public static var background: String { L.native_modelViewer_background }
+        public static var turnModel: String { L.native_modelViewer_turnModel }
+        public static var circleLights: String { L.native_modelViewer_circleLights }
+        public static var resetView: String { L.native_modelViewer_resetView }
+        public static func opening(_ name: String) -> String { L.native_modelViewer_opening(name: name) }
+        public static func failed(_ name: String) -> String { L.native_modelViewer_failed(name: name) }
+        public static func noPreview(_ name: String) -> String { L.native_modelViewer_noPreview(name: name) }
+        public static var noPreviewDetail: String { L.native_modelViewer_noPreviewDetail }
+        public static var unreadable: String { L.native_modelViewer_unreadable }
+        public static var empty: String { L.native_modelViewer_empty }
+        public static var readFailed: String { L.native_modelViewer_readFailed }
         /// "Surface, Clay": a picker's button, for VoiceOver.
         public static func picker(_ label: String, _ value: String) -> String { "\(label), \(value)" }
-        public static let done = "Done"
+        public static var done: String { L.native_modelViewer_done }
     }
 
     public enum ArtifactFiles {
         /// A version's other files, each saved as its own.
-        public static let allFiles = "All Files"
-        public static let save = "Save"
+        public static var allFiles: String { L.native_artifactFiles_allFiles }
+        public static var save: String { L.native_artifactFiles_save }
     }
 }

@@ -213,8 +213,8 @@ class ConversationComposerGlassTest {
         for ((dark, colors) in listOf(false to LightColors, true to DarkColors)) {
             for (behind in listOf(Color.Black, Color.White, colors.surface)) {
                 val fill = GlassColors.of(dark).fill(blurs = true).compositeOver(behind)
-                assertTrue("placeholder dark=$dark over $behind", contrast(colors.textSecondary, fill) >= 4.5f)
-                assertTrue("label dark=$dark over $behind", contrast(colors.text, fill) >= 4.5f)
+                // The model's label is the placeholder's quiet ink too.
+                assertTrue("placeholder and label dark=$dark over $behind", contrast(colors.textSecondary, fill) >= 4.5f)
             }
         }
     }

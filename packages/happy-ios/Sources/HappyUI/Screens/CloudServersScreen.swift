@@ -298,20 +298,56 @@ enum CloudScreens {
     /// this phone is used again only when it is to this server as that
     /// member (`AgentConnections.addServer`), so another person's saved
     /// session there, or a signed-out one, is never opened in its place.
+    /// Servers the phone signed in to while their onboarding chat was
+    /// open: Complete's own join then counts as the join it is.
+    static var chatJoined: Set<String> = []
+
+    /// Signs the phone in to `server` while its onboarding chat is open, so
+    /// the chat's setup steps can be done there: the connection's ID, kept
+    /// but not opened. Nil where the server doesn't take the phone yet (it
+    /// waits its turn, or its member has no name to give it), and then
+    /// Complete joins as ever.
+    static func joinForChat(_ server: CloudServer, context: AppContext, makeFlow: (String) throws -> ServerSignInFlow) async throws -> String? {
+        guard let account, let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        let handle = HappyCloud.handle(server.name)
+        let admission = try await account.admission(to: server)
+        guard admission.access == .active else { return nil }
+        let (access, grant) = admission.token
+        var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
+        if member.needsProfile {
+            // The name the account already has, else one made from its email: an
+            // account with an email alone gets its setup steps too, never dead cards.
+            var name = appleName
+            if name == nil { name = await flow.someName(for: member) }
+            if name == nil { name = (try? await account.me())?.email.flatMap(ProfileName.from(email:)) }
+            guard let name else { return nil }
+            let named = member
+            member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
+        }
+        let signedIn = member
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
+        let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
+        if added { chatJoined.insert(id) }
+        return id
+    }
+
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
                       makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, added: Bool, from: UIViewController) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
-        OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
         let accounts = context.account
         // Hand off only a successful join, keyed by member connection (two may share a server).
         func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
             let onboarding = await flow.readOnboarding(for: member)
-            let (id, added) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            let (id, kept) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            // Signed in to while it chatted: this is still the join.
+            let added = chatJoined.remove(id) != nil || kept
             OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding,
-                                                  revision: accounts.agentConnections.signInRevision(for: id))
+                                                  revision: accounts.agentConnections.signInRevision(for: id),
+                                                  chatted: server.origin.map { OnboardingPresenter.chatted.remove($0) != nil } ?? false)
             return (id, added)
         }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
@@ -324,7 +360,7 @@ enum CloudScreens {
         guard isShown(controller) else { throw NameNeeded() }
         let saved = Saved()
         let screen = CloudProfileViewController(
-            context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
+            context: context, handle: server.shownTitle, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
         ) { name, photo in
             let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
             saved.signedIn = named
@@ -445,6 +481,8 @@ class CloudFullscreenViewController: UIViewController {
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
+    /// It says its step's arrival itself, not as it appears.
+    var saysOwnStep: Bool { false }
     /// The kept connection the step is about, if any.
     var onboardingConnection: String? { nil }
     /// The server's onboarding gate this screen is, if any: its presenter
@@ -477,7 +515,7 @@ class CloudFullscreenViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
+        if let step = onboardingStep, !saysOwnStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
         stepAppeared()
         driver?.appeared(self)
     }
@@ -1943,6 +1981,9 @@ final class CloudServersViewController: CloudStageViewController {
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
         var here: [String] = []
         var joinable: [String] = []
+        // Those needing onboarding first, then the account's private server, then the rest; otherwise as listed.
+        var onboarding: [String] = []
+        var mine: [String] = []
         for listed in listed {
             let server = listed.server
             // Already on this phone (and not signed out there): listed first.
@@ -1950,23 +1991,35 @@ final class CloudServersViewController: CloudStageViewController {
             let row = rows[server.id] ?? CloudServerRow()
             // A temporary server whose chat is open has no real name yet.
             let chatting = server.onboardingChatOpen == true
-            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle : server.title
-            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle : HappyCloud.handle(server.name)
+            // A private server's generated `@handle` means nothing to its person.
+            let isPrivate = server.isPrivate == true
+            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle
+                : server.shownTitle
+            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
+                : isPrivate ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = "\(row.title.string), \(row.subtitle.string)"
-            row.onTap = { [weak self] in
+            row.accessibilityLabel = chatting ? Strings.CloudConnect.continueSetup(row.title.string) : "\(row.title.string), \(row.subtitle.string)"
+            let open = { [weak self] in
                 Analytics.shared.controlUsed(.serversOpen, on: .servers)
                 self?.warn(nil)
                 self?.driver?.send(.serverTapped(listed))
             }
-            if row.state != .opens { row.state = .opens }
+            row.onTap = open
+            // Picking it continues its onboarding, and its button says so; the rest open with a chevron.
+            if chatting {
+                if row.join.title != Strings.CloudConnect.continueAction { row.join.title = Strings.CloudConnect.continueAction }
+                row.join.onTap = open
+                row.compactButton = true
+                if row.state != .join { row.state = .join }
+            } else if row.state != .opens { row.state = .opens }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if isHere { here.append(server.id) } else { joinable.append(server.id) }
+            if chatting { onboarding.append(server.id) } else if isPrivate { mine.append(server.id) }
+            else if isHere { here.append(server.id) } else { joinable.append(server.id) }
         }
-        order = here + joinable
+        order = onboarding + mine + here + joinable
         primary.isHidden = state != .failed
         // Nothing to make a server under until the list says how.
         create.isEnabled = state != .loading && state != .failed
@@ -2420,7 +2473,8 @@ final class CloudField: UIView {
 #if DEBUG
 /// Each Happy Cloud screen under an account token, for the harness's
 /// device screenshots (`-screen cloud -cloudScreen …`): `welcome`,
-/// `expired`, `test`, `servers` (two of the preview's own), `serversMany`
+/// `expired`, `test`, `servers` (two of the preview's own), `serversKinds`
+/// (a team's, the private one, one needing onboarding), `serversMany`
 /// (five, two of them joined: taller than a phone's room), `connecting`
 /// (Connecting over the list, never answered), `connectingLive` (the
 /// same, asking through `http`: a server that never answers shows the
@@ -2501,13 +2555,19 @@ public enum CloudScreensPreview {
                         try? await Task.sleep(for: .milliseconds(100))
                         guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
                         try? await Task.sleep(for: .milliseconds(600))
-                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"
+                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"  // localization: ignore (preview harness)
                         _ = chat.textFieldShouldReturn(chat.text)
                         return
                     }
                 }
             }
         case "servers": begin(list)
+        // Each kind of row: a team's, the account's private one, one whose onboarding is open (listed in that order, shown first to last the other way).
+        case "serversKinds":
+            begin([server,
+                CloudServer(id: "preview-me", name: "me-k3m7q2xz", url: "", role: .owner, isPrivate: true),
+                CloudServer(id: "preview-chat", name: "new-k3m7q2xz4w5n6p8r", url: "", role: .owner, onboardingChatOpen: true),
+            ])
         case "serversMany":
             begin(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
             (navigation.topViewController as? CloudServersViewController)?.inApp = ["preview-core", "preview-test"]
@@ -2535,7 +2595,7 @@ public enum CloudScreensPreview {
             begin(list)
             listed(.serverTapped(CloudFlowServer(server)))
         case "profile", "profileFilled", "profilePhoto":
-            let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
+            let profile = CloudProfileViewController(context: context, handle: server.shownTitle, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
                 try await Task.sleep(for: .seconds(2))
                 return true
             }

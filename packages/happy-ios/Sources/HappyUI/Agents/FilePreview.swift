@@ -48,9 +48,12 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
     /// share button saves it to Files.
     func controller() async -> UIViewController? {
         let name = (media.item.name as NSString).lastPathComponent
-        if let format = ModelFormat(path: name) {
+        // By its name, else its `model/*` type: read under its format's
+        // extension then, which is what the readers go by.
+        if let format = ModelFormat(path: name, mimeType: media.item.mimeType) {
             let exports = MediaExportAction.offered(mimeType: media.item.mimeType, name: name)
-            return ModelViewController.presented(name: name, format: format, exports: exports) { [self] in await read(name) }
+            let file = ModelFormat(path: name) == nil ? "\(name.isEmpty ? "model" : name).\(format.rawValue)" : name
+            return ModelViewController.presented(name: name, format: format, exports: exports) { [self] in await read(file) }
         }
         guard await read(name) != nil else { return nil }
         let controller = QLPreviewController()

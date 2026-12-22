@@ -10,7 +10,7 @@
     <string name="conversation_empty">Encara no hi ha missatges.</string>
     <string name="conversation_read_only">Aquesta conversa la porta un altre agent i no admet missatges.</string>
     <string name="conversation_archived">Aquesta conversa està arxivada.</string>
-    <string name="conversation_task_archived">Aquesta tasca està arxivada. Només el seu propietari o un propietari de l\'equip la pot recuperar.</string>
+    <string name="conversation_task_archived">Aquesta tasca està arxivada. Només qui és titular de la tasca o de l\'equip la pot recuperar.</string>
     <string name="conversation_task_archiving">S\'està arxivant…</string>
     <string name="conversation_activity_awaiting_answer">Esperant la teva resposta</string>
     <string name="conversation_activity_waiting_for_model">Esperant el model…</string>
@@ -78,7 +78,7 @@
     <string name="conversation_media_no_app">Res en aquest telèfon obre aquest tipus de fitxer.</string>
     <string name="conversation_media_failed">No s\'ha pogut obrir. Toca per tornar-ho a provar.</string>
     <string name="conversation_picture_close">Tanca la imatge</string>
-    <string name="conversation_chief_unavailable">No es pot obrir el Chief of Staff</string>
+    <string name="conversation_chief_unavailable">No es pot obrir %1$s</string>
     <string name="conversation_chief_missing">No hi ha cap Chief of Staff en aquest ordinador.</string>
     <string name="conversation_mode_permission">Permisos</string>
     <string name="conversation_send">Envia</string>
@@ -130,4 +130,5 @@
     <string name="conversation_preview_upgrade">Actualitza el Happy a l’ordinador per obrir aquesta previsualització.</string>
     <string name="conversation_preview_no_computer">No hi ha cap ordinador connectat a aquest xat.</string>
     <string name="conversation_preview_unavailable">No s’ha pogut obrir la previsualització. Torna-ho a provar.</string>
+    <string name="send_unsupported_permission_mode">La versió de Happy CLI d’aquesta sessió (v%2$s) no admet el mode de permisos «%1$s». Tria un altre mode per a aquesta sessió o actualitza Happy CLI en aquell ordinador.</string>
 </resources>

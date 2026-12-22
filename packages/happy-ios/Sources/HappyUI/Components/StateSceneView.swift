@@ -52,6 +52,9 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// A card on file, and the credit it brings: onboarding's Add a card
     /// (a 🪩, desktop's; Steve, 2026-12-15).
     case mirrorBall = "mirror-ball"
+    /// Nobody outside can listen to this: over new work made private, in
+    /// the magic wand's place (a 🙉, desktop's; Steve, 2026-12-18).
+    case monkeyHearNoEvil = "monkey-hear-no-evil"
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

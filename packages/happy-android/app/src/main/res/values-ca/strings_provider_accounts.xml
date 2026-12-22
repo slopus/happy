@@ -10,7 +10,7 @@
     <string name="provider_accounts_in_progress">En curs</string>
     <string name="provider_accounts_update_token">Actualitza el token</string>
     <string name="provider_accounts_footer">Iniciar la sessió aquí dona a aquest compte un inici de sessió que només fa servir Happy, de manera que deixa d\'utilitzar el del sistema.</string>
-    <string name="provider_accounts_owner_only">Només el propietari de l\'equip pot canviar com inicien la sessió els comptes.</string>
+    <string name="provider_accounts_owner_only">Només la persona titular de l\'equip pot canviar com inicien la sessió els comptes.</string>
     <string name="provider_accounts_not_installed">Instal·la %1$s a l\'ordinador per iniciar la sessió.</string>
     <string name="provider_accounts_computer_only">Aquest compte inicia la sessió a l\'ordinador, no des d\'un telèfon.</string>
     <string name="provider_accounts_empty">Cap compte inicia la sessió amb una subscripció.</string>

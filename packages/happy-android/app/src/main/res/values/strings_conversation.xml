@@ -80,7 +80,7 @@
     <string name="conversation_media_failed">Couldn\'t open this. Tap to try again.</string>
     <string name="conversation_picture_close">Close picture</string>
     <string name="conversation_chief_of_staff" translatable="false">Chief of Staff</string>
-    <string name="conversation_chief_unavailable">Can\'t open the Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Can\'t open %1$s</string>
     <string name="conversation_chief_missing">There\'s no Chief of Staff on this computer.</string>
     <string name="conversation_mode_permission">Permissions</string>
     <string name="conversation_send">Send</string>
@@ -134,4 +134,6 @@
     <string name="conversation_preview_upgrade">Update Happy on the computer to open this preview.</string>
     <string name="conversation_preview_no_computer">This chat has no computer connected.</string>
     <string name="conversation_preview_unavailable">Couldn’t open the preview. Try again.</string>
+    <!-- A message or resume refused: %1$s is the permission mode, %2$s the session's Happy CLI version. -->
+    <string name="send_unsupported_permission_mode">This session’s Happy CLI (v%2$s) doesn’t support the “%1$s” permission mode. Pick a different mode for this session, or update the Happy CLI on that machine.</string>
 </resources>

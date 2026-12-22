@@ -64,7 +64,7 @@ public struct References: Equatable, Sendable {
 
     /// What an agent private to the reader reads as, running words like
     /// the placeholders (desktop's `AGENT_PRIVATE`).
-    public static let privateAgent = "an agent you don't have access to"
+    public static var privateAgent: String { L.native_references_anAgentYouDont }
 
     public enum View: Equatable, Sendable {
         /// Opens: a name to tap. `reading` while an artifact's title is on its way.
@@ -87,6 +87,9 @@ public struct References: Equatable, Sendable {
     public var artifacts: [String: Artifact] = [:]
     /// The artifacts read so far that have a picture for their card, by ID.
     public var previews: [String: Preview] = [:]
+    /// The web links people wrote that the server has a card for, by the
+    /// link as written (`LinkPreviewCache.ready`).
+    public var linkPreviews: [String: LinkPreview] = [:]
     /// The artifacts read so far whose latest version is an app
     /// (`ArtifactPageMode`), by ID: that version. An app is never run in
     /// the conversation; its card opens it full screen.
@@ -231,6 +234,13 @@ public struct References: Equatable, Sendable {
         return artifact
     }
 
+    /// The card a person's message closes with for its first web link
+    /// (desktop's `linkPreviewOf`), once the server has one; nil otherwise.
+    public func linkPreview(in text: String) -> LinkPreview? {
+        guard !linkPreviews.isEmpty, let url = LinkPreview.url(in: text) else { return nil }
+        return linkPreviews[url]
+    }
+
     /// Where in `text` a reference's ID is first written, for ordering a
     /// tag against a link.
     private static func position(of reference: HappyReferences.Reference, in text: String) -> Int {
@@ -319,7 +329,7 @@ public struct References: Equatable, Sendable {
                 return title.isEmpty ? inert : .text(title)
             case .active(let title, _, _):
                 let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .link(title.isEmpty ? "Untitled artifact" : title)
+                return .link(title.isEmpty ? L.native_references_untitledArtifact : title)
             }
         case "agent", "workspace":
             guard let entity = entity(reference) else {
@@ -327,7 +337,7 @@ public struct References: Equatable, Sendable {
                 // desktop's `messageReferencesCreate`: a subagent is named, as "Subagent" untitled.
                 if let title = subagents[reference.id] {
                     let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return .text(label.isEmpty ? "Subagent" : label)
+                    return .text(label.isEmpty ? L.native_references_subagent : label)
                 }
                 // Private to the reader, a link whose tap says so (`isPrivate`);
                 // unread, or read as not there, it is what it was.

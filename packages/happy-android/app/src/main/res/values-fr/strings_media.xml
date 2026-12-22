@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_download">Télécharger</string>
+    <string name="media_pause_download">Suspendre le téléchargement</string>
+    <string name="data_storage_title">Données et stockage</string>
+    <string name="data_storage_usage">Utilisation du stockage</string>
+    <string name="data_storage_calculating">Calcul…</string>
+    <string name="data_storage_clear_media">Effacer les médias</string>
+    <string name="data_storage_clear_footer">Les photos, vidéos et fichiers sont conservés sur ce téléphone de façon permanente pour s’ouvrir sans réseau. Les effacer libère de l’espace ; tout élément effacé est retéléchargé à son ouverture.</string>
+    <string name="data_storage_clear_confirm">Effacer %1$s de médias de ce téléphone ? Ils seront retéléchargés à leur ouverture.</string>
+    <string name="data_storage_clear">Effacer</string>
+    <string name="data_storage_auto">Téléchargement automatique des médias</string>
+    <string name="data_storage_auto_footer">Les médias sous la limite de taille se téléchargent automatiquement dès leur apparition dans une discussion, pour être disponibles hors ligne. Identique en Wi-Fi et en données mobiles.</string>
+    <string name="data_storage_photos">Photos</string>
+    <string name="data_storage_videos">Vidéos</string>
+    <string name="data_storage_limit">Jusqu’à</string>
+</resources>

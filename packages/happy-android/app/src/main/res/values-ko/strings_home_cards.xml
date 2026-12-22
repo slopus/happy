@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_home_cards.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="home_cards_greeting">다시 만나서 반가워요 👋</string>
+    <string name="home_cards_prompt">무엇을 도와드릴까요?</string>
+    <string name="home_cards_expand">모든 제안 보기</string>
+    <string name="home_cards_close">제안 닫기</string>
+    <string name="home_cards_start_failed">이 제안을 시작하지 못했습니다</string>
+</resources>

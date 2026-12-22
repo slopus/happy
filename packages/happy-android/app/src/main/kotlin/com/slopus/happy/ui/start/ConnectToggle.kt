@@ -70,7 +70,7 @@ object ConnectToggleSpec {
  * ([CloudProviderSpec]'s fill and line), the thumb the gradient's ink with
  * the chosen words in the pill's colour, as the "Last used" badge is. Each
  * half is a radio button to TalkBack, the chosen one selected, read with
- * its badge ("Happy Cloud, Beta").
+ * its badge ("Cloud, Beta").
  */
 @Composable
 fun ConnectToggle(

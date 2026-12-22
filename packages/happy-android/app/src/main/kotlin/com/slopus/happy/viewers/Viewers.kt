@@ -24,9 +24,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface or an artifact. */
+/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface, an artifact, a channel, a Space or an automaton. */
 @Serializable
-enum class ViewerKind { @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel }
+enum class ViewerKind {
+    @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact, @SerialName("channel") Channel,
+    @SerialName("space") Space, @SerialName("automaton") Automaton,
+}
 
 @Immutable
 @Serializable
@@ -37,6 +40,10 @@ data class ViewerTarget(val type: ViewerKind, val id: String) {
         fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
         /** A channel or DM the member may read (docs/sidebar-folders-mentions-presence.md §5). */
         fun channel(id: String) = ViewerTarget(ViewerKind.Channel, id)
+        /** A Space on screen (`capabilities.shares`); an older server ignores the type. */
+        fun space(id: String) = ViewerTarget(ViewerKind.Space, id)
+        /** An automaton, while its conversation is on screen (`capabilities.shares`). */
+        fun automaton(id: String) = ViewerTarget(ViewerKind.Automaton, id)
     }
 }
 
@@ -96,6 +103,8 @@ internal object ViewersWire {
             "surface" -> ViewerTarget.surface(id)
             "artifact" -> ViewerTarget.artifact(id)
             "channel" -> ViewerTarget.channel(id)
+            "space" -> ViewerTarget.space(id)
+            "automaton" -> ViewerTarget.automaton(id)
             else -> null
         }
     }

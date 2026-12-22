@@ -45,7 +45,6 @@ import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.conversation.LocalSendFlight
 import com.slopus.happy.ui.layout.CenteredInputWidth
 import com.slopus.happy.ui.theme.HappyTheme
-import com.slopus.happy.ui.usage.ComposerUsageRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -238,7 +237,6 @@ private fun ChatComposerFor(
         primaryShake = primaryShake,
         // A message sent alone flies to its row; pictures come in with theirs (iOS 3c24acf5c).
         flight = flight?.takeIf { !pictures && !reduceMotion },
-        bottom = { ComposerUsageRow(state.snapshot.usage, session.agentState?.usageLimits) },
     )
 }
 

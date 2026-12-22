@@ -95,9 +95,10 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
+        placeCanvas()
         let text = view.traitCollection.textEnvironment
-        if view.bounds.width != lastLayoutWidth || text != lastLayoutText {
-            lastLayoutWidth = view.bounds.width
+        if contentFrame.width != lastLayoutWidth || text != lastLayoutText {
+            lastLayoutWidth = contentFrame.width
             lastLayoutText = text
             scheduleMeasure()
         }
@@ -151,8 +152,14 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
         traitCollection.horizontalSizeClass == .regular ? LegacyChatScreenLayout.Metrics.regularMaxContentWidth : .greatestFiniteMagnitude
     }
 
+    /// The screen less the safe area's sides, such as an iPhone Duo's
+    /// vertical bar: the content is planned at its width and placed in it.
+    private var contentFrame: CGRect {
+        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size)
+    }
+
     private func scheduleMeasure() {
-        guard isViewLoaded, view.bounds.width > 0 else { return }
+        guard isViewLoaded, contentFrame.width > 0 else { return }
         guard !measuring else {
             needsMeasure = true
             return
@@ -162,7 +169,7 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
             callId: tool.callId, detail: detail, loading: reading != nil, focusFile: focusFile, diffExpanded: diffExpanded,
             maxContentWidth: maxContentWidth, text: ChatRowText(environment: view.traitCollection.textEnvironment, words: .english), render: render
         )
-        let width = view.bounds.width
+        let width = contentFrame.width
         let measurer = self.measurer
         Task { [weak self] in
             let plan = await measurer.plan(input, width: width)
@@ -172,20 +179,27 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
                 needsMeasure = false
                 scheduleMeasure()
             }
-            guard width == view.bounds.width, input.text.environment == view.traitCollection.textEnvironment, !input.render.isClosed else { return }
+            guard width == contentFrame.width, input.text.environment == view.traitCollection.textEnvironment, !input.render.isClosed else { return }
             show(plan)
         }
     }
 
     private func show(_ plan: ChatRowPlan) {
-        canvas.frame = CGRect(origin: .zero, size: plan.size)
+        canvas.frame = CGRect(origin: CGPoint(x: contentFrame.minX, y: 0), size: plan.size)
         canvas.apply(plan)
         scrollView.contentSize = plan.size
-        canvas.visibleRect = scrollView.bounds
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
+    }
+
+    /// Keeps the content beside the safe area's sides when they move
+    /// without changing its width.
+    private func placeCanvas() {
+        canvas.frame.origin.x = contentFrame.minX
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        canvas.visibleRect = scrollView.bounds
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
     }
 
     // MARK: Touches

@@ -97,7 +97,6 @@
     <string name="plugins_connected_title">Connected</string>
     <string name="plugins_connected_body">Agents can use %1$s now.</string>
     <string name="plugins_guide">Guide</string>
-    <string name="plugins_groups_on">%1$d of %2$d groups on</string>
     <string name="plugins_done">Done</string>
     <string name="plugins_play_video">Play video</string>
     <plurals name="plugins_action_count">
@@ -109,4 +108,5 @@
         <item quantity="other">in %1$d groups</item>
     </plurals>
     <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
+    <string name="plugins_groups_on">Groups on: %1$d of %2$d</string>
 </resources>

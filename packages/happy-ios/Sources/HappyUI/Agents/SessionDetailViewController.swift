@@ -450,11 +450,22 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
-        if let row, row.targetKind == "bot", row.editable || row.canRename, let botId = row.targetId {
-            shownSections.append(ProfileSection(id: "bot", rows: [editBotRow(botId, mark: row.mark)]))
+        if let row, row.targetKind == "bot" {
+            var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
+            rows += botAskRows(row)
+            if !rows.isEmpty { shownSections.append(ProfileSection(id: "bot", rows: rows)) }
         }
         if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
             shownSections.append(ProfileSection(id: "receipts", rows: [row]))
+        }
+        // A private task's: when it deletes itself, and Delete.
+        if let row, row.isPrivate, row.targetKind == "task", let taskId = row.targetId {
+            shownSections.append(ProfileSection(id: "private", rows: [
+                PrivateTaskControls.timerRow(taskId: taskId, at: row.selfDestructAt, session: session, host: self),
+                PrivateTaskControls.deleteRow(taskId: taskId, session: session, host: self) { [weak self] in
+                    self?.navigationController?.popToRootViewController(animated: true)
+                },
+            ]))
         }
         sections.show(shownSections)
         let layout = SessionDetailLayout(
@@ -527,6 +538,17 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             guard let self else { return }
             navigationController?.pushViewController(BotSettingsViewController(session: session, botId: botId, mark: mark), animated: true)
         })
+    }
+
+    /// A bot's asks of the Chief of Staff, under its settings: its
+    /// conversation opens with the ask typed in (`ChiefOfStaffAsk.botAsks`).
+    private func botAskRows(_ row: Row) -> [SettingsRow] {
+        ChiefOfStaffAsk.botAsks(row, session: session).map { each in
+            SettingsRow(id: each.id, title: each.title, icon: (each.glyph, .blue), accessory: .chevron, action: { [weak self] in
+                guard let self else { return }
+                ChiefOfStaffAsk.open(each.ask, session: session, from: self)
+            })
+        }
     }
 
     /// The Chief of Staff's, on a Happy Cloud server: where its greeting
@@ -614,7 +636,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             let end = max(first, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
             let atTop = y < (first + end) / 2
             if atTop ? y > last + 0.5 : y < last - 0.5 { backwards += 1 }
-            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"
+            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"  // localization: ignore (test probe)
         }
     }
 
@@ -622,7 +644,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
 
     private func startProbe(relayout: Bool) {
         scroll.accessibilityIdentifier = "detail-scroll"
-        scroll.accessibilityValue = "stretched=0 backwards=0"
+        scroll.accessibilityValue = "stretched=0 backwards=0"  // localization: ignore (test probe)
         probe = Probe(self, relayout: relayout)
     }
     #endif

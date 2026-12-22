@@ -92,6 +92,7 @@ internal fun rememberSessionMenus(
         fork = stringResource(R.string.session_fork_action),
         duplicate = stringResource(R.string.session_duplicate_action),
         copyMetadata = stringResource(R.string.session_info_copy_metadata),
+        copyMetadataAndLogs = stringResource(R.string.session_info_copy_metadata_and_logs),
         cleanupTitle = stringResource(R.string.session_info_worktree_cleanup_title),
         cleanupMessage = stringResource(R.string.session_info_worktree_cleanup_message),
         cleanupDelete = stringResource(R.string.session_info_worktree_cleanup_delete),
@@ -166,7 +167,7 @@ internal fun rememberSessionMenus(
                             val metadata = session.metadata ?: return@AlertButton error(strings.error)
                             copied(copyToClipboard(context, prettyJson(metadata.raw)))
                         }
-                        SessionActionId.CopyMetadataAndLogs -> AlertButton(strings.copyMetadata + " & Client Logs") {
+                        SessionActionId.CopyMetadataAndLogs -> AlertButton(strings.copyMetadataAndLogs) {
                             val metadata = session.metadata ?: return@AlertButton error(strings.error)
                             scope.launch {
                                 val logs = withContext(Dispatchers.IO) { ClientLogs.read() }
@@ -197,6 +198,7 @@ private data class SessionMenuStrings(
     val fork: String,
     val duplicate: String,
     val copyMetadata: String,
+    val copyMetadataAndLogs: String,
     val cleanupTitle: String,
     val cleanupMessage: String,
     val cleanupDelete: String,

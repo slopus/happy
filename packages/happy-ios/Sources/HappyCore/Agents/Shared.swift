@@ -65,7 +65,7 @@ public struct Shared: Equatable, Sendable {
     static func of(item: ChatItem) -> Shared {
         var shared = Shared()
         switch item.role {
-        case .collaborator, .own, .failure, .turnEnd, .question, .trace, .section, .unreadable, .actionResult, .formAnswer, .thinking, .divider, .configuration, .service, .call: return shared
+        case .collaborator, .own, .failure, .turnEnd, .question, .trace, .section, .unreadable, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call: return shared
         // A tool call's pieces are what it showed.
         case .user, .agent, .tool: break
         }
@@ -78,7 +78,7 @@ public struct Shared: Equatable, Sendable {
             case .file(let one): media.append(.tool(one))
             case .text(let text): texts.append(text)
             // Not the computer's yet: it is shared once it is there.
-            case .artifact, .sidebarProposal, .sentFile, .genUI: break
+            case .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget: break
             }
         }
         shared.add(media: media, texts: texts)
@@ -116,10 +116,13 @@ public struct Shared: Equatable, Sendable {
             var media: [Media] = []
             var texts: [String] = []
             var pictures = 0
+            // Of a forward's blocks the text is the server's to the model.
+            let forwarded = message.metadata?.forwarded
+            if let forwarded { texts.append(forwarded.text) }
             for (index, block) in message.content.enumerated() {
                 switch block {
                 case .text(let text):
-                    texts.append(text)
+                    if index >= forwarded?.blocks ?? 0 { texts.append(text) }
                 case .image(let mimeType, let data):
                     if let bytes = Data(base64Encoded: data) { media.append(.picture(id: pictureId(message.id, pictures), mimeType: mimeType, data: bytes)) }
                     pictures += 1

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What a slash command the composer offers does (suggestionCommands.ts).
+-->
+<resources>
+    <string name="command_desc_compact">Compactar el historial de la conversación</string>
+    <string name="command_desc_clear">Borrar la conversación</string>
+    <string name="command_desc_goal">Definir un objetivo para la sesión</string>
+    <string name="command_desc_mcp">Mostrar los servidores MCP conectados</string>
+    <string name="command_desc_skills">Mostrar las habilidades disponibles</string>
+    <string name="command_desc_help">Mostrar los comandos disponibles</string>
+    <string name="command_desc_reset">Restablecer la sesión</string>
+    <string name="command_desc_export">Exportar la conversación</string>
+    <string name="command_desc_debug">Mostrar información de depuración</string>
+    <string name="command_desc_status">Mostrar el estado de la conexión</string>
+    <string name="command_desc_stop">Detener la operación actual</string>
+    <string name="command_desc_abort">Abortar la operación actual</string>
+    <string name="command_desc_cancel">Cancelar la operación actual</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">Automazioni</string>
+    <string name="automations_loading">Caricamento delle automazioni…</string>
+    <string name="automations_empty">Ancora nessuna automazione</string>
+    <string name="automations_empty_body">Le automazioni sono agenti che continuano a lavorare su qualcosa per te. Chiedi a %1$s di configurarne una e apparirà qui.</string>
+    <string name="automations_ask_chief">Chiedi a %1$s</string>
+    <string name="automations_ask_chief_draft">"Configura un\'automazione che "</string>
+    <string name="automations_restricted">Solo alcune persone possono vederla</string>
+    <string name="automations_state_ongoing">In corso</string>
+    <string name="automations_state_blocked">Bloccata</string>
+    <string name="automations_state_paused">In pausa</string>
+    <string name="automations_state_completed">Completata</string>
+    <string name="automations_outcome_success">Riuscita</string>
+    <string name="automations_outcome_failure">Non riuscita</string>
+    <string name="automations_outcome_canceled">Annullata</string>
+    <string name="automations_updated">Aggiornata %1$s fa</string>
+    <string name="automations_updated_now">Aggiornata ora</string>
+</resources>

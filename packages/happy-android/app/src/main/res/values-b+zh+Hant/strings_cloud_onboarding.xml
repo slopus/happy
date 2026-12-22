@@ -18,6 +18,7 @@
     <string name="cloud_onboarding_step_plugins">工具</string>
     <string name="cloud_onboarding_step_teammates">團隊</string>
     <string name="cloud_onboarding_step_mobile_app">手機</string>
+    <string name="cloud_onboarding_step_notifications">通知</string>
     <string name="cloud_onboarding_step_payment_method">付款</string>
     <string name="cloud_onboarding_step_payment">額度</string>
     <string name="cloud_onboarding_step_unknown">更多</string>
@@ -87,13 +88,13 @@
     <string name="cloud_onboarding_credit_unavailable">此伺服器目前無法收款。先略過，稍後再儲值。</string>
     <string name="cloud_onboarding_credit_unavailable_later">此伺服器目前無法收款。請稍後再試。</string>
     <string name="cloud_onboarding_credit_failed">無法開啟付款頁面。請再試一次。</string>
-    <string name="cloud_onboarding_chief_title">認識你的 Chief of Staff</string>
+    <string name="cloud_onboarding_chief_title">認識 %1$s</string>
     <string name="cloud_onboarding_chief_subtitle">你的個人代理。</string>
     <string name="cloud_onboarding_chief_point_knows">了解你和你的工作方式</string>
     <string name="cloud_onboarding_chief_point_sets_up">設定程式庫、電腦和工具</string>
     <string name="cloud_onboarding_chief_point_hands_off">把更大的工作交給其他代理</string>
     <string name="cloud_onboarding_chief_start">開始</string>
-    <string name="cloud_onboarding_chief_failed">無法啟動你的 Chief of Staff。請再試一次。</string>
+    <string name="cloud_onboarding_chief_failed">無法啟動 %1$s。請再試一次。</string>
     <string name="cloud_onboarding_perk_ai_title">為你的代理提供 AI</string>
     <string name="cloud_onboarding_perk_ai_detail">Happy Inference：GPT、Gemini、Grok、DeepSeek 和 Kimi，無需 API 金鑰</string>
     <string name="cloud_onboarding_perk_images_title">圖像生成</string>

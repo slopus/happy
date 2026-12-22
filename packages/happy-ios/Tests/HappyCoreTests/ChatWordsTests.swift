@@ -74,7 +74,7 @@ final class ChatWordsTests: XCTestCase {
     }
 
     func testEnglishIsWrittenAsDefaultTsHasIt() {
-        let read = ChatWords(reading: .english)
+        let read = ChatWords(language: "en")
         for word in Self.words {
             XCTAssertEqual(word.ask(.english), word.ask(read), word.key)
             XCTAssertEqual(word.ask(.english), TranslationCatalog.english(word.key, word.values), word.key)
@@ -103,9 +103,8 @@ final class ChatWordsTests: XCTestCase {
         XCTAssertEqual(chinese.permission(.allow), "是")
         XCTAssertEqual(chinese.editNumber(2, of: 5), "编辑 2/5")
         XCTAssertEqual(chinese.moreTools(4), "+4 个更多工具")
-        // Where a catalog keeps happy-app's English, so do the rows.
-        XCTAssertEqual(chinese.sending, "Sending…")
-        XCTAssertEqual(chinese.workedFor("12s"), "Worked 12s")
+        XCTAssertEqual(chinese.sending, "正在发送…")
+        XCTAssertEqual(chinese.workedFor("12s"), "已工作 12s")
     }
 
     /// What happy-app spells out stays English in every language.

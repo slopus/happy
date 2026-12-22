@@ -23,4 +23,17 @@
         <item quantity="many">Mostrar %1$d bloques sin cambios</item>
         <item quantity="other">Mostrar %1$d bloques sin cambios</item>
     </plurals>
+    <string name="files_git_unreadable">Happy Agent envió una respuesta que Happy no pudo leer.</string>
+    <string name="files_git_unavailable">Los cambios de Git no están disponibles para esta sesión.</string>
+    <string name="files_git_too_large">Este archivo es demasiado grande para previsualizarlo en el teléfono.</string>
+    <string name="files_git_binary">Los cambios en archivos binarios no se pueden previsualizar.</string>
+    <string name="files_git_no_side">Este archivo no tiene ninguna versión que comparar.</string>
+    <string name="files_git_image_empty">La imagen está vacía.</string>
+    <string name="files_git_too_many_lines">Este archivo tiene demasiadas líneas para previsualizarlo aquí.</string>
+    <string name="files_git_not_utf8">Este archivo no es texto UTF-8 válido.</string>
+    <string name="files_git_binary_data">Este archivo contiene datos binarios y no se puede mostrar como texto.</string>
+    <string name="files_git_conflicted">Este archivo tiene conflictos sin resolver y no se puede previsualizar.</string>
+    <string name="files_git_submodule">Los cambios de submódulos no se pueden previsualizar.</string>
+    <string name="files_git_type_changed">Este archivo cambió de tipo y no se puede previsualizar.</string>
+    <string name="diff_too_large">Estos cambios son demasiado grandes para mostrarlos en este dispositivo.</string>
 </resources>

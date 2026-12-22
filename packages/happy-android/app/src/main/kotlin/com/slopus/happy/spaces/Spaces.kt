@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.decode
 import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.chat.arr
@@ -31,9 +32,19 @@ data class Space(
     val draftVersion: Int?,
     val joined: Boolean? = null,
     val sharing: Sharing? = null,
+    /** The reader may share it with people (`POST /v0/shares`); missing on an older server, which offers no Share…. */
+    val canShare: Boolean = false,
+    /** Its own icon (`capabilities.entityAvatars`); null for none, and on a server without them. */
+    val avatar: Avatar? = null,
 ) {
     @Serializable
     data class Sharing(val kind: String, val userIds: List<String> = emptyList())
+
+    @Serializable
+    data class Avatar(val kind: String, val thumbhash: String? = null, val source: String? = null)
+
+    /** What it wears in place of the Spaces glyph: its own picture, served at `GET /v0/spaces/:id/avatar`. */
+    val icon: EntityIcon? get() = avatar?.takeIf { it.kind == "image" }?.let { EntityIcon(EntityIcon.spacePath(id), it.thumbhash) }
 
     val supported: Boolean get() = validId(id) && type == "html" && title.isNotBlank() &&
         (publishedVersion == null || publishedVersion > 0) && (draftVersion == null || draftVersion > 0)
@@ -167,6 +178,16 @@ class SpacesClient(private val client: AgentClient) {
     suspend fun fork(page: SpaceTarget): Space {
         val answer = client.decode<Response>("POST", "${base(page.space.id)}/fork", buildJsonObject { put("version", page.number) })
         return answer.space.also { require(it.supported && it.id != page.space.id && it.previewOnly) }
+    }
+
+    /**
+     * Puts [jpeg] on the Space as its own icon, or takes its icon away with null (`PUT`/`DELETE
+     * /v0/spaces/:id/avatar`, the Space's managers'). `spaces.changed` follows; the answer is the Space as it now stands.
+     */
+    suspend fun setAvatar(id: String, jpeg: ByteArray?): Space {
+        val path = "${base(id)}/avatar"
+        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+        return AgentClient.json.decodeFromString(Response.serializer(), answer.text).space.also { require(it.id == id) }
     }
 
     suspend fun draft(space: Space, publish: Boolean): Space = edit(space, "POST", if (publish) "publish" else "discard", buildJsonObject {
