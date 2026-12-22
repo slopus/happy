@@ -910,6 +910,8 @@ def arguments(argv=None):
     confirm_parser.add_argument('out', type=Path, help='the folder with unconfirmed.json')
     clean_parser = commands.add_parser('clean', help='remove finished builds, keeping the caches')
     clean_parser.add_argument('--caches', action='store_true', help='also remove the caches and lanes')
+    # What `clean` always does now; accepted for callers that still pass it.
+    clean_parser.add_argument('--keep-calls-core', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.command == 'ios':
         if args.variant == 'preview' and not args.profile:

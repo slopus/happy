@@ -86,7 +86,7 @@ the other rows are the whole script step.
 | iOS, happy-mac-2 (load 4-13) | Production | Preview after it |
 | --- | ---: | ---: |
 | Before: every archive compiled in full | 393-402 s | 391-406 s |
-| First run with empty caches, calls core included | 702 s | 27 s |
+| First run: calls core and compiles from nothing, packages already downloaded | 702 s | 27 s |
 | Commit already built, new build number | 33 s | 29 s |
 | One line changed in HappyUI | 146 s | 27 s |
 | One line changed in HappyCore | 251 s | 28 s |

@@ -108,6 +108,7 @@ class ArgumentTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.parse('android')
         self.assertFalse(self.parse('clean').caches)
+        self.assertFalse(self.parse('clean', '--keep-calls-core').caches)
         self.assertEqual(self.parse('warm', 'ios', '--keep', '--xcodebuild', '-flag', 'A=1').xcodebuild, ['-flag', 'A=1'])
 
     def test_all_needs_builds_and_consistent_options(self):
