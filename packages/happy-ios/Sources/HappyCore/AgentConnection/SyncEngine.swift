@@ -777,9 +777,12 @@ public actor SyncEngine {
                 var resuming = desktop != nil && verifiedJournal != nil && streamCursor != nil
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
                 let client = client
-                let events = EventStreamRace { cursor in
-                    try await EventStreamPolicy.$resetsTunnel.withValue(false) {
-                        try await client.events(after: cursor, resetOnSilence: false)
+                let reader = UUID()
+                let events = EventStreamRace(id: reader) { [weak self] cursor in
+                    try await EventStreamPolicy.$resetsTunnel.withValue(false) { [weak self] in
+                        try await client.events(after: cursor, resetOnSilence: false) { [weak self] in
+                            await self?.probeSilentStream(reader)
+                        }
                     }
                 }
                 eventStream = events
@@ -1049,6 +1052,14 @@ public actor SyncEngine {
             do { try await Task.sleep(for: delay) } catch { return }
             attempt += 1
         }
+    }
+
+    /// Probe from the last safe cursor. The first valid frame wins, so
+    /// a slow heartbeat never tears down an otherwise useful connection.
+    private func probeSilentStream(_ reader: UUID) async {
+        guard cloud, !backgrounded, verified, snapshot.live, let events = eventStream,
+              events.id == reader, let probe = client.eventLiveness.probeAfter else { return }
+        await events.race(after: streamCursor, within: client.eventLiveness.silence - probe)
     }
 
     private func current(_ generation: Int) -> Bool { !stopped && !Task.isCancelled && self.generation == generation }

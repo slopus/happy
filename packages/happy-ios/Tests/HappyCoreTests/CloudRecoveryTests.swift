@@ -103,12 +103,12 @@ final class CloudRecoveryTests: XCTestCase {
         return url
     }
 
-    private func makeEngine(_ computer: CloudComputer, _ directory: URL, connectionID: String? = nil) -> SyncEngine {
+    private func makeEngine(_ computer: CloudComputer, _ directory: URL, connectionID: String? = nil, liveness: AgentClient.EventLiveness = .cloud) -> SyncEngine {
         let auth = ServerAuthorization(grant: OAuthGrant(clientId: "ios"), access: OAuthAccess(token: "fake", expiresAt: nil)) { _ in }
         let signed = SignedInTransport(base: computer, authorization: auth, cloud: true) { _ in throw URLError(.badServerResponse) }
         let credentials = AgentConnectionCredentials(address: "", port: 0, deviceID: "", deviceToken: "", publicUrl: HappyCloud.server(named: "fixture"))
         let wrapped = AgentEndpointTransport(endpoint: AgentEndpoint(credentials) { _ in }, metrics: ConnectionMetrics()) { _ in signed }
-        let client = AgentClient(transport: wrapped, token: "", signsIn: true)
+        let client = AgentClient(transport: wrapped, token: "", signsIn: true, eventLiveness: liveness)
         return SyncEngine(client: client, directory: directory, cloud: true, connectionID: connectionID, rereadInterval: .zero)
     }
 
@@ -351,6 +351,18 @@ final class CloudRecoveryTests: XCTestCase {
         let cursors = await computer.cursors, reads = await computer.desktopReads
         XCTAssertEqual(cursors, [nil, "c1"])
         XCTAssertEqual(reads, 1, "a verified Cloud replay must not redownload home")
+        await engine.stop()
+    }
+
+    func testSilentCloudStreamRacesFromCommittedCursorBeforeHardDeadline() async throws {
+        let computer = CloudComputer()
+        let engine = makeEngine(computer, folder(), liveness: .init(probeAfter: .milliseconds(250), silence: .seconds(10)))
+        await engine.start()
+        try await eventually("connected") { await LinkState.home(Self.home(engine)) == .online }
+        try await eventually("active probe") { await computer.cursors.count > 1 }
+        let cursors = await computer.cursors, reads = await computer.desktopReads
+        XCTAssertEqual(cursors, [nil, "c1"])
+        XCTAssertEqual(reads, 1)
         await engine.stop()
     }
 
