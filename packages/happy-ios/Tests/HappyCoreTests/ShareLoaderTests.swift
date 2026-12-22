@@ -46,6 +46,20 @@ final class ShareLoaderTests: XCTestCase {
         }
     }
 
+    func testCameraSizesAcrossDecoderBoundaries() {
+        for type in [UTType.heic, .jpeg] {
+            func edge(_ width: Double, _ height: Double, batch: Bool = false) -> Int? {
+                ShareLoader.imageEdge(width: width, height: height, type: type.identifier, batch: batch)
+            }
+            XCTAssertEqual(edge(2940, 2205), edge(2946, 2208))
+            XCTAssertEqual(edge(2946, 2208), type == .heic ? 2304 : 3072)
+            XCTAssertEqual(edge(4616, 3462), 2308)
+            XCTAssertEqual(edge(4620, 3465), 2310)
+            XCTAssertEqual(edge(5712, 4284), type == .heic ? 2560 : 2856)
+            XCTAssertEqual(edge(4284, 5712, batch: true), 2048)
+        }
+    }
+
     func testCameraDecoderSteps() {
         XCTAssertEqual(ShareLoader.imageEdge(width: 4096, height: 3072, type: UTType.jpeg.identifier), 2048)
         XCTAssertEqual(ShareLoader.imageEdge(width: 4096, height: 3072, type: UTType.heic.identifier), 2560)
