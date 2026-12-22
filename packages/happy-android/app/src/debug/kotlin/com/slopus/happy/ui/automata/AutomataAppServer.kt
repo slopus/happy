@@ -92,11 +92,11 @@ class AutomataAppServer(private val now: Long) : Transport {
                 sent.merge(id, listOf(message)) { a, b -> a + b }
                 ok("""{"message":$message,"runId":null}""")
             }
-            "bootstrap" -> if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, emptyMap()) else ok(
+            "bootstrap" -> if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query) else ok(
                 """{"agent":${agentJson(id, if (id == TASK_AGENT) "Fix the checkout total" else "Market Scout")},"mode":null,"draft":{"value":null,"updatedAt":null},"pending":[]}""",
             )
             "messages" -> {
-                val page = if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, emptyMap()).body.decodeToString() else page(id)
+                val page = if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query).body.decodeToString() else page(id)
                 val mine = sent[id].orEmpty()
                 val whole = Json.parseToJsonElement(page).jsonObject
                 val runs = (whole["runs"] as? JsonArray).orEmpty() + mine.mapIndexed { i, m -> Json.parseToJsonElement("""{"id":"sent-$i","status":"completed","startedAt":$now,"messages":[$m]}""") }
