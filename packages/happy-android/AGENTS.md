@@ -5306,20 +5306,26 @@ builds' `ViewersFixturesActivity` chat offers its people.
 
 `@` mentions everything desktop's happyAgentMentionPlaces.ts does, in the
 agent composer and a channel's alike (`searchMentions`,
-`autocomplete/SuggestionPlaces.kt`): people (in an agent chat those who wrote
-there first; in a channel its members, after Happy and `@channel`), then the
-reader's Surfaces, then their bots, tasks and project chats (the chat itself
+`autocomplete/SuggestionPlaces.kt`): people, the chat's own first (in an
+agent chat those who wrote there; in a channel or DM its members, after Happy
+and `@channel`) and then everyone else on the server (Steve), five of each,
+then the reader's Surfaces, then their bots, tasks and project chats (the chat itself
 left out), five of each, each written as its `happy://users|surfaces|agents`
 link. `#` (at the start or after a space; a space closes it, so `# Heading`
-stays Markdown) offers channels (`searchChannels`): the reader's own, then the
-public ones the last browse found (`MessagingSource.browsed`), never a DM,
-five at most, written `[name](happy://channels/<id>)`. Both read
-`AgentSession.mentionPlaces` through `LocalMentionPlaces`. The field shows a
+stays Markdown) offers every channel the reader can open (`searchChannels`):
+their own, then every public one on the server, which the first `#` reads
+(`MessagingSource.readPublic`, `GET …/channels/browse`, once while the app
+runs, into `browsed`), never a DM or an archived one, five at most, written
+`[name](happy://channels/<id>)`. Both read `AgentSession.mentionPlaces`
+(`MentionSource`) through `LocalMentionPlaces`. The field shows a
 person, agent or Surface link as "@Name" and a channel link as "#name", one
-token each (`composerMentions`); only people go into a channel message's
-`mentions`. `happy://channels/<id>` is a reference of kind `channel`
+token each (`composerMentions`). Only the channel's members go into a
+message's `mentions`, which the server holds to them (`channelDraftMessage`):
+a member's link is sent as "@Name" with their ID, anyone else's stays its
+link in the words, so sending or editing it is never refused. `happy://channels/<id>` is a reference of kind `channel`
 (`HappyReferenceKind.Channel`, distinct from `…/messages/<id>`): a message
 shows it as a "#name" chip in the mention's face with the live name
-(`References.channels`) that opens the channel, and one the reader can't see
-as "#label", inert. `MessagingShots`' `channel-places`, `channel-hash` and
+(`References.channels`, which a link to an unknown channel fills by reading
+the public ones) that opens the channel, and one the reader can't see as
+"#label", inert. `MessagingShots`' `channel-places`, `channel-hash` and
 `channel-chip` show it.
