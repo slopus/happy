@@ -9,6 +9,7 @@ import com.slopus.happy.messaging.Channel
 import com.slopus.happy.messaging.ChannelKind
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelRole
+import com.slopus.happy.messaging.ChannelVisibility
 import com.slopus.happy.messaging.JoinedChannel
 import com.slopus.happy.messaging.Membership
 import com.slopus.happy.messaging.MessagingList
@@ -55,7 +56,7 @@ internal class ShareTeam : Transport {
         val last = all.lastOrNull()
         val seq = last?.seq ?: 0
         return JoinedChannel(
-            Channel(id, kind, name, lastSeq = seq, lastMessageAt = last?.createdAt, version = "v1", dmUserIds = people),
+            Channel(id, kind, name, visibility = if (kind == ChannelKind.Dm) ChannelVisibility.Private else ChannelVisibility.Public, lastSeq = seq, lastMessageAt = last?.createdAt, version = "v1", dmUserIds = people),
             Membership(ChannelRole.Member, notify = NotifyLevel.All, notifyInherited = false), ReadState(seq, seq), last,
         )
     }
@@ -164,9 +165,9 @@ internal class ShareTeam : Transport {
             "models":{"openai/gpt-6.2-sol":{"name":"GPT-6.2 Sol","efforts":["low","medium","high"],"defaultEffort":"medium","serviceTiers":[]}},
             "providers":{"codex":{"type":"codex","enabled":true,"hidden":false,"models":[{"id":"openai/gpt-6.2-sol","enabled":true}]}}}}"""
 
-        private fun agent(id: String) = """{"id":"$id","rootAgentId":"$id","workspaceId":"w$id","status":"idle","version":"v1","createdAt":1,"updatedAt":2,"userVisible":true,"subtasks":[]}"""
+        private fun agent(id: String) = """{"id":"$id","rootAgentId":"$id","workspaceId":"w$id","status":"idle","version":"v1","createdAt":1,"updatedAt":${System.currentTimeMillis() - 300_000},"userVisible":true,"subtasks":[]}"""
         private val BOOTSTRAP = """{"health":$HEALTH,"profile":{"userId":"sam"},"projects":[],
-            "users":[{"id":"sam","name":"Sam Reed"},{"id":"ann","name":"Ann Lee"}],
+            "teammates":[{"id":"sam","name":"Sam Reed"},{"id":"ann","name":"Ann Lee"}],
             "bots":[{"id":"bot1","name":"Scout","status":"active","version":"v1","agent":${agent("scout")}}],
             "tasks":[{"id":"task1","name":"Plan the launch","status":"active","version":"v1","agent":${agent("launch")}}],
             "taskMemberships":[{"taskId":"task1","orderKey":"1"}],"cursor":"c0"}"""
