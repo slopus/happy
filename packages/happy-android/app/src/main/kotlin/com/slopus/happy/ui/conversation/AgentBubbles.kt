@@ -210,10 +210,10 @@ private fun BubbleEnd(run: AgentRun, content: @Composable () -> Unit) {
     Layout(
         contents = listOf(
             content,
-            { run.ended?.let { DisableSelection { TurnEndLabel(it) } } },
+            { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
             {
-                run.time?.let { time ->
-                    DisableSelection { Text(rememberMessageTime(time), style = DeliverySpec.time, color = HappyTheme.colors.textSecondary, maxLines = 1, modifier = Modifier.testTag(DeliveryTags.TIME)) }
+                if (run.time != null) DisableSelection {
+                    Text(rememberMessageTime(run.time), style = DeliverySpec.time, color = HappyTheme.colors.textSecondary, maxLines = 1, modifier = Modifier.testTag(DeliveryTags.TIME))
                 }
             },
         ),
