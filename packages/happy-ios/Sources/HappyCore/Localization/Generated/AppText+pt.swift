@@ -6528,11 +6528,11 @@ extension PortugueseText {
     public var native_messaging_forwardTo: String { "Encaminhar para…" }
     public var native_messaging_searchChats: String { "Buscar conversas" }
     public func native_messaging_forwardingFrom(name: String) -> String {
-        "A encaminhar de \(name)"
+        "Encaminhando de \(name)"
     }
     public var native_messaging_cancelForward: String { "Cancelar encaminhamento" }
-    public var native_messaging_messageDeleted: String { "A mensagem foi eliminada." }
-    public var native_chatPicker_nothingFound: String { "Nenhum chat encontrado" }
+    public var native_messaging_messageDeleted: String { "A mensagem foi excluída." }
+    public var native_chatPicker_nothingFound: String { "Nenhuma conversa encontrada" }
     public var native_chatPicker_pinned: String { "Fixados" }
     public var native_chatPicker_recent: String { "Recentes" }
     public func native_chatPicker_line(name: String, words: String) -> String {
