@@ -61,18 +61,45 @@ gateways.
   hands-free, do: off, the words come as a draft to check before sending,
   since nobody heard them while speaking (the locked button shows a check,
   "Done, as Draft"); on, they are sent as soon as they are back, unless
-  the composer's text or pictures differ, when the words come back, from
-  what was there when the wait began; then everything stays a draft (an
+  the composer differs when the words come back, its text from what was
+  there at the press or its pictures from when the wait began; then everything stays a draft (an
   edit undone in the meantime sends nothing extra, so it doesn't count). Stop always leaves a draft. Dictation on the iPhone sends as before.
-- While the agent works, the empty composer's button is Stop, as
-  before; the microphone lies over it unseen. A tap still stops the
-  agent; a press held for 0.35 seconds starts dictating the next message
-  instead, with the same gestures, for either backend
-  (`RecordButton.holdsFirst`). VoiceOver finds Stop there.
+- While the agent works, dictation can't be started in its chat, for
+  either backend, with or without text or a photo. A tap on Stop stops
+  and a tap on Send sends, as ever; a press held for 0.35 seconds on
+  either does nothing, so a hold meant for dictation never stops the
+  agent or sends the draft (`RecordButton.canRecord`). Until the
+  conversation has been read, the agent's status on home decides, a muted
+  bot's too, though its row doesn't show it; that one counts its
+  subtasks' work and open questions as well. Where home doesn't know the
+  agent either, nothing records until the conversation is read; a tap on
+  Send still sends, and the draft stays as it is. A recording
+  already under way when the agent starts goes on.
+- To go on with a draft while the agent is idle, **hold Send for 0.35
+  seconds**: stop, edit the text, put the cursor anywhere, and dictate
+  again, as often as needed. The words go in at the cursor
+  (`DictationInsertion`), with a space only where one belongs; the text on
+  both sides, its line breaks and the attachments stay, and selected text
+  is kept, the words going after it. A recording begun with anything in
+  the composer, if only a space or a line break, never sends, however it
+  ends, for either backend and with *Send Right Away* on: the locked
+  button shows the check. Slide left and the text is as it was. A tap on
+  Send, short of the 0.35 seconds, sends.
+- The text can change under a recording on the iPhone. An edit beside the
+  dictated words stays, and the words keep their place; an edit into
+  them, or another text in their stead, stands as it is and the rest of
+  the recording is not written. Selected words replaced by longer ones
+  that begin the same count as such an edit. A space deleted beside the
+  words stays gone. Either way nothing is sent. Punctuation
+  typed right after the words stays with them as they are revised; slide
+  left and it closes up to the text before, one space after it ("Buy
+  fresh, milk" becomes "Buy, milk").
 - After attaching a photo or file in chat, **hold Send for 0.35 seconds**
-  to dictate after any existing text. Wait for the Send arrow if the
-  original is still loading and the button is locked. The usual release
-  and draft settings apply to the message including its attachments.
+  to dictate a caption while the agent is idle. Wait for the Send
+  arrow if the original is still loading and the button is locked. With no
+  text yet, the usual release and draft settings apply to the message
+  including its attachments; into text already there, the words go in at
+  the cursor and it all stays a draft.
   Sliding left cancels dictation and keeps the photo. A short tap sends
   immediately, even with no caption. VoiceOver still finds Send.
 - With a service, nothing is recognized while speaking. The recording is
@@ -92,7 +119,9 @@ gateways.
   cancels: nothing goes into the chat,
   a draft stays as it was. Audio already uploaded can't be taken back;
   a cancel before the stop uploads nothing. Text typed while waiting
-  stays; the words go after it.
+  stays; the words go in where the cursor was at the press, after
+  anything typed there, however many edits were made around it. Into a
+  text that replaced the draft they go at its cursor.
 - A failure (unreachable, timeout, refused key, too large, a server error,
   an unreadable answer, a recording that couldn't be written whole) is
   said plainly and nothing goes into the chat. The service may have
@@ -153,6 +182,16 @@ These events omit attachment names, paths and content.
 
 - `AgentInputStopDictationTests` checks the hit target and hold timer
   after attaching a photo, short taps, switching actions and removal.
+- `HostedDictationResumeTests` goes on with a draft in a real chat: line
+  breaks, a moved cursor, letting go, cancel, late and repeated callbacks,
+  attachments, edits under the words, and holds and taps on Stop and Send
+  while the agent works, also before its conversation is read. A
+  service's recordings run from the press to the upload with a tone and a
+  held answer in place of the microphone and the service
+  (`Dictation.audioSource`, `transport`): several edits, another text, a
+  cancel, a failure and Send Right Away. `DictationInsertionTests`
+  and `AgentInputResumeDictationTests` cover the words' place and how the
+  card writes them.
 - `Tests/HappyUIKitTests/DictationMicrophoneTests.swift` covers simulated
   route changes, interruptions and PCM conversion on Mac and iOS, plus
   the session options and AAC file on iOS.
@@ -163,4 +202,5 @@ These events omit attachment names, paths and content.
   settings page.
 - On a device: both backends in one chat and in a nested subtask, German
   with English terms, the phone in airplane mode, the service reachable and
-  not, cancel and switching chats while transcribing, a draft kept.
+  not, cancel and switching chats while transcribing, a draft kept, and
+  a draft gone on with at the cursor over two or three recordings.

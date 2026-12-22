@@ -80,9 +80,19 @@ final class Dictation {
     private var upload: Task<Outcome, Never>?
     /// Never follows a redirect: the audio goes only where it was set to go.
     private static let transport = NoRedirectURLSessionTransport(requestTimeout: 300)
+    /// Where recordings for a service go out; a test puts its own here.
+    var transport: any HTTPTransport = Dictation.transport
+    /// A test's sound in place of the microphone, which is then neither
+    /// asked for nor opened.
+    var audioSource: ((_ sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws -> Void)?
 
     /// Whether this recording goes to a service.
     var usesService: Bool { service != nil }
+
+    /// `access(service:)`, for this one's own source of sound.
+    func access(service: Bool) -> Access {
+        service && audioSource != nil ? .granted : Self.access(service: service)
+    }
 
     /// What may be used now, without asking. A service needs only the
     /// microphone: speech recognition stays off the phone.
@@ -183,9 +193,14 @@ final class Dictation {
             audio.close()
             scripted = Task { [weak self] in await self?.play(script) }
         } else {
-            recognition.onTranscript = { [weak self] transcript in self?.publish(transcript) }
-            recognition.start()
             self.recognition = recognition
+            // Only while it is this recording's: a reading that comes late
+            // never writes into the next one.
+            recognition.onTranscript = { [weak self, weak recognition] transcript in
+                guard let self, let recognition, self.recognition === recognition else { return }
+                publish(transcript)
+            }
+            recognition.start()
         }
         isRunning = true
     }
@@ -269,7 +284,7 @@ final class Dictation {
         // Long recordings take the service a while: a minute, and a second
         // more for each second said past half a minute.
         let timeout = Duration.seconds(60 + max(0, Int(seconds) - 30))
-        let client = TranscriptionClient(transport: Self.transport, timeout: timeout)
+        let client = TranscriptionClient(transport: transport, timeout: timeout)
         let started = Date()
         let upload = Task.detached { () -> Outcome in
             do throws(TranscriptionFailure) {
@@ -440,6 +455,7 @@ final class Dictation {
     }
 
     private func startAudio(into sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+        if let audioSource { return try audioSource(sink) }
         let level: @Sendable (CGFloat) -> Void = { [weak self] value in
             Task { @MainActor in self?.onLevel?(value) }
         }

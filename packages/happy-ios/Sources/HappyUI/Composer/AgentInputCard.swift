@@ -238,6 +238,11 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     public var model: AgentInputChipConfiguration?
     public var effort: AgentInputChipConfiguration?
     public var primaryAction: AgentInputPrimaryAction
+    /// The microphone stays under Send for a hold to go on with the text
+    /// already written; a tap still sends. Off, Send with text alone has
+    /// none. Whether the hold may record is `RecordButton.canRecord`'s to
+    /// say; refused, it does nothing, and never sends.
+    public var resumesDictation: Bool
     /// A spinner instead of the glyph (`isAborting`).
     public var isPrimaryBusy: Bool
     /// Overrides "Send" / "Stop" for VoiceOver ("Create bot" on home).
@@ -284,6 +289,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         model: AgentInputChipConfiguration? = nil,
         effort: AgentInputChipConfiguration? = nil,
         primaryAction: AgentInputPrimaryAction = .idle,
+        resumesDictation: Bool = false,
         isPrimaryBusy: Bool = false,
         primaryAccessibilityLabel: String? = nil,
         inputMinHeight: CGFloat? = nil,
@@ -306,6 +312,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         self.model = model
         self.effort = effort
         self.primaryAction = primaryAction
+        self.resumesDictation = resumesDictation
         self.isPrimaryBusy = isPrimaryBusy
         self.primaryAccessibilityLabel = primaryAccessibilityLabel
         self.inputMinHeight = inputMinHeight
@@ -482,6 +489,7 @@ public final class AgentInputCardView: UIView {
             }
             showsRecord = nil
             recordButton?.onTap = { [weak self] in self?.primaryTapped() }
+            recordButton?.onPressed = { [weak self] pressed in self?.primaryButton.isHighlighted = pressed }
             updateRecord(animated: false)
         }
     }
@@ -570,6 +578,13 @@ public final class AgentInputCardView: UIView {
     /// Where dictation's dimmed tail starts, while there is one
     /// (`setDictatedText`).
     private var dimmedFrom: Int?
+    /// The text was edited while some of it was dimmed: the dimmed letters
+    /// may be anywhere now, and what was typed beside them dimmed too.
+    private var dimsMoved = false
+    /// What edits in the text view itself replaced since the text last
+    /// changed, in the text as it was then, and the length now in its place
+    /// (`takeReplacedRange`).
+    private var replacement: (range: NSRange, length: Int)?
     /// The height a `premeasure`d text brought, for `textChanged` to file
     /// under its revision.
     private var premeasured: PremeasuredText?
@@ -776,6 +791,7 @@ public final class AgentInputCardView: UIView {
         let selection = textView.selectedRange
         if textView.hasText {
             textView.attributedText = inputStyle.attributedString(text, color: UIColor(Palette.inputText))
+            replacement = nil
             textView.selectedRange = selection
         }
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
@@ -838,38 +854,74 @@ public final class AgentInputCardView: UIView {
     /// `volatileLength` UTF-16 units, which the recognizer may still change,
     /// are drawn dimmed. A caret at the end stays at the end, the newest
     /// words in view; anywhere else it stays where it is.
-    func setDictatedText(_ text: String, volatileLength: Int) {
+    ///
+    /// Words that go into the middle have `trailingLength` units of text
+    /// after them, never redrawn, and ended at `previousEnd` before this
+    /// reading: a caret there goes on with them, one in the text after
+    /// them moves along with it.
+    func setDictatedText(_ text: String, volatileLength: Int, trailingLength: Int = 0, previousEnd: Int? = nil) {
         let storage = textView.textStorage
         let units = text as NSString
         let oldLength = storage.length
         let changed = !storage.mutableString.isEqual(to: text)
         let selection = textView.selectedRange
-        let followsEnd = NSMaxRange(selection) == oldLength
+        let followsWords = NSMaxRange(selection) == previousEnd ?? oldLength
+        let trailing = min(max(trailingLength, 0), units.length)
+        let wordsEnd = units.length - trailing
         let shared = changed ? Self.sharedPrefix(storage.mutableString, units) : units.length
-        let dimFrom = units.length - min(max(volatileLength, 0), units.length)
+        let kept = changed ? Self.sharedSuffix(storage.mutableString, units, limit: min(trailing, min(oldLength, units.length) - shared)) : trailing
+        let dimFrom = wordsEnd - min(max(volatileLength, 0), wordsEnd)
         let restyleFrom = min(shared, dimmedFrom ?? shared, dimFrom)
+        // Edited since the last words, the whole text is drawn again.
+        let restyled = dimsMoved ? NSRange(location: 0, length: units.length)
+            : NSRange(location: restyleFrom, length: units.length - kept - restyleFrom)
         storage.beginEditing()
         if changed {
-            storage.replaceCharacters(in: NSRange(location: shared, length: oldLength - shared), with: units.substring(from: shared))
+            storage.replaceCharacters(in: NSRange(location: shared, length: oldLength - kept - shared),
+                                      with: units.substring(with: NSRange(location: shared, length: units.length - kept - shared)))
         }
-        let restyled = NSRange(location: restyleFrom, length: units.length - restyleFrom)
         storage.setAttributes(inputStyle.attributes(color: UIColor(Palette.inputText)), range: restyled)
-        if dimFrom < units.length {
+        if dimFrom < wordsEnd {
             storage.addAttribute(.foregroundColor, value: UIColor(Palette.inputText).withAlphaComponent(Self.dictatedTailAlpha),
-                                 range: NSRange(location: dimFrom, length: units.length - dimFrom))
+                                 range: NSRange(location: dimFrom, length: wordsEnd - dimFrom))
         }
         storage.endEditing()
-        dimmedFrom = dimFrom < units.length ? dimFrom : nil
+        dimmedFrom = dimFrom < wordsEnd ? dimFrom : nil
+        dimsMoved = false
+        replacement = nil
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
-        let location = followsEnd ? units.length : min(selection.location, units.length)
-        textView.selectedRange = NSRange(location: location, length: followsEnd ? 0 : min(selection.length, units.length - location))
+        if followsWords {
+            textView.selectedRange = NSRange(location: wordsEnd, length: 0)
+        } else {
+            // Past the words, with the text it is in: what follows them, or
+            // what was typed right at them, which keeps its distance to
+            // them where a space after it goes.
+            var location = selection.location
+            if let previousEnd, location > previousEnd {
+                location += location > oldLength - kept ? units.length - oldLength : wordsEnd - previousEnd
+            }
+            location = min(location, units.length)
+            textView.selectedRange = NSRange(location: location, length: min(selection.length, units.length - location))
+        }
         guard changed else { return }
         // The edit went under the text view's own: its undo steps would
         // point into text that is no longer there.
         textView.undoManager?.removeAllActions()
         quietGrowth = nil
         textChanged()
-        if followsEnd, textView.isScrollEnabled { textView.scrollRangeToVisible(NSRange(location: units.length, length: 0)) }
+        if followsWords, textView.isScrollEnabled { textView.scrollRangeToVisible(NSRange(location: wordsEnd, length: 0)) }
+    }
+
+    /// Dictation lets go of the text (`DictationInsertion.abandon`): what is
+    /// there is drawn as typed, the text and the caret untouched.
+    func settleDictatedText() {
+        guard dimmedFrom != nil else { return }
+        dimmedFrom = nil
+        dimsMoved = false
+        // All of it: an edit since may have moved the dimmed words.
+        let storage = textView.textStorage
+        storage.addAttribute(.foregroundColor, value: UIColor(Palette.inputText), range: NSRange(location: 0, length: storage.length))
+        textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
     }
 
     /// The words the recognizer may still revise: the text's colour, fainter.
@@ -886,6 +938,19 @@ public final class AgentInputCardView: UIView {
         return shared
     }
 
+    /// The UTF-16 length `a` and `b` end with in common, `limit` at most,
+    /// never starting inside a composed character of either.
+    private static func sharedSuffix(_ a: NSString, _ b: NSString, limit: Int) -> Int {
+        var shared = 0
+        while shared < limit, a.character(at: a.length - shared - 1) == b.character(at: b.length - shared - 1) { shared += 1 }
+        for text in [a, b] where shared > 0 {
+            let start = text.length - shared
+            let character = text.rangeOfComposedCharacterSequence(at: start)
+            if character.location < start { shared = text.length - NSMaxRange(character) }
+        }
+        return shared
+    }
+
     /// Replaces the text and moves the caret (`setTextAndSelection`).
     /// Reports the change to the delegate, as a keystroke would.
     /// `animatesHeight: false` reports the new height, then and when it is
@@ -896,6 +961,9 @@ public final class AgentInputCardView: UIView {
         quietGrowth = animatesHeight ? nil : .init(generation: textGeneration, revision: textRevision + 1)
         textView.attributedText = inputStyle.attributedString(text, color: UIColor(Palette.inputText))
         dimmedFrom = nil
+        dimsMoved = false
+        // The whole text was, whatever of it is new.
+        replacement = nil
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
         let length = (text as NSString).length
         let location = min(max(0, selection.location), length)
@@ -1619,14 +1687,15 @@ public final class AgentInputCardView: UIView {
         }
     }
 
-    /// Stop and a sendable attachment keep their tap. A hold on either
-    /// starts dictation. While recording, the microphone owns the button.
+    /// Stop, a sendable attachment and a draft to go on with
+    /// (`resumesDictation`) keep their tap. A hold on any of them starts
+    /// dictation. While recording, the microphone owns the button.
     private func updateRecord(animated: Bool) {
         guard let recordButton else { return }
         let action = configuration.primaryAction
         let shows = action == .record || recordButton.isRecording
-        let attachmentSend = action == .send && !configuration.attachments.isEmpty
-        let holds = !shows && !configuration.isPrimaryBusy && (action == .stop || attachmentSend)
+        let heldSend = action == .send && (configuration.resumesDictation || !configuration.attachments.isEmpty)
+        let holds = !shows && !configuration.isPrimaryBusy && (action == .stop || heldSend)
         let holdsChanged = holds != recordButton.holdsFirst
         recordButton.tapAction = holds ? action : nil
         primaryButton.isUserInteractionEnabled = !shows && !holds
@@ -1696,10 +1765,31 @@ public final class AgentInputCardView: UIView {
     @objc private func textStorageDidProcessEditing(_ notification: Notification) {
         let storage = textView.textStorage
         guard storage.editedMask.contains(.editedCharacters) else { return }
+        // Dictation's own edits too: `setDictatedText` ends by clearing it.
+        if dimmedFrom != nil { dimsMoved = true }
+        noteReplaced(by: storage.editedRange, changeInLength: storage.changeInLength)
         textMirror.edited(range: storage.editedRange, changeInLength: storage.changeInLength, in: storage.mutableString)
     }
 
+    /// `edited`, one more edit's text as it is now, joined to `replacement`.
+    private func noteReplaced(by edited: NSRange, changeInLength change: Int) {
+        let earlier = replacement ?? (NSRange(location: edited.location, length: 0), 0)
+        // Between the two edits: where each began and ended.
+        let earlierEnd = earlier.range.location + earlier.length
+        let start = min(earlier.range.location, edited.location)
+        let end = max(earlierEnd, NSMaxRange(edited) - change)
+        replacement = (NSRange(location: start, length: NSMaxRange(earlier.range) + end - earlierEnd - start), end - start + change)
+    }
+
+    /// What the edits since the text last changed took the place of, in the
+    /// text before them, asked once. Nil where the text was set from outside.
+    func takeReplacedRange() -> NSRange? {
+        defer { replacement = nil }
+        return replacement?.range
+    }
+
     fileprivate func textChanged() {
+        defer { replacement = nil }
         textRevision += 1
         if let premeasured {
             self.premeasured = nil

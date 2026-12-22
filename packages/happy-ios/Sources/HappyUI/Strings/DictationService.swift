@@ -53,7 +53,7 @@ extension Strings {
         static var dictateToDraftHint: String { "Hold to talk, let go to get the words as a draft. Slide left to cancel, up to keep talking hands-free." }
         /// The locked button then: it ends the recording, the words come as a draft.
         static var finishToDraft: String { "Done, as Draft" }
-        static var sendsFooter: String { "Off: when you let go, or tap the check while talking hands-free, the service’s words come as a draft to check before you send. On: they’re sent as soon as they’re back, unless the text or pictures in the composer differ from before by then; then everything stays a draft. Stop always leaves a draft; dictation on this iPhone sends as before." }
+        static var sendsFooter: String { "Off: when you let go, or tap the check while talking hands-free, the service’s words come as a draft to check before you send. On: they’re sent as soon as they’re back, unless the text or pictures in the composer differ from before by then; then everything stays a draft. Stop always leaves a draft, and so does dictating into text already in the composer. Otherwise dictation on this iPhone sends when you let go." }
         static var needsURL: String { "Set the server URL first." }
         static var save: String { "Save" }
 

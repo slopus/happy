@@ -145,6 +145,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var lineChanges: GitLineChanges?
     /// A muted bot's, or under one: drawn with no status or dot.
     public var muted = false
+    /// What the row's agent does, muted or not, for what depends on it
+    /// rather than shows it; nil where the row can't tell.
+    public var activity: Status?
     /// A bot whose name, picture and instructions the person may change
     /// (its `editable`).
     public var editable = false
@@ -312,6 +315,7 @@ public enum Rows {
             spaceId: space.id, targetKind: space.target.kind,
             isUntouchedSeedling: space.target.kind == "task" && space.title == nil && space.icon == .seedling
         )
+        row.activity = conversation == nil && !space.working ? nil : row.status
         if row.workspaceId == nil, let agentId = row.agentId { row.workspaceId = places.agent(agentId)?.workspaceId }
         row.titled = space.title != nil
         row.targetId = space.target.id
@@ -369,6 +373,7 @@ public enum Rows {
                 collapsed: children.isEmpty ? nil : !node.expanded,
                 agentId: agent.id, workspaceId: agent.workspaceId
             )
+            row.activity = row.status
             row.isSubtask = true
             row.activityTime = agent.activityAt.map(minute)
             // A subtask's own subtasks show and hide under it as a row's do.

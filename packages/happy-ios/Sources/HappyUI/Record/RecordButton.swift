@@ -64,7 +64,8 @@ final class RecordButton: UIControl {
     /// attach button); nil plays it where the dot was. Asked a turn after
     /// the cancel, once the host is back at rest.
     var binSpot: (() -> RecordBinSpot?)?
-    /// Whether a press may record now.
+    /// Whether a press may record now, asked as it would start: over Send or
+    /// Stop, once it has been held long enough.
     var canRecord: () -> Bool = { true }
     /// Settings › Agents › Multilingual dictation, read at each press and
     /// each time the button appears.
@@ -79,6 +80,9 @@ final class RecordButton: UIControl {
     /// Whether a service's words go out on release; otherwise they come as
     /// a draft. The phone's words follow the gesture as before.
     var serviceSends: () -> Bool = { false } { didSet { applyMode() } }
+    /// Whether the words go into a draft the host keeps as one however the
+    /// recording ends, read at each press: the locked button then says so.
+    var continuesDraft: () -> Bool = { false }
     /// Whether the chat this button belongs to is the one the person sees:
     /// not covered, not leaving. A service's words arrive only then.
     var isShown: () -> Bool = { true }
@@ -95,13 +99,17 @@ final class RecordButton: UIControl {
     var holdsFirst: Bool { tapAction != nil }
     /// A tap while `holdsFirst`: the host's own button's.
     var onTap: (() -> Void)?
+    /// A finger is down over the host's own button (true), until it lifts
+    /// or its hold starts a recording (false): that button shows the press.
+    var onPressed: ((Bool) -> Void)?
     static let holdDelay: TimeInterval = 0.35
 
     private let style: Style
     private let glyph: IconView
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var gesture = RecordGesture()
-    private let dictation = Dictation()
+    /// Not private for the tests, which give it their own sound and service.
+    let dictation = Dictation()
     private var overlay: RecordOverlay?
     private var origin: CGPoint = .zero
     private var lastSample: (point: CGPoint, time: TimeInterval)?
@@ -119,7 +127,12 @@ final class RecordButton: UIControl {
     private weak var failureAlert: UIAlertController?
     /// A press over Send or Stop not yet held long enough: where and when the
     /// finger went down, and where it is now.
-    private var pendingHold: (down: CGPoint, time: TimeInterval, point: CGPoint, timer: Timer)?
+    private var pendingHold: (down: CGPoint, time: TimeInterval, point: CGPoint, timer: Timer)? {
+        didSet {
+            let pressed = pendingHold != nil
+            if pressed != (oldValue != nil) { onPressed?(pressed) }
+        }
+    }
 
     init(style: Style) {
         self.style = style
@@ -132,6 +145,7 @@ final class RecordButton: UIControl {
         isMultipleTouchEnabled = false
         addSubview(glyph)
         spinner.hidesWhenStopped = true
+        spinner.isUserInteractionEnabled = false
         addSubview(spinner)
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -178,9 +192,17 @@ final class RecordButton: UIControl {
     /// At rest the microphone shows, except over another action (`holdsFirst`).
     private func showGlyph() {
         guard phase == .idle else { return }
-        let alpha: CGFloat = holdsFirst ? 0 : 1
-        guard glyph.alpha != alpha else { return }
-        UIView.animate(withDuration: RecordMotion.Metrics.disappearDuration) { self.glyph.alpha = alpha }
+        let shows = !holdsFirst
+        guard glyph.alpha != (shows ? 1 : 0) else { return }
+        // Not on screen: nothing to fade, and a fade would show the
+        // microphone over Send as the button comes back to be held.
+        guard alpha > 0 else {
+            glyph.layer.removeAllAnimations()
+            glyph.alpha = shows ? 1 : 0
+            return
+        }
+        // In step with the arrow it gives way to, or takes over from.
+        AgentInputPrimaryGlyphMotion.fade(glyph, in: shows)
     }
 
     private func applyColors() {
@@ -218,6 +240,9 @@ final class RecordButton: UIControl {
     }
 
     func beginPress(at point: CGPoint, time: TimeInterval) -> Bool {
+        // One press at a time: a second would leave the first one's timer
+        // running and cut its own hold short.
+        guard phase == .idle, pendingHold == nil else { return false }
         guard holdsFirst else { return press(at: point, time: time) }
         let timer = Timer(timeInterval: Self.holdDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.held() }
@@ -228,7 +253,8 @@ final class RecordButton: UIControl {
     }
 
     /// Held long enough over Send or Stop: the recording starts as a press would
-    /// have, timed from when the finger went down.
+    /// have, timed from when the finger went down. Refused (`canRecord`), the
+    /// hold is over all the same: lifting the finger neither sends nor stops.
     private func held() {
         guard let hold = pendingHold else { return }
         pendingHold = nil
@@ -245,14 +271,14 @@ final class RecordButton: UIControl {
 
     /// A press that may record: true once it does.
     private func press(at point: CGPoint, time: TimeInterval) -> Bool {
-        guard gesture.accepts(at: time), canRecord() else { return false }
+        guard phase == .idle, gesture.accepts(at: time), canRecord() else { return false }
         // A voice call has the microphone.
         if CallController.shared.holdsMicrophone {
             UINotificationFeedbackGenerator().notificationOccurred(.error)
             return false
         }
         let service = service()
-        let access = Dictation.access(service: service != nil)
+        let access = dictation.access(service: service != nil)
         DictationLog.note("press service=\(service != nil) access=\(access)")
         switch access {
         case .granted:
@@ -322,7 +348,9 @@ final class RecordButton: UIControl {
         if let hold = pendingHold {
             hold.timer.invalidate()
             pendingHold = nil
-            if touch.map({ point(inside: $0.location(in: self), with: event) }) ?? true {
+            // By the touch's own clock: a hold whose timer a busy main
+            // thread kept waiting is still no tap.
+            if touch.map({ $0.timestamp - hold.time < Self.holdDelay && point(inside: $0.location(in: self), with: event) }) ?? true {
                 DictationLog.note("composer tap over=\(tapAction?.rawValue ?? "none")")
                 onTap?()
             }
@@ -369,8 +397,9 @@ final class RecordButton: UIControl {
         let overlay = self.overlay ?? RecordOverlay(scene: scene)
         self.overlay = overlay
         overlay.onSend = { [weak self] in self?.finish(.send) }
-        // A service's words that come as a draft: the locked button says so.
-        overlay.sendsAsDraft(dictation.usesService && !serviceSends())
+        // Words that come as a draft, a service's or those that go on with
+        // one: the locked button says so.
+        overlay.sendsAsDraft(continuesDraft() || dictation.usesService && !serviceSends())
         overlay.onStop = { [weak self] in self?.finish(.draft) }
         overlay.onCancel = { [weak self] in self?.finish(.cancel) }
         let frame = convert(bounds, to: nil)

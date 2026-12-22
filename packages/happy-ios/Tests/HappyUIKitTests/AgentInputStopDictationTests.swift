@@ -7,10 +7,11 @@ import HappyCore
 import UIKit
 import XCTest
 
-/// The composer's one round button while the agent works: Stop shows, and
-/// the microphone stays over it unseen, so a hold dictates the next message
-/// and a tap still stops (`AgentInputCardView.updateRecord`,
-/// `RecordButton.holdsFirst`).
+/// The card's one round button over Stop and a photo's Send: the microphone
+/// stays over it unseen, so a hold reaches dictation and a tap still acts
+/// (`AgentInputCardView.updateRecord`, `RecordButton.holdsFirst`). Whether
+/// the hold may record is the owner's to say: the chat refuses it while its
+/// agent works (`HostedDictationResumeTests`).
 @MainActor
 final class AgentInputStopDictationTests: XCTestCase {
     private final class Delegate: AgentInputCardDelegate {
