@@ -269,6 +269,9 @@ class LiftExtras(val actions: List<CopyMenuAction> = emptyList(), val reactions:
 /** The emoji a held message offers ([LiftExtras.reactions]): [mine] are the reader's own as it is held, a tap on one toggles it. */
 class LiftReactions(val emoji: List<String>, val mine: () -> Set<String>, val onToggle: (String) -> Unit)
 
+/** Holds the message something tappable is part of (a reply's quote): its own tap would keep the hold from the bubble. Null outside a bubble that lifts. */
+internal val LocalMessageHold = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 val LocalLiftExtras = androidx.compose.runtime.compositionLocalOf<LiftExtras?> { null }
 
 /** A row that can lift: where it is, and its drawing ([liftSource]). */

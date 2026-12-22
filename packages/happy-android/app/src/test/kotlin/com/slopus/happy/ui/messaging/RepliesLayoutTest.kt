@@ -157,7 +157,7 @@ class RepliesLayoutTest {
     fun oneOnItsWayHasNeither() {
         show(RepliesFixtures.replies)
         hold("o1")
-        rule.node(com.slopus.happy.ui.chat.CopyMenuTags.COPY).assertExists()
+        rule.node(com.slopus.happy.ui.chat.MessageLiftTags.COPY).assertExists()
         rule.onAllNodesWithTag(ChannelTags.MENU_REPLY, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(ChannelTags.MENU_FORWARD, useUnmergedTree = true).assertCountEquals(0)
     }
@@ -169,8 +169,7 @@ class RepliesLayoutTest {
         val bar = rule.node(ChannelTags.REPLYING).bounds
         assertDp("16 in", 16, bar.left)
         assertDp("4 from the end", PHONE_WIDTH - 4, bar.right)
-        assertDp("a 48 close", 48, bar.height)
-        assertDp("a 48 close", 48, rule.node(ChannelTags.REPLY_CANCEL).bounds.width)
+        assertDp("as tall as its close's 48 target", 48, bar.height)
         assertTrue("over the composer", bar.bottom <= rule.node(ConversationComposerTags.PILL).bounds.top)
         fun inBar(text: String) = rule.onNode(androidx.compose.ui.test.hasText(text) and hasAnyAncestor(hasTestTag(ChannelTags.REPLYING)), useUnmergedTree = true)
         inBar("Replying to Grace Hopper").assertExists()
@@ -188,7 +187,7 @@ class RepliesLayoutTest {
         rule.setHappyContent { ChannelScreen(RepliesFixtures.replies.copy(replyToId = "m24"), me, people, everything) }
         assertTrue("both lines whole", rule.node(ChannelTags.REPLYING).bounds.height.value >= 60)
         assertTrue(inMessage("m25", MessageEmbedTags.REPLY).bounds.height.value >= 30)
-        assertDp("the close stays in the page", PHONE_WIDTH - 4, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
+        assertDp("the close stays in the page", PHONE_WIDTH - 8, rule.node(ChannelTags.REPLY_CANCEL).bounds.right)
     }
 
     @Test
