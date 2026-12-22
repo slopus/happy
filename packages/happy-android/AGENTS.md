@@ -4569,6 +4569,48 @@ stream names `{type:"space"}` or `{type:"automaton"}`
 (`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
 results are. Words are `strings_shares.xml` in every locale.
 
+### Share anything (Steve, 2026-12-22)
+
+Everything with a link is shared through **one share sheet** (`ui/shares/ShareSheet.kt`,
+`LocalShareSheet`, one per account stack from `HappyApp`): Copy link, Share via… (the
+system's chooser, `shareLinkSheet`), and Send to people: the server's members, searchable,
+several at once, with an optional note, posted to each person's DM (Happy Messaging's
+`POST /dms`, then the message `note\n\n[Title](link)`, `ShareSheet.message`). A Space or an
+automaton (`Shareable.item`) also posts `POST /v0/shares` first, so the people get access;
+`rememberShareLauncher`/`ShareTarget` now open this sheet. The link is `shareLink` (a share link,
+or a Happy Cloud web app link); a settings page is its own `happy://settings/<page>`, which has
+no share form. Client only: nothing on the server changed.
+
+Where it is offered: the agent page's bar (task, bot, subtask, subagent, session, `as=`), every
+conversation's hold on home, a channel's or DM's details bar (`surfaces/<channelId>`), a
+person's profile, the artifact viewer's and artifact rows' menus (collaborative ones too), a
+Surface's bar (vault, chat, todo list, document, calendar: `LocalPageShare` read by
+`PlaceScaffold` and `StackHeader`), a vault entry's menu (`surfaces/<vault>/files/<path>`),
+a workspace file's bar, every message's hold in conversations and channels (a picture's,
+video's or file's link is its message's), Spaces and automata as before, and the settings pages
+with a link (general, account, sharing, voice, members, instructions, computes, secrets,
+providers; `SettingsPageShare`). Screens the link grammar has no URL for (home's tabs: inbox,
+feed, automations, widgets, pipelines, plugins, handbook, memory) have no Share.
+
+The share links also carry `spaces/<id>`, `agents|channels/<id>/messages/<id>` and
+`surfaces/<id>/files/<path>` (`HappyShareLinks`, `ShareAnythingLinksTest`, the same payloads as
+desktop's and link.happy.page's), and `HappyUrls` reads `happy://surfaces/<id>/files/<path>`
+(`HappyLink.SurfaceFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
+A `surfaces/<id>` link naming a channel or DM the person is in opens the channel, and reads as
+its name (`ReferenceReader`'s `channels`); a `users/<id>` link opens the profile.
+
+**Preview cards** (`ui/shares/HappyLinkCard.kt`): a person's message (conversation, channel,
+DM) that shares a Happy link (`HappyReferences.firstLink`: Markdown or bare, not a mention or a
+tag, not in code) closes its bubble with the link's card, the artifact card's box: its picture
+(artifact cover, face) or its kind's glyph, its live name, its kind and what else is known
+(members, role, "Working", the vault). It is filled at once from what the phone holds
+(`LinkPreviews.of` over the references, Surfaces, channels, team), and what is missing is read
+in the background through the reference reader (kept per connection) or, for a Space, `GET
+/v0/spaces/:id` (kept while the app runs). Another server's link, or one the reader may not
+see, is a neutral "No access" card. A tap opens it through `HappyLinks`. Debug fixture:
+`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet`. Words are
+`strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
+
 ### An automaton's chat and canvas
 
 An automaton's conversation is its root agent's, shown reduced. The

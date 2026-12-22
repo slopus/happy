@@ -38,6 +38,10 @@
         <activity
             android:name=".ui.messaging.ChannelAgentsFixturesActivity"
             android:exported="true" />
+        <!-- Shared links' preview cards in a channel, and the share sheet, over fixed data (ui/shares/ShareFixturesActivity). -->
+        <activity
+            android:name=".ui.shares.ShareFixturesActivity"
+            android:exported="true" />
         <!-- A channel naming an artifact, and the 3D model viewer, over fixed data (ui/messaging/ReferencesFixturesActivity). -->
         <activity
             android:name=".ui.messaging.ReferencesFixturesActivity"

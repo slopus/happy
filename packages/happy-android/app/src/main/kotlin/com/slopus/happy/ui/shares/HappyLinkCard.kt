@@ -217,6 +217,9 @@ object LinkPreviews {
     internal val spaceTitles = ConcurrentHashMap<String, String>()
 }
 
+/** What cards are filled from where no connection is open: a fixture's or a test's data, and which links are its server's. */
+val LocalHeldPreviews = androidx.compose.runtime.staticCompositionLocalOf<Pair<LinkPreviews.Held, (HappyUrl) -> Boolean>?> { null }
+
 object HappyLinkCardTags {
     const val CARD = "happyLink.card"
     const val TITLE = "happyLink.title"
@@ -259,6 +262,12 @@ private fun kindWord(kind: LinkKind): String = stringResource(
 fun HappyLinkCard(url: String, thumbnails: ArtifactThumbnails? = null, covers: FeedCovers? = null) {
     val sheet = LocalShareSheet.current
     val session = sheet?.session
+    if (session == null) {
+        // Outside an account's stack (a fixture, a test): what was handed over, opening nothing.
+        val (held, here) = LocalHeldPreviews.current ?: return
+        LinkPreviews.of(url, held, here)?.let { LinkCard(it, null, thumbnails, covers) }
+        return
+    }
     val connectionId = session?.connectionId
     val links = LocalHappyLinks.current
     val refs = session?.references
