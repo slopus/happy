@@ -4406,12 +4406,12 @@
   "native.messaging.forwardedFrom": "转发自 ${name}",
   "native.messaging.forwardedFromIn": "转发自 #${channel} 的 ${name}",
   "native.messaging.forwardTo": "转发到…",
-  "native.messaging.addMessage": "添加消息",
   "native.messaging.searchChats": "搜索聊天",
-  "native.messaging.noChatsMatch": "没有匹配的聊天。",
-  "native.messaging.noChats": "你还没有加入任何聊天。",
-  "native.messaging.forwarded": "已转发",
-  "native.messaging.forwardFailed": "无法转发到 ${chats}",
-  "native.messaging.forwardFailedBody": "点按“转发”重试。",
-  "native.messaging.forwardSourceDeleted": "消息已被删除，无法转发。"
+  "native.messaging.forwardingFrom": "转发自 ${name}",
+  "native.messaging.cancelForward": "取消转发",
+  "native.messaging.messageDeleted": "消息已被删除。",
+  "native.chatPicker.nothingFound": "未找到聊天",
+  "native.chatPicker.pinned": "已置顶",
+  "native.chatPicker.recent": "最近",
+  "native.chatPicker.line": "${name}：${words}"
 }

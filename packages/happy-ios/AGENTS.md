@@ -811,6 +811,7 @@ the observed session projection. Equal visible snapshots are not re-emitted.
 | `HappyLayout` | all | Pure layout functions, design tokens, the wordmark's vector paths. |
 | `HappyIcons` | all | happy-app's icon fonts as generated vector outlines, looked up by RN name (`Icon.ionicons("chevron-forward")`). |
 | `HappyDrawing` | iOS (UIKit) | What more than the app draws: the theme, fonts, icon and avatar images. Extension-safe: no `UIApplication.shared`. |
+| `HappyPicker` | iOS (UIKit) | The chat picker forwarding and sharing use. Extension-safe too; `HappyPickerKit` is both. |
 | `HappyUI` | iOS (UIKit) | Views, screens and the coordinator. Wrapped in `#if canImport(UIKit)`. |
 | `HappyApp` | iOS | `@main` AppDelegate, SceneDelegate, the composition root and push notifications. |
 

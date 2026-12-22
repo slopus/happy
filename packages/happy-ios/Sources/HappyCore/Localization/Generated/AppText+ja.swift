@@ -6526,14 +6526,16 @@ extension JapaneseText {
         "#\(channel) の \(name) からの転送"
     }
     public var native_messaging_forwardTo: String { "転送先…" }
-    public var native_messaging_addMessage: String { "メッセージを追加" }
     public var native_messaging_searchChats: String { "チャットを検索" }
-    public var native_messaging_noChatsMatch: String { "一致するチャットがありません。" }
-    public var native_messaging_noChats: String { "まだどのチャットにも参加していません。" }
-    public var native_messaging_forwarded: String { "転送しました" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "\(chats) に転送できませんでした"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "\(name)から転送"
     }
-    public var native_messaging_forwardFailedBody: String { "もう一度試すには「転送」をタップしてください。" }
-    public var native_messaging_forwardSourceDeleted: String { "メッセージが削除されたため、転送できません。" }
+    public var native_messaging_cancelForward: String { "転送をキャンセル" }
+    public var native_messaging_messageDeleted: String { "メッセージは削除されました。" }
+    public var native_chatPicker_nothingFound: String { "チャットが見つかりません" }
+    public var native_chatPicker_pinned: String { "ピン留め" }
+    public var native_chatPicker_recent: String { "最近" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

@@ -16,9 +16,12 @@ public struct Draft: Codable, Equatable, Sendable {
     public var mentionsChannel: Bool?
     /// The message a channel's draft answers, whole, so its bar reads at once.
     public var replyTo: MessagingWire.Message?
+    /// The message a channel's draft forwards; never beside `replyTo`.
+    public var forward: MessageForward?
 
-    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil, replyTo: MessagingWire.Message? = nil) {
+    public init(text: String, updatedAt: Double, synced: Bool, mentions: [String: String]? = nil, mentionsChannel: Bool? = nil, replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil) {
         self.replyTo = replyTo
+        self.forward = forward
         self.text = text
         self.updatedAt = updatedAt
         self.synced = synced
@@ -47,10 +50,22 @@ public actor Drafts {
         loaded()[agentId]
     }
 
-    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], mentionsChannel: Bool = false, replyTo: MessagingWire.Message? = nil, at: Double) {
+    public func keepChannel(_ channelId: String, text: String, mentions: [String: String], mentionsChannel: Bool = false, replyTo: MessagingWire.Message? = nil, forward: MessageForward? = nil, at: Double) {
         let key = "messaging:" + channelId
         guard (loaded()[key]?.updatedAt ?? -.infinity) < at else { return }
-        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions, mentionsChannel: mentionsChannel ? true : nil, replyTo: replyTo))
+        keep(key, Draft(text: text, updatedAt: at, synced: true, mentions: mentions.isEmpty ? nil : mentions, mentionsChannel: mentionsChannel ? true : nil, replyTo: replyTo, forward: forward))
+    }
+
+    /// `forward` waits in the channel's draft, in place of any other and of
+    /// a reply; what was typed there stays.
+    public func attach(_ forward: MessageForward, toChannel channelId: String, at time: Double) {
+        let key = "messaging:" + channelId
+        let held = loaded()[key]
+        var draft = held ?? Draft(text: "", updatedAt: time, synced: true)
+        draft.replyTo = nil
+        draft.forward = forward
+        draft.updatedAt = max(time, (held?.updatedAt ?? 0) + 1)
+        keep(key, draft)
     }
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }

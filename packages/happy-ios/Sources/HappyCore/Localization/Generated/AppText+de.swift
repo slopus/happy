@@ -6526,14 +6526,16 @@ extension GermanText {
         "Weitergeleitet von \(name) in #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Weiterleiten an …" }
-    public var native_messaging_addMessage: String { "Nachricht hinzufügen" }
     public var native_messaging_searchChats: String { "Chats suchen" }
-    public var native_messaging_noChatsMatch: String { "Keine passenden Chats gefunden." }
-    public var native_messaging_noChats: String { "Du bist noch in keinem Chat." }
-    public var native_messaging_forwarded: String { "Weitergeleitet" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Weiterleiten an \(chats) fehlgeschlagen"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Weiterleiten von \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Tippe auf „Weiterleiten“, um es erneut zu versuchen." }
-    public var native_messaging_forwardSourceDeleted: String { "Die Nachricht wurde gelöscht und kann nicht weitergeleitet werden." }
+    public var native_messaging_cancelForward: String { "Weiterleiten abbrechen" }
+    public var native_messaging_messageDeleted: String { "Die Nachricht wurde gelöscht." }
+    public var native_chatPicker_nothingFound: String { "Keine Chats gefunden" }
+    public var native_chatPicker_pinned: String { "Angeheftet" }
+    public var native_chatPicker_recent: String { "Zuletzt" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

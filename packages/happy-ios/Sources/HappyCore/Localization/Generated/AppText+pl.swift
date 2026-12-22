@@ -6526,14 +6526,16 @@ extension PolishText {
         "Przekazano od: \(name) z #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Przekaż do…" }
-    public var native_messaging_addMessage: String { "Dodaj wiadomość" }
     public var native_messaging_searchChats: String { "Szukaj czatów" }
-    public var native_messaging_noChatsMatch: String { "Żaden czat nie pasuje do wyszukiwania." }
-    public var native_messaging_noChats: String { "Nie należysz jeszcze do żadnego czatu." }
-    public var native_messaging_forwarded: String { "Przekazano" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Nie udało się przekazać do: \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Przekazywanie od: \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Stuknij Przekaż, aby spróbować ponownie." }
-    public var native_messaging_forwardSourceDeleted: String { "Wiadomość została usunięta i nie można jej przekazać." }
+    public var native_messaging_cancelForward: String { "Anuluj przekazywanie" }
+    public var native_messaging_messageDeleted: String { "Wiadomość została usunięta." }
+    public var native_chatPicker_nothingFound: String { "Nie znaleziono czatów" }
+    public var native_chatPicker_pinned: String { "Przypięte" }
+    public var native_chatPicker_recent: String { "Ostatnie" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

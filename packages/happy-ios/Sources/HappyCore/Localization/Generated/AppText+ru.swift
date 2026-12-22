@@ -6526,14 +6526,16 @@ extension RussianText {
         "Переслано от: \(name) из #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Переслать…" }
-    public var native_messaging_addMessage: String { "Добавить сообщение" }
     public var native_messaging_searchChats: String { "Поиск чатов" }
-    public var native_messaging_noChatsMatch: String { "Нет чатов, подходящих под запрос." }
-    public var native_messaging_noChats: String { "Вы пока не состоите ни в одном чате." }
-    public var native_messaging_forwarded: String { "Переслано" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Не удалось переслать: \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Пересылка от: \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Нажмите «Переслать», чтобы повторить попытку." }
-    public var native_messaging_forwardSourceDeleted: String { "Сообщение удалено, переслать его нельзя." }
+    public var native_messaging_cancelForward: String { "Отменить пересылку" }
+    public var native_messaging_messageDeleted: String { "Сообщение удалено." }
+    public var native_chatPicker_nothingFound: String { "Чаты не найдены" }
+    public var native_chatPicker_pinned: String { "Закреплённые" }
+    public var native_chatPicker_recent: String { "Недавние" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

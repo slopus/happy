@@ -4640,12 +4640,12 @@
   "native.messaging.forwardedFrom": "Переслано от: ${name}",
   "native.messaging.forwardedFromIn": "Переслано от: ${name} из #${channel}",
   "native.messaging.forwardTo": "Переслать…",
-  "native.messaging.addMessage": "Добавить сообщение",
   "native.messaging.searchChats": "Поиск чатов",
-  "native.messaging.noChatsMatch": "Нет чатов, подходящих под запрос.",
-  "native.messaging.noChats": "Вы пока не состоите ни в одном чате.",
-  "native.messaging.forwarded": "Переслано",
-  "native.messaging.forwardFailed": "Не удалось переслать: ${chats}",
-  "native.messaging.forwardFailedBody": "Нажмите «Переслать», чтобы повторить попытку.",
-  "native.messaging.forwardSourceDeleted": "Сообщение удалено, переслать его нельзя."
+  "native.messaging.forwardingFrom": "Пересылка от: ${name}",
+  "native.messaging.cancelForward": "Отменить пересылку",
+  "native.messaging.messageDeleted": "Сообщение удалено.",
+  "native.chatPicker.nothingFound": "Чаты не найдены",
+  "native.chatPicker.pinned": "Закреплённые",
+  "native.chatPicker.recent": "Недавние",
+  "native.chatPicker.line": "${name}: ${words}"
 }

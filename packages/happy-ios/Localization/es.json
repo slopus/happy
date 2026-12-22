@@ -4584,12 +4584,12 @@
   "native.messaging.forwardedFrom": "Reenviado de ${name}",
   "native.messaging.forwardedFromIn": "Reenviado de ${name} en #${channel}",
   "native.messaging.forwardTo": "Reenviar a…",
-  "native.messaging.addMessage": "Añadir un mensaje",
   "native.messaging.searchChats": "Buscar chats",
-  "native.messaging.noChatsMatch": "Ningún chat coincide con tu búsqueda.",
-  "native.messaging.noChats": "Aún no estás en ningún chat.",
-  "native.messaging.forwarded": "Reenviado",
-  "native.messaging.forwardFailed": "No se pudo reenviar a ${chats}",
-  "native.messaging.forwardFailedBody": "Toca Reenviar para volver a intentarlo.",
-  "native.messaging.forwardSourceDeleted": "El mensaje se eliminó y no se puede reenviar."
+  "native.messaging.forwardingFrom": "Reenviando de ${name}",
+  "native.messaging.cancelForward": "Cancelar reenvío",
+  "native.messaging.messageDeleted": "El mensaje se eliminó.",
+  "native.chatPicker.nothingFound": "No se encontraron chats",
+  "native.chatPicker.pinned": "Fijados",
+  "native.chatPicker.recent": "Recientes",
+  "native.chatPicker.line": "${name}: ${words}"
 }

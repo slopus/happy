@@ -4404,12 +4404,12 @@
   "native.messaging.forwardedFrom": "${name}에게서 전달됨",
   "native.messaging.forwardedFromIn": "#${channel}의 ${name}에게서 전달됨",
   "native.messaging.forwardTo": "전달 대상…",
-  "native.messaging.addMessage": "메시지 추가",
   "native.messaging.searchChats": "채팅 검색",
-  "native.messaging.noChatsMatch": "검색과 일치하는 채팅이 없습니다.",
-  "native.messaging.noChats": "아직 참여 중인 채팅이 없습니다.",
-  "native.messaging.forwarded": "전달했습니다",
-  "native.messaging.forwardFailed": "${chats}에 전달하지 못했습니다",
-  "native.messaging.forwardFailedBody": "다시 시도하려면 전달을 탭하세요.",
-  "native.messaging.forwardSourceDeleted": "메시지가 삭제되어 전달할 수 없습니다."
+  "native.messaging.forwardingFrom": "${name} 님의 메시지 전달",
+  "native.messaging.cancelForward": "전달 취소",
+  "native.messaging.messageDeleted": "메시지가 삭제되었습니다.",
+  "native.chatPicker.nothingFound": "채팅을 찾을 수 없음",
+  "native.chatPicker.pinned": "고정됨",
+  "native.chatPicker.recent": "최근",
+  "native.chatPicker.line": "${name}: ${words}"
 }

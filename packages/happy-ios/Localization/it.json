@@ -4555,12 +4555,12 @@
   "native.messaging.forwardedFrom": "Inoltrato da ${name}",
   "native.messaging.forwardedFromIn": "Inoltrato da ${name} in #${channel}",
   "native.messaging.forwardTo": "Inoltra a…",
-  "native.messaging.addMessage": "Aggiungi un messaggio",
   "native.messaging.searchChats": "Cerca chat",
-  "native.messaging.noChatsMatch": "Nessuna chat corrisponde alla ricerca.",
-  "native.messaging.noChats": "Non fai ancora parte di nessuna chat.",
-  "native.messaging.forwarded": "Inoltrato",
-  "native.messaging.forwardFailed": "Impossibile inoltrare a ${chats}",
-  "native.messaging.forwardFailedBody": "Tocca Inoltra per riprovare.",
-  "native.messaging.forwardSourceDeleted": "Il messaggio è stato eliminato e non può essere inoltrato."
+  "native.messaging.forwardingFrom": "Inoltro da ${name}",
+  "native.messaging.cancelForward": "Annulla inoltro",
+  "native.messaging.messageDeleted": "Il messaggio è stato eliminato.",
+  "native.chatPicker.nothingFound": "Nessuna chat trovata",
+  "native.chatPicker.pinned": "In evidenza",
+  "native.chatPicker.recent": "Recenti",
+  "native.chatPicker.line": "${name}: ${words}"
 }

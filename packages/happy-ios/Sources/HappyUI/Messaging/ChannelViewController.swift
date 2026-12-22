@@ -118,6 +118,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var channelMentionsServed = false
     /// The message the draft answers, as the feed holds it, and its bar.
     private var replyTo: MessagingWire.Message?
+    /// The message the draft forwards, in the same bar; never beside `replyTo`.
+    private var forward: MessageForward?
+    /// The message the bar over the composer shows.
+    private var attached: MessagingWire.Message? { forward?.message ?? replyTo }
+    /// The keyboard comes up as the screen does: a message was picked to be sent here.
+    var startsWriting = false
     private let replyBar = ComposerReplyBar()
     /// The refused replies already said (`Pending.replyDeleted`): those here
     /// when the channel opened, and each once after.
@@ -236,7 +242,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         composerScrim.isUserInteractionEnabled = false
         view.addSubview(composerScrim)
         replyBar.alpha = 0
-        replyBar.onClose = { [weak self] in self?.reply(to: nil) }
+        replyBar.onClose = { [weak self] in self?.detach() }
         view.addSubview(replyBar)
         view.addSubview(card)
         joinBar.isHidden = true
@@ -332,6 +338,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         super.viewDidAppear(animated)
         visible = true
         focusIfReady()
+        if startsWriting {
+            startsWriting = false
+            card.focus()
+        }
+        sayForwardDeleted()
         MessageSound.shared.onScreen = channelId
         markReadIfAtFoot()
     }
@@ -454,6 +465,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         updateMentionPeople()
         followReply()
         sayReplyDeleted()
+        sayForwardDeleted()
         showUploads()
         replan()
     }
@@ -603,6 +615,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         channelMedia.files = files
         channelMedia.cardPictures = cardPictures
+        readForwardFiles()
         let sending = feedState.pending.flatMap { $0.files ?? [] }
         channelMedia.sent = Dictionary(sending.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
         channelMedia.digests = Dictionary(sending.map { ($0.id, $0.digest) }, uniquingKeysWith: { first, _ in first })
@@ -765,7 +778,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // The reply bar over the card, or, put away, behind it.
         let composer = ComposerReplyLayout.split(layout.card, room: replyRoom(layout.card.width))
         card.setLayoutFrame(composer.card)
-        if replyTo != nil {
+        if attached != nil {
             replyBar.setLayoutFrame(composer.bar)
         } else {
             replyBar.setLayoutFrame(CGRect(origin: composer.card.origin, size: replyBar.layout(width: composer.card.width).size))
@@ -832,11 +845,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// What the reply bar takes over the composer's card; none without one.
     private func replyRoom(_ width: CGFloat) -> CGFloat {
-        replyTo == nil ? 0 : replyBar.layout(width: width).room
+        attached == nil ? 0 : replyBar.layout(width: width).room
     }
 
     /// The card and the reply bar over it.
-    private var composerFrame: CGRect { replyTo == nil ? card.frame : card.frame.union(replyBar.frame) }
+    private var composerFrame: CGRect { attached == nil ? card.frame : card.frame.union(replyBar.frame) }
 
     private func followKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard viewIfLoaded?.window != nil else { return }
@@ -942,7 +955,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     func agentInputCardShouldInsertTab(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
 
     private func updatePrimary() {
-        let hasContent = !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasContent = forward != nil || !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var configuration = card.configuration
         configuration.primaryAction = AgentInputPrimaryAction.resolve(
             hasComposerContent: hasContent, isSendBlocked: false, isSendDisabled: false, showAbortButton: false, canAbort: false, canRecord: true
@@ -1022,12 +1035,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             card.setText(draft.text, selection: NSRange(location: (draft.text as NSString).length, length: 0), animatesHeight: false)
             restoringDraft = false
             updatePrimary()
-            if let answered = draft.replyTo {
+            if let forward = draft.forward {
+                guard attached == nil, lastDraftEdit == draft.updatedAt else { return }
+                show(reply: nil, forward: forward, animated: false)
+            } else if let answered = draft.replyTo {
                 await feed.refer(to: answered)
                 // Its newest copy: it may have been deleted since.
                 let held = await feed.current.quoted(answered.id) ?? answered
-                guard replyTo == nil, lastDraftEdit == draft.updatedAt, held.isAnswerable else { return }
-                showReply(held, animated: false)
+                guard attached == nil, lastDraftEdit == draft.updatedAt, held.isAnswerable else { return }
+                show(reply: held, forward: nil, animated: false)
             }
         }
     }
@@ -1035,56 +1051,100 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func draftEdited(_ text: String) {
         let at = max((Date().timeIntervalSince1970 * 1000).rounded(), lastDraftEdit + 1)
         lastDraftEdit = at
-        let (store, id, mentions, everyone, answered) = (session.drafts, channelId, picked, pickedChannel, replyTo)
-        Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, replyTo: answered, at: at) }
+        let (store, id, mentions, everyone, answered, forward) = (session.drafts, channelId, picked, pickedChannel, replyTo, forward)
+        Task { await store.keepChannel(id, text: text, mentions: mentions, mentionsChannel: everyone, replyTo: answered, forward: forward, at: at) }
     }
 
-    // MARK: Replies
+    // MARK: Replies and forwards
 
-    /// The next message answers `message`, kept with the draft; nil: it
-    /// answers nothing.
-    private func reply(to message: MessagingWire.Message?) {
-        guard message?.id != replyTo?.id else { if message != nil { card.focus() }; return }
-        showReply(message, animated: true)
+    /// The next message answers `message`, kept with the draft.
+    private func reply(to message: MessagingWire.Message) {
+        guard message.id != replyTo?.id else { return card.focus() }
+        show(reply: message, forward: nil, animated: true)
         draftEdited(card.text)
-        guard let message else { return }
         // Kept for its bar though the history may let it go.
         Task { [feed] in await feed.refer(to: message) }
         card.focus()
         UIAccessibility.post(notification: .layoutChanged, argument: replyBar)
     }
 
-    private func showReply(_ message: MessagingWire.Message?, animated: Bool) {
-        replyTo = message
+    /// The next send forwards `forward`, after what is typed.
+    func attach(_ forward: MessageForward) {
+        show(reply: nil, forward: forward, animated: true)
+        draftEdited(card.text)
+        card.focus()
+        UIAccessibility.post(notification: .layoutChanged, argument: replyBar)
+    }
+
+    /// Closed: the next message answers and forwards nothing.
+    private func detach(animated: Bool = true) {
+        guard attached != nil else { return }
+        show(reply: nil, forward: nil, animated: animated)
+        draftEdited(card.text)
+    }
+
+    private func show(reply: MessagingWire.Message?, forward next: MessageForward?, animated: Bool) {
+        replyTo = reply
+        forward = next
+        let shows = attached != nil
         updateReplyBar()
+        updatePrimary()
         guard isViewLoaded, view.window != nil, animated else {
-            replyBar.alpha = message == nil ? 0 : 1
+            replyBar.alpha = shows ? 1 : 0
             view.setNeedsLayout()
             return
         }
-        composerResized { [replyBar] in replyBar.alpha = message == nil ? 0 : 1 }
+        composerResized { [replyBar] in replyBar.alpha = shows ? 1 : 0 }
     }
 
     private func updateReplyBar() {
-        replyBar.accessibilityElementsHidden = replyTo == nil
-        guard let replyTo else { return }
-        let author = people[replyTo.authorUserId]?.name ?? ""
-        let name = Strings.Messaging.quoted(author.isEmpty ? Strings.Messaging.someone : author, byAgent: replyTo.isAgent)
-        let media = MessageExcerpt.thumbnail(replyTo).map(ChannelChat.media).map {
-            ChatMedia(key: $0.key, isVideo: false, thumbhash: $0.item.thumbhash, label: "", covers: true, corners: .init(MessagingMetrics.quoteThumbnailRadius), thumbnail: true)
+        replyBar.accessibilityElementsHidden = attached == nil
+        guard let message = attached else { return }
+        readForwardFiles()
+        for file in message.attachments where channelMedia.files[file.digest] == nil { channelMedia.files[file.digest] = file }
+        replyBar.show(message, forwarding: forward != nil, name: people[message.authorUserId]?.name, references: references)
+    }
+
+    /// The files of messages on their way here are read where those are.
+    private func readForwardFiles() {
+        for forward in feedState.pending.compactMap(\.forward) + [forward].compactMap({ $0 }) where forward.message.channelId != channelId {
+            for file in forward.message.attachments {
+                channelMedia.files[file.digest] = file
+                channelMedia.origins[file.digest] = forward.message.channelId
+            }
+            for case .genui(_, let media) in forward.message.embeds {
+                for one in media {
+                    channelMedia.cardPictures.insert(one.digest)
+                    channelMedia.origins[one.digest] = forward.message.channelId
+                }
+            }
         }
-        for file in replyTo.attachments where channelMedia.files[file.digest] == nil { channelMedia.files[file.digest] = file }
-        replyBar.show(.init(title: Strings.Messaging.replyingTo(name), words: ChannelChat.excerpt(replyTo, references: references), media: media))
+    }
+
+    /// Says once that a message to be forwarded was deleted; the feed let it go.
+    private func sayForwardDeleted() {
+        guard feedState.forwardDeleted, visible, presentedViewController == nil else { return }
+        Task { [feed] in await feed.saidForwardDeleted() }
+        Alerts.show(Strings.Messaging.notSent, Strings.Messaging.messageDeleted, on: self)
     }
 
     /// The message being answered as it is now: edited, its bar says so;
     /// deleted, there is nothing to answer.
     private func followReply() {
+        if let forward {
+            // Forwarded where it stands, it is followed as it changes.
+            guard forward.message.channelId == channelId, let now = feedState.quoted(forward.message.id) else { return updateReplyBar() }
+            guard now.isAnswerable else {
+                detach()
+                return Alerts.show(Strings.Messaging.forward, Strings.Messaging.messageDeleted, on: self)
+            }
+            self.forward?.message = now
+            return updateReplyBar()
+        }
         guard let answered = replyTo else { return }
         let now = feedState.quoted(answered.id) ?? answered
         guard now.isAnswerable else {
-            showReply(nil, animated: true)
-            return draftEdited(card.text)
+            return detach()
         }
         replyTo = now
         updateReplyBar()
@@ -1128,14 +1188,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func send() {
         let typed = card.text
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !committing, !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
+        guard !committing, forward != nil || !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
         committing = true
         updatePrimary()
         typing?.stopped()
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
         let everyone = MessagingRules.mentionsChannel(in: text, picked: pickedChannel)
         let original = pictures.images.map(\.id)
-        let answered = replyTo
+        let (answered, forwarded) = (replyTo, forward)
         let directory = library.attachmentDirectory
         // Telegram's send: at the foot the message flies in from the
         // composer, from history it arrives with the scroll.
@@ -1148,7 +1208,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             await pictures.ready()
             let selection = pictures.images.filter { original.contains($0.id) }
             // A failed preparation must not silently send only the text.
-            guard selection.count == original.count, !text.isEmpty || !selection.isEmpty else { transcript.flight = nil; return }
+            guard selection.count == original.count, forwarded != nil || !text.isEmpty || !selection.isEmpty else { transcript.flight = nil; return }
             do {
                 let files = try await Task.detached(priority: .userInitiated) {
                     var files: [MessagingDraftFile] = []
@@ -1160,11 +1220,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                         throw error
                     }
                 }.value
-                await feed.send(id: id, text: text, mentions: mentioned, mentionsChannel: everyone, files: files, replyTo: answered)
-                if answered != nil, replyTo?.id == answered?.id {
-                    showReply(nil, animated: false)
-                    draftEdited(card.text)
-                }
+                await feed.send(id: id, text: text, mentions: mentioned, mentionsChannel: everyone, files: files, replyTo: answered, forward: forwarded)
+                if let sent = forwarded?.message ?? answered, attached?.id == sent.id, (forward == nil) == (forwarded == nil) { detach(animated: false) }
                 // Text the person typed during file preparation is still their draft.
                 if card.text == typed {
                     picked = [:]
@@ -1207,11 +1264,12 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         // Answered where the reader may post; forwarded from a preview too.
         let reply = message.isAnswerable && joined != nil && session.home.serves("channelReplies")
             ? MenuItem(title: Strings.Messaging.reply, icon: "arrow-undo-outline") { [weak self] in self?.reply(to: message) } : nil
-        let source = MessagingWire.ForwardSource(channelId: channelId, messageId: message.id)
         let forward = message.isAnswerable && session.home.serves("channelForwards")
             ? MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
                 guard let self else { return }
-                ForwardViewController.present(source, session: session, from: self)
+                // Only a public channel is previewed.
+                let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
+                Forwarding.start(MessageForward(message, isPublic: isPublic), session: session, from: self)
             } : nil
         return [reply, forward, happy, link, pin, info].compactMap { $0 } + ownActions(message)
     }

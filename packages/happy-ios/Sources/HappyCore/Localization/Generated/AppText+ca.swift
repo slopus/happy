@@ -6526,14 +6526,16 @@ extension CatalanText {
         "Reenviat de \(name) a #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Reenvia a…" }
-    public var native_messaging_addMessage: String { "Afegeix un missatge" }
     public var native_messaging_searchChats: String { "Cerca xats" }
-    public var native_messaging_noChatsMatch: String { "Cap xat coincideix amb la cerca." }
-    public var native_messaging_noChats: String { "Encara no ets a cap xat." }
-    public var native_messaging_forwarded: String { "Reenviat" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "No s’ha pogut reenviar a \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Reenviant de \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Toca Reenvia per tornar-ho a provar." }
-    public var native_messaging_forwardSourceDeleted: String { "El missatge s’ha esborrat i no es pot reenviar." }
+    public var native_messaging_cancelForward: String { "Cancel·la el reenviament" }
+    public var native_messaging_messageDeleted: String { "El missatge s’ha suprimit." }
+    public var native_chatPicker_nothingFound: String { "No s’ha trobat cap xat" }
+    public var native_chatPicker_pinned: String { "Fixats" }
+    public var native_chatPicker_recent: String { "Recents" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }
