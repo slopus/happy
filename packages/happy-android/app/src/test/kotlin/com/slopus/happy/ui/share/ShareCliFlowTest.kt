@@ -20,7 +20,7 @@ import androidx.navigation.NavHostController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
-import com.slopus.happy.auth.SecretKeyBackup
+import com.slopus.happy.crypto.SecretKeyBackup
 import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.HappyCloud
