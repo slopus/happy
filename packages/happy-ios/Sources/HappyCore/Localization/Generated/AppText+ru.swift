@@ -6544,7 +6544,7 @@ extension RussianText {
     public var native_share_signIn: String { "Сначала войдите в Happy" }
     public var native_share_signInBody: String { "Откройте Happy и войдите, затем вернитесь сюда и нажмите «Повторить»." }
     public var native_share_unavailable: String { "Здесь нельзя поделиться" }
-    public var native_share_unavailableBody: String { "Делиться из других приложений можно только с серверами Happy Cloud." }
+    public var native_share_unavailableBody: String { "Агент недоступен. Проверьте подключение и повторите попытку." }
     public var native_share_nothing: String { "Happy не может это открыть." }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name): фото может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"

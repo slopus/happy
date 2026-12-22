@@ -6544,7 +6544,7 @@ extension TraditionalChineseText {
     public var native_share_signIn: String { "請先登入 Happy" }
     public var native_share_signInBody: String { "打開 Happy 並登入，然後回到這裡點一下「再試一次」。" }
     public var native_share_unavailable: String { "這裡無法分享" }
-    public var native_share_unavailableBody: String { "只有 Happy Cloud 伺服器能接收你從其他 App 分享的內容。" }
+    public var native_share_unavailableBody: String { "無法連線到此代理程式。請檢查連線並重試。" }
     public var native_share_nothing: String { "Happy 無法打開這個內容。" }
     public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
         "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hant")) MB"

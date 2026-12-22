@@ -8,10 +8,10 @@ public struct ShareServices: Sendable {
     public var source: any ShareAccessSource
     /// A server's kept avatars.
     public var pictures: @Sendable (String) -> any PictureKeep
-    public var makeTransport: @Sendable (String) -> any AgentTransport
+    public var makeTransport: @Sendable (ShareAccess) -> any AgentTransport
 
     public init(snapshot: @escaping @Sendable () -> ShareSnapshot?, source: any ShareAccessSource, pictures: @escaping @Sendable (String) -> any PictureKeep,
-                makeTransport: @escaping @Sendable (String) -> any AgentTransport = { AgentHTTPTransport(address: "", port: 0, publicUrl: $0, tailcatAvailable: false) }) {
+                makeTransport: @escaping @Sendable (ShareAccess) -> any AgentTransport = { $0.transport() }) {
         self.snapshot = snapshot; self.source = source; self.pictures = pictures; self.makeTransport = makeTransport
     }
 

@@ -12,7 +12,7 @@ public actor ShareSender {
     private let source: any ShareAccessSource
     /// Where the copies it uploads from go; the caller's to remove.
     private let directory: URL
-    private let makeTransport: @Sendable (String) -> any AgentTransport
+    private let makeTransport: @Sendable (ShareAccess) -> any AgentTransport
     private var prepared: [URL: MessagingDraftFile] = [:]
     /// By file, once its server has it; where it went is `uploadedTo`.
     private var uploaded: [URL: MessagingWire.AttachmentRef] = [:]
@@ -21,7 +21,7 @@ public actor ShareSender {
 
     /// `server`: the connection's ID.
     public init(server: String, source: any ShareAccessSource, directory: URL,
-                makeTransport: @escaping @Sendable (String) -> any AgentTransport = { AgentHTTPTransport(address: "", port: 0, publicUrl: $0, tailcatAvailable: false) }) {
+                makeTransport: @escaping @Sendable (ShareAccess) -> any AgentTransport = { $0.transport() }) {
         self.server = server; self.source = source; self.directory = directory; self.makeTransport = makeTransport
     }
 
@@ -29,8 +29,8 @@ public actor ShareSender {
     public func send(_ attachments: [OutgoingAttachment], text: String, to destination: ChatPicker.Destination, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         // Before anything is read or sent.
         let access = try await source.access(for: server)
-        let transport = makeTransport(access.origin)
-        let client = AgentClient(transport: transport, token: access.token, signsIn: true)
+        let transport = makeTransport(access)
+        let client = AgentClient(transport: transport, token: access.token, signsIn: access.device == nil)
         do {
             switch destination {
             case .channel(let channel): try await post(attachments, text: text, to: channel, client: client, progress: progress)

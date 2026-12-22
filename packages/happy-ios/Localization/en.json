@@ -9725,8 +9725,8 @@
     "note": "Title, in the share sheet over another app, for a connection it can't send to."
   },
   "native.share.unavailableBody": {
-    "t": "Only Happy Cloud servers take what you share from other apps.",
-    "note": "Under “Sharing isn’t available here”. Happy Cloud is a name."
+    "t": "This agent is unreachable. Check the connection and try again.",
+    "note": "A paired agent cannot be reached from the share sheet."
   },
   "native.share.nothing": {
     "t": "Happy can’t open this.",
