@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.auth.AndroidKeyStoreKeys
+import com.slopus.happy.auth.SecureStoreKeys
 import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.OAuthCredential
@@ -31,7 +33,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.File
 import java.io.IOException
 
@@ -115,6 +122,14 @@ class AutomataAppActivity : ComponentActivity() {
         }
     }
 
+    /** Keys under names of their own: the app starts in this process too, and deletes keys it has no use for. */
+    private class ApartKeys(private val keys: SecureStoreKeys = AndroidKeyStoreKeys()) : SecureStoreKeys {
+        override fun secretKey(alias: String) = keys.secretKey("automata-app.$alias")
+        override fun createSecretKey(alias: String) = keys.createSecretKey("automata-app.$alias")
+        override fun privateKey(alias: String) = keys.privateKey("automata-app.$alias")
+        override fun delete(alias: String) = keys.delete("automata-app.$alias")
+    }
+
     private companion object {
         const val FRESH = "app.fresh"
         const val OFFLINE = "app.offline"
@@ -126,14 +141,25 @@ class AutomataAppActivity : ComponentActivity() {
         val server = AutomataAppServer(System.currentTimeMillis())
         @Volatile var graph: AppGraph? = null
 
+        const val ORIGIN = "https://acme.happy-clusters.com"
+
+        /** The only request answered over HTTP, here and never sent: a new process's access token. */
+        fun refreshed(chain: Interceptor.Chain): Response {
+            if (server.offline || chain.request().url.encodedPath != "/refresh") throw IOException("The fixture has no network")
+            fun part(json: String) = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray())
+            val token = part("""{"alg":"none"}""") + "." + part("""{"aud":"$ORIGIN/"}""") + ".fixture"
+            return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"access_token":"$token","token_type":"Bearer"}""".toResponseBody("application/json".toMediaType())).build()
+        }
+
         suspend fun build(context: Context, fresh: Boolean): AppGraph {
             val apart = Apart(context)
             if (fresh) apart.clear()
-            val http = OkHttpClient.Builder().addInterceptor { throw IOException("The fixture has no network") }.build()
-            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", databaseName = null, cloudHttp = http, agentTransport = { server })
+            val http = OkHttpClient.Builder().addInterceptor(::refreshed).build()
+            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys(), databaseName = null, cloudHttp = http, agentTransport = { server })
             val connections = graph.agentConnections
             val id = connections.accounts.value.firstOrNull()?.id ?: run {
-                val origin = AgentOrigin.parse("https://acme.happy-clusters.com")
+                val origin = AgentOrigin.parse(ORIGIN)
                 connections.addServer(origin, OAuthCredential("jwt", "happy", "${origin.value}/refresh", "refresh-1", origin.value, userId = AutomataAppServer.ME), AccessToken("access-1", null), fallbackName = "Acme").id
             }
             graph.open(id)

@@ -46,6 +46,7 @@ class AutomataAppServer(private val now: Long) : Transport {
             route == "/v0/config" -> ok("""{"config":{"node":{"name":"Acme","avatar":null}}}""")
             route == "/v0/bootstrap/desktop" -> ok(bootstrap())
             route == "/v0/members" -> ok("""{"members":[{"accountId":"a1","userId":"$ME","name":"You","owner":true},{"accountId":"a2","userId":"$ADA","name":"Ada Park"},{"accountId":"a3","userId":"$BEN","name":"Ben Ortiz"}]}""")
+            route == "/v0/permissions" -> ok("""{"granted":["content.write"],"owner":true,"teams":[]}""")
             route == "/v0/teams" -> ok("""{"teams":[]}""")
             route == "/v0/automata" -> {
                 delay(automataAfter)
@@ -128,7 +129,8 @@ class AutomataAppServer(private val now: Long) : Transport {
 
     private fun bootstrap() = """{"profile":{"userId":"$ME"},"projects":[],"bots":[],
         "tasks":[{"id":"task-checkout","name":"Fix the checkout total","status":"active","version":"v1","agent":${agentJson(TASK_AGENT, "Fix the checkout total")}}],
-        "taskMemberships":[{"taskId":"task-checkout","orderKey":"1"}],"health":$HEALTH,"cursor":"c0"}"""
+        "taskMemberships":[{"taskId":"task-checkout","orderKey":"1"}],"health":$HEALTH,
+        "teammates":[{"id":"$ME","name":"You"},{"id":"$ADA","name":"Ada Park"},{"id":"$BEN","name":"Ben Ortiz"}],"cursor":"c0"}"""
 
     /** Ada is on whatever the person has open, and Ben was a few minutes ago. */
     private fun viewers(asked: JsonObject): String {
@@ -144,7 +146,7 @@ class AutomataAppServer(private val now: Long) : Transport {
 
             override suspend fun read(): ByteArray = when (step++) {
                 0 -> "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n".toByteArray()
-                1 -> chunk("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n")
+                1 -> chunk("event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\",\"streamId\":\"${java.util.UUID.randomUUID()}\"}\n\n")
                 else -> {
                     repeat(10) { delay(500); if (offline) throw IOException("offline") }
                     chunk(":\n\n")
