@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
             withTimeoutOrNull(START_GRACE_MS) { fullyDrawn() }
             awaitFrame()
             started.complete(Unit)
+            launch(Dispatchers.IO) { SharedInbox.sweep(applicationContext) }
             // What ProfileInstallerInitializer did before the first frame, now after it, as late as it did its work.
             delay(PROFILE_DELAY_MS)
             withContext(Dispatchers.IO) { ProfileInstaller.writeProfile(applicationContext) }

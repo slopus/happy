@@ -55,6 +55,10 @@ object RepliesFixtures {
     val forwarding = MessagingFixtures.general.copy(forward = com.slopus.happy.messaging.PendingForward.of(originals.getValue("old-photo").copy(channelId = "d-grace"), public = false))
 
     private val branch = com.slopus.happy.messaging.PendingForward.of(MessagingFixtures.line("c-releases", 5, "u-linus", "The release branch is cut.", 90), public = true)
+    /** Linus's words, forwarded again from Grace's forward of them; and what Grace's agent said, from Linus's. */
+    val forwardingAgain = listOf("m21", "m23").map { id ->
+        MessagingFixtures.general.copy(forward = com.slopus.happy.messaging.PendingForward.of(forwards.messages.first { it.id == id }, public = true))
+    }
     /** Words over the composer's bar, before Send. */
     val forwardingWords = MessagingFixtures.general.copy(forward = branch)
     /** The comment there, its forward on its way under it. */

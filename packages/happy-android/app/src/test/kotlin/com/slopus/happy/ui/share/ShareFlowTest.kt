@@ -38,6 +38,7 @@ import com.slopus.happy.ui.connection.offlineTransport
 import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.connection.tenantOrigin
 import com.slopus.happy.ui.conversation.ConversationRoute
+import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.messaging.ChannelRoute
 import com.slopus.happy.ui.picker.ChatDestination
 import com.slopus.happy.ui.picker.ChatPickerTags
@@ -189,6 +190,46 @@ class ShareFlowTest {
         waitFor("Send sends it") { team.posted.isNotEmpty() }
         assertEquals("the photo as the app prepares one, the contact as it is", listOf("holiday.jpg", "Ann Lee.vcf"), team.uploads.map { it.first })
         assertEquals("scout", team.posted.single().first)
+    }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Test
+    fun anAgentsChatLeftBeforeTypingKeepsTheWords() {
+        signIn()
+        launch()
+        share(files.put("1", png, "holiday.png", "image/png"), text = "Who is this?")
+        val directory = SharedInbox.pending.value!!.directory
+        pick(scout)
+        waitFor("with the words") { composerHolds("Who is this?") }
+        waitFor("its draft at once, nothing typed") { team.drafts["scout"]?.contains("Who is this?") == true }
+        val words = graph.agentSessions.session(connection)!!.sharedWords.text
+        waitFor("and held here no longer") { words.value.isEmpty() }
+        assertTrue("the photo is only the share's, for the sweep to take", directory.walk().any { it.name == "holiday.jpg" })
+        back()
+        waitFor("home") { at<HomeRoute>() }
+        rule.runOnUiThread { nav!!.openConversation(connection, "scout") }
+        waitFor("the words are there") { composerHolds("Who is this?") }
+        assertEquals(emptyList<Any>(), team.posted)
+    }
+
+    @Test
+    fun wordsTheServerDidntGetWaitOnDiskForTheChat() {
+        team.refusesDrafts = true
+        signIn()
+        launch()
+        share(text = "Later then")
+        pick(scout)
+        waitFor("the words") { composerHolds("Later then") }
+        val session = graph.agentSessions.session(connection)!!
+        waitFor("on disk") { runBlocking(kotlinx.coroutines.Dispatchers.IO) { session.cachedResource(com.slopus.happy.agent.AgentSession.SHARED_WORDS) }.toString().contains("Later then") }
+        back()
+        waitFor("home") { at<HomeRoute>() }
+        team.refusesDrafts = false
+        rule.runOnUiThread { nav!!.openConversation(connection, "scout") }
+        waitFor("again") { composerHolds("Later then") }
+        waitFor("and the server has them") { team.drafts["scout"]?.contains("Later then") == true }
+        waitFor("so they go from here") { session.sharedWords.text.value.isEmpty() }
     }
 
     @Test
