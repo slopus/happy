@@ -31,14 +31,23 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     }
 
     private func source(_ file: MessagingWire.File, _ variant: MessagingWire.FileVariant? = nil) -> (String, MediaSource) {
-        ("messaging/\(channelId)/\(file.digest)/\(variant?.rawValue ?? "original")/\(file.photo?.preview?.digest ?? file.video?.poster?.digest ?? "")",
+        let channelId = origins[file.digest] ?? channelId
+        return ("messaging/\(channelId)/\(file.digest)/\(variant?.rawValue ?? "original")/\(file.photo?.preview?.digest ?? file.video?.poster?.digest ?? "")",
          client.messagingMedia(channelId, file: file, variant: variant))
     }
 
     /// The files the transcript shows, by digest, and the sends' files on
     /// this phone by piece ID: what the chat's media keys name.
     var files: [String: MessagingWire.File] = [:]
+    /// The channel a file is read through, by digest, where it isn't this
+    /// one: a message's on its way here from there.
+    var origins: [String: String] = [:]
     var sent: [String: URL] = [:]
+    /// Each send's file's digest, by piece ID: the attachment it becomes.
+    var digests: [String: String] = [:]
+    /// The pictures of the Gen UI cards Happy posted, by digest: no file
+    /// of a message, read whole by their digest alone.
+    var cardPictures: Set<String> = []
     private let pictures = NSCache<NSString, UIImage>()
 
     /// The file an attachment's key (`Media.key`) names.
@@ -98,8 +107,19 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
+        } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), cardPictures.contains(digest) {
+            let channelId = origins[digest] ?? channelId
+            let source = client.messagingMedia(channelId, digest: digest)
+            guard let bytes = try? await library.downloads.data("messaging/\(channelId)/\(digest)/card", source: source) else { return nil }
+            image = await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: pixels) }.value
         } else if let url = sentFile(key) {
+            // Kept under the attachment it becomes too, so its tile keeps
+            // it once the server has it rather than reading it back.
+            let digest = digests[String(key.dropFirst("sent/".count))]
             image = await Task.detached(priority: .userInitiated) { Images.decode(url, maxPixels: pixels) }.value
+            if let image, let digest {
+                pictures.setObject(image, forKey: "attachment/\(digest)#\(pixels)" as NSString)
+            }
         }
         if let image { pictures.setObject(image, forKey: "\(key)#\(pixels)" as NSString) }
         return image
@@ -141,6 +161,11 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         let name = (file.name as NSString).lastPathComponent
         let target = shared.appendingPathComponent(file.digest, isDirectory: true).appendingPathComponent(name.isEmpty ? "attachment" : name)
         return await copy(file, to: target) ? target : nil
+    }
+
+    func exportOffered(_ key: String) -> [MediaExportAction]? {
+        if let file = file(key) { return MediaExportAction.offered(mimeType: file.mime, video: file.kind == .video, name: file.name) }
+        return sentFile(key) == nil ? nil : MediaExportAction.offered(mimeType: isVideo(key) ? nil : "image/*", video: isVideo(key))
     }
 
     // MARK: ChatFileSource

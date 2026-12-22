@@ -91,9 +91,14 @@
     <string name="home_first_message_failed">Impossibile inviare il primo messaggio</string>
     <string name="home_not_signed_in">Accesso non effettuato</string>
     <string name="home_bot_name_empty">Dai un nome al bot</string>
-    <string name="home_bot_name_too_long">Il nome di un bot può avere al massimo %1$d caratteri</string>
     <string name="home_bot_name_control">Il nome di un bot non può contenere a capo o caratteri di controllo</string>
     <string name="home_worktree_unreachable">Impossibile connettersi alla macchina</string>
     <string name="home_worktree_not_git">Non è un repository Git</string>
     <string name="home_worktree_failed">Impossibile creare il worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">Il nome di un bot può avere al massimo %1$d carattere</item>
+        <item quantity="many">Il nome di un bot può avere al massimo %1$d caratteri</item>
+        <item quantity="other">Il nome di un bot può avere al massimo %1$d caratteri</item>
+    </plurals>
+    <string name="machine_unknown_name">Computer sconosciuto</string>
 </resources>

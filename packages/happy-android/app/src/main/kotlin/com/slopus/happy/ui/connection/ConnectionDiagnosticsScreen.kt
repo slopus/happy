@@ -27,6 +27,8 @@ data class ConnectionPageState(
     val transports: List<TransportDiagnostics>? = null,
     /** The last answer the agent couldn't act on ([com.slopus.happy.agent.AgentClient.lastServerError]). */
     val lastError: String? = null,
+    /** What the system thinks of the default network, for the copied text: validated, a portal, a VPN. */
+    val networkCheck: com.slopus.happy.connection.NetworkSnapshot? = null,
 )
 
 internal fun diagnosticServer(url: String?): String? = url?.toHttpUrlOrNull()?.let {
@@ -44,6 +46,12 @@ fun connectionDiagnosticsText(state: ConnectionPageState, appVersion: String): S
     line("Status", state.status)
     line("Type", state.type)
     line("Network available", state.networkAvailable)
+    state.networkCheck?.let {
+        line("Network validated", it.validated)
+        line("Captive portal", it.captivePortal)
+        line("VPN", it.vpn)
+        line("Diagnosis", com.slopus.happy.connection.diagnose(it)::class.simpleName)
+    }
     line("Computer", state.computer)
     line("Server", state.server)
     line("Happy Agent version", state.daemonVersion)
@@ -104,7 +112,7 @@ fun ConnectionDiagnosticsScreen(state: ConnectionPageState, appVersion: String, 
                 detail = if (copied == true) stringResource(R.string.common_copied) else null,
                 showChevron = false,
                 titleLines = 0,
-                onClick = { scope.launch { copied = onCopy(connectionDiagnosticsText(state, appVersion)) } },
+                onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Copy); scope.launch { copied = onCopy(connectionDiagnosticsText(state, appVersion)) } },
             )
         }
     }

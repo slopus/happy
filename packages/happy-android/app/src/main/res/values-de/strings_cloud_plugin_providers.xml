@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">Wähle Modelle für alle auf diesem Server. Das Plugin %1$s verwaltet den Zugriff. Die Nutzung wird mit dem Happy-Guthaben des Servers abgerechnet.</string>
+    <string name="cloud_plugin_add">Anbieter hinzufügen</string>
+    <string name="cloud_plugin_remove">Anbieter entfernen</string>
+    <string name="cloud_plugin_remove_title">%1$s entfernen?</string>
+    <string name="cloud_plugin_remove_body">Seine Modelle verschwinden für alle aus der Modellauswahl. Das Plugin %1$s bleibt installiert.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d Modell</item>
+        <item quantity="other">%1$d Modelle</item>
+    </plurals>
+</resources>

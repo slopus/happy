@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -115,7 +116,7 @@ final class PictureDownloaderTests: XCTestCase {
     }
 
     func testOnlyHTTPIsFetched() async {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("picture-\(UUID().uuidString)")
+        let file = TestScratch.directory.appendingPathComponent("picture-\(UUID().uuidString)")
         try? Data("private".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let data = await downloader().data(file, limit: 1024)

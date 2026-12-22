@@ -21,8 +21,9 @@ class BrowserException(val kind: Kind, val status: Int = 0) : Exception(kind.nam
 }
 
 /**
- * iOS's `BrowserPolicy`: web pages always use the agent's network, never the
- * phone's. Everything a page asks for goes through the in-app proxy
+ * iOS's `BrowserPolicy`: pages in the in-app browser always use the agent's
+ * network, never the phone's. A link opens there only when it names the
+ * agent's computer ([opensLocally]); any other opens in the phone's own browser. Everything a page asks for goes through the in-app proxy
  * ([BrowserProxy]); what may go where is decided here.
  */
 object BrowserPolicy {
@@ -32,6 +33,20 @@ object BrowserPolicy {
     fun route(url: String): Route {
         val uri = runCatching { URI(url) }.getOrNull() ?: return Route.System
         return if (uri.scheme?.lowercase() in WEB_SCHEMES && !hostPort(uri)?.first.isNullOrEmpty()) Route.Web else Route.System
+    }
+
+    /**
+     * Whether a link opens in the phone's own browser (iOS's `opensLocally`),
+     * as desktop opens it in the person's own profile: any web page but one
+     * at a loopback address, which names the agent's computer and opens
+     * through it.
+     */
+    fun opensLocally(url: String): Boolean {
+        if (url.substringBefore(':', "").lowercase() !in setOf("http", "https")) return false
+        val host = Authority.of(url)?.host ?: return false
+        if (host.removePrefix("::ffff:").let { it == "localhost" || it.endsWith(".localhost") || it in setOf("::1", "0.0.0.0", "::") }) return false
+        val parts = host.removePrefix("::ffff:").split('.')
+        return !(parts.size == 4 && parts[0] == "127" && parts.all { part -> part.toIntOrNull()?.let { it in 0..255 } == true })
     }
 
     /**
@@ -158,7 +173,21 @@ object BrowserPolicy {
      * path is one of its version's files.
      */
     fun artifactPath(target: String, artifactId: String, version: Int, vault: String? = null): String {
-        if (!validId(artifactId) || version <= 0 || !target.startsWith("/") || target.startsWith("//") ||
+        if (!validId(artifactId) || version <= 0) throw BrowserException(BrowserException.Kind.Forbidden)
+        val path = bundlePath(target)
+        if (vault != null) {
+            if (path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
+            return "$vault/versions/$version/artifact$target"
+        }
+        val prefix = "/v0/artifacts/$artifactId"
+        if (path.startsWith("/api/")) return prefix + target
+        if (path == "/api" || path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
+        return "$prefix/versions/$version/files$target"
+    }
+
+    /** Check each path segment before either kind of bundled page borrows a token. */
+    internal fun bundlePath(target: String): String {
+        if (!target.startsWith("/") || target.startsWith("//") ||
             target.any { it.code < 33 || it.code == 127 } || '#' in target
         ) throw BrowserException(BrowserException.Kind.Forbidden)
         val path = target.substringBefore('?')
@@ -168,14 +197,7 @@ object BrowserPolicy {
                 decoded.any { it.code < 32 || it.code == 127 }
             ) throw BrowserException(BrowserException.Kind.Forbidden)
         }
-        if (vault != null) {
-            if (path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
-            return "$vault/versions/$version/artifact$target"
-        }
-        val prefix = "/v0/artifacts/$artifactId"
-        if (path.startsWith("/api/")) return prefix + target
-        if (path == "/api" || path == "/") throw BrowserException(BrowserException.Kind.Forbidden)
-        return "$prefix/versions/$version/files$target"
+        return path
     }
 
     /** A `networkId` (happy-agent API.md): 1 to 128 lowercase letters and digits, plus `-` and `_` after the first. Opaque: never parsed. */

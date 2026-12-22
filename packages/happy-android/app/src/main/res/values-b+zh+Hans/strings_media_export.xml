@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">分享…</string>
+    <string name="media_export_save_gallery">保存到相册</string>
+    <string name="media_export_save_downloads">保存到下载</string>
+    <string name="media_export_copy_image">复制图片</string>
+    <string name="media_export_saved_gallery">已保存到相册</string>
+    <string name="media_export_saved_downloads">已保存到下载</string>
+    <string name="media_export_copied">图片已复制</string>
+    <string name="media_export_failed">无法保存，请重试。</string>
+    <string name="media_export_denied">请允许访问存储空间以保存文件。</string>
+    <string name="media_export_copy_text">复制文本</string>
+    <string name="media_export_copied_text">文本已复制</string>
+    <string name="media_export_actions">分享和保存</string>
+</resources>

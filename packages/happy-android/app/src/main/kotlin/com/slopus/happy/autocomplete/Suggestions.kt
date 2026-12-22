@@ -30,6 +30,25 @@ sealed interface Suggestion {
         override val text get() = "@$fullPath"
     }
 
+    /**
+     * The reader's own @happy agent, in a channel's mention list first:
+     * picking it writes the plain `@happy ` that summons it, never a user's
+     * mention (docs/channel-agents.md §7).
+     */
+    data object Happy : Suggestion {
+        override val key get() = "agent-happy"
+        override val text get() = com.slopus.happy.messaging.HappyAgent.TOKEN
+    }
+
+    /**
+     * `@channel`, in a channel's mention list where the server takes it:
+     * picking it writes the plain `@channel ` that mentions every member.
+     */
+    data object Channel : Suggestion {
+        override val key get() = "channel-everyone"
+        override val text get() = com.slopus.happy.messaging.ChannelMention.TOKEN
+    }
+
     /** Someone on the team; picking them writes their mention ([mentionMarkdown]), which the composer shows as "@Name". */
     data class Person(val user: TeamUser, override val text: String) : Suggestion {
         override val key get() = "user-${user.id}"
@@ -62,10 +81,12 @@ class SessionSuggestions(
     private val sessionId: String,
     private val metadata: () -> SessionMetadata?,
     private val files: FileSearchCache,
+    /** A command description's resource in the person's language. */
+    private val describe: (Int) -> String,
 ) : SuggestionSource {
     override suspend fun suggestions(query: String): List<Suggestion> = try {
         when {
-            query.startsWith("/") -> searchCommands(metadata(), query.substring(1), SUGGESTION_LIMIT)
+            query.startsWith("/") -> searchCommands(metadata(), query.substring(1), describe, SUGGESTION_LIMIT)
                 .map { Suggestion.Command(it.command, it.description) }
             query.startsWith("@") -> files.search(sessionId, query.substring(1), SUGGESTION_LIMIT)
                 .map { Suggestion.FileMention(it.fileName, it.filePath, it.fullPath, it.fileType) }

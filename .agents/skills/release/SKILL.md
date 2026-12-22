@@ -326,7 +326,7 @@ App Store / Play signing identity and an explicit store build number.
 ### Version
 
 Native versions are CalVer `YYYY.M.C` (UTC year, unpadded month, a counter
-from 1 each month), counted per platform. Every variant ships the same
+from 1 each month), shared across iOS and Android. Every variant ships the same
 version, and every build of it differs only by build number. Uploading a
 build, to TestFlight or a Play test track, production included, does not
 move the version: any number of builds of 2026.11.1 can go up. `C` moves
@@ -344,16 +344,37 @@ instead. Before any native build, preview or production, from `main` per
 Step 0:
 
 ```bash
-node scripts/native-version.cjs check ios        # or android
+node scripts/native-version.cjs check ios
+node scripts/native-version.cjs check android
 ```
 
-It prints the checked-in version when that is the upcoming release (the
-highest `C` this UTC month's release tags carry, plus one, else 1). If it
-fails, because a version was released or a new month began, run
-`node scripts/native-version.cjs set ios` (it reads origin's tags and writes
-every file that holds the version), commit, push to `main`, and start Step 0
-again. `next` prints the version without writing anything. Never move or
+Both checks must print the same version. The next counter is one above the
+highest public release on either platform this UTC month, or 1 if none.
+Run `node scripts/native-version.cjs set ios` and `node scripts/native-version.cjs set android`
+when stale. Land the changes together on `main` and restart Step 0. For a
+paired release, build both from the same commit and verify the release versions
+match before upload. Each store keeps its own build numbers. `next` prints the version without writing anything. Never move or
 reuse an existing tag.
+
+### Build
+
+Build store artifacts with `scripts/mobile-release/mobile_release.py` (see
+`AGENTS.md`, "Building mobile releases"). It runs Step 0 and the version
+check itself, so don't run them by hand first:
+
+1. Take N from the store: App Store Connect's highest build of the variant's
+   app + 1, or Play's highest versionCode + 1.
+2. Run the script with its secrets attached: `ios --variant production
+   --build N --push`, `ios --variant preview --build N --profile <path>`
+   (download the preview's `IOS_APP_STORE` profile with the plugin), or
+   `android --version-code N`. iOS variants run one after another.
+3. Upload the `file` from the printed `manifest.json` with the App Store
+   Connect or Google Play plugin, check the sha256, and watch processing.
+4. Run `mobile_release.py clean` and leave the Mac.
+
+The iOS step wraps the [local Xcode export](../../../packages/happy-ios/scripts/export/README.md),
+which writes `verified.json`; the script refuses to write a manifest without
+it. Never hand-package an IPA or AAB.
 
 ### Debug symbols
 
@@ -376,6 +397,13 @@ reuse an existing tag.
   Do not fabricate or upload a symbols zip containing stripped libraries. If
   first-party native code is added, the build must produce its symbols and the
   warning must go away.
+  The first-party calls core (`libhappy_calls_core.so`, every ABI the app
+  ships; `verifyReleaseCallsCoreAbis` fails the build otherwise) is built by
+  the NDK pinned in `libs.versions.toml` (`android-ndk`), which AGP also
+  strips it with: that NDK must be installed in the SDK or named by
+  `ANDROID_NDK_HOME`. `BUNDLE-METADATA` must then hold
+  `com.android.tools.build.debugsymbols` with the core's symbol table for each
+  ABI, and the packaged core must be stripped.
 - **iOS:** export uploads the app's own dSYM. "Upload Symbols Failed" for
   `LiveKitWebRTC.framework` or `RustLiveKitUniFFI.framework` is expected: those
   vendor frameworks ship without dSYMs. Any other missing dSYM blocks the

@@ -72,9 +72,10 @@ final class CloudFlowVectorsTests: XCTestCase {
     // MARK: Reading the vectors' events (Vectors.lean's `eventJson`)
 
     private static func home(_ json: JSON?) throws -> Model.Home {
-        guard let json, case .object(let fields) = json, Set(fields.keys) == ["waitlist", "servers"],
-              let waitlist = json["waitlist"]?.flag, let servers = json["servers"]?.items else { throw Unreadable("home", json) }
-        return Model.Home(waitlist: waitlist, servers: try servers.map { try number($0) })
+        guard let json, case .object(let fields) = json, Set(fields.keys) == ["waitlist", "servers", "chat", "chats"],
+              let waitlist = json["waitlist"]?.flag, let servers = json["servers"]?.items,
+              let chat = json["chat"]?.flag, let chats = json["chats"]?.items else { throw Unreadable("home", json) }
+        return Model.Home(waitlist: waitlist, servers: try servers.map { try number($0) }, chat: chat, chats: try chats.map { try number($0) })
     }
 
     private static func number(_ json: JSON?) throws -> Int {
@@ -150,6 +151,9 @@ final class CloudFlowVectorsTests: XCTestCase {
         case "submitted":
             try fields(json, ["type", "name"])
             return .submitted(try number(json["name"]))
+        case "chatCompleted":
+            try fields(json, ["type", "server"])
+            return .chatCompleted(try number(json["server"]))
         case "answer":
             try fields(json, ["type", "ticket", "result"])
             return .answer(try number(json["ticket"]), try result(json["result"]))
@@ -176,7 +180,8 @@ final class CloudFlowVectorsTests: XCTestCase {
         // The vectors' homes say nothing of an account, and neither does a
         // flow replayed from them.
         precondition(home.account == nil)
-        return .object(["waitlist": .bool(home.waitlist), "servers": .array(home.servers.map { .number($0) })])
+        return .object(["waitlist": .bool(home.waitlist), "servers": .array(home.servers.map { .number($0) }),
+                        "chat": .bool(home.chat), "chats": .array(home.chats.map { .number($0) })])
     }
 
     private static func json(_ home: Model.Home?) -> JSON { home.map { json($0) } ?? .null }
@@ -210,6 +215,8 @@ final class CloudFlowVectorsTests: XCTestCase {
         case .naming(let h, let p): return .object(["screen": "naming", "home": json(h), "form": form, "problem": json(p)])
         case .creating(let h, let n, let t):
             return .object(["screen": "creating", "home": json(h), "form": form, "name": .number(n), "ticket": .number(t)])
+        case .creatingChat(let h, let t): return .object(["screen": "creatingChat", "home": json(h), "ticket": .number(t)])
+        case .chatting(let h, let s): return .object(["screen": "chatting", "home": json(h), "server": .number(s)])
         case .connecting(let h, let s, let t): return .object(["screen": "connecting", "home": json(h), "server": .number(s), "ticket": .number(t)])
         case .entering(let h, let s, let t): return .object(["screen": "entering", "home": json(h), "server": .number(s), "ticket": .number(t)])
         case .keeping(let h, let s, let t): return .object(["screen": "keeping", "home": json(h), "server": .number(s), "ticket": .number(t)])
@@ -228,6 +235,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         switch effect {
         case .load(let t): .object(["type": "load", "ticket": .number(t)])
         case .create(let n, let t): .object(["type": "create", "name": .number(n), "ticket": .number(t)])
+        case .createChat(let t): .object(["type": "createChat", "ticket": .number(t)])
         case .ask(let s, let t): .object(["type": "ask", "server": .number(s), "ticket": .number(t)])
         case .enter(let s, let p, let t): .object(["type": "enter", "server": .number(s), "pass": .number(p), "ticket": .number(t)])
         case .keep(let s, let p, let t): .object(["type": "keep", "server": .number(s), "pass": .number(p), "ticket": .number(t)])
@@ -275,7 +283,7 @@ final class CloudFlowVectorsTests: XCTestCase {
         try Self.fields(vectors, ["scenarios", "random"])
         let scenarios = try XCTUnwrap(vectors["scenarios"]?.items)
         let random = try XCTUnwrap(vectors["random"]?.items)
-        XCTAssertEqual(scenarios.count, 30)
+        XCTAssertEqual(scenarios.count, 38)
         XCTAssertEqual(random.count, 200)
         var seen = Seen()
         var names: Set<String> = []
@@ -284,20 +292,20 @@ final class CloudFlowVectorsTests: XCTestCase {
             names.insert(name)
             try replay(try XCTUnwrap(scenario["steps"]?.items, name), name, seen: &seen)
         }
-        XCTAssertEqual(names.count, 30, "a scenario is named twice")
+        XCTAssertEqual(names.count, 38, "a scenario is named twice")
         for (index, trace) in random.enumerated() {
             let steps = try XCTUnwrap(trace.items, "random \(index)")
             XCTAssertEqual(steps.count, 50, "random \(index)")
             try replay(steps, "random \(index)", seen: &seen)
         }
         XCTAssertGreaterThan(seen.steps, 200 * 50)
-        // The model's 14 screens, 13 events, 7 results and 8 effects, all met.
-        XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "connecting", "entering",
-                                      "keeping", "failed", "reserved", "banned", "entered"])
+        // The model's 16 screens, 14 events, 7 results and 9 effects, all met.
+        XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "creatingChat", "chatting",
+                                      "connecting", "entering", "keeping", "failed", "reserved", "banned", "entered"])
         XCTAssertEqual(seen.events, ["opened", "openedKept", "dismissed", "signedIn", "back", "retry", "serverTapped", "createTapped", "submitted",
-                                     "anotherAccount", "sessionEnded", "tick", "answer"])
+                                     "chatCompleted", "anotherAccount", "sessionEnded", "tick", "answer"])
         XCTAssertEqual(seen.results, ["home", "created", "rejected", "admitted", "ready", "failed", "expired"])
-        XCTAssertEqual(seen.effects, ["load", "create", "ask", "enter", "keep", "open", "signOut", "close"])
+        XCTAssertEqual(seen.effects, ["load", "create", "createChat", "ask", "enter", "keep", "open", "signOut", "close"])
     }
 
     /// The replay can fail: a `step` that differs from the model in one

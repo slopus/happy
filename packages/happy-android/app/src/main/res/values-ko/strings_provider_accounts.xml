@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_provider_accounts.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="provider_accounts_title">추론</string>
+    <string name="provider_accounts_section">계정</string>
+    <string name="provider_accounts_system">시스템 로그인 사용 중</string>
+    <string name="provider_accounts_internal">Happy에 로그인됨</string>
+    <string name="provider_accounts_configured">설정 파일에서 구성됨</string>
+    <string name="provider_accounts_sign_in_again">다시 로그인</string>
+    <string name="provider_accounts_in_progress">진행 중</string>
+    <string name="provider_accounts_update_token">토큰 업데이트</string>
+    <string name="provider_accounts_footer">여기서 로그인하면 이 계정에 Happy 전용 로그인이 생기며, 더 이상 시스템 로그인을 사용하지 않습니다.</string>
+    <string name="provider_accounts_owner_only">계정 로그인 방식은 팀 소유자만 변경할 수 있습니다.</string>
+    <string name="provider_accounts_not_installed">로그인하려면 컴퓨터에 %1$s을(를) 설치하세요.</string>
+    <string name="provider_accounts_computer_only">이 계정은 휴대폰이 아닌 컴퓨터에서 로그인합니다.</string>
+    <string name="provider_accounts_empty">구독으로 로그인하는 계정이 없습니다.</string>
+    <string name="provider_accounts_all_off">이 Happy Agent의 모든 계정이 꺼져 있습니다.</string>
+    <string name="provider_accounts_load_failed">계정을 불러오지 못했습니다.</string>
+    <string name="provider_accounts_off">꺼짐</string>
+    <string name="provider_accounts_needs_sign_in">%1$s부터 로그인 필요</string>
+    <string name="provider_accounts_needs_sign_in_bare">로그인 필요</string>
+    <string name="provider_accounts_refresh_failed">갱신 실패 · %1$s · 마지막 시도 %2$s</string>
+    <string name="provider_accounts_refresh_failed_bare">갱신 실패 · 마지막 시도 %1$s</string>
+    <string name="provider_accounts_refresh_failed_expires">갱신 실패 · %1$s · %2$s 후 만료</string>
+    <string name="provider_accounts_refresh_failed_expires_bare">갱신 실패 · %1$s 후 만료</string>
+    <string name="provider_accounts_refresh_failed_expired">갱신 실패 · %1$s · 로그인 만료됨</string>
+    <string name="provider_accounts_refresh_failed_expired_bare">갱신 실패 · 로그인 만료됨</string>
+    <string name="provider_accounts_system_login">시스템 로그인</string>
+    <string name="provider_accounts_used">%1$s 사용</string>
+    <string name="provider_accounts_not_used">아직 사용 안 함</string>
+    <string name="provider_accounts_refreshed">%1$s 갱신</string>
+    <string name="provider_accounts_last_checked">마지막 확인 %1$s</string>
+    <string name="provider_accounts_ago">%1$s 전</string>
+    <string name="provider_accounts_enabled">사용</string>
+    <string name="provider_accounts_login">로그인</string>
+    <string name="provider_accounts_last_used">마지막 사용</string>
+    <string name="provider_accounts_last_refresh">마지막 갱신</string>
+    <string name="provider_accounts_token_expires">토큰 만료</string>
+    <string name="provider_accounts_token_expired">만료됨</string>
+    <string name="provider_accounts_in">%1$s 후</string>
+    <string name="provider_accounts_refresh_error">마지막 갱신 오류</string>
+    <string name="provider_accounts_since">%1$s부터</string>
+    <string name="provider_accounts_source">출처</string>
+    <string name="provider_accounts_toggle_failed">계정을 변경하지 못했습니다</string>
+    <string name="provider_sign_in_starting">로그인을 시작하는 중…</string>
+    <string name="provider_sign_in_enter_code">로그인 페이지에 이 코드를 입력하세요</string>
+    <string name="provider_sign_in_open">로그인 페이지 열기</string>
+    <string name="provider_sign_in_paste_intro">로그인 페이지를 연 뒤 표시되는 코드를 붙여넣으세요.</string>
+    <string name="provider_sign_in_paste_code">코드 붙여넣기</string>
+    <string name="provider_sign_in_checking">확인 중…</string>
+    <string name="provider_sign_in_on_computer">이 로그인은 컴퓨터의 브라우저에서 완료됩니다. 컴퓨터에서 완료하거나 취소하세요.</string>
+    <string name="provider_sign_in_done">로그인됨</string>
+    <string name="provider_sign_in_done_action">완료</string>
+    <string name="provider_sign_in_close">닫기</string>
+    <string name="provider_sign_in_expired">로그인이 만료되었습니다</string>
+    <string name="provider_sign_in_save_failed">로그인 정보를 저장하지 못했습니다</string>
+    <string name="provider_sign_in_kept">계정은 기존 로그인을 그대로 유지합니다.</string>
+    <string name="provider_token_hint">컴퓨터에서 `claude setup-token`으로 받은 토큰을 붙여넣으세요.</string>
+    <string name="provider_token_updated">토큰이 업데이트되었습니다</string>
+    <string name="provider_token_failed">토큰을 업데이트하지 못했습니다</string>
+</resources>

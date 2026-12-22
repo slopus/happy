@@ -10,6 +10,9 @@ import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.SignInError
 import com.slopus.happy.analytics.SignInMethod
+import com.slopus.happy.analytics.SignInFlow
+import com.slopus.happy.analytics.JoinError
+import com.slopus.happy.analytics.JoinFailedVia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -35,6 +38,13 @@ sealed interface ServerSignInState {
     data class Finishing(val server: String) : ServerSignInState
 
     /**
+     * A Happy Cloud server, with the account signed out: its token is the
+     * account's, so the account signs in first ([ServerSignInFlow.awaitAccount]),
+     * and [ServerSignInFlow.retry] goes on from there.
+     */
+    data class AccountRequired(val server: String) : ServerSignInState
+
+    /**
      * A new team member: the server needs a name before it lets them in.
      * [suggested] is the server's (on Happy Cloud, the account's) to start
      * from; [photo] the picture chosen, a prepared JPEG sent after the name
@@ -46,10 +56,12 @@ sealed interface ServerSignInState {
         val failed: Boolean = false,
         val suggested: String? = null,
         val photo: ByteArray? = null,
+        /** The email the server suggested with the name, saved with it: where a name falls back from ([nameFromEmail]). */
+        val email: String? = null,
     ) : ServerSignInState
 
     /** Kept; [photoFailed]: the name was saved and the picture chosen with it wasn't. */
-    data class Done(val account: AgentConnection, val photoFailed: Boolean = false) : ServerSignInState
+    data class Done(val account: AgentConnection, val photoFailed: Boolean = false, val profiled: Boolean = false) : ServerSignInState
 
     data class Failed(val server: String?, val reason: ServerAuthException.Reason) : ServerSignInState
 
@@ -67,6 +79,7 @@ val ServerSignInState.server: String? get() = when (this) {
     is ServerSignInState.Ready -> server
     is ServerSignInState.InBrowser -> server
     is ServerSignInState.Finishing -> server
+    is ServerSignInState.AccountRequired -> server
     is ServerSignInState.NeedsName -> server
     is ServerSignInState.Done -> null
     is ServerSignInState.Failed -> server
@@ -95,7 +108,7 @@ interface SignInSteps {
  * retries came before, as the server's ([AnalyticsAccounts]): a team
  * server's `sign_in_completed` (and, for one release, `team_server_signed_in`),
  * a Happy Cloud server new to the phone its `cloud_server_joined`
- * ([joinedVia]), either one's `sign_in_failed`; nothing when it was left.
+ * ([joinedVia]), either one's `sign_in_failed`, or `sign_in_cancelled` when a team sign-in is left.
  */
 class ServerSignInFlow(
     private val scope: CoroutineScope,
@@ -137,6 +150,8 @@ class ServerSignInFlow(
     private var reported = false
     /** The server had no profile for the person: they were asked for a name. */
     private var newMember = false
+    /** A team server's sign-in page was opened: `sign_in_started` told. */
+    private var begun = false
     /** The sign-in added a connection this phone didn't have: a Happy Cloud server's is its join. */
     private var added = false
 
@@ -171,11 +186,16 @@ class ServerSignInFlow(
                 null
             }
             newMember = true
-            mutableState.value = ServerSignInState.NeedsName(address, suggested = suggestion?.name)
+            mutableState.value = ServerSignInState.NeedsName(address, suggested = suggestion?.name, email = suggestion?.email)
         }
     }
 
-    /** Starts signing in to [address]: a scanned code's origin, or a server signing in again. */
+    /**
+     * Starts signing in to [address]: a scanned code's origin, or a server
+     * signing in again. Never a Happy Cloud server's, whose token is the
+     * account's ([startWith], [awaitAccount]): what it advertises is no
+     * sign-in an app can use.
+     */
     fun start(address: String) {
         val parsed = try {
             ServerAuthClient.parseAddress(address)
@@ -184,6 +204,10 @@ class ServerSignInFlow(
             return
         }
         origin = parsed
+        if (HappyCloud.isServer(parsed.value)) {
+            mutableState.value = ServerSignInState.Failed(parsed.value, ServerAuthException.Reason.SignInRequired)
+            return
+        }
         mutableState.value = ServerSignInState.Checking(parsed.value)
         run(parsed.value) {
             // Display order: the first sign-in this app knows is the server's own choice.
@@ -206,6 +230,11 @@ class ServerSignInFlow(
             return null
         }
         pending = next
+        // A team server's page opened: its sign-in begun, once however often the page is opened again.
+        if (!begun) {
+            begun = true
+            record(AnalyticsEvent.SignInStarted(SignInFlow.TeamServer, began), AnalyticsAccounts.server(origin.value))
+        }
         mutableState.value = ServerSignInState.InBrowser(origin.value, method)
         return next.authorizeUrl
     }
@@ -241,6 +270,25 @@ class ServerSignInFlow(
         run(parsed.value, limit = CONNECT_MILLIS) { signedIn(parsed, token(parsed)) }
     }
 
+    /**
+     * [startWith], once the Happy Cloud account is signed in: until then
+     * [ServerSignInState.AccountRequired], and [retry] starts it. False,
+     * with nothing changed, where there is no token source to wait with.
+     */
+    fun awaitAccount(address: String? = origin?.value, token: (suspend (AgentOrigin) -> Pair<OAuthGrant, OAuthCredential>)? = tokenSource): Boolean {
+        tokenSource = token ?: return false
+        val parsed = try {
+            ServerAuthClient.parseAddress(address ?: return false)
+        } catch (e: ServerAuthException) {
+            mutableState.value = ServerSignInState.Failed(null, e.reason)
+            return true
+        }
+        job?.cancel()
+        origin = parsed
+        mutableState.value = ServerSignInState.AccountRequired(parsed.value)
+        return true
+    }
+
     /** Resume the admitted server with its kept sign-in, not a second account token or a browser. */
     fun resumeKept(address: String, id: String) {
         waitlistKept = id
@@ -262,7 +310,7 @@ class ServerSignInFlow(
     private suspend fun signedIn(origin: AgentOrigin, signedIn: Pair<OAuthGrant, OAuthCredential>) {
         grant = signedIn
         verified = false
-        if ((tokenSource != null || HappyCloud.isServer(origin.value)) && !admitted(origin)) return
+        if (tokenSource != null && !admitted(origin)) return
         enter(origin)
     }
 
@@ -277,7 +325,7 @@ class ServerSignInFlow(
         verify(origin, token, beforeProfile = true)
         suggestion = auth.suggestedProfile(origin, token)
         newMember = true
-        mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name)
+        mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name, email = suggestion?.email)
     }
 
     /** Whether the Happy Cloud server at [origin] lets the grant held in; when it doesn't, that is the screen. */
@@ -416,7 +464,7 @@ class ServerSignInFlow(
                 }
             } ?: false
             try {
-                finish(photoFailed)
+                finish(photoFailed, profiled = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServerAuthException) {
@@ -457,7 +505,7 @@ class ServerSignInFlow(
         reported = true
         val cloud = HappyCloud.isServer(origin?.value)
         val method = if (cloud) SignInMethod.HappyCloud else SignInMethod.TeamServer
-        // Left without signing in sends nothing; only a connection new to this phone is a join.
+        // Only a connection new to this phone is a join.
         val state = mutableState.value
         val events = when (state) {
             is ServerSignInState.Done -> when {
@@ -467,21 +515,38 @@ class ServerSignInFlow(
                     AnalyticsEvent.TeamServerSignedIn,
                 )
             }
-            is ServerSignInState.Failed -> listOf(AnalyticsEvent.SignInFailed(method, AnalyticsReasons.signIn(state.reason)))
-            is ServerSignInState.NeedsName -> listOfNotNull(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired).takeIf { state.failed })
-            else -> emptyList()
+            is ServerSignInState.Failed -> listOfNotNull(
+                AnalyticsEvent.SignInFailed(method, AnalyticsReasons.signIn(state.reason)),
+                // A Happy Cloud server that would have been added: its join failed.
+                joinFailedVia?.takeIf { cloud && replacing == null }?.let {
+                    AnalyticsEvent.CloudServerJoinFailed(it, if (state.reason == ServerAuthException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
+                },
+            )
+            // A person can also leave during the callback or at the name prompt.
+            else -> when {
+                state is ServerSignInState.NeedsName && state.failed -> listOf(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired))
+                begun -> listOf(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, began))
+                else -> emptyList()
+            }
         }
         val account = (state as? ServerSignInState.Done)?.account?.let { AnalyticsAccounts.of(it) } ?: AnalyticsAccounts.server(origin?.value)
         events.forEach { record(it, account) }
     }
 
-    private suspend fun finish(photoFailed: Boolean = false) {
+    /** How a Happy Cloud server that couldn't be added was being added, as `cloud_server_join_failed` names it. */
+    private val joinFailedVia: JoinFailedVia? get() = when (joinedVia) {
+        CloudJoinVia.InviteLink -> JoinFailedVia.InviteLink
+        CloudJoinVia.SignIn -> JoinFailedVia.SignIn
+        CloudJoinVia.InviteCode, null -> null
+    }
+
+    private suspend fun finish(photoFailed: Boolean = false, profiled: Boolean = false) {
         val origin = origin ?: return
         val onboarded = replacing.takeIf { grant == null }
         if (onboarded != null) {
             // Onboarded with the token it had: the connection goes on as it was.
             connections.update(onboarded) { it.copy(signInRequired = false, profileRequired = false) }
-            connections.accounts.value.firstOrNull { it.id == onboarded }?.let { mutableState.value = ServerSignInState.Done(it, photoFailed) }
+            connections.accounts.value.firstOrNull { it.id == onboarded }?.let { mutableState.value = ServerSignInState.Done(it, photoFailed, profiled) }
             return
         }
         val (granted, credential) = grant ?: return
@@ -490,13 +555,14 @@ class ServerSignInFlow(
         val userId = member ?: auth.check(origin, granted.access.value).let { (authenticated, userId) -> userId.takeIf { authenticated } }
             ?: throw ServerAuthException(ServerAuthException.Reason.Rejected)
         // Its onboarding first, given up after a few seconds: home then reads it itself.
-        if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
+        val onboarding = if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) } else null
         val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
         val account = kept.account
+        onboarding?.let { keepOnboarding(account.onboardingKey, it) }
         // Kept while waitlisted, it was added then.
         added = kept.added || added
         grant = null
-        mutableState.value = ServerSignInState.Done(account, photoFailed)
+        mutableState.value = ServerSignInState.Done(account, photoFailed, profiled)
         if (replacing != null && account.id != replacing) onReplaced(account.id)
     }
 
@@ -576,3 +642,17 @@ class ServerSignInFlow(
         const val CONNECT_MILLIS = 30_000L
     }
 }
+
+/**
+ * A name for a new member who has none to give (an account signed up with its email alone): the email's local part,
+ * its `+tag` dropped and its dots, dashes and underscores read as spaces, each word capitalised (`sam.lee+happy@…` is
+ * "Sam Lee"). Null where there is no email, or nothing of a name in it.
+ */
+fun nameFromEmail(email: String?): String? {
+    val local = email?.substringBefore('@')?.substringBefore('+')?.trim().orEmpty()
+    val words = local.split('.', '_', '-', ' ').filter { it.isNotBlank() }
+    if (words.isEmpty()) return null
+    return words.joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }.take(MAX_SUGGESTED_NAME)
+}
+
+private const val MAX_SUGGESTED_NAME = 60

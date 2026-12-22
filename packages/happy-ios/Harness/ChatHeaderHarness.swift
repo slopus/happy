@@ -87,7 +87,7 @@ final class ChatHeaderHarness {
             guard let list = chat.view.firstSubview(of: AgentChatUltraList.self) else { return }
             let key = ChatPlanner.Key(width: chat.view.bounds.width, maxContentWidth: ContentWidth.maxWidth, environment: chat.traitCollection.textEnvironment)
             let plans = Self.words.enumerated().map { index, said in
-                ChatPlanner.plan(ChatItem(id: "m\(index)", role: said.0, pieces: [.text(said.1)], delivery: .sent), key: key, copied: false, syntax: session.syntax)
+                ChatPlanner.plan(ChatItem(id: "m\(index)", role: said.0, pieces: [.text(said.1)], delivery: .sent), key: key, copied: nil, syntax: session.syntax)
             }
             list.apply(plans)
             try await Task.sleep(for: .milliseconds(300))

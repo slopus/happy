@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">답장</string>
+    <string name="messaging_forward">전달</string>
+    <string name="messaging_reply_photo">사진</string>
+    <string name="messaging_reply_video">동영상</string>
+    <string name="messaging_reply_card">카드</string>
+    <string name="messaging_reply_earlier">이전 메시지</string>
+    <string name="messaging_reply_deleted">삭제된 메시지</string>
+    <string name="messaging_reply_open">원본 메시지 보기</string>
+    <string name="messaging_reply_gone">답장하려는 메시지가 삭제되었습니다.</string>
+    <string name="messaging_reply_cancel">답장 취소</string>
+    <string name="messaging_agent_name">Happy(%1$s 님의 에이전트)</string>
+    <string name="messaging_forwarded_from">%1$s에게서 전달됨</string>
+    <string name="messaging_forwarded_from_in">%1$s에게서 전달됨(#%2$s)</string>
+    <string name="messaging_forward_to">전달 대상…</string>
+    <string name="messaging_forwarding_from">%1$s의 메시지 전달</string>
+    <string name="messaging_forward_cancel">전달 취소</string>
+    <string name="messaging_forward_gone">메시지가 삭제되었습니다.</string>
+</resources>

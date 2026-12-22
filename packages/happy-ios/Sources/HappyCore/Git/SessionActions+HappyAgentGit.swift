@@ -18,7 +18,7 @@ extension SessionActions {
     public func getHappyAgentGitState(sessionId: String) async throws -> HappyAgentGitState {
         try requireHappyAgentGit(sessionId)
         let response = try await call(sessionId: sessionId, method: "gitState", params: .object([:])) ?? .null
-        let invalid = "Happy Agent returned an invalid Git state."
+        let invalid = L.native_gitPreview_happyAgentReturnedAn
         try gitValidateFailure(response, invalid: invalid)
         guard response["success"] == .bool(true), let git = response["git"] else {
             throw SessionActionError.failed(invalid)
@@ -46,7 +46,7 @@ extension SessionActions {
             let params: JSONValue = after ? .object(["path": .string(path)])
                 : .object(["path": .string(path), "revision": .string(revision)])
             let response = try await call(sessionId: sessionId, method: after ? "readFile" : "readFileAtRevision", params: params) ?? .null
-            let invalid = "Happy Agent returned an invalid file response."
+            let invalid = L.native_gitPreview_happyAgentReturnedAn_2
             try gitValidateFailure(response, invalid: invalid)
             guard response["success"] == .bool(true), let content = response["content"]?.stringValue,
                   !after || gitHash(response["hash"]?.stringValue) else { throw SessionActionError.failed(invalid) }
@@ -63,16 +63,16 @@ enum HappyAgentGitFileRead {
         _ file: HappyAgentGitFile, side: @Sendable (_ path: String?, _ after: Bool) async -> Result<String?, any Error>
     ) async throws -> HappyAgentFileContent {
         switch file.status {
-        case .conflicted: return .message("This file has unresolved conflicts and cannot be previewed.")
-        case .submodule: return .message("Submodule changes cannot be previewed.")
-        case .type_changed: return .message("This file changed type and cannot be previewed.")
+        case .conflicted: return .message(L.native_gitPreview_thisFileHasUnresolved)
+        case .submodule: return .message(L.native_gitPreview_submoduleChangesCannotBe)
+        case .type_changed: return .message(L.native_gitPreview_thisFileChangedType)
         default: break
         }
         let before = file.status == .added || file.status == .untracked ? nil : file.previousPath ?? file.path
         let after = file.status == .deleted ? nil : file.path
-        guard before != nil || after != nil else { return .message("This file has no readable comparison side.") }
+        guard before != nil || after != nil else { return .message(L.native_gitPreview_thisFileHasNo) }
         if file.binary, [before, after].compactMap({ $0 }).contains(where: { gitImageMIME($0) == nil }) {
-            return .message("Binary file changes cannot be previewed.")
+            return .message(L.native_gitPreview_binaryFileChangesCannot)
         }
         // Both calls settle before either error is surfaced, as in Promise.allSettled.
         async let oldResult = side(before, false)
@@ -85,8 +85,8 @@ enum HappyAgentGitFileRead {
             for (path, content) in [(before, oldContent), (after, newContent)] {
                 guard let path, let content else { uris.append(nil); continue }
                 let (bytes, normalized) = try GitFileDecoding.inspectBase64(content)
-                guard !bytes.isEmpty else { return .message("Image content is empty.") }
-                guard let mime = gitImageMIME(path) else { return .message("Binary file changes cannot be previewed.") }
+                guard !bytes.isEmpty else { return .message(L.native_gitPreview_imageContentIsEmpty) }
+                guard let mime = gitImageMIME(path) else { return .message(L.native_gitPreview_binaryFileChangesCannot) }
                 uris.append("data:\(mime);base64,\(normalized)")
             }
             return .image(before: uris[0], after: uris[1])
@@ -152,13 +152,13 @@ enum GitFileDecoding {
     static func text(old: String, new: String) throws -> HappyAgentFileContent {
         let oldData = try inspect(old)
         let newData = try inspect(new)
-        guard let oldText = decodeUTF8(oldData) else { return .message("This file is not valid UTF-8 text.") }
-        if oldText.contains("\0") { return .message("This file contains binary data and cannot be shown as text.") }
-        guard let newText = decodeUTF8(newData) else { return .message("This file is not valid UTF-8 text.") }
-        if newText.contains("\0") { return .message("This file contains binary data and cannot be shown as text.") }
+        guard let oldText = decodeUTF8(oldData) else { return .message(L.native_gitPreview_thisFileIsNot) }
+        if oldText.contains("\0") { return .message(L.native_gitPreview_thisFileContainsBinary) }
+        guard let newText = decodeUTF8(newData) else { return .message(L.native_gitPreview_thisFileIsNot) }
+        if newText.contains("\0") { return .message(L.native_gitPreview_thisFileContainsBinary) }
         let oldLines = lines(oldData)
         guard oldLines <= maxLines, lines(newData) <= maxLines - oldLines else {
-            return .message("This file has too many lines to preview here.")
+            return .message(L.native_gitPreview_thisFileHasToo)
         }
         return .text(oldText: oldText, newText: newText)
     }

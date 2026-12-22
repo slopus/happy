@@ -5,7 +5,7 @@ public enum SessionReadinessError: LocalizedError, Equatable, Sendable {
     case notReady
 
     public var errorDescription: String? {
-        "The message was not sent: this session has not finished syncing. Please try again."
+        L.native_sessionReadiness_theMessageWasNot
     }
 }
 

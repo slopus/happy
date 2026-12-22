@@ -62,6 +62,43 @@ recorded there.
 | `open-hands.json`  | `7b5b9d98156057d2fb4cb895f0a462e943942be190dd0a302935e2ef306420b4` |
 | `cloud-variation.json` | `4833ea8c714e353818667d8c8e39ce807273e86c79c2d473f2331a00526600aa` |
 
+## `mirror-ball.json`, onboarding's Add a card
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 15 December 2026, byte for byte (desktop's copy is already compact;
+SHA-256 `58f32f20c8ac9d81f1cc403f6a473e1ff4480cd6aff986d1327efcc95d060a81`, as
+desktop's `PROVENANCE.md` records it). Desktop records it as supplied by the
+project owner on 26 August 2026, upstream and licence not recorded there.
+Steve chose it for the card step (`OnboardingCardViewController`, the
+`mirrorBall` scene) on 15 December 2026.
+
+## `monkey-hear-no-evil.json`, new work made private
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 18 December 2026 (`e2bd5ba`; desktop's copy is already compact,
+SHA-256 `ac6eb10983eba058156d8ec1b34e5a1239a6378fb83a8ad11f7a5d61cb61634b`, as
+desktop's `PROVENANCE.md` records it), with **one change**: its hands' track
+matte is made a mask. In desktop's file the hand's precomp (`comp_0`) clips
+`Left hand` to `Shape Layer 1`, a still, opaque white shape used only as an
+alpha matte (`td`/`tt`), which `StateSceneTests` keeps out of every scene. That
+layer is gone, `Left hand` has no `tt`, and the two `Pre-comp 1` layers that
+draw `comp_0` each carry the same shape as an additive mask, its path taken
+into `comp_0`'s space through `Null 8` and the matte's own still transform
+(×1.12, then (429.873, 250.04): `Null 8`'s anchor and position, the matte's
+position and scale). Nothing else was touched: no shape, timing or colour.
+Drawn frame by frame (0–136) by Lottie's Core Animation and main-thread
+engines on iOS and by lottie-android, it is pixel for pixel desktop's
+file. Committed compact, SHA-256
+`f5a3569121ec8dd22b939898032094a0e5543e0c092d8fb3f739c5db9392d617`.
+
+It keeps the licence desktop records for it: supplied by the project owner on
+27 August 2026, upstream and licence not recorded there. Its meaning is
+desktop's own: nobody outside can listen to this. It stands over new work
+while Private is on (`NewWorkPanel`, the `monkeyHearNoEvil` scene; Steve,
+18 December 2026).
+`packages/happy-android/app/src/main/res/raw/state_monkey_hear_no_evil.json`
+is the same bytes.
+
 ## `podcast-mic.json`, voice's sheets
 
 Not desktop's, and not under `LICENSE` here. Supplied with the request for

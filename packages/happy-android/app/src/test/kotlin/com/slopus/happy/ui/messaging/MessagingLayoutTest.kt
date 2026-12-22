@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.messaging
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -25,11 +27,15 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.Wire
+import com.slopus.happy.messaging.ChannelChange
+import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.ChannelNames
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.Delivery
+import com.slopus.happy.conversation.ServiceSaid
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.SpanStyle
 import com.slopus.happy.ui.chat.MessageTags
@@ -86,7 +92,7 @@ class MessagingLayoutTest {
 
     private val opened = mutableListOf<String>()
     private val leaves = mutableListOf<String>()
-    private val levels = mutableListOf<Pair<String, NotifyLevel>>()
+    private val levels = mutableListOf<Pair<String, NotifyLevel?>>()
     private val messaging = MessagingRowActions(
         onOpen = { opened += it }, onCreate = {}, onBrowse = {}, onNewDm = {},
         onMarkRead = {}, onMarkUnread = {}, onLeave = { leaves += it }, onNotify = { id, level -> levels += id to level },
@@ -114,9 +120,31 @@ class MessagingLayoutTest {
         assertEquals("the newest DM first", listOf("d-grace", "d-group"), dms.map { it.channelId })
         assertEquals("a DM names everyone but the reader", listOf("u-grace", "u-linus", "u-margaret"), dms[1].people.map { it.id })
         showHome()
-        rule.node(MessagingTags.sectionTitle("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.title("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
         rule.onNodeWithText("Channels").assertExists()
         rule.onNodeWithText("Direct messages").assertExists()
+    }
+
+    @Test
+    fun channelsAndDirectMessagesComeAboveTheBotsAsOnIos() {
+        val bootstrap = JsonObject(
+            Wire.bootstrap(
+                bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
+                tasks = listOf(Wire.task("t1", "Fix links", Wire.agent("at1"))),
+                memberships = listOf(Wire.membership("t1", "1")),
+                projects = listOf(Wire.project("p1", "Site", listOf(Wire.agent("ap1")))),
+            ) + ("profile" to buildJsonObject { put("userId", MessagingFixtures.ME) }),
+        )
+        val rows = AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), users = MessagingFixtures.people, messaging = MessagingFixtures.list).rows
+        fun at(predicate: (AgentFeedRow) -> Boolean) = rows.indexOfFirst(predicate).also { assertTrue("missing row", it >= 0) }
+        val bot = at { it is AgentFeedRow.Conversation && it.agentId == "ab1" }
+        val channels = at { it is AgentFeedRow.Section && it.section == AgentFeedSection.Channels }
+        val dms = at { it is AgentFeedRow.Section && it.section == AgentFeedSection.DirectMessages }
+        val task = at { it is AgentFeedRow.Conversation && it.agentId == "at1" }
+        val project = at { it is AgentFeedRow.Folder && it.id == "p1" }
+        assertTrue("Channels, then Direct messages, then the bots, Recent and projects: $rows", channels < dms && dms < bot && bot < task && task < project)
     }
 
     @Test
@@ -143,7 +171,7 @@ class MessagingLayoutTest {
     @Test
     fun anUnreadCountNeverChangesARowsHeight() {
         showHome()
-        for (key in listOf("channel-c-general", "channel-c-design", "channel-c-random", "channel-c-releases", "dm-d-grace", "add-channels")) {
+        for (key in listOf("channel-c-general", "channel-c-design", "channel-c-random", "channel-c-releases", "dm-d-grace")) {
             assertDp("$key keeps home's 48 row", 48, rule.node(AgentHomeTags.row(key)).bounds.height)
         }
         // Past 99 the count reads 99+; 150 here.
@@ -182,14 +210,85 @@ class MessagingLayoutTest {
     }
 
     @Test
+    fun aMutedChannelStillHasItsBadgeAndCanPinTheInheritedLevel() {
+        val general = MessagingFixtures.list["c-general"]!!
+        val muted = general.copy(
+            channel = general.channel.copy(defaultNotify = NotifyLevel.None),
+            membership = general.membership.copy(notify = NotifyLevel.None, notifyInherited = true),
+        )
+        showHome(feed(MessagingFixtures.list.copy(channels = listOf(muted))))
+        inRow("channel-c-general", MessagingTags.BADGE).assertExists()
+        inRow("channel-c-general", AgentHomeTags.ROW_TITLE).performTouchInput { longClick() }
+        rule.node(MessagingTags.NOTIFICATIONS).performClick()
+        rule.node(MessagingTags.FOLLOW).assertExists()
+        rule.node(MessagingTags.notify(NotifyLevel.None)).performClick()
+        assertEquals(listOf("c-general" to NotifyLevel.None), levels)
+    }
+
+    @Test
+    fun channelDefaultsAreSeparateFromPersonalChoicesAndOnlyForManagers() {
+        val channel = MessagingFixtures.channel("c", "general").copy(defaultNotify = NotifyLevel.Mentions)
+        val member = MessagingFixtures.joined(channel)
+        val joined = mutableStateOf(member)
+        val owner = mutableStateOf(false)
+        val saves = mutableListOf<ChannelChange>()
+        val actions = ChannelSettingsActions(onSave = { saves += it }, onNotify = { levels += "c" to it })
+        rule.setHappyContent {
+            ChannelSettingsScreen(ChannelView(joined.value), MessagingFixtures.ME, MessagingFixtures.people, false, null, actions, owner.value)
+        }
+        val all = ChannelPagesTags.defaultNotify(NotifyLevel.All)
+        rule.node(all).assertDoesNotExist()
+        rule.node(ChannelPagesTags.FOLLOW).performClick()
+        assertEquals(listOf("c" to null), levels)
+        owner.value = true
+        rule.node(all).performClick()
+        assertEquals(listOf(ChannelChange(defaultNotify = NotifyLevel.All)), saves)
+        owner.value = false
+        val admin = MessagingFixtures.joined(channel, admin = true)
+        joined.value = admin.copy(membership = admin.membership.copy(notifyInherited = true))
+        rule.node(all).assertExists()
+        rule.node(ChannelPagesTags.notify(NotifyLevel.Mentions)).performScrollTo().performClick()
+        assertEquals("c" to NotifyLevel.Mentions, levels.last())
+        joined.value = MessagingFixtures.joined(channel.copy(defaultNotify = null), admin = true)
+        rule.node(all).assertDoesNotExist()
+        rule.node(ChannelPagesTags.FOLLOW).assertDoesNotExist()
+        owner.value = true
+        joined.value = MessagingFixtures.joined(MessagingFixtures.dm("d", "u-grace").copy(defaultNotify = NotifyLevel.All))
+        rule.node(all).assertDoesNotExist()
+        rule.node(ChannelPagesTags.FOLLOW).assertDoesNotExist()
+    }
+
+    @Test
+    fun withNothingYetChannelsAndDirectMessagesStillOfferTheirPlus() {
+        val bootstrap = JsonObject(Wire.bootstrap() + ("profile" to buildJsonObject { put("userId", MessagingFixtures.ME) }))
+        showHome(AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), users = MessagingFixtures.people, messaging = MessagingList(available = true, loaded = true)))
+        rule.node(com.slopus.happy.ui.connection.AgentHomeTags.EMPTY).assertDoesNotExist()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("channels")).assertExists()
+        rule.node(com.slopus.happy.ui.connection.HomeSectionTags.add("dms")).assertExists()
+    }
+
+    /** The server's layout never places what the reader hid, so a row for it would stand on top for good. */
+    @Test
+    fun whatTheReaderHidHasNoRow() {
+        val list = MessagingFixtures.list.copy(channels = MessagingFixtures.list.channels.map {
+            if (it.id == "d-group" || it.id == "c-random") it.copy(membership = it.membership.copy(hidden = true)) else it
+        })
+        val ids = feed(list).rows.mapNotNull { (it as? AgentFeedRow.Channel)?.channelId ?: (it as? AgentFeedRow.DirectMessage)?.channelId }
+        assertEquals(setOf("c-general", "c-design", "c-releases", "d-grace"), ids.toSet())
+        assertEquals(4, ids.size)
+    }
+
+    @Test
     fun aServerWithoutMessagingHasNoSections() {
         val rows = feed(MessagingList(available = false, loaded = true)).rows
-        assertTrue(rows.none { it is AgentFeedRow.Channel || it is AgentFeedRow.MessagingAdd })
+        assertTrue(rows.none { it is AgentFeedRow.Channel || it is AgentFeedRow.DirectMessage })
     }
 
     private var sent = mutableListOf<Pair<String, List<String>>>()
 
     private var details = 0
+
+    private val openedPeople = mutableListOf<String>()
 
     private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general, media: Boolean = false, rtl: Boolean = false) = rule.setHappyContent {
         // "Today" is the fixtures' own day.
@@ -198,7 +297,7 @@ class MessagingLayoutTest {
             androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
         ) {
             ChannelScreen(
-                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }),
+                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions, _ -> sent += text to mentions }, onOpenPerson = { openedPeople += it }),
                 onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
             )
         }
@@ -293,7 +392,12 @@ class MessagingLayoutTest {
         val status = rule.node(ConversationScreenTags.STATUS).bounds
         assertEquals("the status line's top", channelStatus.top, status.top)
         assertEquals("the status line's height", channelStatus.height, status.height)
-        assertEquals("the action's box is compose's", rule.node(ConversationScreenTags.COMPOSE).bounds, channelAction)
+        // The agent chat has no action (compose is home's alone); the channel's mirrors Back across the bar.
+        val bar = channel[0]
+        val back = channel[1]
+        assertEquals("the action is Back's size", back.width, channelAction.width)
+        assertEquals("the action stands where Back does", back.top, channelAction.top)
+        assertEquals("the action is as far in from the end as Back is from the start", back.left - bar.left, bar.right - channelAction.right)
     }
 
     @Test
@@ -697,7 +801,7 @@ class MessagingLayoutTest {
         rule.setHappyContent {
             ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
                 draftFiles = draft.value, onAddAttachments = {},
-                onSendAttached = { text, _ -> attached += text; true })
+                onSendAttached = { text, _, _ -> attached += text; true })
         }
         rule.node(ConversationComposerTags.MORE).assertExists()
         rule.node(ConversationComposerTags.PICTURES).assertExists()
@@ -761,5 +865,151 @@ class MessagingLayoutTest {
         rule.onNodeWithText("Grace Hopper, Linus Torvalds", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Message Grace Hopper, Linus Torvalds", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("This is the very beginning of your conversation.", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aServiceMessageIsALineOfItsOwnSaidItsOwnWay() {
+        val people = MessagingFixtures.people
+        val rows = channelRows(MessagingFixtures.humans, MessagingFixtures.ME, { people[it]?.name.orEmpty() }, knownName = { people[it]?.name }).rows.asReversed()
+        // Joining and leaving are said with the person's name now; the rest keep the server's words.
+        assertEquals(
+            listOf(ServiceSaid.Joined("u-margaret", "Margaret Hamilton"), ServiceSaid.Left("u-linus", "Linus Torvalds"), null, null, null),
+            rows.filterIsInstance<ConversationRow.Service>().map { it.said },
+        )
+        // Never part of a run: the person after one starts theirs, the person before ends theirs.
+        val users = rows.filterIsInstance<ConversationRow.User>().filter { it.delivery == Delivery.Sent }.associateBy { it.messageId }
+        assertTrue(users.getValue("m2").person!!.startsGroup)
+        assertTrue(users.getValue("m3").person!!.endsGroup)
+        assertTrue(users.getValue("m6").person!!.startsGroup)
+        assertTrue(users.getValue("m9").person!!.startsGroup)
+
+        showChannel(MessagingFixtures.humans)
+        for (words in listOf(
+            "Margaret Hamilton joined the server.", "Linus Torvalds left the server.", "The server moved to a new region.",
+            "Ann Lee joined the server.", "Grace Hopper renamed the server to Acme.",
+        )) rule.onNodeWithText(words, useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag(ConversationRowTags.SERVICE, useUnmergedTree = true).assertCountEquals(5)
+        // No bubble, name or face; centred on the page.
+        for (id in listOf("s1", "s4", "s5", "s7", "s8")) {
+            inMessage(id, MessageTags.USER_BUBBLE).assertDoesNotExist()
+            inMessage(id, MessageTags.USER_AUTHOR).assertDoesNotExist()
+            inMessage(id, ChannelTags.FACE).assertDoesNotExist()
+        }
+        val screen = rule.node(ConversationScreenTags.SCREEN).bounds
+        val line = rule.onNodeWithText("Linus Torvalds left the server.", useUnmergedTree = true).bounds
+        assertTrue("centred", kotlin.math.abs(((line.left - screen.left) - (screen.right - line.right)).value) <= 1f)
+        // An admin may delete one; nobody edits it.
+        inMessage("s4", ConversationRowTags.SERVICE).performTouchInput { longClick() }
+        rule.node(ChannelTags.MENU_DELETE).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_EDIT, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(ChannelTags.MENU_UNREAD, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun aMemberHoldingAServiceMessageCanOnlyCopyIt() {
+        val view = MessagingFixtures.humans.copy(joined = MessagingFixtures.humans.joined!!.copy(membership = MessagingFixtures.humans.joined!!.membership.copy(role = com.slopus.happy.messaging.ChannelRole.Member)))
+        showChannel(view)
+        inMessage("s4", ConversationRowTags.SERVICE).performTouchInput { longClick() }
+        rule.node(com.slopus.happy.ui.chat.CopyMenuTags.COPY).assertExists()
+        rule.onAllNodesWithTag(ChannelTags.MENU_DELETE, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** The box of characters [range] in the text node [node], in the node's own pixels. */
+    private fun glyphs(node: androidx.compose.ui.test.SemanticsNodeInteraction, range: IntRange): androidx.compose.ui.geometry.Rect {
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        return range.map { layouts.single().getBoundingBox(it) }.reduce { a, b -> androidx.compose.ui.geometry.Rect(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+    }
+
+    @Test
+    fun aJoiningOrLeavingsNameOpensThePersonAndNothingElseOfTheLineDoes() {
+        showChannel(MessagingFixtures.humans)
+        for ((words, name, id) in listOf(
+            Triple("Linus Torvalds left the server.", "Linus Torvalds", "u-linus"),
+            Triple("Margaret Hamilton joined the server.", "Margaret Hamilton", "u-margaret"),
+        )) {
+            val line = rule.onNodeWithText(words, useUnmergedTree = true)
+            val text = line.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+            // Only the name is a link, and it is the person's.
+            val links = text.getLinkAnnotations(0, text.length)
+            assertEquals(1, links.size)
+            val at = words.indexOf(name)
+            assertEquals(at, links.single().start)
+            assertEquals(at + name.length, links.single().end)
+            assertEquals(com.slopus.happy.ui.conversation.ServiceSpans.person(id), (links.single().item as androidx.compose.ui.text.LinkAnnotation.Clickable).tag)
+            // The tap target is the name's glyphs: a tap at their middle opens them.
+            val target = glyphs(line, at until at + name.length)
+            assertTrue("the name's tap target has room", target.width > 0f && target.height > 0f)
+            openedPeople.clear()
+            line.performTouchInput { click(target.center) }
+            assertEquals(listOf(id), openedPeople)
+            // The rest of the line is plain words.
+            val rest = glyphs(line, words.indexOf("server") until words.indexOf("server") + 6)
+            line.performTouchInput { click(rest.center) }
+            assertEquals(listOf(id), openedPeople)
+        }
+        // Said in the server's own words, nothing on the line is a link.
+        for (words in listOf("Ann Lee joined the server.", "The server moved to a new region.")) {
+            val text = rule.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+            assertEquals(0, text.getLinkAnnotations(0, text.length).size)
+        }
+    }
+
+    @Test
+    fun withNobodyToOpenTheNameIsPlain() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+                ChannelScreen(MessagingFixtures.humans, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        val text = rule.onNodeWithText("Linus Torvalds left the server.", useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+        assertEquals(0, text.getLinkAnnotations(0, text.length).size)
+    }
+
+    /** Grace mentions Linus, alone in her bubble, then the reader answers: what a person's taps are judged on. */
+    private val mentioning = MessagingFixtures.general.copy(
+        messages = listOf(
+            MessagingFixtures.line("c-general", 1, "u-grace", "@Linus Torvalds", 10).copy(mentions = listOf("u-linus")),
+            MessagingFixtures.line("c-general", 2, MessagingFixtures.ME, "On it.", 5),
+        ),
+        pending = emptyList(), dividerSeq = null,
+    )
+
+    @Test
+    fun anAuthorsNameFaceAndMentionsOpenThePerson() {
+        showChannel(mentioning)
+        openedPeople.clear()
+        inMessage("m1", MessageTags.USER_AUTHOR).assertHasClickAction().performClick()
+        assertEquals("the author's name opens them", listOf("u-grace"), openedPeople)
+        openedPeople.clear()
+        inMessage("m1", ChannelTags.FACE).performTouchInput { click(center) }
+        assertEquals("their face opens them", listOf("u-grace"), openedPeople)
+        openedPeople.clear()
+        // The mention is the whole of its words: a tap in their middle is on it.
+        inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT).performTouchInput { click(center) }
+        assertEquals("an @mention opens whom it names", listOf("u-linus"), openedPeople)
+        // The mention is a person's link, still drawn as a mention, never an address to open.
+        val text = inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single()
+        val link = text.getLinkAnnotations(0, text.length).single()
+        assertEquals("@Linus Torvalds", text.substring(link.start, link.end))
+        assertEquals("happy://users/u-linus", (link.item as androidx.compose.ui.text.LinkAnnotation.Url).url)
+        // Taps beside them open nobody: the words of the reader's own message, and its bubble.
+        openedPeople.clear()
+        inMessage("m2", MessageTags.USER_BUBBLE).performTouchInput { click(center) }
+        assertEquals(emptyList<String>(), openedPeople)
+    }
+
+    @Test
+    fun withNobodyToOpenAuthorsAndMentionsAreOnlyWords() {
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+                ChannelScreen(mentioning, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        inMessage("m1", MessageTags.USER_AUTHOR).assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
+        rule.onNode(hasTestTag(com.slopus.happy.ui.chat.PeerTags.FACE_SLOT) and hasAnyAncestor(hasTestTag(ChannelTags.message("m1"))), useUnmergedTree = true)
+            .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.OnClick))
+        inMessage("m1", com.slopus.happy.ui.conversation.ProseTags.TEXT)
+            .assert(androidx.compose.ui.test.SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsActions.CustomActions))
     }
 }

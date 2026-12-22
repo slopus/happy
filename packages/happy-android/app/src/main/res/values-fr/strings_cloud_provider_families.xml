@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_families_title">Ajouter un fournisseur</string>
+    <string name="cloud_families_chatgpt">ChatGPT</string>
+    <string name="cloud_families_claude">Claude</string>
+    <string name="cloud_families_grok">Grok</string>
+    <string name="cloud_families_custom">Personnalisé</string>
+    <string name="cloud_families_either">%1$s ou %2$s</string>
+    <string name="cloud_families_sign_in">Connexion</string>
+    <string name="cloud_families_setup_token">Jeton de configuration</string>
+    <string name="cloud_families_api_key">Clé API</string>
+    <string name="cloud_families_custom_ways">Tout endpoint compatible avec l’API d’OpenAI</string>
+    <string name="cloud_families_chatgpt_plan">Utilise votre forfait ChatGPT</string>
+    <string name="cloud_families_use_setup_token">Utiliser un jeton de configuration</string>
+    <string name="cloud_families_claude_plan">Utilise votre forfait Claude, via claude setup-token</string>
+    <string name="cloud_families_openai_key">Clé API OpenAI</string>
+    <string name="cloud_families_anthropic_key">Clé API Anthropic</string>
+    <string name="cloud_families_xai_key">Clé API xAI</string>
+    <string name="cloud_families_openai_billed">Facturé sur votre compte OpenAI</string>
+    <string name="cloud_families_anthropic_billed">Facturé sur votre compte Anthropic</string>
+    <string name="cloud_families_xai_billed">Facturé sur votre compte xAI</string>
+</resources>

@@ -54,7 +54,7 @@ public enum MessagingRules {
             return "# " + (channel.name ?? "")
         case .dm:
             let others = (channel.dmUserIds ?? []).filter { $0 != me }
-            guard !others.isEmpty else { return "You" }
+            guard !others.isEmpty else { return L.native_messagingRules_you }
             return others.map { name(of: $0, in: names) }.joined(separator: ", ")
         }
     }
@@ -62,7 +62,7 @@ public enum MessagingRules {
     /// A person's name as last read, else a short stand-in for their ID.
     public static func name(of userId: String, in names: [String: String]) -> String {
         if let name = names[userId], !name.isEmpty { return name }
-        return "Someone"
+        return L.native_messagingRules_someone
     }
 
     /// The other people a DM is with, in its sorted order.
@@ -78,11 +78,66 @@ public enum MessagingRules {
         case none
         case dot
         case count(Int, mentions: Bool)
+        /// Unread mentions of the person, "@N" in the mention red: an
+        /// agent conversation's, or a folded folder's.
+        case mentions(Int)
+
+        /// A badge drawn as a capsule at the row's end.
+        public var isCapsule: Bool {
+            switch self {
+            case .count, .mentions: true
+            case .none, .dot: false
+            }
+        }
     }
 
     public static func badge(_ read: MessagingWire.ReadState) -> Badge {
         if read.unread > 0 { return .count(read.unread, mentions: read.mentions > 0) }
         return read.markedUnread ? .dot : .none
+    }
+
+    /// Counts cover exactly (readSeq, lastSeq]. A late acknowledgement can
+    /// advance the read position but knows nothing about messages after its
+    /// own lastSeq. Keep the live counts until the detail refresh arrives.
+    static func mergeRead(_ incoming: MessagingWire.ReadState, into held: MessagingWire.ReadState,
+                          allowRewind: Bool = false) -> MessagingWire.ReadState {
+        guard incoming.updatedAt >= held.updatedAt else { return held }
+        if incoming.readSeq < held.readSeq, !allowRewind,
+           incoming.updatedAt == held.updatedAt || incoming.lastSeq < held.lastSeq { return held }
+        guard incoming.lastSeq < held.lastSeq else { return incoming }
+        var result = held
+        result.readSeq = incoming.readSeq
+        result.markedUnread = incoming.markedUnread
+        result.updatedAt = incoming.updatedAt
+        return result
+    }
+
+    static func snapshot(_ incoming: MessagingWire.JoinedChannel, over held: MessagingWire.JoinedChannel?) -> MessagingWire.JoinedChannel {
+        guard let held else { return incoming }
+        var result = incoming
+        result.read = mergeRead(incoming.read, into: held.read)
+        result.channel = mergeChannel(incoming.channel, into: held.channel)
+        result.lastMessage = lastMessage(incoming.lastMessage, held.lastMessage, lastSeq: result.channel.lastSeq)
+        result.followDefault()
+        return result
+    }
+
+    /// The channel's last message, of two copies of it: the later one, the
+    /// newer copy of the same one; nil where neither is at `lastSeq`.
+    static func lastMessage(_ incoming: MessagingWire.Message?, _ held: MessagingWire.Message?, lastSeq: Int) -> MessagingWire.Message? {
+        [held, incoming].compactMap { $0 }.filter { $0.seq >= lastSeq }.reduce(nil) { best, next in
+            guard let best else { return next }
+            return next.seq != best.seq ? (next.seq > best.seq ? next : best) : newer(next, than: best) ? next : best
+        }
+    }
+
+    static func mergeChannel(_ incoming: MessagingWire.Channel, into held: MessagingWire.Channel) -> MessagingWire.Channel {
+        var result = incoming.updatedAt < held.updatedAt ? held : incoming
+        result.lastSeq = max(incoming.lastSeq, held.lastSeq)
+        result.lastMessageAt = incoming.lastSeq < held.lastSeq ? held.lastMessageAt : incoming.lastMessageAt
+        // Who is at work is as the newest word said, whatever the version.
+        result.agentsWorking = incoming.agentsWorking ?? held.agentsWorking
+        return result
     }
 
     /// A count as a badge says it: "99+" past 99.
@@ -118,6 +173,9 @@ public enum MessagingRules {
         case reread
         /// The channel's own state is unknown here: read that channel.
         case readChannel(String)
+        /// Both: the list as far as the event says, and that channel read
+        /// for the rest.
+        case changedReading([MessagingWire.JoinedChannel], channel: String)
     }
 
     /// `messaging.*` laid over `list`. Events are delivery hints: what
@@ -138,58 +196,91 @@ public enum MessagingRules {
                 next.remove(at: index)
                 return .changed(next)
             }
-            guard next[index].channel != channel else { return .none }
-            // A later message moved it meanwhile: its own sequence stays.
-            var kept = channel
-            kept.lastSeq = max(channel.lastSeq, next[index].channel.lastSeq)
-            next[index].channel = kept
+            next[index].channel = mergeChannel(channel, into: next[index].channel)
+            next[index].followDefault()
+            guard next[index] != list[index] else { return .none }
             return .changed(sorted(next))
         case "messaging.member.updated":
             guard let channelId = payload["channelId"]?.stringValue, let userId = payload["userId"]?.stringValue else { return .reread }
             let index = next.firstIndex { $0.id == channelId }
             guard userId == me else { return .none }
-            let member = decode(payload["member"], MessagingWire.Member.self)
-            if member == nil {
+            if payload["member"] == .null {
                 guard let index else { return .none }
                 next.remove(at: index)
                 return .changed(next)
             }
-            guard let index, let member else { return .readChannel(channelId) }
-            guard next[index].membership.role != member.role else { return .none }
-            next[index].membership.role = member.role
+            guard let index else { return .readChannel(channelId) }
+            if let membership = decode(payload["membership"], MessagingWire.Membership.self) {
+                next[index].membership = membership
+            } else if let member = decode(payload["member"], MessagingWire.Member.self) {
+                // Older servers omit the personal settings from the event.
+                guard next[index].membership.role != member.role else { return .readChannel(channelId) }
+                next[index].membership.role = member.role
+            } else { return .readChannel(channelId) }
+            guard next[index] != list[index] else { return .none }
             return .changed(next)
         case "messaging.message.created":
             guard let message = decode(payload["message"], MessagingWire.Message.self) else { return .reread }
             guard let index = next.firstIndex(where: { $0.id == message.channelId }) else { return .readChannel(message.channelId) }
             var joined = next[index]
-            guard message.seq > joined.read.lastSeq || message.seq > joined.channel.lastSeq else { return .none }
+            joined.lastMessage = lastMessage(message, joined.lastMessage, lastSeq: max(joined.channel.lastSeq, message.seq))
+            guard message.seq > joined.read.lastSeq || message.seq > joined.channel.lastSeq else {
+                guard joined != next[index] else { return .none }
+                next[index] = joined
+                return .changed(next)
+            }
             joined.channel.lastSeq = max(joined.channel.lastSeq, message.seq)
             joined.channel.lastMessageAt = max(joined.channel.lastMessageAt ?? 0, message.createdAt)
-            joined.read.lastSeq = max(joined.read.lastSeq, message.seq)
-            if message.authorUserId == me {
+            guard message.seq > joined.read.lastSeq else {
+                joined.membership.hidden = false
+                next[index] = joined
+                return .changed(sorted(next))
+            }
+            joined.read.lastSeq = message.seq
+            // A new message shows a hidden channel again to every member.
+            joined.membership.hidden = false
+            if message.isOwn(me) {
                 // Posting reads the channel up to the message and clears a mark.
                 joined.read.readSeq = max(joined.read.readSeq, message.seq)
                 joined.read.unread = 0
                 joined.read.mentions = 0
                 joined.read.markedUnread = false
-            } else if message.status == .active, message.seq > joined.read.readSeq {
+            } else if message.status == .active, !message.isService, message.seq > joined.read.readSeq {
                 joined.read.unread = min(100, joined.read.unread + 1)
-                if let me, message.mentions.contains(me) { joined.read.mentions = min(100, joined.read.mentions + 1) }
+                if let me, message.mentions(me) { joined.read.mentions = min(100, joined.read.mentions + 1) }
             }
             next[index] = joined
             return .changed(sorted(next))
         case "messaging.message.updated":
             guard let message = decode(payload["message"], MessagingWire.Message.self) else { return .reread }
-            guard let joined = next.first(where: { $0.id == message.channelId }) else { return .none }
+            guard let index = next.firstIndex(where: { $0.id == message.channelId }) else { return .none }
+            let joined = next[index]
+            next[index].lastMessage = lastMessage(message, joined.lastMessage, lastSeq: joined.channel.lastSeq)
+            let changed = next[index] != joined
             // An unread message deleted, or a mention edited in or out:
             // the counts are the server's to say.
-            if message.seq > joined.read.readSeq, message.authorUserId != me { return .readChannel(message.channelId) }
-            return .none
+            if message.seq > joined.read.readSeq, !message.isOwn(me), !message.isService {
+                return changed ? .changedReading(next, channel: message.channelId) : .readChannel(message.channelId)
+            }
+            return changed ? .changed(next) : .none
+        case "messaging.agent_working":
+            guard let channelId = payload["channelId"]?.stringValue, let agentId = payload["agentId"]?.stringValue,
+                  let owner = payload["ownerUserId"]?.stringValue, let working = payload["working"]?.boolValue else { return .none }
+            guard let index = next.firstIndex(where: { $0.id == channelId }) else { return .none }
+            let at = payload["at"]?.numberValue ?? 0
+            next[index].channel.agentsWorking = Self.working(next[index].channel.working, agentId: agentId, owner: owner, working: working,
+                                                              since: at, replyToId: payload["replyToId"]?.stringValue)
+            guard next[index] != list[index] else { return .none }
+            return .changed(next)
         case "messaging.read.updated":
             guard let channelId = payload["channelId"]?.stringValue, let read = decode(payload["read"], MessagingWire.ReadState.self) else { return .reread }
             guard let index = next.firstIndex(where: { $0.id == channelId }) else { return .readChannel(channelId) }
-            guard read.updatedAt >= next[index].read.updatedAt, next[index].read != read else { return .none }
-            next[index].read = read
+            let held = next[index].read
+            if read.lastSeq < held.lastSeq, read.readSeq > held.readSeq, read.updatedAt >= held.updatedAt {
+                return .readChannel(channelId)
+            }
+            next[index].read = mergeRead(read, into: held)
+            guard next[index].read != held else { return .none }
             return .changed(next)
         default:
             return .none
@@ -206,12 +297,14 @@ public enum MessagingRules {
         guard envelope["type"]?.stringValue == "messaging.message.created", let me,
               let value = envelope["payload"]?["message"], let data = try? JSONEncoder().encode(value),
               let message = try? JSONDecoder().decode(MessagingWire.Message.self, from: data),
-              message.authorUserId != me, message.status == .active, now - message.createdAt <= 60_000,
+              !message.isOwn(me), message.status == .active, !message.isService, now - message.createdAt <= 60_000,
               let joined = list.first(where: { $0.id == message.channelId }),
               message.seq > joined.read.lastSeq, message.seq > joined.read.readSeq else { return nil }
+        // The reader's own agent answers them: it rings unless they hear nothing.
+        if message.agent?.ownerUserId == me { return joined.membership.notify == .none ? nil : message.channelId }
         switch joined.membership.notify {
         case .all: return message.channelId
-        case .mentions: return message.mentions.contains(me) ? message.channelId : nil
+        case .mentions: return message.mentions(me) ? message.channelId : nil
         case .none: return nil
         }
     }
@@ -298,16 +391,93 @@ public enum MessagingRules {
         return found.sorted { $0.0.location < $1.0.location }
     }
 
+    // MARK: @channel
+
+    /// The token that mentions every member of a channel but its writer.
+    public static let channelToken = "@channel"
+
+    /// Whether a draft whose `@channel` was picked (`picked`) still says
+    /// it, standalone: the flag its send carries. The text alone never
+    /// mentions everyone.
+    public static func mentionsChannel(in text: String, picked: Bool) -> Bool {
+        picked && !channelRanges(in: text).isEmpty
+    }
+
+    /// Where `text` says `@channel` standalone, as the composer writes it.
+    public static func channelRanges(in text: String) -> [NSRange] {
+        guard text.contains(channelToken) else { return [] }
+        return channelPattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map { $0.range(at: 2) }
+    }
+
+    nonisolated(unsafe) private static let channelPattern = try! NSRegularExpression(pattern: "(^|[^\\w@.])(@channel)\\b")
+
+    // MARK: @happy
+
+    /// The token that summons the poster's own agent, and its chip.
+    public static let happyToken = "@happy"
+
+    /// Where `text` says `@happy` standalone, any case
+    /// (`(?i)(^|[^\w@.])@happy\b`, as the server reads it): each one is
+    /// drawn as a mention chip, whether or not it summoned.
+    public static func happyRanges(in text: String) -> [NSRange] {
+        guard text.range(of: happyToken, options: .caseInsensitive) != nil else { return [] }
+        let units = text as NSString
+        return happyPattern.matches(in: text, range: NSRange(location: 0, length: units.length)).map { $0.range(at: 2) }
+    }
+
+    nonisolated(unsafe) private static let happyPattern = try! NSRegularExpression(pattern: "(^|[^\\w@.])(@happy)\\b", options: [.caseInsensitive])
+
+    /// `held` after an agent started (`working`) or stopped on a summons.
+    static func working(_ held: [MessagingWire.AgentWorking], agentId: String, owner: String, working: Bool, since: Double, replyToId: String?) -> [MessagingWire.AgentWorking] {
+        var next = held.filter { $0.agentId != agentId }
+        if working {
+            let started = held.first { $0.agentId == agentId }?.since ?? since
+            next.append(.init(agentId: agentId, ownerUserId: owner, since: started, replyToId: replyToId))
+        }
+        return next
+    }
+
+    // MARK: Service messages
+
+    /// What a service message says: a type this client knows about a
+    /// person it knows, in its own words with their name as it is now
+    /// ("Ann Lee joined the server."); anything else, the server's `text`.
+    public static func serviceText(_ message: MessagingWire.Message, names: [String: String]) -> String {
+        guard let (_, name, rest) = known(message, names: names) else { return message.text }
+        return name + rest
+    }
+
+    /// The person a service line names and where their name is in its
+    /// words (`serviceText`), which a tap opens; nil for a line in the
+    /// server's words.
+    public static func serviceSubject(_ message: MessagingWire.Message, names: [String: String]) -> (userId: String, range: NSRange)? {
+        guard let (userId, name, _) = known(message, names: names) else { return nil }
+        return (userId, NSRange(location: 0, length: (name as NSString).length))
+    }
+
+    /// A service message this client says its own way: its person, their
+    /// name, and what follows it.
+    private static func known(_ message: MessagingWire.Message, names: [String: String]) -> (userId: String, name: String, rest: String)? {
+        guard let service = message.service, let userId = service.userId, let name = names[userId], !name.isEmpty else { return nil }
+        switch service.type {
+        case "member.joined": return (userId, name, L.native_messagingRules_joinedTheServer)
+        case "member.left": return (userId, name, L.native_messagingRules_leftTheServer)
+        default: return nil
+        }
+    }
+
     /// Messages by the same author within five minutes are one run: the
     /// author's name on the first, their face beside the last.
     public static let groupWindow: Double = 5 * 60 * 1000
 
     /// Whether `message` starts a run of its own after `previous`: another
-    /// author's, or one more than five minutes later. ("New messages"
-    /// breaks a run too, where the transcript puts it.)
+    /// author's, one more than five minutes later, or either a service
+    /// message, which never joins a run. ("New messages" breaks a run too,
+    /// where the transcript puts it.)
     public static func startsGroup(_ message: MessagingWire.Message, after previous: MessagingWire.Message?) -> Bool {
-        guard let previous else { return true }
-        return previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > groupWindow
+        guard let previous, !previous.isService, !message.isService else { return true }
+        // A member's agent is not the member: its messages are a run of their own.
+        return previous.authorUserId != message.authorUserId || previous.isAgent != message.isAgent || message.createdAt - previous.createdAt > groupWindow
     }
 
     /// The day a message was written on, as a channel's pill names it:
@@ -365,8 +535,8 @@ public enum MessagingRules {
     }
 
     /// The first message the person hadn't read when the channel opened:
-    /// someone else's, after `readSeq`. Nil when everything was read.
+    /// someone else's, not a service message, after `readSeq`. Nil when everything was read.
     public static func firstUnread(_ messages: [MessagingWire.Message], readSeq: Int, me: String?) -> String? {
-        messages.first { $0.seq > readSeq && $0.authorUserId != me && $0.status == .active }?.id
+        messages.first { $0.seq > readSeq && !$0.isOwn(me) && $0.status == .active && !$0.isService }?.id
     }
 }

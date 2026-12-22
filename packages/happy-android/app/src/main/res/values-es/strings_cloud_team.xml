@@ -10,7 +10,7 @@
     <string name="cloud_members_reading">Leyendo los miembros…</string>
     <string name="cloud_teams_reading">Leyendo los equipos…</string>
     <string name="cloud_teams_built_in">Integrado</string>
-    <string name="cloud_teams_everyone">Todos en el servidor</string>
+    <string name="cloud_teams_everyone">Todo el servidor</string>
     <string name="cloud_teams_new">Nuevo equipo</string>
     <string name="cloud_teams_name">Nombre</string>
     <string name="cloud_teams_create">Crear equipo</string>
@@ -20,13 +20,13 @@
     <string name="cloud_team_delete">Eliminar equipo</string>
     <string name="cloud_team_delete_title">¿Eliminar %1$s?</string>
     <string name="cloud_team_delete_message">Sus personas pierden lo que les daba. Sale de cada equipo, bóveda y secreto que lo incluye.</string>
-    <string name="cloud_team_built_in_note">Propietarios y Miembros siguen a las personas del servidor: nadie se añade ni se quita de ellos, y conservan sus nombres.</string>
+    <string name="cloud_team_built_in_note">Titulares y Miembros siguen a las personas del servidor: no se añade ni se quita a nadie de ellos, y conservan sus nombres.</string>
     <string name="cloud_team_people">Personas</string>
     <string name="cloud_team_directly">Directamente</string>
     <string name="cloud_team_through">A través de %1$s</string>
     <string name="cloud_team_add_people">Añadir personas</string>
     <string name="cloud_team_add_count">Añadir %1$d</string>
-    <string name="cloud_team_everyone_in">Todos en el servidor ya están en este equipo.</string>
+    <string name="cloud_team_everyone_in">Todas las personas del servidor ya están en este equipo.</string>
     <string name="cloud_team_remove">Quitar del equipo</string>
     <string name="cloud_team_remove_title">¿Quitar a %1$s de %2$s?</string>
     <string name="cloud_team_remove_message">Pierden lo que da este equipo. Siguen en el servidor.</string>
@@ -34,8 +34,8 @@
     <string name="cloud_team_nobody">Aún no hay nadie en este equipo.</string>
     <string name="cloud_team_gone">Este equipo se eliminó.</string>
     <string name="cloud_team_refused_not_held">Solo puedes dar o quitar lo que tú tienes, y esto daría o quitaría un permiso que no tienes.</string>
-    <string name="cloud_team_refused_not_owner">Solo un propietario da o quita la marca de propietario, o invita a un propietario.</string>
-    <string name="cloud_team_refused_built_in">Propietarios y Miembros siguen a las personas del servidor: nadie se añade ni se quita, ningún equipo va dentro de ellos y no se pueden eliminar.</string>
+    <string name="cloud_team_refused_not_owner">Solo quien tiene el rol de titular puede dar o quitar ese rol, o invitar a alguien como titular.</string>
+    <string name="cloud_team_refused_built_in">Titulares y Miembros siguen a las personas del servidor: no se añade ni se quita a nadie, ningún equipo va dentro de ellos y no se pueden eliminar.</string>
     <string name="cloud_team_refused_taken">Ya existe un equipo con el ID de este nombre. Elige otro nombre.</string>
     <string name="cloud_team_refused_too_many">Este servidor ya tiene todos los equipos que puede.</string>
     <string name="cloud_team_refused_stale">Este equipo cambió mientras tanto. Ahora muestra lo último; inténtalo de nuevo.</string>
@@ -58,10 +58,6 @@
     <string name="cloud_invites_reading">Leyendo las invitaciones…</string>
     <string name="cloud_invites_link">Enlace</string>
     <string name="cloud_invites_resend">Reenviar</string>
-    <string name="cloud_invites_revoke">Revocar</string>
-    <string name="cloud_invites_revoke_title">¿Revocar esta invitación?</string>
-    <string name="cloud_invites_revoke_message">%1$s deja de funcionar. Puedes volver a invitar más tarde.</string>
-    <string name="cloud_invites_the_link">El enlace</string>
     <string name="cloud_invites_accepted">Aceptada</string>
     <string name="cloud_invites_expired">Caducada</string>
     <string name="cloud_invites_revoked">Revocada</string>

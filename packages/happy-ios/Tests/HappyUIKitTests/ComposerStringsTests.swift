@@ -46,8 +46,10 @@ final class ComposerStringsTests: XCTestCase {
         XCTAssertEqual(Strings.Composer.permissionModeTitle, japanese("agentInput.permissionMode.title"))
         XCTAssertEqual(Strings.Composer.percentContext(80), japanese("agentInput.context.percentContext", ["percent": 80]))
         XCTAssertEqual(Strings.ImageUpload.uploadFailedMessage(2), japanese("imageUpload.uploadFailedMessage", ["count": 2]))
-        // Literals in AgentInput.tsx stay English there too.
-        XCTAssertEqual(Strings.Composer.stop, "Stop")
+        // AgentInput.tsx's English literals are this app's own words, in
+        // the language too.
+        XCTAssertEqual(Strings.Composer.stop, japanese.text.native_composer_stop)
+        XCTAssertNotEqual(Strings.Composer.stop, "Stop")
     }
 }
 #endif

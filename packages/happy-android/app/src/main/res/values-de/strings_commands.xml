@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="command_desc_compact">Unterhaltungsverlauf komprimieren</string>
+    <string name="command_desc_clear">Unterhaltung leeren</string>
+    <string name="command_desc_goal">Ziel für die Sitzung festlegen</string>
+    <string name="command_desc_mcp">Verbundene MCP-Server anzeigen</string>
+    <string name="command_desc_skills">Verfügbare Skills anzeigen</string>
+    <string name="command_desc_help">Verfügbare Befehle anzeigen</string>
+    <string name="command_desc_reset">Sitzung zurücksetzen</string>
+    <string name="command_desc_export">Unterhaltung exportieren</string>
+    <string name="command_desc_debug">Debug-Informationen anzeigen</string>
+    <string name="command_desc_status">Verbindungsstatus anzeigen</string>
+    <string name="command_desc_stop">Aktuellen Vorgang stoppen</string>
+    <string name="command_desc_abort">Aktuellen Vorgang abbrechen</string>
+    <string name="command_desc_cancel">Aktuellen Vorgang abbrechen</string>
+</resources>

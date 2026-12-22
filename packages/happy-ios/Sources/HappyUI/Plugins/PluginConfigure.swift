@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVKit
+import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -12,6 +13,8 @@ import UIKit
 /// a row away), then what agents may do (a switch per tool group). Done
 /// closes it; every change is sent as it is made.
 final class PluginConfigureViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .pluginConfigure }
+
     let session: Session
     let pluginId: String
     let installationId: String
@@ -26,6 +29,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
     private(set) var busy: Set<String> = []
     /// The provider's page while a sign-in runs there.
     private var browser: SFSafariViewController?
+    private var signInAttempt: ConfigAttempt?
 
     init(session: Session, pluginId: String, installationId: String, method: String? = nil) {
         self.session = session
@@ -53,6 +57,8 @@ final class PluginConfigureViewController: SettingsPageViewController {
     private func changed() {
         // Signed in on the provider's page: the server says so, and the page goes.
         if let browser, installation?.status == .active {
+            signInAttempt?.succeeded()
+            signInAttempt = nil
             self.browser = nil
             browser.dismiss(animated: true)
         }
@@ -235,7 +241,9 @@ final class PluginConfigureViewController: SettingsPageViewController {
             let form = FieldsFormViewController(title: label, fields: fields.map(FieldsFormViewController.Field.init), footer: Strings.Plugins.setupHint,
                                                action: Strings.Plugins.connect, failure: Strings.Plugins.setupFailed, words: Strings.Plugins.words) { [weak self] values in
                 guard let self else { throw CancellationError() }
-                _ = try await session.plugins.write { try await $0.configurePluginInstallation(id, method: method.id, values: values) }
+                _ = try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {
+                    try await session.plugins.write { try await $0.configurePluginInstallation(id, method: method.id, values: values) }
+                }
             }
             navigationController?.pushViewController(form, animated: true)
         case .oauth:
@@ -245,12 +253,16 @@ final class PluginConfigureViewController: SettingsPageViewController {
             reload()
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let attempt = Analytics.shared.configStarted(.pluginConfigure, on: .pluginConfigure)
                 do {
                     let url = try await session.plugins.write { try await $0.connectPluginInstallation(id, method: method.id) }
                     busy.remove(row)
                     reload()
+                    guard view.window != nil else { return attempt.cancelled() }
+                    signInAttempt = attempt
                     openSignIn(url)
                 } catch {
+                    attempt.ended(error)
                     busy.remove(row)
                     reload()
                     Alerts.show(Strings.Plugins.connectFailed, Strings.Plugins.words(error), on: self)
@@ -277,7 +289,11 @@ final class PluginConfigureViewController: SettingsPageViewController {
         reload()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            do { try await session.plugins.write { try await $0.disconnectPluginInstallation(id) } }
+            do {
+                try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {
+                    try await session.plugins.write { try await $0.disconnectPluginInstallation(id) }
+                }
+            }
             catch { Alerts.show(Strings.Plugins.signOutFailed, Strings.Plugins.words(error), on: self) }
             busy.remove(row)
             reload()
@@ -288,6 +304,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
     /// switches now say, put back if refused.
     func setGroup(_ group: String, on: Bool) {
         guard let plugin = session.plugins.state.catalog?.plugin(pluginId), let store = plugin.store, let before = groups else { return }
+        Analytics.shared.controlUsed(on ? .pluginEnable : .pluginDisable, on: .pluginConfigure, isOn: on)
         var after = before
         after.groups[group] = on ? .on : .off
         groups = after
@@ -295,8 +312,11 @@ final class PluginConfigureViewController: SettingsPageViewController {
         let ids = store.toolGroups.map(\.id).filter { after.isOn($0) }
         let (client, id) = (session.client, installationId)
         Task { @MainActor [weak self] in
-            do { try await client.setPluginGroups(id, groups: ids) }
-            catch {
+            do {
+                try await SettingsAnalytics.change(on ? .pluginEnable : .pluginDisable, on: .pluginConfigure) {
+                    try await client.setPluginGroups(id, groups: ids)
+                }
+            } catch {
                 guard let self else { return }
                 groups = before
                 reload()
@@ -312,6 +332,8 @@ final class PluginConfigureViewController: SettingsPageViewController {
 
 extension PluginConfigureViewController: @MainActor SFSafariViewControllerDelegate {
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        signInAttempt?.cancelled()
+        signInAttempt = nil
         browser = nil
         session.plugins.load()
     }

@@ -51,6 +51,7 @@
     <string name="artifact_kind_video">影片</string>
     <string name="artifact_kind_document">檔案</string>
     <string name="artifact_kind_unknown">工件</string>
+    <string name="artifact_kind_model">3D 模型</string>
     <string name="artifact_kind_app">應用程式</string>
 
     <string name="artifact_card_kind_image_series">圖片系列</string>
@@ -68,6 +69,8 @@
     <string name="reference_unavailable_user">無法使用的使用者</string>
     <string name="reference_unavailable_surface">無法使用的空間</string>
     <string name="reference_unavailable">無法使用的參照</string>
+    <string name="reference_no_access_agent">你無權存取的代理</string>
+    <string name="reference_no_access_agent_note">你無權存取此對話。</string>
 
     <string name="artifact_history">歷史記錄</string>
     <string name="artifact_history_version">版本 %1$s</string>
@@ -138,9 +141,6 @@
     <string name="artifact_name">名稱</string>
     <string name="artifact_create_failed">無法建立。</string>
     <string name="artifact_rename_failed">無法重新命名。</string>
-    <string name="artifact_picture_choose">選擇圖片…</string>
-    <string name="artifact_picture_change">更換圖片…</string>
-    <string name="artifact_picture_remove">移除圖片</string>
     <string name="artifact_picture_failed">無法更改圖片。</string>
     <string name="feed_team_view">團隊</string>
     <string name="feed_team_empty_title">團隊暫無動態</string>

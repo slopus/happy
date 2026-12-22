@@ -37,7 +37,7 @@ final class QuestionDockView: UIView {
         question.numberOfLines = 0
         surface.addSubview(question)
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyAppearance() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyAppearance() }
     }
 
     @available(*, unavailable)
@@ -54,7 +54,8 @@ final class QuestionDockView: UIView {
         while buttons.count < options.count {
             let button = OptionButton()
             let index = buttons.count
-            button.addAction(UIAction { [weak self] _ in self?.onPick?(index) }, for: .primaryActionTriggered)
+            // A plain UIControl never sends `.primaryActionTriggered` on a tap; only UIButton does.
+            button.addAction(UIAction { [weak self] _ in self?.onPick?(index) }, for: .touchUpInside)
             surface.addSubview(button)
             buttons.append(button)
         }

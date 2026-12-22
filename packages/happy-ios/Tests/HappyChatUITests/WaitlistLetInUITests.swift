@@ -13,17 +13,27 @@ final class WaitlistLetInUITests: XCTestCase {
         app.terminate()
     }
 
-    func testTheNoticeOpensTheServer() {
+    private func admitted(withOtherAccount: Bool) -> XCUIApplication {
         reserve()
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "waitlistKeep", "-home", "-letIn", "-gates", "profile:done,avatar,mobileApp"]
+        app.launchArguments = ["-screen", "waitlistKeep", "-home", "-letIn", "-gates", "profile:done,avatar,notifications"]
+        if withOtherAccount { app.launchArguments.append("-other") }
         app.launch()
+        return app
+    }
+
+    func testWithNoAccountOpenTheServerOpensDirectly() {
+        let app = admitted(withOtherAccount: false)
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-notifications"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.descendants(matching: .any)["announcement-card"].exists)
+    }
+
+    func testTheNoticeOpensTheServer() {
+        let app = admitted(withOtherAccount: true)
         let card = app.descendants(matching: .any)["announcement-card"]
-        XCTAssertTrue(card.waitForExistence(timeout: 10))
-        print("STEP notice shown"); sleep(3)
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
         card.tap()
-        print("STEP notice tapped")
-        sleep(6)
+        XCTAssertTrue(app.descendants(matching: .any)["onboarding-notifications"].waitForExistence(timeout: 15))
         XCTAssertFalse(card.isHittable)
     }
 }

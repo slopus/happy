@@ -14,7 +14,9 @@ enum ConversationHeader {
     /// Mostly over early, as the first message's flight into the list is.
     static let fadeDuration: TimeInterval = 0.25
 
-    static func show(_ shown: Bool, title: ChatHeaderView, items: [UIBarButtonItem], on navigationItem: UINavigationItem, animated: Bool) {
+    /// `pending` are what the conversation that doesn't exist yet has at
+    /// the bar's right instead (new work's Private).
+    static func show(_ shown: Bool, title: ChatHeaderView, items: [UIBarButtonItem], pending: [UIBarButtonItem] = [], on navigationItem: UINavigationItem, animated: Bool) {
         title.isUserInteractionEnabled = shown
         title.accessibilityElementsHidden = !shown
         let alpha: CGFloat = shown ? 1 : 0
@@ -25,7 +27,8 @@ enum ConversationHeader {
         } else {
             title.capsule.alpha = alpha
         }
-        navigationItem.setRightBarButtonItems(shown ? items : nil, animated: animated && title.window != nil)
+        let shownItems = shown ? items : pending
+        navigationItem.setRightBarButtonItems(shown || !pending.isEmpty ? shownItems : nil, animated: animated && title.window != nil)
     }
 }
 #endif

@@ -80,6 +80,27 @@ final class HappyReferencesTests: XCTestCase {
         XCTAssertNil(references.entity(.init(kind: "agent", id: "c1")))
     }
 
+    func testAnAgentTheListsDontHoldReadsAsItsReadByID() {
+        var references = References.entities(owners: Self.owners)
+        references.agentsRead = ["x-open": .ready(title: " Plan "), "x-blank": .ready(title: ""), "x-private": .private, "x-gone": .missing, "c1": .ready(title: "Read")]
+        references.subagents = ["c1": "Find flights"]
+        XCTAssertEqual(markdown("<happy-agent id=\"x-open\"/>", references), "[Plan](happy://agents/x-open)")
+        XCTAssertEqual(markdown("<happy-agent id=\"x-blank\"/>", references), "[Untitled agent](happy://agents/x-blank)")
+        // One there but private to the reader says so as a link, whose tap opens nothing.
+        XCTAssertEqual(markdown("See <happy-agent id=\"x-private\"/>.", references), "See [an agent you don't have access to](happy://agents/x-private).")
+        XCTAssertTrue(references.isPrivate(.init(kind: "agent", id: "x-private")))
+        XCTAssertFalse(references.isPrivate(.init(kind: "agent", id: "x-open")))
+        XCTAssertFalse(references.isPrivate(.init(kind: "agent", id: "x-gone")))
+        XCTAssertEqual(markdown("<happy-agent id=\"x-gone\"/> <happy-agent id=\"x-unread\"/>", references), "an unavailable agent an unavailable agent")
+        XCTAssertEqual(references.entity(.init(kind: "agent", id: "x-open"))?.agentId, "x-open")
+        XCTAssertNil(references.entity(.init(kind: "agent", id: "x-private")))
+        // A hidden subagent stays its title, opening nothing.
+        XCTAssertEqual(markdown("<happy-agent id=\"c1\"/>", references), "Find flights")
+        XCTAssertNil(references.entity(.init(kind: "agent", id: "c1")))
+        // Only what nothing names yet is read; a workspace never is.
+        XCTAssertEqual(references.unreadAgents(in: "<happy-agent id=\"ab\"/> <happy-agent id=\"x-open\"/> <happy-agent id=\"c1\"/> <happy-agent id=\"x-new\"/> <happy-workspace id=\"w-new\"/>"), ["x-new"])
+    }
+
     func testAWorkspaceReadsAsWhatItHolds() {
         let references = References.entities(owners: Self.owners)
         XCTAssertEqual(markdown("<happy-workspace id=\"wb\"/>", references), "[Chef](happy://workspaces/wb)")

@@ -23,6 +23,8 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.connection.TransportDiagnostics
 import com.slopus.happy.connection.networkPath
+import com.slopus.happy.connection.networkSnapshot
+import com.slopus.happy.connection.networkSnapshots
 import com.slopus.happy.net.ConnectionStatus
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
@@ -40,6 +42,7 @@ private fun ConnectionDiagnostics(graph: AppGraph, accountId: String, onBack: ()
     val context = LocalContext.current
     val initialNetwork = remember(context) { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null }
     val network by remember(context) { context.networkPath() }.collectAsStateWithLifecycle(initialValue = initialNetwork)
+    val networkCheck by remember(context) { context.networkSnapshots() }.collectAsStateWithLifecycle(initialValue = remember(context) { context.networkSnapshot() })
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val agent = agents.firstOrNull { it.id == accountId }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -67,6 +70,7 @@ private fun ConnectionDiagnostics(graph: AppGraph, accountId: String, onBack: ()
                 null -> stringResource(R.string.account_kind_agent)
             },
             networkAvailable = network,
+            networkCheck = networkCheck,
             computer = agent.name,
             server = transports.firstNotNullOfOrNull { it.server } ?: diagnosticServer(agent.server),
             daemonVersion = agent.daemonVersion,
@@ -86,6 +90,7 @@ private fun ConnectionDiagnostics(graph: AppGraph, accountId: String, onBack: ()
             }),
             type = "Socket.IO",
             networkAvailable = network,
+            networkCheck = networkCheck,
             server = diagnosticServer(registry.entry(accountId)?.serverUrl),
         )
     }

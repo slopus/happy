@@ -7,7 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Happy Cloud's waitlist after signing in: reserve a handle and join. The
- * field is not focused; Join is held until the name check says it is free;
+ * field starts focused; Join is held until the name check says it is free;
  * joined, the page changes in place, Set up Happy on my machine where Join was
  * and the ways to message Kirill in room that was empty; the address written
  * to ends his note, in bold.
@@ -80,8 +80,7 @@ class CloudWaitlistScreenTest {
         screen()
         rule.onNodeWithText("Reserve server handle").assertIsDisplayed()
         rule.onNodeWithText("Kirill, Happy co-founder").assertIsDisplayed()
-        // Not focused for them: nothing forced.
-        rule.node(CloudWaitlistTags.HANDLE).assertIsNotFocused()
+        rule.node(CloudWaitlistTags.HANDLE).assertIsFocused()
         rule.node(CloudTags.PRIMARY).assertIsNotEnabled()
         // Nothing to message him with until joined.
         rule.node(CloudWaitlistTags.EMAIL).assertDoesNotExist()

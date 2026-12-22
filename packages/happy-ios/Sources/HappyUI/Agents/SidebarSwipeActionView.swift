@@ -1,9 +1,10 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
 /// The red action a home row's swipe uncovers inside its card: the
-/// archive glyph over its title, in white. Where it and its label stand is
+/// action glyph over its title, in white. Where it and its label stand is
 /// `SidebarSwipeLayout`'s.
 @MainActor
 final class SidebarSwipeActionView: UIView {
@@ -28,6 +29,21 @@ final class SidebarSwipeActionView: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// A shortcut's and a task's swipe remove the row from the person's
+    /// list, as every swipe in the new sidebar takes its item out of it; a
+    /// bot's archives it.
+    func configure(_ row: Row) {
+        let label = Self.title(row)
+        guard title.text != label else { return }
+        title.text = label
+        icon.image = UIImage.icon(.ionicons(Self.removes(row) ? "remove-circle-outline" : "archive-outline"), size: 20).withRenderingMode(.alwaysTemplate)
+    }
+
+    /// What `row`'s swipe action says.
+    static func title(_ row: Row) -> String { removes(row) ? Strings.remove : Strings.archive }
+
+    private static func removes(_ row: Row) -> Bool { row.openSpace != nil || row.targetKind == "task" || row.arranged?.item != nil }
 
     /// The title's size.
     var titleSize: CGSize {

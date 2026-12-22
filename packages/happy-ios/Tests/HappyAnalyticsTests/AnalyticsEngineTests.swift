@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyAnalytics
@@ -255,7 +256,7 @@ final class AnalyticsEngineTests: XCTestCase {
     /// A signed-in account that isn't open has its opt-out read from its
     /// store's file, with this device's unsent change on top.
     func testAClosedAccountsStoredOptOutIsReadFromItsFile() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("store-\(UUID().uuidString)/store.sqlite")
+        let url = TestScratch.directory.appendingPathComponent("store-\(UUID().uuidString)/store.sqlite")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try LocalStore.open(at: url)
         let before = try await LocalStore.settingsSnapshot(at: url)

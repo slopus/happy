@@ -41,6 +41,7 @@ warm waits for both.
 import argparse
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import statistics
@@ -286,7 +287,9 @@ def signing(args):
     base = next((l.removeprefix("package:") for l in remote if l.endswith("base.apk")), None)
     if base is None:
         raise Abort(f"{args.package} is not installed")
-    with tempfile.TemporaryDirectory() as tmp:
+    root = Path(__file__).resolve().parents[2] / ".context"
+    root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="installed-apk-", dir=root) as tmp:
         pulled = os.path.join(tmp, "installed.apk")
         adb("pull", base, pulled)
         installed = digest(pulled)

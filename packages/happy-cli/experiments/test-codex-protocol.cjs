@@ -7,6 +7,8 @@
  * 3. Completion signal via task_complete/turn_aborted notifications
  */
 
+require('../../../scripts/test-scratch.mjs');
+const { tmpdir } = require('node:os');
 const { spawn } = require("child_process");
 const { createInterface } = require("readline");
 
@@ -31,7 +33,7 @@ rl.on("line", (line) => {
             proc.stdin.write(JSON.stringify({
                 id: 2, method: "thread/start",
                 params: { model: null, modelProvider: null, profile: null,
-                    cwd: process.cwd(), approvalPolicy: null, sandbox: null,
+                    cwd: tmpdir(), approvalPolicy: null, sandbox: null,
                     config: null, baseInstructions: null, developerInstructions: null,
                     compactPrompt: null, includeApplyPatchTool: null }
             }) + "\n");
@@ -43,7 +45,7 @@ rl.on("line", (line) => {
                 id: 3, method: "turn/start",
                 params: { threadId: threadId,
                     input: [{ type: "text", text: "Say exactly: hi. Nothing else. Do not use tools." }],
-                    cwd: process.cwd(), approvalPolicy: "on-request",
+                    cwd: tmpdir(), approvalPolicy: "on-request",
                     sandboxPolicy: { type: "readOnly" }, model: "gpt-5.2-codex", effort: null,
                     summary: "auto", outputSchema: null }
             }) + "\n");

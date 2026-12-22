@@ -394,7 +394,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit) {
 
 /** A view's chip: 32 high, 14 a side; the picked one in the text colour, its count after its label. */
 @Composable
-private fun StoreChip(label: String, count: Int?, picked: Boolean, modifier: Modifier, onPick: () -> Unit) {
+internal fun StoreChip(label: String, count: Int?, picked: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val colors = HappyTheme.colors
     val ink = if (picked) colors.surface else colors.text
     Row(

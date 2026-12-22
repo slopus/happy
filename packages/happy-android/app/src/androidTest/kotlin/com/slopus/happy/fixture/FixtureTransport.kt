@@ -7,12 +7,20 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.decode
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.AgentRequest
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayOutputStream
 import java.util.Collections
+
+/** A reference outside the catalog goes through the same fixture transport as an artifact. */
+internal suspend fun AgentClient.fixtureAgent(id: String): JsonObject =
+    decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(id)}").getValue("agent").jsonObject
 
 /**
  * A paired agent that exists only in this test's memory. It answers the
@@ -41,6 +49,8 @@ class FixtureTransport {
         InstrumentationRegistry.getInstrumentation().context.assets.open("sample.mp4").use { it.readBytes() }
     }
 
+    private val history by lazy { page(png.size, mp4.size, pdf.size) }
+
     val request: AgentRequest = { method: String, path: String, body: JsonElement?, _: RequestCategory ->
         requests += "$method $path"
         if (method == "PUT" || path.endsWith("/send")) bodies += "$method $path" to body
@@ -52,7 +62,7 @@ class FixtureTransport {
         method == "PUT" && route == "/v0/workspaces/fx-workspace/file" -> json("""{"hash":"${sha256(body)}"}""")
         // The conversation only asks for a question the agent says is pending.
         route == "/v0/agents/$AGENT/bootstrap" -> json(bootstrap(if (question != null) "fx-q" else null, mode))
-        route == "/v0/agents/$AGENT/messages" -> json(PAGE)
+        route == "/v0/agents/$AGENT/messages" -> json(history)
         route == "/v0/agents/$AGENT/question" -> json("""{"question":${question ?: "null"}}""")
         route == "/v0/agents/$AGENT/tool-calls/c1/media/0" -> bytes(png)
         route == "/v0/agents/$AGENT/tool-calls/c1/media/1" -> bytes(mp4)
@@ -109,16 +119,14 @@ class FixtureTransport {
             """{"type":"tool_call","id":"$id","name":"create_artifact","status":"completed","presentation":{"type":"artifact","artifactId":"$artifactId","artifactType":"$type","title":"$title","version":1}}"""
 
         /** The person's message carries one portrait photo, as a phone sends it: inline, base64. */
-        private val PAGE by lazy { page() }
-
-        private fun page() = """{"hasMore":false,"runs":[{"id":"r1","status":"completed","startedAt":1,"messages":[
-            {"id":"m1","role":"user","createdAt":1,"content":[{"type":"text","text":"Show me the samples."},{"type":"image","mimeType":"image/png","data":"${Base64.encodeToString(portrait(), Base64.NO_WRAP)}"}],"metadata":{}},
+        private fun page(pngSize: Int, videoSize: Int, pdfSize: Int) = """{"hasMore":false,"runs":[{"id":"r1","status":"completed","startedAt":1,"messages":[
+            {"id":"m1","role":"user","status":"accepted","delivery":"queue","mode":null,"runId":"r1","createdAt":1,"content":[{"type":"text","text":"Show me the samples."},{"type":"image","mimeType":"image/png","data":"${Base64.encodeToString(portrait(), Base64.NO_WRAP)}"}],"metadata":{}},
             {"id":"m2","role":"agent","createdAt":2,"content":[
                 {"type":"text","text":"Here they are. Every one of these is a test fixture."},
                 {"type":"tool_call","id":"c1","name":"present_files","status":"completed","presentation":{"type":"media","items":[
-                    {"kind":"image","name":"sample.png","mimeType":"image/png","width":640,"height":400},
-                    {"kind":"video","name":"sample.mp4","mimeType":"video/mp4","width":320,"height":240},
-                    {"kind":"file","name":"sample.pdf","mimeType":"application/pdf"}
+                    {"kind":"image","name":"sample.png","mimeType":"image/png","size":$pngSize,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","width":640,"height":400},
+                    {"kind":"video","name":"sample.mp4","mimeType":"video/mp4","size":$videoSize,"width":320,"height":240},
+                    {"kind":"file","name":"sample.pdf","mimeType":"application/pdf","size":$pdfSize}
                 ]}},
                 ${card("c2", "fx-notes", "markdown", "Fixture notes")},
                 ${card("c3", "fx-picture", "image", "Fixture picture")},

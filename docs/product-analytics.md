@@ -12,9 +12,23 @@ catalog and checks the client's own typed catalog against it. Happy Agent
 
 The rules every client follows:
 
-- **Fewer events, more privacy.** An event earns its place only if it
-  answers a question no other event answers. Anything that can be read off
-  `message_sent` (the model family, the effort, the provider) is not its own event.
+- **Core usage stays minimal; onboarding and configuration record
+  everything.** Core usage (conversations, messages, tasks, bots, chats,
+  artifacts, voice) keeps few events. An event earns its place there only
+  if it answers a question no other event answers. Anything that can be
+  read off `message_sent` (the model family, the effort, the provider) is
+  not its own event, and core screens have no tap tracking. Onboarding
+  (desktop's local setup, getting in on every client, a server's gates),
+  accounts, Settings and all configuration are recorded exhaustively, so
+  we can see the paths people take and where they stop:
+  every screen, sheet and dialog shown, with the place before it
+  (`screen_viewed`, `onboarding_step_viewed`, `onboarding_gate_viewed`,
+  all with `previous_screen`); every control used (`control_used`); every
+  attempt and how it ended (`config_started` and `config_ended`, and the
+  `sign_in_*`, `mobile_pairing_*`, `cloud_server_*` and
+  `onboarding_gate_*` events where they already cover it); and every exit
+  partway (`onboarding_left`). Both halves follow the same privacy rules
+  below. Recording more means more events, never more kinds of data.
 - **No private data.** A property holds a closed enum value, a count, a
   coarse duration bucket, a boolean or a version (numbers only; any
   `-`/`+` suffix is cut, anything else is null). A model is sent as its
@@ -79,18 +93,39 @@ The rules every client follows:
   a loopback capture host in a debug run).
 - **Errors come first.** An error is recorded when a person saw it, not
   when it was thrown.
-- **One event per step, named `<object>_<past-tense verb>`.** Each is sent
-  when the step succeeds. Screens are recorded through `screen_viewed`:
-  once when a listed screen becomes the top visible one, not again for the
-  same screen within 5 seconds, never on a re-render. The only exceptions
-  are onboarding's own steps: `onboarding_gate_viewed` (a server's gates)
-  and `onboarding_step_viewed` (desktop's local setup, and getting in on
-  every client: the welcome or Start, Happy Cloud's sign-in, email and
+- **Events are named `<object>_<past-tense verb>`.** Core usage has one
+  event per step, sent when the step succeeds. Onboarding and
+  configuration use a few generic events with closed properties instead of
+  one event per button: `control_used`, `config_started`, `config_ended`,
+  `onboarding_left`. Names already in PostHog are kept.
+- **Screen views and paths.** Screens, sheets and dialogs are recorded
+  through `screen_viewed`. A core screen (home, conversation, activity,
+  artifacts, artifact, handbook, vault) counts once per arrival, not
+  again for the same screen within 5 seconds. Every other listed place
+  (accounts, Settings and its pages, people, teams, computers, providers,
+  plugins, and every configuration or onboarding sheet and dialog) counts
+  on every arrival. A sheet arrives when it opens. When it closes, the
+  place under it arrives again. None counts on a re-render or on coming
+  back from the background. Onboarding's steps and gates keep their own
+  events, `onboarding_step_viewed` (desktop's local setup, and getting in
+  on every client: the welcome or Start, Happy Cloud's sign-in, email and
   code, the account's servers, create, the waitlist, and the phones'
-  install, scan and team server sign-in). No other event is sent for opening a screen,
-  viewing something or navigating, and
-  nothing is counted on the device to be sent later. Names already in
-  PostHog are kept.
+  install, scan, restore, custom server, team server sign-in, QR sign-in,
+  invite and profile) and `onboarding_gate_viewed` (a server's gates).
+  All three carry `previous_screen`: the place shown just before, from
+  one shared `place` list (the screens, `step_<step>`, `gate_<gate>`,
+  `other` for an unlisted screen, `none` at launch). Following
+  `previous_screen` from arrival to arrival gives the path. The mobile
+  rating button also has an impression event because it may be
+  offscreen. Nothing is counted on the device to be sent later.
+- **Controls share one vocabulary.** `control_used`'s `control` names are
+  the same on desktop, iOS and Android, so a funnel lines up across
+  clients. Generic words (`back`, `close`, `swipe_dismiss`, `cancel`,
+  `confirm`, `continue`, `skip`, `open`, …) are used wherever they mean the
+  same thing. Otherwise the name is `<area>.<what>` (`welcome.my_computer`,
+  `pair.scan`, `sign_in.google`, `gate.profile.skip`, `provider.connect`,
+  `setting.analytics`). A new control takes an existing name when one
+  fits; otherwise its name is added to the catalog first.
 - **Its own module, easy to switch off.** Analytics lives in its own
   package or module on every platform behind one small facade. Deleting the
   module and its call sites removes it. Every client has an Analytics switch
@@ -113,6 +148,19 @@ Errors and results:
 - `chat_failure_action_clicked`: the person taps an action on a failure card.
 - `agent_connection_lost`: the connection to the agent or relay was down
   for 10 seconds or more in the foreground. Sent once, when it ends.
+- `cloud_delivery_changed` follows one Happy Cloud agent message from the
+  original send. `pending` means delivery first had to wait for connectivity
+  or retry. `failed` means the person needs to act. `confirmed` means the
+  server has the message, even if the agent has yet to start work. A normal
+  send produces just `confirmed`. Further attempts and repeated receipts
+  do not count again. Each transition carries a `duration` bucket.
+- `cloud_recovery_completed` measures from connection loss until the client
+  has applied the required catch-up. It includes short interruptions and
+  excludes the initial connection. Use `agent_connection_lost` separately to
+  look at foreground outages of 10 seconds or longer.
+- `cloud_sync_failed` counts episodes where a failed refresh leaves cached
+  content stale. The surface is `home` or `chat`. Repeated failures on that
+  surface count once until it catches up.
 - `error_shown`: any other error a person saw. At most one per area and
   code every 10 minutes per device; the ones in between are dropped, not
   counted. A failed create is not one: it is its `*_created` event
@@ -172,7 +220,9 @@ Usage:
   self-hosted, or (phones) a scanned or entered code.
 - `onboarding_step_viewed`: an onboarding step came on screen, once per
   arrival, with `surface` (first launch, adding an account, or signing in
-  again) on the getting-in steps, so each funnel can be read step by step.
+  again) on the getting-in steps and `previous_screen` on every step, so
+  each funnel can be read step by step. Version 10 adds the phones'
+  `restore_account` and `custom_server`, and desktop's `server_sign_in`.
 - `sign_in_completed`: a sign-in or account creation succeeded, by how
   (Happy Cloud, a Happy relay account made or restored, a team server, a
   computer's code), whether it made a new account (left out when the app
@@ -197,14 +247,97 @@ Usage:
   where the response lands the person and how long it took. On desktop it
   also still marks the end of local setup.
 - `invite_created`: an invite link was made or an email invite sent.
-- `screen_viewed`: a listed screen became the top visible screen; the
-  account switcher counts each time its menu or sheet opens.
+- `rating_link_shown` and `rating_link_clicked` measure the boba dialog's
+  “Yeah!” button on iOS and Android. Count the first time at least half
+  the button is visible in each presentation. A tap also proves visibility.
+  Count the first “Yeah!” before requesting an in-app review. “Not really”
+  and dismissal only close the card. Both events require the same analytics
+  consent generation and carry no extra properties. Neither event establishes
+  that the store showed a sheet or that the person submitted a rating.
+- `screen_viewed`: a listed screen, sheet or dialog became the top
+  visible one, with `previous_screen`; the account switcher counts each
+  time its menu or sheet opens. Core screens keep the 5-second rule;
+  everything else counts each arrival.
 - `account_switched`: the person's own selection changed the open account,
   by kind.
 - `voice_session_stopped`: a connected voice session ended normally. It is
   also the voice usage event; there is no start event.
 - `paywall_presented`, `paywall_purchased`, `paywall_restored`,
   `paywall_cancelled`: the purchase screen and how a purchase went.
+
+Onboarding, accounts, Settings and configuration (version 11):
+
+- `control_used`: the person used a control on an onboarding step or
+  gate, or on an accounts, Settings or configuration screen, sheet or
+  dialog (`screen`, from `tracked_place`). That includes buttons, links,
+  rows, menu items, switches, pickers, back (button or edge swipe),
+  close, a sheet swiped down (`swipe_dismiss`) and a dialog's cancel or
+  confirm. One event per use. `control` comes from the shared vocabulary
+  (see the catalog's `control` enum and the rules above). `open` is a row
+  or link to another place, with `target`. A `setting.*` switch carries
+  its new state in `is_on`. A control naming a vendor carries
+  `provider_kind`. A control on a gate, or on a sheet a gate opened,
+  carries `gate`. Nothing typed is sent: editing a field is not a use,
+  submitting it is. Never on core screens.
+- `config_started` and `config_ended`: one change to configuration
+  (`action`, from `config_action`: connecting or disconnecting a model
+  provider, adding, renaming or removing a computer, installing,
+  enabling or configuring a plugin, invites, members' roles and
+  removal, teams, removing an account or signing out, unpairing a phone,
+  turning notifications or analytics on, the profile, secrets, policies,
+  billing, synced settings, desktop's assistant sign-in, tunnels,
+  repositories, and more). `config_started` fires when it begins.
+  `config_ended` fires once when it ends: `ok`, `failed` with
+  `error_code` (`config_error_code`: the shared error codes plus
+  `invalid_input`, `invalid_credential`, `already_exists`,
+  `limit_reached`, `payment_required`, `system_denied`, `storage_failed`,
+  `browser_failed`), or `cancelled` when the person left it unfinished,
+  with how long it took. Both carry `surface` (`onboarding`, `settings`,
+  `other`), the `screen` it started from, and `provider_kind` and `gate`
+  where they apply. What other events already cover sends no `config_*`:
+  sign-ins (`sign_in_*`), phone pairing (`mobile_pairing_*`), creating
+  or joining a Happy Cloud server (`cloud_server_*`), gate completion
+  (`onboarding_gate_*`), permission prompts (`permission_result`),
+  and desktop's setup (`onboarding_setup_result`). An explicit account
+  selection uses `account_switch` for the attempt and outcome. Only a
+  successful switch also sends `account_switched`, attributed to the
+  destination. Count one of those signals when measuring conversions.
+  A checkout starts when the person submits it. Opening the browser or
+  seeing a change in the balance alone does not confirm a purchase.
+  `failed` with `timeout` means the client could not confirm the outcome
+  in time. Treat it separately from a payment refusal. Opening the billing
+  portal has its own action (`billing_portal_open`).
+  Turning analytics off sends nothing, because it
+  deletes everything at once. `invite_created` is kept for continuity
+  beside `config_ended`'s `ok` for `invite_link_create` and
+  `invite_email_send`.
+- The signup chat (step `interview`, version 14) says what it asked and
+  what the person did:
+  - `onboarding_chat_prompt_shown`: a question, a setup step's card, the
+    theme picker or Complete came on screen, once per question. `wait` is
+    how long the agent kept the person waiting for it.
+  - `onboarding_chat_prompt_answered`: the server accepted this app's
+    answer: which button (`answer`, `option_index`), theme, typed text
+    (that it was, never what), or a step's card done or skipped, and how
+    long it took.
+  - `onboarding_chat_failed`: a failure or a stalled agent the person saw,
+    once per episode.
+  - `onboarding_chat_completed`: Complete went through. Servers on the wait
+    list count here, long before `onboarding_completed`.
+  - `control_used` with a `chat.*` control and `step`: the other buttons,
+    such as a card's main button. Answers are never sent twice.
+
+  The agent writes its questions and buttons freely, so their words are
+  never sent. `topic` is the fixed subject the server puts on a question,
+  and `answer` is an option's ID only when it is in the catalog's
+  `chat_answer` list, else `unlisted`.
+- `onboarding_left`: a step (`step`) or a gate (`gate`) was left
+  unfinished: `back`, `close`, `swipe_dismiss`, `signed_out` (the
+  account being onboarded was signed out or removed) or
+  `account_switched`, with how long the person was on it. For a gate,
+  `is_walk_ended` says whether leaving ended the server's onboarding
+  altogether or went back to an earlier gate. Going forward, the app
+  going to the background and quitting are not leaving.
 
 Definitions:
 
@@ -301,13 +434,19 @@ Definitions:
   the flow didn't list them (an invite's sign-in). `sign_in_provider` is
   the welcome's pill (Apple, Google, GitHub) or `email` for the email
   code, on `sign_in_completed` and `sign_in_failed` alike, invite or not;
-  a test account's sign-in and a Happy Cloud server's own sign-in leave it
+  `qr_code` identifies a computer signing the phone in. A test account's
+  sign-in and a Happy Cloud server's own sign-in leave it
   out. A server's own sign-in
   (`ServerSignInScreen`) reads its kind from the server's address and its
   surface as it starts: a team server's is `team_server` with
   `team_server_signed_in`; a Happy Cloud server's (its sign-in renewed) is
   the Happy Cloud account's, on no server. `cloud_server_joined` is sent
   only when `AccountController.addServer` says the connection is new here.
+  `sign_in_started` counts provider, password and server sign-ins, Send code
+  and retries after a failed verification. Resending keeps the same attempt.
+  Leaving an unfinished sign-in sends `sign_in_cancelled`. An invite refusal
+  or failed join sends `cloud_server_join_failed`. `permission_result` records
+  QR camera and notification prompt answers, including the mobile app gate.
 - `account_switched` is sent when the account switcher, a profile in
   Settings or Your servers' list opened another account than the one on
   screen; a pick that fails or picks the open account sends nothing.
@@ -320,17 +459,21 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
-- Getting in: `onboarding_way_chosen` from Start's Start (`happy_cloud`
-  or `my_computer`), and `scan_code` from its Scan QR code or its ⋯'s
-  Enter link. `onboarding_step_viewed` from each step's `viewDidAppear`,
+- Getting in: `onboarding_way_chosen` from Start (Pair my computer is
+  `my_computer`; Sign up, on the toggle's Happy Cloud, `happy_cloud`),
+  `scan_code` from Scan QR code under it and its ⋯'s Enter link, and
+  `happy_cloud` from Continue on this phone on Open Happy on your
+  computer. That screen's Scan QR code and Enter link choose no way of
+  their own: they are the `pair` step of the way already chosen. `onboarding_step_viewed` from each step's `viewDidAppear`,
   once per arrival: the same screen showing the same step again before
   its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
   it) is none; covered by a full-screen one (the scanner) and back is a
   new arrival. `welcome` is Start (Connect's too), `install_desktop`
-  Pair my computer's page, `server_sign_in` `ServerSignInScreen`,
+  Open Happy on your computer, `server_sign_in` `ServerSignInScreen`,
   `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
   steps, `servers` Your servers, `create_server` Create your server and
-  `waitlist` the waitlist (the switcher's too). `pair` has no screen of
+  `waitlist` the waitlist (the switcher's too). The other arrivals are
+  `qr_sign_in`, `invite` and `profile` (only before entering a server). `pair` has no screen of
   its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
   Start, install desktop, home's Connect and Settings; Your servers' Scan
   QR code) and as Enter link's prompt opens (`AccountAdding.enterLink`,
@@ -344,6 +487,36 @@ Definitions:
   its own;
   `server_sign_in`'s is its sign-in's (`sign_in_again` when the server is
   here already), on the server's kind.
+- Happy Cloud's onboarding chat (`CloudOnboardingChatScreen`, the step
+  `interview`): one `OnboardingChatReport` per opening of the screen
+  sends `onboarding_step_viewed` with the chat's first page, and the four
+  `onboarding_chat_*` events. Its `surface` is read once, as the chat
+  opens: the phone connects to the chat's server partway. `wait` counts from
+  the tap of the last accepted answer. It follows the chat's state after each
+  update and keeps, in memory only, the prompts shown (by the agent item
+  that asked), the taps and the failures on screen. A prompt or failure
+  counts only with nothing over the chat; under a sheet or the computer's
+  instructions it is looked at again until that has gone.
+  `OnboardingChatState.taken` numbers the answers the server took: an
+  accepted answer, or, where its reply was lost, a read whose item says the
+  same. A step finished on another device, or one the server settles itself
+  (the computer), sends no answer. The phone answers the notifications card
+  outside the chat (`NotificationConsentFollow`): allowed is `step_done`,
+  denied `step_skipped`. An answer kept from before the app quit is sent
+  again but not counted: its prompt was never shown in this opening.
+  `connect` stands from when the notice says it until the sign-in goes
+  through, whatever its retries. A card's config events are on
+  `step_interview` with its `gate`, as the gate screens send them, plus
+  `provider_connect` for a found AI sign-in; the computer, name and
+  notifications cards have none, as their gates have none. The sheets over
+  the chat are `computer_add` (the scanner), `pairing_confirm`,
+  `provider_add` (the other providers' menu, and then the provider's own
+  sheet), `sign_in_browser` (a plugin's sign-in), `payment_method_add`,
+  `credit_purchase`, `settings_profile` (the name prompt) and
+  `invite_create` (the share sheet), all on the server being set up
+  (`Analytics.chatSheets`). Leaving is `onboarding_left` by Back or the edge
+  swipe, Close (the flow's button reads the step on screen), or the
+  account's session ending (`signed_out`); completing never is.
 - What iOS doesn't send, as it has no such step: `onboarding_way_chosen`
   for a team server or self-hosted (Start's ⋯ has Restore Happy CLI
   account and Happy CLI server, which are neither clearly);
@@ -413,6 +586,20 @@ app's own types. Paths are under `packages/happy-ios`.
      `accountSwitch()` and `switched()` in `open`, and in
      `CloudCreateViewController.create` the three
      `Analytics.shared.cloudServerCreated` with the `asked` line.
+   - `HappyUI/Screens/CloudOnboardingChatScreen.swift`: `report` (an
+     `OnboardingChatReport`) with its calls, `met`, `onboardingStep`,
+     `saysOwnStep`, `answers(_:)`, `followReport()` and `uncovering`,
+     `used(_:on:)`, `vendor(_:)`, `finishesHere`, `handoffFinishes`, `joinWhy`,
+     `joinProblem`, `ChatBubble.onLink` and every
+     `Analytics.shared.chatControlUsed`; `onPlay` in
+     `HappyUI/Onboarding/OnboardingChatAttachmentsView.swift` and
+     `OnboardingYouTubeView.swift`.
+   - `HappyUI/Onboarding/SetupStepHost.swift`: `attempts` and `attempt(…)`
+     with each attempt's ends, `touched`, `finishedHere`,
+     `onNotificationsAnswered` (and `NotificationConsentFollow.answered`),
+     `sheet(_:)` and every `Analytics.shared` line.
+   - `analyticsGate` in `HappyUI/Screens/QRScannerViewController.swift` and
+     `ComputerSignInViewController.swift`.
    - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
    - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
      in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
@@ -477,6 +664,8 @@ can stay or go:
   (`errorShown`), `LegacySyncEngine`,
   `OutboxSender`, `CallSession.state`, `AgentConnections.apply` (and its
   `issue`), and `SessionStarter.start` (and `Run.failure`).
+- The onboarding chat's `OnboardingChatRead.topic`, `OnboardingChatState.taken`
+  and `failure`, and `OnboardingChat.cause(_:)`.
 - The consent reads: `AccountController.analyticsOptOuts()` and
   `LocalStore.settingsSnapshot(at:)`.
 - The switch's words: `Strings.SettingsAccount.analyticsNotSaved` and
@@ -560,7 +749,9 @@ can stay or go:
   server, `waitlist` the waitlist page (the first server's Create in its
   place, a kept server's, or a server's sign-in that lands on it),
   `server_sign_in` a team server's sign-in screen (a Happy Cloud server's
-  connecting, profile and ban are no step). `pair` is the scanner or the
+  connecting, profile and ban are no step), `qr_sign_in` a computer's QR
+  code signing this phone in (`PhoneSignInEntry`), `invite` an invite
+  link's Join screen (`CloudInviteEntry`). `pair` is the scanner or the
   link prompt opened from Start, Add or Pair my computer, told as it
   opens; the page under it is arrived at again when it closes with
   nothing opened over the page (cancelled, or an error alert closed). `surface` is `signInSurface` as each arrival is told:
@@ -581,7 +772,29 @@ can stay or go:
   new when it asked for a name), a computer's code (`PairingFlow`, with
   `mobile_pairing_completed`). `sign_in_failed` adds `happy_cloud` (the
   account's sign-in, with its `sign_in_provider`, `email` for sending the
-  code too; and a Happy Cloud server's, with none). `cloud_server_created`
+  code too; and a Happy Cloud server's, with none). `sign_in_started`: a
+  provider pressed (`CloudAccount.browserUrl`, Google's browser fallback
+  continues the same attempt), Send code
+  (`startEmail`, never a resend), a team server's page first opened
+  (`ServerSignInFlow.browserUrl`). `sign_in_cancelled`: the browser's
+  sign-in given up with no answer (`browserGivenUp`), Google's sheet
+  dismissed, a team server's sign-in closed with its page out. A
+  computer's QR code (`PhoneSignInRequest`) is Happy Cloud's with
+  `sign_in_provider: qr_code`: `sign_in_completed` (no `is_new_account`)
+  and `cloud_server_joined` (`sign_in`) when it added the server,
+  `sign_in_failed` (`invalid_token`, `expired`, `denied`, `unreachable`),
+  or `sign_in_cancelled` when left before the computer confirmed.
+  `cloud_server_join_failed`: an invite refused as previewed or accepted,
+  or its accept failing (`CloudInviteFlow`; a preview that couldn't be
+  had sends nothing), and a Happy Cloud server's sign-in that would have
+  added it failing (`ServerSignInFlow`, `invite_link` or `sign_in`).
+  `permission_result`: the camera's prompt as the scanner opens
+  (`qr_scan`), and the notifications prompt, Android 13 on, from the
+  mobile app gate (`onboarding`) and home's own asks (`home`:
+  `PushPermissionPromptEffect`, `PushRegistrationEffect`), through
+  `rememberNotificationPermission` on the system callback. `app_opened`'s `notifications` is
+  `not_asked` until the prompt was shown (`notificationsDecided`).
+  `cloud_server_created`
   times `POST /v1/servers`; `cloud_server_joined` is a Happy Cloud server
   new to the phone (`invite_link`, or `sign_in` from Your servers: only
   when the sign-in added a connection, `AgentConnections.keepServer`),
@@ -603,6 +816,32 @@ can stay or go:
   menu, Settings' accounts, Your servers), once it shows. A task is made
   only from a new chat, opened from home (or the tablet's sidebar, home
   there): `task_created` is `home`, or `voice` for a call's.
+- The signup chat (`OnboardingChatMetrics`, kept with the chat's model),
+  as Happy Cloud with no ids. One opening lasts until the person leaves
+  the chat: a rotation, the background, a page over it and a new read tell
+  nothing again. `surface` is read once as it opens, since the chat's own
+  sign-in to its server would turn it into `add_account`. A prompt is known
+  by the agent item it awaits, in memory only, and told as it is drawn with
+  the page in front; a step that was over before its card showed (this
+  phone is the mobile app) asks nothing, and neither does its automatic
+  answer. The field offered on a stalled wait is a `text` prompt. An answer
+  is told as its response, or the read that has it first, says the server
+  took it, timed to the tap; one restored after the process died is told
+  nothing, as its prompt is gone. The notifications card is answered by
+  the phone once Android decided (`NotificationConsentPromptEffect`):
+  allowed is `step_done`, denied `step_skipped`. `read`, `answer` and
+  `complete` failures are told as their capsule or "Reconnecting…" shows
+  (reads alone never say it), `connect` as a card says it is offline until
+  the phone is signed in to the chat's server, `agent_stalled` as the
+  stalled field is offered. Its cards' buttons are `chat.*` controls with
+  `step` (`chatControl`); Try again is `retry`, and the AI card's Other
+  `more`. What a card changes is a `config_*` on `step_interview`, or on
+  the page or sheet it opened, whose `gate` is the card's step: the QR
+  scanner (`computer_add`), the computer's approval (`pairing_confirm`),
+  the AI providers (`provider_add`, `provider_custom`), the plugin pages,
+  and a gate's own page (`payment_method_add`, `credit_purchase`,
+  `settings_profile`). System back on those pages isn't told, as on any
+  page. Closing a sheet or page over a step is never `onboarding_left`.
 - `cloud_waitlist_notice_*`: Home's admission notice
   (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
   opened or closed from it, as Happy Cloud with no ids.
@@ -610,7 +849,7 @@ can stay or go:
   and `self_hosted` (Start offers neither: its ⋮'s Restore Happy CLI
   account and Happy CLI server are neither way), `onboarding_step_viewed`'s
   `setup`, `subscriptions`, `get_app`, `sandbox`, `connect_phone`,
-  `notifications` and `done` (`AnalyticsSchema.stepsNotSent`), `cloud_server_joined`'s
+  `notifications`, `done` and `profile` (`AnalyticsSchema.stepsNotSent`), `cloud_server_joined`'s
   `invite_code` (no typed codes), `task_created`'s `chat`,
   `chief_of_staff` and `sidebar`, an owner's `invite_created` (the phone
   never asks for one), `screen_viewed`'s `handbook`, and `vault` while
@@ -694,7 +933,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
    `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
-   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`),
+   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`,
+   `OnboardingChatMetrics.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -723,11 +963,25 @@ app code calls `Analytics` and its typed events, and maps its own types in
      `.also(::told)`, `.also { told(…) }` and `told(…)` call (with the
      `.also { … }` after the password sign-in), the three `told`
      functions, and the `CloudSignInReport` class.
+   - `connection/CloudAccount.kt` also: the `report?.started`
+     and `report?.cancelled` calls, and `startEmail`'s `resend` (with
+     `resend = true` in `ui/connection/CloudConnect.kt`).
+   - `connection/PhoneSignIn.kt`: `keepPhoneGrant` back to answering the
+     id alone; `ui/connection/PhoneSignIn.kt`: `signInError`, the
+     request's `surface`, `serverAccount`, `told` and `tell`
+     with their calls, `start`'s first two new parameters, and the
+     `OnboardingStepShown(…)` line.
+   - `ui/connection/CloudInviteFlow.kt`: the `joinFailed` parameter with
+     its calls, and `joinError`.
+   - `ui/connect/QrScannerActivity.kt`: the `PermissionResult` line.
+   - `push/PushPermission.kt`: the `PermissionResult` call and `surface`
+     parameter, including the argument in `ui/gates/CloudOnboardingFlow.kt`.
    - `connection/PairingFlow.kt`: the `record` and `surface` parameters, the `mismatch`
      and `reported` fields, `mismatch = true` in `reject`, and `report()`
      with its call in `close`.
    - `connection/ServerSignInFlow.kt`: the `record`, `surface` and
-     `joinedVia` parameters, `began`, the `reported` and `newMember` fields with
+     `joinedVia` parameters, `began`, `begun` and the `sign_in_started`
+     in `browserUrl`, `joinFailedVia`, the `reported` and `newMember` fields with
      `newMember = true`, and the end of `close` from `if (reported) return`
      to its `record(…)` calls.
    - `conversation/Conversation.kt`: the `address`, `record` and
@@ -768,7 +1022,23 @@ app code calls `Analytics` and its typed events, and maps its own types in
      `OnboardingStepShown(…)` call, with its comment.
    - `ui/connection/CloudConnect.kt`: the `joinedVia = …` argument in
      `joinCloudServer`; `CloudStepShown` and its two calls (the email
-     steps').
+     steps'); the invite's `OnboardingStepShown(…)`.
+   - The signup chat. `ui/connection/OnboardingChatModel.kt`: the
+     `metrics` parameter with its calls, `persistently`'s `what`, and
+     `topic` (with `connection/CloudOnboardingChat.kt`'s).
+     `ui/connection/OnboardingChatScreen.kt`: the `surface` and `metrics`
+     parameters, the `DisposableEffect` and the `LaunchedEffect`s that call
+     `metrics`, `chatControl` and `cardControl` with their calls (also in
+     `ComputerHandoff.kt`, `OnboardingChatMedia.kt` and
+     `OnboardingChatYouTube.kt`, there with `onPlay`, `played` and the
+     player's `onStateChange`). `ui/connection/OnboardingChatSteps.kt` and
+     `CloudSetupSteps.kt`: `troubleCause`, `answeredHere`, `imports`,
+     `payment`, `close` and `followPayment`; the `Analytics`, `ScreenViews`
+     and `OverlayShown` lines; and unwrap each `configuring(…) { … }`.
+     `push/NotificationConsents.kt`: `answered` and `gave`.
+     `ui/gates/ChatGatePage.kt` and `ui/connection/ComputerSignIn.kt`:
+     `Analytics.control(…)` and `configuring`. `AiProviderSheet`'s
+     `account`, `gate` and `told`.
    - `ui/connection/CloudFlowNetwork.kt`: `made`, with the lines that add
      to and read it and the `joinedVia = …` argument; unwrap
      `AnalyticsReasons.creatingCloudServer { … }` (both forms then call
@@ -848,3 +1118,48 @@ can stay or go:
   `settings_analytics_not_turned_on` and `settings_privacy_analytics_*`
   strings in every language.
 - `AgentSessions.running` and `AgentSession.connection`.
+
+## Happy Cloud recovery
+
+Compare the same platforms and app versions over time. Count `pending` to
+see how often messages had to wait. It is a count of transitions, so it
+cannot tell us how many messages are still waiting. The same send can appear
+in several outcome rows. A client that stays offline or closes can miss
+reporting the outcome. On mobile the timer lives in memory. The client can
+still deliver the saved message after restarting, but it will skip any
+duration it can no longer measure. A missing row does not establish zero
+failures.
+
+```sql
+SELECT properties.os AS platform, properties.app_version AS version,
+       event, properties.outcome AS outcome, properties.duration AS duration,
+       properties.surface AS surface, count() AS observations
+FROM events
+WHERE event IN ('cloud_delivery_changed', 'cloud_recovery_completed', 'cloud_sync_failed')
+  AND properties.account_kind = 'happy_cloud'
+  AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY platform, version, event, outcome, duration, surface
+ORDER BY platform, version, event, outcome, duration, surface
+```
+
+## Mobile rating click-through rate
+
+Run this query in PostHog. Filter by `app_version` when comparing builds
+that used store links with builds that ask “Enjoying Happy so far?”. A
+missing row or null rate means there were no measurable impressions. The
+standard flavor includes Android internal builds of the release app.
+Use store reports separately for aggregate rating volume.
+
+```sql
+SELECT properties.os AS platform,
+       countIf(event = 'rating_link_shown') AS impressions,
+       countIf(event = 'rating_link_clicked') AS clicks,
+       round(100.0 * countIf(event = 'rating_link_clicked') /
+             nullIf(countIf(event = 'rating_link_shown'), 0), 2) AS ctr_pct
+FROM events
+WHERE event IN ('rating_link_shown', 'rating_link_clicked')
+  AND properties.os IN ('ios', 'android')
+  AND properties.flavor = 'standard'
+  AND timestamp >= now() - INTERVAL 30 DAY
+GROUP BY properties.os
+```

@@ -14,30 +14,72 @@ final class AgentPairingLayoutTests: XCTestCase {
 
     func testQuestionOverEmojiThenEqualAnswersWithEmojiMatchOnTheRight() {
         let layout = AgentPairingLayout(input())
-        // Block: 88 + 20 + 20 + 12 + 48 + 16 + 44 + 32 + 50 + 24 + 20 = 374, centred in 724.
-        XCTAssertEqual(layout.logo, CGRect(x: 157, y: 291, width: 88, height: 88))
-        XCTAssertEqual(layout.title, CGRect(x: 24, y: 399, width: 354, height: 20))
-        XCTAssertEqual(layout.question, CGRect(x: 24, y: 431, width: 354, height: 48))
-        XCTAssertEqual(layout.emoji, CGRect(x: 24, y: 495, width: 354, height: 44))
+        // Over the emoji: 20 + 12 + 48 + 16 = 96; the emoji's 44 centred on 874 / 2.
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 319, width: 354, height: 20))
+        XCTAssertEqual(layout.question, CGRect(x: 24, y: 351, width: 354, height: 48))
+        XCTAssertEqual(layout.emoji, CGRect(x: 24, y: 415, width: 354, height: 44))
+        XCTAssertEqual(layout.emoji.midY, 874 / 2)
         XCTAssertTrue(layout.sideBySide)
-        XCTAssertEqual(layout.decline, CGRect(x: 24, y: 571, width: 171, height: 50))
-        XCTAssertEqual(layout.accept, CGRect(x: 207, y: 571, width: 171, height: 50))
+        XCTAssertEqual(layout.decline, CGRect(x: 24, y: 491, width: 171, height: 50))
+        XCTAssertEqual(layout.accept, CGRect(x: 207, y: 491, width: 171, height: 50))
         XCTAssertEqual(layout.decline.size, layout.accept.size)
-        XCTAssertEqual(layout.single, CGRect(x: 24, y: 571, width: 354, height: 50))
+        XCTAssertEqual(layout.single, CGRect(x: 24, y: 491, width: 354, height: 50))
         XCTAssertEqual(layout.contentSize, CGSize(width: 402, height: 874))
+    }
+
+    /// With the screen before's TV and title: the TV in its square, the
+    /// title at its top, the name 4 under it, and the rest following down
+    /// at their gaps, in the same places whatever the state; taller than
+    /// the window, it scrolls.
+    func testAHeroPutsTheTVAndTitleWhereTheScreenBeforeHadThemAndTheRestFollows() {
+        var hero = input()
+        let art = CGRect(x: 153, y: 262, width: 96, height: 96)
+        hero.hero = .init(art: art, titleTop: 382, title: .fixed(width: 260, height: 34))
+        let layout = AgentPairingLayout(hero)
+        XCTAssertEqual(layout.art, art)
+        XCTAssertEqual(layout.heroTitle, CGRect(x: 24, y: 382, width: 354, height: 34))
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 420, width: 354, height: 20))
+        XCTAssertEqual(layout.question.minY, layout.title.maxY + 12)
+        XCTAssertEqual(layout.emoji.minY, layout.question.maxY + 16)
+        XCTAssertEqual(layout.accept.minY, layout.emoji.maxY + 32)
+        XCTAssertEqual(layout.contentSize, CGSize(width: 402, height: 874), "it fits")
+
+        var connecting = hero
+        connecting.asks = false
+        XCTAssertEqual(AgentPairingLayout(connecting).title, layout.title)
+        XCTAssertEqual(AgentPairingLayout(connecting).art, art)
+
+        // Large text: the same top, and the screen scrolls to its end.
+        var large = hero
+        large.question = .fixed(width: 300, height: 400)
+        large.questionRoom = .fixed(width: 300, height: 400)
+        let scrolled = AgentPairingLayout(large)
+        XCTAssertEqual(scrolled.title, layout.title)
+        XCTAssertGreaterThan(scrolled.contentSize.height, 874)
+
+        XCTAssertEqual(AgentPairingLayout(input()).art, .zero, "no hero, no TV")
+    }
+
+    func testEmojiOnTwoLinesKeepTheirMiddle() {
+        var wrapped = input()
+        wrapped.emoji = .fixed(width: 300, height: 88)
+        let layout = AgentPairingLayout(wrapped)
+        XCTAssertEqual(layout.emoji.midY, 874 / 2)
+        XCTAssertEqual(layout.question.maxY + 16, layout.emoji.minY)
+        XCTAssertEqual(layout.accept.minY, layout.emoji.maxY + 32)
     }
 
     func testStatusSitsUnderTheAnswersWithItsMarkAndCentredAsABlock() {
         let layout = AgentPairingLayout(input(status: [160]))
         // The line is 20 + 8 + 160 = 188 wide, centred in 354.
-        XCTAssertEqual(layout.status.map(\.mark), [CGRect(x: 107, y: 645, width: 20, height: 20)])
-        XCTAssertEqual(layout.status.map(\.label), [CGRect(x: 135, y: 645, width: 160, height: 20)])
+        XCTAssertEqual(layout.status.map(\.mark), [CGRect(x: 107, y: 565, width: 20, height: 20)])
+        XCTAssertEqual(layout.status.map(\.label), [CGRect(x: 135, y: 565, width: 160, height: 20)])
         XCTAssertEqual(layout.status[0].mark.minY - layout.accept.maxY, 24)
     }
 
     func testHintWithoutAMarkIsCentredAlone() {
         let layout = AgentPairingLayout(input(status: [200], marked: false))
-        XCTAssertEqual(layout.status.map(\.label), [CGRect(x: 101, y: 645, width: 200, height: 20)])
+        XCTAssertEqual(layout.status.map(\.label), [CGRect(x: 101, y: 565, width: 200, height: 20)])
     }
 
     func testConnectingStatusTakesTheQuestionsPlace() {
@@ -45,7 +87,7 @@ final class AgentPairingLayoutTests: XCTestCase {
         connecting.asks = false
         let layout = AgentPairingLayout(connecting)
         XCTAssertEqual(layout.status.map(\.mark), [CGRect(x: 97, y: layout.question.minY, width: 20, height: 20)])
-        XCTAssertEqual(layout.logo, AgentPairingLayout(input()).logo)
+        XCTAssertEqual(layout.title, AgentPairingLayout(input()).title)
     }
 
     func testStatesKeepEveryPlace() {
@@ -54,7 +96,8 @@ final class AgentPairingLayoutTests: XCTestCase {
         let pairing = AgentPairingLayout(input(status: [60]))
         let ended = AgentPairingLayout(input())
         for layout in [asking, pairing, ended] {
-            XCTAssertEqual(layout.logo, connecting.logo)
+            XCTAssertEqual(layout.title, connecting.title)
+            XCTAssertEqual(layout.emoji, connecting.emoji)
             XCTAssertEqual(layout.accept, connecting.accept)
             XCTAssertEqual(layout.decline, connecting.decline)
             XCTAssertEqual(layout.question, connecting.question)
@@ -68,10 +111,12 @@ final class AgentPairingLayoutTests: XCTestCase {
         XCTAssertEqual(layout.decline, CGRect(x: 24, y: layout.accept.maxY + 12, width: 354, height: 50))
     }
 
-    func testScrollsWhenTallerThanTheScreen() {
-        let layout = AgentPairingLayout(input(height: 500))
-        XCTAssertEqual(layout.logo.minY, 116 + 24)
-        XCTAssertEqual(layout.contentSize.height, 140 + 374 + 24 + 34)
+    func testEmojiGoUnderTheQuestionAndScrollWhenTheMiddleIsTooHigh() {
+        let layout = AgentPairingLayout(input(height: 400))
+        XCTAssertEqual(layout.title.minY, 116 + 24)
+        XCTAssertEqual(layout.emoji.minY, 140 + 96)
+        // 96 + 44 + 32 + 50 + 24 + 20 = 266 of block.
+        XCTAssertEqual(layout.contentSize.height, 140 + 266 + 24 + 34)
     }
 
     func testSingleLogoAndMultipleAccountAvatar() {

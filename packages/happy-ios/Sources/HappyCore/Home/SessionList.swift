@@ -127,7 +127,7 @@ public struct SessionList: Equatable, Sendable {
         public var calendar: Calendar
         public var locale: Locale
 
-        public init(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent) {
+        public init(now: Date = Date(), calendar: Calendar = .autoupdatingCurrent, locale: Locale = AppLocalization.locale) {
             self.now = now
             self.calendar = calendar
             self.locale = locale
@@ -344,11 +344,15 @@ struct SessionTimestampFormatter {
     let clock: SessionList.Clock
     private let time: DateFormatter
     private let weekday: DateFormatter
+    private let day: DateFormatter
+    private let dayInYear: DateFormatter
 
     init(clock: SessionList.Clock) {
         self.clock = clock
         time = Self.formatter(template: "jmm", clock: clock)
         weekday = Self.formatter(template: "EEE", clock: clock)
+        day = Self.formatter(template: "MMdd", clock: clock)
+        dayInYear = Self.formatter(template: "MMddyy", clock: clock)
     }
 
     private static func formatter(template: String, clock: SessionList.Clock) -> DateFormatter {
@@ -361,19 +365,17 @@ struct SessionTimestampFormatter {
     }
 
     /// The clock for the last 24 hours, the weekday for the week before,
-    /// then MM/DD, with the year once it is not this year's.
+    /// then the month and day in the locale's order (MM/DD in English),
+    /// with the year once it is not this year's.
     func timestamp(_ milliseconds: Int64) -> String {
         let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
         let age = Int64(clock.now.timeIntervalSince1970 * 1000) - milliseconds
         if age < Self.dayMs { return time.string(from: date) }
         if age < 7 * Self.dayMs { return weekday.string(from: date) }
-        let parts = clock.calendar.dateComponents([.year, .month, .day], from: date)
-        let month = String(format: "%02d", parts.month ?? 0)
-        let day = String(format: "%02d", parts.day ?? 0)
-        if parts.year == clock.calendar.component(.year, from: clock.now) {
-            return "\(month)/\(day)"
+        if clock.calendar.component(.year, from: date) == clock.calendar.component(.year, from: clock.now) {
+            return day.string(from: date)
         }
-        return "\(month)/\(day)/" + String(format: "%02d", (parts.year ?? 0) % 100)
+        return dayInYear.string(from: date)
     }
 
     /// Counted in calendar days, so a DST change can't shift a heading.

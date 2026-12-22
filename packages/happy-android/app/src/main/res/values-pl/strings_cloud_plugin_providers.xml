@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">Wybierz modele dla wszystkich na tym serwerze. Dostępem zarządza wtyczka %1$s. Użycie jest rozliczane z kredytów Happy serwera.</string>
+    <string name="cloud_plugin_add">Dodaj dostawcę</string>
+    <string name="cloud_plugin_remove">Usuń dostawcę</string>
+    <string name="cloud_plugin_remove_title">Usunąć %1$s?</string>
+    <string name="cloud_plugin_remove_body">Jego modele znikną z wyboru modeli dla wszystkich. Wtyczka %1$s pozostanie zainstalowana.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d model</item>
+        <item quantity="few">%1$d modele</item>
+        <item quantity="many">%1$d modeli</item>
+        <item quantity="other">%1$d modelu</item>
+    </plurals>
+</resources>

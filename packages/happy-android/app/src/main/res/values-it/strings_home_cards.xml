@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_cards_greeting">Bentornato 👋</string>
+    <string name="home_cards_prompt">Come posso aiutarti?</string>
+    <string name="home_cards_expand">Mostra tutti i suggerimenti</string>
+    <string name="home_cards_close">Chiudi i suggerimenti</string>
+    <string name="home_cards_start_failed">Impossibile avviare questo suggerimento</string>
+</resources>

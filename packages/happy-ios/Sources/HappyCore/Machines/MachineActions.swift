@@ -36,11 +36,11 @@ public struct MachineActions: Sendable {
         case "requestToApproveDirectoryCreation": if let path = result["directory"]?.stringValue { return .requestToApproveDirectoryCreation(directory: path) }
         case "error":
             let message = [result["errorMessage"]?.stringValue, result["message"]?.stringValue]
-                .compactMap { $0 }.first { !$0.isEmpty } ?? "Failed to spawn session"
+                .compactMap { $0 }.first { !$0.isEmpty } ?? L.native_machineActions_failedToSpawnSession
             return .error(errorMessage: message)
         default: break
         }
-        return .error(errorMessage: "The machine answered with something Happy could not read.")
+        return .error(errorMessage: L.native_machineActions_theMachineAnsweredWith)
     }
 
     /// Ports ops.ts machineResumeSession, including the encrypted fallback.
@@ -135,7 +135,7 @@ public struct MachineActions: Sendable {
         do {
             let result = try await call(machineId: options.machineId, method: "claude-list-rewind-points", params: Self.claudePayload(options))
             if result["type"]?.stringValue == "success" { return .success(points: try opsDecode(result["points"])) }
-            return .error(errorMessage: result["errorMessage"]?.stringValue ?? "Failed to list rewind points")
+            return .error(errorMessage: result["errorMessage"]?.stringValue ?? L.native_machineActions_failedToListRewind)
         } catch { return .error(errorMessage: opsError(error)) }
     }
 
@@ -154,7 +154,7 @@ public struct MachineActions: Sendable {
         do {
             let result = try await call(machineId: options.machineId, method: "codex-list-rewind-points", params: Self.codexPayload(options))
             if result["type"]?.stringValue == "success" { return .success(points: try opsDecode(result["points"])) }
-            return .error(errorMessage: result["errorMessage"]?.stringValue ?? "Failed to list Codex rewind points")
+            return .error(errorMessage: result["errorMessage"]?.stringValue ?? L.native_machineActions_failedToListCodex)
         } catch { return .error(errorMessage: opsError(error)) }
     }
 
@@ -166,7 +166,7 @@ public struct MachineActions: Sendable {
             let fork = await claudeCopy(options: origin, cutAfterUuid: options.cutAfterUuid)
             guard case .success(let backendId) = fork else {
                 if case .error(let error) = fork { return .error(errorMessage: error) }
-                return .error(errorMessage: "Failed to fork session")
+                return .error(errorMessage: L.native_machineActions_failedToForkSession)
             }
             spawn = SpawnSessionOptions(machineId: origin.machineId, directory: origin.directory, agent: "claude")
             spawn.resumeClaudeSessionId = backendId
@@ -175,7 +175,7 @@ public struct MachineActions: Sendable {
             let fork = await codexCopy(options: origin, cutAfterItemId: options.cutAfterItemId)
             guard case .success(let backendId) = fork else {
                 if case .error(let error) = fork { return .error(errorMessage: error) }
-                return .error(errorMessage: "Failed to fork Codex thread")
+                return .error(errorMessage: L.native_machineActions_failedToForkCodex)
             }
             spawn = SpawnSessionOptions(machineId: origin.machineId, directory: origin.directory, agent: "codex")
             spawn.resumeCodexThreadId = backendId
@@ -263,7 +263,7 @@ public struct MachineActions: Sendable {
             params.set("cutAfterUuid", cutAfterUuid)
             let result = try await call(machineId: options.machineId, method: cutAfterUuid == nil ? "claude-fork-session" : "claude-duplicate-session", params: .object(params))
             if result["type"]?.stringValue == "success", let id = result["newClaudeSessionId"]?.stringValue { return .success(newClaudeSessionId: id) }
-            return .error(errorMessage: result["errorMessage"]?.stringValue ?? "Failed to fork session")
+            return .error(errorMessage: result["errorMessage"]?.stringValue ?? L.native_machineActions_failedToForkSession)
         } catch { return .error(errorMessage: opsError(error)) }
     }
     private func codexCopy(options: CodexForkThreadOptions, cutAfterItemId: String?) async -> CodexForkThreadResult {
@@ -272,7 +272,7 @@ public struct MachineActions: Sendable {
             params.set("cutAfterItemId", cutAfterItemId)
             let result = try await call(machineId: options.machineId, method: cutAfterItemId == nil ? "codex-fork-thread" : "codex-duplicate-thread", params: .object(params))
             if result["type"]?.stringValue == "success", let id = result["newCodexThreadId"]?.stringValue { return .success(newCodexThreadId: id) }
-            return .error(errorMessage: result["errorMessage"]?.stringValue ?? "Failed to fork Codex thread")
+            return .error(errorMessage: result["errorMessage"]?.stringValue ?? L.native_machineActions_failedToForkCodex)
         } catch { return .error(errorMessage: opsError(error)) }
     }
 }

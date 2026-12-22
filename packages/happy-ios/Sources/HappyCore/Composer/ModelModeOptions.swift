@@ -193,12 +193,12 @@ public enum ModelModeOptions {
         else { return models }
         // Claude takes `--model default` (its account default) and its CLI reports it as such.
         if key == "default" {
-            return isClaude ? models + [ModeOption(key: key, name: "Default", description: "Claude's default")] : models
+            return isClaude ? models + [ModeOption(key: key, name: L.native_modelModeOptions_default, description: L.native_modelModeOptions_claudesDefault)] : models
         }
         return models + [ModeOption(
             key: key,
             name: (isClaude ? unlistedClaudeModelNames[key] : nil) ?? key,
-            description: flavor == "codex" ? "custom model" : "saved model"
+            description: flavor == "codex" ? L.native_modelModeOptions_customModel : L.native_modelModeOptions_savedModel
         )]
     }
 
@@ -292,7 +292,7 @@ public enum ModelModeOptions {
         let metadataModels = mapMetadataOptions(metadata?["models"])
         if !metadataModels.isEmpty {
             if flavor == "codex", !metadataModels.contains(where: { $0.key == "default" }) {
-                return [ModeOption(key: "default", name: "default model")] + metadataModels
+                return [ModeOption(key: "default", name: L.native_modelModeOptions_defaultModel)] + metadataModels
             }
             return metadataModels
         }
@@ -329,7 +329,7 @@ public enum ModelModeOptions {
                 modes.insert(ModeOption(
                     key: current,
                     name: current,
-                    description: "Unavailable in the current Happy mode catalog",
+                    description: L.native_modelModeOptions_unavailableInTheCurrent,
                     isDisabled: true
                 ), at: 0)
             }

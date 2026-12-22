@@ -102,18 +102,22 @@ data class KeptConversation(
                 message.senderAgentExplanation?.let { put("senderAgentExplanation", it) }
                 message.pipelineRun?.let { put("pipelineRun", it) }
                 message.genUiAction?.let { put("genUiAction", it) }
+                message.genUiForm?.let { put("genUiForm", it) }
+                message.forwarded?.let { put("forwarded", it.toJson()) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }
             message.error?.let { put("error", it) }
             message.undisplayable?.let { put("undisplayable", it) }
             if (message.localId) put("localId", true)
+            message.reactions?.putInto(this)
         }
 
         private fun blockJson(block: Block): JsonObject = when (block) {
             is Block.Text -> buildJsonObject { put("type", "text"); put("text", block.text) }
             is Block.Reasoning -> buildJsonObject { put("type", "reasoning"); put("text", block.text) }
             is Block.Image -> buildJsonObject { put("type", "image"); put("mimeType", block.mimeType); put("data", block.data) }
+            is Block.ImageBlob -> buildJsonObject { put("type", "image"); put("mimeType", block.mimeType); put("blob", block.blob) }
             is Block.File -> buildJsonObject {
                 put("type", "file")
                 put("attachment", block.attachment)
@@ -132,6 +136,8 @@ data class KeptConversation(
                 put("name", block.name)
                 put("status", block.status)
                 block.presentation?.let { put("presentation", presentationJson(it)) }
+                block.form?.let { put("form", it) }
+                block.formRef?.let { put("formRef", it) }
                 block.arguments?.let { put("arguments", it) }
                 // As history's omitToolData: a presented call's result is read again when opened.
                 val result = block.result?.takeIf { block.presentation == null }
@@ -200,6 +206,7 @@ data class KeptConversation(
             is Presentation.GenUi -> buildJsonObject {
                 put("type", "gen_ui")
                 presentation.document?.let { put("document", it) }
+                presentation.widget?.let { widget -> putJsonObject("widget") { put("id", widget.id); put("name", widget.name) } }
             }
             is Presentation.Artifact -> buildJsonObject {
                 put("type", "artifact")

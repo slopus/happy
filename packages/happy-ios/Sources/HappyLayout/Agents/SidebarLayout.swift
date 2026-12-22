@@ -9,6 +9,12 @@ import CoreGraphics
 public enum SidebarLayout {
     public enum Kind: Equatable, Sendable {
         case row, section, separator, widget
+        /// The new sidebar's icons widget: `tileCount` tiles in a grid
+        /// (`SidebarTilesLayout`), as tall as their lines.
+        case tiles
+        /// A widget's live card (`cardHeight` tall), the full width of a
+        /// list's card, standing on the ground as tiles do.
+        case card
     }
 
     /// What the layout needs to know about a row.
@@ -22,8 +28,9 @@ public enum SidebarLayout {
         /// Rows nested under it fold: its chevron takes the trailing square,
         /// and a status or dot stands just before it.
         public var hasFold: Bool
-        /// A section heading's "+", which makes new work in it: one square
-        /// before its fold, always shown.
+        /// A section heading's "+", which makes something new in it: in
+        /// the trailing square, or one square before its fold.
+        public var hasAdd: Bool
         /// The fold points right ("›"), not down ("⌄"): its ink weighs elsewhere.
         public var foldClosed: Bool
         public var lineChangesWidth: CGFloat
@@ -31,9 +38,18 @@ public enum SidebarLayout {
         /// A line under the title, as a search result's snippet: in a
         /// grouped list, the row is `detailRowHeight` tall.
         public var hasDetail: Bool
+        /// A `tiles` row's tiles.
+        public var tileCount: Int
+        /// A `tiles` row's grid: an icons widget's, or an avatars widget's.
+        public var tileGrid: SidebarTilesLayout.Grid
+        /// A `card` row's height, measured at the list's card width.
+        public var cardHeight: CGFloat = 0
 
-        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false) {
+        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, hasAdd: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false, tileCount: Int = 0, tileGrid: SidebarTilesLayout.Grid = .icons) {
             self.kind = kind
+            self.tileCount = tileCount
+            self.tileGrid = tileGrid
+            self.hasAdd = hasAdd
             self.depth = depth
             self.hasMark = hasMark
             self.hasTrailing = hasTrailing
@@ -61,7 +77,12 @@ public enum SidebarLayout {
         /// optical centre is the fold's: `trailingCenter` from the right,
         /// on the row's middle. On whole pixels at `scale`.
         public var chevronGlyph: CGRect?
-        /// A section's "+", one square before its fold.
+        /// A section's "+" (`hasAdd`): its glyph's square.
+        public var add: CGRect?
+        /// Where a touch on the heading is the "+": the heading's height,
+        /// from a little before the "+" to the fold's square or the end,
+        /// never on the fold's.
+        public var addHit: CGRect?
         /// A separator's hairline, across the row box's whole width.
         public var rule: CGRect?
         /// The working signal, the braille loader, in the trailing square's place.
@@ -72,6 +93,8 @@ public enum SidebarLayout {
         public var lineChanges: CGRect?
         /// The line under the title, for a row that has one.
         public var detail: CGRect?
+        /// A `tiles` row's tiles, reading order.
+        public var tiles: [CGRect] = []
 
         public init(box: CGRect, mark: CGRect? = nil, label: CGRect = .zero, trailing: CGRect? = nil, chevron: CGRect? = nil, chevronGlyph: CGRect? = nil, rule: CGRect? = nil, corner: CGRect? = nil, cell: Cell? = nil) {
             self.box = box
@@ -101,6 +124,17 @@ public enum SidebarLayout {
         case .section: Metrics.sectionHeight
         case .separator: Metrics.separatorHeight
         case .widget: Metrics.widgetMinHeight
+        case .tiles: SidebarTilesLayout.height(count: 0)
+        case .card: 0
+        }
+    }
+
+    /// How tall `row` stands: its kind's height, a `tiles` row its lines'.
+    public static func height(_ row: Row) -> CGFloat {
+        switch row.kind {
+        case .tiles: SidebarTilesLayout.height(count: row.tileCount, grid: row.tileGrid)
+        case .card: row.cardHeight
+        default: height(row.kind)
         }
     }
 
@@ -121,7 +155,7 @@ public enum SidebarLayout {
         func pixel(_ value: CGFloat) -> CGFloat { (value * max(1, scale)).rounded() / max(1, scale) }
         for (index, row) in rows.enumerated() {
             if index > 0 { y += M.rowGap }
-            let height = height(row.kind)
+            let height = height(row)
             let box = CGRect(x: boxX, y: y, width: boxWidth, height: height)
             let midY = y + height / 2
             // Centred `trailingCenter` in, on the row's middle, on whole pixels.
@@ -134,6 +168,10 @@ public enum SidebarLayout {
                 return CGRect(x: pixel(width - M.trailingCenter - size / 2 - ink.dx), y: pixel(midY - size / 2 - ink.dy), width: size, height: size)
             }
             switch row.kind {
+            case .tiles:
+                frame.tiles = SidebarTilesLayout.frames(count: row.tileCount, box: box, scale: scale, grid: row.tileGrid)
+            case .card:
+                break
             case .separator:
                 frame.rule = CGRect(x: boxX, y: (midY - M.line / 2).rounded(.down), width: boxWidth, height: M.line)
             case .section:

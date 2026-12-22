@@ -28,7 +28,7 @@ extension Analytics {
     /// The account switcher's menu opened: each time, as it is no screen
     /// one stays on.
     public func accountSwitcherOpened() {
-        log(.screenViewed(.accountSwitcher))
+        viewed(.screenViewed(.accountSwitcher))
     }
 
     /// A Happy CLI session came on top.
@@ -41,23 +41,29 @@ extension Analytics {
         viewed(.screenViewed(.artifact, artifactType: .init(type: type)))
     }
 
+    /// A core screen counts once in `screenRepeat`; every other place each
+    /// time it arrives. Either is the next arrival's `previous_screen`.
     private func viewed(_ event: AnalyticsEvent) {
-        guard isRecording, case .screenViewed(let screen, _, _) = event else { return }
-        let at = now()
-        if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
-        screensShown[screen] = at
-        log(event)
+        guard isRecording, case .screenViewed(let screen, let conversationKind, let artifactType, _) = event else { return }
+        let previous = arrive(.screen(screen))
+        if screen.isCore {
+            let at = now()
+            if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
+            screensShown[screen] = at
+        }
+        log(.screenViewed(screen, conversationKind: conversationKind, artifactType: artifactType, previous: previous), in: screenAccount)
     }
 
-    /// The person chose an account to open: call the result once it is
-    /// open. It goes, as the account switched to, only when the account on
-    /// screen did change.
-    public func accountSwitch() -> @MainActor () -> Void {
+    /// The attempt belongs to the original account. Only an actual switch
+    /// also sends account_switched as the newly shown account.
+    public func accountSwitch(on place: AnalyticsEvent.Place, perform: () async throws -> Void) async rethrows {
         let from = identity(.shown).kind, before = shownAccount()
-        return { [weak self] in
-            guard let self, shownAccount() != before else { return }
-            log(.accountSwitched(from: from, to: identity(.shown).kind))
-        }
+        let attempt = configStarted(.accountSwitch, on: place)
+        do { try await perform() }
+        catch { attempt.ended(error); throw error }
+        guard shownAccount() != before else { return attempt.cancelled() }
+        attempt.succeeded()
+        log(.accountSwitched(from: from, to: identity(.shown).kind))
     }
 }
 

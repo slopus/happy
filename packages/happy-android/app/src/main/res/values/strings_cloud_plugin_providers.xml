@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A plugin's providers on Happy Cloud (ui/connection/CloudPluginProviders.kt): Add's rows, the
+  model checklist and Manage models on Settings › Inference.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="cloud_plugin_note">Choose models for everyone on this server. The %1$s plugin manages access. Usage is billed to the server’s Happy credits.</string>
+    <string name="cloud_plugin_add">Add provider</string>
+    <string name="cloud_plugin_remove">Remove provider</string>
+    <string name="cloud_plugin_remove_title">Remove %1$s?</string>
+    <string name="cloud_plugin_remove_body">Its models leave the model picker for everyone. The %1$s plugin stays installed.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d model</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+</resources>

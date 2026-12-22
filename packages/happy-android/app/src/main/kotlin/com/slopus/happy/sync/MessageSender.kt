@@ -17,6 +17,8 @@ import com.slopus.happy.model.Settings
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.isRigV1
 import com.slopus.happy.net.HttpStatusException
+import com.slopus.happy.text.Worded
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -84,15 +86,18 @@ data class SendOptions(
     val onAccepted: () -> Unit = {},
 )
 
-/** A message that was not queued; the message is for the user. */
-class SendException(message: String) : IllegalStateException(message)
+/**
+ * A message that was not queued; the message is the server's words for the
+ * user, empty when it gave none, and [words] the app's own where it decided why.
+ */
+class SendException(message: String, override val words: Words? = null) : IllegalStateException(message), Worded
 
 sealed interface SendResult {
     /** In the outbox; not necessarily delivered yet. */
     data class Accepted(val localId: String) : SendResult
 
-    /** Nothing was queued. [message] is for the user, when there is something to tell them. */
-    data class NotSent(val message: String?) : SendResult
+    /** Nothing was queued. [message] is for the user, when there is something to tell them; [words] the app's own. */
+    data class NotSent(val message: String?, val words: Words? = null) : SendResult
 }
 
 /**
@@ -125,6 +130,7 @@ class MessageSender internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newLocalId: () -> String = { UUID.randomUUID().toString() },
     private val sentFrom: String = SENT_FROM,
+    private val onUserMessage: () -> Unit = {},
 ) {
     private val flushes = ConcurrentHashMap<String, InvalidateSync>()
 
@@ -151,7 +157,7 @@ class MessageSender internal constructor(
     suspend fun send(sessionId: String, text: String, meta: JsonObject?, attachments: List<JsonObject> = emptyList()): String =
         when (val result = send(sessionId, text, SendOptions(extraMeta = meta, attachments = attachments))) {
             is SendResult.Accepted -> result.localId
-            is SendResult.NotSent -> throw SendException(result.message ?: "The message was not sent.")
+            is SendResult.NotSent -> throw SendException(result.message.orEmpty(), result.words)
         }
 
     /** sync.ts `sendMessage`. */
@@ -172,7 +178,7 @@ class MessageSender internal constructor(
             val overrides = withContext(io) { Settings.parse(store.effectiveSettings()).agentDefaultOverrides }
             MessageMetaResolver.mode(metadata, mirror, overrides)
         } catch (e: UnsupportedPermissionModeException) {
-            return SendResult.NotSent(e.message)
+            return SendResult.NotSent(e.message, e.words)
         }
         val thinking = isThinking(sessionId)
         val deliveryMeta = options.deliveryMeta ?: MessageMetaResolver.delivery(
@@ -226,6 +232,7 @@ class MessageSender internal constructor(
             true
         }
         if (!accepted) return SendResult.NotSent(null)
+        onUserMessage()
         recordSent(metadata, modeMeta, options, steering = thinking)
 
         // Accepted is irreversible: what follows runs even if the caller stops waiting.
@@ -437,7 +444,8 @@ class MessageSender internal constructor(
         const val SENT_FROM = "android"
         const val BACKGROUND_SEND_TIMEOUT_MS = 30_000L
         const val BACKGROUND_FAILURE = "Message failed to send in background after 30s. Please retry."
-        const val NOT_SYNCED = "The message was not sent: this session has not finished syncing. Please try again."
+        /** Not sent, in no words of the server's: the screen says the message didn't go in its own. */
+        const val NOT_SYNCED = ""
         /**
          * The newest rows searched for a send still waiting on its receipt: a
          * chat's first page, as much as happy-app has loaded when it asks.

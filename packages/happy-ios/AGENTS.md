@@ -40,7 +40,7 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
    notices in `Sources/HappyIcons/LICENSES.md`.
    The avatar placeholders are Crafted Studios' shaders (MIT); their
    license and notice sit beside them in
-   `Sources/HappyUI/Resources/AvatarPlaceholders`.
+   `Sources/HappyDrawing/Resources/AvatarPlaceholders`.
 7. **Telegram-iOS code may be adapted, not pasted.** Steve Korshakov has
    personal permission to use Telegram-iOS code in happy-ios (recorded
    2026-10-31). Study its techniques (async text layout, bubble
@@ -373,7 +373,9 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     this install's APNs token becomes the relay's `HappyPushToken`, which
     is registered on the server (`PUT /v0/cloud/push/registrations/:id`,
     one id kept per connection). A Happy Cloud server always takes it, and
-    its onboarding's `mobileApp` step asks for the permission. Any other
+    its onboarding's `notifications` step asks for the permission, and is
+    passed over while it doesn't block once iOS's permission is decided
+    (`Onboarding.notificationsDecided`). Any other
     server (a paired computer's Happy Agent daemon, a team's own) takes
     it only when its health says `capabilities.pushRegistrations`; one
     that doesn't is asked for nothing. Such a server has no onboarding,
@@ -699,6 +701,44 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     tier's change (`ViewerTiers.nextChange`).
   - No haptic on an arrival: `Haptics` plays only for the person's own
     acts.
+- **Sharing Spaces and automata** (Steve, every client; `capabilities.shares`,
+  `HappyCore/Agents/Shares.swift`, `HappyUI/Shares/`). Share… opens a
+  searchable people picker with an optional message (`ShareViewController`,
+  `POST /v0/shares`); it shows only where the item's `canShare` is true
+  (missing is no) and the server shares, and a refusal says why. Share Link…
+  is the system share sheet. Both are in the Space viewer's ⋯ button, the
+  Spaces list's menu, a shared row's menu, and an automaton conversation's
+  header (`AutomatonShare`). Where the new sidebar draws home
+  (`capabilities.sidebarLayout`), what was shared is said by its entries'
+  `shared` (`SidebarArrangement.shared`, `SidebarArrangementRows.sharing`);
+  only where the old list draws it is `GET /v0/shares` read (after each home
+  read, on `sidebar.updated` and on foreground) and merged into Tasks'
+  Recent by when it was shared (`SidebarRows.make(shares:)`). Either way it
+  is bold with a dot and "Shared by <name>" while new; opening it clears that at once (`SyncEngine.markShareSeen`, which
+  posts `/v0/shares/seen`). Automata are read from `GET /v0/automata` by
+  their conversation (`HomeSnapshot.automata`). While a Space or an
+  automaton is on screen the viewers stream names it (`ViewerTarget.space`,
+  `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
+  Search finds joined Spaces and the automata the phone holds, fused with
+  the computer's results (`space:<id>`, `agent:<agentId>`).
+- **Speed (Regular, Fast, Ultrafast)** is the effort chip's list's
+  Speed heading, shown only when the selected model's menu has two
+  choices or more (`ModelMenus.speeds`). Its menu is the daemon's
+  `serviceTierOptions`; on Happy Cloud each connection's models take theirs
+  from that connection's `serviceTiers` in `GET /v0/cloud/providers`
+  (`ModelCatalog.connections`, `Model.served(at:)`): Regular, then its
+  tiers, in the configuration's words or the server's own
+  (`Speed.defaultLabel`). A model it leaves out runs at Regular only, so
+  no Speed; a server without the field keeps the model's own menu. The
+  connections are read with the configuration and kept offline beside it
+  (`OfflineSnapshot.cloudProviders`), so the chips and the Speed list are
+  right in a chat's first frame and never appear late. A pick of a model or
+  connection without the chosen tier drops it to Regular
+  (`ModelCatalog.select`, `reconcileSpeed`). In the full model list a model
+  whose account offers Ultrafast wears a bolt after its name (happy-app's
+  Ionicons `flash`, `PickerContent.Line.option(ultrafast:)`, read out as
+  the tier's label); Fast, which every GPT model has, gets none, and the
+  chips never show one.
 
 ## Record kinds: current vs retired
 
@@ -770,6 +810,8 @@ the observed session projection. Equal visible snapshots are not re-emitted.
 | `HappyCore` | all | Server config, HTTP API, auth, QR login, pairing, record decryption, the delta `SyncEngine`, Socket.IO client, `AccountSession`, `AccountController`, what home shows (`MachineChoice`, `HomeState`, `SessionList`), settings logic, and the chat's model and seams (`Chat/`). |
 | `HappyLayout` | all | Pure layout functions, design tokens, the wordmark's vector paths. |
 | `HappyIcons` | all | happy-app's icon fonts as generated vector outlines, looked up by RN name (`Icon.ionicons("chevron-forward")`). |
+| `HappyDrawing` | iOS (UIKit) | What more than the app draws: the theme, fonts, icon and avatar images. Extension-safe: no `UIApplication.shared`. |
+| `HappyPicker` | iOS (UIKit) | The chat picker forwarding and sharing use. Extension-safe too; `HappyPickerKit` is both. |
 | `HappyUI` | iOS (UIKit) | Views, screens and the coordinator. Wrapped in `#if canImport(UIKit)`. |
 | `HappyApp` | iOS | `@main` AppDelegate, SceneDelegate, the composition root and push notifications. |
 
@@ -781,6 +823,16 @@ Products:
 
 ## Build and test
 
+- Use loopback TCP for local test services and their clients and helpers.
+  Bind 127.0.0.1 on port 0 and pass the actual port to the client. Avoid
+  Unix-domain sockets and stop only the services this run created.
+- Never put test files in `/tmp`, which is often memory-backed. Run tools
+  with `scripts/with-test-scratch.sh` for a fresh disk-backed directory in
+  ignored `.context/`. It passes `TMPDIR`, `TEMP` and `TMP` to children and
+  cleans up on exit. Use `TestScratch.directory` from Swift tests because
+  Foundation can ignore `TMPDIR`. A UI test's driver uses `HAPPY_TEST_SCRATCH`
+  and passes it as `TEST_RUNNER_HAPPY_TEST_SCRATCH` to Xcode.
+
 ### Linux
 
 The toolchain is Swift 6.x. The GRDB build needs the `libsqlite3-dev`
@@ -788,7 +840,7 @@ headers.
 
 ```sh
 swift build --build-system native
-swift test --build-system native         # everything except HappyUIKitTests
+scripts/with-test-scratch.sh swift test --build-system native  # except UIKit
 ```
 
 `--build-system native` is used because the newer swiftbuild backend has
@@ -847,8 +899,9 @@ identical and checks the variant keys:
 - ATS: local networking everywhere, arbitrary loads outside production.
 
 Every variant asks for push (`aps-environment`) and claims Happy Cloud's
-invite links (`applinks:happybases.com`; docs/SERVER-SIGN-IN.md, "Invite
-links"). Every variant also requests Sign in with Apple for Happy Cloud.
+invite links (`applinks:join.happy.engineering`, `applinks:happybases.com`;
+docs/SERVER-SIGN-IN.md, "Invite links") and its servers' links
+(`applinks:*.happybases.com`; "Server links"). Every variant also requests Sign in with Apple for Happy Cloud.
 Production adds its other associated domains.
 Each variant has its own Google iOS client for Continue with Google:
 `HAPPY_GOOGLE_CLIENT` in `project.yml`'s Happy target, which the plists
@@ -867,19 +920,18 @@ build number. Production continues the existing `com.ex3ndr.happy` listing; dev
 and preview ship the same number on their own listings.
 
 - The checked-in version is the upcoming release. `C` moves only when a
-  version is released publicly on the App Store; uploading to TestFlight,
+  version is released publicly on the App Store or Google Play. Uploading to TestFlight,
   production builds included, doesn't move it, so any number of builds of
   2026.11.1 go up until 2026.11.1 is released. The next version is the
-  highest `C` this UTC month's release tags carry, plus one, else 1. A
+  highest `C` released on either platform this UTC month, plus one, else 1. A
   month without a release restamps the version to the new month.
 - The build released publicly is tagged `native-ios-<version>-build<N>`
-  when it is released, never at upload (iOS counts on its own; Android has
-  its own tags). Uploads get no tag; their upload ID and binary SHA-256 go
+  when it is released, never at upload. Android has its own release tags. Uploads get no tag; their upload ID and binary SHA-256 go
   in the release report. Tags of other schemes (`2.0.0`) don't count.
 - `node scripts/native-version.cjs next ios` prints the upcoming version
   from the tags; `check ios` fails unless the checked-in version is it;
   `set ios` writes it. Before any release build run `check ios`, and if it
-  fails, `set ios`, commit and land that on `main` first.
+  fails, run `set ios` and `set android` and land both on `main` together.
 - `set` writes `MARKETING_VERSION` in `project.yml`'s base settings (the
   only one there; the Mac app and the App Clip read it too) and the copies
   xtool needs because it doesn't expand `$(VARIABLES)`: the three
@@ -928,7 +980,7 @@ change a file another workstream owns, ask the coordinator.
 
 | Workstream | Owns |
 | --- | --- |
-| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyUI/Theme/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
+| Icons | `Sources/HappyIcons`, `scripts/generate-icons.*`, `Sources/HappyDrawing/IconImages.swift`, `ItemIcon`'s icon source, swapping SF Symbols for happy-app's icons in onboarding and troubleshoot, light/dark theme application |
 | Home | `Screens/HomeScreens.swift`, `Screens/SessionListScreens.swift`, `Screens/HomeUltraListView.swift`, `Screens/HomeRowDrawing.swift`, `Components/NoSessionsViews.swift`, home header and dock, new session screen, `Core/Home/` (including the new-session draft store and `SessionStarter`) |
 | Settings | `Screens/SettingsScreens.swift` and every settings screen, the account switcher UI, `Core/Settings/` |
 | Chat | `Sources/HappyUI/Chat/`, `Sources/HappyLayout/Chat/`, the session screen, `docs/telegram-notes.md` |

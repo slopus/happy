@@ -36,7 +36,7 @@ final class ArtifactFrontmatterTests: XCTestCase {
     }
 
     private func message(_ markdown: String) -> ChatRowPlan {
-        ChatPlanner.plan(ChatItem(id: "m1", role: .agent, pieces: [.text(markdown)], delivery: .sent), key: key, copied: false, syntax: CodeSyntaxService())
+        ChatPlanner.plan(ChatItem(id: "m1", role: .agent, pieces: [.text(markdown)], delivery: .sent), key: key, copied: nil, syntax: CodeSyntaxService())
     }
 
     /// With `HAPPY_PREVIEW_DIR` set, what the document draws, as a PNG to look at.

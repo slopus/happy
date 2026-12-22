@@ -54,6 +54,21 @@ class BrowserProxy(parent: CoroutineScope) {
     sealed interface Scope {
         val client: AgentClient
 
+        /** A bundled HTML page on its own synthetic origin. */
+        sealed interface Bundle : Scope { val authority: BrowserPolicy.Authority }
+
+        /**
+         * Like a sourceless HTML artifact, with a viewer's own live or preview API. A WebView
+         * provider without MULTI_PROFILE (independent of Android OS version) cannot open one.
+         * The shared fallback uses one proxy credential and the newest page's network, which
+         * cannot guarantee separate viewer sessions. Document-start scripts are optional.
+         */
+        class Space(
+            override val client: AgentClient,
+            override val authority: BrowserPolicy.Authority,
+            val page: com.slopus.happy.spaces.SpacePage,
+        ) : Bundle
+
         /**
          * A bundled artifact on its synthetic origin: its files, its API, and the web through its source's network if it has one.
          * A vault's artifact entry gives [vault], its entry route: its files come from there, and it has no API.
@@ -62,10 +77,10 @@ class BrowserProxy(parent: CoroutineScope) {
             override val client: AgentClient,
             val id: String,
             val version: Int,
-            val authority: BrowserPolicy.Authority,
+            override val authority: BrowserPolicy.Authority,
             val vault: String? = null,
             val network: (suspend () -> BrowserNetwork)?,
-        ) : Scope
+        ) : Bundle
 
         /**
          * A live artifact at its URL ([authority] is the page's own origin, http or https): everything it asks for,
@@ -103,6 +118,8 @@ class BrowserProxy(parent: CoroutineScope) {
             val running = synchronized(this) {
                 resolved?.takeUnless { it.isCompleted && it.getCompletionExceptionOrNull() != null } ?: scopeJob.async {
                     when (scope) {
+                        // A Space has no source agent. Resolve it like a sourceless HTML artifact.
+                        is Scope.Space -> scope.client.browserNetwork()
                         is Scope.Artifact -> scope.network?.invoke() ?: throw BrowserException(BrowserException.Kind.Unavailable)
                         is Scope.Live -> scope.network
                         is Scope.Web -> scope.network()
@@ -165,6 +182,7 @@ class BrowserProxy(parent: CoroutineScope) {
      */
     @Synchronized
     fun open(scope: Scope, webView: Boolean = true, isolated: Boolean = !webView): Page {
+        require(scope !is Scope.Space || isolated)
         val page = Page(scope, webView, isolated)
         pages += page
         if (server == null) start()
@@ -244,7 +262,7 @@ class BrowserProxy(parent: CoroutineScope) {
         return pages.lastOrNull { page ->
             !page.isolated &&
             when (val scope = page.scope) {
-                is Scope.Artifact -> scope.authority == authority
+                is Scope.Bundle -> scope.authority == authority
                 is Scope.Live -> scope.authority == authority
                 is Scope.Web -> false
             }
@@ -271,13 +289,12 @@ class BrowserProxy(parent: CoroutineScope) {
                     val owner = owner(authority, page)
                     refused = owner to authority
                     when (val scope = owner.scope) {
-                        is Scope.Artifact if scope.authority == authority -> {
+                        is Scope.Bundle if scope.authority == authority -> {
                             local.write(ESTABLISHED)
                             // CONNECT cannot already carry an HTTP request.
                             if (rest.isNotEmpty()) throw BrowserException(BrowserException.Kind.Malformed)
                             val (inner, body) = BrowserRelay.head(local)
-                            BrowserPolicy.checkArtifactOrigin(inner, authority)
-                            artifact(local, owner.pool, scope.id, scope.version, inner, body, scope.vault) { started = true }
+                            bundle(local, owner.pool, scope, inner, body) { started = true }
                         }
                         else -> {
                             val network = owner.network()
@@ -302,9 +319,8 @@ class BrowserProxy(parent: CoroutineScope) {
                 val inner = HttpHead("${parts[0]} $target HTTP/1.1", head.without("proxy-authorization", "proxy-connection").fields)
                 val owner = owner(authority, page)
                 when (val scope = owner.scope) {
-                    is Scope.Artifact if scope.authority == authority -> {
-                        BrowserPolicy.checkArtifactOrigin(inner, authority)
-                        artifact(local, owner.pool, scope.id, scope.version, inner, rest, scope.vault) { started = true }
+                    is Scope.Bundle if scope.authority == authority -> {
+                        bundle(local, owner.pool, scope, inner, rest) { started = true }
                         return
                     }
                     else -> {
@@ -359,22 +375,26 @@ class BrowserProxy(parent: CoroutineScope) {
      * answer ended exactly where its framing says. Everything else gets a
      * connection of its own that closes after the answer.
      */
-    private suspend fun artifact(
+    private suspend fun bundle(
         local: TransportSocket,
         pool: BrowserConnectionPool,
-        id: String,
-        version: Int,
+        scope: Scope.Bundle,
         head: HttpHead,
         initial: ByteArray,
-        vault: String? = null,
         onStarted: () -> Unit,
     ) {
+        BrowserPolicy.checkArtifactOrigin(head, scope.authority)
         val (request, body) = BrowserRelay.requestBody(head, initial, local)
         val parts = request.line.split(' ')
         val method = parts.firstOrNull().orEmpty()
-        val api = vault == null && parts.getOrNull(1)?.startsWith("/api/") == true && request.value("upgrade") == null
+        val api = (scope as? Scope.Artifact)?.vault == null && parts.getOrNull(1)?.startsWith("/api/") == true && request.value("upgrade") == null
         // Checked before a connection is taken: a refused path costs nothing upstream.
-        request.artifactRequest(id, version, "-", keepAlive = api, vault = vault)
+        fun translate(token: String, host: String): HttpHead = when (scope) {
+            is Scope.Artifact -> request.artifactRequest(scope.id, scope.version, token, keepAlive = api, authority = host, vault = scope.vault)
+            is Scope.Space -> SpaceBridge.request(request, scope.page, token, host, api)
+        }
+        fun HttpHead.answer() = if (scope is Scope.Space) SpaceBridge.response(this) else artifactResponse()
+        translate("-", "-")
         val lease = upstream { pool.take(reusing = api) }
         var reusable = false
         // Once: a lease back in the pool may already be the next request's.
@@ -385,7 +405,7 @@ class BrowserProxy(parent: CoroutineScope) {
             pool.release(lease, keep)
         }
         try {
-            val translated = request.artifactRequest(id, version, lease.token, keepAlive = api, authority = lease.socket.authority, vault = vault)
+            val translated = translate(lease.token, lease.socket.authority)
             val remote = lease.socket
             upstream {
                 remote.write(translated.bytes)
@@ -396,21 +416,21 @@ class BrowserProxy(parent: CoroutineScope) {
             while ((response.status ?: 0) in 100..199 && response.status != 101) {
                 if (++interim > 8) throw BrowserUpstreamException(BrowserException(BrowserException.Kind.Malformed))
                 onStarted()
-                local.write(response.bytes)
+                local.write(if (scope is Scope.Space) SpaceBridge.response(response).bytes else response.bytes)
                 val next = upstream { BrowserRelay.head(remote, bytes) }
                 response = next.first
                 bytes = next.second
             }
             if (response.status == 101) {
                 onStarted()
-                local.write(response.artifactResponse().bytes)
+                local.write(response.answer().bytes)
                 if (bytes.isNotEmpty()) local.write(bytes)
                 BrowserRelay.duplex(local, remote)
                 return
             }
             val framing = upstream { BrowserResponseBody(response, method) }
             onStarted()
-            local.write(response.artifactResponse().bytes)
+            local.write(response.answer().bytes)
             // Back in the pool before the page has the answer's last byte: its next request may come at once.
             val complete = relay(remote, local, framing, bytes) { done -> release(api && done) }
             reusable = api && complete
@@ -477,7 +497,7 @@ class BrowserProxy(parent: CoroutineScope) {
         }
         // The pool owns the upstream lease. It may already have been returned
         // by answered() and taken by the next request when this page closes.
-        // artifact() releases an unfinished lease in its finally block.
+        // bundle() releases an unfinished lease in its finally block.
         reuse
     }
 

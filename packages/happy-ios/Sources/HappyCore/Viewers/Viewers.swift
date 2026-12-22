@@ -2,33 +2,60 @@ import Foundation
 import HappyWire
 
 /// What a person can be looking at: an agent's conversation, a Surface or
-/// an artifact, a todo list or document included (happy-agent `API.md`,
-/// Viewers).
+/// an artifact, a todo list or document included, a Space or an
+/// automaton (happy-agent `API.md`, Viewers). An older server passes over
+/// a type it doesn't know.
 public enum ViewerTarget: Hashable, Sendable, Codable {
     case agent(String)
     case surface(String)
     case artifact(String)
+    case space(String)
+    case automaton(String)
 
     private enum CodingKeys: String, CodingKey { case type, id }
+
+    /// The wire's `type` and `id`.
+    public var type: String {
+        switch self {
+        case .agent: "agent"
+        case .surface: "surface"
+        case .artifact: "artifact"
+        case .space: "space"
+        case .automaton: "automaton"
+        }
+    }
+
+    public var id: String {
+        switch self {
+        case .agent(let id), .surface(let id), .artifact(let id), .space(let id), .automaton(let id): id
+        }
+    }
+
+    public init?(type: String, id: String) {
+        switch type {
+        case "agent": self = .agent(id)
+        case "surface": self = .surface(id)
+        case "artifact": self = .artifact(id)
+        case "space": self = .space(id)
+        case "automaton": self = .automaton(id)
+        default: return nil
+        }
+    }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let id = try container.decode(String.self, forKey: .id)
-        switch try container.decode(String.self, forKey: .type) {
-        case "agent": self = .agent(id)
-        case "surface": self = .surface(id)
-        case "artifact": self = .artifact(id)
-        default: throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Unknown viewer target")
+        let type = try container.decode(String.self, forKey: .type)
+        guard let target = ViewerTarget(type: type, id: id) else {
+            throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Unknown viewer target")
         }
+        self = target
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case .agent(let id): try container.encode("agent", forKey: .type); try container.encode(id, forKey: .id)
-        case .surface(let id): try container.encode("surface", forKey: .type); try container.encode(id, forKey: .id)
-        case .artifact(let id): try container.encode("artifact", forKey: .type); try container.encode(id, forKey: .id)
-        }
+        try container.encode(type, forKey: .type)
+        try container.encode(id, forKey: .id)
     }
 }
 
@@ -143,13 +170,7 @@ extension AgentClient {
     /// Says everything this stream looks at now, replacing what it said
     /// before; answers who else looks at each, in the order asked.
     public func putViewers(streamId: String, targets: [ViewerTarget]) async throws -> [(target: ViewerTarget, viewers: [Viewer])] {
-        let body = JSONValue.object(["targets": .array(targets.map { target in
-            switch target {
-            case .agent(let id): .object(["type": .string("agent"), "id": .string(id)])
-            case .surface(let id): .object(["type": .string("surface"), "id": .string(id)])
-            case .artifact(let id): .object(["type": .string("artifact"), "id": .string(id)])
-            }
-        })])
+        let body = JSONValue.object(["targets": .array(targets.map { .object(["type": .string($0.type), "id": .string($0.id)]) })])
         let answer = try await decode(ViewersAnswer.self, "PUT", "/v0/viewers/streams/\(Self.escape(streamId))", json: body)
         return answer.targets
     }

@@ -15,9 +15,10 @@ import UltraView
 /// rounded where the row ends the card, iOS's grey highlight under a
 /// finger and while its screen comes in, a new row's tint and pulse.
 ///
-/// A row that can be archived swipes toward its leading edge
-/// (`SidebarSwipeLayout`): what it draws slides inside its card, over the
-/// red action the swipe uncovers, both clipped to the card while it moves.
+/// A shortcut, a task, or a row that can be archived swipes toward its
+/// leading edge (`SidebarSwipeLayout`): what it draws slides inside its
+/// card, over the red action the swipe uncovers, both clipped to the card
+/// while it moves.
 @MainActor
 final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private(set) var item: SidebarItem
@@ -40,6 +41,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private let signal = WorkingSignalView()
     private let placeholder = AvatarPlaceholderSlot()
     private let markPicture = MarkPicture()
+    /// A split's two halves, each its item's mark and badge, lit on its own;
+    /// their names are the bitmap's. None for any other row.
+    private(set) var halves: [SidebarTileView] = []
+    private var divider: UIView?
     /// The mark as last applied, so a row that only changed its title keeps its picture.
     private var shownMark: (mark: Row.Mark, tint: String?)?
     /// The finger came down on a list still gliding: it stops the list, and opens nothing.
@@ -64,7 +69,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     var isCarried = false {
         didSet {
             guard isCarried != oldValue else { return }
-            for view in [drawingView, tile, seedling, picture, signal, titleBand].compactMap({ $0 }) { view.alpha = isCarried ? 0 : 1 }
+            for view in [drawingView, tile, seedling, picture, signal, titleBand, divider].compactMap({ $0 }) + halves { view.alpha = isCarried ? 0 : 1 }
         }
     }
     /// A voice touch on the row (`VoiceTouch`): lit in its fill's shape,
@@ -152,6 +157,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     func apply(_ next: SidebarItem, transition: ListTransition) {
         let previous = item.entry.row
+        if previous.id != next.entry.row.id, reveal > 0 { item.owner?.recycled(self) }
         // The view was made from `item`'s node: only another one draws
         // anew. A row that changed only what isn't drawn keeps it.
         let fresh = next.node !== item.node
@@ -161,6 +167,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         applyTitleBand(next.entry, fresh: fresh)
         selected = next.entry.drawing.selected
         let row = next.entry.row
+        action.configure(row)
         let tint = Self.tint(row)
         if shownMark.map({ $0.mark != row.mark || $0.tint != tint?.key }) ?? true {
             applyMark(row, tint: tint)
@@ -173,10 +180,60 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         picture.tintColor = picture.contentMode == .center ? tint.map { UIColor($0.ink) } ?? quiet ?? UIColor(ink(row)) : nil
         signal.apply(working: row.status == .working)
         signal.accessibilityIdentifier = "corner:\(row.label)"
+        applyHalves(row)
         applyFill()
         applyAccessibility()
         if row.isNew, !previous.isNew || previous.id != row.id, window != nil { pulse() }
         setNeedsLayout()
+    }
+
+    // MARK: Split
+
+    /// A split's halves, as many as it has; no other row has any.
+    private func applyHalves(_ row: Row) {
+        let rows = row.kind == .split ? row.tiles : []
+        if rows.count != halves.count {
+            for half in halves { half.removeFromSuperview() }
+            // Under the bitmap, which draws their names over their fills.
+            halves = rows.map { _ in
+                let half = SidebarTileView()
+                half.alpha = isCarried ? 0 : 1
+                content.insertSubview(half, belowSubview: drawingView)
+                return half
+            }
+            divider?.removeFromSuperview()
+            divider = nil
+            if !rows.isEmpty {
+                let line = UIView()
+                line.backgroundColor = UIColor(Palette.groupedSeparator)
+                line.alpha = isCarried ? 0 : 1
+                content.addSubview(line)
+                divider = line
+            }
+        }
+        for (index, (half, row)) in zip(halves, rows).enumerated() {
+            half.apply(row, look: .half(leading: index == 0), selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
+            half.accessibilityCustomActions = item.owner?.actions(for: self)
+        }
+    }
+
+    func reselectHalves() {
+        for (half, row) in zip(halves, row.tiles) { half.selected = row.id == item.owner?.selectedRowId }
+    }
+
+    /// The row of the split's half under `point`, in the slot; nil for any other row.
+    func half(at point: CGPoint) -> Row? {
+        guard !halves.isEmpty else { return nil }
+        let index = SidebarSplitLayout.index(at: point, in: box)
+        return row.tiles.indices.contains(index) ? row.tiles[index] : nil
+    }
+
+    /// The half a finger is on.
+    private(set) var pressedHalf: Row?
+
+    private func pressHalf(at point: CGPoint?) {
+        pressedHalf = point.flatMap(half(at:))
+        for (half, row) in zip(halves, row.tiles) { half.pressed = row.id == pressedHalf?.id }
     }
 
     // MARK: Look
@@ -203,6 +260,9 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         fill.layer.maskedCorners = corners
         clip.layer.cornerRadius = radius
         clip.layer.maskedCorners = corners
+        // A lit half keeps the card's corners on its own side.
+        let sides: [CACornerMask] = [[.layerMinXMinYCorner, .layerMinXMaxYCorner], [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]]
+        for (half, side) in zip(halves, sides) { half.round(fill.layer.cornerRadius, corners.intersection(side)) }
     }
 
     /// A glyph's tile, by what the row opens (`RowView.tint`), with a key to tell them apart.
@@ -281,6 +341,11 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         tile.frame = mark
         signal.frame = frames.corner ?? .zero
         titleBand?.frame = frames.label
+        if !halves.isEmpty {
+            let scale = entry.drawing.displayScale
+            for (half, frame) in zip(halves, SidebarSplitLayout.halves(in: box, scale: scale)) { half.frame = frame }
+            divider?.frame = SidebarSplitLayout.divider(in: box, scale: scale)
+        }
     }
 
     override func applyPreparation(_ preparation: ListPreparation, width: Double, environment: RenderEnvironment) {
@@ -310,8 +375,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         signal.onScreen = window != nil
+        for half in halves { half.onScreen = window != nil }
         if window == nil {
             pressed = false
+            pressHalf(at: nil)
             setReveal(0, full: false, animated: false)
         }
     }
@@ -332,6 +399,13 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         guard !stoppedGlide else { return }
         item.owner?.tap(self, at: gesture.location(in: self))
+    }
+
+    /// Whether `point`, in the slot, is on the heading's "+": the heading's
+    /// whole height and from a little before the glyph to the card's end,
+    /// so a finger finds it though the glyph is small.
+    func isOnAdd(_ point: CGPoint) -> Bool {
+        frames.addHit?.contains(point) == true
     }
 
     // MARK: Swipe
@@ -381,13 +455,18 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             owner.swipeBegan(self)
             swipeStart = reveal
             pressed = false
+            pressHalf(at: nil)
         case .changed:
-            let shown = SidebarSwipeLayout.shown(swipeStart - gesture.translation(in: self).x, width: width)
+            let shown = SidebarSwipeLayout.shown(swipeStart - gesture.translation(in: self).x, width: width, revealOnly: row.openSpace != nil)
             let full = SidebarSwipeLayout.isFull(shown, width: width)
             if full, !revealFull { Haptics.play(.armed) }
             // The label crosses to the content's edge on a spring; the rest follows the finger.
             setReveal(shown, full: full, animated: full != revealFull)
         case .ended, .cancelled, .failed:
+            if row.openSpace != nil, gesture.state != .ended {
+                owner.swipeEnded(self, outcome: swipeStart > 0 ? .open : .closed)
+                return
+            }
             let velocity = gesture.state == .ended ? -gesture.velocity(in: self).x : 0
             let outcome = SidebarSwipeLayout.release(reveal: reveal, velocity: velocity, width: width)
             owner.swipeEnded(self, outcome: outcome)
@@ -420,7 +499,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     @objc private func pressChanged(_ gesture: PressRecognizer) {
         guard let owner = item.owner else { return }
         let down = gesture.state == .began || gesture.state == .changed
-        pressed = down && !stoppedGlide && owner.lightsOnPress(row)
+        let lit = down && !stoppedGlide && owner.lightsOnPress(row)
+        if halves.isEmpty { pressed = lit } else { pressHalf(at: lit ? gesture.location(in: self) : nil) }
         if gesture.state == .began, !stoppedGlide { owner.pressed(self) }
     }
 
@@ -455,7 +535,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     private func applyAccessibility() {
         let row = row
-        isAccessibilityElement = row.kind != .separator
+        applyAddAccessibility(row)
+        // A split is its two halves, each a button of its own.
+        if !halves.isEmpty { accessibilityElements = halves }
+        isAccessibilityElement = row.kind != .separator && row.add == nil && halves.isEmpty
         accessibilityLabel = row.kind == .separator ? nil : row.label
         accessibilityIdentifier = "row:\(row.kind):\(row.label)"
         var traits: UIAccessibilityTraits = row.kind == .section ? .header : row.kind == .separator ? .none : .button
@@ -469,6 +552,36 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         let folded = row.kind == .section ? row.collapsed.map { $0 ? Strings.Pins.collapsed : Strings.Pins.expanded } : nil
         let value = [folded, row.isNew ? Strings.newRow : nil, row.isDraft ? Strings.TaskDrafts.marker : nil, wears, item.entry.drawing.shimmers ? Strings.workingRow : nil, SidebarLineChanges.accessibility(row.lineChanges), row.count.map(Strings.Feed.unreadCount), MessagingBadge.spoken(row.badge)].compactMap { $0 }
         accessibilityValue = value.isEmpty ? nil : value.joined(separator: ", ")
+    }
+
+    /// A heading with a "+" is two elements: its title, a heading that
+    /// folds where it folds, and the "+", a button of its own.
+    private func applyAddAccessibility(_ row: Row) {
+        guard row.kind == .section, let add = row.add, let frame = frames.add, let hit = frames.addHit else {
+            accessibilityElements = nil
+            return
+        }
+        let title = SidebarHeadingElement(accessibilityContainer: self)
+        title.accessibilityLabel = row.label
+        title.accessibilityTraits = .header
+        title.accessibilityValue = row.collapsed.map { $0 ? Strings.Pins.collapsed : Strings.Pins.expanded }
+        title.accessibilityFrameInContainerSpace = CGRect(x: box.minX, y: box.minY, width: max(0, hit.minX - box.minX), height: box.height)
+        title.activate = { [weak self] in
+            guard let self, row.collapsed != nil, let owner = item.owner else { return false }
+            owner.tap(self, at: CGPoint(x: frames.label.midX, y: box.midY))
+            return true
+        }
+        let button = SidebarHeadingElement(accessibilityContainer: self)
+        button.accessibilityLabel = Strings.SectionAdd.label(add)
+        button.accessibilityTraits = .button
+        button.accessibilityIdentifier = "add:\(add.rawValue)"
+        button.accessibilityFrameInContainerSpace = hit
+        button.activate = { [weak self] in
+            guard let self, let owner = item.owner else { return false }
+            owner.tap(self, at: CGPoint(x: frame.midX, y: frame.midY))
+            return true
+        }
+        accessibilityElements = [title, button]
     }
 
     override var accessibilityFrame: CGRect {
@@ -556,5 +669,11 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         }
         return "drawingView \(drawingView.frame) ready \(drawingView.isDisplayReady) window \(window != nil) [" + hosts.joined(separator: ", ") + "]"
     }
+}
+/// One of a heading's two VoiceOver elements (`SidebarItemView.applyAddAccessibility`).
+@MainActor
+final class SidebarHeadingElement: UIAccessibilityElement {
+    var activate: (() -> Bool)?
+    override func accessibilityActivate() -> Bool { activate?() ?? false }
 }
 #endif

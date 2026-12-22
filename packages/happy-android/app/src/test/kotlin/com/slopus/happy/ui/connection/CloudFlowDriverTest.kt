@@ -56,7 +56,17 @@ private class FakeNetwork : CloudFlowNetwork {
     }
 
     override suspend fun load() = call("load")
-    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?) = call("create $name $form")
+    /** The idempotency key of each create, in order. */
+    val keys = mutableListOf<String>()
+
+    override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?, key: String): CloudAnswer {
+        keys += key
+        return call("create $name $form")
+    }
+    override suspend fun createChat(key: String): CloudAnswer {
+        keys += key
+        return call("createChat")
+    }
     override suspend fun ask(server: CloudServer) = call("ask ${server.name}")
     override suspend fun keep(server: CloudServer, pass: CloudPass) = call("keep ${server.name}")
     override fun enter(server: CloudServer, pass: CloudPass): SignInSteps = entry.also { log += "enter ${server.name}" }
@@ -100,6 +110,21 @@ class CloudFlowDriverTest {
         assertEquals(Form.Create, listed(home(waitlist = false)).screen.form)
     }
 
+    /** Each create the person asks for, the name form's or the chat's, gets a fresh idempotency key. */
+    @Test
+    fun eachCreateGetsItsOwnIdempotencyKey() = runTest(UnconfinedTestDispatcher()) {
+        val driver = CloudFlowDriver(net, scope = backgroundScope).apply { send(Event.Opened(true)) }
+        net.answer("load", Result.Home(Home(false, emptyList(), Unit, chat = true)))
+        net.answer("createChat", Result.Rejected(com.slopus.happy.cloudflow.Problem.Refused))
+        driver.send(Event.Submitted(NewServer("acme")))
+        net.answer("create acme Create", Result.Rejected(com.slopus.happy.cloudflow.Problem.Taken))
+        driver.send(Event.Submitted(NewServer("acme")))
+        assertEquals(listOf("load", "createChat", "create acme Create", "create acme Create"), net.log)
+        assertEquals(3, net.keys.size)
+        assertEquals(3, net.keys.toSet().size)
+        net.keys.forEach { assertEquals(36, it.length) }
+    }
+
     @Test
     fun plusOpensTheSameForm() = runTest(UnconfinedTestDispatcher()) {
         val driver = listed(home(acme, waitlist = true))
@@ -116,6 +141,49 @@ class CloudFlowDriverTest {
         net.entry.done()
         assertEquals(listOf("load", "create acme Create", "ask acme", "enter acme", "open acme"), net.log)
         assertEquals(Screen.Entered(acme), driver.screen)
+    }
+
+    /**
+     * Create's form is what the page shows from the name sent until the
+     * server opens, spinning, never a Connecting page; refused, the form
+     * again; a server made but not reached is Connecting's Try again, and
+     * stays so through the retry (iOS's 0e742d98e).
+     */
+    @Test
+    fun createsFormSpinsUntilTheServerOpensAndAConnectThatFailedStaysOnConnecting() = runTest(UnconfinedTestDispatcher()) {
+        val driver = listed(home())
+        var held = false
+        fun shows() = createFormShows(driver.screen, held).also { held = it }
+        assertTrue("the form", shows())
+        driver.send(Event.Submitted(NewServer("taken")))
+        assertTrue("sent", shows())
+        net.answer("create taken Create", Result.Rejected(com.slopus.happy.cloudflow.Problem.Taken))
+        assertTrue("refused: the form again", driver.screen is Screen.Naming && shows())
+        driver.send(Event.Submitted(NewServer("acme")))
+        net.answer("create acme Create", Result.Created(acme))
+        assertTrue("made, being asked", driver.screen is Screen.Connecting && shows())
+        net.answer("ask acme", Result.Failed)
+        assertTrue("not reached", driver.screen is Screen.Failed && !shows())
+        driver.send(Event.Retry)
+        assertTrue("asked again on Connecting", driver.screen is Screen.Connecting && !shows())
+    }
+
+    @Test
+    fun createsFormSpinsThroughTheSignIn() = runTest(UnconfinedTestDispatcher()) {
+        val driver = listed(home())
+        var held = false
+        fun shows() = createFormShows(driver.screen, held).also { held = it }
+        shows()
+        driver.send(Event.Submitted(NewServer("acme")))
+        shows()
+        net.answer("create acme Create", Result.Created(acme))
+        shows()
+        net.answer("ask acme", Result.Admitted(Access.Active, pass))
+        assertTrue("signing in", driver.screen is Screen.Entering && shows())
+        // A server's own row never spins on a form.
+        val listedDriver = listed(home(acme))
+        listedDriver.send(Event.ServerTapped(acme))
+        assertTrue(listedDriver.screen is Screen.Connecting && !createFormShows(listedDriver.screen, held = false))
     }
 
     @Test

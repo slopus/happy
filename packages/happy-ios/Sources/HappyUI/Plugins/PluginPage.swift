@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -57,7 +58,19 @@ final class PluginHeaderView: UIView {
 /// can do with it; about; information. Setting it up is a sheet
 /// (`PluginConfigureViewController`). Removing an installation, signing it
 /// out, installing again or uninstalling a feature sit under "…".
-final class PluginViewController: UIViewController {
+final class PluginViewController: UIViewController, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .plugin }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     let pluginId: String
     let session: Session
     private var watch: Watch?
@@ -132,6 +145,7 @@ final class PluginViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         guard configuresOnAppear, let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
         configuresOnAppear = false
         if catalog.action(plugin) == .configure || catalog.action(plugin) == .open { presentConfigure() }
@@ -277,8 +291,10 @@ final class PluginViewController: UIViewController {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
         switch catalog.action(plugin, busy: !busy.isEmpty) {
         case .install:
+            Analytics.shared.controlUsed(.pluginInstall, on: .plugin)
             if plugin.kind == .feature { installFeature(plugin) } else { install(plugin) }
         case .configure:
+            Analytics.shared.controlUsed(.pluginConfigure, on: .plugin)
             presentConfigure()
         // An integration opens its settings; a feature lives on home.
         case .open:
@@ -314,20 +330,25 @@ final class PluginViewController: UIViewController {
             else { children.append(UIMenu(title: "\(installation.title) · \(Text.status(installation))", children: actions)) }
         }
         if !installations.isEmpty {
-            children.insert(UIAction(title: Text.installAgain, image: Glyphs.image("add", size: 17)) { [weak self] _ in self?.install(plugin) }, at: 0)
+            children.insert(UIAction(title: Text.installAgain, image: Glyphs.image("add", size: 17)) { [weak self] _ in
+                Analytics.shared.controlUsed(.pluginAddInstallation, on: .plugin)
+                self?.install(plugin)
+            }, at: 0)
         }
         return children.isEmpty ? nil : UIMenu(children: children)
     }
 
     /// Runs `act` with the button spinning; a refusal is said under `failure`.
-    private func run<T: Sendable>(_ name: String, failure: String, _ act: @escaping @Sendable (AgentClient) async throws -> T, then: ((T) -> Void)? = nil) {
+    private func run<T: Sendable>(_ name: String, action: AnalyticsEvent.ConfigAction, failure: String, _ act: @escaping @Sendable (AgentClient) async throws -> T, then: ((T) -> Void)? = nil) {
         guard !busy.contains(name) else { return }
         busy.insert(name)
         render()
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let value = try await session.plugins.write(act)
+                let value = try await SettingsAnalytics.change(action, on: action == .pluginUninstall ? .pluginRemoveConfirm : .plugin) {
+                    try await session.plugins.write(act)
+                }
                 busy.remove(name)
                 render()
                 then?(value)
@@ -343,7 +364,7 @@ final class PluginViewController: UIViewController {
     /// to its setup sheet.
     func install(_ plugin: Plugin) {
         let pluginId = plugin.id
-        run("plugin-install", failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId) }) { [weak self] installation in
+        run("plugin-install", action: .pluginInstall, failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId) }) { [weak self] installation in
             guard installation.status != .active, !plugin.authMethods.isEmpty else { return }
             self?.presentConfigure(installationId: installation.id)
         }
@@ -353,13 +374,14 @@ final class PluginViewController: UIViewController {
     /// already, the server answers it as it is.
     func installFeature(_ plugin: Plugin) {
         let (pluginId, engine) = (plugin.id, session.engine)
-        run("plugin-install", failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId) }) { _ in
+        run("plugin-install", action: .pluginInstall, failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId) }) { _ in
             Task { await engine.refreshFeatures() }
         }
     }
 
     func confirmUninstall(_ plugin: Plugin, catalog: PluginCatalog) {
         typealias Text = Strings.Plugins
+        Analytics.shared.controlUsed(.pluginUninstall, on: .plugin)
         let alert = UIAlertController(title: Text.uninstallTitle(plugin.name), message: Text.uninstallKeeps(plugin.name), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
         alert.addAction(UIAlertAction(title: Text.uninstall, style: .destructive) { [weak self] _ in self?.uninstallFeature(plugin, catalog: catalog) })
@@ -371,7 +393,7 @@ final class PluginViewController: UIViewController {
     func uninstallFeature(_ plugin: Plugin, catalog: PluginCatalog) {
         let id = catalog.installations(of: plugin.id).first?.id ?? plugin.id
         let engine = session.engine
-        run("plugin-uninstall", failure: Strings.Plugins.uninstallFailed, { try await $0.removePluginInstallation(id) }) { _ in
+        run("plugin-uninstall", action: .pluginUninstall, failure: Strings.Plugins.uninstallFailed, { try await $0.removePluginInstallation(id) }) { _ in
             Task { await engine.refreshFeatures() }
         }
     }
@@ -401,11 +423,12 @@ final class PluginViewController: UIViewController {
 
     func signOut(_ installation: PluginInstallation) {
         let id = installation.id
-        run("installation-\(id)-sign-out", failure: Strings.Plugins.signOutFailed) { try await $0.disconnectPluginInstallation(id) }
+        run("installation-\(id)-sign-out", action: .pluginConfigure, failure: Strings.Plugins.signOutFailed) { try await $0.disconnectPluginInstallation(id) }
     }
 
     func confirmRemove(_ installation: PluginInstallation) {
         typealias Text = Strings.Plugins
+        Analytics.shared.controlUsed(.pluginUninstall, on: .plugin)
         let alert = UIAlertController(title: Text.removeTitle(installation.title), message: Text.removeMessage, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
         alert.addAction(UIAlertAction(title: Text.removeConfirm, style: .destructive) { [weak self] _ in self?.remove(installation) })
@@ -414,7 +437,7 @@ final class PluginViewController: UIViewController {
 
     func remove(_ installation: PluginInstallation) {
         let id = installation.id
-        run("installation-\(id)-remove", failure: Strings.Plugins.removeFailed) { try await $0.removePluginInstallation(id) }
+        run("installation-\(id)-remove", action: .pluginUninstall, failure: Strings.Plugins.removeFailed) { try await $0.removePluginInstallation(id) }
     }
 }
 #endif

@@ -168,8 +168,8 @@ private fun CalendarArtifactScreen(session: AgentSession, artifactId: String, na
 /**
  * An editor's 48 dp More target: [extra] (the editor's own: deleted
  * todos, a document's history), then Rename (`PATCH /v0/artifacts/:id`),
- * the picture (choose or change, and remove, where health says
- * `capabilities.artifactImages`; desktop's Picture menu), Copy link to
+ * its icon (Change icon… and Remove icon, where health says
+ * `capabilities.artifactImages` or `entityAvatars`; desktop's), Copy link to
  * artifact where it has one, and Delete, asked first. A role that only
  * reads gets [extra] and the link. The viewer of any other artifact has
  * the picture here ([renames] and [deletes] false) between its own Copy
@@ -192,7 +192,7 @@ internal fun ArtifactMenu(
     end: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
-    val pictures by session.artifactImagesAvailable.collectAsStateWithLifecycle()
+    val pictures = session.artifactImagesAvailable.collectAsStateWithLifecycle().value || session.entityAvatarsAvailable.collectAsStateWithLifecycle().value
     if (extra == null && end == null && shareLink == null && !(writes && (renames || deletes || pictures))) return
     val client = remember(session) { ArtifactClient(session.client) }
     val scope = rememberCoroutineScope()
@@ -233,13 +233,13 @@ internal fun ArtifactMenu(
             }
             if (writes && pictures) {
                 HappyMenuItem(
-                    stringResource(if (hasPicture) R.string.artifact_picture_change else R.string.artifact_picture_choose),
+                    stringResource(R.string.entity_icon_change),
                     onClick = { close(); pick() },
                     modifier = Modifier.testTag(ArtifactMenuTags.PICTURE),
                 )
                 if (hasPicture) {
                     HappyMenuItem(
-                        stringResource(R.string.artifact_picture_remove),
+                        stringResource(R.string.entity_icon_remove),
                         onClick = { close(); change(R.string.artifact_picture_failed) { client.removeImage(artifactId) } },
                         modifier = Modifier.testTag(ArtifactMenuTags.PICTURE_REMOVE),
                     )

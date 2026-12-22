@@ -49,8 +49,10 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.BotEditForm
 import com.slopus.happy.agent.BotEditor
 import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -116,6 +118,8 @@ data class BotSettingsState(
     val photoBusy: Boolean = false,
     /** The bot is no longer the person's to change: everything reads only. */
     val editable: Boolean = true,
+    /** Its name and picture are the person's to change ([botCanRename]), its instructions maybe not. */
+    val renamable: Boolean = true,
 )
 
 /**
@@ -163,6 +167,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
                 picture = avatar?.let { "/v0/bots/${AgentClient.escape(botId)}/avatar" },
                 thumbhash = avatar?.string("thumbhash"),
                 editable = botEditable(next),
+                renamable = botCanRename(next),
             )
         }
     }
@@ -175,7 +180,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
         val version = bot?.string("version") ?: return
         if (state.saving) return
         stateFlow.update { it.copy(saving = true) }
-        attempt(Failure(save = true, removing = false)) { editor.save(form, version) }
+        attempt(Failure(save = true, removing = false), com.slopus.happy.analytics.ConfigAction.SettingSave) { editor.save(form, version) }
     }
 
     fun setPhoto(jpeg: ByteArray) {
@@ -183,22 +188,22 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
         if (stateFlow.value.photoBusy) return
         pickedFlow.value = jpeg
         stateFlow.update { it.copy(photoBusy = true) }
-        attempt(Failure(save = false, removing = false)) { editor.setAvatar(jpeg, version) }
+        attempt(Failure(save = false, removing = false), com.slopus.happy.analytics.ConfigAction.AgentAvatarChange) { editor.setAvatar(jpeg, version) }
     }
 
     fun removePhoto() {
         val version = bot?.string("version") ?: return
         if (stateFlow.value.photoBusy) return
         stateFlow.update { it.copy(photoBusy = true) }
-        attempt(Failure(save = false, removing = true)) { editor.removeAvatar(version) }
+        attempt(Failure(save = false, removing = true), com.slopus.happy.analytics.ConfigAction.AgentAvatarChange) { editor.removeAvatar(version) }
     }
 
     fun dismissFailure() { failureFlow.value = null }
 
-    private fun attempt(failure: Failure, change: suspend () -> JsonObject) {
+    private fun attempt(failure: Failure, action: com.slopus.happy.analytics.ConfigAction, change: suspend () -> JsonObject) {
         viewModelScope.launch {
             try {
-                change().also(session::upsertBot).let(::heard)
+                com.slopus.happy.analytics.configuring(action, block = change).also(session::upsertBot).let(::heard)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -239,13 +244,14 @@ fun BotSettingsScreen(
     val focus = LocalFocusManager.current
     val form = state.form
     val editable = state.editable && !state.saving
+    val renamable = state.renamable && !state.saving
     var asking by remember { mutableStateOf(false) }
     val dirty = form?.changed == true
     BackHandler(enabled = dirty) { asking = true }
     Screen(
         header = {
             StackHeader(stringResource(R.string.bot_settings_title), { if (dirty) asking = true else onBack() }) {
-                if (form != null && state.editable) {
+                if (form != null && (state.renamable || state.editable)) {
                     TextButton(onClick = onSave, enabled = form.canSave && !state.saving, modifier = Modifier.testTag(BotSettingsTags.SAVE)) {
                         Text(stringResource(R.string.common_save))
                     }
@@ -269,7 +275,7 @@ fun BotSettingsScreen(
                     Modifier
                         .size(BotSettingsSpec.picture)
                         .clip(shape)
-                        .clickable(enabled = state.editable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .clickable(enabled = state.renamable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
                         .testTag(BotSettingsTags.PICTURE),
                 ) {
                     val picture = state.picture
@@ -279,7 +285,7 @@ fun BotSettingsScreen(
                         else -> PlaceholderAvatar(state.botId, BotSettingsSpec.picture, shape = shape)
                     }
                 }
-                if (state.editable) {
+                if (state.renamable) {
                     Box(
                         Modifier
                             .padding(top = BotSettingsSpec.buttonGap)
@@ -295,12 +301,12 @@ fun BotSettingsScreen(
                 }
             }
             val problem = form.problem.takeIf { form.changed }
-            ItemGroup(footer = nameProblem(problem)) {
+            ItemGroup(footer = botNameProblem(problem)) {
                 FormField(
                     value = form.name,
                     onValueChange = { name -> onEdit { it.copy(name = name) } },
                     placeholder = stringResource(R.string.settings_account_name),
-                    readOnly = !editable,
+                    readOnly = !renamable,
                     singleLine = true,
                     tag = BotSettingsTags.NAME,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Next),
@@ -326,7 +332,7 @@ fun BotSettingsScreen(
                     minHeight = BotSettingsSpec.instructionsMin,
                 )
             }
-            if (state.editable && state.picture != null) {
+            if (state.renamable && state.picture != null) {
                 ItemGroup {
                     Item(
                         title = stringResource(R.string.settings_remove_photo),
@@ -344,8 +350,8 @@ fun BotSettingsScreen(
             Alert(
                 stringResource(R.string.policy_discard_title),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.policy_keep_editing)),
-                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { onBack() },
+                    AlertButton(stringResource(R.string.policy_keep_editing)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
+                    AlertButton(stringResource(R.string.policy_discard), destructive = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm); onBack() },
                 ),
             ),
             onDismiss = { asking = false },
@@ -355,9 +361,9 @@ fun BotSettingsScreen(
 
 /** What keeps the name from saving, as its card's footer; null for nothing. */
 @Composable
-private fun nameProblem(problem: BotEditForm.Problem?): String? = when (problem) {
+internal fun botNameProblem(problem: BotEditForm.Problem?): String? = when (problem) {
     BotEditForm.Problem.NameBlank -> stringResource(R.string.bot_settings_name_blank)
-    BotEditForm.Problem.NameTooLong -> stringResource(R.string.bot_settings_name_too_long, BotEditForm.NAME_MAX)
+    BotEditForm.Problem.NameTooLong -> pluralResource(R.plurals.bot_settings_name_too_long, BotEditForm.NAME_MAX, BotEditForm.NAME_MAX)
     BotEditForm.Problem.NameControl -> stringResource(R.string.bot_settings_name_control)
     BotEditForm.Problem.InstructionsTooLong, null -> null
 }
@@ -417,9 +423,9 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
             state = state,
             photo = photo,
             onEdit = model::edit,
-            onSave = model::save,
-            onChangePhoto = choosePhoto,
-            onRemovePhoto = model::removePhoto,
+            onSave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save() },
+            onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar); choosePhoto() },
+            onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); model.removePhoto() },
             onBack = { nav.popBackStack() },
         )
     }

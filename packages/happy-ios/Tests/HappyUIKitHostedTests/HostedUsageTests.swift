@@ -22,7 +22,9 @@ private actor ScriptedDaily: DailyUsageSource {
 
 @MainActor
 final class HostedUsageTests: XCTestCase {
-    private let now = Date()
+    // The server clock is in milliseconds. Use an exact second so rounding
+    // the fixture across that boundary cannot turn ten minutes into nine.
+    private let now = Date(timeIntervalSince1970: 1_797_273_600)
     private var today: String { UsageDates.day(now, in: .current) }
 
     private func page(_ daily: any DailyUsageSource) -> UsageViewController {
@@ -99,7 +101,11 @@ final class HostedUsageTests: XCTestCase {
         XCTAssertEqual(grid.selected, busy)
         let shown = page.scroll.convert(page.calloutFrame, to: page.view)
         XCTAssertTrue(page.view.bounds.contains(shown), "\(shown) outside \(page.view.bounds)")
-        XCTAssertLessThan(shown.maxY, grid.convert(grid.cell(busy, in: grid), to: page.view).minY + 0.5, "over its cell")
+        let cell = grid.convert(grid.cell(busy, in: grid), to: page.view)
+        let available = page.scroll.convert(CGPoint(x: 0, y: page.scroll.contentOffset.y + page.scroll.adjustedContentInset.top), to: page.view).y
+        let above = cell.minY - UsageMetrics.calloutGap - shown.height
+        let expected = above >= available + UsageMetrics.calloutMargin ? above : cell.maxY + UsageMetrics.calloutGap
+        XCTAssertEqual(shown.minY, expected, accuracy: 0.5, "above its day when there is room, otherwise below")
 
         let quiet = try XCTUnwrap(grid.days.indices.last { grid.days[$0].tokens == 0 })
         page.select((grid, quiet))

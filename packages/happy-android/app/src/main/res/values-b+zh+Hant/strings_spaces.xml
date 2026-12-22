@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">空間</string>
+    <string name="spaces_space">空間</string>
+    <string name="spaces_left">已退出</string>
+    <string name="spaces_joined">已加入</string>
+    <string name="spaces_draft_version">草稿 v%1$d</string>
+    <string name="spaces_live_version">已發佈 v%1$d</string>
+    <string name="spaces_search">搜尋空間</string>
+    <string name="spaces_no_matches">沒有符合的空間。</string>
+    <string name="spaces_joined_empty">你加入的空間會顯示在這裡。</string>
+    <string name="spaces_discover_empty">沒有其他可探索的空間。</string>
+    <string name="spaces_unavailable">空間無法使用。請檢查網路連線和存取權限。</string>
+    <string name="spaces_conflict">此空間已變更。請查看最新版本後再試一次。</string>
+    <string name="spaces_open_live">開啟已發佈版本</string>
+    <string name="spaces_open_draft">預覽草稿</string>
+    <string name="spaces_fork">複製為私人草稿</string>
+    <string name="spaces_sharing">管理存取權限</string>
+    <string name="spaces_publish">發佈草稿</string>
+    <string name="spaces_confirm_publish">所有能存取「%1$s」的人都會看到這個版本。</string>
+    <string name="spaces_confirm_discard">要捨棄「%1$s」的草稿嗎？此操作無法復原。</string>
+    <string name="spaces_everyone">此伺服器上的所有人</string>
+    <string name="spaces_only_owner">僅擁有者可以存取。</string>
+    <string name="spaces_memory">記憶存取權限</string>
+    <string name="spaces_memory_preview">預覽版記憶存取權限</string>
+    <string name="spaces_memory_missing">此伺服器尚未安裝記憶功能。</string>
+    <string name="spaces_memory_granted">「%1$s」可以代表你讀取和修改團隊記憶。撤銷寫入權限後會恢復為唯讀。</string>
+    <string name="spaces_memory_read_only">「%1$s」只能讀取團隊記憶。</string>
+    <string name="spaces_memory_request">「%1$s」可以讀取團隊記憶。允許目前和未來的版本代表你進行修改嗎？</string>
+    <string name="spaces_memory_warning">在此預覽中所做的變更會影響團隊的實際記憶。</string>
+    <string name="spaces_memory_revoke">撤銷寫入權限</string>
+    <string name="spaces_memory_allow">允許寫入</string>
+    <string name="spaces_remove_shortcut">從側邊欄移除「%1$s」</string>
+    <string name="spaces_preview_ended">此預覽已結束。請返回作品查看可用版本。</string>
+    <string name="spaces_retrying">無法載入此空間。正在重試…</string>
+</resources>

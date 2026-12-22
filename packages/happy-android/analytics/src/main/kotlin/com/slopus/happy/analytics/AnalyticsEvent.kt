@@ -14,6 +14,17 @@ sealed interface AnalyticsEvent {
     /** The event's own properties as they are sent: strings, numbers, booleans or null. */
     val properties: Map<String, Any?>
 
+    /**
+     * An arrival at a place: `screen_viewed`, `onboarding_step_viewed` or
+     * `onboarding_gate_viewed`. The client sets [previous] (`previous_screen`)
+     * as it records it, from the arrival before.
+     */
+    sealed interface Arrival : AnalyticsEvent {
+        val place: Place
+        val previous: Place?
+        fun after(previous: Place): Arrival
+    }
+
     /** An event with nothing but its name. */
     sealed class Bare(override val name: String) : AnalyticsEvent {
         override val properties get() = emptyMap<String, Any?>()
@@ -140,6 +151,18 @@ sealed interface AnalyticsEvent {
         }
     }
 
+    /** A sign-in begun ([SignInStarted]) that the person left before it ended: the browser closed with no answer, Google's sheet dismissed, a code's sign-in cancelled. */
+    data class SignInCancelled(val method: SignInFlow, val surface: OnboardingSurface, val provider: SignInProvider? = null) : AnalyticsEvent {
+        override val name get() = "sign_in_cancelled"
+        override val properties: Map<String, Any?> get() = signInAttempt(method, surface, provider)
+    }
+
+    /** Adding a Happy Cloud server failed: an invite refused (as it was previewed or accepted) or not accepted, or the server's sign-in after it. */
+    data class CloudServerJoinFailed(val via: JoinFailedVia, val errorCode: JoinError) : AnalyticsEvent {
+        override val name get() = "cloud_server_join_failed"
+        override val properties get() = mapOf("via" to via.wire, "error_code" to errorCode.wire)
+    }
+
     /** A voice session that failed to start ([duration] null) or dropped. */
     data class VoiceSessionError(val errorCode: VoiceError, val duration: DurationBucket?) : AnalyticsEvent {
         override val name get() = "voice_session_error"
@@ -236,6 +259,22 @@ sealed interface AnalyticsEvent {
 
     // Onboarding and accounts
 
+    /** The person began a sign-in: a provider pressed, an email's code asked for, a team server's page opened. */
+    data class SignInStarted(val method: SignInFlow, val surface: OnboardingSurface, val provider: SignInProvider? = null) : AnalyticsEvent {
+        override val name get() = "sign_in_started"
+        override val properties: Map<String, Any?> get() = signInAttempt(method, surface, provider)
+    }
+
+    /** The system's prompt for [permission] answered, from [surface]; once per prompt shown. */
+    data class PermissionResult(val permission: PermissionKind, val granted: Boolean, val surface: PermissionSurface) : AnalyticsEvent {
+        override val name get() = "permission_result"
+        override val properties get() = mapOf(
+            "permission" to permission.wire,
+            "result" to if (granted) "granted" else "denied",
+            "surface" to surface.wire,
+        )
+    }
+
     /** The person continued from Start with [way]. */
     data class OnboardingWayChosen(val way: OnboardingWay, val surface: StartSurface) : AnalyticsEvent {
         override val name get() = "onboarding_way_chosen"
@@ -265,9 +304,138 @@ sealed interface AnalyticsEvent {
     }
 
     /** A getting-in step came to the top of the screen, once per arrival. */
-    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface) : AnalyticsEvent {
+    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface, override val previous: Place? = null, val avatar: InterviewAvatar? = null) : Arrival {
         override val name get() = "onboarding_step_viewed"
-        override val properties get() = mapOf("step" to step.wire, "surface" to surface.wire)
+        override val place get() = Place.step(step)
+        override fun after(previous: Place) = copy(previous = previous)
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("step", step.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+            put("surface", surface.wire)
+            previous?.let { put("previous_screen", it.wire) }
+        }
+    }
+
+    // The signup chat (step interview; catalog v14)
+
+    /**
+     * A prompt of the signup chat as it is sent: its kind and what the
+     * catalog lets go with that kind, [index] its place among those shown in
+     * this opening, from 1. Never a word of it.
+     */
+    data class ChatAsked(
+        val prompt: ChatPrompt,
+        val index: Int,
+        /** The server's own subject for the question; null for a card, Complete, and a question it gave none. */
+        val topic: ChatTopic? = null,
+        val step: ChatStep? = null,
+        val focus: ChatFocus? = null,
+        val optionCount: Int? = null,
+        val isMultiple: Boolean? = null,
+        val hasText: Boolean? = null,
+    ) {
+        internal fun properties(): Map<String, Any?> = buildMap {
+            put("prompt", prompt.wire)
+            if (prompt != ChatPrompt.Step && prompt != ChatPrompt.Complete) topic?.let { put("topic", it.wire) }
+            if (prompt == ChatPrompt.Step) {
+                step?.let { put("step", it.wire) }
+                focus?.let { put("focus", it.wire) }
+            }
+            if (prompt == ChatPrompt.Options) optionCount?.let { put("option_count", it) }
+            put("prompt_index", index)
+        }
+    }
+
+    /** The chat asked something new and it was on screen; [wait] since the last accepted answer, or the first read's request. */
+    data class ChatPromptShown(val asked: ChatAsked, val wait: DurationBucket?, val surface: OnboardingSurface, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_prompt_shown"
+        override val properties: Map<String, Any?> get() = buildMap {
+            putAll(asked.properties())
+            if (asked.prompt == ChatPrompt.Options) {
+                asked.isMultiple?.let { put("is_multiple", it) }
+                asked.hasText?.let { put("has_text", it) }
+            }
+            wait?.let { put("wait", it.wire) }
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The server took this phone's answer; [duration] from the prompt showing to the tap. */
+    data class ChatPromptAnswered(
+        val asked: ChatAsked,
+        val how: ChatHow,
+        val duration: DurationBucket,
+        val surface: OnboardingSurface,
+        val avatar: InterviewAvatar? = null,
+        /** The option tapped, and its place from 1. */
+        val answer: ChatAnswer? = null,
+        val optionIndex: Int? = null,
+        val pickedCount: Int? = null,
+        val theme: ChatTheme? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_prompt_answered"
+        override val properties: Map<String, Any?> get() = buildMap {
+            putAll(asked.properties())
+            put("how", how.wire)
+            if (how == ChatHow.Option) {
+                answer?.let { put("answer", it.wire) }
+                optionIndex?.let { put("option_index", it) }
+            }
+            if (how == ChatHow.Options) pickedCount?.let { put("picked_count", it) }
+            if (how == ChatHow.Theme) theme?.let { put("theme", it.wire) }
+            put("duration", duration.wire)
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The chat couldn't go on and the page said so; [errorCode] left out when the agent stalled. */
+    data class ChatFailed(
+        val action: ChatFailedAction,
+        val errorCode: ErrorCode?,
+        val surface: OnboardingSurface,
+        val avatar: InterviewAvatar? = null,
+        val prompt: ChatPrompt? = null,
+        val step: ChatStep? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_failed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("action", action.wire)
+            if (action != ChatFailedAction.AgentStalled) errorCode?.let { put("error_code", it.wire) }
+            prompt?.let { put("prompt", it.wire) }
+            if (prompt == ChatPrompt.Step) step?.let { put("step", it.wire) }
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    /** The server completed the chat after Complete here; [duration] since the chat arrived in this opening. */
+    data class ChatCompleted(val duration: DurationBucket, val promptCount: Int, val surface: OnboardingSurface, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
+        override val name get() = "onboarding_chat_completed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("duration", duration.wire)
+            put("prompt_count", promptCount)
+            put("surface", surface.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
+        }
+    }
+
+    data class CloudDeliveryChanged(val outcome: Outcome, val duration: DurationBucket) : AnalyticsEvent {
+        enum class Outcome(override val wire: String) : Wire { Pending("pending"), Confirmed("confirmed"), Failed("failed") }
+        override val name get() = "cloud_delivery_changed"
+        override val properties get() = mapOf("outcome" to outcome.wire, "duration" to duration.wire)
+    }
+
+    data class CloudRecoveryCompleted(val duration: DurationBucket) : AnalyticsEvent {
+        override val name get() = "cloud_recovery_completed"
+        override val properties get() = mapOf("duration" to duration.wire)
+    }
+
+    data class CloudSyncFailed(val surface: Surface) : AnalyticsEvent {
+        enum class Surface(override val wire: String) : Wire { Home("home"), Chat("chat") }
+        override val name get() = "cloud_sync_failed"
+        override val properties get() = mapOf("surface" to surface.wire)
     }
 
     /** Making a Happy Cloud server ended; [duration] from the request to its answer. */
@@ -285,13 +453,23 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("via" to via.wire)
     }
 
+    data object RatingLinkShown : Bare("rating_link_shown")
+    data object RatingLinkClicked : Bare("rating_link_clicked")
+
     data object CloudWaitlistNoticeShown : Bare("cloud_waitlist_notice_shown")
     data object CloudWaitlistNoticeOpened : Bare("cloud_waitlist_notice_opened")
     data object CloudWaitlistNoticeDismissed : Bare("cloud_waitlist_notice_dismissed")
 
-    data class OnboardingGateViewed(val gate: OnboardingGateId, val part: OnboardingPart, val required: Boolean) : AnalyticsEvent {
+    data class OnboardingGateViewed(val gate: OnboardingGateId, val part: OnboardingPart, val required: Boolean, override val previous: Place? = null) : Arrival {
         override val name get() = "onboarding_gate_viewed"
-        override val properties get() = mapOf("gate" to gate.wire, "part" to part.wire, "requirement" to if (required) "required" else "optional")
+        override val place get() = Place.gate(gate)
+        override fun after(previous: Place) = copy(previous = previous)
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("gate", gate.wire)
+            put("part", part.wire)
+            put("requirement", if (required) "required" else "optional")
+            previous?.let { put("previous_screen", it.wire) }
+        }
     }
 
     /** A gate done or skipped, [duration] since it was last viewed; [providerKind] only for inference's, and never when skipped. */
@@ -318,11 +496,12 @@ sealed interface AnalyticsEvent {
     }
 
     /** `POST /v0/onboarding/complete` answered 200; [duration] since the walk's first gate, left out when none was shown. */
-    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?) : AnalyticsEvent {
+    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?, val avatar: InterviewAvatar? = null) : AnalyticsEvent {
         override val name get() = "onboarding_completed"
         override val properties: Map<String, Any?> get() = buildMap {
             put("part", part.wire)
             put("lands_on", landsOn.wire)
+            avatar?.let { put("interview_avatar", it.wire) }
             duration?.let { put("duration", it.wire) }
         }
     }
@@ -333,10 +512,18 @@ sealed interface AnalyticsEvent {
     }
 
     /** A screen came to the top; [conversationKind] only for a conversation, [artifactType] only for an artifact (left out when not listed). */
-    data class ScreenViewed(val screen: Screen, val conversationKind: ConversationKind? = null, val artifactType: ArtifactType? = null) : AnalyticsEvent {
+    data class ScreenViewed(
+        val screen: Screen,
+        val conversationKind: ConversationKind? = null,
+        val artifactType: ArtifactType? = null,
+        override val previous: Place? = null,
+    ) : Arrival {
         override val name get() = "screen_viewed"
+        override val place get() = Place.of(screen)
+        override fun after(previous: Place) = copy(previous = previous)
         override val properties: Map<String, Any?> get() = buildMap {
             put("screen", screen.wire)
+            previous?.let { put("previous_screen", it.wire) }
             if (screen == Screen.Conversation) conversationKind?.let { put("conversation_kind", it.wire) }
             if (screen == Screen.Artifact) artifactType?.let { put("artifact_type", it.wire) }
         }
@@ -348,12 +535,119 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("from_kind" to from.wire, "to_kind" to to.wire)
     }
 
+    // Onboarding, accounts, Settings and configuration (catalog v11)
+
+    /**
+     * A control used on [screen], a tracked place ([Place.tracked]; the
+     * schema drops any other). [target] only for [Control.Open], [isOn] only
+     * for a `setting.*` switch, [providerKind] for a control naming a vendor,
+     * [gate] on a gate or a sheet one opened, [surface] on a getting-in step,
+     * [step] in the signup chat, for a control on a setup step's card.
+     */
+    data class ControlUsed(
+        val screen: Place,
+        val control: Control,
+        val target: Place? = null,
+        val isOn: Boolean? = null,
+        val providerKind: ProviderKind? = null,
+        val gate: OnboardingGateId? = null,
+        val surface: OnboardingSurface? = null,
+        val step: ChatStep? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "control_used"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("screen", screen.wire)
+            put("control", control.wire)
+            if (control == Control.Open) target?.let { put("target", it.wire) }
+            if (control.wire.startsWith("setting.")) isOn?.let { put("is_on", it) }
+            providerKind?.let { put("provider_kind", it.wire) }
+            gate?.let { put("gate", it.wire) }
+            surface?.let { put("surface", it.wire) }
+            if (screen.step == OnboardingStep.Interview) step?.let { put("step", it.wire) }
+        }
+    }
+
+    /** A configuration change [action] began on [screen]; [gate] only from onboarding. */
+    data class ConfigStarted(
+        val action: ConfigAction,
+        val surface: ConfigSurface,
+        val screen: Place,
+        val providerKind: ProviderKind? = null,
+        val gate: OnboardingGateId? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "config_started"
+        override val properties get() = config(action, surface, screen, providerKind, gate)
+    }
+
+    /** It ended: [result] ok, failed with [errorCode], or cancelled; [duration] since it began. */
+    data class ConfigEnded(
+        val action: ConfigAction,
+        val surface: ConfigSurface,
+        val screen: Place,
+        val result: Result,
+        val errorCode: ConfigError?,
+        val duration: DurationBucket,
+        val providerKind: ProviderKind? = null,
+        val gate: OnboardingGateId? = null,
+    ) : AnalyticsEvent {
+        enum class Result(override val wire: String) : Wire { Ok("ok"), Failed("failed"), Cancelled("cancelled") }
+
+        override val name get() = "config_ended"
+        override val properties: Map<String, Any?> get() = config(action, surface, screen, providerKind, gate) + buildMap {
+            put("result", result.wire)
+            if (result == Result.Failed) put("error_code", (errorCode ?: ConfigError.Unknown).wire)
+            put("duration", duration.wire)
+        }
+    }
+
+    /**
+     * A step or a gate ([place]) left unfinished, [how], [duration] after
+     * its latest arrival. [walkEnded] and [part] for a gate, [surface] for a step.
+     */
+    data class OnboardingLeft(
+        val place: Place,
+        val how: LeftHow,
+        val duration: DurationBucket,
+        val surface: OnboardingSurface? = null,
+        val part: OnboardingPart? = null,
+        val walkEnded: Boolean? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_left"
+        override val properties: Map<String, Any?> get() = buildMap {
+            place.step?.let { put("step", it.wire) }
+            place.gate?.let { put("gate", it.wire) }
+            put("how", how.wire)
+            put("duration", duration.wire)
+            if (place.step != null) surface?.let { put("surface", it.wire) }
+            if (place.gate != null) {
+                part?.let { put("part", it.wire) }
+                walkEnded?.let { put("is_walk_ended", it) }
+            }
+        }
+    }
+
     /** The paywall's steps for [product]: presented, purchased, restored, cancelled. */
     data class Paywall(val step: PaywallStep, val product: PurchaseProduct) : AnalyticsEvent {
         override val name get() = step.event
         override val properties get() = mapOf("product" to product.wire)
     }
 
+}
+
+/** `config_started`'s and `config_ended`'s shared properties: [gate] only from onboarding, [providerKind] only for a provider's. */
+private fun config(action: ConfigAction, surface: ConfigSurface, screen: Place, providerKind: ProviderKind?, gate: OnboardingGateId?): Map<String, Any?> = buildMap {
+    put("action", action.wire)
+    put("surface", surface.wire)
+    put("screen", screen.wire)
+    if (action.wire.startsWith("provider_") || action == ConfigAction.AssistantSignIn) providerKind?.let { put("provider_kind", it.wire) }
+    if (surface == ConfigSurface.Onboarding) gate?.let { put("gate", it.wire) }
+}
+
+/** `sign_in_started`'s and `sign_in_cancelled`'s properties: [provider] only with Happy Cloud's. */
+private fun signInAttempt(method: SignInFlow, surface: OnboardingSurface, provider: SignInProvider?): Map<String, Any?> = buildMap {
+    put("method", method.wire)
+    put("surface", surface.wire)
+    if (method == SignInFlow.HappyCloud) provider?.let { put("sign_in_provider", it.wire) }
 }
 
 /** A value of one of the catalog's closed sets, as it is sent. */
@@ -530,11 +824,28 @@ enum class OnboardingWay(override val wire: String) : Wire {
  */
 enum class OnboardingStep(override val wire: String) : Wire {
     Welcome("welcome"), InstallDesktop("install_desktop"), Pair("pair"), ServerSignIn("server_sign_in"),
-    SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), CreateServer("create_server"), Waitlist("waitlist"),
+    SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), Interview("interview"), CreateServer("create_server"), Waitlist("waitlist"),
+    QrSignIn("qr_sign_in"), Invite("invite"), RestoreAccount("restore_account"), CustomServer("custom_server"),
 }
 
-/** How the Happy Cloud account was signed in to: a provider, or a code sent by email. */
-enum class SignInProvider(override val wire: String) : Wire { Apple("apple"), Google("google"), GitHub("github"), Email("email") }
+/** How the Happy Cloud account was signed in to: a provider, a code sent by email, or a computer's QR code. */
+enum class SignInProvider(override val wire: String) : Wire { Apple("apple"), Google("google"), GitHub("github"), Email("email"), QrCode("qr_code") }
+
+/** The sign-in `sign_in_started` and `sign_in_cancelled` follow: Happy Cloud's account, or a team server's. */
+enum class SignInFlow(override val wire: String) : Wire { HappyCloud("happy_cloud"), TeamServer("team_server") }
+
+enum class PermissionKind(override val wire: String) : Wire { Camera("camera"), Notifications("notifications") }
+
+/** Where a permission was asked for: the QR scanner, a Happy Cloud server's onboarding, or home's own ask. */
+enum class PermissionSurface(override val wire: String) : Wire { QrScan("qr_scan"), Onboarding("onboarding"), Home("home") }
+
+/** How the Happy Cloud server that couldn't be added was being added. */
+enum class JoinFailedVia(override val wire: String) : Wire { InviteLink("invite_link"), SignIn("sign_in") }
+
+enum class JoinError(override val wire: String) : Wire {
+    Expired("expired"), Revoked("revoked"), UsedUp("used_up"), AlreadyAccepted("already_accepted"), Invalid("invalid"),
+    EmailMismatch("email_mismatch"), Unreachable("unreachable"), Unknown("unknown"),
+}
 
 enum class CloudJoinVia(override val wire: String) : Wire { InviteLink("invite_link"), InviteCode("invite_code"), SignIn("sign_in") }
 
@@ -555,6 +866,78 @@ enum class OnboardingPart(override val wire: String) : Wire { Person("person"), 
 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
 
+enum class InterviewAvatar(override val wire: String) : Wire { Founder("founder"), Happy("happy") }
+
+/** What the signup chat asked with. */
+enum class ChatPrompt(override val wire: String) : Wire { Text("text"), Options("options"), Step("step"), Theme("theme"), Complete("complete") }
+
+/** A setup step's card in the signup chat, by its gate's id ([id]); one not listed is [Unknown]. */
+enum class ChatStep(override val wire: String, val id: String?) : Wire {
+    Profile("profile", "profile"), Computer("computer", "computer"), MobileApp("mobile_app", "mobileApp"),
+    Notifications("notifications", "notifications"), Inference("inference", "inference"), Plugins("plugins", "plugins"),
+    Teammates("teammates", "teammates"), PaymentMethod("payment_method", "paymentMethod"), Payment("payment", "payment"),
+    Unknown("unknown", null);
+
+    /** The gate's own id for a configuration change's or a sheet's `gate`; null for the notifications step, which `onboarding_gate` doesn't list. */
+    val gate: OnboardingGateId? get() = id?.let { own -> OnboardingGateId.entries.firstOrNull { it.id == own } }
+
+    companion object {
+        fun of(id: String): ChatStep = entries.firstOrNull { it.id == id } ?: Unknown
+    }
+}
+
+/** What the agent put first on a card; null ([of]) for one not listed. */
+enum class ChatFocus(override val wire: String) : Wire {
+    GitHub("github"), GitLab("gitlab"), Claude("claude"), ChatGpt("chatgpt");
+
+    companion object {
+        fun of(focus: String?): ChatFocus? = entries.firstOrNull { it.wire == focus }
+    }
+}
+
+/** The fixed subject the server put on a question; one this build doesn't know is [Other], none is null. */
+enum class ChatTopic(override val wire: String) : Wire {
+    SpaceKind("space_kind"), TeamSize("team_size"), PrivateTasks("private_tasks"), Work("work"), Website("website"),
+    AiAccount("ai_account"), Theme("theme"), ServerName("server_name"), AssistantName("assistant_name"),
+    AvatarStyle("avatar_style"), AvatarPick("avatar_pick"), CodeHost("code_host"), HeardFrom("heard_from"), Other("other");
+
+    companion object {
+        fun of(topic: String?): ChatTopic? = topic?.let { value -> entries.firstOrNull { it.wire == value } ?: Other }
+    }
+}
+
+/** An option's ID, when it is one of the catalog's; any other is [Unlisted], and never sent. */
+enum class ChatAnswer(override val wire: String) : Wire {
+    JustMe("just_me"), Shared("shared"), Team2To99("team_2_99"), Team100To999("team_100_999"), Team1000Plus("team_1000_plus"),
+    Yes("yes"), No("no"), Engineer("engineer"), Founder("founder"), ProductDesign("product_design"), Student("student"),
+    Hobby("hobby"), NoWebsite("no_website"), Claude("claude"), ChatGpt("chatgpt"), GitHub("github"), GitLab("gitlab"),
+    Neither("neither"), Friend("friend"), X("x"), Search("search"), YouTube("youtube"), Community("community"),
+    UseThis("use_this"), TryAnother("try_another"), ChangeStyle("change_style"), TypeMyOwn("type_my_own"),
+    Skip("skip"), Other("other"), Unlisted("unlisted");
+
+    companion object {
+        fun of(id: String): ChatAnswer = entries.firstOrNull { it.wire == id } ?: Unlisted
+    }
+}
+
+enum class ChatTheme(override val wire: String) : Wire {
+    System("system"), Light("light"), Dark("dark");
+
+    companion object {
+        fun of(look: String): ChatTheme? = entries.firstOrNull { it.wire == look }
+    }
+}
+
+/** How a prompt was answered. */
+enum class ChatHow(override val wire: String) : Wire {
+    Option("option"), Options("options"), Text("text"), Theme("theme"), StepDone("step_done"), StepSkipped("step_skipped"),
+}
+
+/** What of the signup chat couldn't go on. */
+enum class ChatFailedAction(override val wire: String) : Wire {
+    Read("read"), Answer("answer"), Complete("complete"), Connect("connect"), AgentStalled("agent_stalled"),
+}
+
 enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Home("home") }
 
 enum class InviteMethod(override val wire: String) : Wire { Link("link"), Email("email") }
@@ -568,12 +951,58 @@ enum class TaskSource(override val wire: String) : Wire {
     Chat("chat"), ChiefOfStaff("chief_of_staff"), Sidebar("sidebar"), Home("home"), Voice("voice"),
 }
 
-/** The screens `screen_viewed` names; any other sends nothing. */
+/**
+ * The places `screen_viewed` names (catalog v11's `screen`); any other
+ * sends nothing. [core] ones are the app's own use (home, a conversation,
+ * …): the 5-second rule applies to them, and no control is recorded on
+ * them. Every other is an accounts, Settings or configuration place.
+ */
 enum class Screen(override val wire: String) : Wire {
-    Home("home"), Conversation("conversation"), Activity("activity"), Artifacts("artifacts"), Artifact("artifact"),
-    AccountSwitcher("account_switcher"), AccountAdd("account_add"), Settings("settings"), TeamMembers("team_members"),
-    TeamInvites("team_invites"), Teams("teams"), Computers("computers"), ModelProviders("model_providers"),
-    Plugins("plugins"), Handbook("handbook"), Vault("vault"),
+    Home("home"), Conversation("conversation"), Activity("activity"),
+    Artifacts("artifacts"), Artifact("artifact"), Handbook("handbook"),
+    Vault("vault"), AccountSwitcher("account_switcher"), AccountAdd("account_add"),
+    AccountRemoveConfirm("account_remove_confirm"), SignOutConfirm("sign_out_confirm"), Settings("settings"),
+    SettingsSearch("settings_search"), SettingsGeneral("settings_general"), SettingsAccount("settings_account"),
+    SettingsProfile("settings_profile"), SettingsAppearance("settings_appearance"), SettingsLanguage("settings_language"),
+    SettingsAgents("settings_agents"), SettingsVoice("settings_voice"), SettingsDataStorage("settings_data_storage"),
+    SettingsConnection("settings_connection"), SettingsPrivacy("settings_privacy"), SettingsAbout("settings_about"),
+    SettingsChangelog("settings_changelog"), SettingsBackup("settings_backup"), SettingsNotifications("settings_notifications"),
+    SettingsUsage("settings_usage"), SettingsSystemMonitor("settings_system_monitor"), SettingsBilling("settings_billing"),
+    SettingsSecrets("settings_secrets"), SettingsSecret("settings_secret"), SettingsInstructions("settings_instructions"),
+    SettingsSecurityPolicy("settings_security_policy"), SettingsPolicies("settings_policies"), SettingsSharing("settings_sharing"),
+    SettingsTunnels("settings_tunnels"), SettingsRepositories("settings_repositories"), SettingsMobileAccess("settings_mobile_access"),
+    SettingsBrowser("settings_browser"), SettingsTerminal("settings_terminal"), SettingsTools("settings_tools"),
+    SettingsThisComputer("settings_this_computer"), SettingsExperimental("settings_experimental"), SettingsDeveloper("settings_developer"),
+    SettingsSupport("settings_support"), TeamMembers("team_members"), TeamInvites("team_invites"),
+    MemberProfile("member_profile"), Teams("teams"), Team("team"),
+    Computers("computers"), Computer("computer"), Machine("machine"),
+    ModelProviders("model_providers"), ProviderAccounts("provider_accounts"), ProviderAccount("provider_account"),
+    Plugins("plugins"), Plugin("plugin"), PluginInstallation("plugin_installation"),
+    BotSettings("bot_settings"), ChannelSettings("channel_settings"), VaultSettings("vault_settings"),
+    ConnectionDiagnostics("connection_diagnostics"), Troubleshoot("troubleshoot"), ProviderAdd("provider_add"),
+    ProviderApiKey("provider_api_key"), ProviderCustom("provider_custom"), ProviderSubscription("provider_subscription"),
+    ProviderSignIn("provider_sign_in"), ProviderModels("provider_models"), ProviderRemoveConfirm("provider_remove_confirm"),
+    ComputerAdd("computer_add"), ComputerRename("computer_rename"), ComputerRemoveConfirm("computer_remove_confirm"),
+    PluginInstall("plugin_install"), PluginConfigure("plugin_configure"), PluginRemoveConfirm("plugin_remove_confirm"),
+    InviteCreate("invite_create"), InviteQr("invite_qr"), InviteRevokeConfirm("invite_revoke_confirm"),
+    MemberRole("member_role"), MemberRemoveConfirm("member_remove_confirm"), TeamCreate("team_create"),
+    TeamRename("team_rename"), TeamAddMember("team_add_member"), TeamDeleteConfirm("team_delete_confirm"),
+    ServerRename("server_rename"), SecretAdd("secret_add"), SecretRemoveConfirm("secret_remove_confirm"),
+    ProfilePhoto("profile_photo"), AgentName("agent_name"), AgentAvatar("agent_avatar"),
+    PaymentMethodAdd("payment_method_add"), CreditPurchase("credit_purchase"), SpendCap("spend_cap"),
+    PairPhone("pair_phone"), PhoneUnpairConfirm("phone_unpair_confirm"), BackupKey("backup_key"),
+    TunnelAdd("tunnel_add"), RepositoryAdd("repository_add"), EnterLink("enter_link"),
+    PairingConfirm("pairing_confirm"), SignInBrowser("sign_in_browser"), UnlockAccount("unlock_account"),
+    DesktopMigration("desktop_migration"),
+    SettingsAdministration("settings_administration"),
+    SettingsDangerZone("settings_danger_zone"),
+    SettingsFileTiers("settings_file_tiers");
+
+    val core: Boolean get() = this in CORE
+
+    private companion object {
+        val CORE = setOf(Home, Conversation, Activity, Artifacts, Artifact, Handbook, Vault)
+    }
 }
 
 enum class ConversationKind(override val wire: String) : Wire {
@@ -628,7 +1057,7 @@ enum class MessageSource(override val wire: String) : Wire {
 }
 
 enum class Effort(override val wire: String) : Wire {
-    Off("off"), On("on"), Minimal("minimal"), Low("low"), Medium("medium"), High("high"), XHigh("xhigh"), Max("max"), Ultra("ultra");
+    Off("off"), On("on"), Minimal("minimal"), Low("low"), Medium("medium"), High("high"), XHigh("xhigh"), Max("max"), Ultra("ultra"), Persistent("persistent");
 
     companion object {
         fun of(value: String?): Effort? = entries.firstOrNull { it.wire == value }
@@ -668,5 +1097,179 @@ enum class ModelFamily(override val wire: String) : Wire {
             val bare = modelId.substringAfter(':')
             return rules.firstOrNull { (prefix, _) -> bare.startsWith(prefix) }?.second ?: Other
         }
+    }
+}
+
+/** `control_used`'s `control`: the vocabulary every client shares. */
+enum class Control(override val wire: String) : Wire {
+    Back("back"), Close("close"), SwipeDismiss("swipe_dismiss"),
+    Cancel("cancel"), Confirm("confirm"), Continue("continue"),
+    Done("done"), Skip("skip"), Retry("retry"),
+    Open("open"), More("more"), Help("help"),
+    LearnMore("learn_more"), Copy("copy"), Share("share"),
+    Search("search"), Refresh("refresh"), Edit("edit"),
+    Save("save"), Remove("remove"), Terms("terms"),
+    PrivacyPolicy("privacy_policy"), SetupInstall("setup.install"), SetupDetails("setup.details"),
+    SandboxEnable("sandbox.enable"), SubscriptionsSignIn("subscriptions.sign_in"), SubscriptionsInstall("subscriptions.install"),
+    SubscriptionsCheckAgain("subscriptions.check_again"), GetAppIos("get_app.ios"), GetAppAndroid("get_app.android"),
+    GetAppPair("get_app.pair"), WelcomeHappyCloud("welcome.happy_cloud"), WelcomeMyComputer("welcome.my_computer"),
+    WelcomeTeamServer("welcome.team_server"), WelcomeSelfHosted("welcome.self_hosted"), WelcomeScanCode("welcome.scan_code"),
+    WelcomeEnterLink("welcome.enter_link"), WelcomeRestoreAccount("welcome.restore_account"), WelcomeCustomServer("welcome.custom_server"),
+    WelcomeToggle("welcome.toggle"), SignInApple("sign_in.apple"), SignInGoogle("sign_in.google"),
+    SignInGithub("sign_in.github"), SignInEmail("sign_in.email"), SignInTestAccount("sign_in.test_account"),
+    SignInOtherAccount("sign_in.other_account"), SignInOpenBrowser("sign_in.open_browser"), EmailSendCode("email.send_code"),
+    EmailCodeVerify("email_code.verify"), EmailCodeResend("email_code.resend"), EmailCodeChangeEmail("email_code.change_email"),
+    ServersOpen("servers.open"), ServersCreate("servers.create"), ServersJoinCode("servers.join_code"),
+    ServersScan("servers.scan"), ServersPasteLink("servers.paste_link"), ServersSignOut("servers.sign_out"),
+    CreateServerCreate("create_server.create"), WaitlistCheckAgain("waitlist.check_again"), WaitlistSwitchAccount("waitlist.switch_account"),
+    InstallDesktopCopyLink("install_desktop.copy_link"), InstallDesktopShareLink("install_desktop.share_link"), InstallDesktopScan("install_desktop.scan"),
+    InstallDesktopEnterLink("install_desktop.enter_link"), InstallDesktopContinueOnPhone("install_desktop.continue_on_phone"), PairScan("pair.scan"),
+    PairEnterLink("pair.enter_link"), PairTorch("pair.torch"), PairCameraSettings("pair.camera_settings"),
+    PairEmojiMatch("pair.emoji_match"), PairEmojiMismatch("pair.emoji_mismatch"), ServerSignInContinue("server_sign_in.continue"),
+    ServerSignInSignIn("server_sign_in.sign_in"), QrSignInApprove("qr_sign_in.approve"), InviteAccept("invite.accept"),
+    InviteDecline("invite.decline"), InviteSwitchAccount("invite.switch_account"), ProfileSave("profile.save"),
+    ProfilePhoto("profile.photo"), RestoreAccountScan("restore_account.scan"), RestoreAccountEnterKey("restore_account.enter_key"),
+    CustomServerSave("custom_server.save"), CustomServerReset("custom_server.reset"), UnlockRetry("unlock.retry"),
+    UnlockRemove("unlock.remove"), GateContinue("gate.continue"), GateProfileSave("gate.profile.save"),
+    GateProfilePhoto("gate.profile.photo"), GateProfileSkip("gate.profile.skip"), GateComputerAdd("gate.computer.add"),
+    GateComputerCopyCommand("gate.computer.copy_command"), GateComputerSkip("gate.computer.skip"), GateMobileAppDownload("gate.mobile_app.download"),
+    GateMobileAppPair("gate.mobile_app.pair"), GateMobileAppNotifications("gate.mobile_app.notifications"), GateMobileAppSkip("gate.mobile_app.skip"),
+    GateInferenceConnect("gate.inference.connect"), GateInferenceSkip("gate.inference.skip"), GatePluginsInstall("gate.plugins.install"),
+    GatePluginsConfigure("gate.plugins.configure"), GatePluginsSkip("gate.plugins.skip"), GateTeammatesCopyLink("gate.teammates.copy_link"),
+    GateTeammatesSendEmail("gate.teammates.send_email"), GateTeammatesSkip("gate.teammates.skip"), GatePaymentMethodAdd("gate.payment_method.add"),
+    GatePaymentMethodSkip("gate.payment_method.skip"), GatePaymentBuy("gate.payment.buy"), GatePaymentSkip("gate.payment.skip"),
+    GateSignOut("gate.sign_out"),
+    ChatComplete("chat.complete"), ChatStepStart("chat.step_start"), ChatStepCancel("chat.step_cancel"),
+    ChatHandoffOpen("chat.handoff_open"), ChatImportFound("chat.import_found"), ChatOpenLink("chat.open_link"),
+    ChatPlayVideo("chat.play_video"), AccountSwitch("account.switch"), AccountAdd("account.add"),
+    AccountRemove("account.remove"), AccountSignOut("account.sign_out"), AccountSignInAgain("account.sign_in_again"),
+    ProfileEditName("profile.edit_name"), ProfileEditPhoto("profile.edit_photo"), AgentEditName("agent.edit_name"),
+    AgentEditAvatar("agent.edit_avatar"), ProviderAdd("provider.add"), ProviderConnect("provider.connect"),
+    ProviderDisconnect("provider.disconnect"), ProviderSignIn("provider.sign_in"), ProviderSignOut("provider.sign_out"),
+    ProviderModels("provider.models"), ProviderSetDefault("provider.set_default"), ComputerAdd("computer.add"),
+    ComputerCopyCommand("computer.copy_command"), ComputerRename("computer.rename"), ComputerRemove("computer.remove"),
+    ComputerRestart("computer.restart"), ComputerMonitor("computer.monitor"), PluginInstall("plugin.install"),
+    PluginUninstall("plugin.uninstall"), PluginEnable("plugin.enable"), PluginDisable("plugin.disable"),
+    PluginConfigure("plugin.configure"), PluginAddInstallation("plugin.add_installation"), InviteCreateLink("invite.create_link"),
+    InviteSendEmail("invite.send_email"), InviteCopyLink("invite.copy_link"), InviteShowQr("invite.show_qr"),
+    InviteRevoke("invite.revoke"), MemberOpen("member.open"), MemberChangeRole("member.change_role"),
+    MemberRemove("member.remove"), TeamCreate("team.create"), TeamRename("team.rename"),
+    TeamDelete("team.delete"), TeamAddMember("team.add_member"), TeamRemoveMember("team.remove_member"),
+    ServerRename("server.rename"), SecretAdd("secret.add"), SecretRemove("secret.remove"),
+    PolicyEdit("policy.edit"), PolicySave("policy.save"), PhonePair("phone.pair"),
+    PhoneUnpair("phone.unpair"), NotificationsSystemSettings("notifications.system_settings"), NotificationsTest("notifications.test"),
+    BillingAddPaymentMethod("billing.add_payment_method"), BillingBuyCredit("billing.buy_credit"), BillingSpendCap("billing.spend_cap"),
+    BackupShowKey("backup.show_key"), BackupCopyKey("backup.copy_key"), DataClearCache("data.clear_cache"),
+    ConnectionDiagnose("connection.diagnose"), TunnelAdd("tunnel.add"), TunnelRemove("tunnel.remove"),
+    RepositoryAdd("repository.add"), RepositoryRemove("repository.remove"), AboutWhatsNew("about.whats_new"),
+    AboutGithub("about.github"), AboutReportIssue("about.report_issue"), AboutTerms("about.terms"),
+    AboutPrivacy("about.privacy"), AboutEula("about.eula"), SettingAnalytics("setting.analytics"),
+    SettingNotifications("setting.notifications"), SettingNotificationKind("setting.notification_kind"), SettingTheme("setting.theme"),
+    SettingLanguage("setting.language"), SettingAnimatedAvatars("setting.animated_avatars"), SettingShimmerLowPower("setting.shimmer_low_power"),
+    SettingGroupToolCalls("setting.group_tool_calls"), SettingShowThinking("setting.show_thinking"), SettingAlwaysBubbles("setting.always_bubbles"), SettingHighlightSubtasks("setting.highlight_subtasks"),
+    SettingHideProjects("setting.hide_projects"), SettingDictationOpensTask("setting.dictation_opens_task"), SettingMultilingualDictation("setting.multilingual_dictation"),
+    SettingChatPages("setting.chat_pages"), SettingContextRing("setting.context_ring"), SettingSubtleSend("setting.subtle_send"),
+    SettingVoice("setting.voice"), SettingDefaultModel("setting.default_model"), SettingDefaultEffort("setting.default_effort"),
+    SettingPermissionMode("setting.permission_mode"), SettingDefaultComputer("setting.default_computer"), SettingSandbox("setting.sandbox"),
+    SettingLaunchAtLogin("setting.launch_at_login"), SettingAutoUpdate("setting.auto_update"), SettingMobileAccess("setting.mobile_access"),
+    SettingDirectConnection("setting.direct_connection"), SettingExperiment("setting.experiment"),
+    BillingOpenPortal("billing.open_portal"),
+    SecretMove("secret.move"),
+    NotificationsDeleteToken("notifications.delete_token"),
+    SettingUsageLimit("setting.usage_limit"),
+    SettingMonochromeAvatars("setting.monochrome_avatars"),
+    SettingCompactToolCalls("setting.compact_tool_calls"),
+    SettingDiffsSidebar("setting.diffs_sidebar"),
+    SettingLineNumbers("setting.line_numbers"),
+    SettingHarnessIcon("setting.harness_icon"),
+    SettingMessageSound("setting.message_sound"),
+    SettingAutoDownload("setting.auto_download"),
+    SettingGrouping("setting.grouping");
+}
+
+/** `config_started`'s and `config_ended`'s `action`: one change to configuration. */
+enum class ConfigAction(override val wire: String) : Wire {
+    ProviderConnect("provider_connect"), ProviderDisconnect("provider_disconnect"), ProviderSignIn("provider_sign_in"),
+    ProviderSignOut("provider_sign_out"), ProviderModelsChange("provider_models_change"), ProviderDefaultChange("provider_default_change"),
+    ComputerAdd("computer_add"), ComputerRename("computer_rename"), ComputerRemove("computer_remove"),
+    ComputerRestart("computer_restart"), PluginInstall("plugin_install"), PluginUninstall("plugin_uninstall"),
+    PluginEnable("plugin_enable"), PluginDisable("plugin_disable"), PluginConfigure("plugin_configure"),
+    InviteLinkCreate("invite_link_create"), InviteEmailSend("invite_email_send"), InviteRevoke("invite_revoke"),
+    MemberRoleChange("member_role_change"), MemberRemove("member_remove"), TeamCreate("team_create"),
+    TeamRename("team_rename"), TeamDelete("team_delete"), TeamMemberAdd("team_member_add"),
+    TeamMemberRemove("team_member_remove"), AccountRemove("account_remove"), AccountSignOut("account_sign_out"),
+    PhoneUnpair("phone_unpair"), NotificationEnable("notification_enable"), NotificationDisable("notification_disable"),
+    AnalyticsEnable("analytics_enable"), ProfileSave("profile_save"), ProfilePhotoChange("profile_photo_change"),
+    AgentNameChange("agent_name_change"), AgentAvatarChange("agent_avatar_change"), ServerRename("server_rename"),
+    SecretAdd("secret_add"), SecretRemove("secret_remove"), PolicySave("policy_save"),
+    PaymentMethodAdd("payment_method_add"), CreditPurchase("credit_purchase"), SpendCapChange("spend_cap_change"),
+    SettingSave("setting_save"), AssistantSignIn("assistant_sign_in"), TunnelAdd("tunnel_add"),
+    TunnelRemove("tunnel_remove"), RepositoryAdd("repository_add"), RepositoryRemove("repository_remove"),
+    BackupKeyShow("backup_key_show"), CustomServerSave("custom_server_save"),
+    AccountSwitch("account_switch"),
+    SecretMove("secret_move"),
+    PushTokenDelete("push_token_delete"),
+    TunnelRename("tunnel_rename"),
+    TunnelRouteAdd("tunnel_route_add"),
+    TunnelRouteRemove("tunnel_route_remove"),
+    RepositoryEdit("repository_edit"),
+    ServerDelete("server_delete"),
+    ServerLeave("server_leave"),
+    TeamPermissionChange("team_permission_change"),
+    BillingPortalOpen("billing_portal_open");
+}
+
+/** Why a configuration change failed (`config_ended`'s `error_code`). */
+enum class ConfigError(override val wire: String) : Wire {
+    Offline("offline"), Timeout("timeout"), Unauthorized("unauthorized"),
+    Forbidden("forbidden"), NotFound("not_found"), Conflict("conflict"),
+    TooLarge("too_large"), RateLimited("rate_limited"), ServerError("server_error"),
+    Refused("refused"), VersionMismatch("version_mismatch"), InvalidResponse("invalid_response"),
+    Unsupported("unsupported"), InvalidInput("invalid_input"), InvalidCredential("invalid_credential"),
+    AlreadyExists("already_exists"), LimitReached("limit_reached"), PaymentRequired("payment_required"),
+    SystemDenied("system_denied"), StorageFailed("storage_failed"), BrowserFailed("browser_failed"),
+    Unknown("unknown");
+
+    companion object {
+        /** An error as `error_shown` reads it. */
+        fun of(code: ErrorCode): ConfigError = entries.first { it.wire == code.wire }
+    }
+}
+
+/** Where a configuration change began: a step or gate, Settings or a configuration page, or elsewhere. */
+enum class ConfigSurface(override val wire: String) : Wire { Onboarding("onboarding"), Settings("settings"), Other("other") }
+
+/** How onboarding was left (`onboarding_left`'s `how`). */
+enum class LeftHow(override val wire: String) : Wire {
+    Back("back"), Close("close"), SwipeDismiss("swipe_dismiss"), SignedOut("signed_out"), AccountSwitched("account_switched");
+
+    companion object {
+        /** The control that leaves, as `how`; null for one that doesn't. */
+        fun of(control: Control): LeftHow? = when (control) {
+            Control.Back -> Back
+            Control.Close -> Close
+            Control.SwipeDismiss -> SwipeDismiss
+            else -> null
+        }
+    }
+}
+
+/**
+ * A place a person can be (catalog `place`): a [Screen], an onboarding
+ * step (`step_<step>`) or gate (`gate_<gate>`), [Other] for a screen not
+ * listed, [None] before the first arrival. A step or gate is tracked
+ * (controls on it are recorded); a screen is unless it is [Screen.core].
+ */
+class Place private constructor(override val wire: String, val tracked: Boolean, val step: OnboardingStep? = null, val gate: OnboardingGateId? = null) : Wire {
+    override fun equals(other: Any?) = other is Place && other.wire == wire
+    override fun hashCode() = wire.hashCode()
+    override fun toString() = wire
+
+    companion object {
+        fun of(screen: Screen) = Place(screen.wire, !screen.core)
+        fun step(step: OnboardingStep) = Place("step_${step.wire}", true, step = step)
+        fun gate(gate: OnboardingGateId) = Place("gate_${gate.wire}", true, gate = gate)
+        val Other = Place("other", false)
+        val None = Place("none", false)
     }
 }

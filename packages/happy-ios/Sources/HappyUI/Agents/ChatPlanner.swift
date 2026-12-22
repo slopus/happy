@@ -18,6 +18,8 @@ struct ChatPeople: Equatable, Sendable {
     /// them marked as it is planned (`ChatPlanner.runs`). Either way every
     /// bubble is the people bubble (`MessageLayout.Bubbles.messaging`).
     var messaging = false
+    /// The names of channels messages forwarded here are from, by ID.
+    var channels: [String: String] = [:]
 
     func name(_ userId: String?) -> String {
         guard let userId else { return "" }
@@ -40,8 +42,6 @@ actor ChatPlanner {
         var references = References()
         /// The agents this one spawned, by ID, as titled.
         var subagentTitles: [String: String] = [:]
-        /// Inline pages' heights as they measured themselves, by artifact ID.
-        var pageHeights: [String: CGFloat] = [:]
         /// The composer's model, which a failure card offers to continue on.
         var switchTarget: SwitchTarget?
         /// Models' names by ID, for what a failure was switched to.
@@ -59,6 +59,17 @@ actor ChatPlanner {
         /// A channel's people, or a team conversation's members other than
         /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
+        /// Settings › Appearance › Always use bubbles: the agent's words in
+        /// another person's bubble at the left (`agentBubble`), its tool
+        /// calls and other work in quieter ones (`quietBubble`).
+        var bubbles = false
+        /// The Chief of Staff's own picture, in its conversation: beside the
+        /// last of its bubbles, where the screen is wide enough (`faces`).
+        var agentFace: Row.Mark?
+        var faces: Bool { bubbles && agentFace != nil && width >= AgentReplyLayout.faceWidth }
+        /// The screens' language as the key was made on the main thread:
+        /// the planner's own words (a form's answer row) speak it.
+        var language = AppLocalization.language
     }
 
     /// A row as it was planned, and what from.
@@ -67,9 +78,11 @@ actor ChatPlanner {
         var key: Key
         /// `key`'s number in `plans`; 0 for one it hasn't numbered.
         var keyNumber: Int
-        var copied: Bool
+        /// What of it was copied a moment ago, if anything.
+        var copied: String?
         var opened: Bool
         var proposals: [ProposalShown?]
+        var widgets: [WidgetShown?] = []
         var plan: ChatRowPlan
     }
 
@@ -110,9 +123,6 @@ actor ChatPlanner {
         }
     }
 
-    /// An inline page's height until it has measured itself.
-    static let pageHeight: CGFloat = 120
-
     private let syntax: CodeSyntaxService
     /// Each row as last planned, by item ID. Behind a lock rather than the
     /// actor, so a width change can plan rows again while the main thread
@@ -144,7 +154,8 @@ actor ChatPlanner {
 
     /// `proposals` are the sidebar proposals the items show, as they stand;
     /// `opened` the other agents' messages opened to read.
-    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:]) -> [ChatRowPlan] {
+    /// `widgets`, the widgets they present, as they are now.
+    func plans(_ items: [ChatItem], key: Key, copied: String?, opened: Set<String> = [], proposals: [String: ProposalShown] = [:], widgets: [String: WidgetShown] = [:]) -> [ChatRowPlan] {
         var next: [String: Planned] = [:]
         var plans: [ChatRowPlan] = []
         // Only a failure card reads the composer's model: another pick
@@ -161,11 +172,16 @@ actor ChatPlanner {
             if let first = times[items[index].id], items[index].time != first { items[index].time = first }
             shownTimes[items[index].id] = items[index].time
         }
-        if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me) }
+        if key.people?.messaging != true {
+            if key.bubbles { items = Self.endsInBubbles(items) }
+            items = Self.runs(items, me: key.people?.me, agents: key.bubbles)
+        }
         for item in items {
-            let isCopied = copied == item.id
+            // A failure card's Details, copied a moment ago.
+            let isCopied = copied.flatMap { $0 == Self.detailsCopy(item.id) ? $0 : nil }
             let isOpened = opened.contains(item.id)
             let shown = item.proposalIds.map { proposals[$0] }
+            let shownWidgets = item.widgetIds.map { widgets[$0] }
             var reads = others
             var readsNumber = othersNumber
             if item.readsComposerModels {
@@ -174,12 +190,12 @@ actor ChatPlanner {
                 readsNumber = failureNumber ?? 0
             }
             let plan: ChatRowPlan
-            if let cached = cache[item.id], (cached.keyNumber == 0 ? cached.key == reads : cached.keyNumber == readsNumber), cached.item == item, cached.copied == isCopied, cached.opened == isOpened, cached.proposals == shown {
+            if let cached = cache[item.id], (cached.keyNumber == 0 ? cached.key == reads : cached.keyNumber == readsNumber), cached.item == item, cached.copied == isCopied, cached.opened == isOpened, cached.proposals == shown, cached.widgets == shownWidgets {
                 plan = cached.plan
             } else {
-                plan = Self.plan(item, key: reads, copied: isCopied, opened: isOpened, syntax: syntax, proposals: proposals)
+                plan = Self.plan(item, key: reads, copied: isCopied, opened: isOpened, syntax: syntax, proposals: proposals, widgets: widgets)
             }
-            next[item.id] = Planned(item: item, key: reads, keyNumber: readsNumber, copied: isCopied, opened: isOpened, proposals: shown, plan: plan)
+            next[item.id] = Planned(item: item, key: reads, keyNumber: readsNumber, copied: isCopied, opened: isOpened, proposals: shown, widgets: shownWidgets, plan: plan)
             if plan.size.height > 0 { plans.append(plan) }
         }
         cache.replace(with: next)
@@ -211,11 +227,13 @@ actor ChatPlanner {
                 key.width = width
                 var proposals: [String: ProposalShown] = [:]
                 for (proposal, shown) in zip(row.item.proposalIds, row.proposals) { proposals[proposal] = shown }
+                var widgets: [String: WidgetShown] = [:]
+                for (widget, shown) in zip(row.item.widgetIds, row.widgets) { widgets[widget] = shown }
                 var next = row
                 next.key = key
                 // Planned at a key `plans` hasn't numbered: told by the key itself.
                 next.keyNumber = 0
-                next.plan = Self.plan(row.item, key: key, copied: row.copied, opened: row.opened, syntax: syntax, proposals: proposals)
+                next.plan = Self.plan(row.item, key: key, copied: row.copied, opened: row.opened, syntax: syntax, proposals: proposals, widgets: widgets)
                 cache.adopt(next, replacing: row, id: id)
                 planned[id] = next
             }
@@ -224,44 +242,105 @@ actor ChatPlanner {
         return planned.plans
     }
 
-    static func plan(_ item: ChatItem, key: Key, copied: Bool, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:]) -> ChatRowPlan {
+    /// `copied`: what of the row was copied a moment ago (`detailsCopy`).
+    static func plan(_ item: ChatItem, key: Key, copied: String?, opened: Bool = false, syntax: CodeSyntaxService, proposals: [String: ProposalShown] = [:],
+                     widgets: [String: WidgetShown] = [:]) -> ChatRowPlan {
+        var made = body(item, key: key, copied: copied, opened: opened, syntax: syntax, proposals: proposals, widgets: widgets)
+        if !item.reactions.isEmpty, let messageId = item.reactionsOn { made = reacted(made, chips: item.reactions, messageId: messageId, key: key) }
+        return made
+    }
+
+    /// `plan` with the message's reactions under it (`ReactionStripLayout`):
+    /// a chip per emoji with its count, the reader's own lit, each a tap
+    /// that adds or takes back the reader's own.
+    static func reacted(_ plan: ChatRowPlan, chips: [ChatItem.Reaction], messageId: String, key: Key) -> ChatRowPlan {
+        typealias M = ReactionStripLayout.Metrics
+        let style = ChatTextStyle(.system(.semibold), size: M.textSize)
+        let words = chips.map { chip in
+            MeasuredText(style.string("\(chip.emoji) \(chip.count)", color: chip.mine ? Palette.reactionTextMine : Palette.reactionText,
+                                      lineBreakMode: .byClipping, in: key.environment), maxLines: 1)
+        }
+        let sizes = words.map { $0.layout(width: key.width).size }
+        let message = plan.selection?.frame ?? CGRect(origin: .zero, size: plan.size)
+        let column = ChatColumn(rowWidth: key.width, maxContentWidth: key.maxContentWidth)
+        let trailing = plan.mine && MessageLiftLayout.side(of: message, in: key.width) == .trailing
+        let strip = ReactionStripLayout(labels: sizes, edge: trailing ? message.maxX : message.minX,
+                                        column: trailing ? message.maxX - column.x : column.x + column.width - message.minX, trailing: trailing)
+        var items = plan.items
+        var hits: [ChatHit] = []
+        for (index, chip) in chips.enumerated() {
+            let frame = strip.chips[index].offsetBy(dx: 0, dy: plan.size.height)
+            items.append(.box(ChatBox(frame: frame, fill: chip.mine ? Palette.reactionChipMine : Palette.reactionChip,
+                                      border: chip.mine ? Palette.reactionTextMine : Palette.reactionChipEdge, borderWidth: 1, radius: frame.height / 2)))
+            let label = CGRect(x: frame.midX - sizes[index].width / 2, y: frame.midY - sizes[index].height / 2, width: sizes[index].width, height: sizes[index].height)
+            items.append(.text(words[index].layout(for: label), label))
+            hits.append(ChatHit(frame: frame, action: .react(messageId: messageId, emoji: chip.emoji)))
+        }
+        let spoken = chips.map { "\($0.emoji) \($0.count)" }.joined(separator: ", ")
+        return ChatRowPlan(id: plan.id, size: CGSize(width: plan.size.width, height: plan.size.height + strip.height), items: items, hits: hits + plan.hits,
+                           alpha: plan.alpha, accessibilityLabel: [plan.accessibilityLabel, Strings.Chat.reactions(spoken)].compactMap { $0 }.joined(separator: ". "),
+                           proposals: plan.proposals, toggles: plan.toggles, flight: plan.flight, mine: plan.mine, fromAnotherPerson: plan.fromAnotherPerson,
+                           revealable: plan.revealable, selection: plan.selection)
+    }
+
+    private static func body(_ item: ChatItem, key: Key, copied: String?, opened: Bool, syntax: CodeSyntaxService, proposals: [String: ProposalShown],
+                             widgets: [String: WidgetShown]) -> ChatRowPlan {
         let (width, environment) = (key.width, key.environment)
         if case .collaborator(let agentId, let explanation) = item.role {
-            return collaborator(item, agentId: agentId, explanation: explanation, key: key, opened: opened, syntax: syntax)
+            return quietBubble(item, key: key) { collaborator(item, agentId: agentId, explanation: explanation, key: $0, opened: opened, syntax: syntax) }
         }
         if case .actionResult(let result) = item.role { return actionResult(item, result: result, key: key) }
+        if case .formAnswer = item.role { return formAnswer(item, key: key) }
+        if case .formRecord(let record) = item.role { return formRecord(item, record: record, key: key) }
         if case .own(let explanation, let run) = item.role {
             if let run { return pipelineNotice(item, run: run, key: key) }
-            return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
+            return quietBubble(item, key: key) { own(item, explanation: explanation, key: $0, opened: opened, syntax: syntax) }
         }
         switch item.role {
-        case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax)
-        case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
+        case .failure(let failure): return groundBubble(item, key: key) { Self.failure(failure, id: item.id, key: $0, syntax: syntax, copied: copied == Self.detailsCopy(item.id)) }
+        case .unreadable(let unreadable): return groundBubble(item, key: key) { Self.unreadable(unreadable, id: item.id, key: $0, syntax: syntax) }
         case .tool(let tool):
-            if item.pieces.isEmpty { return Self.tool(tool, id: item.id, key: key) }
-            // A direct Gen UI is the reply itself: its card, no call's line over it.
-            if tool.presentation?.type == "gen_ui" {
-                return Self.body(item, key: key, syntax: syntax, proposals: proposals) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
+            if item.pieces.isEmpty { return quietBubble(item, key: key) { Self.tool(tool, id: item.id, key: $0) } }
+            // A direct Gen UI, or an artifact's card, is the reply itself: no
+            // call's line over it. The call stays a step of the turn's trace.
+            if item.isReplyCard {
+                if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
+                return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
             }
-            return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
-        case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied)
-        case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
-        case .question(let ask): return Self.question(ask, id: item.id, key: key)
-        case .section(let section): return Self.section(section, id: item.id, key: key)
-        case .thinking: return Self.thinking(item, key: key, syntax: syntax)
+            return quietBubble(item, key: key) { Self.toolResult(tool, item: item, key: $0, syntax: syntax, proposals: proposals, widgets: widgets) }
+        case .turnEnd(let ended): return quietBubble(item, key: key) { Self.turnEnd(ended, id: item.id, key: $0) }
+        case .trace(let trace): return quietBubble(item, key: key, foot: TraceLayout.Metrics.top) { Self.trace(trace, id: item.id, key: $0) }
+        case .question(let ask): return groundBubble(item, key: key, fills: true) { Self.question(ask, id: item.id, key: $0) }
+        // Live, its calls come and go on one line: the bubble keeps one width till the run is over.
+        case .section(let section): return quietBubble(item, key: key, fills: section.live) { Self.section(section, id: item.id, key: $0) }
+        case .thinking: return quietBubble(item, key: key) { Self.thinking(item, key: $0, syntax: syntax) }
         case .divider(let label): return Self.divider(label, id: item.id, key: key)
         case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
+        case .service(let message): return Self.service(message, id: item.id, key: key)
+        case .call(let entry): return Self.call(entry, id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
         typealias M = MessageLayout.Metrics
-        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
+        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         switch item.role {
         case .agent:
-            return Self.body(item, key: key, syntax: syntax, proposals: proposals, revealable: true) {
+            // A member's @happy agent's message in a channel: Happy's bubble.
+            if let owner = item.agentOwner, key.people?.messaging == true {
+                return Self.channelAgent(item, owner: owner, key: key, syntax: syntax)
+            }
+            if key.bubbles {
+                return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
+            }
+            return Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: true) {
                 MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0)
             }
         case .user:
+            // An agent's message a person forwarded: its Markdown and
+            // cards, in the forwarder's bubble.
+            if !item.deleted, item.forwarded?.byAgent == true || (key.people?.messaging == true && item.pieces.contains(where: \.isCard)) {
+                return Self.channelForward(item, key: key, syntax: syntax)
+            }
             // Desktop's own message: the text as written (Figtree 16/24), lines and all, in
             // the accent bubble at the right, its photos under it, whole.
             // Only a ludicrous one, past `foldLines`, is cut there until
@@ -276,9 +355,16 @@ actor ChatPlanner {
                 guard case .file(let media) = piece, media.attachment != nil else { return nil }
                 return media
             }
+            // An artifact it names closes it with its card, as desktop's
+            // person's message does, once it is read as there to open.
+            let linked = item.deleted ? nil : key.references.linkedArtifact(in: item.text).map { artifact in
+                ChatMediaPlan.ArtifactCard(artifact: artifact, app: key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest),
+                                           preview: key.references.previews[artifact.id])
+            }
+            let page = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text)
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
-            var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, view: key.references.view)
+            var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
             // In a channel or a team's conversation another person's message is at the left on the
             // quieter bubble, as Telegram draws a group's: their name
@@ -295,6 +381,10 @@ actor ChatPlanner {
             let plain = ChatSpans.plain(segments, style: ChatTextStyles.text, color: words, in: environment, links: key.references)
             let string = Self.mentioning(own ? Self.inked(plain, Palette.ownBubbleInk) : plain, item: item, people: people,
                                          ink: own ? Palette.ownBubbleInk : nil, in: environment)
+            // Else its first web link closes its words with that page's card,
+            // inside the bubble, once the server has one (desktop's `linkPreviewOf`).
+            let inks = ChatMediaPlan.LinkCard.Inks(fill: own ? Palette.ownLinkCard : Palette.otherLinkCard, accent: own ? Palette.ownBubbleInk : Palette.linkCardAccent, text: words)
+            let web = page.map { ChatMediaPlan.LinkCard($0, inks: inks, environment: environment) }
             let body = written.isEmpty ? nil : MeasuredText(string)
             let preview = MeasuredText(string, maxLines: M.foldLines)
             let toggles = opened ? Strings.showLess : Strings.showFull
@@ -306,7 +396,7 @@ actor ChatPlanner {
                 switch piece {
                 case .picture(let id, _, let data): return [(id, Self.pictureSize(data), false, nil, nil)]
                 case .sentFile(let file) where file.isVisual: return [(file.id, Self.fileSize(file), file.isVideo, file.thumbhash, nil)]
-                case .gallery(let media, _): return media.filter { $0.attachment != nil }.map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
+                case .gallery(let media, _): return media.filter(\.isMessageMedia).map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
                 default: return []
                 }
             }
@@ -316,13 +406,11 @@ actor ChatPlanner {
             // taken out; one that failed is sent again with a tap.
             let uploading = item.delivery == .sending || failure
             // Telegram's outgoing status: the clock until the computer has
-            // it, a check once it does, two once the agent took it into a run.
-            let delivery: MessageDelivery = switch item.delivery {
-            case .sending: .sending
-            case .pending: .received
-            case .sent: .accepted
-            case .failed: .failed
-            }
+            // it, a check once it does, two once the agent took it into a
+            // run. Where the server keeps read receipts they say instead:
+            // two once the agent read it, two in the read ink once a
+            // person did.
+            let delivery = Self.mark(item)
             let onMedia = body == nil
             let ink = onMedia ? Palette.deliveryOnMedia : other ? Palette.textSecondary : own ? Palette.ownBubbleQuiet : Palette.deliveryInk
             let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
@@ -335,6 +423,8 @@ actor ChatPlanner {
                 ? MeasuredText(ChatTextStyles.personName.string(people?.name(item.author) ?? "", color: Palette.personName(hue: MessagingRules.nameHue(item.author ?? "")),
                                                                 lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
                 : nil
+            // What it answers, and where it was forwarded from.
+            let lead = ChannelLead(item, people: people, filled: own, in: environment)
             // A run's bubbles sit close, and runs apart.
             let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(
@@ -342,9 +432,10 @@ actor ChatPlanner {
                 fold: body.map { _ in .init(preview: preview.measurable, control: control.measurable, opened: opened, lineHeight: ChatTextStyles.text.lineHeight ?? 24) },
                 // A refusal is the red mark in the slot, as Telegram's: no
                 // line under the bubble, so the row never grows when a send fails.
-                pictures: pictures.map(\.image), cards: files.count, showsStatus: false,
+                pictures: pictures.map(\.image), cards: files.count, artifactCard: linked != nil, linkCard: web?.content, showsStatus: false,
                 delivery: status, trailing: body?.trailing,
                 author: other ? .init(name: name?.measurable, lane: showsAuthor ? M.face : 0, showsFace: showsAuthor && endsRun) : nil,
+                lead: lead?.lead,
                 bubbles: .messaging(faces: people?.showsAuthors == true),
                 top: margins.top, bottom: margins.bottom
             )
@@ -353,7 +444,7 @@ actor ChatPlanner {
             // first opens the message, the last closes it.
             let blocks = (layout.bubble == nil ? 0 : 1) + (layout.pictures.isEmpty ? 0 : 1)
             func corners(_ block: Int) -> MessageLayout.Corners {
-                let last = block == blocks - 1 && layout.cards.isEmpty
+                let last = block == blocks - 1 && layout.cards.isEmpty && layout.artifactCard == nil
                 return .run(own: own, opens: block == 0 && !continues, closes: last && endsRun)
             }
             func bubbleBox(_ frame: CGRect, block: Int) -> ChatBox {
@@ -373,9 +464,24 @@ actor ChatPlanner {
                 // Copied exactly as written.
                 hits.append(ChatHit(frame: bubble, action: .copyMenu(item.text), hold: true))
             }
-            if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
+            // In a channel or DM a person's name, face and mentions open
+            // their profile, ahead of the bubble's own tap.
+            let opensPeople = people?.messaging == true
+            if let name, let frame = layout.name {
+                let drawn = name.layout(for: frame)
+                items.append(.text(drawn, frame))
+                if opensPeople, let author = item.author {
+                    let words = CGRect(x: frame.minX, y: frame.minY, width: min(frame.width, drawn.size.width), height: frame.height)
+                    hits.insert(ChatHit(frame: words.insetBy(dx: -4, dy: -4), action: .openPerson(author)), at: 0)
+                }
+            }
+            if let lead {
+                items += lead.items(forwarded: layout.forwarded, quote: layout.quote)
+                hits.insert(contentsOf: lead.hits(forwarded: layout.forwarded, quote: layout.quote), at: 0)
+            }
             if let author = item.author, let frame = layout.face {
                 items.append(.face(ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author)), frame: frame))
+                if opensPeople { hits.insert(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openPerson(author)), at: 0) }
             }
             var selectable: [ChatSelectable.Text] = []
             if let body, let frame = layout.text {
@@ -383,6 +489,7 @@ actor ChatPlanner {
                 items.append(.text(drawn, frame))
                 items += ChatSheen.items(drawn, frame: frame, ground: ground)
                 selectable.append(.init(layout: drawn, frame: frame))
+                if opensPeople { hits.insert(contentsOf: Self.mentionHits(drawn, frame: frame, item: item, people: people), at: 0) }
             }
             if let frame = layout.foldControl { items.append(.text(control.layout(for: frame), frame)) }
             // In a channel a picture fills its tile to the edges, cropped
@@ -425,6 +532,16 @@ actor ChatPlanner {
                 let chip = ResultCardLayout(frame: frame, opens: true).chip
                 hits.insert(ChatHit(frame: chip.insetBy(dx: -8, dy: -8), action: .toggleDownload(file.key)), at: 0)
             }
+            if let linked, let frame = layout.artifactCard {
+                let drawn = ChatMediaPlan.draw(linked, in: frame, environment: environment)
+                items += drawn.items
+                hits.insert(drawn.hit, at: 0)
+            }
+            if let web, let card = layout.linkCard {
+                let drawn = ChatMediaPlan.draw(web, layout: card, environment: environment)
+                items += drawn.items
+                hits.insert(drawn.hit, at: 0)
+            }
             // The mark says where it is, so the bubble is never dimmed.
             if let box = layout.delivery {
                 if let pill = layout.deliveryPill {
@@ -439,20 +556,34 @@ actor ChatPlanner {
                 }
             }
             // In a channel a message of only pictures or files is held too, for its actions.
-            if people != nil, layout.bubble == nil, !(layout.pictures + layout.cards).isEmpty {
-                hits.append(ChatHit(frame: (layout.pictures + layout.cards).reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
+            let blocksShown = layout.pictures + layout.cards + (layout.artifactCard.map { [$0] } ?? [])
+            if people != nil, layout.bubble == nil, !blocksShown.isEmpty {
+                hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }
-            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [failure ? Strings.sendFailed : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let cardTitle = linked.map { $0.artifact.title.isEmpty ? Strings.untitledArtifact : $0.artifact.title }
+            let label = ([other ? people?.name(item.author) ?? "" : ""] + (lead?.labels ?? []) + [text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
             let shape = (layout.bubble ?? layout.mediaBubble).map { bubbleBox($0, block: 0) }
-                ?? ChatBox(frame: (layout.pictures + layout.cards).reduce(CGRect.null) { $0.union($1) })
+                ?? ChatBox(frame: blocksShown.reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)
             let selection = layout.bubble.flatMap { bubble in
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
-            return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration:
+            return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, fromAnotherPerson: other, selection: selection)
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .formAnswer, .formRecord, .thinking, .divider, .configuration, .service, .call:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
+        }
+    }
+
+    /// A person's own message's mark.
+    static func mark(_ item: ChatItem) -> MessageDelivery {
+        switch (item.delivery, item.receipt) {
+        case (.sending, _): .sending
+        case (.failed, _): .failed
+        case (_, .people?): .read
+        case (_, .agent?): .accepted
+        case (_, .sent?), (.pending, nil): .received
+        case (.sent, nil): .accepted
         }
     }
 
@@ -472,13 +603,102 @@ actor ChatPlanner {
         return ChatRowPlan(id: id, size: layout.size, items: items, accessibilityLabel: label)
     }
 
+    /// A channel's service message: its words (a known type in this app's
+    /// own, with the person's name as it is now) centred, italic and
+    /// faded, with no bubble, name or face. The person's name is a little
+    /// stronger, and a tap on it opens them.
+    static func service(_ message: MessagingWire.Message, id: String, key: Key) -> ChatRowPlan {
+        let deleted = message.status == .deleted
+        let names = key.people?.names ?? [:]
+        let line = deleted ? Strings.Messaging.deleted : MessagingRules.serviceText(message, names: names)
+        let subject = deleted ? nil : MessagingRules.serviceSubject(message, names: names)
+        let style = ChatTextStyle(.figtreeOblique(.regular), size: MessagingMetrics.serviceTextSize, lineHeight: 18)
+        let string = NSMutableAttributedString(attributedString: style.string(line, color: Palette.textSecondary, alignment: .center, in: key.environment))
+        if let subject, NSMaxRange(subject.range) <= string.length {
+            string.addAttribute(.font, value: style.with(.figtreeOblique(.semibold)).font(in: key.environment), range: subject.range)
+        }
+        let words = MeasuredText(string)
+        let measured = words.layout(width: ServiceLineLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth))
+        let layout = ServiceLineLayout(width: key.width, maxWidth: key.maxContentWidth, label: measured.size)
+        // Laid out at the label's own width, so the name's rects are where it is drawn.
+        let placed = words.layout(width: layout.label.width)
+        let hits = subject.map { subject in
+            placed.selectionRects(for: subject.range).map { rect in
+                ChatHit(frame: rect.offsetBy(dx: layout.label.minX, dy: layout.label.minY).insetBy(dx: -4, dy: -6), action: .openPerson(subject.userId))
+            }
+        } ?? []
+        return ChatRowPlan(id: id, size: layout.size, items: [.text(placed, layout.label)], hits: hits, accessibilityLabel: line)
+    }
+
+    /// A Happy Call: desktop's call card, on the side of whoever started
+    /// it. Its glyph on its tone's wash, how it went and when (and how long),
+    /// and under a hairline what it offers: joining it, or its recording.
+    /// A tap on the card does what it offers (`openCall`).
+    static func call(_ entry: HappyCallEntry, id: String, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let own = entry.startedBy == key.people?.me
+        typealias S = Strings.HappyCalls
+        let title: String = switch (entry.status, entry.outcome) {
+        case (.ringing, _): own ? S.calling : S.incoming
+        case (.active, _): S.inProgress
+        case (_, .missed?): S.missed
+        case (_, .declined?): S.declined
+        case (_, .notConnected?): S.notConnected
+        default: S.voiceCall
+        }
+        let (tint, wash): (ColorToken, ColorToken) = switch (entry.status, entry.outcome) {
+        case (.ringing, _), (.active, _): (Palette.callLive, Palette.callLiveWash)
+        case (_, .missed?), (_, .declined?), (_, .notConnected?): (Palette.callFailed, Palette.callFailedWash)
+        default: (Palette.callEnded, Palette.callEndedWash)
+        }
+        let time = MessageTime.string(entry.startedAt)
+        let meta: String = switch entry.status {
+        case .ended where entry.outcome == .connected && entry.durationMs != nil: [time, S.length(milliseconds: entry.durationMs ?? 0)].joined(separator: " · ")
+        case .ended: time
+        default: S.started(time)
+        }
+        let band: (icon: Icon, text: String, tint: ColorToken)? = switch entry.band {
+        case .join?: entry.joined ? (.ionicons("call"), S.youreIn, Palette.textSecondary) : (.ionicons("call"), S.joinCall, Palette.callLive)
+        case .recording?:
+            switch entry.recording {
+            case .ready(let durationMs): (.ionicons("play-circle"), S.play + " · " + S.clock(milliseconds: durationMs), Palette.unreadText)
+            case .recording: (.ionicons("time-outline"), S.saving, Palette.textSecondary)
+            case .processing: (.ionicons("time-outline"), S.preparing, Palette.textSecondary)
+            case .failed, .none: (.ionicons("alert-circle-outline"), S.recordingUnavailable, Palette.callFailed)
+            }
+        case nil: nil
+        }
+        let titleStyle = ChatTextStyle(.figtree(.semibold), size: 15, lineHeight: 20)
+        let metaStyle = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 16)
+        let titleText = MeasuredText(titleStyle.string(title, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        let metaText = MeasuredText(metaStyle.string(meta, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        let bandText = band.map { MeasuredText(metaStyle.string($0.text, color: $0.tint, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1) }
+        let textWidth = HappyCallCardLayout.textWidth(width: key.width, maxWidth: key.maxContentWidth)
+        let bandWidth = HappyCallCardLayout.bandTextWidth(width: key.width, maxWidth: key.maxContentWidth)
+        let layout = HappyCallCardLayout(width: key.width, maxWidth: key.maxContentWidth, own: own, title: titleText.layout(width: textWidth).size,
+                                         meta: metaText.layout(width: textWidth).size, band: bandText?.layout(width: bandWidth).size)
+        var items: [ChatDrawItem] = [
+            .box(ChatBox(frame: layout.card, fill: Palette.callCard, radius: HappyCallMetrics.cardRadius, depth: Palette.bubbleDepth)),
+            .box(ChatBox(frame: layout.circle, fill: wash, radius: layout.circle.height / 2)),
+            .icon(.ionicons("call"), size: HappyCallMetrics.glyph, frame: layout.glyph, tint: tint),
+            .text(titleText.layout(for: layout.title), layout.title),
+        ]
+        if let frame = layout.meta { items.append(.text(metaText.layout(for: frame), frame)) }
+        if let band, let bandText, let separator = layout.separator, let icon = layout.bandIcon, let label = layout.bandLabel {
+            items.append(.box(ChatBox(frame: separator, fill: Palette.callHairline)))
+            items.append(.icon(band.icon, size: HappyCallMetrics.bandIcon, frame: icon, tint: band.tint))
+            items.append(.text(bandText.layout(for: label), label))
+        }
+        let label = [title, meta, band?.text].compactMap { $0 }.joined(separator: ", ")
+        return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.card, action: .openCall(entry.id))], accessibilityLabel: label)
+    }
+
     /// A setting of the run changed: desktop's muted notice line, a gear
     /// and the change, at the start of the column as a turn's status line.
     static func configuration(_ change: ConfigurationChange, id: String, key: Key) -> ChatRowPlan {
         let line = change.text(catalog: key.catalog)
         let label = ChatTextStyles.activityText.string(line, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: key.environment)
-        // The status line's glyph place holds the gear.
-        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, copies: true, afterStep: false)
+        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, leads: true, afterStep: false)
         var items: [ChatDrawItem] = [.text(ChatTextLayout(label, width: layout.label.width, maxLines: 1), layout.label)]
         if let glyph = layout.glyph {
             items.insert(.icon(.ionicons("settings-outline"), size: TurnStatusLayout.Metrics.glyph, frame: glyph, tint: Palette.textSecondary), at: 0)
@@ -504,12 +724,34 @@ actor ChatPlanner {
         return lit
     }
 
+    /// A tap on each "@Name" `item` lights in `drawn` (placed at `frame`):
+    /// that person's profile. As `mentioning` finds them, so what is lit
+    /// is what opens.
+    static func mentionHits(_ drawn: ChatTextLayout, frame: CGRect, item: ChatItem, people: ChatPeople?) -> [ChatHit] {
+        guard let people, !item.deleted, !item.mentions.isEmpty else { return [] }
+        return MessagingRules.mentionRanges(in: drawn.string.string, mentions: item.mentions, names: people.names).flatMap { range, userId in
+            drawn.selectionRects(for: range).map { ChatHit(frame: $0.offsetBy(dx: frame.minX, dy: frame.minY).insetBy(dx: -2, dy: -2), action: .openPerson(userId)) }
+        }
+    }
+
     static func mentioning(_ string: NSAttributedString, item: ChatItem, people: ChatPeople?, ink: ColorToken? = nil, in environment: TextEnvironment?) -> NSAttributedString {
-        guard let people, !item.deleted, !item.mentions.isEmpty else { return string }
-        let ranges = MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
-        guard !ranges.isEmpty else { return string }
+        guard let people, !item.deleted else { return string }
+        let ranges = item.mentions.isEmpty ? [] : MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
+        // In a channel `@happy` is a chip whether or not it summoned: the writer's own agent.
+        let happy = people.messaging ? MessagingRules.happyRanges(in: string.string) : []
+        // `@channel` is lit only where its writer meant everyone.
+        let everyone = item.mentionsChannel ? MessagingRules.channelRanges(in: string.string) : []
+        guard !ranges.isEmpty || !happy.isEmpty || !everyone.isEmpty else { return string }
         let lit = NSMutableAttributedString(attributedString: string)
         let strong = ChatTextStyles.text.with(ChatTextStyles.text.strongFace).font(in: environment)
+        for range in happy where NSMaxRange(range) <= lit.length {
+            lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.agentName), .font: strong], range: range)
+            if ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.replyQuoteFill), range: range) }
+        }
+        for range in everyone where NSMaxRange(range) <= lit.length {
+            lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.mention), .font: strong], range: range)
+            if item.author != people.me, ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.mentionMe), range: range) }
+        }
         for (range, userId) in ranges where NSMaxRange(range) <= lit.length {
             lit.addAttributes([.foregroundColor: UIColor(ink ?? Palette.mention), .font: strong], range: range)
             if userId == people.me, ink == nil { lit.addAttribute(.backgroundColor, value: UIColor(Palette.mentionMe), range: range) }
@@ -519,30 +761,49 @@ actor ChatPlanner {
 
     /// An agent message's pieces in the parts `layout` places: desktop's
     /// agent text (Figtree 16/24 markdown, soft breaks as spaces, blocks 8
-    /// apart, no copy button: a long press selects instead) and the
-    /// pictures, recordings, files and artifacts where they were presented.
-    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], revealable: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
+    /// apart, no copy buttons: a long press selects and copies) and the
+    /// pictures, recordings, files and artifacts where they
+    /// were presented.
+    /// `inner`: how wide its runs are, the agent chat's column's unless
+    /// said; `displayOnly`: its Gen UI cards are drawn, nothing in them runs.
+    static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false,
+                     inner: CGFloat? = nil, displayOnly: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
-        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, view: key.references.view)
+        let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
         enum Draft {
             case markdown(MarkdownPiece)
             case gallery([Media])
             case tree(ChatMediaPlan.Tree)
             case card(ChatMediaPlan.Card)
-            case page(InlinePage)
-            case genUI(GenUIEmbed)
+            case artifactCard(ChatMediaPlan.ArtifactCard)
             case genUIMessage(GenUIMessageEmbed)
+            case widget(WidgetEmbed)
             case proposal(String)
             /// Words the planner writes, read but not selectable.
             case line(MarkdownPiece)
         }
         var drafts: [Draft] = []
         var spoken: [String] = text.isEmpty ? [] : [text]
+        func genUI(_ toolCallId: String, _ document: GenUIRenderDocument, _ pictures: [String: GenUIPicture], _ recorded: GenUIRecordedCard?, _ form: GenUIFormState?) {
+            let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
+            var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
+                                          served: key.references.genUIServed, pictures: pictures, recorded: recorded, form: form)
+            embed.displayOnly = displayOnly
+            drafts.append(.genUIMessage(embed))
+            parts.append(.page(height: embed.height))
+            spoken.append(document.fallback)
+        }
+        func line(_ words: String) {
+            let markdown = MarkdownPiece(words, color: Palette.cardDetail, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
+            drafts.append(.line(markdown))
+            parts.append(.markdown(markdown.blocks))
+            spoken.append(words)
+        }
         for piece in item.pieces {
             switch piece {
             case .text(let text):
-                let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view)
+                let resolved = HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
                 let markdown = MarkdownPiece(
                     resolved, color: Palette.text, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
                     body: ChatTextStyles.text, header: ChatTextStyles.header, links: key.references, server: key.server, copied: text, chatMath: .cluster
@@ -560,28 +821,14 @@ actor ChatPlanner {
                 drafts.append(.card(ChatMediaPlan.card(file: media)))
                 parts.append(.card)
             case .artifact(let artifact):
-                // An app is never run in the conversation: its card opens it full screen.
+                // An artifact is never drawn in the conversation, whatever its
+                // `display`: its card, with its picture when it has one,
+                // opens it, an app full screen.
                 let app = key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest)
-                drafts.append(.card(app ? ChatMediaPlan.card(app: artifact) : ChatMediaPlan.card(artifact: artifact)))
-                parts.append(.card)
-                let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
-                // A Gen UI under its card, as tall as its document plans at
-                // the column's width, so the row is right on its first layout.
-                if !app, let embed = GenUIPlanners.embed(artifact, references: key.references, width: inner, environment: environment, server: key.server, agentId: key.agentId) {
-                    drafts.append(.genUI(embed))
-                    parts.append(.page(height: embed.height))
-                } else if !app, artifact.followsLatest, let page = key.references.pages[artifact.id] {
-                    // Desktop's inline page, under its card: only where the call follows the latest version.
-                    drafts.append(.page(InlinePage(artifactId: artifact.id, title: artifact.title, page: page)))
-                    parts.append(.page(height: key.pageHeights[artifact.id] ?? Self.pageHeight))
-                }
-            case .genUI(let toolCallId, let document):
-                let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
-                let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
-                                              plugins: key.references.genUIServed.plugins)
-                drafts.append(.genUIMessage(embed))
-                parts.append(.page(height: embed.height))
-                spoken.append(document.fallback)
+                drafts.append(.artifactCard(ChatMediaPlan.ArtifactCard(artifact: artifact, app: app, preview: key.references.previews[artifact.id])))
+                parts.append(.artifactCard)
+            case .genUI(let toolCallId, let document, let pictures, let recorded, let form):
+                genUI(toolCallId, document, pictures, recorded, form)
             case .sidebarProposal(let artifactId):
                 // Drawn by the sidebar's own rows once it is read.
                 if let shown = proposals[artifactId], shown.status != .loading, shown.status != .missing {
@@ -593,6 +840,29 @@ actor ChatPlanner {
                     drafts.append(.line(markdown))
                     parts.append(.markdown(markdown.blocks))
                     spoken.append(line)
+                }
+            case .space(let id, let title):
+                let named = title.isEmpty ? Strings.Messaging.space : title
+                drafts.append(.card(ChatMediaPlan.Card(glyph: .ionicons("layers-outline"), title: named, detail: Strings.Messaging.space, action: .openSpace(id: id, title: title))))
+                parts.append(.card)
+                spoken.append(named)
+            case .widget(let widgetId, let name, let snapshot):
+                // Live, under its name, where the server keeps widgets; else,
+                // and once it is gone, the card as it was presented.
+                let shown = widgets[widgetId] ?? .unserved
+                if case .live(let widget) = shown {
+                    line(widget.name)
+                    let width = inner ?? MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
+                    let traits = GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2)
+                    let embed = WidgetEmbed(widget: widget, width: width, traits: traits, plugins: key.references.genUIServed.plugins)
+                    drafts.append(.widget(embed))
+                    parts.append(.page(height: embed.height))
+                    spoken.append(widget.document.fallback)
+                } else {
+                    if shown == .gone { line(Strings.Widgets.removed(name)) } else if shown == .loading, !name.isEmpty { line(name) }
+                    if case .genUI(let toolCallId, let document, let pictures, let recorded, let form) = snapshot {
+                        genUI(toolCallId, document, pictures, recorded, form)
+                    }
                 }
             case .picture, .sentFile:
                 break
@@ -642,12 +912,14 @@ actor ChatPlanner {
                 }
             case (.card(let frame), .card(let drafted)):
                 card(drafted, frame)
-            case (.page(let frame), .page(let page)):
-                items.append(.embed(.page(page), frame: frame))
-            case (.page(let frame), .genUI(let embed)):
-                items.append(.embed(.genUI(embed), frame: frame))
+            case (.card(let frame), .artifactCard(let drafted)):
+                let drawn = ChatMediaPlan.draw(drafted, in: frame, environment: environment)
+                items += drawn.items
+                hits.insert(drawn.hit, at: 0)
             case (.page(let frame), .genUIMessage(let embed)):
                 items.append(.embed(.genUIMessage(embed), frame: frame))
+            case (.page(let frame), .widget(let embed)):
+                items.append(.embed(.widget(embed), frame: frame))
             case (.markdown(let placed, let origin), .line(let markdown)):
                 items += markdown.draw(placed, origin: origin).items
             case (.proposal(let layout, let frame), .proposal(let artifactId)):
@@ -676,7 +948,7 @@ actor ChatPlanner {
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader
         )
         let body = MarkdownPiece(
-            HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view), color: Palette.textSecondary,
+            HappyReferences.markdown(text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view), color: Palette.textSecondary,
             diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader, links: key.references, server: key.server, copied: text
         )
@@ -723,16 +995,45 @@ actor ChatPlanner {
         return .retry
     }
 
+    /// A failure card's Copy details.
+    static func detailsCopy(_ id: String) -> String { "\(id)#details" }
+
+    /// What a failure card's Details say, one line each, as copied: what
+    /// was sent to the team's own endpoint that refused it.
+    static func details(_ request: Failure.Request) -> [String] {
+        [
+            request.url.map { "\(Strings.endpointURL): \($0)" },
+            request.model.map { "\(Strings.modelSent): \($0)" },
+            request.status.map { "\(Strings.httpStatus): \($0)" },
+            request.code.map { "\(Strings.errorCode): \($0)" },
+        ].compactMap { $0 }
+    }
+
     /// desktop's failure card (`ConversationErrorCard`): "Failure", the
-    /// reason, the daemon's steps, and Retry or a switch, which becomes
-    /// what was done once it is.
-    static func failure(_ failure: Failure, id: String, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+    /// reason, the daemon's steps, what a team's own endpoint was sent
+    /// (Details, with Copy), and Retry or a switch, which becomes what was
+    /// done once it is. `copied`: its Details were copied a moment ago.
+    static func failure(_ failure: Failure, id: String, key: Key, syntax: CodeSyntaxService, copied: Bool = false) -> ChatRowPlan {
         let environment = key.environment
         func piece(_ text: String, _ color: ColorToken, selectable: Bool = false) -> MarkdownPiece {
             MarkdownPiece(text, color: color, selectable: selectable, diagrams: ChatMermaidHeights(row: id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
         }
         var pieces: [MarkdownPiece] = [piece("**\(Strings.failure)**", Palette.statusError), piece(failure.reason, Palette.text, selectable: true)]
         pieces += failure.steps.map { piece($0, Palette.textSecondary) }
+        let details = failure.request.map(Self.details) ?? []
+        let copyIndex: Int?
+        if !details.isEmpty {
+            // Each value in code, so a model's exact name reads as it was sent.
+            let lines = details.map { line -> String in
+                guard let colon = line.range(of: ": ") else { return line }
+                return "- \(line[..<colon.lowerBound]): `\(line[colon.upperBound...])`"
+            }
+            pieces.append(piece("**\(Strings.failureDetails)**\n\n" + lines.joined(separator: "\n"), Palette.text, selectable: true))
+            copyIndex = pieces.count
+            pieces.append(piece(copied ? Strings.copiedDetails : Strings.copyDetails, copied ? Palette.textSecondary : Palette.textLink))
+        } else {
+            copyIndex = nil
+        }
         let action = key.actionable ? Self.action(failure, target: key.switchTarget) : nil
         let actionText: String? = switch action {
         case .retry?: Strings.retry
@@ -759,7 +1060,12 @@ actor ChatPlanner {
         if action != nil, case .markdown(let markdown, let origin)? = layout.parts.last {
             hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8), action: .retry(localId: failure.messageId)), at: 0)
         }
-        let spoken = [Strings.failure, failure.reason] + failure.steps + (actionText.map { [$0] } ?? [])
+        if let copyIndex, layout.parts.indices.contains(copyIndex), case .markdown(let markdown, let origin) = layout.parts[copyIndex] {
+            hits.insert(ChatHit(frame: CGRect(origin: origin, size: markdown.size).insetBy(dx: 0, dy: -8),
+                                action: .copyMessage(id: Self.detailsCopy(id), text: details.joined(separator: "\n"))), at: 0)
+        }
+        let spoken = [Strings.failure, failure.reason] + failure.steps + (details.isEmpty ? [] : [Strings.failureDetails] + details + [Strings.copyDetails])
+            + (actionText.map { [$0] } ?? [])
         return ChatRowPlan(id: id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"))
     }
 
@@ -819,7 +1125,7 @@ actor ChatPlanner {
         default: name
         }
         // Desktop names a bare ID in the line by its agent's title.
-        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, view: key.references.view).replacingOccurrences(of: agentId, with: name) }
+        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view).replacingOccurrences(of: agentId, with: name) }
             ?? Strings.agentMessageFrom(name)
         return activity(item, glyph: Glyphs.icon("agents"), verb: verb, line: line, key: key, opened: opened, syntax: syntax)
     }
@@ -827,7 +1133,7 @@ actor ChatPlanner {
     /// The agent's message to itself (desktop #156's `self`): its own one
     /// line on what it is, or "Message to itself", the message behind it.
     static func own(_ item: ChatItem, explanation: String?, key: Key, opened: Bool, syntax: CodeSyntaxService) -> ChatRowPlan {
-        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, view: key.references.view) } ?? Strings.agentMessageToItself
+        let line = explanation.map { HappyReferences.plain($0, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view) } ?? Strings.agentMessageToItself
         return activity(item, glyph: Glyphs.icon("agents"), verb: explanation == nil ? Strings.agentMessage : nil, line: line, key: key, opened: opened, syntax: syntax)
     }
 
@@ -840,7 +1146,7 @@ actor ChatPlanner {
         let verbText = verb.map { ChatTextStyles.activityVerb.string($0, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment) }
         let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
         let markdown = opened && opens ? MarkdownPiece(
-            Markdown.joiningSoftBreaks(HappyReferences.markdown(body, instanceId: key.references.instanceId, view: key.references.view)), color: Palette.textSecondary,
+            Markdown.joiningSoftBreaks(HappyReferences.markdown(body, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)), color: Palette.textSecondary,
             diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
             body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader, links: key.references, server: key.server, copied: body
         ) : nil
@@ -864,7 +1170,7 @@ actor ChatPlanner {
         }
         // The whole line opens and closes it, a finger's room above and below.
         if opens { hits.insert(ChatHit(frame: layout.header.insetBy(dx: 0, dy: -AgentMessageLayout.Metrics.paddingV), action: .toggleTool(item.id)), at: 0) }
-        let spoken = [verb, line].compactMap { $0 }.joined(separator: " ") + (opened && opens ? "\n\n" + HappyReferences.plain(body, instanceId: key.references.instanceId, view: key.references.view) : "")
+        let spoken = [verb, line].compactMap { $0 }.joined(separator: " ") + (opened && opens ? "\n\n" + HappyReferences.plain(body, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view) : "")
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken)
     }
 
@@ -923,12 +1229,91 @@ actor ChatPlanner {
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
     }
 
+    /// A non-blocking form's answer (`metadata.genUiForm`): a check and
+    /// "Form answered". The card above it shows what was sent; the words
+    /// the agent reads are not shown.
+    static func formAnswer(_ item: ChatItem, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let tile = PipelineRows.tile(PipelineRunState.succeeded)
+        let line = Strings.GenUIForm.formAnswered(language: key.language)
+        let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
+        let layout = AgentMessageLayout(
+            width: key.width, maxContentWidth: key.maxContentWidth,
+            verbWidth: nil, textWidth: ChatTextLayout(unwrapped: lineText).size.width, opens: false, body: nil
+        )
+        var items: [ChatDrawItem] = [.icon(tile.icon, size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tile.ink)]
+        items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
+    }
+
+    /// A resolved GenUI Forms request (`FormRecord`): its outcome's glyph,
+    /// what it asked, and who answered it, when and where ("Approved by
+    /// Steve · 3:41 PM · iPhone"), or how it ran out.
+    static func formRecord(_ item: ChatItem, record: FormRecord, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let (glyph, tint): (String, ColorToken) = switch record.outcome {
+        case .approved: ("checkmark-circle", Palette.success)
+        case .denied: ("close-circle", Palette.textDestructive)
+        case .answered: ("checkmark-circle", Palette.textSecondary)
+        case .expired: ("hourglass-outline", Palette.textSecondary)
+        case .canceled: ("close-circle", Palette.textSecondary)
+        }
+        let titleText = ChatTextStyles.activityText.string(record.title, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
+        let lineText = ChatTextStyles.activityVerb.string(record.line, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment)
+        let titleWidth = ChatTextLayout(unwrapped: titleText).size.width
+        let lineWidth = ChatTextLayout(unwrapped: lineText).size.width
+        var layout = AgentMessageLayout(width: key.width, maxContentWidth: key.maxContentWidth, verbWidth: titleWidth, textWidth: lineWidth, opens: false, body: nil)
+        // Who, when and where is the record: the title gives way to it.
+        if layout.text.width < lineWidth {
+            layout = AgentMessageLayout(width: key.width, maxContentWidth: key.maxContentWidth, verbWidth: max(48, (layout.verb?.width ?? 0) - (lineWidth - layout.text.width)),
+                                        textWidth: lineWidth, opens: false, body: nil)
+        }
+        var items: [ChatDrawItem] = [.icon(.ionicons(glyph), size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tint)]
+        if let frame = layout.verb { items.append(.text(ChatTextLayout(titleText, width: frame.width, maxLines: 1), frame)) }
+        items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: "\(record.title). \(record.line)")
+    }
+
+    /// How each turn ended moved into the bubble of the answer it ended on,
+    /// which only its fold control may stand under; one that ended on
+    /// anything else keeps its row.
+    static func endsInBubbles(_ items: [ChatItem]) -> [ChatItem] {
+        var result: [ChatItem] = []
+        result.reserveCapacity(items.count)
+        for item in items {
+            if case .turnEnd(let ended) = item.role, let turn = item.turn,
+               let at = result.lastIndex(where: { if case .trace = $0.role { false } else { true } }),
+               result[at].turn == turn, result[at].isAnswer {
+                result[at].ended = ended
+            } else {
+                result.append(item)
+            }
+        }
+        return result
+    }
+
     /// An agent's conversation's runs, as a DM's (`MessagingRules.startsGroup`):
     /// a person's message goes on from the one just before it when that is
     /// the same person's, written within `groupWindow`, on the same day;
     /// anything between (the agent's reply, a tool) starts a new run.
-    static func runs(_ items: [ChatItem], me: String?, calendar: Calendar = .current) -> [ChatItem] {
+    /// With `agents` (Always use bubbles), the agent's messages one after
+    /// another make a run of their own too, and so do its calls and other
+    /// work in their quieter bubbles.
+    static func runs(_ items: [ChatItem], me: String?, agents: Bool = false, calendar: Calendar = .current) -> [ChatItem] {
         var items = items
+        if agents {
+            for index in items.indices {
+                guard let kind = items[index].agentBubble else { continue }
+                let continues = index > 0 && items[index - 1].agentBubble == kind
+                let ends = index + 1 == items.count || items[index + 1].agentBubble != kind
+                if items[index].continues != continues { items[index].continues = continues }
+                if items[index].endsRun != ends { items[index].endsRun = ends }
+                let closes = index + 1 == items.count || items[index + 1].agentBubble == nil
+                if items[index].closesAgent != closes { items[index].closesAgent = closes }
+                // When it was written, on the last bubble of its words.
+                if items[index].time == nil, items[index].isAnswer, index + 1 == items.count || !items[index + 1].isAnswer { items[index].time = items[index].madeAt }
+            }
+        }
         for index in items.indices {
             guard items[index].role == .user else { continue }
             let previous = index > 0 ? items[index - 1] : nil

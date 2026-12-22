@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.slopus.happy.connection.LinkState
-import com.slopus.happy.ui.chat.CodeCopy
-import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
@@ -38,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,6 +63,7 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.Activity
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.messageId
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.MediaRef
@@ -109,6 +115,8 @@ object ConversationScreenTags {
     const val SCREEN = "conversation.screen"
     const val BAR = "conversation.bar"
     const val TITLE = "conversation.bar.title"
+    /** A private task's lock before the title. */
+    const val TITLE_LOCK = "conversation.bar.titleLock"
     /** The title and status together: a tap opens the agent page. */
     const val TITLE_BUTTON = "conversation.bar.titleButton"
     const val SUBTITLE = "conversation.bar.subtitle"
@@ -120,10 +128,11 @@ object ConversationScreenTags {
     const val ERROR = "conversation.error"
     const val READ_ONLY = "conversation.readOnly"
     const val OLDER = "conversation.older"
+    const val NEWER = "conversation.newer"
+    const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
     const val OLDER_RETRY = "conversation.older.retry"
-    const val COMPOSE = "conversation.header.compose"
-    const val COMPOSE_ICON = "conversation.header.compose.icon"
     /** The fade behind the dock. */
     const val FADE = "conversation.fade"
 
@@ -140,13 +149,13 @@ object ConversationScreenTags {
 
 class ConversationScreenActions(
     val onBack: () -> Unit = {},
-    /** A new empty chat in place of this one. */
-    val onCompose: () -> Unit = {},
     /** The chat's details; only once the chat exists. */
     val onDetails: () -> Unit = {},
     val onDraftChange: (String) -> Unit = {},
     /** The words and the attached pictures' files; true when the message was taken (the composer then clears). */
     val onSend: (String, List<com.slopus.happy.attachments.AttachmentPreview>) -> Boolean = { _, _ -> false },
+    /** A Cloud composer waits for its durable local receipt. */
+    val onSubmit: (suspend (String, List<com.slopus.happy.attachments.AttachmentPreview>, List<com.slopus.happy.attachments.PendingPicture>, com.slopus.happy.conversation.ToolRequest?) -> Boolean)? = null,
     /** [onSend] with gallery photos still being read: drawn from their thumbnails, they go once read. */
     val onSendPending: (String, List<com.slopus.happy.attachments.AttachmentPreview>, List<com.slopus.happy.attachments.PendingPicture>) -> Boolean =
         { words, attachments, _ -> onSend(words, attachments) },
@@ -172,11 +181,14 @@ class ConversationScreenActions(
     val loadMediaRange: (suspend (MediaRef, LongRange) -> TransportResponse)? = null,
     /** The connection's media kept on this phone, with Telegram's download ring on each tile; null where nothing is kept. */
     val kept: com.slopus.happy.conversation.KeptMedia? = null,
+    val onOpenSpace: ((com.slopus.happy.spaces.SpaceResult) -> Unit)? = null,
     val onOpenArtifact: ((com.slopus.happy.conversation.ConversationRow.Artifact) -> Unit)? = null,
-    /** HTML artifacts shown inline under their cards; null where none are. */
-    val pages: com.slopus.happy.ui.artifacts.InlinePages? = null,
-    /** Gen UI artifacts drawn under their cards; null where none are. */
+    /** What a `gen_ui` tool result's block acts through; null where nothing does. */
     val genUi: com.slopus.happy.ui.genui.GenUiInline? = null,
+    /** Where artifact cards' covers and stills are read; null where none are. */
+    val artifactCovers: com.slopus.happy.feed.FeedCovers? = null,
+    /** An older computer's pictures for artifact cards without a still; null where none are. */
+    val artifactThumbnails: com.slopus.happy.ui.artifacts.ArtifactThumbnails? = null,
     /** The newest message is on screen while the app is up: unread clears. */
     val onVisible: (Boolean) -> Unit = {},
     /** How a secret request is made and answered; null where this build cannot. */
@@ -197,6 +209,27 @@ class ConversationScreenActions(
     val workspace: ((workspaceId: String) -> com.slopus.happy.ui.files.WorkspaceSource)? = null,
     /** Reports a message that couldn't be shown as a bug. */
     val onReportUndisplayable: ((com.slopus.happy.conversation.ConversationRow.Undisplayable) -> Unit)? = null,
+    /** A window's newest end came on screen ([com.slopus.happy.conversation.Conversation.loadNewer]). */
+    val onLoadNewer: () -> Unit = {},
+    /** The way down from a window ([com.slopus.happy.conversation.Conversation.jumpToLatest]). */
+    val onJumpToLatest: () -> Unit = {},
+    /** What a held message offers besides Copy and Select, by its ID and whether it is the reader's own. */
+    val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
+    /** What reaction chips do; null where the server keeps no reactions. */
+    val reactions: ReactionActions? = null,
+    /** The reader's own messages the server holds, on screen now: their receipts are asked for ([com.slopus.happy.conversation.ReceiptBoard.show]). */
+    val onOwnShown: (messageIds: List<String>) -> Unit = {},
+    /** Opens a forwarded message's original in its own channel. */
+    val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
+)
+
+/** A forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
+class ForwardingShown(
+    val attached: com.slopus.happy.ui.messaging.ComposerAttached,
+    val loadPicture: (suspend (MediaRef) -> ByteArray)? = null,
+    /** Counts each time one was just put there, which brings the composer the focus. */
+    val asks: Int = 0,
+    val onCancel: () -> Unit = {},
 )
 
 /**
@@ -207,7 +240,9 @@ class ConversationScreenActions(
  * tap on either opening the agent's page ([AgentPageScreen]);
  * compose, then a three-dot menu for permissions and chat details), the transcript newest at
  * the bottom, and the dock above the keyboard and navigation bar: the open
- * question ([ConversationQuestionCard]), then [ConversationComposer]. A
+ * question ([ConversationQuestionCard]), then [ConversationComposer], with
+ * the message being forwarded here in its bar between them ([ForwardingShown]:
+ * what is typed is then its comment, never a command or an answer). A
  * subagent or archived chat has a line saying so instead. Past the oldest
  * row a 32 slot: a spinner while a page loads; after a failed page
  * "Couldn't load earlier messages." and a Retry text button, and nothing
@@ -233,17 +268,43 @@ fun ConversationScreen(
     opensAttach: Boolean = false,
     /** The person's role on the team lets them write here; false puts a line saying so in the composer's place. */
     roleCanSend: Boolean = true,
-    /** The person's role starts new work: the header's compose shows. */
-    roleCanCompose: Boolean = true,
     /** Where the reader left this conversation, to open there again; null keeps nothing. */
     place: TranscriptPlace? = null,
     /** Who else is on the chat, at the head of the bar's actions ([com.slopus.happy.ui.viewers.ViewersSlot]). */
     viewers: @Composable () -> Unit = {},
+    /** The conversation's pins under its bar ([PinnedBar]); nothing where the server keeps none. */
+    pinned: @Composable () -> Unit = {},
+    /** The other people typing here by name ([com.slopus.happy.conversation.TypingBoard]), said in the bar's status line. */
+    typing: List<String> = emptyList(),
+    /** The reader's own messages' read receipts (§5), their ticks; null where the server keeps none. */
+    receipts: com.slopus.happy.conversation.ReceiptsShown? = null,
     /** The team, in name order, whom an `@` in the composer can mention; [self], the reader, is never offered. */
     people: List<com.slopus.happy.agent.TeamUser> = emptyList(),
     self: String? = null,
     /** A draft task, the person's alone until its first message: its status line says "Draft". */
     draft: Boolean = false,
+    /**
+     * What its task is to the person ([com.slopus.happy.agent.TaskAccess]): archived for good or being
+     * archived puts a line saying so in the composer's place; one being brought back takes words while its
+     * own agent is still archived. Null for no task's.
+     */
+    task: com.slopus.happy.agent.TaskAccess? = null,
+    /** A private task, its owner's alone: a lock by its title. */
+    privateTask: Boolean = false,
+    /** The server's home cards, which new work shows in its picture's and note's place ([HomeCardsRoom]); null or empty for none. */
+    homeCards: HomeCardsShown? = null,
+    /** The GenUI forms waiting here ([com.slopus.happy.ui.forms.FormTray]), over the composer; nothing where the server raises none. */
+    formTray: @Composable () -> Unit = {},
+    /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
+    newTab: NewTabShown? = null,
+    /** The channel message that goes with the next send, in its bar over the composer; null for none. */
+    forwarding: ForwardingShown? = null,
+    /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
+    channelNames: Map<String, String> = emptyMap(),
+    /** Always use bubbles: the agent's words and work are bubbles too ([AgentBubbles]), over the channels' wallpaper. */
+    bubbles: Boolean = false,
+    /** With [bubbles], the agent's face beside them ([LocalAgentFace]): the Chief of Staff's alone. */
+    face: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -297,19 +358,27 @@ fun ConversationScreen(
     // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
     // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val shownRows = remember(state.rows, self, people, someone) { peopleRows(state.rows, self, people, someone) }
+    val placedRows = remember(state.rows, self, people, someone, receipts, channelNames) {
+        com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone, channelNames), receipts?.states, receipts?.enabled == true)
+    }
+    Typesetter.of(androidx.compose.ui.platform.LocalContext.current).let { it.bubbles = bubbles; it.faced = face != null }
+    val shown = remember(placedRows, state.times, bubbles) { if (bubbles) AgentBubbles.of(placedRows, state.times) else AgentBubbles(placedRows, emptyMap()) }
+    val shownRows = shown.rows
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
     val folds = remember(listState) { FoldHold(listState) }
     val videos = rememberVideoOpening(store::video)
-    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos) {
+    val exporter = rememberMediaExporter()
+    val mediaDirectory = mediaDirectory(androidx.compose.ui.platform.LocalContext.current)
+    val rowActions = remember(actions, legacy, pictures, media, store, pictureLabel, videoLabel, asks, folds, videos, exporter, bubbles) {
         ConversationRowActions(
             legacy = legacy,
             onRetryFailure = actions.onRetryFailure,
             onFailureShown = actions.onFailureShown,
             loadMedia = store::bytes,
             onOpenArtifact = actions.onOpenArtifact,
+            onOpenSpace = actions.onOpenSpace,
             onOpenPicture = { key -> pictures.show(ConversationViewing.entries(rows, pictureLabel, videoLabel), key) },
             loadVideo = store::poster,
             onOpenMedia = { ref -> media.open(ref.key, ref.item, inApp = true) { store.file(ref) } },
@@ -328,11 +397,21 @@ fun ConversationScreen(
             onOpenTool = actions.onOpenTool,
             kept = store.kept,
             videos = videos,
-            pages = actions.pages,
             genUi = actions.genUi,
+            artifactCovers = actions.artifactCovers,
+            artifactThumbnails = actions.artifactThumbnails,
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
+            onOpenForwarded = actions.onOpenForwarded,
+            messageExtras = actions.messageExtras,
+            wallpaper = bubbles,
+            reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
+            exports = MediaExports(
+                exporter,
+                stage = { key -> ConversationViewerSource(ConversationViewing.entries(rows, pictureLabel, videoLabel), store).shareable(key, mediaDirectory) },
+                stageFile = { ref -> store.stage(ref, mediaDirectory.parentFile!!) },
+            ),
         )
     }
     val atNewest by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -345,13 +424,35 @@ fun ConversationScreen(
     // The dock floats over the transcript, which scrolls on under its glass; the list keeps the
     // dock's height free at its newest end, so the last message is never left under it. The bar
     // is glass too, over the same recording: older messages scroll on under it, softened.
-    val glass = rememberGlassSource(colors.surface)
+    val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
+    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors.dark) else null
+    val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     var dock by remember { mutableIntStateOf(0) }
     // The keyboard draws the dock and the transcript higher while it animates (a translation each
     // frame, nothing laid out), and is in the layout only at one end, read where things are laid
     // out and placed: it settling composes nothing.
     val keyboard = rememberKeyboardLift()
+    // The composer's pictures, held here so the New Tab's row can send them with the words.
+    val composerPictures = com.slopus.happy.ui.attachments.rememberComposerImages(enabled = true)
+    // The New Tab's cards and row, while the page is still new work; they go as its block does.
+    val tab = newTab?.takeIf { state.newWork != null }
+    val tabScope = rememberCoroutineScope()
+    // The room under the bar, for whether the In: / To: row fits over the composer with the keyboard up.
+    var screenHeight by remember { mutableIntStateOf(0) }
+    var headerBottom by remember { mutableIntStateOf(0) }
+    val headerFoot = remember { { headerBottom } }
+    val sendTab: () -> Unit = {
+        val shown = tab
+        if (shown != null && !shown.sending) tabScope.launch {
+            val pictures = composerPictures?.images.orEmpty().toList()
+            if (shown.onSend(text, pictures)) {
+                composerPictures?.state?.images?.removeAll(pictures.toSet())
+                text = ""
+                actions.onDraftChange("")
+            }
+        }
+    }
     // The transcript slides under the bar as it rides: the bar blurs what the whole way passes under it once.
     glass.travel = keyboard.travel
     // A message sent at the newest end flies from the composer to its row.
@@ -359,6 +460,8 @@ fun ConversationScreen(
     val dockHeight = with(LocalDensity.current) { dock.toDp() }
     // Return in new work's name: on to the composer.
     var nameReturns by remember { mutableIntStateOf(0) }
+    // The composer open (focused, or holding words or pictures): the New Tab's Go to cards step back.
+    var composerOpen by remember { mutableStateOf(false) }
     val phase = when {
         !state.loaded -> TranscriptPhase.Loading
         state.error != null && state.rows.isEmpty() -> TranscriptPhase.Failed
@@ -378,22 +481,27 @@ fun ConversationScreen(
     val lift = remember { MessageLift() }
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMessageLift provides lift) {
+        CompositionLocalProvider(LocalMessageLift provides lift, LocalAgentFace provides face.takeIf { bubbles }) {
             GlassBarLayout(
                 // Under the editor, TalkBack has the editor alone.
-                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(colors.surface)
+                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
                     .then(if (editorAt != null) Modifier.clearAndSetSemantics {} else Modifier),
-                ground = colors.surface,
+                ground = ground,
                 source = glass,
+                backdrop = wallpaper?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows,
+                // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).
+                clear = tab != null && phase != TranscriptPhase.Rows,
                 bar = {
                     // One status line, under the title and nowhere else: the
                     // link while it isn't live, otherwise what the agent
                     // is doing. Its room is always kept, so neither the title nor
                     // the transcript moves when the link or the work changes.
-                    val working = activityLabel(state.activity)
-                    val syncing = state.syncing || (state.created && !state.loaded)
+                    // Others typing say so, the agent among them while it works (happy-cluster's §6); alone, it says what it does.
+                    val typingNow = typingWords(if (typing.isNotEmpty() && state.working) typing + state.title.orEmpty().ifBlank { stringResource(R.string.conversation_untitled) } else typing)
+                    val working = typingNow ?: activityLabel(state.activity)
+                    val syncing = state.syncing || (state.created && (!state.loaded || state.error != null))
                     // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
                     val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
                     val dot = when {
@@ -405,13 +513,19 @@ fun ConversationScreen(
                     // While work runs (not on a question) the title and the status shimmer, as desktop's busy
                     // tab and working line do; both keep their colours, with the sheen wiping through.
                     val running = activityShimmers(state.activity)
+                    // The header's foot in the window, Back, the Shared | Private pill and what is pinned under them
+                    // included, measured as it is laid out: the New Tab never draws above it.
+                    Column(Modifier.onGloballyPositioned { headerBottom = it.boundsInRoot().bottom.roundToInt() }) {
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
-                        title = state.title ?: when {
+                        title = state.title?.takeIf { it.isNotBlank() } ?: when {
+                            // A draft's placeholder, never its title: italic and secondary ([placeholder]).
+                            draft -> stringResource(R.string.agent_search_new_task)
                             !state.created -> stringResource(R.string.session_new_chat)
                             state.loaded -> stringResource(R.string.conversation_untitled)
                             else -> ""
                         },
+                        placeholder = draft && state.title.isNullOrBlank(),
                         status = BarStatus(
                             linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
                             dot.takeUnless { draft && linkWords == null && working == null },
@@ -422,21 +536,31 @@ fun ConversationScreen(
                         onBack = actions.onBack,
                         // The title opens the agent's page, as iOS's header capsule and Telegram's do.
                         onDetails = actions.onDetails,
-                        shown = state.created,
+                        // New work, a draft made at once included, is Back alone until its first send.
+                        shown = state.created && state.newWork == null,
                         running = running,
+                        locked = privateTask || state.newWork?.choice?.privacy?.private == true,
+                        // The New Tab's header is clear, its cards scrolling under Back.
+                        floating = tab != null && phase != TranscriptPhase.Rows,
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
                         if (state.created) viewers()
-                        ConversationHeaderActions(state, actions, composes = roleCanCompose)
+                        // New work's Shared | Private, where its server makes private tasks.
+                        state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task && tab?.sendsElsewhere != true }?.let { work ->
+                            TaskModeSwitch(work.choice.private, enabled = !work.locked) { private -> actions.onChoiceChange(work.choice.copy(private = private)) }
+                        }
+                    }
+                    Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
                     }
                 },
             ) { top ->
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().onSizeChanged { screenHeight = it.height }) {
+                    if (wallpaper != null) com.slopus.happy.ui.messaging.ChannelWallpaper(wallpaper, Modifier.matchParentSize())
                     val barFoot = top - GlassSpec.feather
                     // The loader fades into the transcript, and every state into the next.
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
-                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { shown ->
-                        when (shown) {
+                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { at ->
+                        when (at) {
                             TranscriptPhase.Loading -> LoadingIndicator(
                                 Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
                             )
@@ -449,7 +573,7 @@ fun ConversationScreen(
                                 modifier = Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight),
                             )
                             // New work is asked in the middle instead. Read live: fading out under the first message, it says nothing.
-                            TranscriptPhase.Empty -> if (state.created && state.rows.isEmpty()) {
+                            TranscriptPhase.Empty -> if (state.created && state.rows.isEmpty() && state.newWork == null) {
                                 StatePage(
                                     title = null,
                                     body = stringResource(R.string.conversation_empty),
@@ -460,16 +584,50 @@ fun ConversationScreen(
                             } else {
                                 Box(Modifier.fillMaxSize())
                             }
-                            TranscriptPhase.Rows -> ConversationTranscript(shownRows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
+                            TranscriptPhase.Rows -> ConversationTranscript(
+                                shownRows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place,
+                                focus = state.focus,
+                                newer = if (state.newerHidden) NewerEnd(state.loadingNewer, actions.onLoadNewer) else null,
+                                onOwnShown = actions.onOwnShown.takeIf { receipts != null },
+                                runs = shown.runs,
+                            )
                         }
                     }
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
                     // composer, riding the keyboard with it; it fades once the work is made.
                     // As last chosen, for the fade after it is made.
                     val last = remember { arrayOfNulls<NewWork>(1) }
-                    (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
-                        NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.kind.art) {
-                            NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                    // Where the server has home cards, a task's new work shows them in the picture's and note's
+                    // place; made, they go with it rather than the wand fading out in their place.
+                    val cards = homeCards?.takeIf { it.cards.isNotEmpty() }
+                    val cardsWork = state.newWork?.takeIf { !it.bots && !it.choice.privacy.private }
+                    val cardsShowing = remember { booleanArrayOf(false) }
+                    if (state.newWork != null) cardsShowing[0] = cards != null && cardsWork != null
+                    // The New Tab's room holds either, from the top of the screen to the composer: its cards rest
+                    // under the header's measured foot and scroll on under it ([NewTabRoom]).
+                    // The In: / To: row's room is the room's own foot ([NewTabRoom]): under Thread its scroll runs on over it.
+                    val tabRoom = Modifier.keyboardPadding(keyboard, (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp))
+                    if (cards != null && cardsWork != null) {
+                        HomeCardsRoom(
+                            cards,
+                            bottomPadding = dockHeight,
+                            modifier = (if (newTab != null) Modifier else Modifier.riding(keyboard, 0.5f)).padding(top = barFoot).keyboardPadding(keyboard),
+                            collapsedModifier = Modifier.padding(bottom = dockHeight),
+                            newTab = newTab?.let { tab -> { above -> NewTabRoom(tab, keyboard, Modifier.padding(bottom = (dockHeight - NewTabSpec.target).coerceAtLeast(0.dp)), aboveFillsBlock = false, headerBottom = headerFoot, composing = composerOpen, above = above) } },
+                        )
+                    } else if (!cardsShowing[0]) (state.newWork?.also { last[0] = it } ?: last[0])?.let { shown ->
+                        if (newTab != null) {
+                            NewTabRoom(newTab, keyboard, tabRoom, visible = state.newWork != null, headerBottom = headerFoot, composing = composerOpen) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    com.slopus.happy.ui.chat.NewWorkArt(shown.choice.art)
+                                    Spacer(Modifier.height(com.slopus.happy.ui.chat.NewWorkSpec.artToKind))
+                                    NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                                }
+                            }
+                        } else {
+                            NewWorkRoom(state.newWork != null, Modifier.riding(keyboard, 0.5f).padding(top = barFoot).keyboardPadding(keyboard, dockHeight), art = shown.choice.art) {
+                                NewWorkChoicePanel(shown, onChange = actions.onChoiceChange, onReturn = { nameReturns++ })
+                            }
                         }
                     }
                     // What scrolls under the dock goes soft and pale over the dock's top 48, full width. The fade
@@ -481,10 +639,12 @@ fun ConversationScreen(
                             .aboveKeyboard(keyboard)
                             .fillMaxWidth()
                             .height(dockHeight)
-                            .glassFade(glass, colors.surface, blurs)
+                            .glassFade(glass, ground, blurs)
                             .testTag(ConversationScreenTags.FADE),
                     )
-                    if (phase == TranscriptPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, state.activity, dockHeight) }
+                    if (phase == TranscriptPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) {
+                        ConversationJump(listState, state.activity, dockHeight, away = state.newerHidden, onJump = actions.onJumpToLatest)
+                    }
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -496,6 +656,14 @@ fun ConversationScreen(
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     ) {
                         RecomposeProbe.mark(ConversationScreenTags.PROBE_DOCK)
+                        if (phase == TranscriptPhase.Rows && state.error != null && !state.syncing) {
+                            Row(Modifier.fillMaxWidth().background(ground).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(R.string.conversation_load_failed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                TextButton(onClick = actions.onRetryLoad, modifier = Modifier.testTag(ConversationScreenTags.ERROR)) {
+                                    Text(stringResource(R.string.common_retry))
+                                }
+                            }
+                        }
                         // A secret's form stays over the composer; any other question waits in the transcript.
                         state.question?.takeIf { it.secret != null }?.let { question ->
                             ConversationQuestionCard(
@@ -506,14 +674,20 @@ fun ConversationScreen(
                                 maxHeight = minOf(ConversationQuestionSpec.maxHeight, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp / 2),
                             )
                         }
-                        if (state.canSend && roleCanSend) {
+                        formTray()
+                        // Its task's own say first: a task coming back takes words though its agent still reads archived.
+                        val taskClosed = task?.writable == false
+                        val canSend = state.canSend || (task?.writable == true && task.agentId == state.agent?.id && state.agent?.archived == true)
+                        if (canSend && roleCanSend && !taskClosed) {
                             // Over the transcript, in the pill's width and 8 above it (the composer's own margin under it).
                             ComposerSuggestionDock(autocomplete, backdrop = glass)
                         }
-                        if ((state.created && !state.canSend) || !roleCanSend) {
+                        if ((state.created && !canSend) || !roleCanSend || taskClosed) {
                             Text(
                                 stringResource(
                                     when {
+                                        task?.state == com.slopus.happy.agent.TaskAccess.State.Archiving -> R.string.conversation_task_archiving
+                                        taskClosed -> R.string.conversation_task_archived
                                         state.created && state.agent?.archived == true -> R.string.conversation_archived
                                         state.created && !state.canSend -> R.string.conversation_read_only
                                         else -> R.string.conversation_role_read_only
@@ -525,17 +699,61 @@ fun ConversationScreen(
                                 modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(16.dp).testTag(ConversationScreenTags.READ_ONLY),
                             )
                         } else {
+                            // The In: / To: row keeps its room and fades, frame by frame, over the last of the room the
+                            // keyboard leaves it and the composer under the bar: it never reaches the bar.
+                            if (tab != null) {
+                                // The row's top in the window as laid out; the keyboard on its way draws it higher.
+                                var rowTop by remember { mutableIntStateOf(Int.MAX_VALUE) }
+                                val density = LocalDensity.current
+                                val rowAlpha = remember(density) {
+                                    {
+                                        with(density) {
+                                            val most = rowTop - headerBottom - com.slopus.happy.ui.chat.NewWorkSpec.margin.roundToPx()
+                                            NewTabSpec.shown(most - keyboard.lift, most, NewTabSpec.fade.toPx())
+                                        }
+                                    }
+                                }
+                                val rowGone by remember(rowAlpha) { derivedStateOf { rowAlpha() < NewTabSpec.GONE_ALPHA } }
+                                NewTabTargetRow(
+                                    tab,
+                                    onSend = sendTab,
+                                    modifier = Modifier
+                                        .onGloballyPositioned { rowTop = it.positionInRoot().y.roundToInt() }
+                                        .graphicsLayer { alpha = rowAlpha() }
+                                        // Under Thread it is empty room the cards scroll over: nothing to take a touch.
+                                        .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
+                                )
+                            }
+                            if (forwarding != null) com.slopus.happy.ui.messaging.AttachedBar(forwarding.attached, forwarding.loadPicture, forwarding.onCancel, glass)
+                            LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
                             ConversationComposer(
                                 state = state,
                                 text = text,
                                 onTextChange = onComposerText,
                                 onSend = { words, attachments ->
                                     place?.cancel()
+                                    // A forward goes with what is typed as its comment: no command, no answer, and here.
+                                    if (forwarding != null) {
+                                        flight.grounded = true
+                                        return@ConversationComposer actions.onSubmit?.invoke(words, attachments, emptyList(), null) ?: actions.onSend(words, attachments)
+                                    }
+                                    // Channel or DM on the New Tab: the words go where its row says, not to new work.
+                                    if (tab != null && tab.sendsElsewhere) {
+                                        flight.grounded = true
+                                        return@ConversationComposer tab.onSend(words, attachments).also { went -> if (went) actions.onDraftChange("") }
+                                    }
                                     // "/name" and what follows runs that command; its words are never a message. A new chat's
                                     // first skill is its first message, drawn as one while the agent is made (Conversation.send).
                                     val invoked = if (attachments.isEmpty() && state.created) SlashCommands.invocation(words.trim(), state.commands) else null
                                     if (invoked != null) {
                                         flight.grounded = true
+                                        if (invoked.command.isSkill && actions.onSubmit != null) {
+                                            val name = invoked.command.name
+                                            return@ConversationComposer actions.onSubmit(
+                                                com.slopus.happy.conversation.Conversation.skillText(name, invoked.arguments), attachments, emptyList(),
+                                                com.slopus.happy.conversation.Conversation.skillRequest(name),
+                                            )
+                                        }
                                         return@ConversationComposer actions.onCommand(invoked.command.name, invoked.arguments)
                                     }
                                     // A question waiting takes what is typed as its answer, as on desktop: each
@@ -545,12 +763,12 @@ fun ConversationScreen(
                                     flight.grounded = answered
                                     // The words went as the answer: the draft they were goes with them, as a send's does.
                                     if (answered) actions.onDraftChange("")
-                                    answered || actions.onSend(words, attachments)
+                                    answered || (actions.onSubmit?.invoke(words, attachments, emptyList(), null) ?: actions.onSend(words, attachments))
                                 },
                                 onSendPending = { words, attachments, pending ->
                                     place?.cancel()
                                     flight.grounded = false
-                                    actions.onSendPending(words, attachments, pending)
+                                    actions.onSubmit?.invoke(words, attachments, pending, null) ?: actions.onSendPending(words, attachments, pending)
                                 },
                                 onSent = { text = "" },
                                 onStop = actions.onStop,
@@ -560,6 +778,8 @@ fun ConversationScreen(
                                 backdrop = glass,
                                 opensAttach = opensAttach,
                                 focusAsks = nameReturns,
+                                // A forward goes with no words of its own.
+                                extraContent = forwarding != null,
                                 flight = flight,
                                 cursor = autocomplete.cursor,
                                 usage = usage,
@@ -569,6 +789,8 @@ fun ConversationScreen(
                                 // Sideways with the keyboard up, one row once the full card would leave the transcript too little.
                                 barFoot = barFoot,
                                 workspace = workspace,
+                                pictures = composerPictures,
+                                onOpenChange = { composerOpen = it },
                             )
                         }
                     }
@@ -582,7 +804,7 @@ fun ConversationScreen(
                 }
             }
         }
-        CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        CompositionLocalProvider(LocalMessageLift provides null) { MessageLiftOverlay(lift) }
         ComposerEditor(
             opened = editorAt,
             text = text,
@@ -616,7 +838,30 @@ internal fun ConversationTranscript(
     place: TranscriptPlace?,
     modifier: Modifier = Modifier,
     ridesKeyboard: Boolean = true,
+    /** A message to bring on screen and flash ([TranscriptFocus]). */
+    focus: com.slopus.happy.conversation.MessageFocus? = null,
+    /** The rows are a window around an older message: its newest end reads on. */
+    newer: NewerEnd? = null,
+    /** Told the reader's own messages the server holds as they come on screen ([com.slopus.happy.conversation.ownCommitted]); null asks nothing. */
+    onOwnShown: ((List<String>) -> Unit)? = null,
+    /** How each of the agent's rows stands among its bubbles ([AgentBubbles.runs]); empty where it has none. */
+    runs: Map<String, AgentRun> = emptyMap(),
 ) {
+    if (onOwnShown != null) {
+        val shown by rememberUpdatedState(onOwnShown)
+        // Each own committed message's ID by its row's key, made as the rows change and not as they scroll.
+        val own = remember(rows) {
+            rows.mapNotNull { row -> (row as? ConversationRow.User)?.takeIf { com.slopus.happy.conversation.ownCommitted(it) }?.let { it.key to it.messageId } }.toMap()
+        }
+        val current by rememberUpdatedState(own)
+        LaunchedEffect(listState) {
+            // Reads the index too, so a message committed while on screen is told.
+            androidx.compose.runtime.snapshotFlow {
+                val index = current
+                listState.layoutInfo.visibleItemsInfo.mapNotNull { index[it.key] }
+            }.collect { shown(it) }
+        }
+    }
     val nearOldest by remember {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -631,11 +876,23 @@ internal fun ConversationTranscript(
     }
     val reveal = remember(listState) { ListReveal(listState) }
     flight.atNewest = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
-    // Code blocks offer desktop's quiet copy icon here, not the relay chat's pill.
-    CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight, LocalCodeCopy provides CodeCopy.Icon) {
-        TranscriptList(rows, loadingOlder, olderFailed, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place, modifier, ridesKeyboard)
+    val nearNewest by remember { derivedStateOf { listState.firstVisibleItemIndex <= 1 } }
+    val loadNewer by rememberUpdatedState(newer?.onLoad)
+    LaunchedEffect(nearNewest, newer != null, newer?.loading) {
+        if (nearNewest && newer != null && !newer.loading) loadNewer?.invoke()
+    }
+    val focused = remember(listState) { TranscriptFocus() }
+    val shown by rememberUpdatedState(rows)
+    val lead = if (newer != null) 1 else 0
+    LaunchedEffect(focus) { if (focus != null) focused.show(focus, shown, listState, lead) }
+    CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight) {
+        TranscriptList(rows, loadingOlder, olderFailed, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place, modifier, ridesKeyboard, focused, newer, runs)
     }
 }
+
+/** A window's newest end ([com.slopus.happy.conversation.ConversationState.newerHidden]): a spinner while [loading], and what reads on. */
+@androidx.compose.runtime.Immutable
+internal class NewerEnd(val loading: Boolean, val onLoad: () -> Unit)
 
 @Composable
 private fun TranscriptList(
@@ -656,8 +913,12 @@ private fun TranscriptList(
     place: TranscriptPlace?,
     modifier: Modifier,
     ridesKeyboard: Boolean,
+    focus: TranscriptFocus,
+    newer: NewerEnd?,
+    runs: Map<String, AgentRun>,
 ) {
     val density = LocalDensity.current
+    val tint = HappyTheme.colors.textLink
     place?.apply(rows, listState)
     folds.apply(rows)
     // Rows arriving at the newest end come in as Telegram's do; with Reduce Motion they just appear.
@@ -670,6 +931,11 @@ private fun TranscriptList(
         contentPadding = if (ridesKeyboard) remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) } else PaddingValues(top = bar, bottom = dock + 8.dp),
         modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).graphicsLayer { translationY = reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
     ) {
+        if (newer != null) item(key = NEWER_KEY, contentType = NEWER_KEY) {
+            Box(Modifier.fillMaxWidth().height(32.dp).testTag(ConversationScreenTags.NEWER), contentAlignment = Alignment.Center) {
+                if (newer.loading) CircularProgressIndicator(Modifier.size(16.dp), color = HappyTheme.colors.textSecondary, strokeWidth = 2.dp)
+            }
+        }
         items(rows, key = ConversationRow::key, contentType = { it::class }) { row ->
             val moves = when {
                 // Its words are on their way from the composer: it shows once they land.
@@ -680,7 +946,7 @@ private fun TranscriptList(
                 motion.entering(row.key) -> motion.enter(row.key)
                 else -> Modifier
             }
-            ConversationRowView(row, bubble, actions, moves)
+            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint), run = runs[row.key])
         }
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {
@@ -785,6 +1051,9 @@ class TranscriptPlace(private val places: MutableMap<String, ScrollPlace>, priva
 /** The list's item past its oldest row: the spinner or retry for older history. */
 private const val OLDER_KEY = "older"
 
+/** The list's item past a window's newest row ([NewerEnd]). */
+private const val NEWER_KEY = "newer"
+
 /** What the page under the bar shows. */
 private enum class TranscriptPhase { Loading, Failed, Empty, Rows }
 
@@ -820,22 +1089,31 @@ internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): Pri
  * [com.slopus.happy.ui.chat.PeerSpec]): the reader's own at the end, another member's
  * ([ConversationRow.User.author] not [self]) at the start with their name and face.
  * Consecutive messages of one author are a run; an answer or anything else between ends it.
+ * [channelNames] are the channels the reader is in, by ID.
  */
-internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String): List<ConversationRow> {
+internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String, channelNames: Map<String, String> = emptyMap()): List<ConversationRow> {
     if (rows.none { it is ConversationRow.User }) return rows
     val names = people.associate { it.id to it.name }
     /** Whose message a row is: null for none, "" for the reader's own. */
     fun author(row: ConversationRow?): String? = (row as? ConversationRow.User)?.let { user ->
         if (self == null || user.author == null || user.author == self) "" else user.author
     }
+    // A message's reactions stand under it without parting its run.
+    fun near(index: Int, step: Int): ConversationRow? {
+        var at = index + step
+        while (rows.getOrNull(at) is ConversationRow.ReactionBar) at += step
+        return rows.getOrNull(at)
+    }
     return rows.mapIndexed { index, row ->
         val user = row as? ConversationRow.User ?: return@mapIndexed row
         val who = author(user)!!
         // The newest row is the first.
-        val starts = author(rows.getOrNull(index + 1)) != who
-        val ends = author(rows.getOrNull(index - 1)) != who
+        val starts = author(near(index, 1)) != who
+        val ends = author(near(index, -1)) != who
         val person = if (who.isEmpty()) ConversationRow.Person(self.orEmpty(), "", own = true, startsGroup = starts, endsGroup = ends)
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
-        if (user.person == person) user else user.copy(person = person)
+        // What they forwarded names its author as the team does, and its channel where the reader is in it.
+        val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get) }
+        if (user.person == person && user.forwarded == forwarded) user else user.copy(person = person, forwarded = forwarded)
     }
 }

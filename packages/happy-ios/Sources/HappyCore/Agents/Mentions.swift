@@ -56,12 +56,14 @@ public enum Mentions {
         return ("@" + HappyReferences.label(teammate.name), suggestion.text)
     }
 
-    /// A saved or sent draft as the composer shows it: each person's Happy
-    /// link with words as "@" and those words, and the links by what shows.
+    /// A saved or sent draft as the composer shows it: each person's or
+    /// agent's Happy link with words (a bot's ask of the Chief of Staff
+    /// names its bot so, `ChatPrefill`) as "@" and those words, and the
+    /// links by what shows.
     public static func shown(_ markdown: String) -> (text: String, links: [String: String]) {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
-            guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target, reference.kind == .user,
+            guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target, reference.kind == .user || reference.kind == .agent,
                   match.link?.instanceId == nil else { return nil }
             let name = HappyReferences.label(match.label).replacingOccurrences(of: "^@", with: "", options: .regularExpression)
             guard !name.isEmpty else { return nil }
@@ -101,11 +103,33 @@ public enum Mentions {
         return String(decoding: out, as: UTF16.self)
     }
 
-    /// The palette's rows for `activeWord`.
-    public static func suggestions(_ activeWord: String, in teammates: [TeamUser], me: String?) -> [ComposerSuggestion] {
-        people(activeWord, in: teammates, me: me).compactMap { teammate in
+    /// The palette's rows for `activeWord`; in a channel (`happy`) the
+    /// writer's own agent first, while what follows the `@` starts "happy",
+    /// and where it may (`channel`) everyone, while it starts "channel".
+    public static func suggestions(_ activeWord: String, in teammates: [TeamUser], me: String?, happy: Bool = false, channel: Bool = false) -> [ComposerSuggestion] {
+        let people = people(activeWord, in: teammates, me: me).compactMap { teammate in
             link(teammate).map { ComposerSuggestion(key: "user-\(teammate.id)", text: $0, kind: .person(teammate)) }
         }
+        let lead = (happy && offersHappy(activeWord) ? [Self.happy] : []) + (channel && offersChannel(activeWord) ? [Self.channel] : [])
+        return lead + people
+    }
+
+    /// The writer's own @happy agent, which a pick writes as `@happy`.
+    public static let happy = ComposerSuggestion(key: "happy", text: MessagingRules.happyToken, kind: .happy)
+
+    /// Everyone in the channel, which a pick writes as `@channel`.
+    public static let channel = ComposerSuggestion(key: "channel", text: MessagingRules.channelToken, kind: .channel)
+
+    /// Whether `activeWord` ("@ch") could still become `@channel`.
+    public static func offersChannel(_ activeWord: String) -> Bool {
+        let needle = (activeWord.hasPrefix("@") ? String(activeWord.dropFirst()) : activeWord).trimmingCharacters(in: .whitespaces)
+        return needle.isEmpty || "channel".hasPrefix(needle.lowercased())
+    }
+
+    /// Whether `activeWord` ("@ha") could still become `@happy`.
+    public static func offersHappy(_ activeWord: String) -> Bool {
+        let needle = (activeWord.hasPrefix("@") ? String(activeWord.dropFirst()) : activeWord).trimmingCharacters(in: .whitespaces)
+        return needle.isEmpty || "happy".hasPrefix(needle.lowercased())
     }
 
     /// The composer once `suggestion` is picked for the `@` word at the

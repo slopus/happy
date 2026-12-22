@@ -9,22 +9,22 @@ import HappyCore
 extension Strings {
     public enum Tasks {
         /// The heading over a computer's tasks, under its bots.
-        public static let heading = "Tasks"
+        public static var heading: String { L.native_tasks_heading }
         /// The dock's third segment.
-        public static let composerKind = "Task"
+        public static var composerKind: String { L.native_tasks_composerKind }
         /// The task card's empty text: its first message names it.
-        public static let placeholder = "What should this task do?"
+        public static var placeholder: String { L.native_tasks_placeholder }
         /// VoiceOver for the task card's primary button.
-        public static let create = "Create task"
+        public static var create: String { L.native_tasks_create }
         /// Swipe and menu: out of this person's list, the task goes on.
-        public static let leave = "Leave task"
+        public static var leave: String { L.native_tasks_leave }
         /// Menu and session info, for the people allowed to.
-        public static let archive = "Archive task"
-        public static let failedToLeave = "Failed to leave task"
+        public static var archive: String { L.native_tasks_archive }
+        public static var failedToLeave: String { L.native_tasks_failedToLeave }
         /// A task's archive when its machine can't be reached.
-        public static let needsMachine = SessionDetailActions.taskArchiveMessage
+        public static var needsMachine: String { SessionDetailActions.taskArchiveMessage }
         /// Leaving it when its machine can't be reached.
-        public static let leaveNeedsMachine = SessionDetailActions.taskLeaveMessage
+        public static var leaveNeedsMachine: String { SessionDetailActions.taskLeaveMessage }
     }
 }
 

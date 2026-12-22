@@ -200,7 +200,7 @@ final class HostedOfflineLegacyTests: XCTestCase {
     }
 
     func testAirplaneModeKeepsHomeAChatAnArchiveAndTwoSendsThroughARelaunch() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-airplane-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("legacy-airplane-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         defer { NetworkPath.shared.force(nil) }

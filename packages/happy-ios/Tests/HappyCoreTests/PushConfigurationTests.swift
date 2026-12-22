@@ -5,7 +5,8 @@ import XCTest
 /// What the RN app's expo-notifications config plugin adds to every variant
 /// (`withNotificationsIOS`, `enableBackgroundRemoteNotifications: true`):
 /// `aps-environment` "development" in the entitlements and the
-/// `remote-notification` background mode.
+/// `remote-notification` background mode. Happy Calls adds `voip`, for
+/// PushKit's ringing, and `audio`, so a call keeps its voice in the background.
 final class PushConfigurationTests: XCTestCase {
     let packageDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -17,18 +18,20 @@ final class PushConfigurationTests: XCTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     }
 
-    func testEveryVariantHasTheRemoteNotificationBackgroundMode() throws {
+    func testEveryVariantHasTheRemoteNotificationAndCallBackgroundModes() throws {
         for name in ["Info-Development", "Info-Preview", "Info-Production"] {
-            XCTAssertEqual(try plist("App/\(name).plist")["UIBackgroundModes"] as? [String], ["remote-notification"], name)
+            XCTAssertEqual(try plist("App/\(name).plist")["UIBackgroundModes"] as? [String], ["audio", "remote-notification", "voip"], name)
         }
     }
 
     func testEntitlementsAskForAPNsLikeTheRNApp() throws {
-        // Every variant opens Happy Cloud's invite links
-        // (https://happybases.com/join#<token>) and signs in to Happy Cloud with Apple.
+        // Every variant opens Happy Cloud's invite links (https://join.happy.engineering/#<token>,
+        // https://happybases.com/join#<token>) and its servers' links (https://<name>.happybases.com/…),
+        // and signs in to Happy Cloud with Apple.
+        let cloud = ["applinks:happybases.com", "applinks:*.happybases.com", "applinks:join.happy.engineering"]
         XCTAssertEqual(try plist("App/Happy.entitlements") as NSDictionary,
                        ["aps-environment": "development", "com.apple.developer.applesignin": ["Default"],
-                        "com.apple.developer.associated-domains": ["applinks:happybases.com"]] as NSDictionary)
+                        "com.apple.developer.associated-domains": cloud] as NSDictionary)
         let production = try plist("App/Happy-Production.entitlements")
         XCTAssertEqual(production["aps-environment"] as? String, "development")
         // Production TestFlight signs from its own file; Preview working isn't enough.
@@ -36,9 +39,10 @@ final class PushConfigurationTests: XCTestCase {
         // Share links open production alone, as app.happy.engineering does: the AASA on
         // link.happy.page names 466DQWDR8C.com.ex3ndr.happy only.
         XCTAssertEqual(production["com.apple.developer.associated-domains"] as? [String],
-                       ["applinks:app.happy.engineering", "applinks:happybases.com", "applinks:link.happy.page"])
-        // The claim is the web host the app parses invite links on.
+                       ["applinks:app.happy.engineering"] + cloud + ["applinks:link.happy.page"])
+        // The claims are the hosts the app parses invite and server links on.
         XCTAssertEqual(HappyCloud.web, "happybases.com")
+        XCTAssertEqual(HappyCloud.join, "join.happy.engineering")
     }
 
     func testBuildFilesSignWithTheEntitlements() throws {

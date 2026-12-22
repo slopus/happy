@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,21 +37,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -72,7 +75,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
-import com.slopus.happy.R
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.MarkdownSpan
 import com.slopus.happy.chat.markdown.SpanStyle
@@ -80,8 +82,6 @@ import com.slopus.happy.chat.markdown.SyntaxTokenType
 import com.slopus.happy.chat.markdown.isHttpMarkdownLink
 import com.slopus.happy.chat.markdown.tokenizeCode
 import com.slopus.happy.diff.syntax.DiffSyntax
-import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.MarkdownImage
 import com.slopus.happy.ui.components.MermaidView
 import com.slopus.happy.ui.browser.LocalLinkOpener
@@ -90,6 +90,7 @@ import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.shimmerBoxes
+import com.slopus.happy.ui.theme.HappyColors
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.AppMono
 import com.slopus.happy.ui.theme.happyTextStyle
@@ -105,8 +106,7 @@ object MarkdownTags {
     const val HEADER = "markdown.header"
     const val LIST = "markdown.list"
     const val CODE_BLOCK = "markdown.codeBlock"
-    const val CODE_COPY = "markdown.codeCopy"
-    const val CODE_COPY_GLYPH = "markdown.codeCopy.glyph"
+    const val QUOTE = "markdown.quote"
     const val RULE = "markdown.rule"
     const val OPTION = "markdown.option"
     const val TABLE = "markdown.table"
@@ -151,16 +151,11 @@ object MarkdownSpec {
     val codePadding = 16.dp
     val codeLanguage = happyTextStyle(fontSize = 12, family = AppMono)
     val codeText = happyTextStyle(fontSize = 14, lineHeight = 20, family = AppMono)
-    val copyButtonText = happyTextStyle(fontSize = 12, lineHeight = 16)
-    /** [CodeCopy.Icon]: desktop's quiet button (3e08585d), [copyIconBox] in the code's colour [copyIconInset] in from the corner, reached [copyIconReach] around. */
-    val copyIcon = 14.dp
-    val copyIconBox = 24.dp
-    val copyIconInset = 6.dp
-    val copyIconReach = 40.dp
-    const val COPIED_MILLIS = 1500L
-    const val ICON_COPIED_MILLIS = 1600L
     /** A long code block whose words are streaming in is coloured again once they pause this long. */
     const val CODE_SETTLE_MILLIS = 200L
+    /** A quote: its blocks [quoteIndent] in, past a round-ended [quoteBar] bar in the divider colour (iOS `MarkdownLayout.Metrics.quoteBar`, `quoteLead`). */
+    val quoteBar = 3.dp
+    val quoteIndent = 16.dp
     val ruleMargin = 8.dp
     /** Link buttons: 8 above and below their stack, 8 apart. */
     val buttonMargin = 8.dp
@@ -173,6 +168,11 @@ object MarkdownSpec {
     const val TABLE_MIN_COL_WIDTH = 80f
     const val TABLE_MAX_COL_WIDTH = 360f
     const val TABLE_CHAR_WIDTH = 8.5f
+    const val TABLE_CODE_SCALE = 1.2f
+
+    /** A table card's own header and lines, on a bubble's ground (iOS `Palette.tableHead`, `tableLine`). */
+    fun tableHead(colors: HappyColors) = if (colors.dark) Color(0xFF363639) else Color(0xFFF8F8F8)
+    fun tableLine(colors: HappyColors) = if (colors.dark) Color(0xFF434347) else Color(0xFFEAEAEA)
     const val TABLE_CELL_H_PADDING = 24f
 }
 
@@ -193,6 +193,10 @@ object MarkdownSpec {
  *   button (12/16 on surfaceHighest with a divider border, radius 4) sits
  *   8 from the top right; on phones it is always there. It turns success
  *   green and reads "Copied" for 1.5 s (happy-app alerts instead).
+ * - Quotes (a message's `>` lines): their blocks 16 in past a 3 divider
+ *   bar, a nested quote one more level in; the outermost has the code
+ *   block's copy button at its top right, copying its Markdown with one
+ *   level of `>` taken off, and its words keep clear of it.
  * - Mermaid: a diagram in a WebView (see MermaidView); the code block where
  *   there is no WebView to use.
  * - Rule: 1 high, divider colour, 8 above and below.
@@ -282,6 +286,33 @@ internal fun MarkdownBlockView(
         is MarkdownBlock.Table -> TableBlock(block)
         is MarkdownBlock.Image -> image?.invoke(block) ?: MarkdownImage(block.alt, block.url)
         is MarkdownBlock.Buttons -> LinkButtons(block.links)
+        is MarkdownBlock.Quote -> QuoteBlock(block, onOptionPress, image)
+    }
+}
+
+/** A quote's blocks past its bar. */
+@Composable
+private fun QuoteBlock(
+    quote: MarkdownBlock.Quote,
+    onOptionPress: ((String) -> Unit)?,
+    image: (@Composable (MarkdownBlock.Image) -> Unit)?,
+) {
+    val bar = HappyTheme.colors.divider
+    Column(
+        Modifier
+            .testTag(MarkdownTags.QUOTE)
+            .fillMaxWidth()
+            .drawBehind {
+                val left = if (layoutDirection == LayoutDirection.Rtl) size.width - MarkdownSpec.quoteBar.toPx() else 0f
+                val width = MarkdownSpec.quoteBar.toPx()
+                drawRoundRect(bar, Offset(left, 0f), Size(width, size.height), CornerRadius(width / 2))
+            }
+            .padding(start = MarkdownSpec.quoteIndent),
+    ) {
+        for (block in quote.blocks) {
+            if (block is MarkdownBlock.Quote) QuoteBlock(block, onOptionPress, image)
+            else MarkdownBlockView(block, onOptionPress, image)
+        }
     }
 }
 
@@ -506,15 +537,6 @@ private fun ListBlock(items: List<Triple<String, Int, List<MarkdownSpan>>>) {
 private fun CodeBlock(content: String, language: String?) {
     val colors = HappyTheme.colors
     val chat = ChatTheme.colors
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    val style = LocalCodeCopy.current
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(if (style == CodeCopy.Icon) MarkdownSpec.ICON_COPIED_MILLIS else MarkdownSpec.COPIED_MILLIS)
-            copied = false
-        }
-    }
     // A row scrolled away loses its `remember`; the cache spares the tokenizer when it comes back.
     // A short block is coloured in place; a longer one is drawn plain while the tokenizer runs off the main thread.
     // While words stream in, the lines coloured last keep their colour and the tokenizer waits for the words to settle.
@@ -546,61 +568,6 @@ private fun CodeBlock(content: String, language: String?) {
             }
             Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 CodeChunks(chunks, chat.syntaxDefault, Modifier.padding(MarkdownSpec.codePadding))
-            }
-        }
-        if (style == CodeCopy.Icon) {
-            val label = stringResource(if (copied) R.string.common_copied else R.string.markdown_copy_code)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(MarkdownSpec.copyIconReach)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                        copy(content)
-                        copied = true
-                    }
-                    .clearAndSetSemantics {
-                        contentDescription = label
-                        role = Role.Button
-                        testTag = MarkdownTags.CODE_COPY
-                    },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = MarkdownSpec.copyIconInset, end = MarkdownSpec.copyIconInset)
-                        .size(MarkdownSpec.copyIconBox)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.surfaceHighest),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (copied) Ionicon.CheckmarkOutline else Ionicon.CopyOutline,
-                        MarkdownSpec.copyIcon,
-                        if (copied) colors.success else colors.textSecondary,
-                        Modifier.testTag(MarkdownTags.CODE_COPY_GLYPH),
-                    )
-                }
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
-                    .testTag(MarkdownTags.CODE_COPY)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (copied) colors.success else colors.surfaceHighest)
-                    .border(1.dp, if (copied) colors.success else colors.divider, RoundedCornerShape(4.dp))
-                    .clickable(role = Role.Button) {
-                        copy(content)
-                        copied = true
-                    }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
-                    style = MarkdownSpec.copyButtonText,
-                    color = colors.text,
-                )
             }
         }
     }
@@ -688,15 +655,6 @@ private fun chunkAt(tops: IntArray, y: Int): Int {
     val found = tops.binarySearch(y, 0, tops.size - 1)
     return (if (found >= 0) found else -found - 2).coerceIn(0, tops.size - 2)
 }
-
-/**
- * How a code block offers its copy: happy-app's always-shown "Copy" pill
- * (the relay chat), or desktop's icon (3365ef9f, 3e08585d) that turns into
- * a check for 1.6 s, which a Happy Agent chat provides.
- */
-enum class CodeCopy { Pill, Icon }
-
-val LocalCodeCopy = staticCompositionLocalOf { CodeCopy.Pill }
 
 /**
  * A code block is drawn as texts of this many lines. Compose merges a
@@ -885,18 +843,54 @@ private fun OptionsBlock(items: List<String>, onOptionPress: ((String) -> Unit)?
 private fun columnWidth(chars: Int): Dp = (chars * MarkdownSpec.TABLE_CHAR_WIDTH + MarkdownSpec.TABLE_CELL_H_PADDING)
     .coerceIn(MarkdownSpec.TABLE_MIN_COL_WIDTH, MarkdownSpec.TABLE_MAX_COL_WIDTH).dp
 
+/** A cell's characters, code's wider ones counted for the room they take (iOS `MarkdownLayout.cellLength`). */
+private fun List<MarkdownSpan>.cellLength(): Int = sumOf { if (SpanStyle.Code in it.styles) kotlin.math.ceil(it.text.length * MarkdownSpec.TABLE_CODE_SCALE).toInt() else it.text.length }
+
+@Composable
+private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> = remember(table) {
+    table.headers.indices.map { c ->
+        val longest = maxOf(table.headers[c].cellLength(), table.rows.maxOfOrNull { row -> row.getOrNull(c)?.cellLength() ?: 0 } ?: 0)
+        columnWidth(longest)
+    }
+}
+
+@Composable
+private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>, head: Color = HappyTheme.colors.surfaceHigh, line: Color = HappyTheme.colors.divider) {
+    TableRow(table.headers, widths, header = true, divider = true, head, line)
+    table.rows.forEachIndexed { index, row ->
+        TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex, head, line)
+    }
+}
+
+/**
+ * A table as a card of its own (iOS `MarkdownLayout.tableCard`): one that
+ * reaches past the far side scrolls whole across everything this is given,
+ * edge to edge. [lane]: how far in from each side the card stands and stops,
+ * in pixels, for the width given.
+ */
+@Composable
+internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier, lane: Density.(Int) -> Pair<Int, Int>) {
+    val colors = HappyTheme.colors
+    val shape = RoundedCornerShape(PeerSpec.radius)
+    val ground = peerBubblePalette(colors).background
+    Box(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).layout { measurable, constraints ->
+            // Inside the scroll only the least width is the strip's own.
+            val (start, end) = lane(constraints.minWidth)
+            val placeable = measurable.measure(constraints.copy(minWidth = 0))
+            layout(maxOf(constraints.minWidth, start + placeable.width + end), placeable.height) { placeable.placeRelative(start, 0) }
+        },
+    ) {
+        CompositionLocalProvider(LocalLinkGround provides ground) {
+            Column(Modifier.testTag(MarkdownTags.TABLE).peerDepth(shape, colors.dark).clip(shape).background(ground)) { TableRows(table, rememberColumnWidths(table), MarkdownSpec.tableHead(colors), MarkdownSpec.tableLine(colors)) }
+        }
+    }
+}
+
 @Composable
 private fun TableBlock(table: MarkdownBlock.Table) {
     val colors = HappyTheme.colors
-    val widths = remember(table) {
-        table.headers.indices.map { c ->
-            val longest = maxOf(
-                table.headers[c].sumOf { it.text.length },
-                table.rows.maxOfOrNull { row -> row.getOrNull(c)?.sumOf { it.text.length } ?: 0 } ?: 0,
-            )
-            columnWidth(longest)
-        }
-    }
+    val widths = rememberColumnWidths(table)
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
@@ -906,16 +900,13 @@ private fun TableBlock(table: MarkdownBlock.Table) {
             .border(1.dp, colors.divider, shape),
     ) {
         Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            TableRow(table.headers, widths, header = true, divider = true)
-            table.rows.forEachIndexed { index, row ->
-                TableRow(table.headers.indices.map { row.getOrNull(it).orEmpty() }, widths, header = false, divider = index < table.rows.lastIndex)
-            }
+            TableRows(table, widths)
         }
     }
 }
 
 @Composable
-private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: Boolean, divider: Boolean) {
+private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: Boolean, divider: Boolean, head: Color, line: Color) {
     val colors = HappyTheme.colors
     Column {
         Row(modifier = Modifier.height(IntrinsicSize.Min)) {
@@ -924,7 +915,7 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                     modifier = Modifier
                         .width(widths[index])
                         .fillMaxHeight()
-                        .background(if (header) colors.surfaceHigh else Color.Transparent)
+                        .background(if (header) head else Color.Transparent)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     SpansText(
@@ -933,9 +924,9 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                         color = colors.text,
                     )
                 }
-                if (index < cells.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.divider))
+                if (index < cells.lastIndex) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
             }
         }
-        if (divider) Box(Modifier.height(1.dp).width(widths.fold(0.dp) { a, b -> a + b } + (widths.size - 1).coerceAtLeast(0).dp).background(colors.divider))
+        if (divider) Box(Modifier.height(1.dp).width(widths.fold(0.dp) { a, b -> a + b } + (widths.size - 1).coerceAtLeast(0).dp).background(line))
     }
 }

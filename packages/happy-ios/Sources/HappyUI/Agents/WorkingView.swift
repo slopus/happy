@@ -196,7 +196,7 @@ final class BrailleView: UIView {
             layer.addSublayer(dot)
             dots.append(dot)
         }
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsLayout() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsLayout() }
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wentAway), name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(animate), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
@@ -268,6 +268,12 @@ final class BrailleView: UIView {
             // opacity(t - phase): the dot's own time runs a phase behind.
             let lag = Double(phase) * Braille.frame / 1000
             wave.timeOffset = (cycle - lag).truncatingRemainder(dividingBy: cycle)
+            // Fixtures and screenshots (`ShimmerClock.frozenPhase`): held at
+            // that point of the loop, the same in every picture.
+            if let frozen = ShimmerClock.shared.frozenPhase {
+                wave.speed = 0
+                wave.timeOffset = (cycle - lag + frozen * cycle).truncatingRemainder(dividingBy: cycle)
+            }
             wave.isRemovedOnCompletion = false
             // Looping for as long as the agent works, at the shimmer's 30 Hz:
             // its steps are 100 ms.
@@ -300,7 +306,7 @@ final class WaitRingView: UIView {
             layer.addSublayer(shape)
         }
         fill.lineCap = .round
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.colour() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.colour() }
         colour()
     }
 
@@ -341,7 +347,7 @@ final class WorkingSignalView: UIView {
         addSubview(loader)
         isHidden = true
         loader.tintColor = UIColor(Palette.rowText)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.loader.tintColor = UIColor(Palette.rowText) }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.loader.tintColor = UIColor(Palette.rowText) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

@@ -23,6 +23,13 @@ final class MentionPalette {
     var onChange: (() -> Void)?
     /// An `@` started: the team may have changed since it was last read.
     var onStart: (() -> Void)?
+    /// In a channel: the writer's own @happy agent leads the rows.
+    var offersHappy = false
+    /// In a channel (not a DM) on a server that takes it: `@channel`,
+    /// everyone, after @happy.
+    var offersChannel = false {
+        didSet { if offersChannel != oldValue { refresh() } }
+    }
 
     init(images: Images) {
         list.images = images
@@ -65,7 +72,7 @@ final class MentionPalette {
     }
 
     private func refresh() {
-        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me) } ?? []
+        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me, happy: offersHappy, channel: offersChannel) } ?? []
         guard next != items else { return }
         selected = ComposerAutocomplete.selection(previous: selected, previousCount: items.count, count: next.count)
         items = next

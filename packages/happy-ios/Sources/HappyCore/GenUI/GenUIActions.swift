@@ -18,6 +18,12 @@ public enum GenUIAction: Equatable, Sendable {
     case plugin(id: String)
     /// Open the connection's Billing page; the tap changes nothing.
     case billing
+    /// Apply every page of a handbook review together, or none; the server
+    /// reads the pages from the stored document.
+    case handbookApply([GenUIHandbookPage])
+    /// Send the card's form (FORMS.md): every input's answer, and these
+    /// fixed answers by name, which the server merges in from the card.
+    case submit(values: [String: JSONValue])
     /// A type this client doesn't know, or one that breaks its schema, such
     /// as a secret carrying a value: drawn, never run.
     case unsupported
@@ -45,8 +51,86 @@ public enum GenUIAction: Equatable, Sendable {
                   let id = plugin["id"]?.stringValue, !id.isEmpty else { return nil }
             return .plugin(id: id)
         case "billing": return json.closed("type") ? .billing : nil
+        case "handbook_apply":
+            // A card from before reviews names its one page in `handbook`.
+            if json["pages"] == nil, let page = GenUIHandbookPage(json["handbook"]) { return .handbookApply([page]) }
+            guard let list = json["pages"]?.arrayValue, !list.isEmpty else { return nil }
+            let pages = list.compactMap(GenUIHandbookPage.init)
+            return pages.count == list.count ? .handbookApply(pages) : nil
+        case "submit": return .submit(values: json["values"]?.objectValue ?? [:])
         default: return nil
         }
+    }
+}
+
+/// One page of a handbook review's approval: the draft its card shows and
+/// what it was reviewed with.
+public struct GenUIHandbookPage: Equatable, Sendable {
+    public var itemId: String
+    public var seq: Int
+    /// The applied revision the card's diff was made against; nil for a page never applied.
+    public var baseRevision: Int?
+    public var title: String
+    public var description: String
+    public var alwaysInContext: Bool
+    /// In a member's private handbook: only that member, who alone sees it, may apply it.
+    public var isPrivate: Bool
+    /// A security page: applying it also takes the handbook's `security` right.
+    public var security: Bool
+
+    public init(itemId: String, seq: Int, baseRevision: Int? = nil, title: String, description: String = "", alwaysInContext: Bool = false,
+                isPrivate: Bool = false, security: Bool = false) {
+        self.itemId = itemId
+        self.seq = seq
+        self.baseRevision = baseRevision
+        self.title = title
+        self.description = description
+        self.alwaysInContext = alwaysInContext
+        self.isPrivate = isPrivate
+        self.security = security
+    }
+
+    /// Nil when any field is off.
+    init?(_ json: JSONValue?) {
+        func whole(_ value: JSONValue?) -> Int? { value?.numberValue.flatMap { Int(exactly: $0) } }
+        func flag(_ key: String) -> Bool? {
+            guard let value = json?[key] else { return false }
+            return value.boolValue
+        }
+        guard let json, let itemId = json["itemId"]?.stringValue, !itemId.isEmpty,
+              let seq = whole(json["seq"]), seq > 0,
+              let title = json["title"]?.stringValue, let description = json["description"]?.stringValue,
+              let alwaysInContext = json["alwaysInContext"]?.boolValue,
+              let isPrivate = flag("private"), let security = flag("security") else { return nil }
+        var baseRevision: Int?
+        if let value = json["baseRevision"] {
+            guard let revision = whole(value), revision > 0 else { return nil }
+            baseRevision = revision
+        }
+        self.init(itemId: itemId, seq: seq, baseRevision: baseRevision, title: title, description: description, alwaysInContext: alwaysInContext,
+                  isPrivate: isPrivate, security: security)
+    }
+}
+
+/// What the reader may do in the team's handbook, as its policies decide
+/// (`GET /v0/handbook`'s `access`).
+public struct GenUIHandbookRights: Equatable, Sendable {
+    public var apply: Bool
+    public var security: Bool
+
+    public init(apply: Bool, security: Bool) {
+        self.apply = apply
+        self.security = security
+    }
+
+    /// Whether the reader may approve every page: a team page takes
+    /// `apply`, a security page `security` too, and a private page is its
+    /// owner's, the one person its card is shown to. Nil until `rights`
+    /// are read.
+    public static func mayApply(_ pages: [GenUIHandbookPage], rights: GenUIHandbookRights?) -> Bool? {
+        if pages.allSatisfy(\.isPrivate) { return true }
+        guard let rights else { return nil }
+        return pages.allSatisfy { $0.isPrivate || (rights.apply && (!$0.security || rights.security)) }
     }
 }
 
@@ -188,6 +272,9 @@ public struct GenUIHost: Equatable, Sendable {
     /// Health's `capabilities.artifactActionResults`.
     public var actionResults: Bool
 
+    /// Health's `secretActions` for this card: `artifactSecretActions` for an
+    /// artifact version, `inlineSecretActions` for an inline card a tool call
+    /// showed and the server recorded.
     public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool, actionResults: Bool = false) {
         self.server = server
         self.origin = origin
@@ -208,15 +295,18 @@ public struct GenUIHost: Equatable, Sendable {
     public func enables(_ action: GenUIAction) -> Bool {
         switch action {
         case .message: origin
-        // The model wrote the address: only https opens.
-        case .open(let url): URL(string: url)?.scheme?.lowercased() == "https"
+        // The model wrote the address: only https or a Happy link opens.
+        case .open(let url): GenUIMessage.opens(url)
         case .copy: true
         case .plugin: plugins
         // Only navigates; where Billing isn't offered it opens Settings.
         case .billing: true
         case .secret: origin && server == .happyAgent && secretActions
         case .clusterSecret: origin && server == .cluster && secretActions
-        case .tool, .unsupported: false
+        // Told to the origin agent; who may apply it is the reader's rights' to say (`GenUIHandbookRights`).
+        case .handbookApply: origin && server == .cluster && actionResults
+        // Only a tool call's form sends, through its own runtime (`GenUIRuns.forms`).
+        case .tool, .submit, .unsupported: false
         }
     }
 }
@@ -228,16 +318,23 @@ public struct GenUIServed: Equatable, Sendable {
     public var plugins: Bool
     /// Keeps Gen UI action results (`GenUIActionResult`).
     public var actionResults: Bool
+    /// Saves a recorded inline card's secret action through its tool call.
+    public var inlineSecretActions: Bool
+    /// Takes a `gen_ui` form's answer through its tool call (FORMS.md).
+    public var forms: Bool
 
-    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false) {
+    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false, inlineSecretActions: Bool = false, forms: Bool = false) {
         self.secretActions = secretActions
         self.plugins = plugins
         self.actionResults = actionResults
+        self.inlineSecretActions = inlineSecretActions
+        self.forms = forms
     }
 
     public init(_ capabilities: AgentWire.Health.Capabilities?) {
         self.init(secretActions: capabilities?.artifactSecretActions == true, plugins: capabilities?.plugins == true,
-                  actionResults: capabilities?.artifactActionResults == true)
+                  actionResults: capabilities?.artifactActionResults == true, inlineSecretActions: capabilities?.inlineSecretActions == true,
+                  forms: capabilities?.forms == true)
     }
 }
 

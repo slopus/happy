@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">固定為圖示</string>
+    <string name="sidebar_layout_remove">從側邊欄移除</string>
+    <string name="sidebar_layout_rename_space">重新命名空間</string>
+    <string name="sidebar_layout_space_name">空間名稱</string>
+    <string name="sidebar_layout_add_list">新增固定清單</string>
+    <string name="sidebar_layout_add_icons">新增固定圖示</string>
+    <string name="sidebar_layout_delete_space">刪除空間</string>
+    <string name="sidebar_layout_new_space">新增空間</string>
+    <string name="sidebar_layout_space_default">空間 %1$d</string>
+    <string name="sidebar_layout_remove_list">移除固定清單</string>
+    <string name="sidebar_layout_remove_icons">移除固定圖示</string>
+    <string name="sidebar_layout_empty_list">按住一列並拖到這裡即可固定</string>
+    <string name="sidebar_layout_empty_icons">拖到這裡即可固定為圖示</string>
+    <string name="sidebar_layout_failed">無法變更側邊欄</string>
+    <string name="sidebar_layout_removed">已從側邊欄移除</string>
+    <string name="sidebar_layout_undo">復原</string>
+    <string name="sidebar_layout_new">新增</string>
+    <string name="sidebar_layout_space_options">%1$s 選項</string>
+    <string name="sidebar_layout_spaces">空間</string>
+    <string name="sidebar_layout_pin_avatar">固定為大頭像</string>
+    <string name="sidebar_layout_add_avatars">新增機器人大頭像</string>
+    <string name="sidebar_layout_remove_avatars">移除機器人大頭像</string>
+    <string name="sidebar_layout_empty_avatars">將機器人拖到這裡即可固定為大頭像</string>
+    <string name="sidebar_layout_separate_tabs">分開分頁</string>
+</resources>

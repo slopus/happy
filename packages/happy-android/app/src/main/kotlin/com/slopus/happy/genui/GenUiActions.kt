@@ -17,6 +17,28 @@ data class SecretPrefill(val id: String?, val description: String?, val variable
 /** The four kinds of a Happy Cloud secret, by their wire `type`. */
 enum class ClusterSecretKind(val wire: String) { Endpoint("endpoint"), SshKey("ssh_key"), GitCredential("git_credential"), Environment("environment") }
 
+/**
+ * One page a `handbook_apply` action publishes: the draft [seq] its card
+ * shows, made against the applied [baseRevision] (null for a page never
+ * applied), and what it was reviewed with. A [private] page is its owner's
+ * alone; a [security] one also needs the handbook's `security` right.
+ */
+@Immutable
+data class HandbookPage(
+    val itemId: String,
+    val seq: Long,
+    val baseRevision: Long?,
+    val title: String,
+    val description: String,
+    val alwaysInContext: Boolean,
+    val private: Boolean,
+    val security: Boolean,
+)
+
+/** What the reader may do in the team's handbook, as `GET /v0/handbook` answers it in `access`. */
+@Immutable
+data class HandbookRights(val apply: Boolean, val security: Boolean)
+
 /** Who shows a version: a Happy Agent client, or a Happy Cloud one. Each serves its own secret action. */
 enum class GenUiHostKind { HappyAgent, Cluster }
 
@@ -65,7 +87,10 @@ object GenUiActions {
         is Action.Billing -> true
         is Action.Secret -> origin && host == GenUiHostKind.HappyAgent && capabilities.secretActions
         is Action.ClusterSecret -> origin && host == GenUiHostKind.Cluster && capabilities.secretActions
-        is Action.Tool, is Action.Unsupported -> false
+        // Sent to the origin agent's card route; whether this reader may apply it is [mayApply]'s.
+        is Action.HandbookApply -> origin
+        // Forms live in tool calls only (FORMS.md "Not in this version"); their host runs `submit`.
+        is Action.Tool, is Action.Submit, is Action.Unsupported -> false
     }
 
     /** `secret`'s prefill, or null when it breaks the catalog. */
@@ -120,6 +145,84 @@ object GenUiActions {
 
     /** `billing`, which has no fields: one with any is no action. */
     internal fun billing(o: JsonObject): Action.Billing? = Action.Billing.takeIf { o.closed("type") }
+
+    /**
+     * `handbook_apply`'s pages (desktop's `handbookPage`), or null when any is
+     * off. A card from a server before reviews names its one page in `handbook`.
+     */
+    internal fun handbookApply(o: JsonObject): Action.HandbookApply? {
+        val legacy = o["handbook"] as? JsonObject
+        if (o["pages"] == null && legacy != null) return handbookPage(legacy)?.let { Action.HandbookApply(listOf(it)) }
+        val list = o["pages"] as? JsonArray ?: return null
+        if (list.isEmpty()) return null
+        return Action.HandbookApply(list.map { handbookPage(it as? JsonObject) ?: return null })
+    }
+
+    private fun handbookPage(o: JsonObject?): HandbookPage? {
+        if (o == null) return null
+        val itemId = (o["itemId"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
+        val seq = o.whole("seq")?.takeIf { it > 0 } ?: return null
+        val base = if (o["baseRevision"] == null) null else o.whole("baseRevision")?.takeIf { it > 0 } ?: return null
+        val title = (o["title"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val description = (o["description"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        val always = o.flag("alwaysInContext") ?: return null
+        val private = if (o["private"] == null) false else o.flag("private") ?: return null
+        val security = if (o["security"] == null) false else o.flag("security") ?: return null
+        return HandbookPage(itemId, seq, base, title, description, always, private, security)
+    }
+
+    /**
+     * Whether the reader may approve every one of [pages] (desktop's
+     * `handbookMayApply`): a private page is its owner's, the one person its
+     * card is shown to; a team page needs `apply`, a security page `security`
+     * too. Null until [rights] are read.
+     */
+    fun mayApply(pages: List<HandbookPage>, rights: HandbookRights?): Boolean? {
+        if (pages.all { it.private }) return true
+        if (rights == null) return null
+        return pages.all { it.private || rights.apply && (!it.security || rights.security) }
+    }
+
+    /**
+     * [document] without its handbook approval, for a reader who may not apply
+     * it: the button or press goes, and so does a box left holding nothing, so
+     * no empty footer stays behind.
+     */
+    fun withoutHandbookApproval(document: RenderDocument): RenderDocument {
+        val gone = HashSet<String>()
+        for ((key, e) in document.elements) {
+            if ((e as? Element.Button)?.action is Action.HandbookApply || (e as? Element.Press)?.action is Action.HandbookApply) gone += key
+        }
+        if (gone.isEmpty()) return document
+        // Emptied boxes go too, outward until one keeps a child.
+        while (true) {
+            val emptied = document.elements.filter { (key, e) ->
+                key !in gone && e is Element.Box && e.children.isNotEmpty() && e.children.all { it in gone }
+            }.keys
+            if (emptied.isEmpty()) break
+            gone += emptied
+        }
+        val kept = document.elements.filterKeys { it !in gone }.mapValues { (_, e) ->
+            when (e) {
+                is Element.Box -> e.copy(children = e.children.filter { it !in gone })
+                is Element.Grid -> e.copy(children = e.children.filter { it !in gone })
+                is Element.Scroll -> e.copy(children = e.children.filter { it !in gone })
+                is Element.Press -> e.copy(children = e.children.filter { it !in gone })
+                is Element.Switch -> e.copy(compact = e.compact.filter { it !in gone }, regular = e.regular.filter { it !in gone })
+                else -> e
+            }
+        }
+        return document.copy(root = document.root?.takeIf { it !in gone }, elements = kept)
+    }
+
+    private fun JsonObject.whole(key: String): Long? =
+        (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()?.takeIf { it in -MAX_SAFE..MAX_SAFE }
+
+    private fun JsonObject.flag(key: String): Boolean? =
+        (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()
+
+    /** JavaScript's `Number.MAX_SAFE_INTEGER`, desktop's bound on a whole number. */
+    private const val MAX_SAFE = 9_007_199_254_740_991L
 
     private fun JsonObject.closed(vararg allowed: String): Boolean = keys.all { it in allowed }
 

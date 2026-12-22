@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">このサーバーの全員が使うモデルを選んでください。アクセスは %1$s プラグインが管理します。使用量はサーバーの Happy クレジットに請求されます。</string>
+    <string name="cloud_plugin_add">プロバイダーを追加</string>
+    <string name="cloud_plugin_remove">プロバイダーを削除</string>
+    <string name="cloud_plugin_remove_title">%1$s を削除しますか？</string>
+    <string name="cloud_plugin_remove_body">そのモデルは全員のモデル選択から外れます。%1$s プラグインはインストールされたままです。</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="other">%1$d 個のモデル</item>
+    </plurals>
+</resources>

@@ -5,6 +5,9 @@ kotlin = "2.4.21"
 android-compileSdk = "37"
 android-targetSdk = "36"
 android-minSdk = "26"
+# The calls core's cargo-ndk build, the H decoder's ndk-build, and AGP's stripping and native
+# symbols (app/build.gradle.kts).
+android-ndk = "28.2.13676358"
 java-toolchain = "21"
 
 compose-bom = "2026.09.00"
@@ -16,7 +19,6 @@ webkit = "1.16.0"
 browser = "1.10.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
-swiperefreshlayout = "1.1.0"
 navigation-compose = "2.10.2"
 
 kotlinx-coroutines = "1.11.0"
@@ -24,7 +26,6 @@ kotlinx-serialization = "1.11.0"
 okhttp = "5.5.0"
 bouncycastle = "1.86"
 camerax = "1.6.2"
-play-review = "2.0.2"
 zxing = "3.5.4"
 # slopus/tailcat-kotlin at a pinned commit plus tools/tailcat/patches, built into vendor/maven by tools/tailcat/build.sh.
 tailcat = "0.1.0-705a868-p2"
@@ -34,8 +35,11 @@ lottie = "6.7.1"
 ratex = "0.1.16"
 # Voice's own Play client: the version RevenueCat 10.28.1 already brings, pinned, never ahead of it.
 play-billing = "8.3.0"
+play-review = "2.0.2"
 livekit = "2.26.0"
 gson = "2.10.1"
+# UniFFI's Kotlin loads the calls core (packages/happy-calls-core) through JNA.
+jna = "5.17.0"
 
 junit = "4.13.2"
 robolectric = "4.17"
@@ -56,7 +60,6 @@ androidx-browser = { module = "androidx.browser:browser", version.ref = "browser
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
-androidx-swiperefreshlayout = { module = "androidx.swiperefreshlayout:swiperefreshlayout", version.ref = "swiperefreshlayout" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation-compose" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -81,7 +84,6 @@ okhttp-tls = { module = "com.squareup.okhttp3:okhttp-tls", version.ref = "okhttp
 bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
-play-review = { module = "com.google.android.play:review", version.ref = "play-review" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
@@ -94,9 +96,11 @@ ratex-android = { module = "io.github.erweixin:ratex-android", version.ref = "ra
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 coil-test = { module = "io.coil-kt.coil3:coil-test", version.ref = "coil" }
+play-review = { module = "com.google.android.play:review", version.ref = "play-review" }
 play-billing = { module = "com.android.billingclient:billing", version.ref = "play-billing" }
 livekit = { module = "io.livekit:livekit-android", version.ref = "livekit" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version = "1.7.0" }
 androidx-lifecycle-livedata-ktx = { module = "androidx.lifecycle:lifecycle-livedata-ktx", version.ref = "lifecycle" }
 

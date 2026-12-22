@@ -138,4 +138,12 @@
         <item quantity="other">%1$d 個版本</item>
     </plurals>
     <string name="vaults_no_access">你無權存取此保險庫。</string>
+    <string name="vaults_files_title">檔案</string>
+    <string name="vaults_files_loading">正在載入保險庫…</string>
+    <string name="vaults_files_empty_title">還沒有保險庫</string>
+    <string name="vaults_files_empty_body">你的團隊存放檔案的保險庫會顯示在這裡。</string>
+    <string name="vaults_files_untitled">未命名保險庫</string>
+    <string name="vaults_files_read_only">僅檢視</string>
+    <string name="vaults_files_no_access">無存取權</string>
+    <string name="vaults_files_policy">政策保險庫</string>
 </resources>

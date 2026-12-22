@@ -97,6 +97,7 @@ class MessageSenderVectorsTest {
 /** Sending and the outbox against the fake server: sync.send.test.ts and the transport half of sync.receipts.spec.ts. */
 @RunWith(AndroidJUnit4::class)
 class MessageSenderTest {
+    private var userMessages = 0
     private lateinit var h: AccountHarness
     private val server get() = h.server
     private val store get() = h.store
@@ -104,7 +105,7 @@ class MessageSenderTest {
 
     @Before
     fun setUp() {
-        h = AccountHarness()
+        h = AccountHarness(onUserMessage = { userMessages++ })
         server.addSession("s1", updatedAt = 100, metadata = buildJsonObject { put("path", "/repo"); put("host", "mac"); put("flavor", "claude") })
     }
 
@@ -146,6 +147,7 @@ class MessageSenderTest {
         val result = sender.send("s1", "persist", SendOptions(awaitDelivery = true))
         assertTrue(result is SendResult.Accepted)
         assertEquals(3, server.requestsTo("/v3/sessions/s1/messages").count { it.method == "POST" })
+        assertEquals(1, userMessages)
         assertEquals(1, server.sentRecords("s1").size)
         eventually(message = "row retired") { outbox().isEmpty() }
     }
@@ -162,6 +164,7 @@ class MessageSenderTest {
 
         sender.retry("s1", failed.localId)
         eventually(message = "sent after retry") { server.sentRecords("s1").size == 1 }
+        assertEquals(1, userMessages)
         eventually(message = "row retired") { outbox().isEmpty() }
     }
 
@@ -249,6 +252,7 @@ class MessageSenderTest {
         h.startAndSync()
         val result = sender.send("missing", "do not lose me")
         assertEquals(SendResult.NotSent(MessageSender.NOT_SYNCED), result)
+        assertEquals(0, userMessages)
         assertTrue(server.requestsTo("/v3/sessions/missing/messages").isEmpty())
         assertTrue(store.outbox().isEmpty())
     }

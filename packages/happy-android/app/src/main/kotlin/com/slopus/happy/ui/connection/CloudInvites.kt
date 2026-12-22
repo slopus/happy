@@ -65,7 +65,7 @@ import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.InviteSurface
 import com.slopus.happy.analytics.Screen
-import com.slopus.happy.analytics.ScreenViewedOnce
+import com.slopus.happy.analytics.OverlayShown
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.InviteSource
@@ -157,7 +157,7 @@ internal fun CloudInvitesSheet(
     analyticsAccount: () -> AnalyticsAccount = { AnalyticsAccount.None },
 ) {
     val state by invites.invites.collectAsStateWithLifecycle()
-    ScreenViewedOnce(Screen.TeamInvites, analyticsAccount)
+    OverlayShown(Screen.TeamInvites, analyticsAccount)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -229,7 +229,8 @@ internal fun CloudInvitesSheet(
             onSend = {
                 act(InviteBusy.Email) {
                     val account = analyticsAccount()
-                    val made = TeamInvites.invite(client, address, chosen)
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.InviteSendEmail)
+                    val made = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.InviteEmailSend) { TeamInvites.invite(client, address, chosen) }
                     AnalyticsReasons.inviteCreated(link = false, InviteSurface.Settings, account)
                     email = ""
                     if (made.emailFailed) InviteNotice.EmailFailed(address, made.id, System.currentTimeMillis()) else InviteNotice.Sent(address)
@@ -238,7 +239,8 @@ internal fun CloudInvitesSheet(
             onLink = {
                 act(InviteBusy.Link) {
                     val account = analyticsAccount()
-                    val made = TeamInvites.invite(client, null, chosen)
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.InviteCreateLink)
+                    val made = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.InviteLinkCreate) { TeamInvites.invite(client, null, chosen) }
                     AnalyticsReasons.inviteCreated(link = true, InviteSurface.Settings, account)
                     made.link?.let { InviteNotice.Link(it) } ?: InviteNotice.Refused(R.string.cloud_failed)
                 }
@@ -261,11 +263,13 @@ internal fun CloudInvitesSheet(
         HappyAlert(
             Alert(
                 title = stringResource(R.string.cloud_invites_revoke_title),
-                message = stringResource(R.string.cloud_invites_revoke_message, invite.email ?: stringResource(R.string.cloud_invites_the_link)),
+                message = invite.email?.let { stringResource(R.string.cloud_invites_revoke_message, it) }
+                    ?: stringResource(R.string.cloud_invites_revoke_link_message),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
+                    AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
                     AlertButton(stringResource(R.string.cloud_invites_revoke), destructive = true) {
-                        act(InviteBusy.Invite(invite.id)) { ServerInvites.revoke(client, invite.id); null }
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.InviteRevoke)
+                        act(InviteBusy.Invite(invite.id)) { com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.InviteRevoke) { ServerInvites.revoke(client, invite.id) }; null }
                     },
                 ),
             ),

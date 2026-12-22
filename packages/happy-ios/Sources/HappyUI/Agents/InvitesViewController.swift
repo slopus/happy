@@ -10,6 +10,8 @@ import UIKit
 /// the past ones (accepted, expired, revoked, used up). A link is shown
 /// once, as it was made, to share before the sheet closes.
 final class InvitesViewController: DirectoryPageViewController, UITextFieldDelegate {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teamInvites }
+
     enum Notice: Equatable {
         case sent(String)
         case emailFailed(String, TeamInvite)
@@ -63,7 +65,10 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         super.viewDidLoad()
         view.accessibilityIdentifier = "invites"
         scroll.keyboardDismissMode = .interactive
-        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        let close = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            Analytics.shared.controlUsed(.close, on: .teamInvites)
+            self?.dismiss(animated: true)
+        })
         close.accessibilityIdentifier = "invites-close"
         navigationItem.rightBarButtonItem = close
         emailField.font = SettingsCardView.RowView.titleFont
@@ -82,11 +87,6 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         emailField.delegate = self
         emailField.addTarget(self, action: #selector(edited), for: .editingChanged)
         scroll.addSubview(emailField)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.teamInvites)
     }
 
     override func viewDidLayoutSubviews() {
@@ -205,6 +205,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     static func detail(_ invite: ServerInvite, teams: [String], now: Date = Date()) -> String {
         typealias Text = Strings.Invites
         let relative = RelativeDateTimeFormatter()
+        relative.locale = AppLocalization.locale
         relative.dateTimeStyle = .named
         func when(_ text: String?) -> String? { ServerInvite.date(text).map { relative.localizedString(for: $0, relativeTo: now) } }
         var parts = [Strings.Members.standing(owner: invite.owner, teams: teams)]
@@ -234,9 +235,11 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         holdOpen(true)
         reload()
         let client = session.client, grant = grant, connection = session.accountID
+        let attempt = Analytics.shared.configStarted(email == nil ? .inviteLinkCreate : .inviteEmailSend, on: .teamInvites)
         Task { @MainActor [weak self] in
             do {
                 let invite = try await client.invite(email: email, teams: grant.teams, owner: grant.owner)
+                attempt.succeeded()
                 Analytics.shared.inviteCreated(email: email != nil, owner: grant.owner, onboarding: false, connection: connection)
                 guard let self else { return }
                 if let email {
@@ -247,6 +250,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
                     if let url = invite.link, onScreen { share(url) }
                 }
             } catch {
+                attempt.ended(error)
                 self?.notice = .refused(Self.words(error))
             }
             guard let self else { return }
@@ -288,19 +292,26 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         // The server refuses an owner invite's email from a non-owner, and
         // any within a minute of the last.
         if !invite.isLink, !invite.owner || isOwner {
-            let resend = UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in self?.resend(invite) }
+            let resend = UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in
+                Analytics.shared.controlUsed(.inviteSendEmail, on: .teamInvites)
+                self?.resend(invite)
+            }
             resend.isEnabled = invite.resendable()
             sheet.addAction(resend)
         }
-        sheet.addAction(UIAlertAction(title: Text.revoke, style: .destructive) { [weak self] _ in self?.confirmRevoke(invite) })
-        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        sheet.addAction(UIAlertAction(title: Text.revoke, style: .destructive) { [weak self] _ in
+            Analytics.shared.controlUsed(.inviteRevoke, on: .teamInvites)
+            self?.confirmRevoke(invite)
+        })
+        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { _ in Analytics.shared.controlUsed(.cancel, on: .teamInvites) })
         present(sheet: sheet, at: "invite-\(invite.id)")
     }
 
     private func confirmRevoke(_ invite: ServerInvite) {
         typealias Text = Strings.Invites
         Task { @MainActor [weak self] in
-            guard let self, await Alerts.confirm(Text.revokeTitle, Text.revokeMessage(invite.email), confirmTitle: Text.revokeAction, destructive: true, on: self) else { return }
+            guard let self, await Alerts.confirm(Text.revokeTitle, Text.revokeMessage(invite.email), confirmTitle: Text.revokeAction, destructive: true, on: self,
+                                                 dialog: .inviteRevokeConfirm) else { return }
             // Accepted, expired or revoked elsewhere while it was asked: the list says so.
             guard directory.invites?.first(where: { $0.id == invite.id })?.stage == .pending else { return reload() }
             revoke(invite)
@@ -308,7 +319,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     }
 
     func revoke(_ invite: ServerInvite) {
-        act(invite, failure: Strings.Invites.notRevoked) { client in
+        act(invite, .inviteRevoke, on: .inviteRevokeConfirm, failure: Strings.Invites.notRevoked) { client in
             try await client.revokeInvite(invite.id)
             // Its link, if shown, no longer works.
             return { controller in if controller.notice?.invite == invite.id { controller.notice = nil } }
@@ -316,21 +327,25 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     }
 
     func resend(_ invite: ServerInvite) {
-        act(invite, failure: Strings.Invites.notSent) { client in
+        act(invite, .inviteEmailSend, on: .teamInvites, failure: Strings.Invites.notSent) { client in
             let sent = try await client.resendInvite(invite.id)
             return { controller in controller.notice = sent.emailFailed ? .emailFailed(invite.email ?? "", sent) : .sent(invite.email ?? "") }
         }
     }
 
-    private func act(_ invite: ServerInvite, failure: String, _ change: @escaping @Sendable (AgentClient) async throws -> @MainActor @Sendable (InvitesViewController) -> Void) {
+    private func act(_ invite: ServerInvite, _ action: AnalyticsEvent.ConfigAction, on screen: AnalyticsEvent.Screen, failure: String,
+                     _ change: @escaping @Sendable (AgentClient) async throws -> @MainActor @Sendable (InvitesViewController) -> Void) {
         guard managesMembers, busy.insert(invite.id).inserted else { return }
         reload()
         let client = session.client
+        let attempt = Analytics.shared.configStarted(action, on: screen)
         Task { @MainActor [weak self] in
             do {
                 let apply = try await change(client)
+                attempt.succeeded()
                 if let self { apply(self) }
             } catch {
+                attempt.ended(error)
                 self?.refused(failure, error)
             }
             self?.busy.remove(invite.id)
@@ -344,6 +359,8 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
 /// give, and the server's own teams it puts them in. Everyone is in
 /// Members, which needs no choosing.
 final class InviteGrantViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .inviteCreate }
+
     private let teams: [Team]
     /// The teams the reader may give: none giving what they don't hold.
     private let givable: Set<String>

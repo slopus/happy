@@ -3,6 +3,7 @@ import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
+import SafariServices
 import UIKit
 import WebKit
 
@@ -28,6 +29,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let artifactID: String?
     private var page: BrowserPage?
     private(set) var web: WKWebView?
+    private var spaceInsets: LayoutInsets?
     private var loading: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private let progressView = BrowserProgressView()
@@ -111,7 +113,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         shareItem.accessibilityLabel = Strings.Browser.share
         shareItem.accessibilityIdentifier = "browser-share"
         for child in [failureView, progressView] { view.addSubview(child) }
-        progressView.isHidden = isApp
+        progressView.isHidden = isApp || page?.isSpace == true
         installHeader()
         if let session {
             linkWatch = session.watchHeader { [weak self] state in self?.linkChanged(state) }
@@ -136,7 +138,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     /// Back and forward, then reload and share, at the header's right in
     /// two glass groups; the system back button keeps the left.
     private func installHeader() {
-        guard !isApp else { return }
+        guard !isApp, page?.isSpace != true else { return }
         let item = header.navigationItem
         item.rightBarButtonItems = [shareItem, reloadItem, .fixedSpace(0), forwardItem, backItem]
         updateHeader()
@@ -207,12 +209,48 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     private func makePage(_ web: WKWebView) {
         web.allowsBackForwardNavigationGestures = true
+        if page?.isSpace == true {
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            web.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
+        }
         // Until the page paints, the screen's own surface shows through:
         // no white flash in dark mode.
         web.isOpaque = false
         web.backgroundColor = UIColor(Palette.surface)
         web.scrollView.backgroundColor = UIColor(Palette.surface)
-        HeaderBar.edge(web.scrollView, in: header)
+        if page?.isSpace != true { HeaderBar.edge(web.scrollView, in: header) }
+    }
+
+    /// Only the main frame of this private Space gets numeric offsets. No
+    /// script message handler or grant channel is exposed to the page.
+    /// A new document needs the current values before its first script.
+    func setSpaceInsets(_ insets: LayoutInsets) {
+        guard let page, page.isSpace, spaceInsets != insets else { return }
+        spaceInsets = insets
+        let script = Self.spaceInsetScript(insets)
+        let controller = page.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private static func spaceInsetScript(_ insets: LayoutInsets) -> String {
+        func px(_ n: CGFloat) -> String { String(Double(n.isFinite ? max(0, n) : 0)) }
+        return """
+        (() => {
+            const detail = {top:\(px(insets.top)),right:\(px(insets.right)),bottom:\(px(insets.bottom)),left:\(px(insets.left))};
+            const style = document.documentElement?.style;
+            if (!style) return;
+            let changed = false;
+            for (const [side, value] of Object.entries(detail)) {
+                const name = '--happy-inset-' + side;
+                if (style.getPropertyValue(name) === value + 'px') continue;
+                style.setProperty(name, value + 'px');
+                changed = true;
+            }
+            if (changed) window.dispatchEvent(new CustomEvent('happy:insetschange', {detail}));
+        })();
+        """
     }
 
     /// Nothing of the browser's: no swipe back or forward, no link
@@ -463,20 +501,33 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     /// The page as it is now: where it went, or the address that failed.
     private var currentURL: URL { BrowserPolicy.Loopback.shown((problem != nil ? failedURL : nil) ?? web?.url ?? originalURL) }
-    private var shareURL: URL { artifactID == nil ? currentURL : originalURL }
+    /// An artifact's page goes as the artifact's own link, which opens from
+    /// anywhere (`CopyLinkItem`: the server's web address, or a share
+    /// link): never the page's own origin, which only this phone serves.
+    private var artifactLink: URL? {
+        guard let artifactID, let session else { return nil }
+        return CopyLinkItem.link(.reference(.init(kind: .artifact, id: artifactID)), in: session).flatMap(URL.init(string:))
+    }
+    private var shareURL: URL { artifactLink ?? (artifactID == nil ? currentURL : originalURL) }
+
+    /// An artifact's files, each to share or save, after the link: what
+    /// the artifact's screen offers (`ArtifactViewController`).
+    var fileActions: (() -> [UIMenuElement])?
 
     func shareActions() -> [UIMenuElement] {
+        let files = fileActions?() ?? []
+        // A page only this phone serves has no address to give anyone.
+        guard !Self.isSynthetic(shareURL) else { return files }
         var actions: [UIMenuElement] = [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
-        guard !Self.isSynthetic(shareURL) else { return actions }
         let url = shareURL
         actions.append(UIAction(title: Strings.Browser.copyLink, image: .icon(.ionicons("copy-outline"), size: 20)) { _ in UIPasteboard.general.url = url })
         actions.append(UIAction(title: Strings.Browser.openInSafari, image: .icon(.ionicons("globe-outline"), size: 20)) { _ in UIApplication.shared.open(url) })
+        if !files.isEmpty { actions.append(UIMenu(options: .displayInline, children: files)) }
         return actions
     }
 
     private func presentShare() {
-        let item: Any = Self.isSynthetic(originalURL) && artifactID != nil ? "<happy-artifact id=\"\(artifactID!)\"/>" : shareURL
-        let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: [shareURL], applicationActivities: nil)
         controller.popoverPresentationController?.sourceItem = shareItem
         present(controller, animated: true)
     }
@@ -488,7 +539,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let layout = BrowserLayout(size: view.bounds.size, top: view.safeAreaInsets.top)
         web?.frame = layout.web
         // An app has no header: its page runs under nothing.
-        if !isApp { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
+        if !isApp && page?.isSpace != true { web?.obscuredContentInsets = UIEdgeInsets(layout.obscured) }
         progressView.frame = layout.progress
         if isApp, let scrollView = web?.scrollView, !scrollView.isScrollEnabled {
             // WebKit gives the pinch back with each new page.
@@ -523,6 +574,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A rotation may have overlapped a provisional navigation.
+        if let spaceInsets { webView.evaluateJavaScript(Self.spaceInsetScript(spaceInsets), completionHandler: nil) }
         // A page arrived: whatever failed before it is behind it now.
         if problem != nil { clearFailure() }
         reopenRetry.end()
@@ -590,7 +643,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             return .cancel
         }
         if BrowserPolicy.isInPage(url) { return .allow }
-        if mainFrame, action.navigationType == .linkActivated, HappyShareLink.parse(url.absoluteString) != nil {
+        if mainFrame, action.navigationType == .linkActivated,
+           HappyShareLink.parse(url.absoluteString) != nil || CloudWebLink.parse(url.absoluteString) != nil {
             openHappyLink(url.absoluteString)
             return .cancel
         }
@@ -604,7 +658,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         if mainFrame, let page,
            BrowserPolicy.Authority(url: BrowserPolicy.Loopback.alias(url) ?? url) != BrowserPolicy.Authority(url: page.url),
-           artifactID != nil, action.navigationType == .linkActivated {
+           artifactID != nil || page.isSpace, action.navigationType == .linkActivated {
             openBrowser(url, session: session, agentID: agentID)
             return .cancel
         }
@@ -630,19 +684,28 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID) }
+        if action.targetFrame == nil, let url = action.request.url { openBrowser(url, session: session, agentID: agentID, proxied: true) }
         return nil
     }
 }
 
 extension UIViewController {
-    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil) {
+    /// `proxied`: a window a page in the in-app browser opened, which stays
+    /// on that page's network wherever it goes.
+    func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil, proxied: Bool = false) {
         // A Happy Cloud invite opens on its invite, in the app, before any
         // browser is made for it: its token is in no web view, no history
         // and no other app.
         if let invite = CloudInviteLink(url: url) { return openCloudInvite(invite) }
-        // A share link is a Happy link, opened in the app and never in a browser.
-        if HappyShareLink.parse(url.absoluteString) != nil { return openHappyLink(url.absoluteString) }
+        // A share link or a server's web link is a Happy link, opened in
+        // the app and never in a browser.
+        if HappyShareLink.parse(url.absoluteString) != nil || CloudWebLink.parse(url.absoluteString) != nil {
+            return openHappyLink(url.absoluteString)
+        }
+        // A web page opens in Safari over the app, on the phone's network,
+        // so it needs no computer to be connected; only a loopback address
+        // names the agent's computer and goes through it.
+        if !proxied, BrowserPolicy.opensLocally(url) { return present(SFSafariViewController(url: url), animated: true) }
         let session = session ?? browserConnection()
         guard BrowserPolicy.route(url, connected: session != nil) != .system else { UIApplication.shared.open(url); return }
         let browser = BrowserViewController(url: url, session: session, agentID: agentID)
@@ -692,9 +755,10 @@ extension UIView {
 }
 
 extension UIViewController {
-    /// A Happy link, `happy://<instanceId>/…` or a link.happy.page share
-    /// link, opened as one from outside the app opens (`InstanceLinkRoute`):
-    /// on the connection to the server it names, or not at all.
+    /// A Happy link, `happy://<instanceId>/…`, a link.happy.page share
+    /// link or a Happy Cloud server's web link, opened as one from outside
+    /// the app opens (`InstanceLinkRoute`): on the connection to the server
+    /// it names, or not at all.
     func openHappyLink(_ text: String) {
         NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: view.window, userInfo: ["link": text])
     }

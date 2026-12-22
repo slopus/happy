@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 /// Device QA for the chat (`HappyChatHarness
@@ -573,12 +574,11 @@ final class ChatUltraQATests: XCTestCase {
     func testC2LiveStreamHistoryAndSend() {
         prepare()
         defer { finish() }
-        // The reply starts 0.8 s after the chat subscribes. Nothing reads the
-        // app until it has finished: a read stalls the stream's frames.
-        launchChat("live", clip: "c2-live")
+        // Launching and taking the first screenshot can outlast the whole
+        // reply. Start it with the first drag so the two really overlap.
+        launchChat("live", clip: "c2-live", extra: ["-streamOnFirstTouch"])
         Thread.sleep(forTimeInterval: 1.4)
-        mark("streaming")
-        screenshot("01-streaming-at-newest")
+        screenshot("01-newest-before-stream")
         mark("drag into history while streaming")
         move(older: true, by: size.height * 0.45)
         Thread.sleep(forTimeInterval: 0.8)
@@ -841,9 +841,14 @@ final class ChatUltraQATests: XCTestCase {
         covered("the open Write's drawing", "\(opened.native ? "native canvas" : "tiled bitmaps"), plan \(opened.height) pt")
         var bar = showMoreBar(in: report, row: tool.row)
         var followed = 0
-        while bar == nil, followed < 4, rowEndsBelowDock(tool.row) {
+        // An expanded 280-line diff spans several screens. Bound the search
+        // by the actual drawing's height and leave room for drag slop.
+        let distance = size.height * 0.45
+        let limit = Int(ceil(opened.height / distance)) + 2
+        while bar == nil, followed < limit, let row = rowEntry(tool.row, in: report),
+              row.frame.maxY > (rect(report["dock"])?.minY ?? size.height) - 20 {
             followed += 1
-            step("follow the Write down \(followed)", quiet: 1.2, expect: .scroll) { move(older: false, by: size.height * 0.35) }
+            step("follow the Write down \(followed)", quiet: 1.2, expect: .scroll) { move(older: false, by: distance) }
             report = controls()
             bar = showMoreBar(in: report, row: tool.row)
         }
@@ -876,10 +881,35 @@ final class ChatUltraQATests: XCTestCase {
 
     // MARK: C4 Markdown, links, copy, pictures
 
-    func testC4MarkdownLinksCopyPictures() {
+    func testC4MarkdownLinksCopyPictures() throws {
         prepare()
         defer { finish() }
-        launchChat("markdown", clip: "c4-markdown")
+        // Load a real HTTP image without reaching a public image host.
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        let listener = try NWListener(using: parameters)
+        defer { listener.cancel() }
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 72)).pngData { drawing in
+            UIColor.systemBlue.setFill()
+            drawing.fill(CGRect(x: 0, y: 0, width: 160, height: 72))
+            UIColor.white.setFill()
+            for y in [12, 32, 52] { drawing.fill(CGRect(x: 12, y: y, width: 136, height: 8)) }
+        }
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, error in
+                guard data != nil, error == nil else { connection.cancel(); return }
+                let header = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: \(png.count)\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(header.utf8) + png, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        // Before .ready the listener can still report .any (port zero).
+        let ready = expectation(description: "Markdown image server listening on loopback")
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.fulfill() } }
+        listener.start(queue: .global())
+        wait(for: [ready], timeout: 5)
+        let port = try XCTUnwrap(listener.port.flatMap { $0 == .any ? nil : $0 })
+        launchChat("markdown", clip: "c4-markdown", extra: ["-qaImagePort", String(port.rawValue)])
         assertReady("open")
         screenshot("01-newest")
 
@@ -915,7 +945,9 @@ final class ChatUltraQATests: XCTestCase {
                 XCTAssertTrue(wait(5) { (state()["listInWindow"] as? Bool) == true }, "back in the chat from the selection screen")
             }
         }
-        if let option = find("choose an option", moves: 4, { $0.action.hasPrefix("option:") }) {
+        // A partly covered first option can send this tap to the title
+        // instead, jumping to the oldest message. Use the next option.
+        if let option = find("choose an option", moves: 4, { $0.action == "option:Write the keyboard test" }) {
             screenshot("06-options")
             let before = rowCount()
             mark("choose \(option.action)")
@@ -935,9 +967,18 @@ final class ChatUltraQATests: XCTestCase {
             screenshot("09-attached-pictures")
             actedVisually("an attached picture", "09-attached-pictures")
         }
-        if seekNative("a Markdown web image", kind: "webImage", moves: 6) != nil {
+        // The other image deliberately fails. Keep the diagram on screen
+        // while its HTTP response is decoded, before moving to the table.
+        let diagram = "The anchoring diagram"
+        if seekNative("a Markdown web image", kind: "webImage", moves: 6, { native, _ in
+            native["alt"] as? String == diagram
+        }) != nil {
+            let decoded = wait(8) {
+                natives(controls()).contains { $0["alt"] as? String == diagram && $0["loaded"] as? Bool == true }
+            }
+            require("decode the Markdown image", decoded, "the local diagram stayed blank")
             screenshot("10-web-image")
-            actedVisually("a Markdown web image", "10-web-image (loaded from the network: a blank box is a load failure, not a pass)")
+            covered("a Markdown web image", "10-web-image loaded from the test server")
         }
         if let opener = find("open a message's own screen", moves: 0, required: false, { $0.action.hasPrefix("open:") || $0.action.hasPrefix("openFile:") }) {
             step("open \(opener.action)", quiet: 1.5) { tap(opener.center) }
@@ -962,24 +1003,35 @@ final class ChatUltraQATests: XCTestCase {
         step("fling back", quiet: 2.5, expect: .scroll) { fling(older: true) }
         screenshot("13-after-reuse")
         var opened = false
+        var towardsHistory = true
         for index in 0...4 where !opened {
             let report = controls()
             if let link = (report["links"] as? [[String: Any]])?.first(where: {
+                guard $0["url"] as? String == "https://notes.invalid/anchoring" else { return false }
                 guard let point = $0["p"] as? [NSNumber], point.count == 2 else { return false }
                 return reachable(CGRect(x: point[0].doubleValue - 5, y: point[1].doubleValue - 5, width: 10, height: 10), in: report)
             }), let point = link["p"] as? [NSNumber] {
                 mark("link \(link["url"] ?? "")")
                 tap(CGPoint(x: point[0].doubleValue, y: point[1].doubleValue))
-                opened = app.wait(for: .runningBackground, timeout: 6)
-                require("open a link", opened, opened ? "\(link["url"] ?? "") opened outside the app" : "the app stayed in front")
+                // Public links present Safari over the chat. Its own Close
+                // button is the way back, even when the page is offline.
+                let close = app.buttons["Close"]
+                opened = close.waitForExistence(timeout: 10) && app.state == .runningForeground
+                require("open a link", opened, opened ? "Safari opened over the chat" : "no Safari close button")
+                guard opened else { break }
                 screenshot("14-link-opened")
-                app.activate()
-                Thread.sleep(forTimeInterval: 1.5)
+                close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(wait(5) { (state()["listInWindow"] as? Bool) == true }, "back in the chat from Safari")
                 screenshot("15-returned")
                 break
             }
             if index < 4 {
-                step("seek a link \(index + 1)", quiet: 1.2, expect: .scroll) { move(older: true, by: size.height * 0.35) }
+                // A fling may already have reached the oldest message,
+                // putting the notes link below the composer.
+                let position = state()
+                if number(position["maxVisibleMinY"]) - number(position["visibleMinY"]) < 1 { towardsHistory = false }
+                step("seek a link \(index + 1)", quiet: 1.2, expect: .scroll) { move(older: towardsHistory, by: size.height * 0.35) }
             } else {
                 require("open a link", false, "no link on screen in 4 moves")
             }
@@ -994,15 +1046,19 @@ final class ChatUltraQATests: XCTestCase {
         launchChat("question", clip: "c5-question")
         assertReady("open")
         screenshot("01-question")
-        if let first = find("answer an inline question", moves: 3, { $0.action.hasPrefix("question:") }) {
+        // Two question cards can be on screen. Select different answers
+        // to the same multi-select question, then submit that card.
+        if let first = find("answer an inline question", moves: 3, { $0.action.hasPrefix("question:") && $0.action.hasSuffix(":platform:0") }) {
             step("choose an inline option", quiet: 1) { tap(first.center) }
             let report = controls()
-            if let second = hits(report).first(where: { $0.action.hasPrefix("question:") && $0.action.hasSuffix(":2") && reachable($0.frame, in: report) }) {
+            if let second = hits(report).first(where: { $0.row == first.row && $0.action.hasSuffix(":platform:2") && reachable($0.frame, in: report) }) {
                 step("choose another option", quiet: 1) { tap(second.center) }
+            } else {
+                require("choose another option", false, "the Platform question has no reachable third choice")
             }
             screenshot("02-inline-chosen")
             let after = controls()
-            if let submit = hits(after).first(where: { $0.action.hasPrefix("submit:") && reachable($0.frame, in: after) }) {
+            if let submit = hits(after).first(where: { $0.row == first.row && $0.action.hasPrefix("submit:") && reachable($0.frame, in: after) }) {
                 step("submit inline answers", quiet: 1.5) { tap(submit.center) }
                 screenshot("03-inline-submitted")
                 actedVisually("answer an inline question", "02-inline-chosen, 03-inline-submitted")
@@ -1282,8 +1338,9 @@ final class ChatUltraQATests: XCTestCase {
                 require("switch worktree tabs", false, "no \(tab) tab under the header")
                 break
             }
-            let frame = button.frame
-            step("tab \(tab)", quiet: 2.5) { tap(CGPoint(x: frame.midX, y: frame.midY)) }
+            // The centre of a clipped tab can sit behind the + button.
+            // Use the accessible hit point in its visible portion.
+            step("tab \(tab)", quiet: 2.5) { button.tap() }
             assertReady("tab \(tab)")
             screenshot(shot)
             let selected = app.buttons.matching(NSPredicate(format: "label == %@", tab)).allElementsBoundByIndex.contains { $0.isSelected }
@@ -1309,11 +1366,9 @@ final class ChatUltraQATests: XCTestCase {
     /// its own with no bar until 2621dfe58, and had the switcher at the
     /// left and a settings gear at the right until d0ca0184b.
     ///
-    /// A phone's contract only. A window at least 768 points wide is a
-    /// tablet layout, whose blank root beside the sidebar is changing in
-    /// the header work: it is recorded as not judged, not asserted.
+    /// Home in a split layout has a sidebar instead of a phone bar.
     private func requireHomeBar(_ when: String) {
-        guard app.windows.firstMatch.frame.width < 768 else {
+        guard UIDevice.current.userInterfaceIdiom != .pad || app.windows.firstMatch.frame.width < 768 else {
             covered("Home's bar \(when)", "not judged: tablet layout")
             return
         }
@@ -1342,10 +1397,9 @@ final class ChatUltraQATests: XCTestCase {
     }
 
     /// Home has its own bar (`requireHomeBar`), a chat has the bar in
-    /// portrait, and Settings has the ordinary bar. In landscape a chat has
-    /// no bar on a phone layout; a window at least 768 points wide is a
-    /// tablet layout (`TabletBreakpoint`), where the chat beside the sidebar
-    /// keeps its bar (`chatHidesHeaderInLandscape`).
+    /// portrait, and Settings has the ordinary bar. A chat keeps its bar
+    /// in landscape. Only iPad uses the sidebar (`ShellViewController`),
+    /// even when an iPhone's landscape width is over 768 points.
     /// Every check is of the screen at rest. The back swipe let go early is
     /// only attempted: a swipe that never began passes the same checks, so
     /// whether it began and turned back, and any bar flashing during a
@@ -1412,12 +1466,13 @@ final class ChatUltraQATests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         assertReady("open landscape")
         let width = app.windows.firstMatch.frame.width
-        if width >= 768 {
-            let bars = shownBars()
+        let bars = shownBars()
+        if UIDevice.current.userInterfaceIdiom == .pad && width >= 768 {
             require("a chat beside the sidebar has its bar in a landscape tablet layout",
                     bars.count == 1 && bars[0].frame.minX > 0, "window \(width) wide, \(bars.map { $0.frame })")
         } else {
-            require("a chat has no bar in landscape", shownBars().isEmpty, "window \(width) wide, \(shownBars().map { $0.frame })")
+            require("a phone chat keeps its full-width bar in landscape",
+                    bars.count == 1 && abs(bars[0].frame.width - width) < 1, "window \(width) wide, \(bars.map { $0.frame })")
         }
         screenshot("07-chat-landscape")
         mark("rotate portrait")
@@ -1491,19 +1546,19 @@ final class ChatUltraQATests: XCTestCase {
 
     private func menuElements() -> Int { app.buttons.count + app.menuItems.count }
 
-    /// The composer's chips and its add menu open and close, and the
-    /// primary button offers voice when empty and Send with text. Nothing
-    /// is chosen: a choice would change the session's modes. Voice isn't
-    /// started: it asks for the microphone (a system prompt this suite
-    /// never answers), then the server for voice credentials.
+    /// A Happy chat has Send, enabled with a draft. Calls start on Home.
+    /// The composer's chips and attachment sheet open and close without
+    /// sending anything or changing the session's modes.
     func testC9ComposerControlsAndVoiceEntry() {
         prepare()
         defer { finish() }
         launchChat("markdown", clip: "c9-composer")
         assertReady("open")
         screenshot("01-composer")
-        let voice = app.buttons[voiceLabel]
-        require("voice entry offered on an empty composer", voice.exists, voice.exists ? "\(voiceLabel) at \(voice.frame)" : "no \(voiceLabel) button")
+        let send = app.buttons["Send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertFalse(send.isEnabled)
+        XCTAssertFalse(app.buttons[voiceLabel].exists)
         notCovered("start and close voice", "starting voice asks for the microphone (a system prompt) and the server for voice credentials")
 
         for chip in ["MODEL", "PERMISSION MODE", "EFFORT"] {
@@ -1521,9 +1576,8 @@ final class ChatUltraQATests: XCTestCase {
                 covered("\(chip) menu", "the chip opened no menu (no choices in this fixture): elements \(before) → \(opened)")
                 continue
             }
-            // Outside the menu, over the header's title: dismisses it
-            // without choosing.
-            tap(CGPoint(x: size.width / 2, y: 69))
+            // Outside the menu and below the title, which opens Details.
+            tap(CGPoint(x: size.width - 10, y: size.height * 0.25))
             Thread.sleep(forTimeInterval: 1)
             let closed = menuElements()
             let stayed = (state()["listInWindow"] as? Bool) == true
@@ -1538,15 +1592,13 @@ final class ChatUltraQATests: XCTestCase {
         if add.exists {
             let frame = add.frame
             step("open the add menu", quiet: 1.2) { tap(CGPoint(x: frame.midX, y: frame.midY)) }
-            let alert = app.alerts.firstMatch
-            let shown = alert.waitForExistence(timeout: 3)
+            let sheet = app.descendants(matching: .any)["attach-sheet"]
+            let shown = sheet.waitForExistence(timeout: 5)
             screenshot("03-add-menu")
             if shown {
-                // Never "Paste from Clipboard": that raises the paste prompt.
-                alert.buttons["Cancel"].tap()
-                Thread.sleep(forTimeInterval: 0.8)
+                app.buttons["attach-close"].tap()
             }
-            require("add menu opens and cancels", shown && !app.alerts.firstMatch.exists, shown ? "offered and cancelled" : "no add menu")
+            require("attachment sheet opens and cancels", shown && sheet.waitForNonExistence(timeout: 5), shown ? "offered and cancelled" : "no sheet")
         } else {
             notCovered("add menu", "no Add photo button in this fixture's composer")
         }
@@ -1555,15 +1607,15 @@ final class ChatUltraQATests: XCTestCase {
         step("focus composer", quiet: 1.5) { tap(CGPoint(x: field.midX, y: field.midY)) }
         app.typeText("Draft")
         Thread.sleep(forTimeInterval: 0.6)
-        let sendShown = app.buttons["Send"].exists
+        let sendShown = send.exists && send.isEnabled
         let voiceGone = !app.buttons[voiceLabel].exists
         screenshot("04-send-with-text")
         app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
         Thread.sleep(forTimeInterval: 0.6)
-        let voiceBack = app.buttons[voiceLabel].exists
-        screenshot("05-voice-again")
-        require("primary button: voice when empty, Send with text", sendShown && voiceGone && voiceBack,
-                "Send with text \(sendShown), voice hidden \(voiceGone), voice back once empty \(voiceBack)")
+        let cleared = send.exists && !send.isEnabled && !app.buttons[voiceLabel].exists
+        screenshot("05-send-disabled")
+        require("primary button: Send enabled only with a draft", sendShown && voiceGone && cleared,
+                "Send with text \(sendShown), voice hidden \(voiceGone), disabled when empty \(cleared)")
         step("dismiss keyboard", quiet: 1.5) {
             drag(CGPoint(x: size.width / 2, y: size.height * 0.3), CGPoint(x: size.width / 2, y: size.height - 4), velocity: 1500)
         }

@@ -46,7 +46,10 @@ float sstep(float e0, float e1, float x) {
 // [-π/2, π/2], and a degree-11 Taylor series finishes it.
 float psin(float x) {
   float k = floor(x * 0.15915494309189535 + 0.5);
-  float r = x - k * 6.28125;
+  // Keep the two terms separate even under fast math. Reassociating
+  // them into one rounded 2π changes the lattice and the entire contour.
+  // The first remainder stays inside this bound for all avatar coordinates.
+  float r = clamp(x - k * 6.28125, -65536.0, 65536.0);
   r -= k * 0.0019353071795864769;
   if (r > 1.5707963267948966) r = 3.141592653589793 - r;
   if (r < -1.5707963267948966) r = -3.141592653589793 - r;

@@ -1019,7 +1019,10 @@ final class ChatUltraQAProbe: NSObject {
                 case is DiffShowMoreBar: native["k"] = "showMore"
                 case is ChatMermaidView: native["k"] = "mermaid"
                 case is ChatAttachmentView: native["k"] = "attachment"
-                case is ChatWebImageView: native["k"] = "webImage"
+                case let image as ChatWebImageView:
+                    native["k"] = "webImage"
+                    native["loaded"] = image.image != nil
+                    native["alt"] = image.accessibilityLabel
                 default:
                     guard NSStringFromClass(type(of: view)) == "WKWebView" else { continue }
                     native["k"] = "webView"
@@ -1067,6 +1070,12 @@ final class ChatUltraQAProbe: NSObject {
         case .openArtifact(let artifact): "artifact:\(artifact.id)"
         case .openPipelineRun(let runId, _): "pipelineRun:\(runId)"
         case .toggleTurn(let turn): "turn:\(turn)"
+        case .openPerson(let userId): "person:\(userId)"
+        case .openCall(let callId): "call:\(callId)"
+        case .react(let messageId, let emoji): "react:\(messageId):\(emoji)"
+        case .openSpace(let id, _): "space:\(id)"
+        case .openReply(let messageId): "reply:\(messageId)"
+        case .openForwarded(let channelId, let messageId): "forwarded:\(channelId):\(messageId)"
         case .openURL(let url): "url:\(url.prefix(60))"
         case .linkButton(let url, _): "linkButton:\(url.prefix(60))"
         case .copyMenu: "copyMenu"

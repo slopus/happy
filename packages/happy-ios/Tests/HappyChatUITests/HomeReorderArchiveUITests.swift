@@ -4,7 +4,7 @@ import XCTest
 /// computer keeps moves and archives as the daemon does): a task held still
 /// lifts without a preview and goes back where it was, a task held and
 /// moved up past another lands there and stays once the computer has it,
-/// and a task swiped all the way across is archived.
+/// and a full swipe removes a task from the person's list without archiving.
 /// `HAPPY_RECORD_SECONDS` records what the window draws meanwhile
 /// (`-recordFrames`).
 @MainActor
@@ -25,7 +25,7 @@ final class HomeReorderArchiveUITests: XCTestCase {
         return condition()
     }
 
-    func testAHeldTaskMovesAndASwipedTaskArchives() {
+    func testAHeldTaskMovesAndASwipedTaskLeavesTheList() {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "groupedHome"]
         if let seconds = ProcessInfo.processInfo.environment["HAPPY_RECORD_SECONDS"] { app.launchArguments += ["-recordFrames", seconds] }
@@ -60,18 +60,19 @@ final class HomeReorderArchiveUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         XCTAssertLessThan(report.frame.minY, landing.frame.minY, "the task went back")
 
-        // Swiped all the way across: archived, its row gone.
+        // Draw the whole gesture across the card. A fast flick can release
+        // before 55% of the card has moved, leaving Remove exposed instead.
         let onboarding = app.descendants(matching: .any)["row:space:Onboarding emails"]
         XCTAssertTrue(onboarding.exists)
         let right = onboarding.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
         let left = onboarding.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
-        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0.1)
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(wait { !onboarding.exists }, "the swiped task is still listed")
-        shot("3-archived")
+        shot("3-removed")
         Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertFalse(onboarding.exists, "the archived task came back")
+        XCTAssertFalse(onboarding.exists, "the removed task came back")
 
-        // A short swipe stands it open on Archive; a tap elsewhere puts it back.
+        // A short swipe stands it open on Remove; a tap elsewhere puts it back.
         let crash = app.descendants(matching: .any)["row:space:Fix login crash"]
         let start = crash.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
         let open = crash.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.5))

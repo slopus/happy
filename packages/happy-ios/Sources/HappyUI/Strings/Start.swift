@@ -5,35 +5,43 @@ extension Strings {
     /// Android's are.
     public enum Start {
         public static let logo = "Happy"
-        public static let button = "Start"
-        public static let more = "More"
+        public static var button: String { L.native_start_button }
+        public static var more: String { L.native_start_more }
         /// Connect's way out, at the top left.
-        public static let close = "Close"
-        public static let enterLink = "Enter link manually"
-        public static let enterLinkTitle = "Enter Link"
+        public static var close: String { L.native_start_close }
+        public static var enterLink: String { L.native_start_enterLink }
+        public static var enterLinkTitle: String { L.native_start_enterLinkTitle }
         public static var enterLinkMessage: String { AccountKind.enterLinkMessage }
         /// A slide's animation, as desktop's deck labels its replay (WelcomeDeck.tsx).
-        public static func replay(_ title: String) -> String { "Play the \(title) animation again" }
+        public static func replay(_ title: String) -> String { L.native_start_replay(title: title) }
 
         /// The screen after Start (Kirill's words): where desktop offers
         /// this phone its code, during its onboarding or later in its
         /// settings, and where to get it. Desktop's own names for the two.
-        public static let installChoose = "Choose Link\u{00A0}Mobile\u{00A0}App during onboarding."
-        public static let installSettings = "Or go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access."
-        public static let installDownloadPrefix = "Download from "
+        public static var installChoose: String { L.native_start_installChoose }
+        public static var installSettings: String { L.native_start_installSettings }
+        public static var installDownloadPrefix: String { L.native_start_installDownloadPrefix }
 
         /// The toggle over Start: where the agents run, and Start's words
         /// for each (the next step it opens).
-        public static let toggleSelfHosted = "Self Hosted"
-        public static let toggleCloud = "Happy Cloud"
-        /// The tag on the toggle's Happy Cloud.
-        public static let cloudTag = "Beta"
+        public static var toggleSelfHosted: String { L.native_start_toggleSelfHosted }
+        public static var toggleCloud: String { L.native_start_toggleCloud }
+        /// The tag on the toggle's Cloud.
+        public static var cloudTag: String { L.native_start_cloudTag }
         /// Happy Cloud's tag while a server of this phone's waits on the waitlist.
-        public static let cloudTagWaitlist = "Beta · Waitlist"
-        public static let cloudAction = "Sign up"
-        public static let computerAction = "Pair my computer"
+        public static var cloudTagWaitlist: String { L.native_start_cloudTagWaitlist }
+        public static var cloudAction: String { L.native_start_cloudAction }
+        public static var computerAction: String { L.native_start_computerAction }
         /// Between Start and Scan QR code, faint: either way in will do.
-        public static let or = "or"
+        public static var or: String { L.native_start_or }
+        /// Open Happy on your computer's way on without one: Happy Cloud's sign-in.
+        public static var noComputer: String { L.native_start_noComputer }
+        public static var onThisPhone: String { L.native_start_onThisPhone }
+        /// Open Happy on your computer's two steps, for Local and Happy
+        /// Cloud alike: both end in a code this phone scans. The first ends
+        /// in the site, a link.
+        public static var stepDownloadPrefix: String { L.native_start_stepDownloadPrefix }
+        public static var stepFollow: String { L.native_start_stepFollow }
 
         /// happy-desktop's welcome deck (happy-desktop-app
         /// sources/onboarding/happyAgentWelcomeSlides.ts): its titles as
@@ -42,12 +50,12 @@ extension Strings {
         /// (its "No telemetry" no longer holds), and "harness" reads "app"
         /// (Steve). No-break spaces hold each short sentence of a title
         /// together, so a title breaks only between them.
-        public static let slides: [(title: String, body: String)] = [
-            ("Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Happy integrates models, teams, and compute into one open-source app."),
-            ("Natively multiplayer", "Bring your team into one session with every agent."),
+        public static var slides: [(title: String, body: String)] { [
+            (L.native_start_text, L.native_start_text_2),
+            (L.native_start_text_3, L.native_start_text_4),
             // A word joiner keeps the dash on review's line.
-            ("One\u{00A0}app. Every\u{00A0}agent.", "Let Claude plan, Codex build, and Grok review\u{2060}—or run them side by side."),
-            ("Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change.", "Run it on your hardware, in your cloud, or in ours."),
-        ]
+            (L.native_start_text_5, L.native_start_text_6),
+            (L.native_start_text_7, L.native_start_text_8),
+        ] }
     }
 }

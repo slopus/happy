@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -128,7 +129,7 @@ private actor OrderServer: AgentTransport {
 /// the stream, then the chat on screen, then home's bootstrap; what waits
 /// for the computer's owner to be checked only after home's answer.
 final class SyncOrderTests: XCTestCase {
-    private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("sync-order-\(UUID().uuidString)") }
+    private func folder() -> URL { TestScratch.directory.appendingPathComponent("sync-order-\(UUID().uuidString)") }
 
     private func eventually(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: @escaping @Sendable () async -> Bool) async throws {
         for _ in 0..<250 {
@@ -731,7 +732,7 @@ final class SyncOrderTests: XCTestCase {
     func testTheOpenComputersIdentityComesWithItsBootstrap() async throws {
         let server = OrderServer()
         let store = InMemoryAgentConnectionCredentialStore()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sync-order-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("sync-order-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let paired = AgentConnections(credentials: store, directory: directory, makeTransport: { _ in server })

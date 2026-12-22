@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.SyncPhase
 import com.slopus.happy.auth.AndroidKeyStoreKeys
 import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.connection.AccessToken
@@ -30,6 +31,7 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportStream
+import com.slopus.happy.conversation.AgentRequest
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.ui.chat.rememberShownLinkState
@@ -38,6 +40,7 @@ import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.AgentHomeTags
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
+import com.slopus.happy.ui.conversation.conversationLinkState
 import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
@@ -66,7 +69,8 @@ import java.io.IOException
  * computer's, over a server or computer that exists only in this test's
  * memory, feeding the real link pipeline ([linkState],
  * [rememberShownLinkState]) into the real home and chat screens. The
- * server's home comes slowly first ("Updating…"), then it goes away while
+ * server verifies first ("Connecting…"), home and chat catch up independently
+ * ("Updating…"), then the server goes away while
  * the phone has its network ("Connecting…", never offline), then it comes
  * back. The computer never answers at all, then answers, then drops: it is
  * connecting throughout, with no notice and no page saying it is offline.
@@ -117,6 +121,9 @@ class CloudLinkDeviceShots {
         }
 
         override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
+            // Connecting now starts with the stream. An offline attempt can
+            // fail here before the ordinary bootstrap request has been sent.
+            calls += path
             if (!online) throw IOException("no answer")
             val channel = frames
             channel.trySend(HELLO)
@@ -168,19 +175,24 @@ class CloudLinkDeviceShots {
     }
 
     /** Home, or the chat while [chat] says, as `SignedInAgentHome` and `ConversationEntry` show [session]; [shown] is what the headers show. */
-    private fun screens(session: AgentSession, id: String, name: String, chat: androidx.compose.runtime.MutableState<Boolean>, shown: androidx.compose.runtime.MutableState<LinkState>) {
-        val fixture = FixtureTransport()
-        val conversation = Conversation(api = ConversationApi(fixture.request), signals = emptyFlow(), scope = scope, agentId = FixtureTransport.AGENT)
+    private fun screens(
+        session: AgentSession, id: String, name: String,
+        chat: androidx.compose.runtime.MutableState<Boolean>, shown: androidx.compose.runtime.MutableState<LinkState>,
+        request: AgentRequest = FixtureTransport().request,
+    ): Conversation {
+        val conversation = Conversation(api = ConversationApi(request), signals = emptyFlow(), scope = scope, agentId = FixtureTransport.AGENT)
+        conversation.start()
         val accounts = AccountMenu(listOf(AccountMenuEntry(id, name, agent = true, active = true)))
         rule.setContent {
             HappyTheme {
                 val status by session.status.collectAsState()
-                val syncing by session.isSyncing.collectAsState()
+                val updating by session.homeUpdating.collectAsState()
                 val feed by session.feed.collectAsState()
-                val link = rememberShownLinkState(status.linkState(syncing, network = true))
+                val state by conversation.state.collectAsState()
+                val wanted = if (chat.value) status.conversationLinkState(state, network = true) else status.linkState(updating, network = true)
+                val link = rememberShownLinkState(wanted)
                 shown.value = link
                 if (chat.value) {
-                    val state by conversation.state.collectAsState()
                     ConversationScreen(
                         state = state,
                         actions = remember {
@@ -196,6 +208,7 @@ class CloudLinkDeviceShots {
                 }
             }
         }
+        return conversation
     }
 
     /** Nothing on screen says offline: no notice heading home, no page in its place. */
@@ -218,15 +231,36 @@ class CloudLinkDeviceShots {
         val session = AgentSession(id, connections, null, MutableStateFlow(true), scope, { server })
         describe = { "status ${session.status.value}, syncing ${session.isSyncing.value}, shown ${shown.value}, calls ${server.calls}" }
         val chat = mutableStateOf(false)
-        screens(session, id, "Acme", chat, shown)
+        val fixture = FixtureTransport()
+        val history = CompletableDeferred<Unit>()
+        val conversation = screens(session, id, "Acme", chat, shown) { method, path, body, category ->
+            if (path.substringBefore('?') == "/v0/agents/${FixtureTransport.AGENT}/messages") history.await()
+            fixture.request(method, path, body, category)
+        }
 
-        // Its home read slowly: the server answered, so this is catching up.
-        eventually("updating…") { shown.value == LinkState.Syncing }
-        shot("1-cloud-home-updating")
-        chat.value = true
-        shot("2-cloud-chat-updating")
-        chat.value = false
+        // Cloud waits for the first snapshot to verify the owner, even after hello.
+        eventually("connecting before verification") { session.phase.value == SyncPhase.P0Live && shown.value == LinkState.Connecting }
+        assertEquals(AgentLinkStatus.Connecting, session.status.value)
+        assertNoOffline()
         server.held?.complete(Unit)
+        eventually("verified") { session.phase.value == SyncPhase.Verified && shown.value == LinkState.Online }
+
+        // A gap on the verified stream reads home again, keeping its last snapshot.
+        server.held = CompletableDeferred()
+        server.frames.send(GAP_HELLO)
+        eventually("updating…") { shown.value == LinkState.Syncing && session.phase.value == SyncPhase.P0Live }
+        assertTrue(session.feed.value.loaded)
+        shot("1-cloud-home-updating")
+        server.held?.complete(Unit)
+        eventually("home caught up") { session.phase.value == SyncPhase.Verified && shown.value == LinkState.Online }
+
+        // Only the chat is still waiting for its history.
+        chat.value = true
+        eventually("chat updating…") { conversation.state.value.syncing && shown.value == LinkState.Syncing }
+        shot("2-cloud-chat-updating")
+        history.complete(Unit)
+        eventually("chat caught up") { conversation.state.value.loaded && conversation.state.value.error == null && shown.value == LinkState.Online }
+        chat.value = false
         eventually("live") { session.status.value == AgentLinkStatus.Connected && shown.value == LinkState.Online && session.feed.value.loaded }
         shot("3-cloud-home-online")
 
@@ -291,6 +325,7 @@ class CloudLinkDeviceShots {
 
     private companion object {
         const val HELLO = "event: hello\ndata: {\"cursor\":\"c1\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n"
+        const val GAP_HELLO = "event: hello\ndata: {\"cursor\":\"c1\",\"gap\":true,\"resumed\":false,\"daemonId\":\"d1\"}\n\n"
         val HOME = """
             {"projects":[],"workspaces":[],"bots":[],"cursor":"c1","profile":{"userId":"u1"},
              "tasks":[

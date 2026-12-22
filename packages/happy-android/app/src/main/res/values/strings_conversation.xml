@@ -10,6 +10,8 @@
     <string name="conversation_empty">No messages yet.</string>
     <string name="conversation_read_only">This conversation is driven by another agent and can\'t take messages.</string>
     <string name="conversation_archived">This conversation is archived.</string>
+    <string name="conversation_task_archived">This task is archived. Only its owner or a team owner can bring it back.</string>
+    <string name="conversation_task_archiving">Being archived…</string>
     <string name="conversation_activity_awaiting_answer">Waiting for your answer</string>
     <string name="conversation_activity_waiting_for_model">Waiting for the model…</string>
     <string name="conversation_activity_thinking">Thinking…</string>
@@ -78,7 +80,7 @@
     <string name="conversation_media_failed">Couldn\'t open this. Tap to try again.</string>
     <string name="conversation_picture_close">Close picture</string>
     <string name="conversation_chief_of_staff" translatable="false">Chief of Staff</string>
-    <string name="conversation_chief_unavailable">Can\'t open the Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Can\'t open %1$s</string>
     <string name="conversation_chief_missing">There\'s no Chief of Staff on this computer.</string>
     <string name="conversation_mode_permission">Permissions</string>
     <string name="conversation_send">Send</string>
@@ -120,4 +122,18 @@
     <string name="conversation_change_speed">Speed %1$s → %2$s</string>
     <string name="conversation_speed_default">Default</string>
     <string name="conversation_speed_fast">Fast</string>
+    <string name="conversation_failure_details">Details</string>
+    <string name="conversation_failure_endpoint_url">Endpoint URL</string>
+    <string name="conversation_failure_model_sent">Model sent</string>
+    <string name="conversation_failure_http_status">HTTP status</string>
+    <string name="conversation_failure_error_code">Error code</string>
+    <string name="conversation_failure_copy_details">Copy details</string>
+    <string name="conversation_failure_copied">Copied</string>
+    <string name="conversation_preview_open">Open preview · %1$s</string>
+    <string name="conversation_preview_offline">The computer is offline.</string>
+    <string name="conversation_preview_upgrade">Update Happy on the computer to open this preview.</string>
+    <string name="conversation_preview_no_computer">This chat has no computer connected.</string>
+    <string name="conversation_preview_unavailable">Couldn’t open the preview. Try again.</string>
+    <!-- A message or resume refused: %1$s is the permission mode, %2$s the session's Happy CLI version. -->
+    <string name="send_unsupported_permission_mode">This session’s Happy CLI (v%2$s) doesn’t support the “%1$s” permission mode. Pick a different mode for this session, or update the Happy CLI on that machine.</string>
 </resources>

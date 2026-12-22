@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Memòria</string>
+    <string name="memory_graph">Graf</string>
+    <string name="memory_table">Taula</string>
+    <string name="memory_class">Classe</string>
+    <string name="memory_name">Nom</string>
+    <string name="memory_updated">Actualitzat</string>
+    <string name="memory_links">Enllaços</string>
+    <string name="memory_history">Historial</string>
+    <string name="memory_retracted">Retirat</string>
+    <string name="memory_evidence">Evidència: %1$s</string>
+    <string name="memory_disabled">Desactivat</string>
+    <string name="memory_open">Obre</string>
+    <string name="memory_fit">Mostra tot el graf</string>
+    <string name="memory_truncated">Una memòria gran: es mostra la part més recent</string>
+    <string name="memory_no_records">Encara no hi ha registres d’aquesta classe</string>
+    <string name="memory_empty_title">Encara no hi ha res a la memòria</string>
+    <string name="memory_empty_body">Aquí apareix el que aprenen els agents de l’equip.</string>
+    <string name="memory_unavailable_title">La memòria no està disponible</string>
+    <string name="memory_unavailable_body">La memòria no està activada per a aquest compte en aquest servidor.</string>
+    <string name="memory_load_failed">No s’ha pogut carregar la memòria</string>
+    <string name="memory_load_failed_body">Happy no s’ha pogut connectar per carregar la memòria. Comprova la connexió i torna-ho a provar.</string>
+    <string name="memory_entity_gone">Aquesta entrada ja no existeix</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d enllaç</item>
+        <item quantity="many">%1$d d’enllaços</item>
+        <item quantity="other">%1$d enllaços</item>
+    </plurals>
+</resources>

@@ -208,7 +208,7 @@ object CallRead {
         val leftOut = maxOf(1, total - head - tail)
         val start = text.substring(0, headEnd).trim()
         val finish = text.substring(tailStart).trim()
-        val marker = "… ($leftOut ${if (leftOut == 1) "word" else "words"} left out) …"
+        val marker = "… ($leftOut ${if (leftOut == 1) "word" else "words"} left out) …" // i18n-ignore: sent to the voice model
         return Cut(listOf(start, marker, finish).filter { it.isNotEmpty() }.joinToString(" "), total, leftOut)
     }
 

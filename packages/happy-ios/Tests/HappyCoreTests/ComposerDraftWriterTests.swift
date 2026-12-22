@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -709,7 +710,7 @@ final class ComposerDraftStoreTests: XCTestCase {
         var session = RecordDecoder(keyRing: KeyRing(keys: fixture.keys)).session(fixture.session("s", updatedAt: 1))
         if rig { session.metadata = rigMetadata() }
         try store.upsertSessions([session], reconcileComposer: sync.modePushes.reconciliation)
-        let files = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let files = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         return (store, sync, OutboxSender(store: store, sync: sync, filesDirectory: files), files)
     }
 
@@ -801,6 +802,44 @@ final class ComposerDraftStoreTests: XCTestCase {
         XCTAssertEqual(deliveries.all.last?.value.picks, ComposerPicks(permissionMode: "plan"))
         writer.close()
         await sync.stop()
+    }
+
+    /// The account signs out with its chat open: the store is erased and
+    /// closed under the composer. Its reads find the store closed, never
+    /// a closed connection (SQLite's misuse error, "draft read failed …
+    /// PRAGMA query_only = 1"), and nothing is reported or delivered.
+    func testAStoreClosedUnderTheComposerEndsItsReadsQuietly() async throws {
+        let directory = TestScratch.directory.appendingPathComponent("composer-close-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (store, sync, sender, files) = try await fixture(rig: false, writer: DatabaseQueue(path: directory.appendingPathComponent("store.sqlite").path))
+        defer { try? FileManager.default.removeItem(at: files) }
+        try store.saveDraft(sessionId: "s", text: "unsent", at: 1)
+        let failures = Failures()
+        let writer = ComposerDraftWriter(
+            sessionId: "s", storage: sender, sending: sender, retryDelays: [.milliseconds(5)], onFailure: failures.record
+        )
+        let deliveries = Deliveries()
+        writer.start { deliveries.receive($0) }
+        await fulfillment(of: [deliveries.expect(1)], timeout: 5)
+        XCTAssertEqual(deliveries.all.first?.value.draft, "unsent")
+        await sync.stop()
+
+        try store.eraseAll()
+        try store.close()
+        XCTAssertThrowsError(try sender.composerValue(sessionId: "s")) { XCTAssertEqual($0 as? LocalStoreError, .closed) }
+        do {
+            for try await _ in sender.composerValues(sessionId: "s") { XCTFail("followed a closed store") }
+            XCTFail("an observation of a closed store ended without saying why")
+        } catch {
+            XCTAssertEqual(error as? LocalStoreError, .closed)
+        }
+        // A forced read, as an input method's end asks for, after the close.
+        writer.refresh()
+        await writer.settle()
+        XCTAssertEqual(failures.operations, [])
+        XCTAssertEqual(deliveries.all.count, 1)
+        writer.close()
     }
 
     func testAHappyAgentSendWaitsOutAFailingDiskAndItsClearSticks() async throws {

@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.plugins
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -232,10 +235,22 @@ class PluginScreensTest {
         rule.onAllNodesWithTag(PluginSetupTags.GUIDE, useUnmergedTree = true).assertCountEquals(0)
         rule.node(PluginSetupTags.connect("install")).performClick()
         assertEquals(1, connected)
-        rule.node(PluginSetupTags.GROUPS_FOOTER).assertTextEquals("4 of 6 groups on")
+        rule.node(PluginSetupTags.GROUPS_FOOTER).assertTextEquals("Groups on: 4 of 6")
         rule.node(PluginSetupTags.group("code")).performClick()
         rule.onAllNodesWithText("Done")[0].performClick()
         assertEquals(listOf(Triple<String?, Map<String, String>, List<String>?>(null, emptyMap(), listOf("pulls", "issues", "actions", "code", "access"))), saved)
+    }
+
+    /** The page opens before its plugins are read (each page reads its own): once they are, a method comes picked. */
+    @Test
+    fun setupOpenedWhileLoadingPicksAMethodOnceRead() {
+        var state by mutableStateOf<PluginsState>(PluginsState.Loading)
+        rule.setHappyContent {
+            PluginSetupScreen(state, "github", "i-github", groups, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {})
+        }
+        state = store
+        rule.onNodeWithText("Recommended").assertExists()
+        rule.node(PluginSetupTags.connect("install")).assertExists()
     }
 
     @Test

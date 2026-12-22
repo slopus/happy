@@ -115,7 +115,7 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
 
     public var id: String
     /// `markdown`, `html`, `image`, `image_series`, `video`, `document`
-    /// (an uploaded file), `gen_ui`, or one of the collaborative types
+    /// (an uploaded file), `gen_ui`, `model` (a 3D model), or one of the collaborative types
     /// (`collaborativeTypes`); a newer daemon's type is kept as it came.
     public var type: String
     public var title: String

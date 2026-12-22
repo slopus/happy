@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import HappyCore
+import HappyTestSupport
 import HappyWire
 
 /// A clock the test moves by hand.

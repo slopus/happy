@@ -43,16 +43,16 @@ class ModelMenusTest {
         assertEquals(listOf("claude/opus", "claude/haiku", "work/opus", "codex/sol"), catalog.models.map { "${it.providerId}/${it.modelId}" })
     }
 
-    @Test fun `services group accounts by type, hidden accounts and models stay out unless selected`() {
+    @Test fun `each provider is a heading named as the server names it, hidden accounts and models stay out unless selected`() {
         val menus = ModelMenus.of(catalog, mode("claude", "opus"))
-        assertEquals(listOf("claude", "codex", "grok"), menus.services.map { it.id })
-        assertEquals(listOf("Claude", "Codex", "Grok"), menus.services.map { it.label })
-        assertEquals(listOf("claude", "work"), menus.services[0].accounts.map { it.id })
+        assertEquals(listOf("claude", "work", "codex", "grok"), menus.services.map { it.id })
+        // One the server names nothing goes by its id.
+        assertEquals(listOf("Current CLI", "Work", "codex", "grok"), menus.services.map { it.label })
+        assertEquals(listOf(listOf("claude"), listOf("work"), listOf("codex"), listOf("grok")), menus.services.map { s -> s.accounts.map { it.id } })
         // The hidden model and the hidden account aren't offered.
         assertEquals(listOf("opus"), menus.services[0].shown!!.models.map { it.id })
-        assertEquals(listOf("codex"), menus.services[1].accounts.map { it.id })
         // A switched-off account is listed, its models not to be picked.
-        assertTrue(menus.services[2].shown!!.models.single().disabled)
+        assertTrue(menus.services[3].shown!!.models.single().disabled)
         assertNull(menus.notice)
         assertTrue(menus.listsSelection)
         assertEquals(listOf("claude", "work", "codex", "grok"), menus.listedAccounts)
@@ -75,9 +75,46 @@ class ModelMenusTest {
         assertEquals(listOf("claude", "work", "codex", "grok", "old"), removed.listedAccounts)
     }
 
-    @Test fun `a service lists the selected account, else the first that is on`() {
-        assertEquals("work", ModelMenus.of(catalog, mode("work", "opus")).services[0].account)
-        assertEquals("claude", ModelMenus.of(catalog, mode("codex", "sol")).services[0].account)
+    @Test fun `the selected service is the selected provider's own`() {
+        assertEquals("work", ModelMenus.of(catalog, mode("work", "opus")).selectedService?.id)
+        assertEquals("codex", ModelMenus.of(catalog, mode("codex", "sol")).selectedService?.id)
+    }
+
+    @Test fun `sections are the server's groups, subscriptions then API keys then plugins, each provider of a group an account`() {
+        val cloud = com.slopus.happy.ui.connection.PluginProviderFixtures.catalog
+        val menus = ModelMenus.of(cloud, mode("codex", "openai/gpt-6.3-astra"))
+        assertEquals(listOf("subscription:chatgpt", "api:openai", "api:xai", "custom:river-ai", "plugin:happy", "plugin:acme"), menus.services.map { it.id })
+        assertEquals(listOf("ChatGPT", "OpenAI", "xAI", "River AI", "Happy", "Acme"), menus.services.map { it.label })
+        val chatGpt = menus.services[0]
+        assertEquals(listOf("Team", "Personal"), chatGpt.accounts.map { it.label })
+        assertEquals("codex", chatGpt.shown?.id)
+        // The selected account is the one shown.
+        assertEquals("private", ModelMenus.of(cloud, mode("private", "openai/gpt-6.3-astra")).services[0].shown?.id)
+        val happy = menus.services[4]
+        // The group keeps the plugin's picture for settings; the picker's heading draws none.
+        assertEquals("/v0/plugins/images/fixture-happy-logo", cloud.providers.first { it.group?.id == "plugin:happy" }.group?.image?.path)
+        assertEquals(
+            listOf("GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "Gemini 4 Neon", "Grok 4.7", "Kimi K3.1 Pro", "DeepSeek V5"),
+            happy.shown!!.models.map { it.model.name },
+        )
+        assertEquals(listOf("Acme Rocket 2", "Acme Anvil Mini"), menus.services[5].shown!!.models.map { it.model.name })
+    }
+
+    @Test fun `a provider in no group is a section of its own after the groups, and a group opens on an account that works`() {
+        val mixed = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{"models":{"opus":{"name":"Opus"},"sol":{"name":"Sol"}},
+                "providers":{
+                    "loose":{"name":"Loose","type":"claude","models":[{"id":"opus"}]},
+                    "off":{"name":"Off","type":"codex","enabled":false,"models":[{"id":"sol"}],"group":{"id":"g","name":"Group","kind":"api"}},
+                    "on":{"name":"On","type":"codex","models":[{"id":"sol"}],"group":{"id":"g","name":"Group","kind":"api"}}
+                }}}""",
+            ).jsonObject,
+        )
+        val menus = ModelMenus.of(mixed, mode("loose", "opus"))
+        assertEquals(listOf("g", "loose"), menus.services.map { it.id })
+        assertEquals(listOf("Group", "Loose"), menus.services.map { it.label })
+        assertEquals("on", menus.services[0].shown?.id)
     }
 
     @Test fun `another model runs at its own effort, an account keeps the model and the effort it can`() {
@@ -90,7 +127,7 @@ class ModelMenusTest {
         assertEquals(current, catalog.pick(current, "grok", "grok"))
         // An account switched keeps the model and the effort when it runs them.
         val menus = ModelMenus.of(catalog, current)
-        val work = menus.services[0].accounts[1]
+        val work = menus.services[1].accounts.single()
         assertEquals("opus", menus.model(work)!!.id)
         assertEquals(mode("work", "opus", "low"), catalog.pick(current, work.id, "opus", effort = current.effort))
         // The effort shown is the model's default when the selection's isn't one it runs.

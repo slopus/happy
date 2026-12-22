@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,6 +80,7 @@ import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModelMenus
+import com.slopus.happy.conversation.ServiceTierOption
 import com.slopus.happy.model.settings.ModeOptions
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.MenuSpec
@@ -104,6 +106,10 @@ object ModelPickerTags {
     /** A line: `option:<key>` or `heading:<service>`. */
     fun option(key: String) = "conversation.picker.option:$key"
     fun heading(service: String) = "conversation.picker.heading:$service"
+    /** An option's "Sent as …" line. */
+    fun detail(key: String) = "conversation.picker.detail:$key"
+    /** The bolt after a model its account runs Ultrafast. */
+    fun bolt(key: String) = "conversation.picker.bolt:$key"
     const val NOTICE = "conversation.picker.notice"
     const val WINDOWS = "conversation.picker.windows"
 }
@@ -118,6 +124,8 @@ object ModelPickerSpec {
     val inset = 8.dp
     val gap = 5.dp
     val row = 44.dp
+    /** A line with a quieter one under its name (a team endpoint's model and the name it is sent as), as iOS's. */
+    val detailedRow = 54.dp
     val heading = 32.dp
     val padding = 12.dp
     val highlightInset = 2.dp
@@ -129,6 +137,9 @@ object ModelPickerSpec {
     val accountMax = 110.dp
     val usageGap = 8.dp
     val chevron = 13.dp
+    /** The bolt after the name of a model its account runs Ultrafast, 4 after it. */
+    val bolt = 14.dp
+    val boltGap = 4.dp
     val ring = 13.dp
     val ringGap = 4.dp
     val detailsInsetY = 7.dp
@@ -159,7 +170,12 @@ internal sealed interface PickerLine {
     data class Notice(val text: String, val warning: Boolean) : PickerLine
     /** A service: its name, its account, the window it runs low on, and the service whose accounts it opens. */
     data class Heading(val service: String, val account: String?, val gauges: List<PickerGauge>, val opens: String?, val label: String) : PickerLine
-    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null) : PickerLine
+    /**
+     * [detail]: a quieter line under its name, the exact name a team's own endpoint is sent.
+     * [ultrafast]: the Ultrafast speed's label where the model's account offers it, drawn as a
+     * bolt after the name (the full model list only) and read out after it.
+     */
+    data class Option(val key: String, val label: String, val checked: Boolean, val disabled: Boolean, val gauge: PickerGauge? = null, val detail: String? = null, val ultrafast: String? = null) : PickerLine
     data object Separator : PickerLine
     data class Windows(val windows: List<PickerWindow>) : PickerLine
 }
@@ -183,7 +199,7 @@ internal object PickerKeys {
                 val model = menus.model(account) ?: return null
                 catalog.pick(current, account.id, model.id, effort = current.effort)
             }
-            "effort" -> current.copy(effort = id)
+            "effort" -> id.takeIf { it in menus.current?.efforts.orEmpty() }?.let { current.copy(effort = it) }
             "tier" -> current.copy(serviceTier = id.ifEmpty { null })
             else -> null
         }
@@ -205,13 +221,25 @@ internal data class ChipLabels(val model: String, val effort: String? = null, va
         }
 }
 
+/** A speed tier's words: the server's, else the app's own for the tiers it knows. */
+@Composable
+internal fun speedLabel(option: ServiceTierOption): String {
+    if (option.label != ServiceTierOption.label(option.id)) return option.label
+    return when (option.id) {
+        null -> stringResource(R.string.conversation_speed_regular)
+        "priority" -> stringResource(R.string.conversation_speed_fast)
+        ServiceTierOption.ULTRAFAST -> stringResource(R.string.conversation_speed_ultrafast)
+        else -> option.label
+    }
+}
+
 /** The chips' words for the selection. */
 @Composable
 internal fun modelChipLabels(menus: ModelMenus?): ChipLabels {
     if (menus == null || menus.isEmpty) return ChipLabels(stringResource(R.string.conversation_models_not_configured))
-    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let(ModeOptions::effortDisplayName) }
+    val effort = menus.current?.takeIf { it.efforts.isNotEmpty() }?.let { menus.effort?.let { ModeOptions.effortDisplayName(it, LocalResources.current::getString) } }
     val speed = menus.speed?.takeIf { menus.offersSpeed }
-    return ChipLabels(menus.current?.name ?: menus.selection.modelId, effort, speed?.label, tiered = speed?.id != null)
+    return ChipLabels(menus.current?.name ?: menus.selection.modelId, effort, speed?.let { speedLabel(it) }, tiered = speed?.id != null)
 }
 
 /** `usageAge`: how long ago, in a word. */
@@ -243,10 +271,10 @@ private fun windowName(kind: AccountUsage.Window.Kind) =
 private fun gauge(window: AccountUsage.Window, blocked: Boolean) = PickerGauge("${window.left}%", window.left, AccountUsage.tone(window.left, blocked))
 
 /**
- * The model list: a notice about the account first, then each service under
- * its heading (its name, the account it lists, the window it runs low on,
- * and a chevron to its accounts), a hairline between them, the selected
- * model checked.
+ * The model list: a notice about the account first, then each section under
+ * its heading (the name the server gives the group, the account it lists
+ * when it has a choice of them, the window it runs low on, and a chevron to
+ * its accounts), a hairline between them, the selected model checked.
  */
 @Composable
 internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now: Long = System.currentTimeMillis()): List<PickerLine> {
@@ -262,21 +290,27 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
     val current = menus.current
     if (current != null && !menus.listsSelection) {
         block()
-        val provider = menus.selectedService?.let { service ->
-            if (service.accounts.size > 1) "${service.label} · ${menus.selectedAccount?.label ?: service.label}" else service.label
-        } ?: menus.selection.providerId
+        val provider = menus.selectedService?.label ?: menus.selection.providerId
         lines += PickerLine.Heading(provider, null, emptyList(), null, provider)
-        lines += PickerLine.Option(PickerKeys.model(menus.selection.providerId, current.modelId), current.name, checked = true, disabled = true)
+        lines += PickerLine.Option(
+            PickerKeys.model(menus.selection.providerId, current.modelId), current.name, checked = true, disabled = true,
+            detail = current.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
+        )
     }
     for (service in menus.services) {
         block()
         val account = service.shown
         // `HeaderUsage`: the one window running low, as the chip warns of it; nothing while there is room.
-        val warning = account?.let { usage[it.id]?.warning }
-        val spoken = listOfNotNull(stringResource(R.string.conversation_heading_label, service.label, account?.label ?: service.account), warning?.let { usageWarningText(it, now) }).joinToString(", ")
+        val reading = account?.let { usage[it.id] }
+        val warning = reading?.warning
+        // A Happy Cloud pool always says what it has left, as desktop's dial in its header does.
+        val pool = reading?.takeIf { it.accounts.isNotEmpty() }?.let { it.week ?: it.session }
+        // The account is named only where the section has a choice of them.
+        val named = account?.label?.takeIf { service.accounts.size > 1 }
+        val spoken = listOfNotNull(service.label, named, warning?.let { usageWarningText(it, now) }).joinToString(", ")
         lines += PickerLine.Heading(
-            service.label, account?.label,
-            listOfNotNull(warning?.let { gauge(it.window, it.window.blocking) }),
+            service.label, named,
+            listOfNotNull((warning?.window ?: pool)?.let { gauge(it, it.blocking) }),
             opens = service.id.takeIf { service.accounts.isNotEmpty() },
             label = spoken,
         )
@@ -285,6 +319,8 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
                 PickerKeys.model(account?.id ?: service.account, model.id), model.model.name,
                 checked = account?.id == menus.selection.providerId && model.id == menus.selection.modelId,
                 disabled = model.disabled,
+                detail = model.model.wire?.let { stringResource(R.string.conversation_model_sent_as, it) },
+                ultrafast = model.model.serviceTierOptions.firstOrNull { it.id == ServiceTierOption.ULTRAFAST }?.let { speedLabel(it) }?.takeIf { !model.disabled },
             )
         }
     }
@@ -301,7 +337,7 @@ internal fun modelLines(menus: ModelMenus, usage: Map<String, AccountUsage>, now
 internal fun effortLines(menus: ModelMenus): List<PickerLine> {
     val lines = ArrayList<PickerLine>()
     menus.current?.efforts.orEmpty().mapTo(lines) { level ->
-        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level), checked = level == menus.effort, disabled = false)
+        PickerLine.Option(PickerKeys.effort(level), ModeOptions.effortDisplayName(level, LocalResources.current::getString), checked = level == menus.effort, disabled = false)
     }
     if (menus.offersSpeed) {
         if (lines.isNotEmpty()) lines += PickerLine.Separator
@@ -309,7 +345,7 @@ internal fun effortLines(menus: ModelMenus): List<PickerLine> {
         lines += PickerLine.Heading(title, null, emptyList(), null, title)
         val checked = menus.speed
         menus.speeds.mapTo(lines) { option ->
-            PickerLine.Option(PickerKeys.speed(option.id), option.label, checked = option == checked, disabled = false)
+            PickerLine.Option(PickerKeys.speed(option.id), speedLabel(option), checked = option == checked, disabled = false)
         }
     }
     return lines
@@ -338,8 +374,35 @@ internal fun accountLines(service: ModelMenus.Service, menus: ModelMenus, usage:
     service.shown?.let { shown ->
         lines += PickerLine.Separator
         lines += PickerLine.Windows(usageDetails(usage[shown.id], now))
+        // A Happy Cloud connection's own accounts, each "Steve · Max" with what its week has left.
+        val members = usage[shown.id]?.accounts.orEmpty()
+        if (members.isNotEmpty()) {
+            lines += PickerLine.Separator
+            lines += PickerLine.Windows(members.map { memberWindow(it) })
+        }
     }
     return lines
+}
+
+/** One account of a Happy Cloud pool: its name and plan or kind, then its week (else session) left, or why it counts for nothing. */
+@Composable
+private fun memberWindow(member: AccountUsage.Member): PickerWindow {
+    val label = listOfNotNull(member.name ?: stringResource(R.string.cloud_accounts_unlabeled), cloudAccountKind(member.plan, member.kind)).joinToString(" · ")
+    val window = member.week ?: member.session
+    val gauge = when {
+        member.signedOut -> PickerGauge(stringResource(R.string.conversation_usage_signed_out), 0, AccountUsage.Tone.Critical, ring = false)
+        member.paused -> PickerGauge(stringResource(R.string.cloud_accounts_paused), 0, AccountUsage.Tone.Ample, ring = false)
+        else -> window?.let { gauge(it, false) }
+    }
+    return PickerWindow(label, gauge = gauge)
+}
+
+/** What an account is, said after its name: the plan its vendor reported, else that it is a key; nothing for a sign-in not read yet. */
+@Composable
+internal fun cloudAccountKind(plan: String?, kind: String): String? = plan ?: when (kind) {
+    "api_key" -> stringResource(R.string.cloud_accounts_api_key)
+    "aws_keys" -> stringResource(R.string.cloud_accounts_aws_keys)
+    else -> null
 }
 
 /**
@@ -569,15 +632,15 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
         is PickerLine.Option -> Box(
             modifier
                 .fillMaxWidth()
-                .height(ModelPickerSpec.row)
+                .height(if (line.detail == null) ModelPickerSpec.row else ModelPickerSpec.detailedRow)
                 .alpha(if (line.disabled) 0.48f else 1f)
                 .testTag(ModelPickerTags.option(line.key)),
         ) {
             Row(
-                press.height(ModelPickerSpec.row - ModelPickerSpec.highlightInset * 2)
+                press.height((if (line.detail == null) ModelPickerSpec.row else ModelPickerSpec.detailedRow) - ModelPickerSpec.highlightInset * 2)
                     .clickable(enabled = !line.disabled, role = Role.Button, onClick = onTap)
                     .semantics(mergeDescendants = true) {
-                        contentDescription = listOfNotNull(line.label, line.gauge?.let { "${it.left}%" }).joinToString(", ")
+                        contentDescription = listOfNotNull(line.label, line.ultrafast, line.detail, line.gauge?.let { "${it.left}%" }).joinToString(", ")
                         selected = line.checked
                     }
                     .padding(horizontal = ModelPickerSpec.padding),
@@ -586,7 +649,21 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
                 Box(Modifier.width(ModelPickerSpec.checkColumn)) {
                     if (line.checked) Icon(MaterialSymbols.Check, null, Modifier.size(ModelPickerSpec.check), tint = colors.text)
                 }
-                Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (line.detail == null && line.ultrafast != null) {
+                    // The bolt stays right after the name, which gives way to it.
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Spacer(Modifier.width(ModelPickerSpec.boltGap))
+                        Icon(MaterialSymbols.Bolt, null, Modifier.size(ModelPickerSpec.bolt).testTag(ModelPickerTags.bolt(line.key)), tint = secondary)
+                    }
+                } else if (line.detail == null) {
+                    Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                } else {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(line.label, style = MenuSpec.label, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(line.detail, style = small, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.testTag(ModelPickerTags.detail(line.key)))
+                    }
+                }
                 line.gauge?.let {
                     Spacer(Modifier.width(ModelPickerSpec.checkGap))
                     GaugeView(it)
@@ -622,7 +699,8 @@ private fun PickerLineView(line: PickerLine, modifier: Modifier, onTap: () -> Un
             modifier = modifier
                 .then(NoIntrinsicWidth)
                 .fillMaxWidth()
-                .padding(start = ModelPickerSpec.padding + ModelPickerSpec.checkColumn, end = ModelPickerSpec.padding, top = ModelPickerSpec.detailsInsetY, bottom = ModelPickerSpec.detailsInsetY)
+                // On the panel's text margin, as its headings and windows are, not indented as a model under a check.
+                .padding(horizontal = ModelPickerSpec.padding, vertical = ModelPickerSpec.detailsInsetY)
                 .testTag(ModelPickerTags.NOTICE),
         )
         PickerLine.Separator -> Box(

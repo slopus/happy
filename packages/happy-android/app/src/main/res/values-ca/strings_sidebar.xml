@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">Bot nou</string>
+    <string name="sidebar_new_bot_ask">"Ajuda\'m a crear un bot nou. Pregunta\'m què necessito abans de configurar-lo. Vull un bot que "</string>
+    <string name="sidebar_rename_bot">Canvia el nom del bot</string>
+    <string name="sidebar_ask_chief_picture">Demana a %1$s una imatge nova</string>
+    <string name="sidebar_ask_chief_rename">Demana a %1$s que canviï el nom</string>
+    <string name="sidebar_bot_change_failed">No s’ha pogut canviar el bot. Torna-ho a provar.</string>
+    <string name="messaging_join_channel">Uneix-te a #%1$s</string>
+    <string name="settings_hide_subtasks">Amaga les subtasques</string>
+    <string name="settings_hide_subtasks_footer">Les subtasques no surten a la barra lateral. Obre-les des de la conversa que les va iniciar, des de la cerca o des d’un enllaç. S’aplica a tots els teus dispositius.</string>
+    <string name="search_kind_automaton">Autòmat</string>
+    <string name="search_kind_channel">Canal</string>
+    <string name="inbox_new">Nou</string>
+    <string name="inbox_earlier">Anteriors</string>
+    <string name="inbox_loading">S’està carregant…</string>
+    <string name="inbox_failed">No s’ha pogut carregar la safata d’entrada</string>
+    <string name="inbox_empty">Aquí apareixen les mencions, les reaccions i les fixacions dels teus missatges i les carpetes compartides amb tu.</string>
+    <string name="inbox_mark_all_read">Marca-ho tot com a llegit</string>
+    <string name="inbox_unread">No llegit</string>
+    <string name="inbox_an_agent">Un agent</string>
+    <string name="inbox_mentioned">%1$s t’ha mencionat</string>
+    <string name="inbox_mentioned_in">%1$s t’ha mencionat a %2$s</string>
+    <string name="inbox_reacted">%1$s ha reaccionat %2$s al teu missatge</string>
+    <string name="inbox_reacted_in">%1$s ha reaccionat %2$s al teu missatge a %3$s</string>
+    <string name="inbox_pinned">%1$s ha fixat el teu missatge</string>
+    <string name="inbox_pinned_in">%1$s ha fixat el teu missatge a %2$s</string>
+    <string name="inbox_more">Mostra’n de més antics</string>
+</resources>

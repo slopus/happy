@@ -14,7 +14,7 @@ protocol ChatFileSource: AnyObject {
 extension MediaLoader: ChatFileSource {}
 
 /// A document or file a tool presented or a channel's message carries,
-/// shown in Quick Look: its bytes are read into a folder of its own in the
+/// shown in Quick Look, or a 3D model in the model viewer: its bytes are read into a folder of its own in the
 /// caches, under the name it was presented with, previewed from there, and
 /// removed when the preview closes.
 @MainActor
@@ -39,21 +39,41 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
         self.media = media
     }
 
-    /// Nil when the bytes could not be read.
-    func controller() async -> QLPreviewController? {
+    // The folder goes with the preview: a model's viewer holds this one while it shows.
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    /// Nil when the bytes could not be read. A 3D model opens in the
+    /// model viewer, as desktop's FilePreview shows one, with the file's
+    /// Share and Save in its header; anything else in Quick Look, whose own
+    /// share button saves it to Files.
+    func controller() async -> UIViewController? {
+        let name = (media.item.name as NSString).lastPathComponent
+        // By its name, else its `model/*` type: read under its format's
+        // extension then, which is what the readers go by.
+        if let format = ModelFormat(path: name, mimeType: media.item.mimeType) {
+            let exports = MediaExportAction.offered(mimeType: media.item.mimeType, name: name)
+            let file = ModelFormat(path: name) == nil ? "\(name.isEmpty ? "model" : name).\(format.rawValue)" : name
+            return ModelViewController.presented(name: name, format: format, exports: exports) { [self] in await read(file) }
+        }
+        guard await read(name) != nil else { return nil }
+        let controller = QLPreviewController()
+        controller.dataSource = self
+        controller.delegate = self
+        return controller
+    }
+
+    /// The whole file, read once into this preview's own folder.
+    private func read(_ name: String) async -> URL? {
+        if let url { return url }
         if !Self.cleared {
             Self.cleared = true
             let root = Self.root
             await Task.detached(priority: .userInitiated) { try? FileManager.default.removeItem(at: root) }.value
         }
-        let name = (media.item.name as NSString).lastPathComponent
-        let url = folder.appendingPathComponent(name.isEmpty ? "file" : name)
-        guard await loader.download(media, to: url) else { return nil }
-        self.url = url
-        let controller = QLPreviewController()
-        controller.dataSource = self
-        controller.delegate = self
-        return controller
+        let target = folder.appendingPathComponent(name.isEmpty ? "file" : name)
+        guard await loader.download(media, to: target) else { return nil }
+        url = target
+        return target
     }
 
     nonisolated func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }

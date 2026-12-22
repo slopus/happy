@@ -182,7 +182,9 @@ says it under its name, with the same spinner.
 
 | State (`LinkState`) | Home's title | A chat's subtitle |
 | --- | --- | --- |
-| No network path (`NetworkPath`, `NWPathMonitor`) | "Waiting for network…" | "waiting for network…" |
+| No network path (`NetworkPath`, `NWPathMonitor`), or the network check found no internet | "Waiting for network…" | "waiting for network…" |
+| The network check met a Wi-Fi's sign-in page | "Wi-Fi needs sign-in" | "Wi-Fi needs sign-in" |
+| The internet works but Happy Cloud or the relay doesn't (firewall, VPN, DNS filter) | "Network blocking Happy" | "network blocking Happy" |
 | Reaching the server or computer | "Connecting…" | "connecting…" |
 | Connected, catching up | "Updating…" | "updating…" |
 | Live | the name | the session's own status |
@@ -194,6 +196,28 @@ a link that isn't connected while the phone has a network is
 account is there. What the network can't fix (a pairing to redo, a
 sign-in that ended, an update to install) home's notice says, in its own
 words, while the headers say "Connecting…".
+
+**An ordinary reconnect says only "Connecting…".** Back from the
+background, a deploy, a daemon restarting: a link that comes back within
+ten seconds (`Connectivity.checkAfter`) shows no notice and is never
+checked, so nothing blames a network that is fine. Only a link still away
+after that is checked.
+
+**The network is blamed, never the server.** A link that stays away is
+checked (`Connectivity.diagnose`): no path is offline; otherwise Apple's
+captive-portal page (`http://captive.apple.com/hotspot-detect.html`) is
+loaded without following redirects. Anything but its "Success" is a
+Wi-Fi's sign-in page; "Success" means the internet works and the network
+stops Happy; no answer is offline. One check stands ten seconds on the
+same path, and is redone on later retries and dropped when the path
+changes or the link connects. A paired computer reached directly that
+doesn't answer may just be asleep, so only a Happy Cloud server's link
+and a Happy account's relay say "Network blocking Happy". Home's notice
+says what to do (sign in to the Wi-Fi; try cellular, another Wi-Fi or
+no VPN), and Settings › Connection offers Sign In to Wi-Fi, which opens
+the check's page in Safari for the Wi-Fi to answer. Every message about a
+failed connection says Happy couldn't connect (`Strings.Connectivity`),
+a gateway's 502, 503 or 504 included: never that the server is down.
 
 **One model per account, read by every header.** Each kind works its
 `LinkState` out of its own sources and feeds one `LinkIndicator`; home's

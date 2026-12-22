@@ -22,16 +22,28 @@
     <string name="compose_ago_minutes">%1$d min</string>
     <string name="compose_ago_hours">%1$d h</string>
     <string name="compose_ago_days">%1$d d</string>
-    <string name="compose_ago_weeks">%1$d setm</string>
-    <string name="compose_ago_months">%1$d mes</string>
-    <string name="compose_ago_years">%1$d a</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d setm</item>
+        <item quantity="many">%1$d setm</item>
+        <item quantity="other">%1$d setm</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="many">%1$d mesos</item>
+        <item quantity="other">%1$d mesos</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d a</item>
+        <item quantity="many">%1$d a</item>
+        <item quantity="other">%1$d a</item>
+    </plurals>
     <string name="task_leave">Deixa la tasca</string>
     <string name="task_archive">Arxiva la tasca</string>
     <string name="task_failed_to_leave">No s\'ha pogut deixar la tasca</string>
     <string name="task_archive_needs_machine">Connecta\'t a l\'ordinador de la tasca per arxivar-la.</string>
     <string name="task_leave_needs_machine">Connecta\'t a l\'ordinador de la tasca per deixar-la.</string>
     <string name="task_cannot_leave">Happy Agent en aquest ordinador encara no pot deixar tasques. Actualitza\'l i torna-ho a provar.</string>
-    <string name="agent_search_new_task">Fil nou</string>
-    <string name="agent_search_new_task_picture">Fil nou amb una imatge</string>
+    <string name="agent_search_new_task">Pestanya nova</string>
+    <string name="agent_search_new_task_picture">Pestanya nova amb una imatge</string>
     <string name="agent_search_connect_agent">Connecta Happy Agent</string>
 </resources>

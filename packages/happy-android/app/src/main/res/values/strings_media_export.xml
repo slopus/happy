@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (MediaExporter). -->
+    <string name="media_export_share">Share…</string>
+    <string name="media_export_save_gallery">Save to Gallery</string>
+    <string name="media_export_save_downloads">Save to Downloads</string>
+    <string name="media_export_copy_image">Copy Image</string>
+    <string name="media_export_saved_gallery">Saved to Gallery</string>
+    <string name="media_export_saved_downloads">Saved to Downloads</string>
+    <string name="media_export_copied">Image copied</string>
+    <string name="media_export_failed">Couldn’t save it. Try again.</string>
+    <string name="media_export_denied">Allow storage access to save files.</string>
+    <string name="media_export_copy_text">Copy Text</string>
+    <string name="media_export_copied_text">Text copied</string>
+    <string name="media_export_actions">Share and save</string>
+</resources>

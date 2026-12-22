@@ -6,9 +6,12 @@ import HappyWire
 /// the bots and tasks this phone holds. An agent reads as its conversation's
 /// name (a bot's or task's own as the bot's or task's), a workspace as the
 /// bot, task or subtask it holds, an artifact as its current title, a
-/// person as "@" and their name, set apart when it is the reader. What
-/// the lists don't hold (archived, a project, a service, a kind this build
-/// doesn't know) is inert words that say what it was.
+/// person as "@" and their name, set apart when it is the reader. An
+/// agent the lists don't hold is read by its ID (`agentsRead`): one the
+/// reader may not see reads as "an agent you don't have access to", a link
+/// that says so when tapped and opens nothing. What is read as
+/// not there (archived, a project, a service, a kind this build doesn't
+/// know) is inert words that say what it was.
 public struct References: Equatable, Sendable {
     /// Something a reference can open: a conversation.
     public struct Entity: Equatable, Sendable {
@@ -23,35 +26,45 @@ public struct References: Equatable, Sendable {
         case missing
     }
 
-    /// An HTML artifact whose latest version asks to be shown inline at its
-    /// full height (`display` `inline_expanded`): the version and entry the
-    /// conversation's web view loads, and the colour behind it, if any.
-    public struct Page: Equatable, Sendable {
-        public var version: Int
-        public var entry: String
+    /// The picture an artifact's card shows across its top: its latest
+    /// version's cover, else its picture or recording's still (or, for an
+    /// image, the picture itself), else the artifact's own picture. Served
+    /// at `path`; `width` by `height` pixels, 0 when unknown; `ratio` its
+    /// height over its width where known; `background` the colour it sits
+    /// on (`#rrggbb` and the like), if the artifact names one.
+    public struct Preview: Equatable, Sendable {
+        public var path: String
+        public var width: Double
+        public var height: Double
+        public var thumbhash: String?
+        public var ratio: Double?
         public var background: String?
 
-        public init(version: Int, entry: String, background: String? = nil) {
-            self.version = version
-            self.entry = entry
+        public init(path: String, width: Double = 0, height: Double = 0, thumbhash: String? = nil, ratio: Double? = nil, background: String? = nil) {
+            self.path = path
+            self.width = width
+            self.height = height
+            self.thumbhash = thumbhash
+            self.ratio = ratio ?? (width > 0 && height > 0 ? height / width : nil)
             self.background = background
         }
     }
 
-    /// A `gen_ui` artifact a conversation draws inline: its latest
-    /// version, the render document its daemon compiled, and the agent
-    /// that made the version (`ArtifactVersion.origin`), if read.
-    public struct GenUI: Equatable, Sendable {
-        public var version: Int
-        public var document: GenUIRenderDocument
-        public var origin: String?
-
-        public init(version: Int, document: GenUIRenderDocument, origin: String? = nil) {
-            self.version = version
-            self.document = document
-            self.origin = origin
-        }
+    /// An agent the lists don't hold, as its read by ID answered
+    /// (`GET /v0/agents/:id`, desktop's `happyAgentAgentTitlesStore`):
+    /// absent until answered.
+    public enum AgentRead: Equatable, Sendable {
+        /// There to open, by its title.
+        case ready(title: String)
+        /// There, but private to the reader (`403 no_access`).
+        case `private`
+        /// Not there (`404`), or archived.
+        case missing
     }
+
+    /// What an agent private to the reader reads as, running words like
+    /// the placeholders (desktop's `AGENT_PRIVATE`).
+    public static var privateAgent: String { L.native_references_anAgentYouDont }
 
     public enum View: Equatable, Sendable {
         /// Opens: a name to tap. `reading` while an artifact's title is on its way.
@@ -72,19 +85,22 @@ public struct References: Equatable, Sendable {
     public var agents: [String: Entity] = [:]
     public var workspaces: [String: Entity] = [:]
     public var artifacts: [String: Artifact] = [:]
-    /// The artifacts read so far that want to be shown inline, by ID.
-    public var pages: [String: Page] = [:]
+    /// The artifacts read so far that have a picture for their card, by ID.
+    public var previews: [String: Preview] = [:]
+    /// The web links people wrote that the server has a card for, by the
+    /// link as written (`LinkPreviewCache.ready`).
+    public var linkPreviews: [String: LinkPreview] = [:]
     /// The artifacts read so far whose latest version is an app
     /// (`ArtifactPageMode`), by ID: that version. An app is never run in
     /// the conversation; its card opens it full screen.
     public var apps: [String: Int] = [:]
-    /// The `gen_ui` artifacts read so far that a conversation draws, by ID.
-    public var genUI: [String: GenUI] = [:]
     /// What the server runs of their actions.
     public var genUIServed = GenUIServed()
     /// The conversation's own subagents, by ID, as titled ("" untitled):
     /// a hidden one reads as its title, and opens nothing.
     public var subagents: [String: String] = [:]
+    /// The agents the lists don't hold, as read by their IDs.
+    public var agentsRead: [String: AgentRead] = [:]
     /// The people a message may mention, by user ID, as named.
     public var users: [String: String] = [:]
     /// The person reading: their mentions are set apart.
@@ -93,9 +109,13 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    public var servesSpaces = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?
+    /// The Happy Cloud server the conversation is on, by name: a server web
+    /// link naming another one reads as its words.
+    public var server: String?
     /// File links (canonical URLs) found not to open here: their words.
     public var closedFiles: Set<String> = []
     /// The agents whose work runs now, by ID: a link to one shimmers.
@@ -145,19 +165,28 @@ public struct References: Equatable, Sendable {
         return .active(title: title, type: object["type"]?.stringValue ?? "", latestVersion: Int(object["latestVersion"]?.numberValue ?? 1))
     }
 
-    /// An artifact object as a page the conversation shows inline: an active
-    /// HTML artifact of files (not a live URL) whose latest version asks for
-    /// `inline_expanded`. Nil for anything else, which stays a card.
-    public static func page(_ object: JSONValue) -> Page? {
-        guard object["status"]?.stringValue != "deleted", object["type"]?.stringValue == "html",
-              object["display"]?.stringValue == "inline_expanded",
-              object["live"] == nil || object["live"] == .null,
-              let entry = object["entry"]?["path"]?.stringValue, let version = object["latestVersion"]?.numberValue else { return nil }
-        // `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, and nothing else.
-        let background = object["background"]?.stringValue.flatMap { value in
-            value.range(of: "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil ? value.lowercased() : nil
+    /// An artifact object's picture for its card, if it has one.
+    public static func preview(_ object: JSONValue) -> Preview? {
+        guard let artifact = ArtifactSummary(json: object), !artifact.deleted else { return nil }
+        let ground = artifact.background
+        if let cover = artifact.cover, let path = artifact.coverPath {
+            if let still = artifact.coverPreviewPath, let size = cover.preview {
+                return Preview(path: still, width: size.width, height: size.height, thumbhash: cover.thumbhash, ratio: cover.aspect.ratio, background: ground)
+            }
+            return Preview(path: path, width: cover.width, height: cover.height, thumbhash: cover.thumbhash, ratio: cover.aspect.ratio, background: ground)
         }
-        return Page(version: Int(version), entry: entry, background: background)
+        if let path = artifact.entryPreviewPath, let entry = artifact.entry, let size = entry.preview {
+            return Preview(path: path, width: size.width, height: size.height, thumbhash: entry.thumbhash, background: ground)
+        }
+        if artifact.type == "image", !artifact.live, let entry = artifact.entry, entry.mimeType.hasPrefix("image/") {
+            let path = ArtifactSummary.served(id: artifact.id, version: artifact.latestVersion, route: "files", file: entry.path)
+            return Preview(path: path, thumbhash: entry.thumbhash, background: ground)
+        }
+        if let path = artifact.imagePath {
+            // The artifact's own picture is square: it stands whole in the slot.
+            return Preview(path: path, thumbhash: artifact.imageThumbhash, ratio: 1, background: ground)
+        }
+        return nil
     }
 
     /// An artifact object's latest page, whose start says whether it is an
@@ -167,16 +196,6 @@ public struct References: Equatable, Sendable {
               object["live"] == nil || object["live"] == .null,
               let path = object["entry"]?["path"]?.stringValue, let version = object["latestVersion"]?.numberValue else { return nil }
         return (Int(version), path)
-    }
-
-    /// The latest version of an active `gen_ui` artifact a conversation
-    /// draws: any whose `display` is not `inline_compact` or `side`, as
-    /// desktop starts it. Nil for anything else, which stays a card.
-    public static func genUIVersion(_ object: JSONValue) -> Int? {
-        guard object["status"]?.stringValue != "deleted", object["type"]?.stringValue == "gen_ui",
-              !["inline_compact", "side"].contains(object["display"]?.stringValue ?? ""),
-              let version = object["latestVersion"]?.numberValue else { return nil }
-        return Int(version)
     }
 
     /// Whether `artifact`, as a message shows it, opens as an app.
@@ -197,6 +216,37 @@ public struct References: Equatable, Sendable {
         return ids
     }
 
+    /// The artifact a person's message closes with a card for (desktop's
+    /// `messageArtifactReference`): the first one on this installation it
+    /// names, by tag or by link, once read as there to open; nil otherwise.
+    public func linkedArtifact(in text: String) -> HappyCore.Artifact? {
+        var named: [HappyReferences.Reference] = []
+        if Self.holds(text, "<happy-artifact") {
+            for case .reference(let reference, _) in HappyReferences.parse(text) where reference.kind == "artifact" { named.append(reference) }
+        }
+        named += linked(in: text).compactMap { $0.kind == .artifact ? HappyReferences.Reference(kind: "artifact", id: $0.id, version: $0.version) : nil }
+        // A tag and a link may both name it: whichever comes first in the words.
+        let first = named.min { a, b in Self.position(of: a, in: text) < Self.position(of: b, in: text) }
+        guard let first, case .active(let title, let type, let latest)? = artifacts[first.id] else { return nil }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var artifact = HappyCore.Artifact(id: first.id, version: first.version ?? latest, type: type, title: trimmed, followsLatest: first.version == nil)
+        artifact.pinned = first.version != nil
+        return artifact
+    }
+
+    /// The card a person's message closes with for its first web link
+    /// (desktop's `linkPreviewOf`), once the server has one; nil otherwise.
+    public func linkPreview(in text: String) -> LinkPreview? {
+        guard !linkPreviews.isEmpty, let url = LinkPreview.url(in: text) else { return nil }
+        return linkPreviews[url]
+    }
+
+    /// Where in `text` a reference's ID is first written, for ordering a
+    /// tag against a link.
+    private static func position(of reference: HappyReferences.Reference, in text: String) -> Int {
+        (text as NSString).range(of: reference.id).location
+    }
+
     /// The IDs of `kind` the Happy links in `text` name on this
     /// installation: Markdown links and share links written out bare.
     private func linked(_ kind: HappyLink.Kind, in text: String) -> [String] {
@@ -204,10 +254,11 @@ public struct References: Equatable, Sendable {
     }
 
     private func linked(in text: String) -> [HappyLink.Reference] {
-        guard Self.holds(text, "happy://") || Self.holds(text, "https://link.happy.page/#") else { return [] }
-        let links = HappyMarkdownLinks.matches(text).compactMap(\.link) + HappyShareLink.bare(in: text).compactMap { ChatLinks.happyLink($0.url) }
+        guard Self.holds(text, "happy://") || Self.holds(text, "https://link.happy.page/#") || CloudWebLink.mayHold(text) else { return [] }
+        let links = HappyMarkdownLinks.matches(text).compactMap(\.link) + ChatLinks.bare(in: text).compactMap { ChatLinks.happyLink($0.url) }
         return links.compactMap { link in
-            guard link.instanceId == nil || link.instanceId == instanceId, case .reference(let reference) = link.target else { return nil }
+            guard link.instanceId == nil || link.instanceId == instanceId, link.server == nil || link.server == server,
+                  case .reference(let reference) = link.target else { return nil }
             return reference
         }
     }
@@ -238,6 +289,21 @@ public struct References: Equatable, Sendable {
         HappyLink(.file(file)).url.map { !closedFiles.contains($0) } ?? false
     }
 
+    /// The agents `text` names, by tag or link, that neither the lists nor
+    /// the conversation's subagents hold and that haven't been read.
+    public func unreadAgents(in text: String) -> [String] {
+        var ids: [String] = []
+        func add(_ id: String) {
+            guard agents[id] == nil, subagents[id] == nil, agentsRead[id] == nil, !ids.contains(id) else { return }
+            ids.append(id)
+        }
+        if Self.holds(text, "<happy-agent") {
+            for case .reference(let reference, _) in HappyReferences.parse(text) where reference.kind == "agent" { add(reference.id) }
+        }
+        for id in linked(.agent, in: text) { add(id) }
+        return ids
+    }
+
     /// The people `text` mentions whose names haven't been read.
     public func unknownUsers(in text: String) -> [String] {
         var ids: [String] = []
@@ -263,14 +329,19 @@ public struct References: Equatable, Sendable {
                 return title.isEmpty ? inert : .text(title)
             case .active(let title, _, _):
                 let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .link(title.isEmpty ? "Untitled artifact" : title)
+                return .link(title.isEmpty ? L.native_references_untitledArtifact : title)
             }
         case "agent", "workspace":
-            guard let entity = (reference.kind == "agent" ? agents : workspaces)[reference.id] else {
+            guard let entity = entity(reference) else {
+                guard reference.kind == "agent" else { return inert }
                 // desktop's `messageReferencesCreate`: a subagent is named, as "Subagent" untitled.
-                guard reference.kind == "agent", let title = subagents[reference.id] else { return inert }
-                let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                return .text(label.isEmpty ? "Subagent" : label)
+                if let title = subagents[reference.id] {
+                    let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return .text(label.isEmpty ? L.native_references_subagent : label)
+                }
+                // Private to the reader, a link whose tap says so (`isPrivate`);
+                // unread, or read as not there, it is what it was.
+                return agentsRead[reference.id] == .private ? .link(Self.privateAgent) : inert
             }
             let label = entity.label.trimmingCharacters(in: .whitespacesAndNewlines)
             return .link(label.isEmpty ? "Untitled \(reference.kind)" : label)
@@ -293,10 +364,21 @@ public struct References: Equatable, Sendable {
         }
     }
 
+    /// Whether `reference` names an agent that is there but private to the
+    /// reader: a tap on it says so and opens nothing.
+    public func isPrivate(_ reference: HappyReferences.Reference) -> Bool {
+        reference.kind == "agent" && entity(reference) == nil && subagents[reference.id] == nil && agentsRead[reference.id] == .private
+    }
+
     /// The conversation a reference opens, for an agent or a workspace.
     public func entity(_ reference: HappyReferences.Reference) -> Entity? {
         switch reference.kind {
-        case "agent": agents[reference.id]
+        case "agent":
+            agents[reference.id] ?? {
+                // Read by its ID, it opens by its title; a hidden subagent opens nothing.
+                guard subagents[reference.id] == nil, case .ready(let title)? = agentsRead[reference.id] else { return nil }
+                return Entity(label: title, agentId: reference.id)
+            }()
         case "workspace": workspaces[reference.id]
         default: nil
         }

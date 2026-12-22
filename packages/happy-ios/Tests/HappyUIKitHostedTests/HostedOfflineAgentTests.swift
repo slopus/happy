@@ -161,7 +161,7 @@ final class HostedOfflineAgentTests: XCTestCase {
         NetworkPath.shared.force(true)
 
         // Online: home is read, and Old notes' chat with it.
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("airplane-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("airplane-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let first = await launch(credentials, directory, computer)

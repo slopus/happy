@@ -48,4 +48,6 @@
     <string name="push_not_enabled">Las notificaciones push aún no están activadas en este dispositivo.</string>
     <string name="push_refresh_failed">No se pudo actualizar el token push de este dispositivo.</string>
     <string name="push_delete_failed">No se pudo eliminar el token push.</string>
+    <string name="notification_channel_default">Predeterminadas</string>
+    <string name="notification_channel_messages">Mensajes</string>
 </resources>

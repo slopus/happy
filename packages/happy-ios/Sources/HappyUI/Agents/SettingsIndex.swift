@@ -17,20 +17,32 @@ enum SettingsIndex {
     static var profile: Entry { Entry(id: "profile", title: Strings.Profile.title, glyph: "person-circle-outline", tile: .gray) }
     static var changeAgentName: Entry { Entry(id: "change-agent-name", title: Strings.changeAgentName, glyph: "create-outline", tile: .blue) }
     static var changeAgentAvatar: Entry { Entry(id: "change-agent-avatar", title: Strings.changeAgentAvatar, glyph: "image-outline", tile: .orange) }
-    static var hideProjects: Entry { Entry(id: "hide-projects", title: "Hide projects", glyph: "folder-outline", tile: .orange) }
+    static var hideProjects: Entry { Entry(id: "hide-projects", title: L.native_settings_hideProjects, glyph: "folder-outline", tile: .orange) }
     /// On Appearance, this phone's own: whether a shimmer still runs in Low Power Mode.
     static var shimmerInLowPower: Entry { Entry(id: "shimmer-in-low-power", title: Strings.LowPowerShimmer.title, glyph: "flash-outline", tile: .orange) }
     /// On Appearance, this phone's own: whether a run of tool calls is one line in a chat.
     static var groupToolCalls: Entry { Entry(id: "group-tool-calls", title: Strings.ToolSections.title, glyph: "layers-outline", tile: .indigo) }
     /// On Appearance, this phone's own: whether an agent's reasoning shows in a chat.
     static var showThinking: Entry { Entry(id: "show-thinking", title: Strings.ThinkingShown.title, glyph: "bulb-outline", tile: .purple) }
+    /// On Appearance, this phone's own: whether an agent's chat is drawn in bubbles on the wallpaper.
+    static var alwaysBubbles: Entry { Entry(id: "always-bubbles", title: Strings.AlwaysBubbles.title, glyph: "chatbubbles-outline", tile: .blue) }
     /// On Appearance, this phone's own: whether an unread subtask's row stands out on home.
+    /// On Appearance, the person's own on this server: whether home lists subtasks.
+    static var hideSubtasks: Entry { Entry(id: "hide-subtasks", title: Strings.SubtasksHidden.title, glyph: "git-branch-outline", tile: .gray) }
+    /// On Appearance, the person's own on this server: whether others see that they read.
+    static var sendReadReceipts: Entry { Entry(id: "send-read-receipts", title: Strings.Receipts.send, glyph: "checkmark-done-outline", tile: .green) }
+    /// The server's own settings, for its owner.
+    static var server: Entry { Entry(id: "server-settings", title: Strings.ServerSettings.title, glyph: "server-outline", tile: .gray) }
     static var highlightSubtasks: Entry { Entry(id: "highlight-subtasks", title: Strings.SubtaskHighlight.title, glyph: "git-branch-outline", tile: .blue) }
     static var connection: Entry { Entry(id: "connection", title: Strings.Connection.title, glyph: "pulse-outline", tile: .teal) }
     static var computes: Entry { Entry(id: "computes", title: Strings.Compute.title, glyph: "server-outline", tile: .blue) }
     static var secrets: Entry { Entry(id: "secrets", title: Strings.CloudMetadata.secrets, glyph: "key-outline", tile: .indigo) }
     /// A Happy Cloud server's people and its teams.
     static var members: Entry { Entry(id: "members", title: Strings.Members.title, glyph: "people-outline", tile: .blue) }
+    /// Everywhere the person's Happy account is signed in, on a Happy
+    /// Cloud server whose health says `accountDevices`. Not in `computer`:
+    /// search would find it where the server doesn't list them.
+    static var devices: Entry { Entry(id: "devices", title: Strings.Devices.title, glyph: "phone-portrait-outline", tile: .blue) }
     static var teams: Entry { Entry(id: "teams", title: Strings.Teams.title, glyph: "layers-outline", tile: .teal) }
     /// A server's credit, card, cap and ledger, where the reader may
     /// manage payments (`BillingViewController`). Not in `computer`:
@@ -59,6 +71,11 @@ enum SettingsIndex {
     static var dictationOpensTask: Entry { Entry(id: "dictation-opens-task", title: Strings.Record.opensTask, glyph: "mic-outline", tile: .blue) }
     /// On Agents, this phone's own: whether dictation listens in two languages.
     static var multilingualDictation: Entry { Entry(id: "multilingual-dictation", title: Strings.Record.multilingual, glyph: "language-outline", tile: .green) }
+    /// On Agents, this phone's own: the chat's pages beside it, a preview.
+    static var chatPages: Entry { Entry(id: "chat-pages", title: Strings.ChatPages.setting, glyph: "albums-outline", tile: .purple) }
+    /// On Agents, with chat pages: the context ring, or the line.
+    /// On Agents, with chat pages: the send button a shade off the glass, or white.
+    static var subtleSend: Entry { Entry(id: "subtle-send", title: Strings.ChatPages.subtleSend, glyph: "arrow-up-circle-outline", tile: .purple) }
     static var scanTerminal: Entry { Entry(id: "scan-terminal", title: Strings.connectTerminal, glyph: "qr-code-outline", tile: .indigo) }
     static var enterTerminal: Entry { Entry(id: "enter-terminal", title: Strings.enterTerminalURL, glyph: "link-outline", tile: .indigo) }
     /// An agent connection's Support Happy row, under Profile, and its Voice page.
@@ -90,7 +107,7 @@ enum SettingsIndex {
     /// is Data and Storage's. Disconnect is left
     /// out: a search doesn't offer to take the computer away.
     static var computer: [Entry] {
-        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, privacySettings, analytics, connectAgent, addAccount] + aboutRows
+        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, alwaysBubbles, hideSubtasks, sendReadReceipts, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, chatPages, subtleSend, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
     /// Cloud has no project settings; paired and self-hosted agents keep them.

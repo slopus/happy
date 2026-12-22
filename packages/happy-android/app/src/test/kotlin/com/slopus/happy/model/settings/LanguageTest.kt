@@ -3,17 +3,12 @@ package com.slopus.happy.model.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.model.Settings
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
 
-/** text/index.ts's language resolution and language.tsx's detected name. */
+/** The UI language: the system's resolved like text/index.ts, or the per-app pick. */
 @RunWith(AndroidJUnit4::class)
 class LanguageTest {
     private fun locales(vararg tags: String) = tags.map(Locale::forLanguageTag)
@@ -31,32 +26,46 @@ class LanguageTest {
     }
 
     @Test
-    fun detectedNameIsTheFirstLocalesLanguage() {
+    fun detectedNameIsTheLanguageTheDeviceResolvesTo() {
         assertEquals("Русский", Languages.detectedName(locales("ru-RU", "ja")))
-        assertEquals("English", Languages.detectedName(locales("fr-FR", "ru")))
-        assertEquals("English", Languages.detectedName(locales("zh-Hans-CN")))
-        assertEquals(10, Languages.supported.size)
+        assertEquals("Русский", Languages.detectedName(locales("fr-FR", "ru")))
+        assertEquals("中文(简体)", Languages.detectedName(locales("zh-Hans-CN")))
+        assertEquals("English", Languages.detectedName(locales("fr-FR")))
+        assertEquals(13, Languages.supported.size)
     }
 
+    /** A pick applies at once and is kept for the next start; null is the system's language again. */
     @Test
-    fun aSyncedChangeWaitsForTheNextStart() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences(LanguageController.PREFS_NAME, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
-        val controller = LanguageController(context, prefs) { locales("en-US") }
-        assertEquals("en", controller.language.value.code)
+    fun aPickAppliesAtOnceAndIsKept() {
+        val default = Locale.getDefault()
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val prefs = context.getSharedPreferences(LanguageController.PREFS_NAME, Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+            val stored = object : LanguageController.AppLocales {
+                var code: String? = null
+                override fun read() = code
+                override fun write(code: String?) { this.code = code }
+            }
+            val controller = LanguageController(context, prefs, { locales("en-GB") }, stored)
+            assertEquals("en", controller.language.value.code)
+            assertEquals(null, controller.selected.value)
+            assertEquals("the device's region stays", Locale.forLanguageTag("en-GB"), controller.locale.value)
 
-        val settings = MutableStateFlow(Settings.Defaults)
-        val scope = TestScope(UnconfinedTestDispatcher())
-        controller.follow(settings, scope)
-        settings.value = Settings.Defaults.copy(preferredLanguage = "pl")
-        assertEquals("not applied while running", "en", controller.language.value.code)
-        assertEquals("but at the next start", "pl", LanguageController(context, prefs) { locales("en-US") }.language.value.code)
+            controller.select("ja")
+            assertEquals("ja", controller.language.value.code)
+            assertEquals("ja", controller.selected.value)
+            assertEquals("formatting follows", Locale.forLanguageTag("ja"), Locale.getDefault())
+            assertEquals("ja", LanguageController(context, prefs, { locales("en-GB") }, stored).language.value.code)
 
-        controller.apply("ja")
-        assertEquals("ja", controller.language.value.code)
-        controller.apply(null)
-        assertEquals("en", controller.language.value.code)
-        assertEquals("en", LanguageController(context, prefs) { locales("en-US") }.language.value.code)
-        scope.cancel()
+            stored.code = "pl"
+            controller.refresh()
+            assertEquals("a change in the system's settings", "pl", controller.language.value.code)
+
+            controller.select(null)
+            assertEquals("en", controller.language.value.code)
+            assertEquals(null, stored.code)
+        } finally {
+            Locale.setDefault(default)
+        }
     }
 }

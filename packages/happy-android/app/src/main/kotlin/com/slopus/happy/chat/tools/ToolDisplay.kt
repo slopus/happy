@@ -41,75 +41,83 @@ private val TASK_TOOLS = setOf(
 private val QUESTION_TOOLS = setOf("AskUserQuestion", "request_user_input")
 
 /** happyToolDisplay.ts: Happy Agent tools by name; presentation only. */
-val HappyToolDisplay: Map<String, Pair<ToolCategory, String>> = buildMap {
-    fun t(category: ToolCategory, vararg entries: Pair<String, String>) = entries.forEach { (name, title) -> put(name, category to title) }
+val HappyToolDisplay: Map<String, Pair<ToolCategory, Int>> = buildMap {
+    fun t(category: ToolCategory, vararg entries: Pair<String, Int>) = entries.forEach { (name, title) -> put(name, category to title) }
     t(
         ToolCategory.Terminal,
-        "BashInput" to "Send shell input", "BashOutput" to "Read shell output", "BashStop" to "Stop shell",
-        "write_stdin" to "Shell session", "kill_session" to "Stop shell", "get_command_or_subagent_output" to "Read shell output",
-        "send_command_input" to "Send shell input", "kill_command_or_subagent" to "Stop shell",
+        "BashInput" to R.string.tool_title_send_shell_input, "BashOutput" to R.string.tool_title_read_shell_output, "BashStop" to R.string.tool_title_stop_shell,
+        "write_stdin" to R.string.tool_title_shell_session, "kill_session" to R.string.tool_title_stop_shell, "get_command_or_subagent_output" to R.string.tool_title_read_shell_output,
+        "send_command_input" to R.string.tool_title_send_shell_input, "kill_command_or_subagent" to R.string.tool_title_stop_shell,
     )
     t(
         ToolCategory.Task,
-        "create_agent" to "Start collaborator", "send_agent_message" to "Send agent message", "interrupt_agent" to "Interrupt agent",
-        "create_task" to "Create task", "update_task" to "Update task", "complete_task" to "Complete task", "remove_task" to "Remove task",
-        "create_goal" to "Create goal", "update_goal" to "Update goal", "clear_goal" to "Clear goal",
-        "create_workspace" to "Create workspace", "create_child_workspace" to "Create workspace", "rename_workspace" to "Rename workspace",
-        "archive_workspace" to "Archive workspace", "set_project_avatar" to "Set project avatar", "run_workflow" to "Run workflow",
-        "wait_workflow" to "Wait for workflow", "cancel_workflow" to "Cancel workflow", "resume_workflow" to "Resume workflow",
-        "wait" to "Wait", "wait_until" to "Wait until", "schedule_message" to "Schedule message",
-        "cancel_scheduled_message" to "Cancel scheduled message", "cancel_ask" to "Cancel question", "set_presence" to "Set presence",
-        "create_secret" to "Create secret", "update_secret" to "Update secret", "attach_secret" to "Attach secret",
-        "detach_secret" to "Detach secret", "call_mcp_tool" to "Call MCP tool", "configure_mcp_server" to "Configure MCP server",
-        "reload_mcp_servers" to "Reload MCP servers", "create_bot" to "Create bot", "send_bot_message" to "Send bot message",
-        "set_bot_avatar" to "Set bot avatar", "codex_imagegen" to "Generate image", "gemini_imagegen" to "Generate image",
-        "gemini_generate_music" to "Generate music", "javascript" to "Run JavaScript", "python" to "Run Python",
+        "create_agent" to R.string.tool_title_start_collaborator, "send_agent_message" to R.string.tool_title_send_agent_message, "interrupt_agent" to R.string.tool_title_interrupt_agent,
+        "create_task" to R.string.tool_title_create_task, "update_task" to R.string.tool_title_update_task, "complete_task" to R.string.tool_title_complete_task, "remove_task" to R.string.tool_title_remove_task,
+        "create_goal" to R.string.tool_title_create_goal, "update_goal" to R.string.tool_title_update_goal, "clear_goal" to R.string.tool_title_clear_goal,
+        "create_workspace" to R.string.tool_title_create_workspace, "create_child_workspace" to R.string.tool_title_create_workspace, "rename_workspace" to R.string.tool_title_rename_workspace,
+        "archive_workspace" to R.string.tool_title_archive_workspace, "set_project_avatar" to R.string.tool_title_set_project_avatar, "run_workflow" to R.string.tool_title_run_workflow,
+        "wait_workflow" to R.string.tool_title_wait_workflow, "cancel_workflow" to R.string.tool_title_cancel_workflow, "resume_workflow" to R.string.tool_title_resume_workflow,
+        "wait" to R.string.tool_title_wait, "wait_until" to R.string.tool_title_wait_until, "schedule_message" to R.string.tool_title_schedule_message,
+        "cancel_scheduled_message" to R.string.tool_title_cancel_scheduled_message, "cancel_ask" to R.string.tool_title_cancel_question, "set_presence" to R.string.tool_title_set_presence,
+        "create_secret" to R.string.tool_title_create_secret, "update_secret" to R.string.tool_title_update_secret, "attach_secret" to R.string.tool_title_attach_secret,
+        "detach_secret" to R.string.tool_title_detach_secret, "call_mcp_tool" to R.string.tool_title_call_mcp_tool, "configure_mcp_server" to R.string.tool_title_configure_mcp_server,
+        "reload_mcp_servers" to R.string.tool_title_reload_mcp_servers, "create_bot" to R.string.tool_title_create_bot, "send_bot_message" to R.string.tool_title_send_bot_message,
+        "set_bot_avatar" to R.string.tool_title_set_bot_avatar, "codex_imagegen" to R.string.tool_title_generate_image, "gemini_imagegen" to R.string.tool_title_generate_image,
+        "gemini_generate_music" to R.string.tool_title_generate_music, "javascript" to R.string.tool_title_run_javascript, "python" to R.string.tool_title_run_python,
     )
     t(
         ToolCategory.Search,
-        "list_tasks" to "List tasks", "list_workspaces" to "List workspaces", "list_projects" to "List projects",
-        "list_workflows" to "List workflows", "list_scheduled_messages" to "List scheduled messages",
-        "list_presences" to "List presence states", "list_secrets" to "List secret references", "list_mcp_servers" to "List MCP servers",
-        "list_mcp_tools" to "List MCP tools", "list_mcp_resources" to "List MCP resources",
-        "list_mcp_resource_templates" to "List MCP resource templates", "list_mcp_prompts" to "List MCP prompts",
-        "list_skills" to "List skills", "list_bots" to "List bots", "bedrock_web_search" to "Search the web",
-        "claude_web_search" to "Search the web", "codex_web_search" to "Search the web", "gemini_web_search" to "Search the web",
-        "grok_web_search" to "Search the web", "grok_x_search" to "Search X",
+        "list_tasks" to R.string.tool_title_list_tasks, "list_workspaces" to R.string.tool_title_list_workspaces, "list_projects" to R.string.tool_title_list_projects,
+        "list_workflows" to R.string.tool_title_list_workflows, "list_scheduled_messages" to R.string.tool_title_list_scheduled_messages,
+        "list_presences" to R.string.tool_title_list_presences, "list_secrets" to R.string.tool_title_list_secrets, "list_mcp_servers" to R.string.tool_title_list_mcp_servers,
+        "list_mcp_tools" to R.string.tool_title_list_mcp_tools, "list_mcp_resources" to R.string.tool_title_list_mcp_resources,
+        "list_mcp_resource_templates" to R.string.tool_title_list_mcp_resource_templates, "list_mcp_prompts" to R.string.tool_title_list_mcp_prompts,
+        "list_skills" to R.string.tool_title_list_skills, "list_bots" to R.string.tool_title_list_bots, "bedrock_web_search" to R.string.tool_title_search_web,
+        "claude_web_search" to R.string.tool_title_search_web, "codex_web_search" to R.string.tool_title_search_web, "gemini_web_search" to R.string.tool_title_search_web,
+        "grok_web_search" to R.string.tool_title_search_web, "grok_x_search" to R.string.tool_title_search_x,
     )
     t(
         ToolCategory.Read,
-        "get_task" to "Read task", "get_goal" to "Read goal", "get_workspace" to "Read workspace",
-        "get_workspace_branch_metadata" to "Read branch metadata", "workflow_status" to "Check workflow",
-        "workflow_logs" to "Read workflow logs", "read_user_input" to "Read answer", "get_presence" to "Check presence",
-        "reference_secret" to "Read secret reference", "read_mcp_resource" to "Read MCP resource", "get_mcp_prompt" to "Read MCP prompt",
-        "read_skill" to "Read skill", "get_usage" to "Read token usage", "get_agent_tree_usage" to "Read agent-tree usage",
-        "read_agent_history" to "Read agent history", "gemini_analyze_media" to "Analyze media",
+        "get_task" to R.string.tool_title_read_task, "get_goal" to R.string.tool_title_read_goal, "get_workspace" to R.string.tool_title_read_workspace,
+        "get_workspace_branch_metadata" to R.string.tool_title_read_branch_metadata, "workflow_status" to R.string.tool_title_check_workflow,
+        "workflow_logs" to R.string.tool_title_read_workflow_logs, "read_user_input" to R.string.tool_title_read_answer, "get_presence" to R.string.tool_title_check_presence,
+        "reference_secret" to R.string.tool_title_read_secret_reference, "read_mcp_resource" to R.string.tool_title_read_mcp_resource, "get_mcp_prompt" to R.string.tool_title_read_mcp_prompt,
+        "read_skill" to R.string.tool_title_read_skill, "get_usage" to R.string.tool_title_read_token_usage, "get_agent_tree_usage" to R.string.tool_title_read_agent_tree_usage,
+        "read_agent_history" to R.string.tool_title_read_agent_history, "gemini_analyze_media" to R.string.tool_title_analyze_media,
     )
-    t(ToolCategory.Edit, "write" to "Write file")
-    t(ToolCategory.Web, "web_fetch" to "Fetch URL")
+    t(ToolCategory.Edit, "write" to R.string.tool_title_write_file)
+    t(ToolCategory.Web, "web_fetch" to R.string.tools_names_fetch_url)
 }
 
 /** `getShellControl`: shell controls have no command; never show a session id as one. */
-fun shellControl(name: String, input: JsonElement?): String? {
+fun shellControl(name: String, input: JsonElement?, text: ToolText): String? {
     val args = input.obj
     val id = args?.get("session_id") ?: args?.get("bash_id") ?: args?.get("task_id")
     val idText = (id as? JsonPrimitive)?.takeIf { it.isString || it.content.toDoubleOrNull() != null }?.content
     val ids = args?.get("task_ids").arr?.mapNotNull { it.str }.orEmpty()
     val target = when {
-        idText != null -> " ($idText)"
-        ids.isNotEmpty() -> " (${ids.joinToString(", ")})"
-        else -> ""
+        idText != null -> idText
+        ids.isNotEmpty() -> ids.joinToString(", ")
+        else -> null
     }
+    fun say(plain: Int, withTarget: Int) = if (target == null) text.string(plain) else text.string(withTarget, target)
     return when (name) {
-        "kill_session", "BashStop", "kill_command_or_subagent" -> "Stopping shell$target"
-        "BashOutput", "get_command_or_subagent_output" -> "Reading shell output$target"
+        "kill_session", "BashStop", "kill_command_or_subagent" -> say(R.string.tool_title_stopping_shell, R.string.tool_title_stopping_shell_id)
+        "BashOutput", "get_command_or_subagent_output" -> say(R.string.tool_title_reading_shell_output, R.string.tool_title_reading_shell_output_id)
         "write_stdin", "BashInput", "send_command_input" -> {
             val chars = (if (name == "write_stdin") args?.get("chars") else args?.get("input")).str
-            if (!chars.isNullOrEmpty()) "Sending input to shell$target" else "Waiting for shell output$target"
+            if (!chars.isNullOrEmpty()) say(R.string.tool_title_sending_shell_input, R.string.tool_title_sending_shell_input_id)
+            else say(R.string.tool_title_waiting_shell_output, R.string.tool_title_waiting_shell_output_id)
         }
         else -> null
     }
 }
+
+/** Whether [name] is a shell control, which [shellControl] words. */
+fun isShellControl(name: String): Boolean = name in setOf(
+    "kill_session", "BashStop", "kill_command_or_subagent", "BashOutput", "get_command_or_subagent_output", "write_stdin", "BashInput",
+    "send_command_input",
+)
 
 private val SHELL_WRAPPERS = setOf("bash", "/bin/bash", "sh", "/bin/sh", "zsh", "/bin/zsh")
 
@@ -239,7 +247,7 @@ private fun activityAction(category: ToolCategory, name: String, text: ToolText)
 
 /** `getToolDisplayTitle`: the protocol title, the Happy Agent title, or the category's verb. */
 fun toolDisplayTitle(tool: ToolCall, text: ToolText): String =
-    tool.title?.trim()?.ifEmpty { null } ?: HappyToolDisplay[tool.name]?.second ?: activityAction(toolSummaryCategory(tool.name), tool.name, text)
+    tool.title?.trim()?.ifEmpty { null } ?: HappyToolDisplay[tool.name]?.second?.let { text.string(it) } ?: activityAction(toolSummaryCategory(tool.name), tool.name, text)
 
 /**
  * `getToolActivityLabel`: the command for terminal tools, a shell control's
@@ -248,7 +256,7 @@ fun toolDisplayTitle(tool: ToolCall, text: ToolText): String =
  */
 fun toolActivityLabel(tool: ToolCall, text: ToolText): String {
     terminalToolCommand(tool.name, tool.input)?.let { return it }
-    shellControl(tool.name, tool.input)?.let { return it }
+    shellControl(tool.name, tool.input, text)?.let { return it }
     val summary = toolSummaryDetail(tool.name, tool.input, null)
     val detail = if (isGenericDescription(tool.name, summary)) null else summary
     providerActivityDescription(tool.name, tool.description, detail)?.let { return it }

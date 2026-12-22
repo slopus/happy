@@ -41,7 +41,9 @@ object PlaceTags {
  * its history first), the title on one line with [subtitle] under it, and
  * [actions]; glass over the page's own surface ([GlassBarScreen]), as
  * home's bar is, the content held below it. [bar] takes the bar's place
- * while given (a search field).
+ * while given (a search field). [solid] for a web page: the bar is the
+ * surface alone and the page is never drawn into glass, so the app costs
+ * a page nothing past its own drawing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,12 +55,14 @@ internal fun PlaceScaffold(
     subtitle: String? = null,
     closes: Boolean = false,
     bar: (@Composable () -> Unit)? = null,
+    solid: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = HappyTheme.colors
     GlassBarScreen(
         modifier = Modifier.fillMaxSize().background(colors.surface).testTag(tag),
         ground = colors.surface,
+        solid = solid,
         bar = bar ?: {
             AgentTopBar(
                 tag = PlaceTags.BAR,

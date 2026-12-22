@@ -172,6 +172,10 @@
     "settingsAppearance.themeDescriptions.adaptive": "Match system settings",
     "settingsAppearance.themeDescriptions.light": "Always use light theme",
     "settingsAppearance.themeDescriptions.dark": "Always use dark theme",
+    "settingsAppearance.themeOnlyThisDevice": "Only on this device",
+    "settingsAppearance.themeSetForThisDevice": "This device keeps its own theme. Your other devices follow your general choice.",
+    "settingsAppearance.themeSetForAndroid": "Set for Android: your Android phones and tablets use this theme, whatever your other devices use.",
+    "settingsAppearance.themeSetForMobile": "Set for phones and tablets: they use this theme, whatever the desktop uses.",
     "settingsAppearance.chat": "Chat",
     "settingsAppearance.chatDescription": "Customize chat message appearance",
     "settingsAppearance.usageLimitShowRemaining": "Show Quota Remaining",
@@ -240,7 +244,12 @@
     "imageUpload.permissionMessage": "Allow access to your photo library to attach images to messages.",
     "imageUpload.limitTitle": "Image Limit Reached",
     "imageUpload.limitMessage": {
-      "t": "You can attach up to ${max} images per message."
+      "p": "max",
+      "k": "plural",
+      "c": {
+        "other": "You can attach up to ${max} images per message.",
+        "one": "You can attach up to ${max} image per message."
+      }
     },
     "imageUpload.fileTooLargeTitle": "File Too Large",
     "imageUpload.fileTooLargeMessage": {
@@ -478,10 +487,10 @@
     "agentInput.permissionMode.default": "harness setting",
     "agentInput.permissionMode.agyDefault": "agy sandbox",
     "agentInput.permissionMode.openclawInert": "not applied",
-    "agentInput.permissionMode.acceptEdits": "edits, no asking",
+    "agentInput.permissionMode.acceptEdits": "Edits without asking",
     "agentInput.permissionMode.plan": "plan first",
     "agentInput.permissionMode.dontAsk": "don't ask",
-    "agentInput.permissionMode.bypassPermissions": "never asks",
+    "agentInput.permissionMode.bypassPermissions": "Never asks for approval",
     "agentInput.permissionMode.badgeAcceptAllEdits": "accept all edits",
     "agentInput.permissionMode.badgeBypassAllPermissions": "yolo",
     "agentInput.permissionMode.badgePlanMode": "plan mode",
@@ -497,10 +506,10 @@
     "agentInput.codexPermissionMode.readOnly": "read-only",
     "agentInput.codexPermissionMode.safeYolo": "safe yolo",
     "agentInput.codexPermissionMode.yolo": "yolo",
-    "agentInput.codexPermissionMode.defaultDescription": "codex setting",
+    "agentInput.codexPermissionMode.defaultDescription": "Uses your Codex settings",
     "agentInput.codexPermissionMode.autoDescription": "asks when unsure",
     "agentInput.codexPermissionMode.readOnlyDescription": "no writes",
-    "agentInput.codexPermissionMode.safeYoloDescription": "sandboxed, can escalate",
+    "agentInput.codexPermissionMode.safeYoloDescription": "Runs in a sandbox and can request more access",
     "agentInput.codexPermissionMode.yoloDescription": "full access",
     "agentInput.codexPermissionMode.badgeReadOnly": "read-only",
     "agentInput.codexPermissionMode.badgeSafeYolo": "safe yolo",
@@ -570,7 +579,12 @@
     "sidebar.projects": "Projects",
     "sidebar.bots": "Bots",
     "sidebar.showAllWorkspaces": {
-      "t": "Show all ${count} workspaces"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "Show all ${count} workspaces",
+        "one": "Show ${count} workspace"
+      }
     },
     "sidebar.showFewerWorkspaces": "Show fewer",
     "zen.toggle": "Zen mode",
@@ -680,7 +694,7 @@
     "files.searchPlaceholder": "Search files...",
     "files.detachedHead": "detached HEAD",
     "files.summary": {
-      "t": "${staged} staged • ${unstaged} unstaged"
+      "t": "Staged: ${staged} • Unstaged: ${unstaged}"
     },
     "files.notRepo": "Not a git repository",
     "files.notUnderGit": "This directory is not under git version control",
@@ -730,7 +744,12 @@
     "files.reload": "Reload",
     "files.overwrite": "Overwrite",
     "diff.showMoreLines": {
-      "t": "Show ${count} more lines"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "one": "Show ${count} more line",
+        "other": "Show ${count} more lines"
+      }
     },
     "diff.tapToExpand": {
       "t": "${count} changed lines — tap to expand"
@@ -739,7 +758,12 @@
     "diff.imageBefore": "Before",
     "diff.imageAfter": "After",
     "diff.unchangedLines": {
-      "t": "${count} unchanged"
+      "p": "count",
+      "k": "plural",
+      "c": {
+        "other": "${count} unchanged lines",
+        "one": "${count} unchanged line"
+      }
     },
     "diff.noChanges": "No changes",
     "diff.binaryFile": "Binary file not shown",
@@ -926,7 +950,7 @@
       "t": "Linked ${name}"
     },
     "onboarding.offlineLinkedStepMany": {
-      "t": "Linked ${count} computers"
+      "t": "Computers linked: ${count}"
     },
     "onboarding.offlineOpenStep": "Open Happy on your computer",
     "onboarding.offlineOpenBody": "Open Happy Desktop, or run happy in a terminal. This screen updates as soon as it connects.",
@@ -943,6 +967,7 @@
     "onboarding.settingsServerDefault": "Default",
     "onboarding.logoutStartOver": "Log out and start over",
     "onboarding.logoutFooter": "This account has nothing in it yet, so nothing is lost.",
+    "onboarding.drawerEmpty": "Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding.",
     "onboarding.logoutConfirmTitle": "Log out and start over?",
     "onboarding.logoutConfirmBody": "You will go back to Create account. Nothing on your computer changes.",
     "onboarding.restoreTitle": "Restore Account",
@@ -1160,6 +1185,16 @@
     },
     "newWork.botFailed": {
       "t": "The bot could not be started. ${reason} Your text and attachments are still here."
-    }
+    },
+    "computerStep.desktopButton": "Continue mobile onboarding",
+    "computerStep.switch": {
+      "t": "Switch to ${cloud} at the top, then click the rainbow ${desktopButton} button."
+    },
+    "cloudInvites.revoke": "Revoke",
+    "cloudInvites.revokeTitle": "Revoke this invite?",
+    "cloudInvites.revokeMessage": {
+      "t": "The invitation for ${email} will no longer work. You can send a new invitation later."
+    },
+    "cloudInvites.revokeLinkMessage": "This invitation link will no longer work. You can create a new link later."
   }
 }

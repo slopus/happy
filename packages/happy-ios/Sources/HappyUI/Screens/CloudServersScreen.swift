@@ -47,8 +47,8 @@ protocol CloudTyping: UIViewController {
 ///
 /// After the sign-in the screens are the state machine's (`CloudFlowDriver`).
 ///
-/// The account menu's and Settings' Connect start at the first screen's
-/// toggle between Happy Cloud and Self Hosted (`StartViewController`). Back from
+/// The account menu's and Settings' Connect start at the first screen,
+/// whose second button is Sign in to Happy Cloud (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.
@@ -147,6 +147,7 @@ enum CloudScreens {
     /// account nor a consent given on the newer screen is touched.
     static func signedIn(_ account: CloudAccount, method: CloudLastSignIn.Method?, context: AppContext, from controller: UIViewController) async {
         guard isShown(controller) else {
+            Analytics.shared.cloudSignInCancelled(provider: method)
             Task { await account.signOut() }
             return
         }
@@ -232,9 +233,9 @@ enum CloudScreens {
         if !accounts.showsAgentConnections { await accounts.setShowsAgentConnections(true) }
         accounts.cancelAddingAccount()
         let opened = accounts.agentConnections.activeID != id
-        let switched = Analytics.shared.accountSwitch()
-        try await accounts.switchAccount(to: id)
-        switched()
+        try await Analytics.shared.accountSwitch(on: .step(.servers)) {
+            try await accounts.switchAccount(to: id)
+        }
         finish(from: controller, opened: opened)
     }
 
@@ -297,27 +298,61 @@ enum CloudScreens {
     /// this phone is used again only when it is to this server as that
     /// member (`AgentConnections.addServer`), so another person's saved
     /// session there, or a signed-out one, is never opened in its place.
+    /// Servers the phone signed in to while their onboarding chat was
+    /// open: Complete's own join then counts as the join it is.
+    static var chatJoined: Set<String> = []
+
+    /// Signs the phone in to `server` while its onboarding chat is open, so
+    /// the chat's setup steps can be done there: the connection's ID, kept
+    /// but not opened. Nil where the server doesn't take the phone yet (it
+    /// waits its turn, or its member has no name to give it), and then
+    /// Complete joins as ever.
+    static func joinForChat(_ server: CloudServer, context: AppContext, makeFlow: (String) throws -> ServerSignInFlow) async throws -> String? {
+        guard let account, let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        let handle = HappyCloud.handle(server.name)
+        let admission = try await account.admission(to: server)
+        guard admission.access == .active else { return nil }
+        let (access, grant) = admission.token
+        var member = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
+        if member.needsProfile {
+            // The name the account already has, else one made from its email: an
+            // account with an email alone gets its setup steps too, never dead cards.
+            var name = appleName
+            if name == nil { name = await flow.someName(for: member) }
+            if name == nil { name = (try? await account.me())?.email.flatMap(ProfileName.from(email:)) }
+            guard let name else { return nil }
+            let named = member
+            member = try await inTime(handle) { try await flow.saveProfile(name, for: named) }
+        }
+        let signedIn = member
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
+        let (id, added) = try await inTime(handle) { try await context.account.addServer(signedIn, open: false) }
+        if added { chatJoined.insert(id) }
+        return id
+    }
+
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
                       makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, added: Bool, from: UIViewController) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
         let signedIn = try await inTime(handle) { try await flow.signedIn(access: access, grant: grant, installation: .recorded) }
-        OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
-        // This member new to the phone, the server there under another account
-        // or not: a join, which ends where the server lands it (`OnboardingFlow.joined`),
-        // and whose onboarding's Exit goes back to what was open (`cameFrom`).
-        let connections = context.account.agentConnections
-        let member = signedIn.record.userId
-        if member == nil || !connections.accounts.contains(where: { $0.server == signedIn.origin.value && connections.userId(for: $0.id) == member }) {
-            OnboardingFlow.joined.insert(signedIn.origin.value)
-            OnboardingFlow.cameFrom[signedIn.origin.value] = context.account.showsAgentConnections ? connections.activeID.map { .connection($0) } ?? .nothing : .nothing
-        }
+        OnboardingCache.keepTitle(server.shownTitle, for: signedIn.origin.value)
         let accounts = context.account
+        // Hand off only a successful join, keyed by member connection (two may share a server).
+        func keep(_ member: ServerSignInFlow.SignedIn) async throws -> (String, Bool) {
+            let onboarding = await flow.readOnboarding(for: member)
+            let (id, kept) = try await inTime(handle) { try await accounts.addServer(member, open: false) }
+            // Signed in to while it chatted: this is still the join.
+            let added = chatJoined.remove(id) != nil || kept
+            OnboardingPresenter.joins[id] = .init(joined: added, profiled: signedIn.needsProfile, onboarding: onboarding,
+                                                  revision: accounts.agentConnections.signInRevision(for: id),
+                                                  chatted: server.origin.map { OnboardingPresenter.chatted.remove($0) != nil } ?? false)
+            return (id, added)
+        }
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
         guard signedIn.needsProfile else {
-            await flow.readOnboarding(for: signedIn)
-            let (id, added) = try await inTime(handle) { try await accounts.addServer(signedIn, open: false) }
+            let (id, added) = try await keep(signedIn)
             return (id, added, controller)
         }
         guard isShown(controller), let navigation = controller.navigationController else { throw NameNeeded() }
@@ -325,11 +360,10 @@ enum CloudScreens {
         guard isShown(controller) else { throw NameNeeded() }
         let saved = Saved()
         let screen = CloudProfileViewController(
-            context: context, handle: server.title, prefill: appleName ?? suggested, seed: server.name
+            context: context, handle: server.shownTitle, prefill: appleName ?? suggested, seed: server.name, gettingIn: true
         ) { name, photo in
             let named = try await inTime(handle) { try await flow.saveProfile(name, for: signedIn) }
             saved.signedIn = named
-            OnboardingFlow.profiled.insert(named.origin.value)
             guard let photo else { return true }
             return (try? await inTime(handle) { try await flow.saveProfilePhoto(photo, for: named) }) != nil
         }
@@ -345,8 +379,7 @@ enum CloudScreens {
                 appleName = nil
                 if !photoSaved { photoNotePending = true }
                 do {
-                    await flow.readOnboarding(for: named)
-                    let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: false) }
+                    let (id, added) = try await keep(named)
                     resume(.success((id, added, screen)))
                     for _ in 0..<200 where isShown(screen) && accounts.agentConnections.activeID != id { try? await Task.sleep(for: .milliseconds(25)) }
                 } catch {
@@ -434,7 +467,8 @@ enum CloudScreens {
         case let error as CloudAccountError: Strings.HappyCloud.failure(error)
         // Happy Cloud's API out of reach, or its session's refresh: the
         // account stays signed in, to try again.
-        case OAuthError.network, is URLError: Strings.HappyCloud.unreachable
+        case OAuthError.network: Strings.HappyCloud.unreachable
+        case is URLError: Strings.Connectivity.message(for: error)
         default: Strings.ServerSignIn.failure(error)
         }
     }
@@ -443,12 +477,19 @@ enum CloudScreens {
 /// The gradient, under a bar that shows it through, for every Cloud screen.
 @MainActor
 class CloudFullscreenViewController: UIViewController {
-    private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
+    let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
+    /// It says its step's arrival itself, not as it appears.
+    var saysOwnStep: Bool { false }
     /// The kept connection the step is about, if any.
     var onboardingConnection: String? { nil }
+    /// The server's onboarding gate this screen is, if any: its presenter
+    /// says (`OnboardingPresenter`).
+    var onboardingGate: AnalyticsEvent.OnboardingGate?
+    /// Where what is used on it is used: its step, else its gate.
+    var analyticsPlace: AnalyticsEvent.Place? { onboardingStep.map { .step($0) } ?? onboardingGate.map { .gate($0) } }
     /// The connect flow this screen is one of; nil for a step outside it.
     weak var driver: CloudFlowDriver?
 
@@ -474,13 +515,21 @@ class CloudFullscreenViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
+        if let step = onboardingStep, !saysOwnStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
+        stepAppeared()
         driver?.appeared(self)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         toast.hide(animated: false)
+        // Back or swiped away from a step: left unfinished.
+        stepDisappeared(onboardingStep)
         Analytics.shared.onboardingStepLeft(self)
         // Popped (Back, a finished edge swipe) or swapped away: the flow hears it.
         driver?.left(self)
@@ -534,7 +583,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
     let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
     /// The last sign-in this phone keeps (`CloudLastSignIn`): "Last used"
-    /// on its way's pill, and the email step filled in with its email.
+    /// on its way's pill, and, after an email sign-in, the email step
+    /// filled in with its address.
     /// Only a label: choosing it is a real sign-in.
     private(set) var last: CloudLastSignIn?
     let lastUsed = CloudBadgeView(Strings.CloudConnect.lastUsed)
@@ -582,13 +632,26 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
         view.addSubview(scroll)
-        appleButton.onTap = { [weak self] in Task { await self?.signInWithApple() } }
-        google.onTap = { [weak self] in Task { await self?.signInWithGoogle() } }
-        github.onTap = { [weak self] in Task { await self?.signInWithGitHub() } }
+        appleButton.onTap = { [weak self] in
+            Analytics.shared.controlUsed(.signInApple, on: .signIn)
+            Task { await self?.signInWithApple() }
+        }
+        google.onTap = { [weak self] in
+            Analytics.shared.controlUsed(.signInGoogle, on: .signIn)
+            Task { await self?.signInWithGoogle() }
+        }
+        github.onTap = { [weak self] in
+            Analytics.shared.controlUsed(.signInGithub, on: .signIn)
+            Task { await self?.signInWithGitHub() }
+        }
         email.onTap = { [weak self] in
             guard let self, signingIn == nil else { return }
+            Analytics.shared.controlUsed(.signInEmail, on: .signIn)
             warn(nil)
-            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: last?.email), on: navigationController)
+            // Only an email sign-in's own address: Apple's or Google's may be
+            // a relay (Hide My Email) nobody typed or would sign in with.
+            let email = last?.method == .email ? last?.email : nil
+            CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http, email: email), on: navigationController)
         }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
@@ -764,26 +827,30 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     }
 
     /// One sign-in with `provider`, its pill spinning and the others off
-    /// throughout; none while another runs. Cancelling it says nothing.
+    /// throughout; none while another runs. Cancelling it shows nothing.
     func signIn(with provider: CloudSignInProvider, _ attempt: @MainActor () async throws -> CloudAccount) async {
         guard signingIn == nil else { return }
         signingIn = provider
         warn(nil)
+        Analytics.shared.cloudSignInStarted(provider: provider.method)
         do {
             let account = try await attempt()
             signedIn = true
             await CloudScreens.signedIn(account, method: provider.method, context: context, from: self)
             return
         } catch OAuthError.cancelled {
+            Analytics.shared.cloudSignInCancelled(provider: provider.method)
         } catch let error as ASAuthorizationError where provider == .apple {
-            if error.code != .canceled {
+            if error.code == .canceled {
+                Analytics.shared.cloudSignInCancelled(provider: provider.method)
+            } else {
                 Self.log.error("Sign in with Apple failed: \(error.code.rawValue, privacy: .public)")
                 Analytics.shared.cloudSignInFailed(error, provider: provider.method)
                 warn(Strings.CloudConnect.appleFailed)
             }
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: provider.method)
-            warn(Strings.HappyCloud.failure(error))
+            warn(await Strings.HappyCloud.diagnosedFailure(error))
         }
         signingIn = nil
     }
@@ -850,6 +917,16 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
     }
     let secondary: RoundButton?
+    /// The secondary action (onboarding's Skip) is the bar's right item,
+    /// in the place of ⋯ Get help, rather than under the primary
+    /// (Steve, 2026-12-15). Its button keeps its title, state and action,
+    /// and is never laid out; hidden, ⋯ comes back. Set before the view loads.
+    var secondaryInBar = false
+    /// The secondary action under the primary, unless it is in the bar.
+    private var placedSecondary: RoundButton? { secondaryInBar ? nil : secondary }
+    /// ⋯ with Get help, the bar's while the secondary isn't.
+    private var helpItem: UIBarButtonItem?
+    private lazy var secondaryItem = UIBarButtonItem(title: secondary?.title, primaryAction: UIAction { [weak self] _ in self?.secondary?.tapped() })
     /// A quiet text action under the secondary one, the step's last (the
     /// code step's Change email).
     let tertiary: RoundButton?
@@ -870,9 +947,6 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// Where a finger has the keyboard (`keyboard`) while it drags it; nil
     /// otherwise.
     private var draggedTop: CGFloat?
-    /// Whether the art showed where the keyboard last rested: held while a
-    /// finger drags it, so it never comes or goes under the finger.
-    private var restingArtShown: Bool?
     /// The keyboard's resting geometry the screen last scrolled for.
     private var scrolledForKeyboard: CGFloat?
     /// Pushed while the keyboard comes (`KeyboardPush`): laid out with it
@@ -893,7 +967,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     var pinsActions = false
     /// With `pinsActions` and a raised header, the art, title and line
     /// scroll with the content from the start: the whole step scrolls,
-    /// only the bar and the actions stay. Set before the view loads.
+    /// only the bar and the actions stay, over it. What scrolls runs to
+    /// the screen's edges, under the bar and the actions, with only a
+    /// fade at the foot, from a little over the action down
+    /// (`CloudStageLayout.footFade`; Kirill, 2026-12-15). Set before the
+    /// view loads.
     var scrollsHeader = false
     /// The art right under the bar, the title and line after it, and what
     /// the step holds right under them (`CloudStageLayout`'s `raised`):
@@ -913,6 +991,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// With `pinsActions`, what scrolls fades out under the line and over
     /// the actions, so a row never runs into them.
     private let fade = CAGradientLayer()
+    /// Where a whole-scrolling step's foot fade was last drawn from.
+    private var footFade: CGFloat?
     /// Where the pinned actions start in the view; the view's bottom
     /// without any shown.
     private var actionsTop: CGFloat?
@@ -920,20 +1000,32 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     private var listTop: CGFloat = 0
     /// The header scrolls with a raised list (very large text).
     private var headerScrolls = false
-    /// The art stays with the keyboard up, scrolling up with the words,
-    /// where it would otherwise go (the waitlist's ticket).
-    var keepsArt = false
     /// A centred line under the actions, the last thing on the step. Set
     /// before the view loads.
     var footnote: StyledLabel?
     /// A letter's art and title top, where the screen before had its own
     /// (`CloudStageLayout`'s `letter`); nil: under the bar.
     var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
+    /// The first screen, measured and never shown, for `heroAnchors`.
+    private let startReference = StartViewController.Reference()
+    /// Whether the step's scene and title sit where the first screen's
+    /// mark and title are, at its size, so the mark never moves through
+    /// onboarding (Kirill, 2026-12-13): every step with a scene but a list
+    /// (Your servers), a field (the keyboard moves those) or a letter.
+    var anchorsToStart: Bool {
+        art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
+    }
+    /// The first screen's art square and title top in this view, when
+    /// `anchorsToStart`.
+    var heroAnchors: (art: CGRect, title: CGFloat)? {
+        anchorsToStart ? startReference.hero(in: view, bar: navigationController?.navigationBar) : nil
+    }
 
+    /// `play`: how the scene plays (`StateSceneView.Play`); a still one never moves.
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
-         tertiary: String? = nil) {
+         tertiary: String? = nil, play: StateSceneView.Play = .onAppear) {
         self.context = context
-        art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, replayLabel: title) }
+        art = scene.map { StateSceneView(scene: $0, size: CloudStageLayout.Metrics.scene, play: play, replayLabel: title) }
         titleLabel = StartGalleryView.titleLabel(title)
         bodyLabel = CloudStageViewController.bodyLabel(body)
         self.primary = RoundButton(title: primary)
@@ -972,21 +1064,28 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        startReference.install(in: view)
         // Every step's ⋯ with Get help, as the welcome's, where the step has
         // nothing there already (onboarding's Exit); a step with its own replaces it.
         if navigationItem.rightBarButtonItem == nil {
             navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
         }
+        if secondaryInBar, let secondary {
+            helpItem = navigationItem.rightBarButtonItem
+            secondary.onStateChange = { [weak self] in self?.placeSecondaryItem() }
+        }
         scroll.contentInsetAdjustmentBehavior = .never
-        scroll.alwaysBounceVertical = true
         // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
+        // A step that scrolls whole tucks under the bar as chat detail's
+        // messages do: the bar's own soft material over it, no line.
+        if pinsActions, scrollsHeader { scroll.topEdgeEffect.style = .soft }
         view.addSubview(scroll)
         // A list scrolls alone, under its art, title and line (`pinsActions`).
         for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
-        for subview in [primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [primary, placedSecondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
         (scroll as? CloudStageScroll)?.scrollsFromControls = pinsActions
         // The guide, read only while a finger drags the keyboard; a
@@ -1003,6 +1102,23 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             keyboardProbe.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    }
+
+    /// Skip in the bar while it is shown, ⋯ while it is hidden; off while
+    /// it is off or running.
+    private func placeSecondaryItem() {
+        guard secondaryInBar, let secondary else { return }
+        secondaryItem.title = secondary.title
+        secondaryItem.isEnabled = secondary.isEnabled && !secondary.isLoading
+        secondaryItem.accessibilityIdentifier = secondary.accessibilityIdentifier
+        let item = secondary.isHidden ? helpItem : secondaryItem
+        guard navigationItem.rightBarButtonItem !== item else { return }
+        navigationItem.setRightBarButton(item, animated: viewIfLoaded?.window != nil)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        placeSecondaryItem()
     }
 
     /// The field the step types in, which has the keyboard while it shows;
@@ -1146,9 +1262,15 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// the keyboard says where it went.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         if keyboardTop != nil, scroll.keyboardDismissMode == .interactive { followsGuide = true }
+        // The gradient holds still under a scroll: the rows' blur, the
+        // fade's mask and the glass over it are drawn again only as they move.
+        gradient.paused = true
     }
 
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { gradient.paused = false }
+
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { gradient.paused = false }
         // A drag that never moved the keyboard hears no notification.
         guard followsGuide, let top = guideTop, let keyboardTop, abs(top - keyboardTop) < 1 else { return }
         followsGuide = false
@@ -1157,7 +1279,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     // MARK: Layout
 
     /// The art's side: the scene's, or a step's own art's.
-    var artSide: CGFloat { art == nil ? 0 : CloudStageLayout.Metrics.scene }
+    var artSide: CGFloat { art == nil ? 0 : heroAnchors?.art.width ?? CloudStageLayout.Metrics.scene }
     /// A line under the art, as measured; zero without one.
     var captionSize: CGSize { .zero }
     /// Places a step's own art and the line under it, faded out while not
@@ -1183,7 +1305,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let primaryPlaced = primaryShown || keepsActionRoom
         var actions: [CloudStageLayout.Action] = []
         if primaryPlaced { actions.append(.init(height: primary.layout(width: column).size.height)) }
-        if let secondary, !secondary.isHidden || keepsActionRoom {
+        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom {
             let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
             actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
         }
@@ -1197,6 +1319,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // Dragged down, the step goes down from where it rests by as much.
         let keyboardLine = keyboardAnchor.map { $0 + (keyboardDrop ?? 0) }
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
+        let hero = heroAnchors
         let layout = CloudStageLayout(
             size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
@@ -1208,23 +1331,29 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             titleLine: titleLabel.lineHeight, bodyLine: bodyLabel.lineHeight,
             pinsActions: pinsActions,
             header: header,
-            keepsArt: keepsArt,
-            artHeld: keyboardDrop == nil ? nil : restingArtShown,
             letterArt: letterAnchors?.art,
             letterTitle: letterAnchors?.title,
+            heroArt: hero?.art,
+            heroTitle: hero?.title,
             scrollsHeader: scrollsHeader,
             actions: actions
         )
-        if keyboardDrop == nil { restingArtShown = layout.artShown }
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.contentInset.bottom = layout.keyboardInset
         scroll.verticalScrollIndicatorInsets.bottom = layout.keyboardInset + layout.pinnedInset
+        // A step that fits stays still; with the keyboard up a finger can
+        // still pull it down (interactive dismissal).
+        scroll.alwaysBounceVertical = keyboardTop != nil || layout.contentHeight + layout.keyboardInset > size.height + 0.5
         // Once each time the keyboard settles somewhere new: the action
         // stays in sight, and a finger's scroll after that is left alone.
-        if !pinsActions, !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
+        if !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
             scrolledForKeyboard = keyboardAnchor
-            if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
+            // A pinned list is left where a finger put it, only brought
+            // back within its end.
+            let end = max(0, layout.contentHeight + layout.keyboardInset - size.height)
+            let offset = !pinsActions ? layout.keyboardOffset : layout.keyboardOffset > 0 ? layout.keyboardOffset : min(scroll.contentOffset.y, end)
+            if !scroll.isDragging { scroll.contentOffset.y = offset }
         }
         // Very large text: a raised list's header scrolls with it.
         let headerHost: UIView = pinsActions && !layout.headerScrolls ? view : scroll
@@ -1242,10 +1371,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
+        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
-        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
+        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, placedSecondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
         // A raised step's whole scroll fades out under the bar.
         listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
@@ -1268,16 +1397,33 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// scroll's bounds, so it stays put on screen. A raised step without
     /// pinned actions is clear down to the bar and opaque from 8 under it.
     /// The stops never cross, so a short room is clear rather than drawn
-    /// under the line.
+    /// under the line. A step that scrolls whole (`scrollsHeader`) runs to
+    /// the screen's edges, under a fade at the foot while an action is
+    /// over it (`CloudStageLayout.footFade`).
     private func placeFade() {
         // A letter tucks under the bar unfaded.
         let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
-        guard let actionsTop, scroll.bounds.height > 0 else {
+        let whole = pinsActions && scrollsHeader
+        guard let actionsTop, scroll.bounds.height > 0, !whole || actionsTop < scroll.bounds.height else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
+            footFade = nil
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if whole {
+            let from = actionsTop + primary.bounds.height / 2
+            if scroll.layer.mask == nil || footFade != from || fade.bounds.size != scroll.bounds.size {
+                let stops = CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
+                fade.colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor }
+                fade.locations = stops.map { NSNumber(value: $0.location) }
+                footFade = from
+                scroll.layer.mask = fade
+            }
+            fade.frame = CGRect(origin: CGPoint(x: 0, y: scroll.contentOffset.y), size: scroll.bounds.size)
+            return
+        }
         if scroll.layer.mask == nil {
             let clear = UIColor.clear.cgColor, black = UIColor.black.cgColor
             fade.colors = [clear, clear, black, black, clear, clear]
@@ -1288,13 +1434,12 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let soft: CGFloat = pinsActions && !headerScrolls
             ? (header == .compact ? CloudStageLayout.Metrics.compactContentGap : CloudStageLayout.Metrics.raisedContentGap)
             : CloudStageLayout.Metrics.raisedTop
-        let stops = [0, listTop, listTop + soft, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
+        let stops = [0, listTop, listTop + soft, max(0, actionsTop - CloudStageLayout.Metrics.pinnedFade), max(0, actionsTop - 12), height]
         var floor: CGFloat = 0
         fade.locations = stops.map { stop in
             floor = max(floor, min(height, max(0, stop)))
             return NSNumber(value: Double(floor / height))
         }
-        CATransaction.commit()
     }
 }
 
@@ -1401,8 +1546,10 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
         guard let form = testSignIn else { return }
         let login = (form.login.text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let password = form.password.text.text ?? ""
+        Analytics.shared.controlUsed(.signInTestAccount, on: .signIn)
         guard !login.isEmpty, !password.isEmpty else { return warn(Strings.HappyCloud.testMissing) }
         warn(nil)
+        Analytics.shared.cloudSignInStarted(provider: nil)
         do {
             let account = try await CloudAccount.signIn(login: login, password: password, http: http)
             form.password.text.text = nil
@@ -1410,7 +1557,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
             await CloudScreens.signedIn(account, method: nil, context: context, from: self)
         } catch {
             Analytics.shared.cloudSignInFailed(error, provider: nil)
-            warn(Strings.HappyCloud.failure(error))
+            warn(await Strings.HappyCloud.diagnosedFailure(error))
         }
     }
 
@@ -1568,7 +1715,7 @@ final class CloudProviderButton: UIControl {
         // own button does, so none is cut short.
         traitOverrides.followsTextSize = false
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
     }
 
@@ -1690,7 +1837,7 @@ final class CloudProviderMarkView: UIView {
         super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsDisplay() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -1720,10 +1867,9 @@ final class CloudProviderMarkView: UIView {
 /// the title and its line, then one list of the account's servers, those
 /// already in this app first, each row with a chevron. It draws what the
 /// connect flow says (`show`) and tells it taps (`CloudFlowDriver`): a
-/// row, + for the name form, Try Again, Use another account in ⋯. Scan QR
-/// code, pinned at the bottom, is the app's one scanner (`HappyScan`), its
-/// ⋯ taking a pasted link; an invite opens over the list. The list is read
-/// again when the screen or the app comes back (`tick`).
+/// row, + for the name form, Try Again, Use another account in ⋯. No
+/// scanner here (Steve, 2026-12-15): an invite is a link. The list is
+/// read again when the screen or the app comes back (`tick`).
 final class CloudServersViewController: CloudStageViewController {
     enum State: Equatable {
         case loading
@@ -1740,8 +1886,6 @@ final class CloudServersViewController: CloudStageViewController {
     private let spinner = UIActivityIndicatorView(style: .medium)
     /// Who is signed in, by the email the list came with: the ⋯ menu's title.
     private(set) var signedInAs = Strings.CloudConnect.signedIn
-    /// Scan QR code: the step's pinned second action.
-    var scan: RoundButton { secondary! }
     /// The bar's +: Create your server.
     let create = UIBarButtonItem(systemItem: .add)
     /// The bar's ⋯: Use another account and Get help.
@@ -1755,9 +1899,9 @@ final class CloudServersViewController: CloudStageViewController {
 
     init(context: AppContext) {
         super.init(context: context, scene: nil, title: Strings.CloudConnect.serversTitle, body: Strings.CloudConnect.serversMessage,
-                   primary: Strings.HappyCloud.tryAgain, secondary: Strings.Onboarding.scanButton, secondaryDisplay: .filled)
+                   primary: Strings.HappyCloud.tryAgain)
         pinsActions = true
-        // Try Again takes room only while it shows: Scan QR code rests at the bottom.
+        // Try Again takes room only while it shows.
         keepsActionRoom = false
         header = .compact
     }
@@ -1767,25 +1911,24 @@ final class CloudServersViewController: CloudStageViewController {
         view.accessibilityIdentifier = "cloud-servers"
         primary.accessibilityIdentifier = "cloud-servers-retry"
         primary.onTap = { [weak self] in
+            Analytics.shared.controlUsed(.retry, on: .servers)
             self?.warn(nil)
             self?.driver?.send(.retry)
         }
-        // The first screen's Scan QR code: regular glass, the gradient's text.
-        scan.accessibilityIdentifier = "cloud-servers-scan"
-        scan.glass = .regular
-        scan.label.color = Palette.startText
-        scan.spinner.color = StartViewController.Colors.text
-        scan.onTap = { [weak self] in self?.scanCode() }
         create.accessibilityIdentifier = "cloud-create"
         create.accessibilityLabel = Strings.CloudConnect.createServer
         create.primaryAction = UIAction(image: UIImage(systemName: "plus")) { [weak self] _ in
+            Analytics.shared.controlUsed(.serversCreate, on: .servers)
             self?.warn(nil)
             self?.driver?.send(.createTapped)
         }
         more.accessibilityLabel = Strings.Start.more
         more.accessibilityIdentifier = "cloud-servers-more"
         more.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
-            MainActor.assumeIsolated { completion(self?.moreItems() ?? []) }
+            MainActor.assumeIsolated {
+                Analytics.shared.controlUsed(.more, on: .servers)
+                completion(self?.moreItems() ?? [])
+            }
         }])
         // ⋯ at the edge, where the welcome's is, and + inside it.
         navigationItem.rightBarButtonItems = [more, create]
@@ -1795,7 +1938,7 @@ final class CloudServersViewController: CloudStageViewController {
         draw()
     }
 
-    /// In front again (back from an invite or the scanner): read again.
+    /// In front again (back from an invite): read again.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if appeared { driver?.tick(from: self) }
@@ -1824,6 +1967,7 @@ final class CloudServersViewController: CloudStageViewController {
     func moreItems() -> [UIMenuElement] {
         let another = UIAction(title: Strings.CloudConnect.useAnotherAccount, image: UIImage(systemName: "person.crop.circle.badge.plus")) { [weak self] _ in
             // Signs this account out and goes back to the sign-in; the servers already joined stay.
+            Analytics.shared.controlUsed(.serversSignOut, on: .servers)
             self?.driver?.send(.anotherAccount)
         }
         another.accessibilityIdentifier = "cloud-another-account"
@@ -1837,78 +1981,53 @@ final class CloudServersViewController: CloudStageViewController {
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
         var here: [String] = []
         var joinable: [String] = []
+        // Those needing onboarding first, then the account's private server, then the rest; otherwise as listed.
+        var onboarding: [String] = []
+        var mine: [String] = []
         for listed in listed {
             let server = listed.server
             // Already on this phone (and not signed out there): listed first.
             let isHere = inApp.contains(server.id) || CloudScreens.connection(to: server, context: context) != nil
             let row = rows[server.id] ?? CloudServerRow()
-            row.title.string = server.title
-            row.subtitle.string = HappyCloud.handle(server.name)
+            // A temporary server whose chat is open has no real name yet.
+            let chatting = server.onboardingChatOpen == true
+            // A private server's generated `@handle` means nothing to its person.
+            let isPrivate = server.isPrivate == true
+            row.title.string = chatting ? Strings.CloudOnboardingChat.listedTitle
+                : server.shownTitle
+            row.subtitle.string = chatting ? Strings.CloudOnboardingChat.listedSubtitle
+                : isPrivate ? Strings.CloudConnect.privateServerSubtitle : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = isHere ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = "\(server.title), \(HappyCloud.handle(server.name))"
-            row.onTap = { [weak self] in
+            row.accessibilityLabel = chatting ? Strings.CloudConnect.continueSetup(row.title.string) : "\(row.title.string), \(row.subtitle.string)"
+            let open = { [weak self] in
+                Analytics.shared.controlUsed(.serversOpen, on: .servers)
                 self?.warn(nil)
                 self?.driver?.send(.serverTapped(listed))
             }
-            if row.state != .opens { row.state = .opens }
+            row.onTap = open
+            // Picking it continues its onboarding, and its button says so; the rest open with a chevron.
+            if chatting {
+                if row.join.title != Strings.CloudConnect.continueAction { row.join.title = Strings.CloudConnect.continueAction }
+                row.join.onTap = open
+                row.compactButton = true
+                if row.state != .join { row.state = .join }
+            } else if row.state != .opens { row.state = .opens }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if isHere { here.append(server.id) } else { joinable.append(server.id) }
+            if chatting { onboarding.append(server.id) } else if isPrivate { mine.append(server.id) }
+            else if isHere { here.append(server.id) } else { joinable.append(server.id) }
         }
-        order = here + joinable
+        order = onboarding + mine + here + joinable
         primary.isHidden = state != .failed
         // Nothing to make a server under until the list says how.
         create.isEnabled = state != .loading && state != .failed
         relayout()
     }
 
-    /// The app's scanner; its ⋯ takes a pasted link instead.
-    private func scanCode() {
-        Analytics.shared.onboardingStepViewed(.pair)
-        let paste = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak self] in self?.pasteLink() }
-        Task { [weak self] in
-            guard let self else { return }
-            await HappyScan.scan(intent: .addAccount, context: context, on: self, otherWays: [paste], invite: { [weak self] in self?.openInvite($0) })
-        }
-    }
-
-    /// A link, pasted: an invite's or any other code's.
-    private func pasteLink() {
-        Task { [weak self] in
-            guard let self else { return }
-            // As Enter link's (`AccountAdding.enterLink`).
-            let under = Analytics.shared.onboardingStepArrival(self)
-            Analytics.shared.onboardingStepViewed(.pair)
-            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.CloudConnect.pasteLinkMessage, placeholder: "https://…",
-                                           confirmTitle: Strings.Common.continueAction, on: self)
-            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-                return Analytics.shared.onboardingStepResumed(self, arrival: under)
-            }
-            if await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: .pasteLink, invite: { [weak self] in self?.openInvite($0) }) == .ended {
-                Analytics.shared.onboardingStepResumed(self, arrival: under)
-            }
-        }
-    }
-
-    /// A scanned or pasted code, where `HappyScan` sends it, an invite
-    /// over this list.
-    func opened(_ text: String, start: PairingStart) async {
-        await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: start, invite: { [weak self] in self?.openInvite($0) })
-    }
-
-    /// The invite over the list, signed in as the list is, so it offers
-    /// Join.
-    func openInvite(_ link: CloudInviteLink) {
-        guard CloudScreens.isShown(self) else { return }
-        warn(nil)
-        CloudScreens.pendingJoin = nil
-        navigationController?.pushViewController(CloudInviteViewController(context: context, link: link), animated: true)
-    }
-
     /// The servers, or the spinner while they load. They start under the
-    /// title and scroll with it while Scan QR code stays put (`pinsActions`).
+    /// title and scroll with it (`pinsActions`).
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
         let list = steady ? [] : order.enumerated().map { index, id in
             CloudColumnLayout.Item(height: rows[id]?.height ?? CloudServerRowLayout.Metrics.height, gap: index == 0 ? 0 : 8)
@@ -1960,7 +2079,7 @@ final class CloudServersViewController: CloudStageViewController {
 /// (`CloudFlowDriver`), which makes, connects and opens the server; the
 /// form spins meanwhile (`show(busy:)`) and says why a name wasn't taken
 /// (`say`). The picture waits on the phone until the profile is saved
-/// (`OnboardingFlow.serverPictures`).
+/// (`OnboardingPresenter.serverPictures`).
 final class CloudCreateViewController: CloudStageViewController, UITextFieldDelegate {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .createServer }
     let picture = CloudPictureSlot(seed: UUID().uuidString, round: false, add: Strings.CloudConnect.setServerPicture,
@@ -2007,12 +2126,27 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         relayout()
     }
 
+    /// Busy from Create until the server is open: the field and picture
+    /// off, the keyboard down and Create spinning; let go of (a name not
+    /// taken, no network), the field takes the keyboard again. A check
+    /// still under way stops: once the server is made its own name is
+    /// taken, so only the answer to Create speaks, and the line says where
+    /// it is going.
     func show(first: Bool, busy: Bool) {
         bodyLabel.string = first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage
+        let was = self.busy
         self.busy = busy
         primary.isLoading = busy
         field.text.isEnabled = !busy
         picture.isEnabled = !busy
+        if busy, !was {
+            checking?.cancel()
+            checking = nil
+            say(Strings.HappyCloud.connecting(HappyCloud.handle(name)))
+            view.endEditing(true)
+        }
+        if !busy, was { say("") }
+        if !busy, was, viewIfLoaded?.window != nil { field.text.becomeFirstResponder() }
     }
 
     func say(_ problem: CloudFlowProblem, why: (any Error)?) {
@@ -2020,13 +2154,16 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         say(why.map(CloudScreens.problem) ?? taken ?? Strings.HappyCloud.unreachable, problem: true)
     }
 
+    /// Create waits for no check: a valid name can be sent at once, and
+    /// the server's answer to Create is the last word. Only a check that
+    /// says the name is taken turns it off.
     @objc func edited() {
         checking?.cancel()
-        primary.isEnabled = false
         say("")
         let name = name
+        let valid = !name.isEmpty && HappyCloud.isValidName(name)
+        primary.isEnabled = valid
         guard !name.isEmpty else { return }
-        let valid = HappyCloud.isValidName(name)
         if valid { say(Strings.CloudConnect.checking) }
         checking = Task { [weak self] in
             guard valid else {
@@ -2034,12 +2171,14 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
                 if !Task.isCancelled { self?.say(Strings.CloudConnect.invalidName, problem: true) }
                 return
             }
-            guard let self, let answer = await CloudScreens.check(name, on: self), self.name == name else { return }
+            guard let self, let answer = await CloudScreens.check(name, on: self), !busy, self.name == name else { return }
             switch answer {
             case .success(.available):
                 say(Strings.CloudConnect.available(name))
-                primary.isEnabled = true
-            case .success(let answer): say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+            case .success(let answer):
+                say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
+                primary.isEnabled = false
+            // Not known: Create can still try.
             case .failure(let error): say(Strings.HappyCloud.failure(error), problem: true)
             }
         }
@@ -2073,6 +2212,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     private func submit() {
         let name = name
         guard !busy else { return }
+        Analytics.shared.controlUsed(.createServerCreate, on: .createServer)
         guard HappyCloud.isValidName(name) else { return say(Strings.CloudConnect.invalidName, problem: true) }
         warn(nil)
         driver?.send(.submitted(name))
@@ -2333,15 +2473,19 @@ final class CloudField: UIView {
 #if DEBUG
 /// Each Happy Cloud screen under an account token, for the harness's
 /// device screenshots (`-screen cloud -cloudScreen …`): `welcome`,
-/// `expired`, `test`, `servers` (two of the preview's own), `serversMany`
+/// `expired`, `test`, `servers` (two of the preview's own), `serversKinds`
+/// (a team's, the private one, one needing onboarding), `serversMany`
 /// (five, two of them joined: taller than a phone's room), `connecting`
 /// (Connecting over the list, never answered), `connectingLive` (the
 /// same, asking through `http`: a server that never answers shows the
 /// timeout), `empty` (none: Create your server takes the list's place),
 /// `live` (the account's, under the token),
 /// `create`, `email` and `code` (email's two steps,
-/// the address in `name`), and `invite` (the invite link in `name`, signed
-/// out; `inviteSignedIn` under the token). `http` is where the welcome's
+/// the address in `name`), `invite` (the invite link in `name`, signed
+/// out; `inviteSignedIn` under the token), `start`, `startInstall` and
+/// `startWelcome` (the first screen and what its two buttons open), and
+/// `setupWait` (Continue setup on your computer; a server's with `name`
+/// set, its handle). `http` is where the welcome's
 /// sign-ins and the invite's requests go. On
 /// `email`, `send` taps Send code once the address is in, and `code` is
 /// then typed into the code step, as a person would: the phone's run
@@ -2378,7 +2522,52 @@ public enum CloudScreensPreview {
         }
         switch screen {
         case "test": navigation.pushViewController(CloudTestSignInViewController(context: context), animated: false)
+        // The onboarding chat, played on the phone (`OnboardingChatFake`):
+        // an account with no server and the chat on. `chat` is a whole
+        // conversation; the others hold one state (`chatError` sends a
+        // message that doesn't go through). Complete then connects, never
+        // answered.
+        // A list with a server and one whose chat is open, that chat tapped:
+        // Back shows, to the list.
+        case "chatFromList":
+            let fake = OnboardingChatFake(scene: .text)
+            driver.chats = fake
+            driver.chatPending = .memory()
+            let temporary = CloudFlowServer(fake.temporary)
+            driver.loads = { (.home(.init(waitlist: false, servers: [CloudFlowServer(server), temporary], chat: true, chats: [temporary], account: me)), nil) }
+            navigation.setViewControllers([welcome, driver.begin()], animated: false)
+            listed(.serverTapped(temporary))
+        case "chat", "chatWorking", "chatText", "chatOptions", "chatNone", "chatCompletable", "chatReconnecting", "chatInvalid", "chatCommitFails":
+            let scene = OnboardingChatFake.Scene(rawValue: screen == "chat" ? "talk" : screen.dropFirst(4).lowercased()) ?? .talk
+            driver.chats = OnboardingChatFake(scene: scene, named: name ?? "acme")
+            driver.chatPending = .memory()
+            driver.limit = nil
+            driver.asks = { _ in
+                try? await Task.sleep(for: .seconds(3600))
+                return (.failed, nil)
+            }
+            driver.loads = { (.home(.init(waitlist: false, servers: [], chat: true, account: me)), nil) }
+            navigation.setViewControllers([welcome, driver.begin()], animated: false)
+            // An answer typed as soon as the field shows, for the scenes about sending.
+            if scene == .reconnecting || scene == .invalid || scene == .commitFails {
+                Task { @MainActor in
+                    for _ in 0..<100 {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
+                        try? await Task.sleep(for: .milliseconds(600))
+                        chat.text.text = scene == .invalid ? "Acme!!" : "Acme"  // localization: ignore (preview harness)
+                        _ = chat.textFieldShouldReturn(chat.text)
+                        return
+                    }
+                }
+            }
         case "servers": begin(list)
+        // Each kind of row: a team's, the account's private one, one whose onboarding is open (listed in that order, shown first to last the other way).
+        case "serversKinds":
+            begin([server,
+                CloudServer(id: "preview-me", name: "me-k3m7q2xz", url: "", role: .owner, isPrivate: true),
+                CloudServer(id: "preview-chat", name: "new-k3m7q2xz4w5n6p8r", url: "", role: .owner, onboardingChatOpen: true),
+            ])
         case "serversMany":
             begin(["core", "test", "hello", "hello2", "globex-labs"].map { CloudServer(id: "preview-\($0)", name: $0, url: "", role: .member) })
             (navigation.topViewController as? CloudServersViewController)?.inApp = ["preview-core", "preview-test"]
@@ -2406,7 +2595,7 @@ public enum CloudScreensPreview {
             begin(list)
             listed(.serverTapped(CloudFlowServer(server)))
         case "profile", "profileFilled", "profilePhoto":
-            let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
+            let profile = CloudProfileViewController(context: context, handle: server.shownTitle, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
                 try await Task.sleep(for: .seconds(2))
                 return true
             }
@@ -2452,7 +2641,7 @@ public enum CloudScreensPreview {
         // The first screen, on each side of its toggle; Connect's, with Close;
         // and what each side's Start opens.
         case "start", "startComputer", "connect":
-            let start = StartViewController(context: context, way: screen == "startComputer" ? .computer : .cloud)
+            let start = StartViewController(context: context)
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
@@ -2487,7 +2676,12 @@ public enum CloudScreensPreview {
                 }
             }
         case "startInstall":
-            navigation.setViewControllers([StartViewController(context: context, way: .computer), InstallDesktopViewController(context: context)], animated: false)
+            navigation.setViewControllers([StartViewController(context: context), InstallDesktopViewController(context: context)], animated: false)
+        // The wait for a computer's setup (`SetupWait`), alone: a pairing's.
+        case "setupWait":
+            let step = OnboardingNoticeViewController.setupWait(context: context)
+            step.navigationItem.hidesBackButton = true
+            navigation.setViewControllers([step], animated: false)
         default: break
         }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)

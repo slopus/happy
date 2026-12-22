@@ -35,6 +35,7 @@ import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
+import com.slopus.happy.ui.components.PromptInputType
 import com.slopus.happy.connection.ServerInvite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +84,7 @@ class ConnectFlow internal constructor(
     /** Add's "Enter link manually" prompt is open. */
     var enteringLink by mutableStateOf(false)
     internal var process: suspend (String) -> Boolean = { false }
+    internal var scanSwitch: ScanSwitch? = null
     private var scanning = false
 
     /**
@@ -113,8 +115,9 @@ class ConnectFlow internal constructor(
     /**
      * A scanned code, where [ScanRoute] sends it, the table every scanner
      * shares: this flow's own is approved, a pairing code pairs, a server's
-     * code signs in to it, a Happy Cloud invite opens on its invite as the
-     * same link from anywhere else does, and anything else is an alert
+     * code signs in to it, a Happy Cloud invite opens on its invite and a
+     * link to what a server holds on that server, as the same link from
+     * anywhere else does, and anything else is an alert
      * naming where it belongs.
      */
     internal suspend fun route(text: String, start: PairingStart) = open(ScanRoute.of(text, kind), start)
@@ -131,7 +134,11 @@ class ConnectFlow internal constructor(
         scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink) }
     }
 
-    private suspend fun open(route: ScanRoute, start: PairingStart) {
+    internal suspend fun open(route: ScanRoute, start: PairingStart) {
+        if (scanSwitch?.allow(route.destination()) == false) {
+            OnboardingSteps.pairClosed()
+            return
+        }
         when (route) {
             is ScanRoute.Approve -> if (kind == ConnectKind.Account || confirmTerminal?.invoke() != false) process(route.url)
             is ScanRoute.Pair -> connectAgent?.invoke(route.code, start) ?: run { alert = errorAlert(messages.pairingUnavailable) }
@@ -144,7 +151,23 @@ class ConnectFlow internal constructor(
                     !signIn(route.invite) -> alert = errorAlert(messages.serverAtPath)
                 }
             }
-            is ScanRoute.CloudInvite -> DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            // Neither is a pairing: its own screen opens, and onboarding's steps are told again.
+            is ScanRoute.PhoneSignIn -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.PhoneSignIn(route.code))
+            }
+            is ScanRoute.ComputerSignIn -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.ComputerSignIn(route.code))
+            }
+            is ScanRoute.CloudInvite -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            }
+            is ScanRoute.Open -> {
+                OnboardingSteps.pairClosed()
+                DeepLinks.offer(route.link)
+            }
             is ScanRoute.Problem -> alert = when (route.problem) {
                 ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
                 ScanProblem.NotHappy -> errorAlert(messages.notHappy)
@@ -153,6 +176,7 @@ class ConnectFlow internal constructor(
                 ScanProblem.AccountElsewhere -> errorAlert(messages.accountElsewhere)
                 ScanProblem.ServerInvalid -> errorAlert(messages.serverInvalid)
                 ScanProblem.ServerScanOnly -> errorAlert(messages.serverScanOnly)
+                ScanProblem.Retired -> errorAlert(messages.retired)
             }
         }
     }
@@ -194,6 +218,7 @@ internal data class ScanMessages(
     val serverInvalid: String = "",
     val serverAtPath: String = "",
     val serverScanOnly: String = "",
+    val retired: String = "",
 ) {
     /** What a scan that couldn't run says, by [reason]. */
     fun failure(reason: ScanFailure) = when (reason) {
@@ -316,6 +341,7 @@ private fun rememberConnectFlow(
         serverInvalid = stringResource(R.string.team_server_code_invalid),
         serverAtPath = stringResource(R.string.team_server_code_path),
         serverScanOnly = stringResource(R.string.team_server_code_scan_only),
+        retired = stringResource(R.string.scan_retired_sign_in),
     )
     flow.scanner = rememberQrScanner()
     flow.connectAgent = LocalAgentPairing.current
@@ -416,9 +442,13 @@ fun rememberAddConnect(
             prompt = Prompt(
                 title = stringResource(R.string.start_enter_link_title),
                 message = stringResource(R.string.account_kind_enter_link_message),
-                placeholder = "happy://…",
+                placeholder = "https://link.happy.page/…",
+                inputType = PromptInputType.SecretLink,
                 confirmText = stringResource(R.string.start_connect),
-                onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed() },
+                onResult = { url ->
+                    com.slopus.happy.analytics.Analytics.control(if (url == null) com.slopus.happy.analytics.Control.Cancel else com.slopus.happy.analytics.Control.Continue)
+                    url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed()
+                },
             ),
             onDismiss = { flow.enteringLink = false },
         )
@@ -441,6 +471,7 @@ fun EnterTerminalUrlPrompt(flow: ConnectFlow, onDismiss: () -> Unit) {
             title = stringResource(R.string.modals_authenticate_terminal),
             message = stringResource(R.string.modals_paste_url_from_terminal),
             placeholder = "happy://terminal?...",
+            inputType = PromptInputType.SecretLink,
             confirmText = stringResource(R.string.common_authenticate),
             onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) },
         ),

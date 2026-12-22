@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_push_title">Benachrichtigungen</string>
+    <string name="cloud_push_server">Benachrichtigungen von diesem Server</string>
+    <string name="cloud_push_footer">Gilt für dein Konto auf diesem Server. Agenten wählen Titel und Text der Benachrichtigungen.</string>
+    <string name="cloud_push_permission">Geräteberechtigung</string>
+    <string name="cloud_push_device">Auf diesem Gerät aktivieren</string>
+</resources>

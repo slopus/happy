@@ -193,7 +193,7 @@ private final class ChatHintCard: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         updateColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateColors()
         }
     }
@@ -251,7 +251,7 @@ final class ChatGoalBarView: UIView {
         for view in [label, text] { view.isAccessibilityElement = false }
         for view in [icon, label, text] { addSubview(view) }
         updateBorder()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateBorder()
         }
         measure.onApply = { [weak self] in

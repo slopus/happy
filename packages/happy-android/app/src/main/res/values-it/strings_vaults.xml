@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Ripristinato dal cestino in %1$s</string>
     <string name="vaults_activity_unpinned">Versione %1$d sbloccata</string>
     <string name="vaults_activity_version">Creata la versione %1$d</string>
-    <string name="vaults_activity_version_restored">Creata la versione %1$d dalla versione %2$d</string>
+    <string name="vaults_activity_version_restored">Creata la versione %1$d (dalla versione %2$d)</string>
     <string name="vaults_actor_via">%1$s tramite %2$s</string>
     <string name="vaults_add">Aggiungi</string>
     <string name="vaults_add_tier">Aggiungi un passaggio</string>
@@ -146,4 +146,12 @@
         <item quantity="other">%1$d versioni</item>
     </plurals>
     <string name="vaults_no_access">Non hai accesso a questo archivio.</string>
+    <string name="vaults_files_title">File</string>
+    <string name="vaults_files_loading">Caricamento degli archivi…</string>
+    <string name="vaults_files_empty_title">Ancora nessun archivio</string>
+    <string name="vaults_files_empty_body">Qui compaiono gli archivi in cui il team conserva i file.</string>
+    <string name="vaults_files_untitled">Archivio senza titolo</string>
+    <string name="vaults_files_read_only">Solo lettura</string>
+    <string name="vaults_files_no_access">Nessun accesso</string>
+    <string name="vaults_files_policy">Archivio delle policy</string>
 </resources>

@@ -12,7 +12,7 @@
     <string name="vaults_activity_restored">Restaurado da lixeira para %1$s</string>
     <string name="vaults_activity_unpinned">Versão %1$d desafixada</string>
     <string name="vaults_activity_version">Versão %1$d criada</string>
-    <string name="vaults_activity_version_restored">Versão %1$d criada a partir da versão %2$d</string>
+    <string name="vaults_activity_version_restored">Versão %1$d criada (a partir da versão %2$d)</string>
     <string name="vaults_actor_via">%1$s via %2$s</string>
     <string name="vaults_add">Adicionar</string>
     <string name="vaults_add_tier">Adicionar etapa</string>
@@ -146,4 +146,12 @@
         <item quantity="other">%1$d versões</item>
     </plurals>
     <string name="vaults_no_access">Você não tem acesso a este cofre.</string>
+    <string name="vaults_files_title">Arquivos</string>
+    <string name="vaults_files_loading">Carregando cofres…</string>
+    <string name="vaults_files_empty_title">Ainda não há cofres</string>
+    <string name="vaults_files_empty_body">Os cofres onde a equipe guarda arquivos aparecem aqui.</string>
+    <string name="vaults_files_untitled">Cofre sem título</string>
+    <string name="vaults_files_read_only">Somente leitura</string>
+    <string name="vaults_files_no_access">Sem acesso</string>
+    <string name="vaults_files_policy">Cofre de políticas</string>
 </resources>

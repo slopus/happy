@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -23,6 +24,13 @@ final class ConfigurationChangesTests: XCTestCase {
 
     private func lines(_ before: Setup?, _ after: Setup, catalog: ModelCatalog? = catalog) -> [String] {
         ConfigurationChange.of(.init(before: before, after: after)).map { $0.text(catalog: catalog) }
+    }
+
+    func testPersistentEffortLabel() {
+        let before = Setup(providerId: "codex", modelId: "openai/gpt-6.3-astra", effort: "high")
+        var after = before
+        after.effort = "persistent"
+        XCTAssertEqual(lines(before, after), ["Effort High → Persistent"])
     }
 
     func testTheBaselineShowsNothing() {
@@ -112,7 +120,7 @@ final class ConfigurationChangesTests: XCTestCase {
         ])
         let server = SlashServer(catalog: [], invoke: .status(500), runs: [run])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()

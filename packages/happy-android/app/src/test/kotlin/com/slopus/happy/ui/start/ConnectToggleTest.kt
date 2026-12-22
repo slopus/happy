@@ -46,7 +46,7 @@ class ConnectToggleTest {
 
     private fun chosen(tag: String) = rule.node(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
 
-    /** Self Hosted is chosen first; the toggle is as wide as Start and 16 over it; Happy Cloud's Beta sits on its top edge, 12 in from its end. */
+    /** Self Hosted is chosen first; the toggle is as wide as Start and 16 over it; Cloud's Beta sits on its top edge, 12 in from its end. */
     @Test
     fun theToggleSitsOverStart() {
         show()
@@ -64,7 +64,7 @@ class ConnectToggleTest {
         val beta = rule.node(ConnectToggleTags.badge(1)).bounds
         assertDp("beta straddles the top edge", toggle.top, (beta.top + beta.bottom) / 2)
         assertDp("beta 12 in from the half's end", toggle.right - 12.dp, beta.right)
-        rule.onNodeWithContentDescription("Happy Cloud, Beta").assertExists()
+        rule.onNodeWithContentDescription("Cloud, Beta").assertExists()
     }
 
     /** A tap only chooses: Start's words change, the slides (what Happy is) and everything else stay; Start goes the way chosen. */
@@ -80,7 +80,7 @@ class ConnectToggleTest {
         chosen(StartTags.TOGGLE_CLOUD)
         assertEquals(listOf(StartWay.SelfHosted), started)
         rule.onNodeWithText("Self Hosted").assertExists()
-        rule.onNodeWithText("Sign up").assertExists()
+        rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Any\u00A0model. Your\u00A0team. One\u00A0app.").assertExists()
         assertEquals(start, rule.node(StartTags.CONNECT).bounds)
         assertEquals(scan, rule.node(StartTags.SCAN).bounds)

@@ -4,7 +4,7 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="pairing_title">Connecta Happy Agent</string>
+    <string name="pairing_link_title">Vincula l’ordinador</string>
     <string name="pairing_connecting">Connectant amb %1$s…</string>
     <string name="pairing_unverified">El nom ve del codi i no es verifica fins que la connexió acaba.</string>
     <string name="pairing_compare">Comprova que %1$s mostri els mateixos quatre emojis en el mateix ordre.</string>
@@ -15,6 +15,10 @@
     <string name="pairing_paired_detail">Es manté connectat fins que l\'eliminis aquí o a Happy a l\'ordinador.</string>
     <string name="pairing_failed">No s\'ha pogut connectar</string>
     <string name="pairing_done">Fet</string>
+    <string name="pairing_setup_title">Continua la configuració a l’ordinador</string>
+    <string name="pairing_setup_body">Happy s’obrirà aquí quan acabi la configuració.</string>
+    <string name="pairing_setup_open">Obre igualment</string>
+    <string name="pairing_setup_here">Continua en aquest telèfon</string>
     <string name="pairing_error_invalid_code">Aquest codi no és vàlid. Genera\'n un de nou a Happy a l\'ordinador.</string>
     <string name="pairing_error_update_required">Actualitza Happy per fer servir aquest codi.</string>
     <string name="pairing_error_expired">Aquest codi ha caducat. Genera\'n un de nou a Happy a l\'ordinador.</string>

@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.start
 
 import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.Control
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
@@ -29,10 +30,10 @@ import kotlinx.serialization.Serializable
 /**
  * The first screen: its toggle between Happy Cloud and Self Hosted, Start
  * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
- * or [InstallDesktopRoute], whose ⋮ has the other ways in; and under it
- * Scan QR code, Add's scanner ([add]), either way. Connect's is the same
- * screen ([com.slopus.happy.ui.connection.Connect]). Its ⋮ is
- * [InstallDesktop]'s.
+ * or [InstallDesktopRoute] (the download, Scan QR code and, without a
+ * computer, Continue on this phone), whose ⋮ has the other ways in; and
+ * under it Scan QR code, Add's scanner ([add]), either way. Connect's is
+ * the same screen ([com.slopus.happy.ui.connection.Connect]).
  */
 @Composable
 fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
@@ -56,6 +57,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     StartScreen(
         connecting = add.isLoading,
         onStart = { way ->
+            Analytics.control(if (way == StartWay.Cloud) Control.WelcomeHappyCloud else Control.WelcomeMyComputer)
             // Self Hosted's Start is Pair my computer.
             Analytics.record(
                 AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface()),
@@ -65,12 +67,12 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                 else -> nav.navigate(InstallDesktopRoute)
             }
         },
-        onScan = { scanCode(add::scan) },
+        onScan = { Analytics.control(Control.WelcomeScanCode); scanCode(add::scan) },
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),
-        onEnterLink = { scanCode { add.enteringLink = true } },
-        onRestore = { nav.navigate(RestoreRoute) },
-        onServer = { nav.navigate(ServerRoute) },
+        onEnterLink = { Analytics.control(Control.WelcomeEnterLink); scanCode { add.enteringLink = true } },
+        onRestore = { Analytics.control(Control.WelcomeRestoreAccount); nav.navigate(RestoreRoute) },
+        onServer = { Analytics.control(Control.WelcomeCustomServer); nav.navigate(ServerRoute) },
         waitlist = waiting != null,
     )
 }
@@ -85,6 +87,7 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
     com.slopus.happy.ui.components.PortraitOnPhone()
     val customServerLabel = rememberCustomServerLabel(graph)
     val uriHandler = LocalUriHandler.current
+    val cloud = LocalCloudConnect.current
     OnboardingStepShown(OnboardingStep.InstallDesktop, surface = { graph.signInSurface() })
     val pair = { open: () -> Unit ->
         OnboardingSteps.pairOpened(graph.signInSurface())
@@ -95,11 +98,18 @@ fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
         scanning = add.isLoading,
         customServerLabel = customServerLabel,
         onBack = { nav.popBackStack() },
-        onScan = { pair(add::scan) },
-        onOpenSite = { uriHandler.openUri(DESKTOP_URL) },
-        onEnterLink = { pair { add.enteringLink = true } },
-        onRestore = { nav.navigate(RestoreRoute) },
-        onServer = { nav.navigate(ServerRoute) },
+        onScan = { Analytics.control(Control.InstallDesktopScan); pair(add::scan) },
+        onOpenSite = { Analytics.control(Control.Open); uriHandler.openUri(DESKTOP_URL) },
+        onEnterLink = { Analytics.control(Control.InstallDesktopEnterLink); pair { add.enteringLink = true } },
+        onRestore = { Analytics.control(Control.WelcomeRestoreAccount); nav.navigate(RestoreRoute) },
+        onServer = { Analytics.control(Control.WelcomeCustomServer); nav.navigate(ServerRoute) },
+        onPhone = cloud?.let { open ->
+            {
+                Analytics.control(Control.InstallDesktopContinueOnPhone)
+                Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.HappyCloud, if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount))
+                open()
+            }
+        },
     )
 }
 

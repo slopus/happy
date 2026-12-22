@@ -191,7 +191,13 @@ private fun FileRouteScreen(graph: AppGraph, route: SessionFileRoute, onBack: ()
         if (sync == null || !loaded) return@produceState
         SyncSessionFileOps(sync).fileLoads(sync.fileCache, route.id, filePath, sessionPath, gitDiffPath).collect { value = it }
     }
-    FileScreen(load, filePath, onBack, route.line, route.column)
+    // Whatever it shows can be had as a file, as every file's bar offers it.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val shown by androidx.compose.runtime.rememberUpdatedState(load)
+    val export = remember(filePath) {
+        com.slopus.happy.ui.conversation.FileExport.ofBytes(context, "session-${route.id.hashCode()}-${filePath.hashCode()}", filePath.substringAfterLast('/').ifEmpty { filePath }) { shown.bytes() }
+    }
+    FileScreen(load, filePath, onBack, route.line, route.column, export = export.takeIf { load.bytes() != null })
 }
 
 /** The message and the nested sub-agent messages under it, by id. */

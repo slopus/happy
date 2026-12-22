@@ -17,25 +17,10 @@
     </plurals>
     <string name="cloud_ai_add_another">Add another</string>
     <string name="cloud_ai_close">Close</string>
-    <string name="cloud_ai_saved_team">Saved in %1$s for everyone to use.</string>
-    <string name="cloud_ai_saved_private">Private. Only you can use it.</string>
-    <string name="cloud_ai_saved_bedrock">Saved for the team. Bedrock is team only.</string>
-    <string name="cloud_ai_keep_private">Keep private</string>
-    <string name="cloud_ai_share_team">Share with team</string>
     <string name="cloud_ai_connect_with">Connect with</string>
     <string name="cloud_ai_plan_chatgpt">ChatGPT plan</string>
-    <string name="cloud_ai_plan_claude">Claude plan</string>
     <string name="cloud_ai_note_token">Uses your Claude plan, through a token made by Claude Code.</string>
     <string name="cloud_ai_note_key">Billed to your %1$s account for what agents use.</string>
-    <string name="cloud_ai_copy_code">Copy this code</string>
-    <string name="cloud_ai_enter_at_openai">Enter it at OpenAI</string>
-    <string name="cloud_ai_come_back">Come back here</string>
-    <string name="cloud_ai_waiting_openai">Waiting for OpenAI. This finishes by itself.</string>
-    <string name="cloud_ai_sign_in_claude">Sign in at Claude</string>
-    <string name="cloud_ai_open_claude">Open Claude</string>
-    <string name="cloud_ai_paste_claude">Paste the code Claude shows</string>
-    <string name="cloud_ai_claude_code">Code from Claude</string>
-    <string name="cloud_ai_claude_code_hint">Claude shows it after you approve Happy.</string>
     <string name="cloud_ai_connect">Connect</string>
     <string name="cloud_ai_run_setup_token">Run this where Claude Code is signed in</string>
     <string name="cloud_ai_paste_token">Paste the token it prints</string>
@@ -59,5 +44,4 @@
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Done</string>
     <string name="cloud_ai_note_plan_chatgpt">Uses the ChatGPT plan you already pay for. No key needed.</string>
-    <string name="cloud_ai_note_plan_claude">Uses the Claude plan you already pay for. No key needed.</string>
 </resources>

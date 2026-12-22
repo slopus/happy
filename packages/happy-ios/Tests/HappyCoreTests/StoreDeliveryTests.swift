@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -15,7 +16,7 @@ final class StoreDeliveryTests: XCTestCase {
 
     func testEachFollowerHearsOnlyWhatItFollows() async throws {
         let client = AgentClient(transport: Silent(), token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let store = engine.spaces
         let mine = Heard(), other = Heard(), proposals = Heard(), retitled = Heard()
         let streams: [(AsyncStream<Store.ConversationEvent>, Heard)] = [

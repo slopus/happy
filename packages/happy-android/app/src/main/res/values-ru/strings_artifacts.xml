@@ -57,6 +57,7 @@
     <string name="artifact_kind_video">Видео</string>
     <string name="artifact_kind_document">Файл</string>
     <string name="artifact_kind_unknown">Артефакт</string>
+    <string name="artifact_kind_model">3D-модель</string>
     <string name="artifact_kind_app">Приложение</string>
 
     <string name="artifact_card_kind_image_series">Серия изображений</string>
@@ -74,6 +75,8 @@
     <string name="reference_unavailable_user">недоступный пользователь</string>
     <string name="reference_unavailable_surface">недоступное пространство</string>
     <string name="reference_unavailable">недоступная ссылка</string>
+    <string name="reference_no_access_agent">агент, к которому у вас нет доступа</string>
+    <string name="reference_no_access_agent_note">У вас нет доступа к этому разговору.</string>
 
     <string name="artifact_history">История</string>
     <string name="artifact_history_version">Версия %1$s</string>
@@ -162,9 +165,6 @@
     <string name="artifact_name">Название</string>
     <string name="artifact_create_failed">Не удалось создать.</string>
     <string name="artifact_rename_failed">Не удалось переименовать.</string>
-    <string name="artifact_picture_choose">Выбрать картинку…</string>
-    <string name="artifact_picture_change">Сменить картинку…</string>
-    <string name="artifact_picture_remove">Убрать картинку</string>
     <string name="artifact_picture_failed">Не удалось изменить картинку.</string>
     <string name="feed_team_view">Команда</string>
     <string name="feed_team_empty_title">От команды пока ничего</string>

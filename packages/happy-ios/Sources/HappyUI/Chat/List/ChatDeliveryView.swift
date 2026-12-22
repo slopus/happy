@@ -1,10 +1,12 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
 /// The mark at the foot of a person's own bubble, after its time: the
 /// clock while it is on its way, one check when it arrived, two when the
-/// agent took it, a red mark when it was refused. Its frames are in the
+/// agent took it, two in the read ink once a person read it, a red mark
+/// when it was refused. Its frames are in the
 /// item's own frame, which is the slot after the time.
 struct ChatDeliveryMark: Equatable, Sendable {
     var state: MessageDelivery
@@ -43,7 +45,19 @@ struct ChatDeliveryMark: Equatable, Sendable {
 /// locale's way, in tabular digits, so times of one format are one width.
 /// Safe off main.
 enum MessageTime {
-    private static let formatter = makeFormatter(.autoupdatingCurrent)
+    /// One per screens' locale (`AppLocalization.locale`), made again when
+    /// the Language page changes it.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cached: (locale: Locale, formatter: DateFormatter)?
+    private static var formatter: DateFormatter {
+        let locale = AppLocalization.locale
+        return lock.withLock {
+            if let cached, cached.locale == locale { return cached.formatter }
+            let formatter = makeFormatter(locale)
+            cached = (locale, formatter)
+            return formatter
+        }
+    }
 
     /// Hours and minutes in `locale`'s clock, 12 or 24 hours.
     static func makeFormatter(_ locale: Locale, timeZone: TimeZone = .autoupdatingCurrent) -> DateFormatter {
@@ -159,16 +173,18 @@ final class ChatDeliveryView: UIView {
         // The same message moving on animates, as Telegram's status does
         // when its message is updated; a view shown again doesn't.
         let moves = before?.message == mark.message && window != nil && !UIAccessibility.isReduceMotionEnabled
-        let showedSent = before?.message == mark.message && (before?.state == .received || before?.state == .accepted)
-        let showedRead = before?.message == mark.message && before?.state == .accepted
+        let showedSent = before?.message == mark.message && [.received, .accepted, .read].contains(before?.state)
+        let showedRead = before?.message == mark.message && [.accepted, .read].contains(before?.state)
+        let lit = mark.state == .read && !(before?.message == mark.message && before?.state == .read)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let ink = UIColor(mark.tint).resolvedColor(with: traitCollection).cgColor
         clockFrame.strokeColor = ink
         clockHour.fillColor = ink
         clockMinute.fillColor = ink
-        sent.strokeColor = ink
-        read.strokeColor = ink
+        let checks = mark.state == .read ? UIColor(Palette.deliveryRead).resolvedColor(with: traitCollection).cgColor : ink
+        sent.strokeColor = checks
+        read.strokeColor = checks
         failed.fillColor = UIColor(Palette.deliveryFailed).resolvedColor(with: traitCollection).cgColor
         failedBang.fillColor = UIColor.white.cgColor
         scale(to: mark.clock.width / MessageStatusLayout.Metrics.clock)
@@ -185,15 +201,15 @@ final class ChatDeliveryView: UIView {
         let sending = mark.state == .sending
         clockFrame.isHidden = !sending
         clockMinute.isHidden = !sending
-        sent.isHidden = !(mark.state == .received || mark.state == .accepted)
-        read.isHidden = mark.state != .accepted
+        sent.isHidden = ![.received, .accepted, .read].contains(mark.state)
+        read.isHidden = ![.accepted, .read].contains(mark.state)
         failed.isHidden = mark.state != .failed
         failedBang.isHidden = mark.state != .failed
         if sending { startTurning() } else { stopTurning() }
         CATransaction.commit()
         if moves {
             if !sent.isHidden && !showedSent { pop(sent) }
-            if !read.isHidden && !showedRead { pop(read) }
+            if !read.isHidden && (!showedRead || lit) { pop(read) }
         }
     }
 

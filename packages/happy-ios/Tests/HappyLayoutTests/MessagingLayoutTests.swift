@@ -78,11 +78,12 @@ final class MessagingLayoutTests: XCTestCase {
         let own = MessageLayout.user(width: 390, text: fixed(40, 24), showsStatus: false, bubbles: .messaging(faces: true), top: 0, bottom: 0)
         XCTAssertEqual(own.bubble, CGRect(x: 315, y: 0, width: 63, height: 35))
         XCTAssertEqual(own.bubble?.maxX, 390 - 12)
-        // At most 76% of the column, and 480.
+        // Another's at most 88% of the column, the reader's own as far as
+        // 16 from its start, and either at most 480.
         let wide = Measurable { width in CGSize(width: width, height: 48) }
-        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 296)
-        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: false), top: 0).bubble?.width, 296)
-        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, author: .init(name: nil), bubbles: .messaging(faces: true), top: 0).bubble?.width, 296)
+        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 362)
+        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, bubbles: .messaging(faces: false), top: 0).bubble?.width, 362)
+        XCTAssertEqual(MessageLayout.user(width: 390, text: wide, showsStatus: false, author: .init(name: nil), bubbles: .messaging(faces: true), top: 0).bubble?.width, 330)
         XCTAssertEqual(MessageLayout.user(width: 1024, text: wide, showsStatus: false, bubbles: .messaging(faces: true), top: 0).bubble?.width, 480)
     }
 
@@ -91,10 +92,10 @@ final class MessagingLayoutTests: XCTestCase {
     /// its own line, a photo, a file; each only as wide as what it holds.
     func testTheReadersOwnBubblesShareOneTrailingEdge() {
         let status = MessageStatusLayout(time: CGSize(width: 50, height: 13))
-        let wrapped = Measurable { width in CGSize(width: min(width, 250), height: 72) }
+        let wrapped = Measurable { width in CGSize(width: min(width, 300), height: 72) }
         let bubbles = MessageLayout.Bubbles.messaging(faces: true)
         let word = MessageLayout.user(width: 390, text: fixed(20, 24), showsStatus: false, delivery: status, trailing: fixed(20, 24), bubbles: bubbles)
-        let long = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(240, 24), bubbles: bubbles)
+        let long = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(290, 24), bubbles: bubbles)
         let photo = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 1600, height: 1000, scale: nil)], showsStatus: false, delivery: status, bubbles: bubbles)
         let file = MessageLayout.user(width: 390, text: nil, cards: 1, showsStatus: false, bubbles: bubbles)
         for edge in [word.bubble?.maxX, long.bubble?.maxX, photo.pictures.last?.maxX, file.cards.last?.maxX] { XCTAssertEqual(edge, 378) }
@@ -106,11 +107,11 @@ final class MessagingLayoutTests: XCTestCase {
         // The time didn't fit after the last line, so it has its own under
         // it; the bubble hugs the widest line, a point over.
         XCTAssertEqual(long.bubble?.height ?? 0, 11.0 / 3 + 72 + 13 + 32.0 / 3, accuracy: 0.001)
-        XCTAssertEqual(long.bubble?.width, 250 + 1 + 22)
-        XCTAssertEqual(long.text?.width, 251)
+        XCTAssertEqual(long.bubble?.width, 300 + 1 + 22)
+        XCTAssertEqual(long.text?.width, 301)
         XCTAssertEqual(long.delivery.map { long.bubble!.maxY - $0.maxY } ?? 0, 32.0 / 3, accuracy: 0.001)
         // A last line the time just doesn't fit after keeps its words where they were.
-        let near = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(274 - 7 - status.size.width + 1, 24), bubbles: bubbles)
+        let near = MessageLayout.user(width: 390, text: wrapped, showsStatus: false, delivery: status, trailing: fixed(340 - 7 - status.size.width + 1, 24), bubbles: bubbles)
         XCTAssertEqual(near.text?.height, 72)
         XCTAssertEqual(near.bubble?.height ?? 0, 11.0 / 3 + 72 + 13 + 32.0 / 3, accuracy: 0.001)
         let dm = MessageLayout.user(width: 390, text: fixed(20, 24), showsStatus: false, bubbles: .messaging(faces: false))
@@ -131,11 +132,11 @@ final class MessagingLayoutTests: XCTestCase {
     func testAChannelsPhotoIsUnderTheNamesBar() {
         let layout = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 4000, height: 2000, scale: nil)], showsStatus: false,
                                         author: .init(name: fixed(60, 18), showsFace: true), bubbles: .messaging(faces: true), top: 4, bottom: 4)
-        XCTAssertEqual(layout.mediaBubble, CGRect(x: 48, y: 4, width: 296, height: 178))
+        XCTAssertEqual(layout.mediaBubble, CGRect(x: 48, y: 4, width: 330, height: 195))
         XCTAssertEqual(layout.name, CGRect(x: 59, y: 10, width: 60, height: 18))
-        XCTAssertEqual(layout.pictures, [CGRect(x: 48, y: 34, width: 296, height: 148)])
-        XCTAssertEqual(layout.face, CGRect(x: 12, y: 154, width: 28, height: 28))
-        XCTAssertEqual(layout.size.height, 186)
+        XCTAssertEqual(layout.pictures, [CGRect(x: 48, y: 34, width: 330, height: 165)])
+        XCTAssertEqual(layout.face, CGRect(x: 12, y: 171, width: 28, height: 28))
+        XCTAssertEqual(layout.size.height, 203)
     }
 
     /// Desktop's corners: 16, but those facing a bubble of the same run on
@@ -153,12 +154,12 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(C(16).squareBottom, C(topLeft: 16, topRight: 16, bottomLeft: 0, bottomRight: 0))
     }
 
-    /// The bubble leaves Telegram's 36 at the far side, as the person's own does.
+    /// The bubble leaves 16 at the far side, as the person's own does.
     func testTheirBubbleReachesAsFarAsTheirLaneAllows() {
         let wide = Measurable { width in CGSize(width: width, height: 40) }
         let layout = MessageLayout.user(width: 390, text: wide, showsStatus: false, author: .init(name: nil), top: 0)
-        XCTAssertEqual(layout.bubble, CGRect(x: 52, y: 0, width: 302, height: 60))
-        XCTAssertEqual(layout.bubble?.maxX, 390 - 36)
+        XCTAssertEqual(layout.bubble, CGRect(x: 52, y: 0, width: 322, height: 60))
+        XCTAssertEqual(layout.bubble?.maxX, 390 - 16)
     }
 
     /// In a DM with one other person there is no name, no face and no
@@ -169,7 +170,7 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertNil(layout.face)
         XCTAssertNil(layout.name)
         let wide = MessageLayout.user(width: 390, text: Measurable { width in CGSize(width: width, height: 20) }, showsStatus: false, author: .init(name: nil, lane: 0))
-        XCTAssertEqual(wide.bubble?.maxX, 390 - 36)
+        XCTAssertEqual(wide.bubble?.maxX, 390 - 16)
     }
 
     /// Pictures sent alone at a run's start: their name in a bar over the
@@ -178,11 +179,11 @@ final class MessagingLayoutTests: XCTestCase {
         let picture = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 4000, height: 2000, scale: nil)], showsStatus: false,
                                          author: .init(name: fixed(60, 18), showsFace: true))
         XCTAssertNil(picture.bubble)
-        XCTAssertEqual(picture.mediaBubble, CGRect(x: 52, y: 8, width: 302, height: 183))
+        XCTAssertEqual(picture.mediaBubble, CGRect(x: 52, y: 8, width: 322, height: 193))
         XCTAssertEqual(picture.name, CGRect(x: 64, y: 16, width: 60, height: 18))
-        XCTAssertEqual(picture.pictures, [CGRect(x: 52, y: 40, width: 302, height: 151)])
-        XCTAssertEqual(picture.face, CGRect(x: 16, y: 163, width: 28, height: 28))
-        XCTAssertEqual(picture.size.height, 199)
+        XCTAssertEqual(picture.pictures, [CGRect(x: 52, y: 40, width: 322, height: 161)])
+        XCTAssertEqual(picture.face, CGRect(x: 16, y: 173, width: 28, height: 28))
+        XCTAssertEqual(picture.size.height, 209)
         // The name is cut to the picture it heads.
         let narrow = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 400, height: 2000, scale: nil)], showsStatus: false,
                                         author: .init(name: Measurable { width in CGSize(width: min(width, 300), height: 18) }))
@@ -197,13 +198,13 @@ final class MessagingLayoutTests: XCTestCase {
         let picture = MessageLayout.user(width: 390, text: nil, pictures: [MediaFlow.Image(width: 4000, height: 2000, scale: nil)], showsStatus: false,
                                          author: .init(name: nil), top: 3, bottom: 0)
         XCTAssertNil(picture.mediaBubble)
-        XCTAssertEqual(picture.pictures, [CGRect(x: 52, y: 3, width: 302, height: 151)])
+        XCTAssertEqual(picture.pictures, [CGRect(x: 52, y: 3, width: 322, height: 161)])
         let card = MessageLayout.user(width: 390, text: nil, cards: 1, showsStatus: false, author: .init(name: nil), top: 0)
-        XCTAssertEqual(card.cards, [CGRect(x: 52, y: 0, width: 302, height: 64)])
+        XCTAssertEqual(card.cards, [CGRect(x: 52, y: 0, width: 322, height: 64)])
         XCTAssertEqual(card.size.height, 72)
         let named = MessageLayout.user(width: 390, text: nil, cards: 2, showsStatus: false, author: .init(name: fixed(60, 18)))
-        XCTAssertEqual(named.mediaBubble, CGRect(x: 52, y: 8, width: 302, height: 96))
-        XCTAssertEqual(named.cards, [CGRect(x: 52, y: 40, width: 302, height: 64), CGRect(x: 52, y: 112, width: 302, height: 64)])
+        XCTAssertEqual(named.mediaBubble, CGRect(x: 52, y: 8, width: 322, height: 96))
+        XCTAssertEqual(named.cards, [CGRect(x: 52, y: 40, width: 322, height: 64), CGRect(x: 52, y: 112, width: 322, height: 64)])
     }
 
     /// With words, the name is in the words' bubble and the pictures
@@ -213,8 +214,8 @@ final class MessagingLayoutTests: XCTestCase {
                                         author: .init(name: fixed(60, 18), showsFace: true))
         XCTAssertEqual(layout.bubble, CGRect(x: 52, y: 8, width: 84, height: 58))
         XCTAssertNil(layout.mediaBubble)
-        XCTAssertEqual(layout.pictures, [CGRect(x: 52, y: 74, width: 302, height: 151)])
-        XCTAssertEqual(layout.face, CGRect(x: 16, y: 197, width: 28, height: 28))
+        XCTAssertEqual(layout.pictures, [CGRect(x: 52, y: 74, width: 322, height: 161)])
+        XCTAssertEqual(layout.face, CGRect(x: 16, y: 207, width: 28, height: 28))
     }
 
     /// Their time sits in the bubble without a mark's slot, at the
@@ -227,11 +228,11 @@ final class MessagingLayoutTests: XCTestCase {
         let layout = MessageLayout.user(width: 390, text: fixed(40, 20), showsStatus: false, delivery: status, trailing: fixed(40, 20),
                                         author: .init(name: nil), top: 0)
         XCTAssertEqual(layout.bubble, CGRect(x: 52, y: 0, width: 99, height: 40))
-        XCTAssertEqual(layout.delivery, CGRect(x: 104, y: 19, width: 35, height: 12))
+        XCTAssertEqual(layout.delivery, CGRect(x: 104, y: 18, width: 35, height: 12))
         let named = MessageLayout.user(width: 390, text: fixed(40, 20), showsStatus: false, delivery: status, trailing: fixed(40, 20),
                                        author: .init(name: fixed(100, 18)), top: 0)
         XCTAssertEqual(named.bubble, CGRect(x: 52, y: 0, width: 124, height: 58))
-        XCTAssertEqual(named.delivery, CGRect(x: 129, y: 37, width: 35, height: 12))
+        XCTAssertEqual(named.delivery, CGRect(x: 129, y: 36, width: 35, height: 12))
         XCTAssertEqual(named.delivery?.maxX, 176 - 12)
     }
 
@@ -251,8 +252,8 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(Palette.personNames.first, ColorToken("#B93A32", "#FF8A80"))
         XCTAssertEqual(Palette.personNames.last, ColorToken("#B03C78", "#FF8FCB"))
         XCTAssertEqual(Palette.ownBubble, ColorToken("#006ee6"))
-        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e"))
-        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818"))
+        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e", role: .surface))
+        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818", role: .grouppedBackground))
         XCTAssertEqual(Palette.channelDoodle, ColorToken("#dce0e8", "#272727"))
         XCTAssertEqual(Palette.channelTile, 320)
         XCTAssertEqual(Palette.personName(hue: 0), Palette.personNames[0])
@@ -271,7 +272,22 @@ final class MessagingLayoutTests: XCTestCase {
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: nil), 111)
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: 200), 111)
         XCTAssertEqual(SeparatorPillLayout.stickyY(rest: 111, next: 130), 98)
-        XCTAssertEqual(Palette.unreadText, ColorToken("#006ee6", "#6cb4ff"))
+        XCTAssertEqual(Palette.unreadText, ColorToken("#006ee6", "#6cb4ff", role: .textLink))
+    }
+
+    /// A service line's words centred in the column, 24 in from its sides
+    /// at most, 8 over and under them.
+    func testAServiceLineIsCentredWordsWithoutABubble() {
+        XCTAssertEqual(ServiceLineLayout.textWidth(width: 390), 342)
+        XCTAssertEqual(ServiceLineLayout.textWidth(width: 1000, maxWidth: 700), 652)
+        let short = ServiceLineLayout(width: 390, label: CGSize(width: 150.4, height: 18))
+        XCTAssertEqual(short.size, CGSize(width: 390, height: 34))
+        XCTAssertEqual(short.label, CGRect(x: 119, y: 8, width: 151, height: 18))
+        let wrapped = ServiceLineLayout(width: 390, label: CGSize(width: 342, height: 36))
+        XCTAssertEqual(wrapped.size, CGSize(width: 390, height: 52))
+        XCTAssertEqual(wrapped.label, CGRect(x: 24, y: 8, width: 342, height: 36))
+        let wide = ServiceLineLayout(width: 1000, maxWidth: 700, label: CGSize(width: 100, height: 18))
+        XCTAssertEqual(wide.label, CGRect(x: 450, y: 8, width: 100, height: 18))
     }
 
     func testABadgeIsACapsuleAtTheLanesEnd() {

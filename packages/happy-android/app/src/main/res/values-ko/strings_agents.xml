@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_tasks_unsupported">이 컴퓨터의 Happy Agent는 아직 작업을 만들 수 없습니다. 업데이트한 후 다시 시도하세요.</string>
+    <string name="compose_creating_task">작업 만드는 중…</string>
+    <string name="compose_opening_task">작업 여는 중…</string>
+    <string name="compose_task_placeholder">이 작업에서 무엇을 할까요?</string>
+    <string name="compose_loading_computers">컴퓨터 불러오는 중…</string>
+    <string name="compose_session_note">세션은 컴퓨터의 한 폴더에서 일하는 에이전트로, 터미널에서 직접 시작한 것과 같습니다.</string>
+    <string name="compose_still_loading">컴퓨터를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="compose_offline_computer">이 컴퓨터는 오프라인입니다. 이 컴퓨터에서 Happy를 시작하거나 다른 컴퓨터를 선택하세요.</string>
+    <string name="compose_offline_happy_agent">이 컴퓨터의 Happy Agent가 오프라인입니다. Happy Agent를 시작하거나 다른 컴퓨터를 선택하세요.</string>
+    <string name="compose_offline_happy_cli">이 컴퓨터의 Happy CLI가 오프라인입니다. 해당 컴퓨터에서 `happy daemon start`를 실행하거나 다른 컴퓨터를 선택하세요.</string>
+    <string name="compose_machines_bots">Happy Agent가 봇을 만드는 컴퓨터</string>
+    <string name="compose_machines_tasks">Happy Agent가 작업을 만드는 컴퓨터</string>
+    <string name="compose_chip_happy_agent_offline">Happy Agent 오프라인</string>
+    <string name="compose_chip_happy_cli_offline">Happy CLI 오프라인</string>
+    <string name="compose_ago_now">지금</string>
+    <string name="compose_ago_minutes">%1$d분</string>
+    <string name="compose_ago_hours">%1$d시간</string>
+    <string name="compose_ago_days">%1$d일</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="other">%1$d주</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="other">%1$d개월</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="other">%1$d년</item>
+    </plurals>
+    <string name="task_leave">작업 나가기</string>
+    <string name="task_archive">작업 보관</string>
+    <string name="task_failed_to_leave">작업에서 나가지 못했습니다</string>
+    <string name="task_archive_needs_machine">작업을 보관하려면 작업의 머신에 연결하세요.</string>
+    <string name="task_leave_needs_machine">작업에서 나가려면 작업의 머신에 연결하세요.</string>
+    <string name="task_cannot_leave">이 컴퓨터의 Happy Agent는 아직 작업에서 나갈 수 없습니다. 업데이트한 후 다시 시도하세요.</string>
+    <string name="agent_search_new_task">새 스레드</string>
+    <string name="agent_search_new_task_picture">사진으로 새 스레드</string>
+    <string name="agent_search_connect_agent">Happy Agent 연결</string>
+</resources>

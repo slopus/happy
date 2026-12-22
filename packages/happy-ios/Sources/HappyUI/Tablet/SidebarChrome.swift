@@ -33,7 +33,7 @@ final class SidebarBottomBar: UIView {
         settings.accessibilityIdentifier = "settings"
         settings.addAction(UIAction { _ in onSettings() }, for: .primaryActionTriggered)
 
-        compose.configuration?.image = .composeIcon(size: 20)
+        compose.configuration?.image = .newWorkIcon(size: 20)
         compose.configuration?.title = composeTitle
         compose.configuration?.imagePadding = 8
         compose.configuration?.cornerStyle = .capsule

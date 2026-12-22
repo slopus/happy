@@ -31,7 +31,7 @@ object HappyCloud {
      */
     val api: AgentOrigin? = base?.let { originOf(BuildConfig.HAPPY_CLOUD_API) }
 
-    /** The web app's domain, [BuildConfig.HAPPY_CLOUD_WEB]: the server named `acme`'s settings are under `https://acme.WEB/#/settings/`. */
+    /** The web app's domain, [BuildConfig.HAPPY_CLOUD_WEB]: the server named `acme`'s settings are under `https://acme.WEB/settings/`, plain paths, never a `#/` route. */
     private val web: String = BuildConfig.HAPPY_CLOUD_WEB
 
     /** The web app's own host, where invite links live (`https://WEB/join#<token>`, [CloudInviteLink.of]); null wherever [base] is. */
@@ -42,7 +42,7 @@ object HappyCloud {
      * a page the phone hasn't; null for a server that isn't Happy Cloud's.
      */
     fun webSettings(server: String?, page: String, base: String? = this.base, web: String = this.web): String? =
-        handle(server, base)?.let { "https://${it.removePrefix("@")}.$web/#/settings/$page" }
+        handle(server, base)?.let { "https://${it.removePrefix("@")}.$web/settings/$page" }
 
     /** [server] in the web app; null for a server that isn't Happy Cloud's. */
     fun webApp(server: String?, base: String? = this.base, web: String = this.web): String? =

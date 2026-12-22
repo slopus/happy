@@ -1,9 +1,11 @@
 #if canImport(UIKit)
 import AVKit
 import HappyCore
+import HappyIcons
 import HappyLayout
 import HappyWire
 import UIKit
+import UniformTypeIdentifiers
 
 /// The file a file link (`happy://agents/<id>/files/Foo.tsx#L42`) names,
 /// read-only, over the conversation it was tapped in: its syntax-coloured
@@ -40,6 +42,7 @@ final class WorkspaceFileViewController: UIViewController {
     private var mediaTask: Task<Void, Never>?
     private(set) var picture: PicturePage?
     private(set) var playback: AVPlayerViewController?
+    private(set) var model: ModelViewController?
     /// Where a recording is written for the player, removed with the screen.
     private let videoFolder = FileManager.default.temporaryDirectory.appendingPathComponent("WorkspaceFiles/\(UUID().uuidString)", isDirectory: true)
 
@@ -97,15 +100,36 @@ final class WorkspaceFileViewController: UIViewController {
         registerForTraitChanges([UITraitHorizontalSizeClass.self] + UIView.textSizeTraits) { (self: Self, _) in
             self.view.setNeedsLayout()
         }
+        // The file as a file of its own, as every file's bar has it: Share, Save, Copy.
+        if media != nil || !content.isBinary || content.bytes != nil {
+            navigationItem.rightBarButtonItem = MediaExport.barItem(host: self, identifier: "workspace-file-share", offered: { [weak self] in
+                guard let self else { return nil }
+                let type = UTType(filenameExtension: (fileName as NSString).pathExtension)?.preferredMIMEType
+                return MediaExportAction.offered(mimeType: type, video: media?.kind == .video, name: fileName)
+            }) { [weak self] in await self?.exportFile() }
+        }
         if let media {
             lines.isHidden = true
             switch media.kind {
             case .image: showPicture(media.bytes)
             case .video: showVideo(media.bytes)
             }
+        } else if let format = ModelFormat(path: file.path), format.isShown, content.bytes != nil || !content.isBinary {
+            // A 3D model turns in the viewer, as desktop's FilePreview shows one.
+            showModel(format)
         } else if content.isBinary {
             showBinary()
         }
+    }
+
+    private func showModel(_ format: ModelFormat) {
+        lines.isHidden = true
+        let viewer = ModelViewController(name: fileName, format: format) { [weak self] in await self?.exportFile() }
+        addChild(viewer)
+        view.insertSubview(viewer.view, belowSubview: header)
+        viewer.didMove(toParent: self)
+        model = viewer
+        view.setNeedsLayout()
     }
 
     private func showBinary() {
@@ -129,7 +153,7 @@ final class WorkspaceFileViewController: UIViewController {
             let image = await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: 4096) }.value
             guard let self, !Task.isCancelled else { return }
             guard let image else { return showBinary() }
-            let source = FileImageSource(image: image)
+            let source = FileImageSource(image: image) { [weak self] in await self?.exportFile() }
             let page = PicturePage(source: source, picture: picture)
             page.isCurrent = true
             page.onTap = { [weak self] in
@@ -187,6 +211,7 @@ final class WorkspaceFileViewController: UIViewController {
         picture?.safeArea = LayoutInsets(bottom: view.safeAreaInsets.bottom)
         picture?.frame = layout.content
         playback?.view.frame = layout.content
+        model?.view.frame = layout.content
         updateBody()
     }
 
@@ -197,7 +222,7 @@ final class WorkspaceFileViewController: UIViewController {
 
     /// The lines at this width and text size, planned off the main thread.
     private func updateBody(force: Bool = false) {
-        guard stateView == nil, media == nil else { return }
+        guard stateView == nil, media == nil, model == nil else { return }
         let width = lines.bounds.width
         guard width > 0 else { return }
         let maxWidth = maxWidth
@@ -245,13 +270,36 @@ final class WorkspaceFileViewController: UIViewController {
     }
 }
 
-/// A file's picture, already decoded, as the viewer's pages read one.
-private final class FileImageSource: ChatMediaSource {
+/// A file's picture, already decoded, as the viewer's pages read one; its
+/// Share menu hands over the file itself.
+private final class FileImageSource: ChatMediaSharing {
     private let shown: UIImage
+    private let file: () async -> URL?
 
-    init(image: UIImage) { shown = image }
+    init(image: UIImage, file: @escaping () async -> URL?) {
+        shown = image
+        self.file = file
+    }
 
     func cachedImage(_ key: String, pixels: Int) -> UIImage? { shown }
     func image(_ key: String, pixels: Int) async -> UIImage? { shown }
+    func shareable(_ key: String) async -> URL? { await file() }
+}
+
+extension WorkspaceFileViewController {
+    /// The file's bytes as read, under its own name, in a folder of its own.
+    fileprivate func exportFile() async -> URL? {
+        let data = media?.bytes ?? content.bytes ?? Data(content.content.utf8)
+        let url = MediaExport.folder().appendingPathComponent(fileName.isEmpty ? "file" : fileName)
+        return await Task.detached(priority: .userInitiated) { () -> URL? in
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+                return url
+            } catch {
+                return nil
+            }
+        }.value
+    }
 }
 #endif

@@ -96,6 +96,44 @@ private final class GenUIChatClusterSecrets: @unchecked Sendable {
     }
 }
 
+/// The forms the harness's computer keeps with their calls (FORMS.md): each
+/// call's state, and the first answer to each.
+private final class GenUIChatForms: @unchecked Sendable {
+    private let lock = NSLock()
+    private var states: [String: JSONValue] = [:]
+    private var answered: [String: JSONValue] = [:]
+
+    func state(_ callId: String) -> JSONValue? { lock.withLock { states[callId] } }
+
+    func start(_ callId: String, _ state: JSONValue) {
+        lock.withLock { if states[callId] == nil { states[callId] = state } }
+    }
+
+    /// `POST .../tool-calls/:call/form`: a `422` when the notes say "422"
+    /// (to see the server's words under a field), the call's state when it
+    /// isn't open (`409`), else the first answer, fixed values merged in.
+    func submit(_ callId: String, _ body: JSONValue, document: JSONValue?) -> (Int, JSONValue) {
+        lock.withLock {
+            guard let id = body["id"]?.stringValue, let element = body["element"]?.stringValue, var values = body["values"]?.objectValue,
+                  let state = states[callId] else { return (404, .object(["error": .string("No form"), "code": .string("not_found")])) }
+            if let earlier = answered[id] { return (200, earlier) }
+            guard state["state"]?.stringValue == "open" else { return (409, .object(["form": state])) }
+            if values["notes"]?.stringValue == "422" {
+                return (422, .object(["error": .string("Invalid"), "fields": .array([.object(["name": .string("notes"), "message": .string("The organisers can’t read “422”.")])])]))
+            }
+            for (name, value) in document?["elements"]?[element]?["props"]?["action"]?["values"]?.objectValue ?? [:] { values[name] = value }
+            var next = state.objectValue ?? [:]
+            next["state"] = .string("submitted")
+            next["submission"] = .object(["element": .string(element), "values": .object(values), "userId": .string("steve"),
+                                          "at": .number(Date().timeIntervalSince1970 * 1000)])
+            states[callId] = .object(next)
+            let answer: JSONValue = .object(["form": .object(next)])
+            answered[id] = answer
+            return (200, answer)
+        }
+    }
+}
+
 /// One agent, `harness`, whose every turn shows a `gen_ui` artifact: the
 /// compiled examples in turn, each its own artifact, served with their
 /// pictures as a daemon serves a version's files.
@@ -110,6 +148,9 @@ private struct GenUIChatComputer: AgentTransport {
     var direct = false
     let secrets = GenUIChatSecrets()
     let clusterSecrets = GenUIChatClusterSecrets()
+    let forms = GenUIChatForms()
+    /// Health says `forms`; `-genuiNoForms` is a server from before them.
+    var servesForms = true
 
     static let examples = [
         "01-stats", "02-chart-line", "03-chart-bar", "04-chart-donut", "05-gallery-grid", "06-gallery-carousel",
@@ -120,28 +161,103 @@ private struct GenUIChatComputer: AgentTransport {
         MessageSchema.withUserFields(.object(["id": .string(id), "role": .string(role), "createdAt": .number(1), "metadata": .object([:]), "content": .array(content)]))
     }
 
+    /// An artifact the harness serves: `genui-<n>`, the `n`th example, or
+    /// `genui-<fixture>`, that compiled example by name (what a Happy link opens).
     private func example(_ id: String) -> String? {
-        guard id.hasPrefix("genui-"), let index = Int(id.dropFirst(6)) else { return nil }
+        guard id.hasPrefix("genui-") else { return nil }
+        guard let index = Int(id.dropFirst(6)) else {
+            let name = String(id.dropFirst(6))
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent("\(name).render.json").path) ? name : nil
+        }
         return examples[index % examples.count]
     }
+
+    /// The inline cards (`inline-secret`, `inline-picture`, `inline-links`)
+    /// are always a call's own `gen_ui`; `inline-secret` is `request_secret`'s,
+    /// which the server records, and `inline-picture` shows its call's media 0.
+    private static func tool(_ name: String, direct: Bool) -> String {
+        if name == "inline-secret" { return GenUIMessage.requestSecret }
+        return direct || name.hasPrefix("inline-") || name.hasPrefix("form-") ? "gen_ui" : "create_artifact"
+    }
+
+    /// The forms (`form-*`), each a call's own card, and the state its call
+    /// starts in: `form-mixed` (18-form, waiting, closing in an hour),
+    /// `form-pick` (19-form-pick, its pictures the call's media, not
+    /// waiting), `form-approve` (20-form-approve, waiting), `form-sent`
+    /// (18-form answered), `form-expired`, `form-cancelled` (20-form-approve),
+    /// `form-answered` (18-form answered in the background, with the answer's message).
+    static func form(_ name: String) -> (file: String, state: JSONValue)? {
+        let soon = JSONValue.number((Date().timeIntervalSince1970 + 3600).rounded() * 1000)
+        func state(_ mode: String, _ state: String, expires: JSONValue = .null, submission: JSONValue = .null) -> JSONValue {
+            .object(["mode": .string(mode), "state": .string(state), "expiresAt": expires, "submission": submission])
+        }
+        let sent: JSONValue = .object(["element": .string("button"), "userId": .string("steve"), "at": .number(1_797_000_000_000), "values": .object([
+            "city": .object(["selected": .array([]), "other": .string("Porto")]), "start": .string("2027-03-02"), "people": .string("14"),
+            "food": .object(["selected": .array([.string("veg"), .string("gf")]), "other": .null]),
+            "notes": .string("One of us uses a wheelchair; step-free rooms, please."), "plus_one": .bool(true),
+        ])])
+        switch name {
+        case "form-mixed": return ("18-form", state("wait", "open", expires: soon))
+        case "form-pick": return ("19-form-pick", state("background", "open"))
+        case "form-approve": return ("20-form-approve", state("wait", "open"))
+        case "form-sent": return ("18-form", state("wait", "submitted", submission: sent))
+        case "form-answered": return ("18-form", state("background", "submitted", submission: sent))
+        case "form-expired": return ("20-form-approve", state("wait", "expired"))
+        case "form-cancelled": return ("20-form-approve", state("wait", "cancelled"))
+        default: return nil
+        }
+    }
+
+    /// 19-form-pick's pictures as its call's media: each option's `assets/`
+    /// file is `media/<n>`, in order.
+    private static let pickAssets = ["coast.jpg", "forest.jpg"]
+
+    private static let pickPictures: JSONValue = .array(pickAssets.enumerated().map { index, file in .object([
+        "file": .string("media/\(index)"), "digest": .string("d\(index)"), "mimeType": .string("image/jpeg"),
+        "width": .number(1600), "height": .number(1067), "thumbhash": .string("1QcSHQRnh493V4dIh4eXh1h4kJUI"),
+    ]) })
+
+    private static let picture: JSONValue = .array([.object([
+        "file": .string("media/0"), "digest": .string("d"), "mimeType": .string("image/jpeg"), "size": .number(17_925),
+        "width": .number(1200), "height": .number(900), "thumbhash": .string("1QcSHQRnh493V4dIh4eXh1h4kJUI"),
+    ])])
 
     private var runs: [JSONValue] {
         (0..<count).map { index in
             let name = examples[index % examples.count]
-            let shown = direct ? document(name).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } : nil
-            let call: JSONValue = .object([
-                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(direct ? "gen_ui" : "create_artifact"), "status": .string("completed"),
-                "presentation": shown.map { .object(["type": .string("gen_ui"), "document": $0]) } ?? .object([
+            let shown = direct || name.hasPrefix("inline-") || name.hasPrefix("form-") ? document(name).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } : nil
+            var presentation: [String: JSONValue] = ["type": .string("gen_ui")]
+            presentation["document"] = shown
+            if name == "inline-picture" { presentation["images"] = Self.picture }
+            if name == "form-pick" { presentation["images"] = Self.pickPictures }
+            if let form = Self.form(name) { forms.start("t\(index)", form.state) }
+            var call: JSONValue = .object([
+                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(Self.tool(name, direct: direct)), "status": .string("completed"),
+                "presentation": shown.map { _ in .object(presentation) } ?? .object([
                     "type": .string("artifact"), "artifactId": .string("genui-\(index)"), "artifactType": .string("gen_ui"),
                     "title": .string(name), "version": .number(1), "shows": .string("latest"),
                 ]),
             ])
+            if case .object(var fields) = call, let form = forms.state("t\(index)") {
+                fields["form"] = form
+                call = .object(fields)
+            }
+            var messages = [
+                Self.message("u\(index)", role: "user", [.object(["type": .string("text"), "text": .string("Show me \(name).")])]),
+                Self.message("m\(index)", role: "agent", [.object(["type": .string("text"), "text": .string("Here it is.")]), call]),
+            ]
+            if name == "form-answered", case .object(var answer) = Self.message("a\(index)", role: "user", [.object(["type": .string("text"), "text": .string(
+                "Where?: Other: Porto\nStart date: 2027-03-02\nHow many people: 14\nDietary needs: Vegetarian (veg), Gluten-free (gf)\nBringing a guest: yes"
+            )])]) {
+                answer["metadata"] = .object(["userId": .string("steve"), "genUiForm": .object([
+                    "toolCall": .object(["agentId": .string("harness"), "callId": .string("t\(index)")]), "status": .string("submitted"),
+                    "element": .string("button"), "values": .object([:]), "submittedBy": .string("steve"), "at": .number(1_797_000_000_000),
+                ])])
+                messages.append(.object(answer))
+            }
             return .object([
                 "id": .string("r\(index)"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
-                "messages": .array([
-                    Self.message("u\(index)", role: "user", [.object(["type": .string("text"), "text": .string("Show me \(name).")])]),
-                    Self.message("m\(index)", role: "agent", [.object(["type": .string("text"), "text": .string("Here it is.")]), call]),
-                ]),
+                "messages": .array(messages),
             ])
         }
     }
@@ -156,6 +272,14 @@ private struct GenUIChatComputer: AgentTransport {
     /// a stored secret.
     private func document(_ name: String) -> Data? {
         if name == "cluster-secrets" { return Data(Self.clusterSecrets.utf8) }
+        if name == "inline-secret" { return try? Data(contentsOf: folder.appendingPathComponent("14-cluster-secret.render.json")) }
+        if name == "inline-picture" { return Data(Self.inlinePicture.utf8) }
+        if name == "inline-links" { return Data(Self.inlineLinks.utf8) }
+        if let form = Self.form(name) {
+            guard var text = (try? Data(contentsOf: folder.appendingPathComponent("\(form.file).render.json"))).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+            for (index, file) in Self.pickAssets.enumerated() { text = text.replacingOccurrences(of: "assets/\(file)", with: "media/\(index)") }
+            return Data(text.utf8)
+        }
         guard name == "actions" else { return try? Data(contentsOf: folder.appendingPathComponent("\(name).render.json")) }
         let file = (try? Data(contentsOf: folder.appendingPathComponent("conformance/actions.json"))).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         return file?["document"].flatMap { try? JSONEncoder().encode($0) }
@@ -180,7 +304,33 @@ private struct GenUIChatComputer: AgentTransport {
     }}
     """#
 
+    private static let inlinePicture = #"""
+    {"genuiRender":1,"compiler":"harness","fallback":"Site mock-up.","root":"card","elements":{
+     "card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","pic","note"]},
+     "title":{"type":"text","props":{"role":"title","spans":[{"text":"Site mock-up"}]}},
+     "pic":{"type":"image","props":{"file":"media/0","width":1200,"height":900,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI","alt":"A meadow under a morning sky"}},
+     "note":{"type":"text","props":{"spans":[{"text":"The hero picture the agent made, served from the tool call."}]}}
+    }}
+    """#
+
+    private static let inlineLinks = #"""
+    {"genuiRender":1,"compiler":"harness","fallback":"Release notes are ready.","root":"card","elements":{
+     "card":{"type":"box","props":{"role":"card","gap":"blocks"},"children":["title","words","open","file"]},
+     "title":{"type":"text","props":{"role":"title","spans":[{"text":"Release notes are ready"}]}},
+     "words":{"type":"text","props":{"spans":[{"text":"See "},{"text":"the report","link":"happy://artifacts/genui-01-stats?version=1"},{"text":" or the change in main.rs."}]}},
+     "open":{"type":"button","props":{"label":"Open report","variant":"primary","action":{"type":"open","url":"happy://artifacts/genui-01-stats?version=1"}}},
+     "file":{"type":"button","props":{"label":"Open main.rs, lines 4–9","action":{"type":"open","url":"happy://agents/harness/files/src/main.rs#L4-L9"}}}
+    }}
+    """#
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if method == "POST", path.hasPrefix("/v0/agents/harness/tool-calls/"), path.hasSuffix("/form"), let body {
+            let callId = String(path.dropFirst("/v0/agents/harness/tool-calls/".count).dropLast("/form".count))
+            let index = Int(callId.dropFirst()) ?? 0
+            let shown = document(examples[index % examples.count]).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+            let (status, answer) = forms.submit(callId, try JSONDecoder().decode(JSONValue.self, from: body), document: shown)
+            return HTTP1Response(status: status, body: try JSONEncoder().encode(answer))
+        }
         if path.hasPrefix("/v0/cluster/secrets/") {
             let id = String(path.dropFirst("/v0/cluster/secrets/".count))
             guard let secret = clusterSecrets.secret(id) else { return HTTP1Response(status: 404, body: Data(#"{"error":"Not found","code":"not_found"}"#.utf8)) }
@@ -200,7 +350,20 @@ private struct GenUIChatComputer: AgentTransport {
             return HTTP1Response(status: status, body: try JSONEncoder().encode(answer))
         }
         if path == "/v0/health" {
-            return try Self.json(.object(["ready": .bool(true), "capabilities": .object(["plugins": .bool(true), "artifactSecretActions": .bool(true)])]))
+            return try Self.json(.object(["ready": .bool(true), "capabilities": .object([
+                "plugins": .bool(true), "artifactSecretActions": .bool(true), "inlineSecretActions": .bool(true), "forms": .bool(servesForms),
+            ])]))
+        }
+        // A form's pictures, by their media index.
+        if path.hasPrefix("/v0/agents/harness/tool-calls/"), let index = path.split(separator: "/").last.flatMap({ Int($0) }),
+           path.contains("/media/"), examples.contains("form-pick"), Self.pickAssets.indices.contains(index) {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("assets/\(Self.pickAssets[index])")) else { return HTTP1Response(status: 404, body: Data()) }
+            return Self.serve(data, range: headers["Range"])
+        }
+        // A call's media: every inline picture is the meadow.
+        if path.hasPrefix("/v0/agents/harness/tool-calls/"), path.hasSuffix("/media/0") {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("assets/meadow.jpg")) else { return HTTP1Response(status: 404, body: Data()) }
+            return Self.serve(data, range: headers["Range"])
         }
         if path.contains("/agents/harness/messages?") {
             return try Self.json(.object(["hasMore": .bool(false), "runs": .array(runs)]))
@@ -264,7 +427,11 @@ private struct GenUIChatComputer: AgentTransport {
 /// default, `-genuiExamples a,b` to show only those, `actions` among them
 /// the action conformance document; `-genuiCloud` on a Happy Cloud server,
 /// whose `cluster_secret` forms it serves; `-genuiUnlisted` each artifact at a
-/// second version whose files don't list its render document; `-genuiDirect` each call's
+/// second version whose files don't list its render document; `inline-secret`, `inline-picture`
+/// and `inline-links` among the examples, a call's own card: `request_secret`'s recorded
+/// one, one showing its call's picture, one of Happy links; `form-*` a call's form
+/// (`GenUIChatComputer.form`), answered through `POST .../form`, `-genuiNoForms` on a server
+/// whose health doesn't say `forms`; `-genuiDirect` each call's
 /// document shown directly, a `gen_ui` presentation and no artifact; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
 /// its card. With `HAPPY_GYM_METER=1` it runs the gym's scroll script
 /// (`HAPPY_GYM_SCRIPT`) once the rows are in and prints the meter's reading
@@ -287,6 +454,7 @@ final class GenUIChatHarness {
         let unlisted = arguments.contains("-genuiUnlisted")
         var computer = GenUIChatComputer(count: count, folder: folder, examples: examples, unlisted: unlisted)
         computer.direct = arguments.contains("-genuiDirect")
+        computer.servesForms = !arguments.contains("-genuiNoForms")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/genui-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,

@@ -23,6 +23,16 @@ import java.io.File
  * send boundary's [AnalyticsSchema] and the typed [AnalyticsEvent]s.
  */
 class AnalyticsCatalogTest {
+    @Test fun serverAvatarTagsOnlyInterviewExposureAndCompletion() {
+        for (avatar in InterviewAvatar.entries) {
+            val exposure = AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Interview, OnboardingSurface.FirstLaunch, avatar = avatar)
+            assertEquals("interview", exposure.properties["step"])
+            assertEquals(avatar.wire, exposure.properties["interview_avatar"])
+            assertEquals(avatar.wire, AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null, avatar).properties["interview_avatar"])
+        }
+        assertTrue("interview_avatar" !in AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null).properties)
+    }
+
     private val catalog = Json.parseToJsonElement(File("../../../docs/analytics-catalog.json").readText()).jsonObject
     private val shared = catalog.getValue("shared_enums").jsonObject
 
@@ -66,6 +76,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
+        assertEquals(14, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -234,8 +245,36 @@ class AnalyticsCatalogTest {
             }
             SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
             OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
-            DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
+            // v14: the signup chat.
+            OnboardingSurface.entries.forEach { surface ->
+                ChatPrompt.entries.forEach { prompt ->
+                    val asked = AnalyticsEvent.ChatAsked(prompt, 1, ChatTopic.Work, ChatStep.Inference, ChatFocus.Claude, optionCount = 3, isMultiple = true, hasText = false)
+                    add(AnalyticsEvent.ChatPromptShown(asked, DurationBucket.Under10s, surface, InterviewAvatar.Happy))
+                    if (prompt != ChatPrompt.Complete) ChatHow.entries.forEach {
+                        add(AnalyticsEvent.ChatPromptAnswered(asked, it, DurationBucket.Under10s, surface, InterviewAvatar.Founder, ChatAnswer.JustMe, optionIndex = 1, pickedCount = 2, ChatTheme.Dark))
+                    }
+                    ChatFailedAction.entries.forEach { add(AnalyticsEvent.ChatFailed(it, ErrorCode.Offline, surface, InterviewAvatar.Happy, prompt, ChatStep.Payment)) }
+                }
+                add(AnalyticsEvent.ChatCompleted(DurationBucket.From2mTo5m, 9, surface, InterviewAvatar.Founder))
+            }
+            ChatTopic.entries.forEach { add(AnalyticsEvent.ChatPromptShown(AnalyticsEvent.ChatAsked(ChatPrompt.Text, 2, it), null, OnboardingSurface.FirstLaunch)) }
+            ChatFocus.entries.forEach { add(AnalyticsEvent.ChatPromptShown(AnalyticsEvent.ChatAsked(ChatPrompt.Step, 2, step = ChatStep.Plugins, focus = it), null, OnboardingSurface.FirstLaunch)) }
+            ChatAnswer.entries.forEach { add(AnalyticsEvent.ChatPromptAnswered(AnalyticsEvent.ChatAsked(ChatPrompt.Options, 3), ChatHow.Option, DurationBucket.Under10s, OnboardingSurface.FirstLaunch, answer = it)) }
+            ChatTheme.entries.forEach { add(AnalyticsEvent.ChatPromptAnswered(AnalyticsEvent.ChatAsked(ChatPrompt.Theme, 4), ChatHow.Theme, DurationBucket.Under10s, OnboardingSurface.FirstLaunch, theme = it)) }
+            ChatStep.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.step(OnboardingStep.Interview), Control.ChatStepStart, surface = OnboardingSurface.FirstLaunch, step = it)) }
+            add(AnalyticsEvent.SignInStarted(SignInFlow.HappyCloud, OnboardingSurface.FirstLaunch, SignInProvider.Email))
+            add(AnalyticsEvent.SignInCancelled(SignInFlow.TeamServer, OnboardingSurface.SignInAgain))
+            add(AnalyticsEvent.PermissionResult(PermissionKind.Camera, granted = false, PermissionSurface.QrScan))
+            add(AnalyticsEvent.CloudServerJoinFailed(JoinFailedVia.InviteLink, JoinError.UsedUp))
+            DurationBucket.entries.forEach { duration ->
+                add(AnalyticsEvent.CloudServerCreated(null, duration))
+                add(AnalyticsEvent.CloudRecoveryCompleted(duration))
+                AnalyticsEvent.CloudDeliveryChanged.Outcome.entries.forEach { add(AnalyticsEvent.CloudDeliveryChanged(it, duration)) }
+            }
+            AnalyticsEvent.CloudSyncFailed.Surface.entries.forEach { add(AnalyticsEvent.CloudSyncFailed(it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
+            add(AnalyticsEvent.RatingLinkShown)
+            add(AnalyticsEvent.RatingLinkClicked)
             add(AnalyticsEvent.CloudWaitlistNoticeShown)
             add(AnalyticsEvent.CloudWaitlistNoticeOpened)
             add(AnalyticsEvent.CloudWaitlistNoticeDismissed)
@@ -260,6 +299,34 @@ class AnalyticsCatalogTest {
             ConversationKind.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Conversation, conversationKind = it)) }
             ArtifactType.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Artifact, artifactType = it)) }
             AccountKind.entries.forEach { from -> AccountKind.entries.forEach { add(AnalyticsEvent.AccountSwitched(from, it)) } }
+            // v11: every place as where a person was, every tracked one as where a control, a change or a leaving was.
+            val places = Screen.entries.map { Place.of(it) } + OnboardingStep.entries.map { Place.step(it) } +
+                OnboardingGateId.entries.map { Place.gate(it) } + listOf(Place.Other, Place.None)
+            places.forEach { previous ->
+                add(AnalyticsEvent.ScreenViewed(Screen.Settings, previous = previous))
+                add(AnalyticsEvent.OnboardingStepViewed(OnboardingStep.Welcome, OnboardingSurface.FirstLaunch, previous))
+                add(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Profile, OnboardingPart.Person, required = true, previous = previous))
+                add(AnalyticsEvent.ControlUsed(Place.of(Screen.Settings), Control.Open, target = previous))
+            }
+            val tracked = places.filter { it.tracked }
+            tracked.forEach { place ->
+                add(AnalyticsEvent.ControlUsed(place, Control.Back))
+                add(AnalyticsEvent.ConfigStarted(ConfigAction.ProfileSave, ConfigSurface.Settings, place))
+            }
+            Control.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.step(OnboardingStep.SignIn), it, isOn = true, surface = OnboardingSurface.AddAccount)) }
+            ProviderKind.entries.forEach { add(AnalyticsEvent.ControlUsed(Place.gate(OnboardingGateId.Inference), Control.GateInferenceConnect, providerKind = it, gate = OnboardingGateId.Inference)) }
+            add(AnalyticsEvent.ControlUsed(Place.of(Screen.SettingsPrivacy), Control.SettingAnalytics, isOn = false))
+            ConfigSurface.entries.forEach { surface ->
+                ConfigAction.entries.forEach { action ->
+                    add(AnalyticsEvent.ConfigStarted(action, surface, Place.of(Screen.ModelProviders), ProviderKind.Claude, OnboardingGateId.Inference))
+                    AnalyticsEvent.ConfigEnded.Result.entries.forEach { add(AnalyticsEvent.ConfigEnded(action, surface, Place.of(Screen.ProviderAdd), it, null, DurationBucket.Under10s)) }
+                }
+            }
+            ConfigError.entries.forEach { add(AnalyticsEvent.ConfigEnded(ConfigAction.SecretAdd, ConfigSurface.Onboarding, Place.gate(OnboardingGateId.Plugins), AnalyticsEvent.ConfigEnded.Result.Failed, it, DurationBucket.Over1h, gate = OnboardingGateId.Plugins)) }
+            LeftHow.entries.forEach { how ->
+                OnboardingStep.entries.forEach { add(AnalyticsEvent.OnboardingLeft(Place.step(it), how, DurationBucket.Under10s, OnboardingSurface.SignInAgain)) }
+                OnboardingGateId.entries.forEach { add(AnalyticsEvent.OnboardingLeft(Place.gate(it), how, DurationBucket.From5mTo15m, part = OnboardingPart.Organization, walkEnded = true)) }
+            }
         }
         for (event in samples) {
             val checked = AnalyticsSchema.check(event.name, event.properties)
@@ -271,3 +338,4 @@ class AnalyticsCatalogTest {
         assertEquals(emptySet<String>(), OnboardingStep.entries.map { it.wire }.toSet() intersect AnalyticsSchema.stepsNotSent)
     }
 }
+

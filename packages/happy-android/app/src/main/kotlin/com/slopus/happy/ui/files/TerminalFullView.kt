@@ -25,7 +25,7 @@ import com.slopus.happy.chat.ToolState
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.tools.resultText
-import com.slopus.happy.chat.tools.shellControl
+import com.slopus.happy.chat.tools.isShellControl
 import com.slopus.happy.chat.tools.terminalToolCommand
 import com.slopus.happy.chat.tools.toolActivityLabel
 import com.slopus.happy.ui.chat.ChatTheme
@@ -59,7 +59,7 @@ internal fun BashFullView(tool: ToolCall) {
     val command = terminalToolCommand(tool.name, tool.input)
     val result = terminalResult(tool)
     val chars = remember(tool) {
-        if (shellControl(tool.name, tool.input) == null) null
+        if (!isShellControl(tool.name)) null
         else (if (tool.name == "write_stdin") tool.input.obj?.get("chars") else tool.input.obj?.get("input")).str?.ifEmpty { null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -74,12 +74,6 @@ internal fun BashFullView(tool: ToolCall) {
         )
         if (chars != null) ToolSection(title = stringResource(R.string.tool_view_input)) { CodeView(chars) }
     }
-}
-
-private object TerminalColors {
-    val command = Color(0xFFE0E0E0)
-    fun error(dark: Boolean) = if (dark) Color(0xFFFF6B6B) else Color(0xFFFF5555)
-    fun emptyOutput(dark: Boolean) = if (dark) Color(0xFF7B7B93) else Color(0xFF6272A4)
 }
 
 /**
@@ -101,7 +95,6 @@ internal fun CommandView(
     commandLanguage: String?,
 ) {
     val chat = ChatTheme.colors
-    val dark = HappyTheme.colors.dark
     val commandStyle = happyTextStyle(fontSize = 14, lineHeight = 20, family = AppMono)
     val outputStyle = happyTextStyle(fontSize = 13, lineHeight = 18, family = AppMono)
     Column(
@@ -116,16 +109,16 @@ internal fun CommandView(
             Column {
                 Row {
                     if (prompt.isNotEmpty()) Text("$prompt ", style = commandStyle.copy(fontWeight = FontWeight.SemiBold), color = chat.terminalPrompt)
-                    Terminal(command, commandStyle, TerminalColors.command, commandLanguage, Modifier.weight(1f))
+                    Terminal(command, commandStyle, chat.terminalCommand, commandLanguage, Modifier.weight(1f))
                 }
                 if (!stdout.isNullOrBlank()) Terminal(stdout, outputStyle, chat.terminalStdout, "shell-session", Modifier.padding(top = 8.dp))
                 if (!stderr.isNullOrBlank()) Terminal(stderr, outputStyle, chat.terminalStderr, "shell-session", Modifier.padding(top = 8.dp))
-                if (error != null) Text(error, style = outputStyle, color = TerminalColors.error(dark), modifier = Modifier.padding(top = 8.dp))
+                if (error != null) Text(error, style = outputStyle, color = chat.terminalError, modifier = Modifier.padding(top = 8.dp))
                 if (stdout.isNullOrEmpty() && stderr.isNullOrEmpty() && error == null && !hideEmptyOutput) {
                     Text(
-                        "[Command completed with no output]",
+                        stringResource(R.string.tool_command_no_output),
                         style = outputStyle.copy(fontStyle = FontStyle.Italic),
-                        color = TerminalColors.emptyOutput(dark),
+                        color = chat.terminalEmptyOutput,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

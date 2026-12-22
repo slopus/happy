@@ -1,0 +1,357 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Approve or reject the refund of $48 to Ada Park, with an optional note.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "keyvalue",
+        "textfield",
+        "choices",
+        "card.actions"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.icon",
+        "card.heading"
+      ]
+    },
+    "card.icon": {
+      "type": "icon",
+      "props": {
+        "name": "dollar",
+        "role": "leading"
+      }
+    },
+    "card.heading": {
+      "type": "box",
+      "props": {
+        "gap": "tight",
+        "grow": true
+      },
+      "children": [
+        "card.title"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Refund $48 to Ada Park?"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "keyvalue": {
+      "type": "switch",
+      "props": {},
+      "slots": {
+        "compact": [
+          "keyvalue.compact"
+        ],
+        "regular": [
+          "keyvalue.regular"
+        ]
+      }
+    },
+    "keyvalue.compact": {
+      "type": "box",
+      "props": {
+        "gap": "items",
+        "divide": "full",
+        "leading": "none"
+      },
+      "children": [
+        "keyvalue.compact.0",
+        "keyvalue.compact.1"
+      ]
+    },
+    "keyvalue.compact.0": {
+      "type": "box",
+      "props": {
+        "role": "item",
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "leading": "none"
+      },
+      "children": [
+        "keyvalue.compact.0.texts",
+        "keyvalue.compact.0.value"
+      ]
+    },
+    "keyvalue.compact.0.texts": {
+      "type": "box",
+      "props": {
+        "grow": true
+      },
+      "children": [
+        "keyvalue.compact.0.label"
+      ]
+    },
+    "keyvalue.compact.0.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Order"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "keyvalue.compact.0.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "#10482"
+          }
+        ],
+        "role": "body",
+        "align": "end",
+        "fixed": true
+      }
+    },
+    "keyvalue.compact.1": {
+      "type": "box",
+      "props": {
+        "role": "item",
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "leading": "none"
+      },
+      "children": [
+        "keyvalue.compact.1.texts",
+        "keyvalue.compact.1.value"
+      ]
+    },
+    "keyvalue.compact.1.texts": {
+      "type": "box",
+      "props": {
+        "grow": true
+      },
+      "children": [
+        "keyvalue.compact.1.label"
+      ]
+    },
+    "keyvalue.compact.1.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Reason"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "keyvalue.compact.1.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Arrived damaged"
+          }
+        ],
+        "role": "body",
+        "align": "end",
+        "fixed": true
+      }
+    },
+    "keyvalue.regular": {
+      "type": "grid",
+      "props": {
+        "columns": [
+          {
+            "width": "auto"
+          },
+          {
+            "width": "fill"
+          }
+        ],
+        "density": "pairs"
+      },
+      "children": [
+        "keyvalue.regular.0.label",
+        "keyvalue.regular.0.value",
+        "keyvalue.regular.1.label",
+        "keyvalue.regular.1.value"
+      ]
+    },
+    "keyvalue.regular.0.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Order"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "keyvalue.regular.0.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "#10482"
+          }
+        ],
+        "role": "body",
+        "fixed": true
+      }
+    },
+    "keyvalue.regular.1.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Reason"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "keyvalue.regular.1.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Arrived damaged"
+          }
+        ],
+        "role": "body",
+        "fixed": true
+      }
+    },
+    "textfield": {
+      "type": "input",
+      "props": {
+        "name": "note",
+        "kind": "text",
+        "label": "Note to the customer",
+        "required": false,
+        "maxLength": 280
+      }
+    },
+    "choices": {
+      "type": "box",
+      "props": {
+        "gap": "heading"
+      },
+      "children": [
+        "choices.prompt",
+        "choices.options"
+      ]
+    },
+    "choices.prompt": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Or settle it another way"
+          }
+        ],
+        "role": "prompt"
+      }
+    },
+    "choices.options": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "wrap": true
+      },
+      "children": [
+        "choices.0",
+        "choices.1"
+      ]
+    },
+    "choices.0": {
+      "type": "button",
+      "props": {
+        "label": "Store credit",
+        "action": {
+          "type": "submit",
+          "values": {
+            "decision": "credit"
+          }
+        },
+        "variant": "chip",
+        "group": "choices"
+      }
+    },
+    "choices.1": {
+      "type": "button",
+      "props": {
+        "label": "Ask for photos",
+        "action": {
+          "type": "message",
+          "text": "Ask Ada for photos of the damage first"
+        },
+        "variant": "chip",
+        "group": "choices"
+      }
+    },
+    "card.actions": {
+      "type": "box",
+      "props": {
+        "role": "actions",
+        "direction": "row",
+        "gap": "inline",
+        "wrap": true
+      },
+      "children": [
+        "button",
+        "button-2"
+      ]
+    },
+    "button": {
+      "type": "button",
+      "props": {
+        "label": "Approve",
+        "action": {
+          "type": "submit",
+          "values": {
+            "decision": "approve"
+          }
+        },
+        "variant": "primary"
+      }
+    },
+    "button-2": {
+      "type": "button",
+      "props": {
+        "label": "Reject",
+        "action": {
+          "type": "submit",
+          "values": {
+            "decision": "reject"
+          }
+        },
+        "variant": "secondary",
+        "tone": "danger"
+      }
+    }
+  }
+}

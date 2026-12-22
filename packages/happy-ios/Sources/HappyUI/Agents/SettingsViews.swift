@@ -216,7 +216,7 @@ final class ProfileCarouselView: UIView, UIScrollViewDelegate {
                 picture.tintColor = UIColor(Palette.settingsText)
                 picture.backgroundColor = UIColor(Palette.settingsAddFill)
             }
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.colorRing() }
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.colorRing() }
             colorRing()
         }
 
@@ -319,6 +319,8 @@ struct SettingsRow {
     /// What VoiceOver reads for the row instead of its words, where they
     /// read better as one sentence.
     var spoken: String?
+    /// Scale and wrap both lines when neither the title nor the detail may be truncated.
+    var wrapsText = false
 
     struct MenuItem {
         var title: String
@@ -374,6 +376,14 @@ final class SettingsCardView: UIView {
                     let words = SettingsLayout.artTextWidth(width)
                     let line = row.subtitle.map { height($0, font: fonts.subtitle, width: words) } ?? 0
                     return SettingsLayout.RowSpec(hasIcon: false, accessory: .chevron, art: SettingsLayout.ArtText(title: height(row.title, font: fonts.title, width: words), subtitle: line))
+                }
+                if row.wrapsText {
+                    var spec = spec(row)
+                    let fonts = RowView.wrappingFonts(traits)
+                    let words = SettingsLayout.titleWidth(spec, width: width)
+                    spec.titleHeight = height(row.title, font: fonts.title, width: words)
+                    spec.subtitleHeight = row.subtitle.map { height($0, font: fonts.subtitle, width: words) }
+                    return spec
                 }
                 if row.subtitleLines != 1, let line = row.subtitle {
                     var spec = spec(row)
@@ -433,6 +443,11 @@ final class SettingsCardView: UIView {
         private var row: SettingsRow?
         private lazy var menuInteraction = UIContextMenuInteraction(delegate: self)
         static let subtitleFont = Fonts.ui(.regular, size: 13)
+
+        static func wrappingFonts(_ traits: UITraitCollection) -> (title: UIFont, subtitle: UIFont) {
+            (UIFontMetrics(forTextStyle: .body).scaledFont(for: titleFont, compatibleWith: traits),
+             UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: Fonts.ui(.regular, size: 15), compatibleWith: traits))
+        }
 
         /// An art row's words: a row's title and a quieter line under it at
         /// the same size, at the person's text size (to 1.6×, as the call
@@ -512,10 +527,11 @@ final class SettingsCardView: UIView {
                 if let art { addSubview(art) }
             }
             if let art, let frame = frames.art { art.frame = local(frame) }
-            let fonts = row.art == nil ? nil : Self.artFonts(traitCollection)
+            let fonts = row.wrapsText ? Self.wrappingFonts(traitCollection) : row.art == nil ? nil : Self.artFonts(traitCollection)
             title.text = row.title
             title.font = fonts?.title ?? (row.isCode ? Self.codeFont : Self.titleFont)
-            title.numberOfLines = row.isCode || row.art != nil ? 0 : 1
+            title.numberOfLines = row.isCode || fonts != nil ? 0 : 1
+            title.lineBreakMode = row.wrapsText ? .byWordWrapping : .byTruncatingTail
             title.textColor = UIColor(row.destructive ? Palette.settingsDestructive : row.dimmed ? Palette.settingsSecondary : row.icon?.tile == .action ? Palette.textLink : Palette.settingsText)
             title.frame = local(frames.title)
             if let frame = frames.subtitle {
@@ -523,7 +539,7 @@ final class SettingsCardView: UIView {
                 label.isHidden = false
                 label.text = row.subtitle
                 // A destructive row's line is a refusal: said in red too.
-                label.textColor = UIColor(row.destructive ? Palette.settingsDestructive : Palette.settingsSecondary)
+                label.textColor = row.wrapsText && !row.destructive ? .secondaryLabel : UIColor(row.destructive ? Palette.settingsDestructive : Palette.settingsSecondary)
                 // An art row's line wraps, at the person's text size.
                 label.font = fonts?.subtitle ?? Self.subtitleFont
                 label.numberOfLines = fonts == nil ? row.subtitleLines : 0

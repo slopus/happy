@@ -21,9 +21,9 @@
     <string name="cloud_name_taken">%1$s 已被占用。</string>
     <string name="cloud_name_reserved">%1$s 已被保留。</string>
     <string name="cloud_failed">出了点问题，请重试。</string>
-    <string name="cloud_unreachable">无法连接 Happy Cloud。请检查网络连接后重试。</string>
+    <string name="cloud_unreachable">Happy 无法连接到 Happy Cloud。请检查网络连接后重试。</string>
     <string name="cloud_connecting">正在连接到 %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s 未及时响应。请重试，或返回你的服务器。</string>
+    <string name="cloud_connect_timed_out">Happy 未能及时连接到 %1$s。请检查网络连接后重试，或返回你的服务器。</string>
     <string name="cloud_back_to_servers">返回你的服务器</string>
     <string name="cloud_session_expired">Happy Cloud 登录已结束。请重新登录以打开、新建或加入服务器。已在此手机上的服务器仍保持登录。</string>
     <string name="cloud_members">成员</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">请使用 3–32 个小写字母、数字或连字符。</string>
     <string name="cloud_account_waitlist_handle_check_failed">无法检查 %1$s，请检查网络连接。</string>
     <string name="cloud_account_waitlist_join_failed">无法加入候补名单，%1$s 尚未预留。请重试。</string>
+    <string name="cloud_server_private_title">个人</string>
+    <string name="cloud_server_private_subtitle">私有 · 仅限你</string>
+    <string name="cloud_server_onboarding_title">新服务器</string>
+    <string name="cloud_server_onboarding_subtitle">需要完成设置</string>
+    <string name="cloud_server_continue_label">继续设置 %1$s</string>
 </resources>

@@ -21,8 +21,8 @@ enum AccountAdding {
         }
     }
 
-    /// The account menu's Add and Settings' Connect: the first screen, its
-    /// toggle between Happy Cloud and Self Hosted asked every time
+    /// The account menu's Add and Settings' Connect: the first screen,
+    /// its toggle between Self Hosted and Happy Cloud asked every time
     /// (`StartViewController`), full screen with Close.
     static func connect(context: AppContext, from controller: UIViewController) {
         present(StartViewController(context: context), context: context, from: controller)
@@ -53,8 +53,12 @@ enum AccountAdding {
 
     /// Signing in to the team server at `server`: one a scanned code named
     /// (`instanceId` is the installation it must be), or one here already
-    /// whose sign-in is renewed.
+    /// whose sign-in is renewed. A Happy Cloud server never signs in on its
+    /// own: its token comes from the Happy Cloud account, so it goes to
+    /// Happy Cloud's sign-in and servers instead. What its
+    /// `/v0/authentication` advertises leads only to an "update Happy" page.
     static func signInToServer(context: AppContext, from controller: UIViewController, server: String, instanceId: String?) {
+        if HappyCloud.isCloud(server) { return connectToCloud(context: context, from: controller) }
         show(ServerSignInViewController(context: context, server: server, installation: instanceId.map { .expected($0) } ?? .unchecked), context: context, from: controller)
     }
 
@@ -90,13 +94,23 @@ enum AccountAdding {
             if let navigation { CloudScreens.driver(for: context).leaving(navigation) }
             navigation?.dismiss(animated: true)
         }
-        // The first screen has no bar: Close is its own, on ?'s row.
         if let start = first as? StartViewController {
             start.onClose = close
         } else {
-            // The flow's, not the welcome's: a welcome put back after the pass
-            // ends wears the same button.
-            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in close() })
+            // The flow moves the button to whatever screen is its first
+            // (`CloudFlowDriver`): it leaves the step on screen as it is
+            // pressed, else the one it opened on. The onboarding chat is
+            // never another's step, before its first page either.
+            let opened = (first as? CloudFullscreenViewController)?.onboardingStep
+            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
+                let top = navigation?.topViewController as? CloudFullscreenViewController
+                let step = top is CloudOnboardingChatViewController ? top?.onboardingStep : top?.onboardingStep ?? opened
+                if let step {
+                    Analytics.shared.controlUsed(.close, on: step)
+                    Analytics.shared.onboardingLeft(step, how: .close)
+                }
+                close()
+            })
             first.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-close"
         }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -109,14 +123,21 @@ enum AccountAdding {
         show(RestoreQRViewController(context: context), context: context, from: controller)
     }
 
-    /// A pasted link, routed as a scanned code is.
-    static func enterLink(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
+    /// A pasted link, routed as a scanned code is. `message` says where
+    /// the link comes from, where the screen asking knows (desktop setup).
+    static func enterLink(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount,
+                          message: String = Strings.Start.enterLinkMessage, busy: @escaping (Bool) -> Void = { _ in }) {
         Task {
             // The pair step, over the step it came from, which comes back
             // when the prompt or the code's answer leaves it on top.
             let under = Analytics.shared.onboardingStepArrival(controller)
             if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
-            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.Start.enterLinkMessage, placeholder: "happy://…", confirmTitle: Strings.Common.continueAction, on: controller)
+            // Outside getting in (a Happy CLI account's terminal), the prompt is a dialog of its own.
+            let place: AnalyticsEvent.Place = intent == .addAccount ? .step(.pair) : .screen(.enterLink)
+            if intent != .addAccount { Analytics.shared.screenViewed(.enterLink) }
+            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, message, placeholder: "https://link.happy.page/…", confirmTitle: Strings.Common.continueAction, on: controller)
+            Analytics.shared.controlUsed(text == nil ? .cancel : .continue, on: place)
+            if text == nil, intent == .addAccount { Analytics.shared.onboardingLeft(.pair, how: .close) }
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
                 return Analytics.shared.onboardingStepResumed(controller, arrival: under)
             }

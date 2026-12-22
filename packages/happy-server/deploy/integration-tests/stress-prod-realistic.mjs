@@ -21,14 +21,15 @@
 //
 // Default: 5000 entries/sec. Run with reverted fixes to reproduce degradation.
 
+import { fileURLToPath } from 'node:url';
 import tweetnacl from "tweetnacl";
 import { io } from "socket.io-client";
 import { Buffer } from "buffer";
-import { execSync } from "child_process";
 import { randomBytes } from "crypto";
 import Redis from "ioredis";
 
-const SERVER = process.env.SERVER_URL || "http://127.0.0.1:3000";
+const SERVER = process.env.SERVER_URL;
+if (!SERVER) throw new Error('Set SERVER_URL to the test server or use run-all.sh --local');
 const base64 = (b) => Buffer.from(b).toString("base64");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,10 +55,9 @@ async function getToken() {
     return (await r.json()).token;
 }
 
-function redisStats() {
+async function redisStats(redis) {
     try {
-        const streamLen = execSync(`kubectl exec happy-redis-0 -c redis -- redis-cli xlen socket.io 2>/dev/null`).toString().trim();
-        const info = execSync(`kubectl exec happy-redis-0 -c redis -- redis-cli info all 2>/dev/null`).toString();
+        const [streamLen, info] = await Promise.all([redis.xlen('socket.io'), redis.info('all')]);
         const get = (key) => { const m = info.match(new RegExp(`${key}:(.*)`)); return m ? m[1].trim() : "?"; };
         return { streamLen, usedMemory: get("used_memory_human"), opsPerSec: get("instantaneous_ops_per_sec") };
     } catch { return { streamLen: "?", usedMemory: "?", opsPerSec: "?" }; }
@@ -142,7 +142,7 @@ async function startStreamFlood(redis, targetRate, maxLen) {
     };
 }
 
-async function main() {
+export async function streamPressure() {
     log("=== PROD-REALISTIC STRESS TEST ===");
     log(`Target background pressure: ${TARGET_ENTRIES_PER_SEC} stream entries/s`);
     log(`At maxLen=50K, retention: ${(50000 / TARGET_ENTRIES_PER_SEC).toFixed(1)}s`);
@@ -151,13 +151,14 @@ async function main() {
     const health = await fetch(`${SERVER}/health`).then(r => r.json());
     log(`Server health: ${health.status}`);
 
-    // Connect to Redis via port-forward
-    const redis = new Redis({ host: "127.0.0.1", port: 6379, lazyConnect: true, maxRetriesPerRequest: 3 });
+    // Never flood a default Redis instance on the developer’s machine.
+    if (!process.env.REDIS_PORT) throw new Error("Set REDIS_PORT to the test Redis port");
+    const redis = new Redis({ host: "127.0.0.1", port: Number(process.env.REDIS_PORT), password: process.env.REDIS_PASSWORD, lazyConnect: true, maxRetriesPerRequest: 3 });
     await redis.connect();
     log(`Redis connected: ${await redis.ping()}`);
 
     // Verify current maxLen by checking stream
-    const preStats = redisStats();
+    const preStats = await redisStats(redis);
     log(`Redis pre-test: stream=${preStats.streamLen} mem=${preStats.usedMemory} ops/s=${preStats.opsPerSec}\n`);
 
     const token = await getToken();
@@ -208,7 +209,7 @@ async function main() {
     for (let s = 0; s < WARMUP_SEC; s++) {
         await sleep(1000);
         if (s % 2 === 1) {
-            const stats = redisStats();
+            const stats = await redisStats(redis);
             log(`  t+${s + 1}s: stream=${stats.streamLen} ops/s=${stats.opsPerSec} flooded=${flood.getCount()}`);
         }
     }
@@ -254,7 +255,7 @@ async function main() {
         if (s % 5 === 4) {
             const total = results.ok + results.fail;
             const failPct = total > 0 ? (results.fail / total * 100).toFixed(1) : "0.0";
-            const stats = redisStats();
+            const stats = await redisStats(redis);
             log(`  t+${s + 1}s: rpc ${results.ok}ok/${results.fail}fail (${failPct}% fail) stream=${stats.streamLen} ops/s=${stats.opsPerSec}`);
         }
     }
@@ -303,7 +304,7 @@ async function main() {
         }
     }
 
-    const postStats = redisStats();
+    const postStats = await redisStats(redis);
     log(`\nRedis post-test: stream=${postStats.streamLen} mem=${postStats.usedMemory}`);
     log(`Stream flood: ${flood.getCount()} total entries added`);
 
@@ -318,7 +319,7 @@ async function main() {
         log(`\n✅ No failures — try higher rate: node stress-prod-realistic.mjs ${TARGET_ENTRIES_PER_SEC * 2}`);
     }
 
-    process.exit(results.fail > 0 ? 1 : 0);
+    return results.fail === 0;
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await streamPressure() ? 0 : 1);

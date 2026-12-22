@@ -148,7 +148,7 @@ struct HomeRowDrawing: Sendable {
     }
 
     nonisolated func resolved(_ token: ColorToken) -> UIColor {
-        UIColor(dark ? token.dark : token.light)
+        UIColor(token.resolve(dark: dark, theme: ActiveTheme.current))
     }
 
     /// `carded` draws home's rows in their inset cards (`HomeCardLayout`),
@@ -198,8 +198,8 @@ struct HomeRowDrawing: Sendable {
             parts.append(to: &plan, at: frame)
         }
         func session(_ row: SessionRow, archived: Bool) {
-            let name = row.title ?? catalog("session.newChat")
-            plan.accessibilityLabel = [name, row.state == .permissionRequired ? catalog("status.permissionRequired") : row.state == .inputRequired ? catalog("status.inputRequired") : row.corner != .timestamp ? catalog("status.unread") : nil, row.projectName, row.workspaceName, row.timestamp].compactMap { $0 }.joined(separator: ", ")
+            let name = row.title ?? catalog.text.session_newChat
+            plan.accessibilityLabel = [name, row.state == .permissionRequired ? catalog.text.status_permissionRequired : row.state == .inputRequired ? catalog.text.status_inputRequired : row.corner != .timestamp ? catalog.text.status_unread : nil, row.projectName, row.workspaceName, row.timestamp].compactMap { $0 }.joined(separator: ", ")
             plan.avatar = row.avatar
             if grouped { plan.avatar?.harness = nil }
             plan.avatarAlpha = archived || (!grouped && row.faded) ? 0.6 : 1
@@ -273,14 +273,14 @@ struct HomeRowDrawing: Sendable {
             activity(worktree.activity, frame: layout.dot); drawChanges(parts, at: layout.changes)
             plan.accessibilityLabel = worktree.title
         case .project(.chat(let chat)):
-            let name = chat.title ?? catalog("session.newChat")
+            let name = chat.title ?? catalog.text.session_newChat
             let layout = WorktreeRowLayout(.init(width: rowWidth, label: measured(name, TextStyles.worktreeName), showsDot: chat.activity.blocked || chat.activity.unread, changes: nil))
             plan.size = layout.size
             title(name, style: TextStyles.worktreeName, frame: layout.label, working: chat.activity.working)
             activity(chat.activity, frame: layout.dot)
             plan.accessibilityLabel = name
         case .project(.worktreeToggle(let toggle)):
-            let value = toggle.expanded ? catalog("sidebar.showFewerWorkspaces") : catalog("sidebar.showAllWorkspaces", ["count": .number(toggle.worktreeCount)])
+            let value = toggle.expanded ? catalog.text.sidebar_showFewerWorkspaces : catalog.text.sidebar_showAllWorkspaces(count: toggle.worktreeCount)
             let box = CGSize(width: ProjectListMetrics.chevronSize, height: ProjectListMetrics.chevronSize)
             let layout = WorktreeRowLayout(.init(width: rowWidth, label: measured(value, TextStyles.worktreeToggle), icon: box, showsDot: toggle.activity.blocked || toggle.activity.unread, changes: nil))
             plan.size = layout.size
@@ -358,9 +358,9 @@ struct HomeRowDrawing: Sendable {
 
     nonisolated static func dayTitle(_ age: SessionList.DayAge, catalog: TranslationCatalog = .english) -> String {
         switch age {
-        case .today: catalog("sessionHistory.today")
-        case .yesterday: catalog("sessionHistory.yesterday")
-        case .daysAgo(let count): catalog("sessionHistory.daysAgo", ["count": .number(count)])
+        case .today: catalog.text.sessionHistory_today
+        case .yesterday: catalog.text.sessionHistory_yesterday
+        case .daysAgo(let count): catalog.text.sessionHistory_daysAgo(count: count)
         }
     }
 }

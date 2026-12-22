@@ -1,0 +1,140 @@
+#if canImport(UIKit)
+import HappyCore
+import HappyLayout
+import UIKit
+
+/// A widget's card as it is drawn wherever it shows (its page, the sidebar,
+/// a chat): its render document in one card frame, measured with the same
+/// planner as any Gen UI, its pictures the widget's own. A widget runs no
+/// form and acts for nobody: only `open`, `copy`, `plugin` and `billing`.
+struct WidgetEmbed: Equatable, Sendable {
+    var widget: Widget
+    var width: CGFloat
+    var planner: GenUIPlanner
+    /// The server serves plugins: a `plugin` element opens its page.
+    var plugins: Bool
+
+    init(widget: Widget, width: CGFloat, traits: GenUITraits, plugins: Bool) {
+        self.widget = widget
+        self.width = width
+        self.plugins = plugins
+        planner = WidgetPlanners.planner(widget, traits: traits)
+    }
+
+    var height: CGFloat { planner.height(width: width) }
+    /// Another version is another document: it starts with no answers.
+    var identity: String { "widget/\(widget.id)/\(widget.version)" }
+
+    var runs: GenUIRuns {
+        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: false, secretActions: false, plugins: plugins), sends: false, forms: false)
+        runs.messageOnly = true
+        return runs
+    }
+
+    /// Its height at `width`, off the main thread too.
+    static func height(_ widget: Widget, width: CGFloat, traits: GenUITraits) -> CGFloat {
+        WidgetPlanners.planner(widget, traits: traits).height(width: width)
+    }
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.widget == b.widget && a.width == b.width && a.plugins == b.plugins && a.planner === b.planner
+    }
+}
+
+/// One planner per widget version and text size, so a sidebar, a page and a
+/// chat drawing the same card measure it once.
+enum WidgetPlanners {
+    private struct Key: Hashable { var id: String; var version: String; var traits: GenUITraits }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cached: [Key: (GenUIRenderDocument, GenUIPlanner)] = [:]
+
+    static func planner(_ widget: Widget, traits: GenUITraits) -> GenUIPlanner {
+        let key = Key(id: widget.id, version: widget.version, traits: traits)
+        return lock.withLock {
+            if let held = cached[key], held.0 == widget.document { return held.1 }
+            if cached.count >= 64 { cached.removeAll() }
+            let planner = GenUIPlanner(document: widget.document, traits: traits, framed: true)
+            cached[key] = (widget.document, planner)
+            return planner
+        }
+    }
+}
+
+/// What draws a widget's card finds up its responder chain: the account it
+/// reads pictures from, and where its actions run.
+@MainActor
+protocol WidgetActing: AnyObject {
+    var widgetSession: Session? { get }
+}
+
+extension WidgetActing where Self: UIViewController {
+    /// Runs a widget's element: a link, a copy, a plugin's page or Billing.
+    func runWidget(_ action: GenUIAction) {
+        guard let session = widgetSession, GenUIMessage.enables(action) else { return }
+        if case .plugin = action, !session.snapshot.references.genUIServed.plugins { return }
+        if GenUIActionRunner.run(action, session: session, from: self) { return }
+        if case .open(let link) = action {
+            _ = openHappyLink(link, references: session.snapshot.references, rows: session.snapshot.allRows, session: session)
+        }
+    }
+}
+
+/// A widget's pictures (`media/<n>`), read at their digest and kept for the
+/// app's life by widget, index and digest: a new version with the same
+/// picture reads nothing again.
+@MainActor
+final class WidgetFiles: GenUIFiles {
+    private weak var block: UIView?
+    private let widget: Widget
+
+    init(block: UIView, widget: Widget) {
+        self.block = block
+        self.widget = widget
+    }
+
+    private static let bytes = NSCache<NSString, NSData>()
+
+    func image(_ path: String, pixels: Int) async -> UIImage? {
+        guard let picture = widget.pictures[path], let session = block?.widgetActing?.widgetSession else { return nil }
+        let digest = widget.digests[path]
+        let key = "\(widget.id)/\(picture.index)/\(digest ?? "")" as NSString
+        let data: Data
+        if let held = Self.bytes.object(forKey: key) {
+            data = held as Data
+        } else {
+            guard let read = try? await session.client.widgetMedia(widget.id, index: picture.index, digest: digest) else { return nil }
+            Self.bytes.setObject(read as NSData, forKey: key)
+            data = read
+        }
+        return await Task.detached(priority: .userInitiated) { Images.decode(data, maxPixels: pixels) }.value
+    }
+}
+
+extension UIView {
+    /// The screen that draws this view's widget, up the responder chain.
+    var widgetActing: WidgetActing? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let acting = current as? WidgetActing { return acting }
+            responder = current.next
+        }
+        return nil
+    }
+}
+
+extension GenUIBlockView {
+    func apply(_ embed: WidgetEmbed) {
+        accessibilityIdentifier = "widget-card:\(embed.widget.id)"
+        conversationMessage = nil
+        interaction.onViewer = nil
+        form = nil
+        let runs = embed.runs
+        interaction.onAction = { [weak self] _, action in
+            guard let self, runs(action), let acting = self.widgetActing as? (UIViewController & WidgetActing) else { return }
+            acting.runWidget(action)
+        }
+        let files = embed.widget.pictures.isEmpty ? nil : WidgetFiles(block: self, widget: embed.widget)
+        show(embed.planner, width: embed.width, identity: embed.identity, files: files, runs: runs)
+    }
+}
+#endif

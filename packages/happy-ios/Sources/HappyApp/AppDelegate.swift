@@ -2,6 +2,7 @@
 import HappyAnalytics
 import HappyCore
 import HappyUI
+import HappyWire
 import HappyGuest
 import HappyGuestUI
 import UIKit
@@ -21,6 +22,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         HappyCloud.keepStandIns()
         PushNotifications.shared.install()
         MessageSound.shared.start()
+        HappyCallKit.shared.resolve = { target in await CompositionRoot.callsStore(for: target) }
+        HappyCallsApp.launch()
         Analytics.shared.reportCrashes()
         // The store's transactions are listened for from the first moment: renewals, approvals, refunds.
         Offers.launch()
@@ -62,7 +65,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        let coordinator = AppCoordinator(window: window, context: CompositionRoot.makeContext())
+        let coordinator = AppCoordinator(window: window, context: CompositionRoot.sceneContext())
         self.window = window
         self.coordinator = coordinator
         // Each computer that takes it is told this phone's time zone and language.
@@ -72,13 +75,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             deviceId: { (try? installation.read())?.lowercased() }, current: { .current(kind: kind) })
         coordinator.start()
         // New work's pictures, read now off the main thread, are on screen in its first frame.
-        StateSceneView.preload([.magicWand, .robot])
+        // New work's art and the New Tab page's cards, pre-rendered.
+        AnimatedSceneView.preloadNewWork()
         #if DEBUG || HAPPY_FIXTURES
         GymFrameMeter.installIfAsked(in: window)
         ScreenFilm.startIfAsked()
         #endif
         #if DEBUG
         DictationTrial.startIfAsked()
+        HappyCallsApp.trialIfAsked()
         #endif
         PushNotifications.shared.attach(context: coordinator.context, coordinator: coordinator)
         if let response = connectionOptions.notificationResponse {
@@ -99,18 +104,32 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) { open(userActivity) }
 
     /// A universal link (the entitlements): a bot invitation on
-    /// app.happy.engineering, a Happy Cloud invite (`/join` on the web
-    /// host, every variant), or a link.happy.page share link, which opens
-    /// as the instance link it carries. The web host's other pages aren't
+    /// app.happy.engineering, a Happy Cloud invite (`/join` on a server host or the web
+    /// host or join.happy.engineering, every variant), a Happy Cloud
+    /// server's web link (`https://<name>.happybases.com/…`), which opens
+    /// on that server alone, a link.happy.page share link, which opens
+    /// as the instance link it carries, or Happy Desktop's pairing link
+    /// (`#1/direct?`), which pairs like its `happy://direct?` code. Its
+    /// phone sign-in link (`#1/phone?`, `PhonePairingLink`) signs in to its
+    /// Happy Cloud account and server; its request to be signed in
+    /// (`#1/sign-in?`, `SignInRequestLink`) is approved for the server open
+    /// here; and its retired sign-in approval link (`#1/signin?`) still opens the app,
+    /// only to say it is no longer used (`HappyCode.retiredDesktopSignInPrefix`). The web host's other pages aren't
     /// the app's (its site association lists `/join` only); one that
     /// arrives anyway opens nothing.
     private func open(_ activity: NSUserActivity) {
         guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
-              GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil else { return }
+              GuestInvitation(url: url) != nil || CloudInviteLink(url: url) != nil || HappyShareLink.parse(url.absoluteString) != nil
+                || CloudWebLink.parse(url.absoluteString) != nil
+                || PairingLink.isAgentConnection(url.absoluteString) || PhonePairingLink(url.absoluteString) != nil
+                || SignInRequestLink(url.absoluteString) != nil
+                || HappyCode(url.absoluteString) == .invalid(.retiredDesktopSignIn) else { return }
         open(url)
     }
 
     private func open(_ url: URL) {
+        // Back from Stripe's page: it closes by itself.
+        if StripePageWatch.returned(url) { return }
         guard GuestInvitation(url: url) != nil, let root = window?.rootViewController else {
             coordinator?.open(url)
             return

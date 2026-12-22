@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_tasks_unsupported">Happy Agent sur cet ordinateur ne peut pas encore créer de tâches. Mettez-le à jour et réessayez.</string>
+    <string name="compose_creating_task">Création de la tâche…</string>
+    <string name="compose_opening_task">Ouverture de la tâche…</string>
+    <string name="compose_task_placeholder">Que doit faire cette tâche ?</string>
+    <string name="compose_loading_computers">Chargement des ordinateurs…</string>
+    <string name="compose_session_note">Une session est un agent qui travaille dans un dossier de votre ordinateur, comme si vous l’aviez lancé dans un terminal.</string>
+    <string name="compose_still_loading">Vos ordinateurs sont encore en cours de chargement. Réessayez dans un instant.</string>
+    <string name="compose_offline_computer">Cet ordinateur est hors ligne. Lancez Happy dessus ou choisissez-en un autre.</string>
+    <string name="compose_offline_happy_agent">Happy Agent est hors ligne sur cet ordinateur. Lancez-le ou choisissez un autre ordinateur.</string>
+    <string name="compose_offline_happy_cli">Happy CLI est hors ligne sur cet ordinateur. Exécutez `happy daemon start` dessus ou choisissez un autre ordinateur.</string>
+    <string name="compose_machines_bots">Ordinateurs dont le Happy Agent peut créer des bots</string>
+    <string name="compose_machines_tasks">Ordinateurs dont le Happy Agent peut créer des tâches</string>
+    <string name="compose_chip_happy_agent_offline">Happy Agent hors ligne</string>
+    <string name="compose_chip_happy_cli_offline">Happy CLI hors ligne</string>
+    <string name="compose_ago_now">maintenant</string>
+    <string name="compose_ago_minutes">%1$d min</string>
+    <string name="compose_ago_hours">%1$d h</string>
+    <string name="compose_ago_days">%1$d j</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d sem.</item>
+        <item quantity="many">%1$d sem.</item>
+        <item quantity="other">%1$d sem.</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d mois</item>
+        <item quantity="many">%1$d mois</item>
+        <item quantity="other">%1$d mois</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d a</item>
+        <item quantity="many">%1$d a</item>
+        <item quantity="other">%1$d a</item>
+    </plurals>
+    <string name="task_leave">Quitter la tâche</string>
+    <string name="task_archive">Archiver la tâche</string>
+    <string name="task_failed_to_leave">Impossible de quitter la tâche</string>
+    <string name="task_archive_needs_machine">Connectez-vous à la machine de la tâche pour l’archiver.</string>
+    <string name="task_leave_needs_machine">Connectez-vous à la machine de la tâche pour la quitter.</string>
+    <string name="task_cannot_leave">Happy Agent sur cet ordinateur ne peut pas encore quitter des tâches. Mettez-le à jour et réessayez.</string>
+    <string name="agent_search_new_task">Nouvelle discussion</string>
+    <string name="agent_search_new_task_picture">Nouvelle discussion avec une image</string>
+    <string name="agent_search_connect_agent">Connecter Happy Agent</string>
+</resources>

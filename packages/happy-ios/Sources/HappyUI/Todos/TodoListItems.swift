@@ -25,6 +25,8 @@ struct TodoListInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     /// The person's role may change the list: else no add row.
     var writable = true
 }

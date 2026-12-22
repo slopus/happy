@@ -5,11 +5,11 @@ public enum ConnectionStatus: String, Codable, Sendable {
     case connecting, connected, retrying, paused, revoked
     public var title: String {
         switch self {
-        case .connecting: "Connecting"
-        case .connected: "Connected"
-        case .retrying: "Reconnecting"
-        case .paused: "Paused"
-        case .revoked: "Pair again"
+        case .connecting: L.native_agentConnectionStorage_connecting
+        case .connected: L.native_agentConnectionStorage_connected
+        case .retrying: L.native_agentConnectionStorage_reconnecting
+        case .paused: L.native_agentConnectionStorage_paused
+        case .revoked: L.native_agentConnectionStorage_pairAgain
         }
     }
 }
@@ -46,6 +46,10 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     /// `profile.userId`, a team user or null). Until then the pairing has
     /// no member: nothing is registered for it and no push opens on it.
     public var memberKnown: Bool? = nil
+    /// Paired a moment ago, or a Happy Cloud server whose sign-in on Happy
+    /// Desktop this phone approved, and its setup on the computer may not
+    /// be over (`SetupWait`); nil once it says it is, or was never asked.
+    public var setup: SetupWait? = nil
 
     public init(id: String, name: String, addedAt: Date = Date()) {
         self.id = id; self.name = name; self.addedAt = addedAt

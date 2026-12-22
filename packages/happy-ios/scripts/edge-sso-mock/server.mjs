@@ -1,6 +1,6 @@
 // Mock "team server behind an SSO-enforcing load balancer" for the iOS
 // simulator run (run-ui-test.sh) and EdgeMockInteropTests. One HTTPS
-// listener (PORT, default 8443) and the same on plain HTTP (8444) play
+// listener and one HTTP listener, both on assigned loopback ports, play
 // three parts:
 //  - the LB: anything without a valid bearer (except discovery) gets a 302
 //    to the IdP; CONNECT is answered 405 text/html (LBs that block CONNECT);
@@ -16,8 +16,18 @@ import https from "node:https";
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { once } from "node:events";
+import path from "node:path";
 
-const PORT = Number(process.env.PORT ?? 8443);
+const certs = process.env.HAPPY_EDGE_CERTS;
+if (!certs) throw new Error("Set HAPPY_EDGE_CERTS to this run's certificate directory");
+const server = https.createServer({
+    key: fs.readFileSync(path.join(certs, "server.key")),
+    cert: fs.readFileSync(path.join(certs, "server.crt")),
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const PORT = server.address().port;
 const ORIGIN = `https://localhost:${PORT}`;
 const RESOURCE = "https://happy.acme.example";
 // The installation's health `instanceId`, which instance links name.
@@ -105,7 +115,6 @@ const bootstrap = () => ({
     surfaces: [],
 });
 
-const options = { key: fs.readFileSync(new URL("./server.key", import.meta.url)), cert: fs.readFileSync(new URL("./server.crt", import.meta.url)) };
 const handler = async (req, res) => {
     const url = new URL(req.url, ORIGIN);
     const queryToken = [...url.searchParams.keys()].some((k) => /token|access|bearer/i.test(k));
@@ -203,7 +212,7 @@ const handler = async (req, res) => {
     }
     return json(res, 404, { error: "Not found", code: "not_found" });
 };
-const server = https.createServer(options, handler);
+server.on("request", handler);
 
 // The LB blocks CONNECT.
 const onConnect = (req, socket) => {
@@ -256,8 +265,9 @@ const onUpgrade = (req, socket) => {
 
 server.on("connect", onConnect);
 server.on("upgrade", onUpgrade);
-server.listen(PORT, "127.0.0.1", () => log({ listening: ORIGIN }));
 // Plain HTTP twin for the WebSocket interop test (no TLS on that path).
 const plain = http.createServer(handler);
 plain.on("connect", onConnect); plain.on("upgrade", onUpgrade);
-plain.listen(PORT + 1, "127.0.0.1", () => log({ listening: `http://127.0.0.1:${PORT + 1}` }));
+plain.listen(0, "127.0.0.1");
+await once(plain, "listening");
+console.log(JSON.stringify({ port: PORT, plainPort: plain.address().port }));

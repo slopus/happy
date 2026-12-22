@@ -9,6 +9,8 @@ enum class VaultPreviewKind {
     Pdf,
     /** Text or source with its syntax; Markdown rendered with its source a tab away. */
     Text,
+    /** A 3D model in the model viewer, read whole (up to [com.slopus.happy.ui.files.ModelFormats.LIMIT]). */
+    Model,
     /** An artifact, a live app. */
     App,
     /** Nothing here reads it: share it, open it in another app or save it. */
@@ -40,6 +42,7 @@ object VaultPreview {
             type in PICTURES -> VaultPreviewKind.Picture
             type.startsWith("video/") -> VaultPreviewKind.Video
             type == "application/pdf" -> VaultPreviewKind.Pdf
+            com.slopus.happy.ui.files.isModelPath(entry.name) && (size ?: 0L) <= com.slopus.happy.ui.files.ModelFormats.LIMIT -> VaultPreviewKind.Model
             (type.startsWith("text/") || type in TEXT_TYPES || extension in TEXT_EXTENSIONS) && (size ?: 0L) <= TEXT_LIMIT -> VaultPreviewKind.Text
             else -> VaultPreviewKind.Other
         }

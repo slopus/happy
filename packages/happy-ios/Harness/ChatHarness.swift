@@ -77,18 +77,22 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var genUIChat: GenUIChatHarness?
     private var agentFeed: AgentFeedHarness?
     private var cluster: ClusterHarness?
+    private var live: LiveClusterHarness?
     private var cloud: CloudHarness?
     private var waitlist: WaitlistHarness?
     private var people: PeopleHarness?
     private var members: MembersHarness?
+    private var usageParity: UsageParityHarness?
     private var viewers: ViewersHarness?
     private var mentions: MentionsHarness?
     private var providerSignIn: ProviderSignInHarness?
+    private var customProvider: CustomProviderHarness?
     private var realFeed: RealFeedHarness?
     private var realVault: RealVaultHarness?
     private var agentTools: AgentToolsHarness?
     private var splitApp: SplitAppHarness?
     private var genUI: GenUIHarness?
+    private var fileExport: FileExportHarness?
     #endif
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -99,9 +103,47 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         let arguments = ProcessInfo.processInfo.arguments
+        // Fixture messages from a previous UI test can qualify the harness
+        // for a rating prompt on the next return to Home.
+        if arguments.contains("-qaProbe") { ReviewProgress.shared.recordRequest() }
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
+        // `-forms pending|resolved|trust|home|large`: GenUI Forms from fixtures, for any screen.
+        if let index = arguments.firstIndex(of: "-forms"), arguments.indices.contains(index + 1), let set = FormFixtures.Set(rawValue: arguments[index + 1]) {
+            let now = Date().timeIntervalSince1970 * 1000
+            var forms = FormFixtures.forms(set, agentId: "harness", now: now)
+            // `-formsOnly <id,id>`: just those forms.
+            if let flag = arguments.firstIndex(of: "-formsOnly"), arguments.indices.contains(flag + 1) {
+                let ids = arguments[flag + 1].split(separator: ",").map(String.init)
+                forms = forms.filter { ids.contains($0.id) }
+            }
+            // `-formsExpireIn <seconds>`: the first form that expires runs out that soon.
+            if let flag = arguments.firstIndex(of: "-formsExpireIn"), arguments.indices.contains(flag + 1), let seconds = Double(arguments[flag + 1]),
+               let index = forms.firstIndex(where: { $0.isPending && $0.expiresAt != nil }) {
+                forms[index].expiresAt = now + seconds * 1000
+            }
+            FormInbox.fixtures = FormInbox.shared
+            let transport = FixtureFormTransport(forms: forms, expires: !arguments.contains("-formsStill"))
+            // `-formsArriveIn <seconds>`: the forms come that long after the screen, as the server's events would.
+            if let flag = arguments.firstIndex(of: "-formsArriveIn"), arguments.indices.contains(flag + 1), let seconds = Double(arguments[flag + 1]) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(seconds))
+                    FormInbox.shared.connect(transport)
+                    FormInbox.shared.load(agentId: "harness")
+                }
+            } else {
+                FormInbox.shared.connect(transport)
+            }
+            // `-formsAnswerInbox`: the first form is answered elsewhere (another device), not through the tray.
+            if arguments.contains("-formsAnswerInbox") {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2.5))
+                    guard let form = FormOrder.tray(forms).first, let action = form.actions.first(where: { $0.style == .primary }) ?? form.actions.first else { return }
+                    _ = await FormInbox.shared.answer(form, FormAnswer(action: action.id, values: [:], device: FormDevice.current))
+                }
+            }
+        }
         if let index = arguments.firstIndex(of: "-genui"), arguments.indices.contains(index + 1) {
             genUI = GenUIHarness(window: window, fixture: arguments[index + 1])
             return
@@ -139,9 +181,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "agent",
-           let socket = arguments.firstIndex(of: "-agentSocket").map({ arguments[$0 + 1] }),
+           let flag = arguments.firstIndex(of: "-agentPort"), arguments.indices.contains(flag + 1),
+           let port = UInt16(arguments[flag + 1]), port != 0,
            let token = arguments.firstIndex(of: "-agentToken").map({ arguments[$0 + 1] }) ?? ProcessInfo.processInfo.environment["HAPPY_AGENT_FIXTURE_TOKEN"] {
-            agent = AgentHarness(window: window, socket: socket, token: token)
+            agent = AgentHarness(window: window, port: port, token: token)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "agentList" {
@@ -191,7 +234,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             window.rootViewController = UsagePreview.make(history: history ?? .year, tapsDay: arguments.contains("-usageTapsDay"))
             return
         }
-        // Connect Agent's pairing screen in one state (`-pairingStage connecting|asking|pairing|paired|failed|expired|rejected|used`).
+        // Connect Agent's pairing screen in one state (`-pairingStage connecting|asking|pairing|failed|expired|rejected|used`).
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "pairing" {
             let stage = arguments.firstIndex(of: "-pairingStage").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
             let account = AccountController(
@@ -210,6 +253,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             cloud = CloudHarness(window: window, arguments: arguments)
             return
         }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "live" {
+            live = LiveClusterHarness(window: window, arguments: arguments)
+            return
+        }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cluster" {
             cluster = ClusterHarness(window: window, arguments: arguments)
             return
@@ -222,12 +269,20 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             members = MembersHarness(window: window, arguments: arguments)
             return
         }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "usageParity" {
+            usageParity = UsageParityHarness(window: window, arguments: arguments)
+            return
+        }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "viewers" {
             viewers = ViewersHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "mentions" {
             mentions = MentionsHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "customProvider" {
+            customProvider = CustomProviderHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "providerSignIn" {
@@ -240,6 +295,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "realFeed" {
             realFeed = RealFeedHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "fileExport" {
+            fileExport = FileExportHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "realVault" {
@@ -280,7 +339,16 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let account = controller.session else { fatalError("harness has no session") }
         self.controller = controller
         let context = AppContext(account: controller, variant: .development, version: "harness")
-        let chat = LegacyChatViewController(context: context, session: account, sessionId: FixtureScenarios.prefix + fixture)
+        let sessionID = FixtureScenarios.prefix + fixture
+        #if DEBUG || HAPPY_FIXTURES
+        if fixture == "live", ProcessInfo.processInfo.arguments.contains("-streamOnFirstTouch") {
+            await FixtureChatWorld.shared.reset(sessionID, streams: false)
+            window.onFirstTouch = {
+                Task { await FixtureChatWorld.shared.startLiveStream(sessionID, after: .zero) }
+            }
+        }
+        #endif
+        let chat = LegacyChatViewController(context: context, session: account, sessionId: sessionID)
         let home = UIViewController()
         home.title = "Chats"
         home.view.backgroundColor = .systemBackground
@@ -325,6 +393,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 /// Sees every touch before it is delivered, for the probe.
 final class HarnessWindow: UIWindow {
+    var onFirstTouch: (() -> Void)?
     var onTouch: ((UITouch) -> Void)?
     /// Handler completion is separate from the display frame it schedules.
     var afterTouch: ((UITouch) -> Void)?
@@ -333,6 +402,10 @@ final class HarnessWindow: UIWindow {
 
     override func sendEvent(_ event: UIEvent) {
         if event.type == .touches, let touch = event.allTouches?.first {
+            if touch.phase == .began {
+                onFirstTouch?()
+                onFirstTouch = nil
+            }
             let point = touch.location(in: self)
             let view = touch.view.map { NSStringFromClass(type(of: $0)) } ?? "nil"
             events.append("\(touch.phase.rawValue) \(Int(point.x)),\(Int(point.y)) \(view)")
@@ -549,8 +622,19 @@ final class ChatScrollProbe: NSObject {
         }
     }
 
+    // The prediction row can cover the last strip of list between the
+    // navigation bar and the composer on a landscape phone. Configure this
+    // input once the chat mounts its card, before reporting it ready.
+    private var hidePredictions = ProcessInfo.processInfo.arguments.contains("-noKeyboardPredictions")
+
     private func idleTick() {
         guard let chat, let list else { return }
+        if hidePredictions, let card = Self.subview(AgentInputCardView.self, in: chat.view) {
+            card.textView.autocorrectionType = .no
+            card.textView.inlinePredictionType = .no
+            card.textView.spellCheckingType = .no
+            hidePredictions = false
+        }
         window.bringSubviewToFront(element)
         if endEditing.superview != nil { window.bringSubviewToFront(endEditing) }
         if focusWhenFilled, list.rows > 20, list.isDisplayReady,
@@ -565,7 +649,7 @@ final class ChatScrollProbe: NSObject {
     }
 
     private func currentReport() -> String {
-        guard let chat, let list else { return "{}" }
+        guard !hidePredictions, let chat, let list else { return "{}" }
         return report(list: list, chat: chat)
     }
 
@@ -726,7 +810,7 @@ final class ChatScrollProbe: NSObject {
             ]
             trace.append(fields.joined(separator: ","))
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("touch-\(touches).csv")
+        let url = TestScratch.driver.appendingPathComponent("touch-\(touches).csv")
         try? (["time,fingerY,offset,keyboardTop,contentHeight,rows,visibleMinY"] + trace)
             .joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
     }
@@ -769,7 +853,10 @@ final class ChatScrollProbe: NSObject {
         // How far over the keyboard (or the safe area) the dock stands: the
         // agents' card keeps the gap under it (`ChatScreenLayout`).
         if let agent = chat as? ChatViewController {
-            value["dockBelow"] = agent.meter.isHidden ? ChatScreenLayout.Metrics.paddingBottom : ContextMeterLayout.Metrics.height
+            // The composer's shape (`ComposerOneRowUITests`) and where it stands.
+            value["composerOneRow"] = agent.card.configuration.compact
+            value["card"] = rect(agent.card.convert(agent.card.bounds, to: window)) as Any
+            value["dockBelow"] = ChatScreenLayout.CardPlacement.glass.gap
         } else {
             value["dockBelow"] = 0
         }

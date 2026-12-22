@@ -132,4 +132,24 @@ class SearchTest {
         assertTrue(AgentIdentity.refresh(requester(""","capabilities":{"search":true}"""), "fallback").search)
         assertFalse(AgentIdentity.refresh(requester(""), "fallback").search)
     }
+
+    /** searchV2 (§4): every type is named, so tasks come as tasks; a page is never asked for, and never reads. */
+    @Test
+    fun searchV2NamesEveryTypeButPages() {
+        val types = (SearchClient.request("launch", 20, v2 = true)["types"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        assertTrue(types.containsAll(listOf("message", "agent", "task", "bot", "automaton", "channel")))
+        assertFalse("page" in types)
+        assertFalse("folder" in types)
+        assertNull(SearchClient.request("launch", 20, v2 = false)["types"])
+        assertNull(SearchHit.parse(Json.parseToJsonElement("""{"type":"page","key":"page:a1","rank":1,"artifactId":"a1","title":"Plan","parentId":null}""")))
+        val task = SearchHit.parse(Json.parseToJsonElement("""{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"ag1","title":"Plan","joined":true,"left":false,"archived":false,"draft":true,"inFolder":true}"""))
+        assertEquals(SearchHit.Task("task:t1", 1, "t1", "ag1", "Plan", draft = true), task)
+        assertEquals("agent:ag1", SearchHit.fusionKey(task!!))
+        val lonely = SearchHit.parse(Json.parseToJsonElement("""{"type":"bot","key":"bot:b1","rank":2,"botId":"b1","name":"Chef","username":"chef","avatar":{"thumbhash":"x"},"archived":false,"agentId":null}"""))!!
+        assertEquals("bot:b1", SearchHit.fusionKey(lonely))
+        val said = SearchHit.parse(Json.parseToJsonElement("""{"type":"message","key":"message:c1:m2","rank":3,"agentId":null,"channelId":"c1","messageId":"m2","role":"user","authorUserId":"u2","snippet":"hi"}""")) as SearchHit.Message
+        assertNull(said.agentId)
+        assertEquals("c1", said.channelId)
+        assertEquals("u2", said.authorUserId)
+    }
 }

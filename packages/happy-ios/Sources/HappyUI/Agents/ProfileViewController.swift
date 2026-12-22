@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -9,7 +10,14 @@ import UIKit
 /// name as a field in a settings card, and "Remove Photo" while there is a
 /// picture. A change shows at once and stays until the computer answers
 /// (`ProfileSource`); a failure puts the computer's back and says so.
-final class ProfileViewController: UIViewController, UITextFieldDelegate {
+final class ProfileViewController: UIViewController, UITextFieldDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsProfile }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let source: ProfileSource
     private let scroll = UIScrollView()
     private let avatar = UIImageView()
@@ -83,11 +91,13 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         appeared = true
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         // Going back keeps a name being typed.
         if nameField.isFirstResponder { nameField.resignFirstResponder() }
     }
@@ -141,6 +151,10 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate {
 
     // MARK: Name
 
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        Analytics.shared.controlUsed(.profileEditName, on: .settingsProfile)
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         textField.resignFirstResponder()
         return true
@@ -160,11 +174,14 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate {
     /// Shown at once by the source; an alert if the computer refuses it.
     private func save(_ name: String) {
         Haptics.play(.renamed)
+        let attempt = Analytics.shared.configStarted(.profileSave, on: .settingsProfile)
         let saving = source.rename(name)
         Task { [weak self, source] in
             do {
                 try await saving.value
+                attempt.succeeded()
             } catch {
+                attempt.ended(error)
                 guard let self else { return }
                 if !nameField.isFirstResponder { nameField.text = source.state.name }
                 fail(Strings.Profile.couldNotSave, error)
@@ -184,26 +201,34 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate {
 
     @objc private func pickPhoto() {
         if nameField.isFirstResponder { nameField.resignFirstResponder() }
+        Analytics.shared.controlUsed(.profileEditPhoto, on: .settingsProfile)
         photoPicker.present(from: self)
     }
 
     func setPhoto(_ image: UIImage) {
+        let attempt = Analytics.shared.configStarted(.profilePhotoChange, on: .settingsProfile)
         let saving = source.setPhoto(image)
         Task { [weak self] in
             do {
                 try await saving.value
+                attempt.succeeded()
             } catch {
+                attempt.ended(error)
                 self?.fail(Strings.Profile.couldNotChangePhoto, error)
             }
         }
     }
 
     private func removePhoto() {
+        Analytics.shared.controlUsed(.profileEditPhoto, on: .settingsProfile)
+        let attempt = Analytics.shared.configStarted(.profilePhotoChange, on: .settingsProfile)
         let removing = source.removePhoto()
         Task { [weak self] in
             do {
                 try await removing.value
+                attempt.succeeded()
             } catch {
+                attempt.ended(error)
                 self?.fail(Strings.Profile.couldNotRemovePhoto, error)
             }
         }

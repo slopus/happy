@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Privat</string>
+    <string name="private_task_title">Crea un fil privat</string>
+    <string name="private_task_lede">Només tu el pots llegir. Queda fora de la memòria i pots fer que s’esborri sol.</string>
+    <string name="private_task_self_destruct">Autodestrucció</string>
+    <string name="private_task_off">Desactivat</string>
+    <string name="private_task_hour">1 hora</string>
+    <string name="private_task_day">1 dia</string>
+    <string name="private_task_week">7 dies</string>
+    <string name="private_task_month">30 dies</string>
+    <string name="private_task_deletes_at">S’esborra %1$s</string>
+    <string name="private_task_delete">Esborra</string>
+    <string name="private_task_delete_title">Vols esborrar aquest fil?</string>
+    <string name="private_task_delete_message">S’esborra per sempre, amb tot el que conté. No es pot desfer.</string>
+    <string name="private_task_delete_failed">No s’ha pogut esborrar el fil</string>
+    <string name="private_task_change_failed">No s’ha pogut canviar el fil</string>
+    <string name="private_task_shared">Compartit</string>
+</resources>

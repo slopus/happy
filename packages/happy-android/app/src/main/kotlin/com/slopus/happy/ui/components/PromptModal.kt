@@ -48,7 +48,19 @@ object PromptTags {
     const val CONFIRM = "prompt.confirm"
 }
 
-enum class PromptInputType { Default, SecureText, EmailAddress, Numeric }
+enum class PromptInputType {
+    Default,
+    SecureText,
+    /**
+     * A pasted link that is a credential (a pairing or sign-in code): shown
+     * as typed, so the person sees what they pasted, but never kept in
+     * saved state, and typed on the password keyboard, which learns and
+     * suggests nothing.
+     */
+    SecretLink,
+    EmailAddress,
+    Numeric,
+}
 
 /**
  * What `Modal.prompt(title, message, { placeholder, defaultValue,
@@ -78,7 +90,10 @@ data class Prompt(
  */
 @Composable
 fun PromptModal(prompt: Prompt, onDismiss: () -> Unit) {
-    var value by rememberSaveable { mutableStateOf(prompt.defaultValue.orEmpty()) }
+    // Credentials (including pasted desktop links) must never enter the saved-state bundle.
+    var value by if (prompt.inputType == PromptInputType.SecureText || prompt.inputType == PromptInputType.SecretLink) {
+        remember { mutableStateOf(prompt.defaultValue.orEmpty()) }
+    } else rememberSaveable { mutableStateOf(prompt.defaultValue.orEmpty()) }
     val focus = remember { FocusRequester() }
     val cancel = {
         onDismiss()
@@ -130,7 +145,7 @@ fun PromptModal(prompt: Prompt, onDismiss: () -> Unit) {
                         keyboardType = when (prompt.inputType) {
                             PromptInputType.EmailAddress -> KeyboardType.Email
                             PromptInputType.Numeric -> KeyboardType.Number
-                            PromptInputType.SecureText -> KeyboardType.Password
+                            PromptInputType.SecureText, PromptInputType.SecretLink -> KeyboardType.Password
                             PromptInputType.Default -> KeyboardType.Text
                         },
                         imeAction = ImeAction.Done,

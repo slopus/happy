@@ -46,7 +46,9 @@ public enum HappyPushRelay {
     public static let url = URL(string: "https://push.cluster-fluster.com/v1/devices/register")!
 
     /// `deviceId` is the install's private random UUID (`CloudPushIDs.device`).
-    public static func exchange(apns token: Data, deviceId: String, device: CloudPushDevice, transport: any HTTPTransport) async throws -> HappyPushToken {
+    /// `voip`: a PushKit token, registered as a second installation of the
+    /// same device, which a server rings calls through (its `callToken`).
+    public static func exchange(apns token: Data, deviceId: String, device: CloudPushDevice, voip: Bool = false, transport: any HTTPTransport) async throws -> HappyPushToken {
         var body: [String: JSONValue] = [
             "deviceId": .string(deviceId.lowercased()),
             "appId": .string(device.appId),
@@ -56,6 +58,7 @@ public enum HappyPushRelay {
             "environment": .string(device.development ? "development" : "production"),
         ]
         if let locale = device.locale { body["metadata"] = .object(["locale": .string(locale)]) }
+        if voip { body["kind"] = .string("voip") }
         let request = HTTPRequest(method: "POST", url: url, headers: ["content-type": "application/json"], body: try JSONValue.object(body).encoded())
         let response: HTTPResponse
         do { response = try await transport.send(request) } catch { throw CloudPushError() }
@@ -72,16 +75,21 @@ public struct CloudPushRegistration: Decodable, Equatable, Sendable {
     public var id: String
     public var version: String
     public var expiresAt: Int64
+    /// Whether the server rings calls on this install through its `callToken`.
+    public var calls: Bool?
 }
 
 public extension AgentClient {
     /// Registers this install's push token for the signed-in member under
     /// `id`, a lowercase UUID kept per server; again with the same id
-    /// renews it.
-    func registerCloudPush(_ id: String, token: HappyPushToken, device: CloudPushDevice) async throws -> CloudPushRegistration {
+    /// renews it. `callToken`: the relay's token for this install's VoIP
+    /// pushes, which ring Happy Calls; without one the server rings nothing
+    /// here.
+    func registerCloudPush(_ id: String, token: HappyPushToken, device: CloudPushDevice, callToken: HappyPushToken? = nil) async throws -> CloudPushRegistration {
         struct Response: Decodable { var registration: CloudPushRegistration }
         var body: [String: JSONValue] = ["token": .string(token.value), "platform": .string("ios"), "appId": .string(device.appId)]
         if let locale = device.locale { body["locale"] = .string(locale) }
+        if let callToken, callToken != token { body["callToken"] = .string(callToken.value) }
         do {
             return try await decode(Response.self, "PUT", "/v0/cloud/push/registrations/\(id)", json: .object(body)).registration
         } catch AgentClientError.status(let status, _, _) {
@@ -172,7 +180,7 @@ public struct CloudPushIDs: Sendable {
 /// notification permission, this install's APNs token, the relay's
 /// `HappyPushToken` for it (asked again only when the APNs token
 /// changes), then the server's registration. A Happy Cloud server always
-/// takes it, and its onboarding's `mobileApp` gate asks for the
+/// takes it, and its onboarding's `notifications` gate asks for the
 /// permission. Any other (a paired computer's Happy Agent daemon, a
 /// team's own server) takes it when its health says
 /// `capabilities.pushRegistrations`, with the same routes, and having no
@@ -193,6 +201,12 @@ public actor CloudPush {
         public var permission: @Sendable () async -> PushPermission
         public var requestPermission: @Sendable () async -> PushPermission
         public var apnsToken: @Sendable () async throws -> Data
+        /// This install's PushKit token, for Happy Calls' ringing; nil where
+        /// there is none (yet). Only Happy Cloud servers are given it.
+        public var voipToken: @Sendable () async -> Data? = Source.noVoipToken
+        /// No VoIP token, the default: a stored closure rather than a
+        /// literal default argument (`AsyncDefaultArgumentTests`).
+        public static let noVoipToken: @Sendable () async -> Data? = { nil }
         /// Registrations still to be taken off computers since unpaired.
         public var leaving: any CloudPushUnregisterStore
         /// A way to a computer by a pairing's credentials alone, for
@@ -204,7 +218,9 @@ public actor CloudPush {
         public init(device: CloudPushDevice, ids: CloudPushIDs, transport: any HTTPTransport,
                     permission: @escaping @Sendable () async -> PushPermission, requestPermission: @escaping @Sendable () async -> PushPermission,
                     apnsToken: @escaping @Sendable () async throws -> Data,
+                    voipToken: @escaping @Sendable () async -> Data? = Source.noVoipToken,
                     leaving: any CloudPushUnregisterStore = InMemoryCloudPushUnregisterStore()) {
+            self.voipToken = voipToken
             self.leaving = leaving
             self.device = device
             self.ids = ids
@@ -235,6 +251,7 @@ public actor CloudPush {
 
     private var source: Source
     private var token: (apns: Data, happy: HappyPushToken)?
+    private var callToken: (voip: Data, happy: HappyPushToken)?
     private var renewed: [String: Date] = [:]
     /// The registration on its way for a connection. A server gives each
     /// one it takes a new version and takes off only the latest, so two
@@ -291,10 +308,12 @@ public actor CloudPush {
         guard permission.granted else { return .denied }
         if !ask, let last = renewed[connection], now.timeIntervalSince(last) < Self.renewal { return .current }
         let happy = try await relayToken()
+        // Ringing is extra: without its token the registration goes as before.
+        let call = cloud ? await relayCallToken() : nil
         // Unsure from here until an answer settles it (`CloudPushIDs.unsure`).
         source.ids.sending(connection)
         do {
-            let registration = try await client.registerCloudPush(source.ids.registration(for: connection), token: happy, device: source.device)
+            let registration = try await client.registerCloudPush(source.ids.registration(for: connection), token: happy, device: source.device, callToken: call)
             source.ids.registered(connection, version: registration.version)
         } catch {
             if Self.refused(error) { source.ids.settled(connection) }
@@ -312,6 +331,24 @@ public actor CloudPush {
         let happy = try await HappyPushRelay.exchange(apns: apns, deviceId: source.ids.device, device: source.device, transport: source.transport)
         token = (apns, happy)
         return happy
+    }
+
+    /// The relay's token for this install's VoIP pushes, asked of the relay
+    /// again only when the PushKit token changed; nil without one, or when
+    /// the relay didn't answer.
+    private func relayCallToken() async -> HappyPushToken? {
+        guard let voip = await source.voipToken() else { return nil }
+        if let callToken, callToken.voip == voip { return callToken.happy }
+        guard let happy = try? await HappyPushRelay.exchange(apns: voip, deviceId: source.ids.device, device: source.device, voip: true,
+                                                             transport: source.transport) else { return nil }
+        callToken = (voip, happy)
+        return happy
+    }
+
+    /// The PushKit token changed: every server is registered with again the
+    /// next time it is reached, with the new one.
+    public func voipTokenChanged() {
+        renewed = [:]
     }
 
     /// The token to register with once more on the way out: the one in

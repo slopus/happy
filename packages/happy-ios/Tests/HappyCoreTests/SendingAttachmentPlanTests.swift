@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -53,7 +54,7 @@ final class SendingAttachmentPlanTests: XCTestCase, @unchecked Sendable {
         try store.upsertSessions([session])
         let engine = LegacySyncEngine(api: testAPI(FakeHTTP()), store: store, keys: fixture.keys)
         await engine.setBackgrounded(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let sender = OutboxSender(store: store, sync: engine, filesDirectory: directory)
         // An unreadable rejected file must not even be copied.
@@ -97,7 +98,7 @@ final class SendingAttachmentPlanTests: XCTestCase, @unchecked Sendable {
         try store.upsertSessions([session])
         let engine = LegacySyncEngine(api: testAPI(FakeHTTP()), store: store, keys: fixture.keys)
         await engine.setBackgrounded(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let pickedURL = directory.appendingPathComponent("picked")

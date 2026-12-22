@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connect
 
 import com.slopus.happy.auth.TERMINAL_URL_PREFIX
+import com.slopus.happy.connection.PairingLink
 import com.slopus.happy.connection.ServerInvite
 import com.slopus.happy.crypto.AccountLink
 
@@ -46,7 +47,7 @@ sealed interface HappyCode {
             val lower = text.lowercase()
             return when {
                 // Before the others: a pairing code must never reach relay approval.
-                isAgentPairing(text) -> AgentPairing(text)
+                isAgentPairing(text) -> AgentPairing(PairingLink.canonical(text))
                 text.startsWith(TERMINAL_URL_PREFIX) -> Terminal(text)
                 text.startsWith(AccountLink.URL_PREFIX) -> Account(text)
                 ServerInvite.isServerCode(text) -> Server(text)
@@ -57,6 +58,7 @@ sealed interface HappyCode {
 
         /** happy-agent API.md "The QR code": scheme `happy`, host `direct`. */
         fun isAgentPairing(text: String): Boolean {
+            if (text.trim().startsWith(PairingLink.WEB_PREFIX)) return true
             val lower = text.trim().lowercase()
             if (!lower.startsWith("happy://direct")) return false
             val rest = lower.removePrefix("happy://direct")

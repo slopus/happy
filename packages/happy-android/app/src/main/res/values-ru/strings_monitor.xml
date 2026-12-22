@@ -58,7 +58,7 @@
     <string name="monitor_shown">Получено %1$d из %2$d · Основные потребители процессора и памяти · Загрузка процессора указана для всего компьютера · Порядок обновляется каждые 5 с</string>
     <plurals name="monitor_activity"><item quantity="one">%1$d секунда активности</item><item quantity="few">%1$d секунды активности</item><item quantity="many">%1$d секунд активности</item><item quantity="other">%1$d секунды активности</item></plurals>
     <string name="monitor_collecting">Сбор истории активности</string>
-    <string name="monitor_sampled">Измерено в %1$s · Каждые %2$s с</string>
+    <string name="monitor_sampled">Измерено в %1$s · Интервал: %2$s с</string>
     <string name="monitor_waiting_sample">Ожидание первого измерения</string>
     <string name="monitor_none">У этого Happy Agent пока нет системного монитора.</string>
 </resources>

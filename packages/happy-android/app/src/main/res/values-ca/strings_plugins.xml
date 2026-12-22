@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">Connectat</string>
     <string name="plugins_connected_body">Ara els agents poden fer servir %1$s.</string>
     <string name="plugins_guide">Guia</string>
-    <string name="plugins_groups_on">%1$d de %2$d grups activats</string>
     <string name="plugins_done">Fet</string>
     <string name="plugins_play_video">Reprodueix el vídeo</string>
     <plurals name="plugins_action_count">
@@ -106,4 +105,5 @@
         <item quantity="other">en %1$d grups</item>
     </plurals>
     <string name="plugins_discover_empty">Ja has instal·lat tots els connectors.</string>
+    <string name="plugins_groups_on">Grups activats: %1$d de %2$d</string>
 </resources>

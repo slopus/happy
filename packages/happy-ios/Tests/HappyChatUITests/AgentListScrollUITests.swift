@@ -56,28 +56,49 @@ final class AgentListScrollUITests: XCTestCase {
     /// The gliding frames whose speed is out of line with their
     /// neighbours' by more than `limit` points a second.
     private func jumps(_ name: String, _ frames: [Frame], limit: Double = 1500, nearBottom: Bool = false) -> Int {
-        var speeds: [(time: Double, speed: Double, frame: Frame)] = []
-        for (a, b) in zip(frames, frames.dropFirst()) where a.gliding && b.gliding && b.time > a.time {
-            speeds.append((b.time, (b.visibleMotion - a.visibleMotion) / (b.time - a.time), b))
+        var speeds: [(index: Int, speed: Double, frame: Frame)] = []
+        // Our display link runs before the scroll view advances its model
+        // for this refresh. The motion we read is the previous tick's.
+        // A long refresh followed by a short one otherwise looks like a jump.
+        for index in frames.indices.dropFirst(2) {
+            let a = frames[index - 1], b = frames[index]
+            let interval = a.time - frames[index - 2].time
+            guard a.gliding, b.gliding, interval > 0, interval < 0.05 else { continue }
+            speeds.append((index, (b.visibleMotion - a.visibleMotion) / interval, b))
         }
         var count = 0
+        var compared = 0
         var worst = 0.0
         for index in speeds.indices.dropFirst().dropLast() {
             let (previous, current, next) = (speeds[index - 1], speeds[index], speeds[index + 1])
             if nearBottom, [previous.frame, current.frame, next.frame].contains(where: { $0.offset < $0.bottom - 200 }) { continue }
             // Only frames that follow on: a gap is a new glide.
-            guard current.time - previous.time < 0.05, next.time - current.time < 0.05 else { continue }
+            guard next.index - previous.index == 2 else { continue }
+            compared += 1
             let by = current.speed - (previous.speed + next.speed) / 2
             worst = max(worst, abs(by))
             if abs(by) > limit {
                 count += 1
                 let past = current.frame.offset - current.frame.bottom
-                print("AGENT-LIST \(name) jump \(Int(by))pt/s at \(String(format: "%.3f", current.time)) offset \(Int(current.frame.offset)) past the end by \(Int(past))")
+                print("AGENT-LIST \(name) jump \(Int(by))pt/s at \(String(format: "%.3f", current.frame.time)) offset \(Int(current.frame.offset)) past the end by \(Int(past))")
             }
         }
         let glide = frames.filter(\.gliding).count
+        XCTAssertGreaterThan(compared, 0, "\(name): no continuous glide to measure")
         print("AGENT-LIST \(name): \(frames.count) frames, \(glide) gliding, \(count) out of line by over \(Int(limit))pt/s, worst \(Int(worst))pt/s")
         return count
+    }
+
+    func testVelocityUsesTheTickThatAdvancedTheListAndDetectsRowJumps() {
+        // At 1,000pt/s a 40ms interval advances the next sample by 40pt.
+        let times = [0.0, 0.016, 0.032, 0.072, 0.088, 0.104, 0.120, 0.136]
+        var frames = times.indices.map { index in
+            Frame(time: times[index], offset: 0, gliding: true, top: 0, bottom: 0,
+                  visibleMotion: times[max(0, index - 1)] * 1_000)
+        }
+        XCTAssertEqual(jumps("regular glide", frames), 0)
+        frames[4].visibleMotion += 48
+        XCTAssertGreaterThan(jumps("row correction", frames), 0)
     }
 
     func testStatusUpdatesDoNotInterruptTheGlide() throws {

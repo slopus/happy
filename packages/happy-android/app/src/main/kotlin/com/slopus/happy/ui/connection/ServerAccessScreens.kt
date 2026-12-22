@@ -61,8 +61,8 @@ internal fun CloudAccessScreen(access: ServerAccess, onCheck: () -> Unit, onBack
             title = stringResource(if (waitlisted) R.string.cloud_waitlist_title else R.string.cloud_banned_title),
             body = stringResource(if (waitlisted) R.string.cloud_waitlist_body else R.string.cloud_banned_body),
             art = if (waitlisted) R.raw.state_tickets else R.raw.state_closed_lock,
-            secondary = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack),
-            menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
+            secondary = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack, control = com.slopus.happy.analytics.Control.Back),
+            menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)),
             steadyButtons = true,
             onBack = onBack,
         )

@@ -109,7 +109,7 @@ final class ChatWorktreeTabStrip: UIView {
         addButton.addTarget(self, action: #selector(add), for: .touchUpInside)
         clip.addSubview(addButton)
         applyMaterial()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyMaterial()
         }
         traitOverrides.followsTextSize = true
@@ -297,7 +297,7 @@ final class ChatWorktreeTabStrip: UIView {
             dot.isUserInteractionEnabled = false
             addSubview(dot)
             isAccessibilityElement = true
-            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
                 self.applySelection()
             }
         }

@@ -24,13 +24,14 @@ def under : Option Home → Server → Prop
 def Screen.Listed : Screen → Prop
   | .connecting home s _ | .entering home s _ | .keeping home s _ | .failed home s
   | .reserved home s _ | .banned home s => under home s
+  | .chatting h s => s ∈ h.servers
   | _ => True
 
 /-- How many answers a screen is from letting the person act again. -/
 def Screen.busy : Screen → Nat
   | .creating _ _ _ => 3
-  | .connecting _ _ _ => 2
-  | .loading _ | .entering _ _ _ | .keeping _ _ _ => 1
+  | .loading _ | .connecting _ _ _ => 2
+  | .creatingChat _ _ | .entering _ _ _ | .keeping _ _ _ => 1
   | _ => 0
 
 /-- On screen: every screen but the two the flow ends on. -/
@@ -42,23 +43,29 @@ theorem Home.mem_having (h : Home) (s : Server) : s ∈ (h.having s).servers := 
   unfold Home.having
   split <;> simp_all
 
+theorem Home.mem_chatting (h : Home) (s : Server) : s ∈ (h.chatting s).servers := by
+  simp [Home.chatting, Home.mem_having]
+
+theorem Home.mem_renamed (h : Home) (s s' : Server) : s' ∈ (h.renamed s s').servers := by
+  simp [Home.renamed]
+
 /-- One step unfolded. -/
 macro "flow_simp" : tactic =>
-  `(tactic| simp_all [step, answered, go, issue, leave, listed, Screen.waits, Screen.form,
-      Screen.Listed, under, Screen.busy, Screen.shown, Effect.ticket, Flow.Fresh,
-      Home.mem_having])
+  `(tactic| simp_all [step, answered, go, issue, leave, leaveChat, listed, Screen.waits,
+      Screen.form, Screen.Listed, under, Screen.busy, Screen.shown, Effect.ticket, Flow.Fresh,
+      Home.mem_having, Home.mem_chatting, Home.mem_renamed])
 
 /-- One concrete case: unfold the step, split what it leaves undecided (an empty list or
 not, a server in the list or not), then read the screen it reaches. -/
 macro "flow_auto" : tactic =>
-  `(tactic| ((try simp_all [step, answered, go, issue, leave, listed]) <;> (repeat' split) <;>
+  `(tactic| ((try simp_all [step, answered, go, issue, leave, leaveChat, listed]) <;> (repeat' split) <;>
       intros <;> (try subst_vars) <;> (try flow_simp) <;> (try (simp only [Ticket] at *; omega))))
 
 /-- One step, taken apart by its event, its screen and, for an answer, what it says. -/
 macro "flow_cases" f:ident e:ident : tactic =>
   `(tactic| (
     obtain ⟨sc, n⟩ := $f
-    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
+    rcases $e:ident with _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨t', r⟩
     rotate_right
     · by_cases hw : Screen.waits sc = some t'
       · rcases r with _ | _ | _ | ⟨a, p⟩ | _ | _ | _
@@ -114,7 +121,8 @@ theorem answer_ends_wait (f : Flow) (t : Ticket) (r : Result) (hf : f.Fresh)
 /-! ## Nobody is held -/
 
 /-- Every answer to a busy screen, a failure as much as a success, brings it nearer to
-done: a create is at most three answers from a screen that waits for nothing. -/
+done: a create is at most three answers from a screen that waits for nothing, and a list
+read with no server at most two from the chat. -/
 theorem answer_progress (f : Flow) (t : Ticket) (r : Result) (hw : f.screen.waits = some t) :
     0 < f.screen.busy → (step f (.answer t r)).1.screen.busy < f.screen.busy := by
   answer_cases f r
@@ -136,17 +144,19 @@ theorem form_of_naming (h : Home) (p : Option Problem) :
 
 /-- An account with no server and the list's + show the same form for the same answer. -/
 theorem same_form (n n' : Ticket) (t : Ticket) (r : Option Ticket) (h₁ h₂ : Home)
-    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) :
+    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false)
+    (hc₂ : h₂.chat = false) :
     (step ⟨.loading t, n⟩ (.answer t (.home h₁))).1.screen.form
       = (step ⟨.list h₂ r, n'⟩ .createTapped).1.screen.form := by
-  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw]
+  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc, hc₂]
 
 /-- A list read again that comes back empty gives way to the same form too. -/
 theorem same_form_reloaded (n n' : Ticket) (t : Ticket) (r : Option Ticket) (h h₁ h₂ : Home)
-    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) :
+    (hw : h₁.waitlist = h₂.waitlist) (he : h₁.servers = []) (hc : h₁.chat = false)
+    (hc₂ : h₂.chat = false) :
     (step ⟨.list h (some t), n⟩ (.answer t (.home h₁))).1.screen.form
       = (step ⟨.list h₂ r, n'⟩ .createTapped).1.screen.form := by
-  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw]
+  simp [step, answered, go, listed, Screen.waits, Screen.form, he, hw, hc, hc₂]
 
 /-- What the server answers after the name is sent decides alone what happens next: the
 form that was shown changes nothing. A reserve that comes back active goes in; a plain
@@ -162,6 +172,15 @@ theorem form_never_decides (h h' : Home) (name : Name) (t n : Ticket) (r : Resul
 waitlist never make one, so a server that exists is never made twice. -/
 theorem create_only_on_submit (f : Flow) (e : Event) (name : Name) (t : Ticket) :
     .create name t ∈ (step f e).2 → ∃ h p, f.screen = .naming h p ∧ e = .submitted name := by
+  flow_cases f e
+
+/-- A temporary server is asked for only while the list says the chat is on for the account:
+by the awaited list read that has no server, or by the list's +. Never by Try again or Back. -/
+theorem createChat_only_when_on (f : Flow) (e : Event) (t : Ticket) :
+    .createChat t ∈ (step f e).2 →
+      (∃ t' h, f.screen.waits = some t' ∧ e = .answer t' (.home h) ∧ h.servers = [] ∧
+        h.chat = true) ∨
+      (∃ h r, f.screen = .list h r ∧ e = .createTapped ∧ h.chat = true) := by
   flow_cases f e
 
 /-- A server is saved as waitlisted only in the step that takes the server's own awaited

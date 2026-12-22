@@ -45,7 +45,7 @@ export async function startMetricsServer(): Promise<void> {
     const app = await createMetricsServer();
 
     try {
-        await app.listen({ port, host: '0.0.0.0' });
+        await app.listen({ port, host: process.env.METRICS_HOST || '0.0.0.0' });
         log({ module: 'metrics' }, `Metrics server listening on port ${port}`);
     } catch (error) {
         // Don't take the whole API down if the metrics port is taken — that's

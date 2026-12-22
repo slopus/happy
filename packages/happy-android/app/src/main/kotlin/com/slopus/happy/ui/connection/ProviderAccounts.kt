@@ -400,9 +400,11 @@ private fun ProviderAccountPage(accounts: ProviderAccounts, nav: NavHostControll
         ownerOnly = ownerOnly,
         now = rememberMinuteClock(),
         onEnabled = { on ->
+            val kind = com.slopus.happy.analytics.ProviderKind.of(providerId)
+            com.slopus.happy.analytics.Analytics.control(if (on) com.slopus.happy.analytics.Control.ProviderConnect else com.slopus.happy.analytics.Control.ProviderDisconnect, providerKind = kind)
             scope.launch {
                 try {
-                    accounts.setEnabled(providerId, on)
+                    com.slopus.happy.analytics.configuring(if (on) com.slopus.happy.analytics.ConfigAction.ProviderConnect else com.slopus.happy.analytics.ConfigAction.ProviderDisconnect, kind) { accounts.setEnabled(providerId, on) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -411,8 +413,11 @@ private fun ProviderAccountPage(accounts: ProviderAccounts, nav: NavHostControll
                 }
             }
         },
-        onSignIn = { nav.navigate(ProviderSignInRoute(connectionId, providerId)) },
-        onToken = { nav.navigate(ProviderTokenRoute(connectionId, providerId)) },
+        onSignIn = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderSignIn, providerKind = com.slopus.happy.analytics.ProviderKind.of(providerId))
+            nav.navigate(ProviderSignInRoute(connectionId, providerId))
+        },
+        onToken = { com.slopus.happy.analytics.Analytics.open(com.slopus.happy.analytics.Screen.ProviderApiKey); nav.navigate(ProviderTokenRoute(connectionId, providerId)) },
         onBack = { nav.popBackStack() },
     )
     toggleFailed?.let { said ->
@@ -794,7 +799,8 @@ private fun ProviderTokenPage(accounts: ProviderAccounts, nav: NavHostController
             phase = TokenPhase.Saving
             scope.launch {
                 phase = try {
-                    accounts.saveToken(providerId, token)
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save)
+                    com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.ProviderSignIn, com.slopus.happy.analytics.ProviderKind.of(providerId)) { accounts.saveToken(providerId, token) }
                     TokenPhase.Done
                 } catch (e: CancellationException) {
                     throw e

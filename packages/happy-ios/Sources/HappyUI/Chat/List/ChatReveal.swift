@@ -23,12 +23,14 @@ enum ChatRevealMapping {
     static func map(_ plan: ChatRowPlan) -> RevealMap {
         var lines: [RevealMap.Line] = []
         var boxes: [CGRect] = []
+        var grounds: [RevealMap.Ground] = []
         for item in plan.items {
             switch item {
             case .text(let layout, let frame):
                 lines += layout.revealLines(at: frame.origin)
             case .box(let box):
-                boxes.append(box.frame)
+                // A bubble is drawn whole under the words, not as part of a block in it.
+                if let radii = box.radii, box.fill == Palette.otherBubble { grounds.append(.init(frame: box.frame, corners: radii)) } else { boxes.append(box.frame) }
             case .icon, .sheen:
                 continue
             case .scroller(let content, let frame, _, _):
@@ -37,7 +39,7 @@ enum ChatRevealMapping {
                 lines.append(RevealMap.Line(block: card(item.markFrame, boxes), length: 1))
             }
         }
-        return RevealMap(lines: lines, size: plan.size)
+        return RevealMap(lines: lines, size: plan.size, grounds: grounds)
     }
 
     /// What `new` is next to `old`, the row's plan in the update before:
@@ -358,6 +360,11 @@ final class ChatRevealPresenter {
     private weak var content: UIView?
     /// Glyph copies, over the drawing, in its coordinates.
     let overlay = CALayer()
+    /// The words' bubbles as far as they have come, under the drawing, whose
+    /// mask cuts its own at the newest character.
+    let ground = UIView()
+    private var bubbles: [ChatBoxView] = []
+    private var grounds: [RevealMap.Ground] = []
     private let mask = CALayer()
     private var rects: [CALayer] = []
     private struct Moving {
@@ -390,6 +397,9 @@ final class ChatRevealPresenter {
         overlay.zPosition = 1
         mask.anchorPoint = .zero
         host.layer.addSublayer(overlay)
+        ground.isUserInteractionEnabled = false
+        ground.isHidden = true
+        host.insertSubview(ground, belowSubview: content)
     }
 
     /// The overlay lies over the drawing.
@@ -397,6 +407,8 @@ final class ChatRevealPresenter {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         overlay.frame = frame
+        ground.bounds = CGRect(origin: .zero, size: frame.size)
+        ground.center = CGPoint(x: frame.midX, y: frame.midY)
         mask.frame = CGRect(origin: .zero, size: frame.size)
         CATransaction.commit()
     }
@@ -455,6 +467,8 @@ final class ChatRevealPresenter {
         map = nil
         shown = 0
         heldSince = nil
+        ground.isHidden = true
+        grounds = []
         if content?.layer.mask === mask { content?.layer.mask = nil }
     }
 
@@ -577,10 +591,31 @@ final class ChatRevealPresenter {
         layer.add(fade, forKey: "opacity")
     }
 
+    /// Draws the bubbles again where they have grown.
+    private func updateGround(_ map: RevealMap) {
+        let next = map.grounds(showing: shown)
+        guard next != grounds || ground.isHidden else { return }
+        grounds = next
+        ground.isHidden = next.isEmpty
+        while bubbles.count < next.count {
+            let view = ChatBoxView()
+            ground.addSubview(view)
+            bubbles.append(view)
+        }
+        for (index, view) in bubbles.enumerated() {
+            view.isHidden = index >= next.count
+            guard index < next.count else { continue }
+            let box = ChatBox(frame: next[index].frame, fill: Palette.otherBubble, radius: MessageLayout.Metrics.messagingRadius, radii: next[index].corners, depth: Palette.bubbleDepth)
+            view.setLayoutFrame(box.frame)
+            view.shape(box, traits: ground.traitCollection)
+        }
+    }
+
     private func updateMask() {
         guard let map else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        updateGround(map)
         let limit = staticLimit
         var frames: [CGRect]
         if limit >= map.length {

@@ -49,7 +49,7 @@ final class HostedMediaDownloadTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("HostedMediaDownloadTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("HostedMediaDownloadTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() async throws {

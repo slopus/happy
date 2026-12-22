@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="member_profile_tasks">Aufgaben</string>
+    <string name="member_profile_active_tasks">Aktive Aufgaben</string>
+    <string name="member_profile_active_days">Aktive Tage, letzte 30</string>
+    <string name="member_profile_last_active">Zuletzt aktiv</string>
+    <string name="member_profile_usage">Nutzung</string>
+    <string name="member_profile_tokens">Tokens</string>
+    <string name="member_profile_window_hour">Letzte Stunde</string>
+    <string name="member_profile_window_day">Letzter Tag</string>
+    <string name="member_profile_window_week">Letzte Woche</string>
+    <string name="member_profile_window_month">Letzter Monat</string>
+    <string name="member_profile_recent">Letzte Aktivität</string>
+    <string name="member_profile_no_tasks">Noch keine Aufgaben</string>
+    <string name="member_profile_unknown">Diese Person ist nicht auf diesem Server.</string>
+    <string name="member_profile_archived">Archiviert</string>
+    <string name="agent_search_people">Personen</string>
+</resources>

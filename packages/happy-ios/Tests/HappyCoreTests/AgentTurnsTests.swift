@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -24,10 +25,11 @@ final class AgentTurnsTests: XCTestCase {
         XCTAssertEqual(ChatItem.TurnEnd.duration(187_000), "3m\u{00a0}7s")
         XCTAssertEqual(ChatItem.TurnEnd.duration(7_500_000), "2h\u{00a0}5m")
         let end = ChatItem.TurnEnd(reason: "completed", durationMs: 12_400, tools: 2, copyText: nil)
-        XCTAssertEqual(end.label { _ in ("Completed", "in") }, "Completed in\u{00a0}12s")
+        let words: (String, String?) -> String = { _, duration in duration.map { "Completed in\u{00a0}\($0)" } ?? "Completed" }
+        XCTAssertEqual(end.label(words), "Completed in\u{00a0}12s")
         var unknown = end
         unknown.durationMs = nil
-        XCTAssertEqual(unknown.label { _ in ("Completed", "in") }, "Completed")
+        XCTAssertEqual(unknown.label(words), "Completed")
         XCTAssertTrue(end.complete)
         XCTAssertFalse(ChatItem.TurnEnd(reason: "abort", durationMs: 1, tools: 0, copyText: "x").complete)
     }
@@ -132,7 +134,7 @@ final class AgentTurnsTests: XCTestCase {
 
     private func open(_ server: TurnServer) async -> (Conversation, SyncEngine, AsyncStream<ChatSnapshot>.AsyncIterator) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = conversation.updates.makeAsyncIterator()
         await conversation.start()

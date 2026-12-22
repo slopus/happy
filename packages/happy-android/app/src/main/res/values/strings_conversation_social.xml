@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Conversation social features (happy-cluster docs/sidebar-folders-mentions-presence.md): message links,
+  reactions, pins, typing and read receipts, in agent chats and channels. Translated in values-*/
+  (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="conversation_message_unavailable">This message isn\'t available</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reaction</item>
+        <item quantity="other">%2$s: %1$d reactions</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
+    <string name="conversation_pinned">Pinned</string>
+    <string name="conversation_pinned_of">Pinned · %1$d of %2$d</string>
+    <string name="conversation_pins_title">Pinned messages</string>
+    <string name="conversation_pins_too_many">Up to 50 messages can be pinned here</string>
+    <string name="conversation_typing_one">%1$s is typing…</string>
+    <string name="conversation_typing_two">%1$s and %2$s are typing…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d person is typing…</item>
+        <item quantity="other">%d people are typing…</item>
+    </plurals>
+    <string name="receipts_read">Read</string>
+    <string name="receipts_info">Info</string>
+    <string name="receipts_read_by_agent">Read by agent</string>
+    <string name="receipts_read_by_agent_at">Read by agent · %1$s</string>
+    <string name="receipts_read_by">Read by %1$s</string>
+    <string name="receipts_read_by_at">Read by %1$s · %2$s</string>
+    <string name="receipts_none">Not read yet</string>
+    <string name="receipts_off">Read receipts are off in this conversation</string>
+    <string name="receipts_failed">Couldn\'t load who read this message</string>
+    <string name="receipts_conversation">Read receipts</string>
+    <string name="receipts_conversation_footer">Show who has read each message. Turning this off hides read receipts for everyone in this conversation.</string>
+    <string name="receipts_send">Send read receipts</string>
+    <string name="receipts_send_footer">When this is off, others won\'t see when you\'ve read their messages.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
+    <string name="server_settings_title">Server</string>
+    <string name="server_settings_failed">Couldn\'t load the server\'s settings.</string>
+    <string name="server_settings_save_failed">Couldn\'t save the change. Try again.</string>
+    <string name="server_receipts_footer">Show people when their messages were read, by the agent or by others. Off, every message shows one tick.</string>
+    <string name="server_read_times">Keep read times</string>
+    <string name="server_read_times_footer">How long the time someone read a message is kept. Older reads still count; only their time goes.</string>
+    <string name="server_read_times_none">Don\'t keep</string>
+    <string name="server_read_times_year">1 year</string>
+    <string name="server_small_group">Read times in conversations up to</string>
+    <string name="server_small_group_footer">Larger conversations show who read a message, but not when.</string>
+    <string name="server_default">%1$s (default)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s member</item>
+        <item quantity="other">%s members</item>
+    </plurals>
+</resources>

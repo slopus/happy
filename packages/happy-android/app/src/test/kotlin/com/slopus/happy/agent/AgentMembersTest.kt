@@ -76,6 +76,18 @@ class AgentMembersTest {
         assertTrue(routes.asked.all { it.startsWith("/v0/users?ids=") })
     }
 
+    @Test
+    fun namesAreReadForAnyoneOnTheServerAndAFailedReadThrows() = runBlocking {
+        val routes = Routes(mapOf("GET /v0/users?ids=u9,ext_k2m4,u-gone" to (200 to """{"users":[{"id":"u9","name":"Bo","photo":null},{"id":"ext_k2m4","name":"Cy"}]}""")))
+        assertEquals(mapOf("u9" to "Bo", "ext_k2m4" to "Cy"), TeamMembers.names(AgentClient(routes, "t"), listOf("u9", "ext_k2m4", "u-gone")))
+        try {
+            TeamMembers.names(AgentClient(routes, "t"), listOf("u1"))
+            fail("a refused read names nobody, and says so")
+        } catch (e: AgentApiException) {
+            assertEquals(404, e.status)
+        }
+    }
+
     private val members = """{"members":[
         {"accountId":"a1","userId":"u1","name":"QA android","role":"owner","joinedAt":"2026-11-07T14:07:45.077367Z"},
         {"accountId":"a2","userId":null,"name":null,"role":"reviewer","joinedAt":"2026-11-07T14:07:47Z"}]}"""

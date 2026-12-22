@@ -373,7 +373,7 @@ public struct OAuthTokenClient: Sendable {
     private func exchange(_ url: URL, form: [(String, String)]) async throws -> Data {
         let request = HTTPRequest(method: "POST", url: url, headers: ["Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"], body: OAuthForm.encode(form))
         let response: HTTPResponse
-        do { response = try await http.send(request) }
+        do { response = try await http.send(request.cloudCredentials()) }
         catch is CancellationError { throw CancellationError() }
         catch { throw OAuthError.network }
         struct Failure: Decodable { let error: String; let error_description: String? }

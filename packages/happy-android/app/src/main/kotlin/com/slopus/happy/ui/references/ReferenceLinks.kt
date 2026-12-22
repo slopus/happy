@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.R
@@ -24,7 +23,8 @@ import com.slopus.happy.ui.conversation.openConversation
  * ChatViewController's `open(link:)`), read from the link's own address: a
  * Happy URL or a share link naming what this connection holds opens it, an
  * artifact at the version it pinned, a Surface, and a conversation as its
- * row would; a mention opens nothing; any other Happy URL or share link goes
+ * row would; an agent the reader has no access to says so and opens
+ * nothing; a mention opens nothing; any other Happy URL or share link goes
  * to [HappyLinks], which says when its server isn't connected. Anything else
  * is the caller's.
  */
@@ -33,8 +33,8 @@ class ReferenceOpener(
     private val connectionId: String,
     private val reader: ReferenceReader?,
     private val happyLinks: HappyLinks?,
-    /** Whether an installation is this connection's: a link locked to it reads as one of its own. */
-    private val here: (String) -> Boolean = { false },
+    /** Whether the server a locked link names is this connection: it reads as one of its own. */
+    private val here: (com.slopus.happy.agent.HappyUrl) -> Boolean = { false },
 ) {
     /** True when [url] was the app's, opened or not; false for any other address. */
     fun open(url: String): Boolean {
@@ -90,6 +90,10 @@ class ReferenceOpener(
             nav.navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, reference.id, name))
             return
         }
+        if (reference.kind == "agent" && references.agentTitles[reference.id] == References.AgentTitle.Private) {
+            android.widget.Toast.makeText(nav.context, R.string.reference_no_access_agent_note, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         val entity = references.entity(reference) ?: return
         nav.openConversation(connectionId, entity.agentId)
     }
@@ -98,25 +102,33 @@ class ReferenceOpener(
 /** The words references read as where nothing names them, in the app's language. */
 @Composable
 fun rememberReferenceWords(): ReferenceWords {
-    val artifact = stringResource(R.string.reference_artifact)
-    val untitledArtifact = stringResource(R.string.artifact_untitled)
-    val untitledAgent = stringResource(R.string.reference_untitled_agent)
-    val untitledWorkspace = stringResource(R.string.reference_untitled_workspace)
-    val subagent = stringResource(R.string.agent_page_subagent)
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    return remember(resources, configuration) { referenceWords(resources) }
+}
+
+/** [rememberReferenceWords] outside a composition: a notification's. */
+fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
     val kinds = mapOf(
-        "artifact" to stringResource(R.string.reference_unavailable_artifact),
-        "agent" to stringResource(R.string.reference_unavailable_agent),
-        "workspace" to stringResource(R.string.reference_unavailable_workspace),
-        "project" to stringResource(R.string.reference_unavailable_project),
-        "service" to stringResource(R.string.reference_unavailable_service),
-        "user" to stringResource(R.string.reference_unavailable_user),
-        "surface" to stringResource(R.string.reference_unavailable_surface),
+        "artifact" to resources.getString(R.string.reference_unavailable_artifact),
+        "agent" to resources.getString(R.string.reference_unavailable_agent),
+        "workspace" to resources.getString(R.string.reference_unavailable_workspace),
+        "project" to resources.getString(R.string.reference_unavailable_project),
+        "service" to resources.getString(R.string.reference_unavailable_service),
+        "user" to resources.getString(R.string.reference_unavailable_user),
+        "surface" to resources.getString(R.string.reference_unavailable_surface),
     )
-    val other = stringResource(R.string.reference_unavailable)
-    val untitledSurface = stringResource(R.string.document_untitled)
-    return remember(artifact, untitledArtifact, untitledAgent, untitledWorkspace, subagent, kinds, other, untitledSurface) {
-        ReferenceWords(artifact, untitledArtifact, untitledAgent, untitledWorkspace, subagent, kinds, other, untitledSurface)
-    }
+    return ReferenceWords(
+        artifact = resources.getString(R.string.reference_artifact),
+        untitledArtifact = resources.getString(R.string.artifact_untitled),
+        untitledAgent = resources.getString(R.string.reference_untitled_agent),
+        untitledWorkspace = resources.getString(R.string.reference_untitled_workspace),
+        subagent = resources.getString(R.string.agent_page_subagent),
+        unavailableKinds = kinds,
+        unavailableReference = resources.getString(R.string.reference_unavailable),
+        untitledSurface = resources.getString(R.string.document_untitled),
+        noAccessAgent = resources.getString(R.string.reference_no_access_agent),
+    )
 }
 
 /**

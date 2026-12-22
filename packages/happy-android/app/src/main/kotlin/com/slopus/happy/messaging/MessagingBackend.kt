@@ -10,6 +10,7 @@ import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -39,6 +40,7 @@ data class ChannelChange(
     val topic: String? = null,
     val visibility: ChannelVisibility? = null,
     val archived: Boolean? = null,
+    val defaultNotify: NotifyLevel? = null,
 )
 
 /**
@@ -52,6 +54,8 @@ interface MessagingBackend {
     /** Public channels the reader isn't in. */
     suspend fun browse(): List<Channel>
     suspend fun channel(channelId: String): JoinedChannel?
+    /** A public channel the reader isn't in, to read before joining (`GET /channels/:id` without a membership); null otherwise. */
+    suspend fun preview(channelId: String): Channel? = null
     suspend fun create(name: String, topic: String, visibility: ChannelVisibility, userIds: List<String>, mutationId: String): JoinedChannel
     suspend fun update(channelId: String, change: ChannelChange, version: String?, mutationId: String): Channel
     suspend fun members(channelId: String): List<ChannelMember>
@@ -59,16 +63,35 @@ interface MessagingBackend {
     suspend fun removeMember(channelId: String, userId: String)
     suspend fun join(channelId: String): JoinedChannel
     suspend fun leave(channelId: String)
-    suspend fun notify(channelId: String, level: NotifyLevel): Membership
+    suspend fun notify(channelId: String, level: NotifyLevel?): Membership
+    /** Hides the channel from the reader's list, or shows it again. */
+    suspend fun hide(channelId: String, hidden: Boolean): Membership
     /** The DM of the reader and [userIds], found or made. */
     suspend fun openDm(userIds: List<String>): JoinedChannel
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
-    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList()): ChannelMessage
-    suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage
-    suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage
+    /** The page around [messageId] (`?aroundId=`, happy-cluster's §3.5); NotFound where it is no message here. */
+    suspend fun messagesAround(channelId: String, messageId: String, limit: Int = PAGE): MessagePage = throw MessagingException(MessagingRefusal.NotFound)
+    /**
+     * [mentionsChannel]: the author picked `@channel` ([ChannelMention]), so every member is mentioned.
+     * [replyToId]: the message of this channel it answers (`capabilities.channelReplies`).
+     */
+    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null): PostedMessage
+    /** Posts [messageId] of [fromChannelId] in [channelId], as it reads now (`capabilities.channelForwards`). */
+    suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
+    suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage
+    suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage
+    /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: its reactions after, `{reactions, myReactions}`. */
+    suspend fun react(channelId: String, messageId: String, emoji: String, on: Boolean): JsonObject = throw MessagingException(MessagingRefusal.NotFound)
     suspend fun read(channelId: String, seq: Long): ReadState
     /** From [seq] on (null: the whole channel, marked with no seq). */
     suspend fun unread(channelId: String, seq: Long?): ReadState
+    /** The reader's own @happy agent in [channelId] (`GET …/agent`); null until they first summon it, or where the server has none. */
+    suspend fun ownAgent(channelId: String): String? = null
+    /**
+     * Puts [jpeg] on a channel as its own icon, or takes it away with null (`PUT`/`DELETE …/avatar`,
+     * `capabilities.entityAvatars`; a DM has none): the channel as it now stands.
+     */
+    suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = throw MessagingException(MessagingRefusal.Failed)
 
     companion object {
         const val PAGE = 50
@@ -102,6 +125,13 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         if (e.status == 404) null else throw refusal(e)
     }
 
+    override suspend fun preview(channelId: String): Channel? = try {
+        val answer = client.decode<JsonObject>("GET", channelPath(channelId))
+        Channel.parse(answer["channel"])?.takeIf { (answer["membership"] == null || answer["membership"] is JsonNull) && !it.isDm && !it.isPrivate && it.archivedAt == null }
+    } catch (e: AgentApiException) {
+        if (e.status == 404) null else throw refusal(e)
+    }
+
     override suspend fun create(name: String, topic: String, visibility: ChannelVisibility, userIds: List<String>, mutationId: String): JoinedChannel = refusals {
         joined(
             client.decode<JsonObject>(
@@ -123,9 +153,16 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             change.topic?.let { put("topic", it) }
             change.visibility?.let { put("visibility", it.wire) }
             change.archived?.let { put("archived", it) }
+            change.defaultNotify?.let { put("defaultNotify", it.wire) }
             put("mutationId", mutationId)
         }
         Channel.parse(client.decode<JsonObject>("PATCH", channelPath(channelId), body, ifMatch(version))["channel"]) ?: throw MessagingException(MessagingRefusal.Failed)
+    }
+
+    override suspend fun setAvatar(channelId: String, jpeg: ByteArray?): Channel = refusals {
+        val path = "${channelPath(channelId)}/avatar"
+        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+        Channel.parse((AgentClient.json.parseToJsonElement(answer.text) as? JsonObject)?.get("channel")) ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
     override suspend fun members(channelId: String): List<ChannelMember> = refusals {
@@ -152,9 +189,17 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         refusals { client.send("POST", "${channelPath(channelId)}/leave", JsonObject(emptyMap())) }
     }
 
-    override suspend fun notify(channelId: String, level: NotifyLevel): Membership = refusals {
-        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("notify", level.wire) })
-        Membership.parse(answer["membership"], ChannelKind.Channel)?.copy(notify = level) ?: Membership(notify = level)
+    override suspend fun notify(channelId: String, level: NotifyLevel?): Membership = refusals {
+        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("notify", level?.wire ?: "default") })
+        val saved = Membership.parse(answer["membership"], ChannelKind.Channel)
+        // Older servers can omit the effective preference when acknowledging an override.
+        if (level != null) (saved ?: Membership()).copy(notify = level, notifyInherited = false)
+        else saved ?: throw MessagingException(MessagingRefusal.Failed)
+    }
+
+    override suspend fun hide(channelId: String, hidden: Boolean): Membership = refusals {
+        val answer = client.decode<JsonObject>("PATCH", "${channelPath(channelId)}/membership", buildJsonObject { put("hidden", hidden) })
+        (Membership.parse(answer["membership"], ChannelKind.Channel) ?: throw MessagingException(MessagingRefusal.Failed)).copy(hidden = hidden)
     }
 
     override suspend fun openDm(userIds: List<String>): JoinedChannel = refusals {
@@ -168,34 +213,64 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             messages = answer["messages"].arr.orEmpty().mapNotNull(ChannelMessage::parse).sortedBy { it.seq },
             nextBeforeSeq = answer["nextBeforeSeq"].long,
             nextAfterSeq = answer["nextAfterSeq"].long,
+            referenced = referenced(answer),
         )
     }
 
-    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage = refusals {
+    override suspend fun messagesAround(channelId: String, messageId: String, limit: Int): MessagePage = refusals {
+        val answer = client.decode<JsonObject>("GET", "${channelPath(channelId)}/messages?aroundId=${AgentClient.escape(messageId)}&limit=$limit")
+        MessagePage(
+            messages = answer["messages"].arr.orEmpty().mapNotNull(ChannelMessage::parse).sortedBy { it.seq },
+            nextBeforeSeq = answer["nextBeforeSeq"].long,
+            nextAfterSeq = answer["nextAfterSeq"].long,
+            referenced = referenced(answer),
+        )
+    }
+
+    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean, replyToId: String?): PostedMessage = refusals {
         val body = buildJsonObject {
             put("id", id)
             put("text", text)
             put("mentions", JsonArray(mentions.map(::JsonPrimitive)))
+            if (mentionsChannel) put("mentionsChannel", true)
+            replyToId?.let { put("replyToId", it) }
             put("mutationId", mutationId)
             if (attachments.isNotEmpty()) put("attachments", JsonArray(attachments.map { file -> buildJsonObject {
                 put("digest", file.digest)
                 put("name", file.name)
             } }))
         }
-        message(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
+        posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
     }
 
-    override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage = refusals {
+    override suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = refusals {
+        val body = buildJsonObject {
+            put("id", id)
+            put("forward", buildJsonObject {
+                put("channelId", fromChannelId)
+                put("messageId", messageId)
+            })
+            put("mutationId", mutationId)
+        }
+        posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
+    }
+
+    override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage = refusals {
         val body = buildJsonObject {
             put("text", text)
             put("mentions", JsonArray(mentions.map(::JsonPrimitive)))
             put("mutationId", mutationId)
         }
-        message(client.decode<JsonObject>("PATCH", messagePath(channelId, messageId), body, ifMatch(version)))
+        posted(client.decode<JsonObject>("PATCH", messagePath(channelId, messageId), body, ifMatch(version)))
     }
 
-    override suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage = refusals {
-        message(client.decode<JsonObject>("DELETE", messagePath(channelId, messageId), headers = ifMatch(version)))
+    override suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage = refusals {
+        posted(client.decode<JsonObject>("DELETE", messagePath(channelId, messageId), headers = ifMatch(version)))
+    }
+
+    override suspend fun react(channelId: String, messageId: String, emoji: String, on: Boolean): JsonObject = refusals {
+        val path = "${messagePath(channelId, messageId)}/reactions/${AgentClient.escape(emoji)}"
+        if (on) client.decode<JsonObject>("PUT", path, JsonObject(emptyMap())) else client.decode<JsonObject>("DELETE", path)
     }
 
     override suspend fun read(channelId: String, seq: Long): ReadState = refusals {
@@ -208,14 +283,31 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             ?: throw MessagingException(MessagingRefusal.Failed)
     }
 
+    override suspend fun ownAgent(channelId: String): String? = refusals {
+        try {
+            client.decode<JsonObject>("GET", "${channelPath(channelId)}/agent")["agentId"].str
+        } catch (e: AgentApiException) {
+            // A server without channel agents has no such route.
+            if (e.status == 404 || e.status == 501) null else throw e
+        }
+    }
+
     private fun joined(answer: JsonObject): JoinedChannel = JoinedChannel.parse(answer) ?: throw MessagingException(MessagingRefusal.Failed)
 
-    private fun message(answer: JsonObject): ChannelMessage = ChannelMessage.parse(answer["message"].obj) ?: throw MessagingException(MessagingRefusal.Failed)
+    private fun posted(answer: JsonObject): PostedMessage =
+        PostedMessage(ChannelMessage.parse(answer["message"].obj) ?: throw MessagingException(MessagingRefusal.Failed), referenced(answer))
 
     private fun ifMatch(version: String?): Map<String, String> = version?.let { mapOf("If-Match" to it) }.orEmpty()
 
     companion object {
         const val ROOT = "/v0/messaging"
+        /** The code of a reply whose original is gone (`409`). */
+        const val REPLY_DELETED = "reply_deleted"
+        /** The code of a forward whose original is gone, or a change to a deleted message (`409`). */
+        const val DELETED = "deleted"
+
+        /** An answer's or an event's `referencedMessages`; none from a server that sends none. */
+        fun referenced(answer: JsonObject): List<ChannelMessage> = answer["referencedMessages"].arr.orEmpty().mapNotNull(ChannelMessage::parse)
 
         fun channelPath(channelId: String) = "$ROOT/channels/${AgentClient.escape(channelId)}"
         fun messagePath(channelId: String, messageId: String) = "${channelPath(channelId)}/messages/${AgentClient.escape(messageId)}"

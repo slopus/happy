@@ -162,11 +162,11 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(rig.navigation)
         let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation), "no drawer on the phone's home")
 
-        // Home: the shared bot, the bots, the tasks, the project with its
+        // Home: the bots under their title, the tasks, the project with its
         // conversation; no place or Surface.
         let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
         try await wait("home's bots, tasks and projects") { self.drawn(homeList).contains("session:root") }
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes", "direct:projects", "project:p1", "session:root"])
+        XCTAssertEqual(drawn(homeList), ["direct:bots", "bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes", "direct:projects", "project:p1", "session:root"])
         // ☰ at the left opens the drawer and the face, the bar's title,
         // the accounts' menu, which switches; the call is the bar's one
         // other button, no settings.
@@ -190,6 +190,9 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
+        if #available(iOS 26.0, *) {
+            XCTAssertTrue(drawer.list.edge.topEdgeEffect.isHidden, "The navigation bar must not shade the drawer's Home row")
+        }
         XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
         XCTAssertEqual(drawer.progress, 1)
         try await Task.sleep(for: .milliseconds(450))
@@ -231,7 +234,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(rig.navigation)
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
         XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes", "direct:projects", "project:p1", "session:root"])
+        XCTAssertEqual(drawn(homeList), ["direct:bots", "bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes", "direct:projects", "project:p1", "session:root"])
 
         // Settings at the foot is a place too: the root, with ☰, and the drawer opens over it.
         drawer.open(animated: false)

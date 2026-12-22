@@ -52,9 +52,6 @@ class BrowserState internal constructor() {
     /** Where the page is now. */
     var url by mutableStateOf<String?>(null)
         private set
-    /** Pull to refresh's spinner. */
-    var refreshing by mutableStateOf(false)
-        internal set
     /** The page being shown, once it was prepared. */
     var page by mutableStateOf<BrowserPage?>(null)
         internal set
@@ -142,28 +139,19 @@ class BrowserState internal constructor() {
         if (loading) {
             view.stopLoading()
             loading = false
-            refreshing = false
             progress = progress.hide()
             return
         }
         reload(view)
     }
 
-    /** Pull to refresh: always loads again, never stops. */
-    fun pulled() {
-        if (blocked) {
-            refreshing = false
-            return
-        }
-        val view = web
-        if (view == null || problem != null) return retry()
-        reload(view)
-    }
-
     /** Try Again: the address that failed, not the last one that worked. */
     fun retry() {
         if (blocked) return
-        val failed = failedUrl
+        // A Space can only recover to the verified entry document. Never replay a failed navigation
+        // or app API request, including when the connection itself comes back online.
+        val failed = page?.takeIf { it.scope is com.slopus.happy.browser.BrowserProxy.Scope.Space }?.url ?: failedUrl
+        if (page?.scope is com.slopus.happy.browser.BrowserProxy.Scope.Space) failedUrl = failed
         clearFailure()
         reloadedAfterCrash = false
         val view = web
@@ -236,7 +224,6 @@ class BrowserState internal constructor() {
 
     internal fun finished() {
         loading = false
-        refreshing = false
         navigation()
         // A failure says so before WebView finishes: only a load that ended without one fills the bar.
         if (problem == null) {
@@ -318,7 +305,6 @@ class BrowserState internal constructor() {
         failedUrl = address ?: failedUrl ?: start
         progress = progress.hide()
         loading = false
-        refreshing = false
         navigation()
         // Back with its compute, the page's server may still be starting: a few more tries, then Try Again.
         val tries = reopenTries
@@ -343,7 +329,9 @@ class BrowserState internal constructor() {
         val before = link
         link = next
         // The computer is back: what failed for want of it opens by itself.
-        if (next == BrowserLink.Online && before != BrowserLink.Online &&
+        // Space recovery has its own foreground-only retry budget, including after a network change.
+        if (page?.scope !is com.slopus.happy.browser.BrowserProxy.Scope.Space &&
+            next == BrowserLink.Online && before != BrowserLink.Online &&
             (problem == BrowserProblem.ComputerUnreachable || problem == BrowserProblem.NoNetwork)
         ) {
             retry()

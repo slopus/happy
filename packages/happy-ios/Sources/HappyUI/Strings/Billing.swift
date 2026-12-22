@@ -1,43 +1,42 @@
 import Foundation
 import HappyCore
 
-// Settings › Billing, read-only, in desktop's words (`HappyAgentPaymentsSettings`).
-// happy-app has no such page, so en.ts has none; they stay English in
-// every language, as a server's push words do (`Strings.CloudPush`).
+// The account and ledger retain desktop’s wording. The page title matches
+// the cancellation instructions in the native subscription translations.
 extension Strings {
     enum Billing {
-        static let title = "Billing"
-        static let loading = "Reading billing…"
-        static let loadFailed = "Couldn’t read billing. Tap to retry."
-        static let stale = "Billing may be out of date."
-        static let refused = "You can’t see billing on this server."
+        static var title: String { Strings.ServerSubscriptions.billing }
+        static var loading: String { L.native_billing_loading }
+        static var loadFailed: String { L.native_billing_loadFailed }
+        static var stale: String { L.native_billing_stale }
+        static var refused: String { L.native_billing_refused }
 
-        static let credit = "Credit"
-        static let balance = "Balance"
-        static let noCredit = "No credit yet"
-        static func available(_ amount: String) -> String { "\(amount) available" }
-        static func availableHeld(_ available: String, _ held: String) -> String { "\(available) available · \(held) held for work under way" }
-        static func pending(_ amount: String) -> String { "\(amount) pending" }
+        static var credit: String { L.native_billing_credit }
+        static var balance: String { L.native_billing_balance }
+        static var noCredit: String { L.native_billing_noCredit }
+        static func available(_ amount: String) -> String { L.native_billing_available(amount: amount) }
+        static func availableHeld(_ available: String, _ held: String) -> String { L.native_billing_availableHeld(available: available, held: held) }
+        static func pending(_ amount: String) -> String { L.native_billing_pending(amount: amount) }
 
-        static let cap = "Monthly spending cap"
-        static let capRow = "Cap"
-        static let noCap = "No cap"
-        static func spentOf(_ spent: String, _ limit: String) -> String { "\(spent) of \(limit) spent this month" }
-        static func spent(_ spent: String) -> String { "\(spent) spent this month" }
+        static var cap: String { L.native_billing_cap }
+        static var capRow: String { L.native_billing_capRow }
+        static var noCap: String { L.native_billing_noCap }
+        static func spentOf(_ spent: String, _ limit: String) -> String { L.native_billing_spentOf(spent: spent, limit: limit) }
+        static func spent(_ spent: String) -> String { L.native_billing_spent(spent: spent) }
 
-        static let activity = "Activity"
-        static let nothingYet = "Nothing yet"
-        static let showOlder = "Show older"
-        static func balanceAfter(_ amount: String) -> String { "Balance \(amount)" }
-        static let topUp = "Top-up"
-        static let charge = "Agent work"
-        static let refund = "Refund"
-        static let adjustment = "Adjustment"
-        static let entry = "Ledger entry"
+        static var activity: String { L.native_billing_activity }
+        static var nothingYet: String { L.native_billing_nothingYet }
+        static var showOlder: String { L.native_billing_showOlder }
+        static func balanceAfter(_ amount: String) -> String { L.native_billing_balanceAfter(amount: amount) }
+        static var topUp: String { L.native_billing_topUp }
+        static var charge: String { L.native_billing_charge }
+        static var refund: String { L.native_billing_refund }
+        static var adjustment: String { L.native_billing_adjustment }
+        static var entry: String { L.native_billing_entry }
         static let stripe = "Stripe"
-        static let operatorName = "Operator"
-        static let anAgent = "An agent"
-        static let aMember = "A member"
-        static let failed = "That didn’t go through"
+        static var operatorName: String { L.native_billing_operatorName }
+        static var anAgent: String { L.native_billing_anAgent }
+        static var aMember: String { L.native_billing_aMember }
+        static var failed: String { L.native_billing_failed }
     }
 }

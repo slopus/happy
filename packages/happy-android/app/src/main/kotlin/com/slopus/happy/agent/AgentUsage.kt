@@ -31,6 +31,11 @@ class AgentUsageSource internal constructor(
     private val scope: CoroutineScope,
     /** `POST /v0/usage/refresh`: the computer asks these accounts' services again. */
     private val askAgain: suspend (List<String>) -> Unit = {},
+    /**
+     * A Happy Cloud server's connections, each its pool and accounts
+     * ([AccountUsage.cloud]), read beside [read] and laid over it; null elsewhere.
+     */
+    private val readCloud: (suspend () -> Map<String, AccountUsage>)? = null,
 ) {
     private val usageFlow = MutableStateFlow<Map<String, AccountUsage>>(emptyMap())
     val usage: StateFlow<Map<String, AccountUsage>> = usageFlow.asStateFlow()
@@ -104,15 +109,27 @@ class AgentUsageSource internal constructor(
             .collect { asks.trySend(Unit) }
     }
 
+    private var computer: Map<String, AccountUsage> = emptyMap()
+    private var cloud: Map<String, AccountUsage> = emptyMap()
+
+    /** Each half keeps what it read last when a read fails. */
     private suspend fun readUsage() {
-        val response = try {
-            read()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return
+        val response = quietly { read() }
+        val pools = readCloud?.let { quietly { it() } }
+        if (response == null && pools == null) return
+        synchronized(lock) {
+            response?.let { computer = AccountUsage.project(it) }
+            pools?.let { cloud = it }
+            usageFlow.value = computer + cloud
         }
-        usageFlow.value = AccountUsage.project(response)
+    }
+
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     companion object {

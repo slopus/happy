@@ -93,7 +93,9 @@ final class AttachSheetViewController: UIViewController, UICollectionViewDelegat
     private let dim = UIView()
     /// Telegram's `AttachmentContainer`: the sheet and its panel, whose
     /// bounds drop it below where its top rests.
-    private let host = UIView()
+    /// The host fills the screen for the drag animation. Taps outside its
+    /// controls must reach the dim behind it to dismiss the sheet.
+    private let host = PassthroughView()
     private let shadow = UIView()
     private let clip = UIView()
     private let ground = UIView()

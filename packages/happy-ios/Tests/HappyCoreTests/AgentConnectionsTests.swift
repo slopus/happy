@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -62,8 +63,45 @@ private actor CancelledIdentityTransport: AgentTransport {
     func close() { closed = true }
 }
 
+/// A computer gone silent: every request waits, cancelled or not.
+private actor SilentTransport: AgentTransport {
+    var asked = 0
+    /// Until then, the computer can't be reached at all.
+    var silent = false
+    func silence() { silent = true }
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        guard silent else { throw PairingError.unavailable }
+        asked += 1
+        await withCheckedContinuation { (_: CheckedContinuation<Void, Never>) in }
+        throw PairingError.unavailable
+    }
+    func close() {}
+}
+
 @MainActor
 final class AgentConnectionsTests: XCTestCase {
+    /// Switching back and forth between servers whose engines never wind
+    /// down (a request that ignores its cancellation) still switches, at
+    /// once, every time.
+    func testSwitchesNeverWaitOnAnEngineThatHangs() async throws {
+        let silent = SilentTransport()
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in silent })
+        await manager.setForeground(false)
+        let first = try await manager.add(value("first"), name: "First")
+        let second = try await manager.add(value("second"), name: "Second")
+        await silent.silence()
+        var done = false
+        Task {
+            await manager.setForeground(true)
+            for _ in 0..<200 where await silent.asked < 2 { try await Task.sleep(for: .milliseconds(5)) }
+            for id in [first.id, second.id, first.id, second.id, first.id] { try await manager.select(id) }
+            done = true
+        }
+        for _ in 0..<500 where !done { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(done, "a switch waited on an engine that never winds down")
+        XCTAssertEqual(manager.activeID, first.id)
+    }
+
     func testRepeatedPairingAndFailedPersistenceLeaveExistingClientUsable() async throws {
         let store = FailingAgentCredentialStore()
         let identity = IdentityTransport()
@@ -95,7 +133,7 @@ final class AgentConnectionsTests: XCTestCase {
         AgentConnectionCredentials(address: "tcAddress", port: 24781, deviceID: id, deviceToken: CanonicalBase64URL.encode(Data(repeating: 7, count: 32)))
     }
     private func directory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let url = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }; return url
     }
@@ -424,6 +462,33 @@ final class AgentConnectionsTests: XCTestCase {
         try await reloaded.restore()
         XCTAssertEqual(reloaded.activeID, open.id)
         XCTAssertEqual(Set(reloaded.accounts.map(\.id)), [open.id, kept.id])
+    }
+
+    /// A server switched away from stays live for a while, so switching
+    /// back finds it there; once its time is up, it pauses.
+    func testALeftServerStaysLiveThenPauses() async throws {
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in IdentityTransport() })
+        manager.lingerDuration = .milliseconds(300)
+        await manager.setForeground(false)
+        let first = try await manager.add(value("first"), name: "First")
+        let second = try await manager.add(value("second"), name: "Second")
+        try await manager.select(first.id)
+        await manager.setForeground(true)
+        let engine = try XCTUnwrap(manager.syncEngine(for: first.id))
+        func live() async -> Bool { await engine.running }
+        for _ in 0..<100 where !(await live()) { try await Task.sleep(for: .milliseconds(5)) }
+        let live1 = await live(); XCTAssertTrue(live1)
+        try await manager.select(second.id)
+        try await Task.sleep(for: .milliseconds(100))
+        let live2 = await live(); XCTAssertTrue(live2, "left a moment ago, it is still live")
+        // Back in time: it never paused, and its time starts again when left.
+        try await manager.select(first.id)
+        try await manager.select(second.id)
+        try await Task.sleep(for: .milliseconds(200))
+        let live3 = await live(); XCTAssertTrue(live3)
+        for _ in 0..<200 where await live() { try await Task.sleep(for: .milliseconds(10)) }
+        let live4 = await live(); XCTAssertFalse(live4, "its time up, it paused")
+        await manager.setForeground(false)
     }
 
     func testRevocationStopsRetryAndBackgroundPauses() async throws {

@@ -338,7 +338,7 @@ final class DesktopSendButton: DesktopPressable {
         isAccessibilityElement = true
         accessibilityTraits = .button
         apply()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }

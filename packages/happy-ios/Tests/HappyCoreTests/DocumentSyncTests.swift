@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 @testable import HappyCore
@@ -105,7 +106,7 @@ final class DocumentSyncTests: XCTestCase {
     var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("document-sync-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("document-sync-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {

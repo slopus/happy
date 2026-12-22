@@ -17,7 +17,19 @@ import UIKit
 /// subscriber is told what they pay and thanked, with only Manage
 /// Subscriptions under it. Debug test runs can draw it as a no-charge preview.
 @MainActor
-final class SupportViewController: UIViewController {
+final class SupportViewController: UIViewController, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsSupport }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     typealias Metrics = CallSheetViewController.Metrics
 
     let offers: Offers
@@ -201,6 +213,7 @@ final class SupportViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
         // Once each time it is opened with Subscribe on it, not on coming
         // back to it from Manage Subscriptions or a sheet; a subscriber's
         // thank-you sells nothing.

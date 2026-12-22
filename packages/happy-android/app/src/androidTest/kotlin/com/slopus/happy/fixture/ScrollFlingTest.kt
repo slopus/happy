@@ -310,28 +310,39 @@ class ScrollFlingTest {
     }
 
     private fun fixedFling(trace: FrameTrace, onReleased: () -> Unit) {
+        val touches = ArrayList<String>()
+        trace.gesture(0, 1)
+        injectSwipe(up = false, touches)
+        trace.released()
+        onReleased()
+        SystemClock.sleep(2_500)
+        java.io.File(app.getExternalFilesDir(null), "scroll-home-paired-touch.csv").writeText("eventUptimeMs,injectedUptimeMs,action,x,y\n" + touches.joinToString("\n"))
+    }
+
+    // UiDevice.swipe timestamps each move after waiting for the previous
+    // frame. On a busy device the final pause can erase release velocity.
+    // Give both directions the same native input timeline as the paired run.
+    private fun injectSwipe(up: Boolean, touches: MutableList<String>? = null) {
         val x = device.displayWidth / 2f
         val high = device.displayHeight / 4f
         val low = device.displayHeight * 4 / 5f
         val down = SystemClock.uptimeMillis()
         val stepMillis = InstrumentationRegistry.getArguments().getString("touchStepMs")?.toLong() ?: 24L
-        val touches = ArrayList<String>()
-        trace.gesture(0, 1)
         for (step in 0..13) {
             val time = down + step * stepMillis
             val delay = time - SystemClock.uptimeMillis()
             if (delay > 0) SystemClock.sleep(delay)
             val action = when (step) { 0 -> MotionEvent.ACTION_DOWN; 13 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
-            val y = high + (low - high) * minOf(step, 12) / 12f
+            val distance = (low - high) * minOf(step, 12) / 12f
+            val y = if (up) low - distance else high + distance
             val event = MotionEvent.obtain(down, time, action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-            check(instrumentation.uiAutomation.injectInputEvent(event, true))
-            event.recycle()
-            touches += "$time,${SystemClock.uptimeMillis()},$action,$x,$y"
+            try {
+                check(instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+            touches?.add("$time,${SystemClock.uptimeMillis()},$action,$x,$y")
         }
-        trace.released()
-        onReleased()
-        SystemClock.sleep(2_500)
-        java.io.File(app.getExternalFilesDir(null), "scroll-home-paired-touch.csv").writeText("eventUptimeMs,injectedUptimeMs,action,x,y\n" + touches.joinToString("\n"))
     }
 
     // ---- measuring ----
@@ -341,13 +352,10 @@ class ScrollFlingTest {
     }
 
     private fun fling(away: Boolean, reverse: Boolean, trace: FrameTrace? = null, number: Int = 0) {
-        val x = device.displayWidth / 2
-        val low = device.displayHeight * 4 / 5
-        val high = device.displayHeight / 4
         // Away from the start of the list: content moves up, or down in a reversed list.
         val up = away != reverse
         trace?.gesture(number, if (up) -1 else 1)
-        if (up) device.swipe(x, low, x, high, 12) else device.swipe(x, high, x, low, 12)
+        injectSwipe(up)
         trace?.released()
         SystemClock.sleep(2_500)
     }

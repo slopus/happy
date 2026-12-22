@@ -89,6 +89,45 @@ final class AnalyticsTests: XCTestCase {
         ])
     }
 
+    func testRatingLinkCountsOncePerVisitIncludingATapBeforeVisibilityWasReported() async throws {
+        let http = http()
+        let analytics = started(http)
+        let visit = Analytics.RatingLinkVisit(analytics: analytics)
+        visit.shown()
+        visit.shown()
+        visit.tapped()
+        visit.shown()
+        visit.tapped()
+        let second = Analytics.RatingLinkVisit(analytics: analytics)
+        second.tapped()
+        second.tapped()
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.compactMap { $0["event"]?.stringValue }, [
+            "rating_link_shown", "rating_link_clicked", "rating_link_shown", "rating_link_clicked",
+        ])
+        XCTAssertTrue(AnalyticsEvent.ratingLinkShown.properties.isEmpty)
+        XCTAssertTrue(AnalyticsEvent.ratingLinkClicked.properties.isEmpty)
+    }
+
+    func testRatingLinkDropsUnsettledAndRevokedActivityAndStartsFreshAfterConsent() async throws {
+        let http = http()
+        let analytics = started(http, accounts: nil)
+        let visit = Analytics.RatingLinkVisit(analytics: analytics)
+        visit.tapped()
+        analytics.consent.settle([:], since: [:])
+        visit.shown()
+        let initial = try await sent(analytics, http)
+        XCTAssertEqual(initial.compactMap { $0["event"]?.stringValue }, ["rating_link_shown"])
+        analytics.consent.setDeviceOptOut(true)
+        visit.tapped()
+        await analytics.settle()
+        analytics.consent.setDeviceOptOut(false)
+        visit.tapped()
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.compactMap { $0["event"]?.stringValue }, ["rating_link_shown", "rating_link_shown", "rating_link_clicked"])
+        XCTAssertNotEqual(events.first?["properties"]?["distinct_id"], events.last?["properties"]?["distinct_id"])
+    }
+
     func testAppOpenedOnAColdStartAndAfterHalfAnHourAway() async throws {
         let http = http()
         let analytics = started(http)

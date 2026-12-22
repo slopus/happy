@@ -10,6 +10,8 @@
     <string name="conversation_empty">Nenhuma mensagem ainda.</string>
     <string name="conversation_read_only">Esta conversa é conduzida por outro agente e não aceita mensagens.</string>
     <string name="conversation_archived">Esta conversa está arquivada.</string>
+    <string name="conversation_task_archived">Esta tarefa está arquivada. Só a pessoa proprietária dela ou uma pessoa proprietária da equipe pode recuperá-la.</string>
+    <string name="conversation_task_archiving">Arquivando…</string>
     <string name="conversation_activity_awaiting_answer">Aguardando sua resposta</string>
     <string name="conversation_activity_waiting_for_model">Aguardando o modelo…</string>
     <string name="conversation_activity_thinking">Pensando…</string>
@@ -76,7 +78,7 @@
     <string name="conversation_media_no_app">Nada neste telefone abre este tipo de arquivo.</string>
     <string name="conversation_media_failed">Não foi possível abrir. Toque para tentar de novo.</string>
     <string name="conversation_picture_close">Fechar imagem</string>
-    <string name="conversation_chief_unavailable">Não foi possível abrir o Chief of Staff</string>
+    <string name="conversation_chief_unavailable">Não foi possível abrir %1$s</string>
     <string name="conversation_chief_missing">Não há um Chief of Staff neste computador.</string>
     <string name="conversation_mode_permission">Permissões</string>
     <string name="conversation_send">Enviar</string>
@@ -116,4 +118,17 @@
     <string name="conversation_change_speed">Velocidade %1$s → %2$s</string>
     <string name="conversation_speed_default">Padrão</string>
     <string name="conversation_speed_fast">Rápida</string>
+    <string name="conversation_failure_details">Detalhes</string>
+    <string name="conversation_failure_endpoint_url">URL do endpoint</string>
+    <string name="conversation_failure_model_sent">Modelo enviado</string>
+    <string name="conversation_failure_http_status">Status HTTP</string>
+    <string name="conversation_failure_error_code">Código de erro</string>
+    <string name="conversation_failure_copy_details">Copiar detalhes</string>
+    <string name="conversation_failure_copied">Copiado</string>
+    <string name="conversation_preview_open">Abrir prévia · %1$s</string>
+    <string name="conversation_preview_offline">O computador está offline.</string>
+    <string name="conversation_preview_upgrade">Atualize o Happy no computador para abrir esta prévia.</string>
+    <string name="conversation_preview_no_computer">Não há nenhum computador conectado a esta conversa.</string>
+    <string name="conversation_preview_unavailable">Não foi possível abrir a prévia. Tente novamente.</string>
+    <string name="send_unsupported_permission_mode">O Happy CLI desta sessão (v%2$s) não oferece suporte ao modo de permissão “%1$s”. Escolha outro modo para esta sessão ou atualize o Happy CLI nesse computador.</string>
 </resources>

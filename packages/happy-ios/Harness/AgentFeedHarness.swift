@@ -111,13 +111,15 @@ private actor FeedComputer: AgentTransport {
     private var clusters: [JSONValue]
     private var counter = 0
     private let live: Bool
+    private let liveOnAll: Bool
     private let filtering: Bool
     private var continuations: [AsyncThrowingStream<Data, Error>.Continuation] = []
     /// The live entry comes once, however often the stream opens again.
     private var arriving = false
     private(set) var requested: [String] = []
 
-    init(live: Bool, filtering: Bool = true) {
+    init(live: Bool, filtering: Bool = true, liveOnAll: Bool = false) {
+        self.liveOnAll = liveOnAll
         self.live = live
         self.filtering = filtering
         let now = Date().timeIntervalSince1970 * 1000
@@ -259,6 +261,12 @@ private actor FeedComputer: AgentTransport {
             let subjects = filtering ? query.first { $0.name == "subjects" }?.value.map { $0.split(separator: ",").map(String.init) } : nil
             let view = query.first { $0.name == "view" }?.value
             let highlights = query.first { $0.name == "highlights" }?.value == "true"
+            // In the UI test the first visit reads all existing entries. Send
+            // a new one only after the person switches to All.
+            if liveOnAll, !highlights, !arriving {
+                arriving = true
+                Task { try? await Task.sleep(for: .seconds(2)); await self.arrive() }
+            }
             let about = items.map(Self.marked).filter { item in
                 (subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true) && (view.map { item["view"]?.stringValue == $0 } ?? true)
                     && (!highlights || item["highlight"]?.boolValue == true)
@@ -553,7 +561,8 @@ final class AgentFeedHarness {
     }
 
     private func open(window: HarnessWindow, arguments: [String]) async {
-        let computer = FeedComputer(live: arguments.contains("-live"), filtering: !arguments.contains("-noSubjectFilter"))
+        let computer = FeedComputer(live: arguments.contains("-live"), filtering: !arguments.contains("-noSubjectFilter"),
+                                    liveOnAll: arguments.contains("-liveOnAll"))
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-feed",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,

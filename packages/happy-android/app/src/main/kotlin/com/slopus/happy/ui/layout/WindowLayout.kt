@@ -260,6 +260,14 @@ fun Modifier.contentMaxWidth(layout: WindowLayout): Modifier =
         .widthIn(max = layout.contentMaxWidth)
         .fillMaxWidth()
 
+/** Where [contentMaxWidth] puts the column in a pane [width] pixels wide: its left edge and its width, for what lays out across the pane itself. */
+fun WindowLayout.contentColumn(width: Int, density: androidx.compose.ui.unit.Density): Pair<Int, Int> = with(density) {
+    val left = maxOf(content.gutter, safeLeft, 0.dp).roundToPx()
+    val room = (width - left - maxOf(content.gutter, safeRight, 0.dp).roundToPx()).coerceAtLeast(0)
+    val column = if (contentMaxWidth.value.isFinite()) minOf(room, contentMaxWidth.roundToPx()) else room
+    left + (room - column) / 2 to column
+}
+
 /**
  * SessionView.tsx `CenteredInputWidth`: the content column, then
  * [horizontalPadding] on each side inside it, so the bars over the composer

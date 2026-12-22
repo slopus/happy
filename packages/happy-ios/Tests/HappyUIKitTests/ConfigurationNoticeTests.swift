@@ -26,7 +26,7 @@ final class ConfigurationNoticeTests: XCTestCase {
         key.catalog = catalog
         return ConfigurationChange.of(.init(before: before, after: after)).map { change in
             let item = ChatItem(id: change.id(messageId: "m"), role: .configuration(change), pieces: [], delivery: .sent)
-            return ChatPlanner.plan(item, key: key, copied: false, syntax: CodeSyntaxService())
+            return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
         }
     }
 

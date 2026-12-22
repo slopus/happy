@@ -6,7 +6,7 @@
 <resources>
     <string name="cloud_connect_row">Conectar a Happy Cloud</string>
     <string name="cloud_title">Happy Cloud</string>
-    <string name="cloud_role_owner">Propietario</string>
+    <string name="cloud_role_owner">Titular</string>
     <string name="cloud_role_member">Miembro</string>
     <string name="cloud_create">Crea tu servidor</string>
     <string name="cloud_create_detail">Ponle nombre al nuevo servidor de tu equipo. Siempre puedes cambiarlo más tarde.</string>
@@ -21,24 +21,24 @@
     <string name="cloud_name_taken">%1$s ya está en uso.</string>
     <string name="cloud_name_reserved">%1$s está reservado.</string>
     <string name="cloud_failed">Algo salió mal. Inténtalo de nuevo.</string>
-    <string name="cloud_unreachable">No se pudo conectar con Happy Cloud. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="cloud_unreachable">Happy no pudo conectarse a Happy Cloud. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="cloud_connecting">Conectando con %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s no respondió a tiempo. Inténtalo de nuevo o vuelve a Tus servidores.</string>
+    <string name="cloud_connect_timed_out">Happy no pudo conectarse a %1$s a tiempo. Revisa tu conexión e inténtalo de nuevo, o vuelve a Tus servidores.</string>
     <string name="cloud_back_to_servers">Volver a Tus servidores</string>
     <string name="cloud_session_expired">Tu sesión de Happy Cloud terminó. Vuelve a iniciar sesión para abrir, crear o unirte a un servidor. Los servidores que ya están en este teléfono siguen conectados.</string>
     <string name="cloud_members">Miembros</string>
     <string name="cloud_leave">Salir del servidor</string>
     <string name="cloud_leave_confirm_title">¿Salir de %1$s?</string>
     <string name="cloud_leave_confirm_message">Perderás sus agentes y tareas en todos tus dispositivos. Puedes volver con un nuevo enlace de invitación.</string>
-    <string name="cloud_leave_last_owner">Eres su único propietario, así que no puedes salir.</string>
+    <string name="cloud_leave_last_owner">Nadie más tiene el rol de titular, así que no puedes salir.</string>
     <string name="cloud_test_title">Inicia sesión con una cuenta de prueba.</string>
     <string name="cloud_test_login">Usuario</string>
     <string name="cloud_test_password">Contraseña</string>
     <string name="cloud_test_sign_in">Iniciar sesión</string>
     <string name="cloud_test_wrong">El usuario o la contraseña no son correctos.</string>
     <string name="cloud_test_locked">Demasiados intentos. Vuelve a intentarlo en %1$d min.</string>
-    <string name="cloud_role_admin">Administrador</string>
-    <string name="cloud_role_viewer">Lector</string>
+    <string name="cloud_role_admin">Admin</string>
+    <string name="cloud_role_viewer">Solo lectura</string>
     <string name="cloud_slide_cloud_body">Un plano de control reforzado y de alto rendimiento para tus agentes, alojado por Happy.</string>
     <string name="cloud_slide_teams_title">Hecho para equipos</string>
     <string name="cloud_slide_teams_body">Colabora con tu equipo en tareas y documentos y comparte un feed.</string>
@@ -47,9 +47,9 @@
     <string name="cloud_slide_permissions_title">Permisos programables</string>
     <string name="cloud_slide_permissions_body">Decide qué puede ver y hacer cada agente, y mantén cada uno aislado.</string>
     <string name="cloud_slide_yours_title">Sin ataduras</string>
-    <string name="cloud_slide_yours_body">Nunca atado al cómputo de otros. Usa el nuestro o el tuyo, y obtén tokens y RAM de donde quieras.</string>
+    <string name="cloud_slide_yours_body">Sin depender del cómputo de nadie. Usa el nuestro o el tuyo, y obtén tokens y RAM de donde quieras.</string>
     <string name="cloud_slide_source_title">Código abierto privado</string>
-    <string name="cloud_slide_source_body">Compartimos cada línea de Happy Cloud con clientes seleccionados y empresas de seguridad para que la revisen.</string>
+    <string name="cloud_slide_source_body">Compartimos cada línea de Happy Cloud con una selección de clientes y empresas de seguridad para que la revisen.</string>
     <string name="cloud_servers_detail">Abre cualquier servidor en el que esté tu cuenta.</string>
     <string name="cloud_create_first_detail">Ponle nombre al primer servidor de tu equipo. Siempre puedes cambiarlo más tarde.</string>
     <string name="cloud_sign_in_apple">Iniciar sesión con Apple</string>
@@ -77,7 +77,7 @@
     <string name="cloud_invite_title">Únete a %1$s</string>
     <string name="cloud_invite_detail">%1$s · Te unirás como %2$s.</string>
     <string name="cloud_invite_sign_in">Inicia sesión para unirte</string>
-    <string name="cloud_invite_wrong_email">Usa el correo invitado</string>
+    <string name="cloud_invite_wrong_email">Usa el correo de la invitación</string>
     <string name="cloud_invite_title_invalid">Invitación no válida</string>
     <string name="cloud_invite_title_expired">Invitación caducada</string>
     <string name="cloud_invite_title_revoked">Invitación revocada</string>
@@ -117,7 +117,7 @@
     <string name="cloud_account_waitlist_joined_title">¡Estás en la lista de espera!</string>
     <string name="cloud_waitlist_admitted_title">¡El servidor de Happy Cloud %1$s ya está listo para ti!</string>
     <string name="cloud_waitlist_admitted_body">Ya no estás en la lista de espera. Toca para terminar de configurarlo.</string>
-    <string name="cloud_account_waitlist_pair">Configurar Happy en mi equipo</string>
+    <string name="cloud_account_waitlist_pair">Configurar Happy en mi ordenador</string>
     <string name="cloud_account_waitlist_secured">Reservado</string>
     <string name="cloud_account_waitlist_message">¿No quieres esperar tu turno? Escríbeme :D</string>
     <string name="cloud_account_waitlist_email">Envíame un email</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">Usa de 3 a 32 letras minúsculas, dígitos o guiones.</string>
     <string name="cloud_account_waitlist_handle_check_failed">No se pudo comprobar %1$s. Revisa tu conexión.</string>
     <string name="cloud_account_waitlist_join_failed">No se pudo unir a la lista, así que %1$s aún no está reservado. Inténtalo de nuevo.</string>
+    <string name="cloud_server_private_title">Personal</string>
+    <string name="cloud_server_private_subtitle">Privado · solo tú</string>
+    <string name="cloud_server_onboarding_title">Servidor nuevo</string>
+    <string name="cloud_server_onboarding_subtitle">Necesita configuración</string>
+    <string name="cloud_server_continue_label">Seguir configurando %1$s</string>
 </resources>

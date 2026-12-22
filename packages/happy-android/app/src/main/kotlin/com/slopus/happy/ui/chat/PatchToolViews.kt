@@ -74,7 +74,7 @@ internal fun CodexPatchView(
 
 @Composable
 private fun PatchFile(file: String, change: PatchEntry, env: ToolEnvironment, footer: (@Composable () -> Unit)?, onPress: (() -> Unit)?) {
-    val palette = if (HappyTheme.colors.dark) DarkDiffPalette else LightDiffPalette
+    val palette = chatDiffPalette(HappyTheme.colors)
     val path = resolvePath(file, env.path)
     val movePath = change.movePath?.let { resolvePath(it, env.path) }
     val fileName = file.substringAfterLast('/')

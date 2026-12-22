@@ -28,6 +28,16 @@ This will:
 3. Allow real-time session control — all communication is end-to-end encrypted
 4. Start new sessions directly from your phone or web while your computer is online
 
+Use `--model` to choose a specific Claude model for a session.
+
+```bash
+happy --model claude-opus-5-6
+happy --model claude-sonnet-5-6
+```
+
+Earlier IDs such as `claude-opus-5-5` and `claude-sonnet-5-5` still work.
+Omit `--model` to let Claude Code use your configured default.
+
 ### More agents
 
 ```

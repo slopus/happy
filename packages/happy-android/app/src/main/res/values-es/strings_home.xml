@@ -71,7 +71,7 @@
     <string name="home_create_directory_message">El directorio «%1$s» no existe. ¿Quieres crearlo?</string>
     <string name="home_dock_kind_session">Sesión</string>
     <string name="home_dock_bot_kind">Qué crear</string>
-    <string name="home_dock_bot_lede">Los bots son compañeros virtuales ideales para trabajo recurrente como lanzamientos, análisis de la competencia o encargarse de una gran funcionalidad en varios proyectos y worktrees</string>
+    <string name="home_dock_bot_lede">Los bots son colegas virtuales ideales para trabajo recurrente como lanzamientos, análisis de la competencia o encargarse de una gran funcionalidad en varios proyectos y worktrees</string>
     <string name="home_dock_bot_name_placeholder">Ponle nombre a tu bot</string>
     <string name="home_dock_create_bot">Crear bot</string>
     <string name="home_dock_creating_bot">Creando bot…</string>
@@ -91,9 +91,14 @@
     <string name="home_first_message_failed">No se pudo enviar el primer mensaje</string>
     <string name="home_not_signed_in">No has iniciado sesión</string>
     <string name="home_bot_name_empty">Ponle un nombre al bot</string>
-    <string name="home_bot_name_too_long">El nombre de un bot tiene como máximo %1$d caracteres</string>
     <string name="home_bot_name_control">El nombre de un bot no puede contener saltos de línea ni caracteres de control</string>
     <string name="home_worktree_unreachable">No se pudo conectar con la máquina</string>
     <string name="home_worktree_not_git">No es un repositorio Git</string>
     <string name="home_worktree_failed">No se pudo crear el worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">El nombre de un bot tiene como máximo %1$d carácter</item>
+        <item quantity="many">El nombre de un bot tiene como máximo %1$d caracteres</item>
+        <item quantity="other">El nombre de un bot tiene como máximo %1$d caracteres</item>
+    </plurals>
+    <string name="machine_unknown_name">Máquina desconocida</string>
 </resources>

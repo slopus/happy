@@ -70,7 +70,7 @@ public enum WorkspaceChanges {
     /// What a failed read says in the list: the computer's own words, or ours.
     static func failure(_ error: any Error) -> any Error {
         switch error {
-        case AgentClientError.status(413, _, _): SessionActionError.failed("This file is too large to preview on the phone.")
+        case AgentClientError.status(413, _, _): SessionActionError.failed(L.native_workspaceChanges_thisFileIsToo)
         case AgentClientError.status(_, _, let message?) where !message.isEmpty: SessionActionError.failed(message)
         default: error
         }

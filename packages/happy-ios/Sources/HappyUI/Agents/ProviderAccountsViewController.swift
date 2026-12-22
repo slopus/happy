@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -161,32 +162,37 @@ final class ProviderAccountsModel {
     }
 }
 
-/// The account's vendor mark on a tile, as the provider chooser draws them.
+/// The account's vendor mark on a tile, as the provider chooser draws them:
+/// desktop's marks (`AssistantMark`) in white, OpenAI's for Codex, Claude's
+/// and Grok's, all three filling one square so none looks smaller.
 @MainActor
 enum ProviderAccountMark {
     static func apply(_ type: String, to row: inout SettingsRow) {
         switch type {
         case "codex": row.icon = ("sparkles-outline", .green); row.image = codex
         case "claude": row.icon = ("sparkles-outline", .orange); row.image = claude
+        case "grok": row.icon = ("sparkles-outline", .gray); row.image = grok
         default: row.icon = ("flash-outline", .gray)
         }
         row.squareImage = row.image != nil
     }
 
     // Drawn once: a new picture on every reload would dissolve in again.
-    private static let codex = tile("icon-gpt", Palette.settingsTileGreen)
-    private static let claude = tile("icon-claude", Palette.settingsTileOrange)
+    static let codex = tile(.openai, Palette.settingsTileGreen)
+    static let claude = tile(.claude, Palette.settingsTileOrange)
+    static let grok = tile(.grok, Palette.settingsTileGray)
 
-    private static func tile(_ name: String, _ fill: ColorToken) -> UIImage? {
-        guard let mark = UIImage.happy(name) else { return nil }
+    private static func tile(_ mark: AssistantMark, _ fill: ColorToken) -> UIImage? {
         let side = SettingsLayout.Metrics.tile, size = SettingsLayout.Metrics.glyph * 0.9
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+        let scale = size / AssistantMark.viewBox.width
+        let origin = CGPoint(x: (side - size) / 2, y: (side - size) / 2)
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { renderer in
             UIColor(fill).setFill()
             UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: SettingsLayout.Metrics.tileRadius).fill()
-            let fit = min(size / mark.size.width, size / mark.size.height)
-            let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
-            mark.withTintColor(.white, renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2, width: drawn.width, height: drawn.height))
+            let context = renderer.cgContext
+            context.addPath(mark.path.applying(scale: scale, offset: origin).cgPath)
+            context.setFillColor(UIColor.white.cgColor)
+            context.fillPath(using: .evenOdd)
         }
     }
 }
@@ -226,6 +232,8 @@ final class ProviderStatusDot: UIView {
 /// its login is doing; a tap opens the account's own page. Only accounts
 /// switched on are listed: nothing runs on one that's off.
 final class ProviderAccountsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .providerAccounts }
+
     let model: ProviderAccountsModel
     private var watch: Watch?
     private var dots: [String: ProviderStatusDot] = [:]
@@ -306,6 +314,8 @@ final class ProviderAccountsViewController: SettingsPageViewController {
 /// expiry, the last renewal error); then Sign in again, and Update token
 /// for Claude, with what signing in here means said under them.
 final class ProviderAccountViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .providerAccount }
+
     let model: ProviderAccountsModel
     let accountId: String
     private var watch: Watch?
@@ -451,10 +461,13 @@ final class ProviderAccountViewController: SettingsPageViewController {
             field.textContentType = .password
             field.accessibilityIdentifier = "provider-token-field"
         }
-        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel) { _ in
+            Analytics.shared.controlUsed(.cancel, on: .providerAccount)
+        })
         alert.addAction(UIAlertAction(title: Text.save, style: .default) { [weak self, weak alert] _ in
             let token = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !token.isEmpty else { return }
+            Analytics.shared.controlUsed(.save, on: .providerAccount)
             self?.save(token)
         })
         present(alert, animated: true)
@@ -463,14 +476,18 @@ final class ProviderAccountViewController: SettingsPageViewController {
     private func save(_ token: String) {
         typealias Text = Strings.ProviderAccounts
         let model = model, id = accountId
+        let attempt = Analytics.shared.configStarted(.providerConnect, on: .providerAccount,
+                                                     provider: model.account(id).map { .init(type: $0.type) })
         Task { @MainActor [weak self] in
             do {
                 let signIn = try await model.client.saveProviderToken(id, token: token)
+                attempt.succeeded()
                 model.keep(signIn)
                 model.load()
                 guard let self else { return }
                 Alerts.show(Text.tokenSaved, nil, on: self)
             } catch {
+                attempt.ended(error)
                 let refusal = ProviderSignInRefusal(error)
                 model.refused(refusal)
                 guard let self else { return }

@@ -55,6 +55,7 @@
     <string name="artifact_kind_video">Video</string>
     <string name="artifact_kind_document">File</string>
     <string name="artifact_kind_unknown">Artefatto</string>
+    <string name="artifact_kind_model">Modello 3D</string>
     <string name="artifact_kind_app">App</string>
 
     <string name="artifact_card_kind_image_series">Serie di immagini</string>
@@ -69,9 +70,11 @@
     <string name="reference_unavailable_workspace">uno spazio di lavoro non disponibile</string>
     <string name="reference_unavailable_project">un progetto non disponibile</string>
     <string name="reference_unavailable_service">un servizio non disponibile</string>
-    <string name="reference_unavailable_user">un utente non disponibile</string>
+    <string name="reference_unavailable_user">una persona non disponibile</string>
     <string name="reference_unavailable_surface">uno spazio non disponibile</string>
     <string name="reference_unavailable">un riferimento non disponibile</string>
+    <string name="reference_no_access_agent">un agente a cui non hai accesso</string>
+    <string name="reference_no_access_agent_note">Non hai accesso a questa conversazione.</string>
 
     <string name="artifact_history">Cronologia</string>
     <string name="artifact_history_version">Versione %1$s</string>
@@ -83,7 +86,7 @@
     <string name="artifact_diff_since">Modifiche dalla versione %1$s</string>
 
     <string name="artifact_delete_title">Eliminare «%1$s»?</string>
-    <string name="artifact_delete_message">Viene eliminato per tutti su questo computer. Le chat che lo mostravano diranno che è stato eliminato.</string>
+    <string name="artifact_delete_message">Viene eliminato per tutte le persone su questo computer. Le chat che lo mostravano diranno che è stato eliminato.</string>
     <string name="artifact_delete_failed">Impossibile eliminare questo artefatto.</string>
 
     <string name="feed_activity">Attività</string>
@@ -117,9 +120,9 @@
     <string name="feed_you">Tu</string>
     <string name="feed_two">%1$s e %2$s</string>
     <plurals name="feed_others">
-        <item quantity="one">%1$s e %2$d altro</item>
-        <item quantity="many">%1$s e altri %2$d</item>
-        <item quantity="other">%1$s e altri %2$d</item>
+        <item quantity="one">%1$s e %2$d in più</item>
+        <item quantity="many">%1$s e %2$d in più</item>
+        <item quantity="other">%1$s e %2$d in più</item>
     </plurals>
     <plurals name="feed_unread">
         <item quantity="one">%1$d non letto</item>
@@ -154,9 +157,6 @@
     <string name="artifact_name">Nome</string>
     <string name="artifact_create_failed">Non è stato possibile crearlo.</string>
     <string name="artifact_rename_failed">Non è stato possibile rinominarlo.</string>
-    <string name="artifact_picture_choose">Scegli immagine…</string>
-    <string name="artifact_picture_change">Cambia immagine…</string>
-    <string name="artifact_picture_remove">Rimuovi immagine</string>
     <string name="artifact_picture_failed">Non è stato possibile cambiare l’immagine.</string>
     <string name="feed_team_view">Team</string>
     <string name="feed_team_empty_title">Ancora niente dal team</string>

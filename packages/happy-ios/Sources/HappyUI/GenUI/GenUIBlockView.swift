@@ -96,12 +96,12 @@ final class GenUIAnswers {
             told.setObject(held, forKey: client)
             return held
         }()
-        let now = Dictionary(grouping: results) { "\($0.artifactId)/\($0.version)" }
+        let now = Dictionary(grouping: results) { $0.card.answersKey }
         let before = held.by[agentId] ?? [:]
         held.by[agentId] = now.isEmpty ? nil : now
         for key in Set(before.keys).union(now.keys) {
-            guard let named = (now[key] ?? before[key])?.first else { continue }
-            of(client, artifactId: named.artifactId, version: named.version).join(toldResults(held, key))
+            guard (now[key] ?? before[key])?.first != nil else { continue }
+            of(client, key: key).join(toldResults(held, key))
         }
     }
 
@@ -150,7 +150,7 @@ final class GenUIAnswers {
     /// shows. A version never changes, so they are kept while it is among
     /// the client's latest `limit`.
     static func of(_ client: AnyObject, artifactId: String, version: Int) -> GenUIAnswers {
-        of(client, key: "\(artifactId)/\(version)")
+        of(client, key: GenUICard.version(artifactId: artifactId, version: version).answersKey)
     }
 
     static func message(_ client: AnyObject, identity: String) -> GenUIAnswers {
@@ -183,6 +183,9 @@ final class GenUIAnswers {
 final class GenUIInteraction {
     var onAction: ((_ key: String, _ action: GenUIAction) -> Void)?
     var onViewer: ((_ key: String, _ group: String, _ index: Int) -> Void)?
+    /// A form's option was tapped: its field's name and the option's
+    /// value, nil for "Other" (`GenUIForm.pick`).
+    var onPick: ((_ name: String, _ value: String?) -> Void)?
     /// Draws the document's glyphs again, a saved one's check among them.
     var redraw: (() -> Void)?
     private(set) var answers = GenUIAnswers()
@@ -239,9 +242,11 @@ final class GenUIInteraction {
 
     /// A done element keeps its label and colours, its leading glyph a
     /// check (a failed one's an `x` in the danger tone); a pressable row
-    /// that is done takes the accent's soft ground. VoiceOver hears "Set
-    /// up" (a plugin), "Saved" (a secret) or "Failed". Its state can go
-    /// back to none: an optimistic mark the server didn't take.
+    /// that is done takes the accent's soft ground, as does an applied
+    /// handbook button, which takes no more presses. VoiceOver hears "Set
+    /// up" (a plugin), "Applied" (handbook pages), "Saved" (a secret) or
+    /// "Failed". Its state can go back to none: an optimistic mark the
+    /// server didn't take.
     fileprivate func showSaved(_ key: String) {
         guard let mark = secrets[key] else { return }
         let state = answers.state(key)
@@ -255,9 +260,18 @@ final class GenUIInteraction {
                 glyph.state = state
                 redraw?()
             }
+            // Applied pages are done for good: the button keeps the chosen look and takes no more presses.
+            if mark.applies, state == .done {
+                mark.node.onPress = nil
+                mark.node.pressedOpacity = nil
+                mark.node.updateStyle { style in
+                    style.backgroundColor = Color(GenUITone.accent.fill)
+                    style.borderColor = Color(GenUITone.accent.ink)
+                }
+            }
         }
         mark.node.accessibility.hint = switch state {
-        case .done: mark.plugin ? Strings.GenUI.setUp : Strings.GenUI.saved
+        case .done: mark.plugin ? Strings.GenUI.setUp : mark.applies ? Strings.GenUI.applied : Strings.GenUI.saved
         case .failed: Strings.GenUI.failed
         case .none: nil
         }
@@ -266,6 +280,8 @@ final class GenUIInteraction {
     /// An element was activated: report it, and if it's in a group, mark it
     /// and close the rest. A closed group reports nothing more.
     func activate(_ key: String, _ action: GenUIAction, group: String?) {
+        // A form's answer is the server's to mark, never a choice made here.
+        if case .submit = action { return onAction?(key, action) ?? () }
         if let group {
             guard chosen[group] == nil else { return }
             answers.choose(group, key: key)
@@ -316,6 +332,8 @@ final class GenUIBlockView: UIView {
     private var snapping: [GenUICarouselSnap] = []
     private var loading: Task<Void, Never>?
     private var pictures: [Task<Void, Never>] = []
+    /// Where the built document's pictures are read from.
+    private var pictureFiles: (any GenUIFiles)?
     /// The planner and width shown, or on their way, whose document it is,
     /// and what its elements may run.
     private var shown: (planner: GenUIPlanner, width: CGFloat, identity: String?, runs: GenUIRuns)?
@@ -323,13 +341,18 @@ final class GenUIBlockView: UIView {
     var identity: String? { shown?.identity }
     /// What its elements may run, as `show` was told.
     var runs: GenUIRuns? { shown?.runs }
-    /// The version a conversation shows in it (`apply(_: GenUIEmbed)`).
-    var conversationVersion: (artifactId: String, version: Int)?
+    /// The tool call a conversation shows in it (`apply(_: GenUIMessageEmbed)`).
     var conversationMessage: String?
+    /// The form its document's fields show and send through; nil draws
+    /// them read-only, as first given.
+    var form: GenUIForm? {
+        didSet { if form !== oldValue { bindForm() } }
+    }
+    private var formBinding: GenUIFormBinding?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: GenUIBlockView, _) in view.redraw() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: GenUIBlockView, _) in view.redraw() }
         interaction.redraw = { [weak self] in self?.redraw() }
     }
 
@@ -337,8 +360,11 @@ final class GenUIBlockView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // A conversation's card, put in the conversation after it was given its version.
-        if window != nil { sharesAnswers() }
+        // A conversation's tool call, put in the conversation after it was given its document.
+        if window != nil {
+            sharesAnswers()
+            loadPictures()
+        }
     }
 
     deinit {
@@ -389,8 +415,44 @@ final class GenUIBlockView: UIView {
         self.host = host
         snapping = []
         interaction.adopt(built.choices, secrets: built.secrets)
+        bindForm()
         // Built for the appearance of its time; catch up with this one.
         if built.dark != dark { redraw() }
+        pictureFiles = files
+        pictures = []
+        // A conversation's card reads its pictures through the conversation, once it is in it.
+        if window != nil { loadPictures() }
+        setNeedsLayout()
+        onHeight?(built.plan.size.height)
+    }
+
+    /// The built document's fields, drawn from its form, with their native
+    /// controls laid over them.
+    private func bindForm() {
+        formBinding?.controls.removeFromSuperview()
+        formBinding = nil
+        guard let built, !built.form.isEmpty || built.plan.root.flattened().contains(where: { if case .input = $0.placed.mark { true } else { false } }),
+              let planner = shown?.planner else { return }
+        let form = form ?? {
+            // Not a tool call's: its fields as first given, read-only.
+            let local = GenUIForm(identity: "local")
+            local.update(document: planner.document, state: nil, served: false, call: nil)
+            return local
+        }()
+        let binding = GenUIFormBinding(form: form, nodes: built.form, plan: built.plan) { [weak self] in self?.dark ?? false }
+        formBinding = binding
+        interaction.onPick = { [weak form, weak binding] name, value in
+            guard let form, form.pick(name, value) else { return }
+            binding?.controls.focusOther(name)
+        }
+        addSubview(binding.controls)
+        setNeedsLayout()
+    }
+
+    /// Reads the built document's pictures, once per build.
+    private func loadPictures() {
+        guard let built, pictures.isEmpty, !built.images.isEmpty else { return }
+        let files = pictureFiles
         let scale = traitCollection.displayScale
         pictures = built.images.map { node, file, side in
             let pixels = Int((side * scale).rounded(.up))
@@ -399,8 +461,6 @@ final class GenUIBlockView: UIView {
                 node.drawing = GenUIPictureDrawing(image: image)
             }
         }
-        setNeedsLayout()
-        onHeight?(built.plan.size.height)
     }
 
     /// Redraws what follows light and dark; Ultraview draws it off the main thread.
@@ -427,6 +487,7 @@ final class GenUIBlockView: UIView {
         super.layoutSubviews()
         guard let built else { return }
         host?.frame = CGRect(origin: .zero, size: built.plan.size)
+        formBinding?.controls.frame = CGRect(origin: .zero, size: built.plan.size)
     }
 }
 

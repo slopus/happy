@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.artifacts
 
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.inspector.WindowInspector
 import android.webkit.WebView
@@ -27,11 +30,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
-import com.slopus.happy.artifacts.ArtifactPageMode
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.browser.LocalSocket
 import com.slopus.happy.connection.RequestCategory
@@ -39,7 +42,6 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.conversation.ConversationRow
-import com.slopus.happy.references.References
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.userMessageBubblePalette
 import com.slopus.happy.ui.conversation.ConversationRowActions
@@ -52,7 +54,6 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,7 +70,7 @@ import kotlin.concurrent.thread
  * An artifact that runs as an app (happy-agent's docs/DESIGN.md §1.8), on a
  * device: a canvas game over a made-up agent that exists only in this
  * test's memory, its files served to the real BrowserProxy by a byte-level
- * fake daemon. Inline it is a card; opened, it is full screen with the bars
+ * fake daemon. In a chat it is only its card; opened, it is full screen with the bars
  * hidden, never scrolls or zooms, and back or the × closes it and gives the
  * bars back. Screenshots go to the app's files, `app-mode/`.
  */
@@ -157,11 +158,6 @@ class ArtifactAppDeviceTest {
         }
         val client = AgentClient(Agent(), "device-token")
         val files = ArtifactClient(client)
-        val pages = InlinePages(
-            prepare = { _, _ -> error("an app is never prepared inline") },
-            onOpen = {},
-            mode = { id, page -> ArtifactPageMode.of(files, id, page.version, page.entry) },
-        )
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
         content = {
             HappyTheme {
@@ -169,9 +165,9 @@ class ArtifactAppDeviceTest {
                     Column(Modifier.safeDrawingPadding().padding(top = 24.dp)) {
                         Text("A chat with an app in it", Modifier.padding(16.dp), color = HappyTheme.colors.text)
                         ConversationRowView(
-                            ConversationRow.Artifact("r1", ID, "Paddle", "html", 1, "latest", page = References.Page(1, "index.html")),
+                            ConversationRow.Artifact("r1", ID, "Paddle", "html", 1, "latest"),
                             userMessageBubblePalette(null, HappyTheme.colors.dark),
-                            ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) }, onOpenArtifact = { open = true }, pages = pages),
+                            ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) }, onOpenArtifact = { open = true }),
                         )
                     }
                     if (open) {
@@ -262,13 +258,20 @@ class ArtifactAppDeviceTest {
     }
 
     private fun openApp() {
-        device.findObject(By.text("Open")).click()
+        device.findObject(By.text("Paddle")).click()
         var seen = ""
         try {
             waitFor("the app's page") { js("document.documentElement.getAttribute('data-happy-page-mode') + ' ' + location.href").also { seen = it }.startsWith("app ") }
         } catch (e: AssertionError) {
             shot("failed-open")
             throw AssertionError("${e.message}: last saw $seen, open=$open, closes=$closes")
+        }
+        // Android's one-time immersive mode tutorial covers the app's close
+        // button and intercepts Back on a fresh device. Dismiss only that tip.
+        val tutorial = By.text("Viewing full screen")
+        if (device.wait(Until.hasObject(tutorial), 2_000)) {
+            device.findObject(By.text("Got it")).click()
+            check(device.wait(Until.gone(tutorial), 5_000)) { "fullscreen tutorial is still covering the page" }
         }
         // Its first frames drawn.
         Thread.sleep(1_000)
@@ -277,10 +280,8 @@ class ArtifactAppDeviceTest {
     }
 
     @Test fun anAppOpensFullScreenNeverScrollsAndBackOrCloseLeaves() {
-        // Inline: a card that says App and Open, never a live page.
-        waitFor("the card") { device.hasObject(By.text("Open")) }
-        assertTrue(device.hasObject(By.text("App")))
-        assertNotNull(device.hasObject(By.text("Paddle")))
+        // In the chat: its card, never a live page.
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         shot("01-inline-card")
         assertTrue("bars before", barsVisible(dialog = false))
 
@@ -336,7 +337,7 @@ class ArtifactAppDeviceTest {
             Thread.sleep(1_000)
             show()
         }
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         fun px(script: String) = js(script).removeSuffix("px").toFloat()
         fun inset(side: String) = px("getComputedStyle(document.documentElement).getPropertyValue('--happy-app-inset-$side')")
@@ -359,7 +360,7 @@ class ArtifactAppDeviceTest {
      * swipe comes from outside, `adb shell input swipe 2 1200 500 1200 250`.
      */
     @Test fun theBackGestureCloses() {
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         assertFalse("bars hidden", barsVisible(dialog = true))
         val (w, h) = device.displayWidth to device.displayHeight
@@ -373,7 +374,7 @@ class ArtifactAppDeviceTest {
     @Test fun screenshotSet() {
         val (w, h) = device.displayWidth to device.displayHeight
         val side = if (w > h) "landscape" else "portrait"
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         shot("$side-1-inline-card")
         openApp()
         assertFalse("bars hidden in the app", barsVisible(dialog = true))
@@ -405,7 +406,27 @@ class ArtifactAppDeviceTest {
     /** A short pull down from the screen's top edge. */
     private fun swipeDownFromTheTop() {
         val dp = instrumentation.targetContext.resources.displayMetrics.density
-        device.swipe(device.displayWidth / 2, (4 * dp).toInt(), device.displayWidth / 2, (84 * dp).toInt(), 12)
+        // Stay clear of a centered camera cutout and within the 24 dp
+        // reveal strip. Complete the 8 dp drag without opening the shade.
+        // UiDevice.swipe can wait for an accessibility event after the up,
+        // spending most of the three seconds before we can check the button.
+        val x = device.displayWidth * 0.25f
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y * dp, 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                check(instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+        touch(MotionEvent.ACTION_DOWN, 20)
+        for (y in 24..40 step 4) {
+            SystemClock.sleep(16)
+            touch(MotionEvent.ACTION_MOVE, y)
+        }
+        touch(MotionEvent.ACTION_UP, 40)
     }
 
     private fun pageClose() = js("document.documentElement.getAttribute('data-happy-app-close') + ' ' + ['x', 'y', 'width', 'height'].map(s => getComputedStyle(document.documentElement).getPropertyValue('--happy-app-close-' + s)).join(' ')")
@@ -419,7 +440,7 @@ class ArtifactAppDeviceTest {
     @Test fun theCloseButtonGoesWhereThePageAsks() {
         for (where in listOf("top-end", "bottom-start")) {
             corner = where
-            waitFor("the card") { device.hasObject(By.text("Open")) }
+            waitFor("the card") { device.hasObject(By.text("Paddle")) }
             openApp()
             val told = pageClose()
             assertTrue(told, told.startsWith("$where ") && told.endsWith("48px 48px"))
@@ -438,16 +459,28 @@ class ArtifactAppDeviceTest {
             waitFor("closed by happyApp.close()", 10_000) { !open }
         }
         corner = "none"
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         val told = pageClose()
         assertEquals("none 0px 0px 0px 0px", told)
         assertFalse("no button", device.hasObject(By.desc("Close")))
         shot("close-none-hidden")
-        swipeDownFromTheTop()
-        // At once, with no wait for an idle the game never has: the swipe itself spends two of the 3 s.
-        device.takeScreenshot(File(dir, "$prefix-close-none-revealed.png"))
-        assertTrue("the button shown by a swipe down", device.hasObject(By.desc("Close")))
+        // This page animates continuously. UiAutomator's default idle wait can
+        // outlast the three seconds the accessible Close button is present.
+        val config = Configurator.getInstance()
+        val previousIdleTimeout = config.waitForIdleTimeout
+        try {
+            config.setWaitForIdleTimeout(0)
+            swipeDownFromTheTop()
+            // Observe before taking the screenshot, which can use up the
+            // button's short lifetime on a busy emulator.
+            val revealed = device.wait(Until.hasObject(By.desc("Close")), 2_000)
+            device.takeScreenshot(File(dir, "$prefix-close-none-${if (revealed) "revealed" else "missing"}.png"))
+            assertTrue("the button shown by a swipe down", revealed)
+        } finally {
+            config.setWaitForIdleTimeout(previousIdleTimeout)
+            if (device.currentPackageName == "com.android.systemui") device.executeShellCommand("cmd statusbar collapse")
+        }
         waitFor("the button gone again", 6_000) { !device.hasObject(By.desc("Close")) }
         // Back always leaves.
         device.pressBack()

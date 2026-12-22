@@ -31,16 +31,17 @@ final class NativeHeaderMenuUITests: XCTestCase {
         print("NATIVE_LEGACY_MENU_VIDEO_BEGIN")
         Thread.sleep(forTimeInterval: 2)
 
-        // Back, the name, and Compose, in every build: no More, no fixtures.
+        // Back and the name, in every build: no Compose (home's alone), no
+        // More, no fixtures.
         let bar = app.navigationBars.firstMatch
-        XCTAssertTrue(app.buttons["compose"].exists)
+        XCTAssertFalse(app.buttons["compose"].exists)
         XCTAssertFalse(app.buttons["chat-more"].exists)
         XCTAssertFalse(bar.buttons["Fixture chats"].exists)
         let title = bar.descendants(matching: .any)["chat-title"]
         XCTAssertTrue(title.exists)
         let back = bar.buttons.element(boundBy: 0)
-        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "compose", "chat-title"].contains($0.identifier) && $0.frame != back.frame }
-        XCTAssertEqual(others.map(\.label), [], "more than Back, the name and Compose")
+        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "chat-title"].contains($0.identifier) && $0.frame != back.frame }
+        XCTAssertEqual(others.map(\.label), [], "more than Back and the name")
         keep("legacy header")
 
         // The name opens the session's info, where the permission mode is
@@ -48,8 +49,10 @@ final class NativeHeaderMenuUITests: XCTestCase {
         // session has no stored record for the info to read); Back keeps
         // the draft.
         title.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["session-info-load-status"].waitForExistence(timeout: 5) || app.buttons["profile-permission-mode"].exists,
-                      "the name opened no session info")
+        let info = app.otherElements["session-info"]
+        XCTAssertTrue(info.waitForExistence(timeout: 5), "the name opened no session info")
+        XCTAssertTrue(info.descendants(matching: .any)["profile-section:session-info-load-status"].waitForExistence(timeout: 5),
+                      "the fixture has no stored session and should show its load status")
         keep("legacy info")
         app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
@@ -70,18 +73,32 @@ final class NativeHeaderMenuUITests: XCTestCase {
     func testWideCodeKeepsHorizontalMotionAndAllowsTheNativeEdgePop() throws {
         continueAfterFailure = false
         _ = skipsQuiescence
-        defer { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         for (name, orientation) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
             for keyboardUp in [false, true] {
                 XCUIDevice.shared.orientation = orientation
                 let app = XCUIApplication()
                 app.launchArguments = ["-fixture", "markdown", "-qa-wide-code", "-composerKeyboardProbe"]
+                let revealCode = orientation.isLandscape && keyboardUp
+                if revealCode { app.launchArguments.append("-noKeyboardPredictions") }
                 app.launch()
                 let editor = app.textViews.firstMatch
                 XCTAssertTrue(editor.waitForExistence(timeout: 15))
+                XCTAssertEqual(app.frame.width > app.frame.height, orientation.isLandscape, "unexpected \(name) geometry: \(app.frame)")
                 if keyboardUp {
                     editor.tap()
                     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+                    if revealCode {
+                        // The last line is under the bar on a landscape phone.
+                        // Short pulls bring it into the strip above the composer
+                        // without dismissing the keyboard as one long pull would.
+                        let bar = app.navigationBars.firstMatch.frame
+                        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: bar.maxY + 6))
+                        for _ in 0..<4 {
+                            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 28)), withVelocity: 170, thenHoldForDuration: 0.3)
+                        }
+                        XCTAssertTrue(app.keyboards.firstMatch.exists)
+                    }
                 }
                 func scroller() throws -> [String: Any] {
                     let probe = app.otherElements["composer-keyboard-probe"]

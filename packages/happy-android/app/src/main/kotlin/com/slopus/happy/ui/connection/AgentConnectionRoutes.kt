@@ -1,46 +1,102 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.automations.automationRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.widgets.widgetRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.messaging.messagingRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.gates.chatGateRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.gates.cloudOnboardingRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.vaults.vaultRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.page
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.Composable
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.LaunchedEffect
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.getValue
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.key
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.mutableStateOf
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.remember
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.compose.runtime.setValue
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.R
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.ViewModel
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.Lifecycle
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.repeatOnLifecycle
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.navigation.NavGraphBuilder
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.navigation.NavHostController
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import androidx.navigation.toRoute
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.onboarding.Event
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.AppGraph
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.analytics.AnalyticsAccounts
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.analytics.OnboardingStep
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.analytics.OnboardingStepShown
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.PairingStart
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.ServerAccess
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.PairingFlow
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.PairingState
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.ServerInvite
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.ServerSignInFlow
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.ServerSignInState
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.connection.server
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.artifacts.artifactRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.spaces.spaceRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.feed.feedRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
+import com.slopus.happy.ui.inbox.inboxRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.monitor.systemMonitorRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.plugins.pluginRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import com.slopus.happy.ui.surfaces.surfaceRoutes
+import com.slopus.happy.ui.knowledge.knowledgeRoutes
 import kotlinx.serialization.Serializable
 
 /**
@@ -81,11 +137,17 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     page<CloudWaitlistRoute> { entry -> CloudWaitlistPage(graph, nav, entry.toRoute<CloudWaitlistRoute>()) }
     cloudRoutes(graph, nav)
     artifactRoutes(graph, nav)
+    spaceRoutes(graph, nav)
     pluginRoutes(graph, nav)
     pipelineRoutes(graph, nav)
+    automationRoutes(graph, nav)
+    widgetRoutes(graph, nav)
+    knowledgeRoutes(graph, nav)
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
+    chatGateRoutes(graph, nav)
     feedRoutes(graph, nav)
+    inboxRoutes(graph, nav)
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)
@@ -128,7 +190,7 @@ internal fun NavHostController.continueCloudWaitlist(graph: AppGraph, connection
         graph.startServerSignIn(server, replacing = connection.id)
         navigate(ServerSignInRoute) { launchSingleTop = true }
     } else {
-        com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
+        graph.agentSessions.session(connection.id)?.onboarding?.send(Event.Opened(joined = true))
         if (graph.openAccount.value.id == connection.id) {
             popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
             if (connection.needsKeptCloudProfile) {
@@ -157,17 +219,22 @@ private fun Pairing(graph: AppGraph, nav: NavHostController) {
         onConfirm = { flow?.confirm() },
         onReject = { flow?.reject() },
         onBack = { nav.popBackStack() },
-        onDone = {
-            // A new connection opens, as on iOS; a failed pairing just leaves.
-            (state as? PairingState.Paired)?.let { graph.open(it.account.id) } ?: nav.popBackStack()
-        },
+        // A failed pairing's Done just leaves. A kept one opens by itself (AppGraph.startAgentPairing) and its home
+        // replaces this stack; one that didn't has Done, which opens it.
+        onDone = { if (state is PairingState.Paired) flow?.reopen() else nav.popBackStack() },
     )
+    // Kept and already the open account, so its stack isn't replaced: its home, not this page.
+    val open by graph.openAccount.collectAsStateWithLifecycle()
+    val paired = (state as? PairingState.Paired)?.account?.id
+    LaunchedEffect(paired, open) {
+        if (paired != null && (open as? com.slopus.happy.OpenAccount.Agent)?.id == paired) nav.popBackStack<com.slopus.happy.ui.HomeRoute>(inclusive = false)
+    }
 }
 
 /**
  * The pairing this screen shows, kept by its back stack entry: popping the
- * screen, by Back, Done or the system, rejects a pairing that hadn't
- * finished. Recomposition and configuration changes don't.
+ * screen, by Back, a failed one's Done or the system, rejects a pairing
+ * that hadn't finished. Recomposition and configuration changes don't.
  */
 private class PairingHolder(private val graph: AppGraph) : ViewModel() {
     var flow: PairingFlow? = graph.agentPairing.value
@@ -219,7 +286,10 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
         val server = done.account.server
         // A Happy Cloud server new to the phone is a join: it ends where the server lands it.
-        if (server != null && (flow?.replacing == null || flow?.keptWaitlistId != null) && HappyCloud.isServer(server)) com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
+        val joined = flow?.replacing == null || flow?.keptWaitlistId != null
+        if (HappyCloud.isServer(server) && (joined || done.profiled)) {
+            graph.agentSessions.session(done.account.id)?.onboarding?.send(Event.Opened(joined, done.profiled))
+        }
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         // Signed in again: back where the person was. A new server opens, as a new agent does, and so
@@ -227,13 +297,20 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         if (flow?.replacing == done.account.id) nav.popBackStack()
         if (graph.openAgentId.value != done.account.id) graph.open(done.account.id)
     }
-    // A Happy Cloud server signed in to without the account (signed out of it) goes through the browser, opened without a tap.
-    LaunchedEffect(state) {
-        val ready = state as? ServerSignInState.Ready ?: return@LaunchedEffect
-        if (HappyCloud.isServer(ready.server) && !holder.opened) {
-            holder.opened = true
-            flow?.browserUrl()?.let { url -> openSignInPage(context, url, dark) }
+    // A Happy Cloud server's token is the account's: signed out of it, the account's sign-in opens over this screen, and
+    // the server's sign-in goes on once it is back signed in. Back from there without signing in, this screen goes too.
+    val account = graph.cloudAccount
+    val awaiting = state is ServerSignInState.AccountRequired
+    LifecycleResumeEffect(flow, awaiting) {
+        if (awaiting && account != null) when {
+            account.signedIn() -> flow?.retry()
+            holder.askedAccount === flow -> nav.popBackStack()
+            else -> {
+                holder.askedAccount = flow
+                nav.navigate(CloudRoute) { launchSingleTop = true }
+            }
         }
+        onPauseOrDispose {}
     }
     val openBrowser = { flow?.browserUrl()?.let { url -> openSignInPage(context, url, dark) }; Unit }
     // Kept once known: Done no longer names the server, and the screen must not change look as it leaves.
@@ -272,16 +349,14 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         CloudConnectingScreen(
             handle = cloud,
             failed = (state as? ServerSignInState.Failed)?.reason,
-            inBrowser = state is ServerSignInState.InBrowser,
-            onOpenBrowser = openBrowser,
             onRetry = {
-                // The account's hour ran out on the way: its sign-in, not the same refusal again.
-                val account = graph.cloudAccount
+                // The account's session ended on the way: its sign-in, not the same refusal again.
                 val kept = graph.agentConnections.accounts.value.firstOrNull { it.id == flow?.keptWaitlistId && it.sessionEnded }
                 if (kept?.server != null) {
                     graph.startServerSignIn(kept.server, replacing = kept.id)
                 } else if (account != null && (state as? ServerSignInState.Failed)?.reason == com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired && !account.signedIn()) {
-                    nav.navigate(CloudRoute) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
+                    holder.askedAccount = null
+                    if (flow?.awaitAccount() != true) nav.navigate(CloudRoute) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
                 } else {
                     flow?.retry()
                 }
@@ -292,9 +367,9 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     }
     ServerSignInScreen(
         state = state,
-        onOpenBrowser = openBrowser,
-        onSubmitName = { flow?.submitName(it) },
-        onRetry = { flow?.retry() },
+        onOpenBrowser = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServerSignInSignIn); openBrowser() },
+        onSubmitName = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ServerSignInContinue); flow?.submitName(it) },
+        onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); flow?.retry() },
         onBack = { nav.popBackStack() },
     )
 }
@@ -320,8 +395,8 @@ internal fun openSignInPage(context: android.content.Context, url: String, dark:
 private class ServerSignInHolder(private val graph: AppGraph) : ViewModel() {
     var flow: ServerSignInFlow? = graph.serverSignIn.value
 
-    /** The browser was opened without a tap once (a Happy Cloud server, the account signed out); after that, as any sign-in. */
-    var opened = false
+    /** The sign-in the Happy Cloud account's sign-in was opened for ([ServerSignInState.AccountRequired]): back from it still signed out, it is given up. */
+    var askedAccount: ServerSignInFlow? = null
 
     /** A Happy Cloud server's `@name`, drawn as [CloudConnectingScreen]; null for any other server. */
     var cloud: String? = null

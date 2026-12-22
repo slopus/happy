@@ -22,16 +22,28 @@
     <string name="compose_ago_minutes">%1$d min</string>
     <string name="compose_ago_hours">%1$d h</string>
     <string name="compose_ago_days">%1$d d</string>
-    <string name="compose_ago_weeks">%1$d sem</string>
-    <string name="compose_ago_months">%1$d mes</string>
-    <string name="compose_ago_years">%1$d a</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d sem</item>
+        <item quantity="many">%1$d sem</item>
+        <item quantity="other">%1$d sem</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d mes</item>
+        <item quantity="many">%1$d meses</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d a</item>
+        <item quantity="many">%1$d a</item>
+        <item quantity="other">%1$d a</item>
+    </plurals>
     <string name="task_leave">Salir de la tarea</string>
     <string name="task_archive">Archivar tarea</string>
     <string name="task_failed_to_leave">No se pudo salir de la tarea</string>
     <string name="task_archive_needs_machine">Conéctate al ordenador de la tarea para archivarla.</string>
     <string name="task_leave_needs_machine">Conéctate al ordenador de la tarea para salir de ella.</string>
     <string name="task_cannot_leave">Happy Agent en este ordenador aún no puede salir de tareas. Actualízalo y vuelve a intentarlo.</string>
-    <string name="agent_search_new_task">Nuevo hilo</string>
-    <string name="agent_search_new_task_picture">Nuevo hilo con una imagen</string>
+    <string name="agent_search_new_task">Nueva pestaña</string>
+    <string name="agent_search_new_task_picture">Nueva pestaña con una imagen</string>
     <string name="agent_search_connect_agent">Conectar Happy Agent</string>
 </resources>

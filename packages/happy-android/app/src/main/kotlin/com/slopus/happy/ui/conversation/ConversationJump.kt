@@ -26,6 +26,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -107,15 +108,28 @@ internal fun distanceFromNewest(state: LazyListState): Float {
     return (-newest.offset).coerceAtLeast(0).toFloat()
 }
 
-/** [ConversationJumpSpec]'s button over the transcript, [dock] being the dock's height under the list. */
+/**
+ * [ConversationJumpSpec]'s button over the transcript, [dock] being the dock's height under the list.
+ * [away]: the rows are a window around an older message, so it shows wherever the list is, and its
+ * tap asks for the newest ([onJump]) and goes to the list's end once they are there.
+ */
 @Composable
-internal fun BoxScope.ConversationJump(state: LazyListState, activity: Activity?, dock: Dp) {
+internal fun BoxScope.ConversationJump(state: LazyListState, activity: Activity?, dock: Dp, away: Boolean = false, onJump: () -> Unit = {}) {
     val threshold = with(LocalDensity.current) { ConversationJumpSpec.threshold.toPx() }
-    val shown by remember(state, threshold) {
+    val far by remember(state, threshold) {
         derivedStateOf {
             val info = state.layoutInfo
             val viewport = (info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding).toFloat()
             showsJump(distanceFromNewest(state), viewport, threshold)
+        }
+    }
+    val shown = far || away
+    var down by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // The newest replaced the window: the list goes to its end, where they are.
+    androidx.compose.runtime.LaunchedEffect(down, away) {
+        if (down && !away) {
+            state.scrollToItem(0)
+            down = false
         }
     }
     val slide = with(LocalDensity.current) { ConversationJumpSpec.slide.roundToPx() }
@@ -132,7 +146,12 @@ internal fun BoxScope.ConversationJump(state: LazyListState, activity: Activity?
     ) {
         // Hidden, it isn't composed, so it doesn't sweep.
         val scope = rememberCoroutineScope()
-        JumpButton(working = jumpShimmers(activity)) { scope.launch { state.animateScrollToItem(0) } }
+        JumpButton(working = jumpShimmers(activity)) {
+            if (away) {
+                down = true
+                onJump()
+            } else scope.launch { state.animateScrollToItem(0) }
+        }
     }
 }
 

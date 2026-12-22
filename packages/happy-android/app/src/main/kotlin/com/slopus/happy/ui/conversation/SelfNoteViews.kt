@@ -44,6 +44,7 @@ object SelfNoteTags {
     const val PIPELINE_STATE = "conversation.self.pipeline.state"
     const val PIPELINE_SUMMARY = "conversation.self.pipeline.summary"
     const val ACTION = "conversation.self.action"
+    const val FORM = "conversation.self.form"
 }
 
 /**
@@ -79,7 +80,7 @@ private fun ActionOutcomeLine(result: GenUiActionResult, modifier: Modifier) {
     }
     Row(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(SelfNoteTags.ACTION),
         verticalAlignment = Alignment.CenterVertically,
@@ -99,7 +100,8 @@ private fun ActionOutcomeLine(result: GenUiActionResult, modifier: Modifier) {
 /**
  * The plain form, as the thinking line: why it was written (or "Message to
  * itself") 13/18 in the secondary colour, a chevron after it; a tap opens
- * what it says under it, 14/20, and closes it again.
+ * what it says under it, 14/20, and closes it again. A form's answer is the
+ * same line, "Form answered" after a check, its answers under it.
  */
 @Composable
 private fun SelfNoteLine(row: ConversationRow.SelfNote, modifier: Modifier) {
@@ -107,18 +109,18 @@ private fun SelfNoteLine(row: ConversationRow.SelfNote, modifier: Modifier) {
     var open by rememberSaveable(row.key) { mutableStateOf(false) }
     Column(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
-            .testTag(SelfNoteTags.NOTE),
+            .testTag(if (row.formAnswer) SelfNoteTags.FORM else SelfNoteTags.NOTE),
     ) {
         Row(
             Modifier.then(if (row.text.isNotEmpty()) Modifier.clickable(role = Role.Button) { open = !open } else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(SelfNoteSpec.gap),
         ) {
-            Icon(Ionicon.ReturnDownForwardOutline, ConversationRowSpec.icon, colors.textSecondary)
+            Icon(if (row.formAnswer) Ionicon.Checkmark else Ionicon.ReturnDownForwardOutline, ConversationRowSpec.icon, colors.textSecondary)
             Text(
-                row.label ?: stringResource(R.string.conversation_self_message),
+                row.label ?: stringResource(if (row.formAnswer) R.string.genui_form_answered else R.string.conversation_self_message),
                 style = ConversationRowSpec.label,
                 color = colors.textSecondary,
                 maxLines = 2,

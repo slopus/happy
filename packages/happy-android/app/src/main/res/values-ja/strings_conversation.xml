@@ -10,6 +10,8 @@
     <string name="conversation_empty">まだメッセージはありません。</string>
     <string name="conversation_read_only">この会話は別のエージェントが進めているため、メッセージを送れません。</string>
     <string name="conversation_archived">この会話はアーカイブされています。</string>
+    <string name="conversation_task_archived">このタスクはアーカイブされています。復元できるのは所有者またはチームのオーナーだけです。</string>
+    <string name="conversation_task_archiving">アーカイブ中…</string>
     <string name="conversation_activity_awaiting_answer">回答を待っています</string>
     <string name="conversation_activity_waiting_for_model">モデルを待っています…</string>
     <string name="conversation_activity_thinking">思考中…</string>
@@ -76,7 +78,7 @@
     <string name="conversation_media_no_app">このスマートフォンにはこの種類のファイルを開けるアプリがありません。</string>
     <string name="conversation_media_failed">開けませんでした。タップしてもう一度お試しください。</string>
     <string name="conversation_picture_close">画像を閉じる</string>
-    <string name="conversation_chief_unavailable">Chief of Staff を開けません</string>
+    <string name="conversation_chief_unavailable">%1$s を開けません</string>
     <string name="conversation_chief_missing">このコンピュータには Chief of Staff がいません。</string>
     <string name="conversation_mode_permission">権限</string>
     <string name="conversation_send">送信</string>
@@ -116,4 +118,17 @@
     <string name="conversation_change_speed">速度 %1$s → %2$s</string>
     <string name="conversation_speed_default">デフォルト</string>
     <string name="conversation_speed_fast">高速</string>
+    <string name="conversation_failure_details">詳細</string>
+    <string name="conversation_failure_endpoint_url">エンドポイント URL</string>
+    <string name="conversation_failure_model_sent">送信したモデル</string>
+    <string name="conversation_failure_http_status">HTTP ステータス</string>
+    <string name="conversation_failure_error_code">エラーコード</string>
+    <string name="conversation_failure_copy_details">詳細をコピー</string>
+    <string name="conversation_failure_copied">コピーしました</string>
+    <string name="conversation_preview_open">プレビューを開く · %1$s</string>
+    <string name="conversation_preview_offline">コンピュータがオフラインです。</string>
+    <string name="conversation_preview_upgrade">プレビューを開くには、コンピュータで Happy を更新してください。</string>
+    <string name="conversation_preview_no_computer">このチャットに接続されているコンピュータはありません。</string>
+    <string name="conversation_preview_unavailable">プレビューを開けませんでした。もう一度お試しください。</string>
+    <string name="send_unsupported_permission_mode">このセッションの Happy CLI (v%2$s) は権限モード「%1$s」に対応していません。このセッションで別のモードを選ぶか、そのマシンの Happy CLI を更新してください。</string>
 </resources>

@@ -42,6 +42,8 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Close</string>
     <string name="scan_hint">Point the camera at the QR code</string>
+    <string name="scan_hold_steady">Hold steady</string>
+    <string name="scan_h_failed">Couldn’t verify the H. Try a new code or scan the QR code.</string>
     <string name="scan_open_settings">Open Settings</string>
     <string name="scan_torch_on">Turn on flashlight</string>
     <string name="scan_torch_off">Turn off flashlight</string>
@@ -51,4 +53,6 @@
     <!-- State pictures (ui/components/StateAnimation.kt). -->
     <string name="state_animation_replay">Play again</string>
     <string name="scan_explanation">Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Enjoying Happy so far?</string>
+    <string name="review_yeah">Yeah!</string>
 </resources>

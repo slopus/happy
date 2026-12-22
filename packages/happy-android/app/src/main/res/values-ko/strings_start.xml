@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_connect">연결</string>
+    <string name="start_more">더보기</string>
+    <string name="start_enter_link">직접 링크 입력</string>
+    <string name="start_enter_link_title">링크 입력</string>
+    <string name="start_slide_happy_title">모든 모델. 우리 팀. 하나의 앱.</string>
+    <string name="start_slide_happy_body">Happy는 모델, 팀, 컴퓨팅을 하나의 오픈 소스 앱으로 통합합니다.</string>
+    <string name="start_slide_team_title">처음부터 멀티플레이어</string>
+    <string name="start_slide_team_body">팀원과 모든 에이전트를 하나의 세션에 모으세요.</string>
+    <string name="start_slide_mix_title">하나의 앱. 모든 에이전트.</string>
+    <string name="start_slide_mix_body">Claude가 계획하고 Codex가 만들고 Grok이 검토하게 하거나, 나란히 실행하세요.</string>
+    <string name="start_slide_open_title">직접 실행하고, 직접 바꾸세요.</string>
+    <string name="start_slide_open_body">내 하드웨어, 내 클라우드, 또는 Happy의 클라우드에서 실행하세요.</string>
+    <string name="start_install_choose">온보딩 중에 Link\u00A0Mobile\u00A0App을 선택하세요.</string>
+    <string name="start_install_settings">또는 Settings\u00A0›\u00A0Mobile\u00A0access로 이동하세요.</string>
+    <string name="start_install_download">%1$s에서 다운로드</string>
+    <string name="start_install_step_download">컴퓨터에서 %1$s에 접속해 Happy를 다운로드하세요</string>
+    <string name="start_install_step_setup">QR 코드가 나타날 때까지 설정을 진행하세요.</string>
+    <string name="start_cloud">Happy Cloud 사용</string>
+    <string name="start_toggle_self_hosted">자체 호스팅</string>
+    <string name="start_toggle_beta">베타</string>
+    <string name="start_toggle_beta_waitlist">베타 · 대기자 명단</string>
+    <string name="start_computer_action">내 컴퓨터 페어링</string>
+    <string name="start_close">닫기</string>
+    <string name="start_or">또는</string>
+    <string name="start_no_computer">컴퓨터가 없나요?</string>
+    <string name="scan_retired_sign_in">이전 버전의 Happy에서 만든 코드입니다. 컴퓨터에서 Happy를 업데이트하고 새 코드를 스캔하세요.</string>
+    <string name="phone_sign_in_gone">이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에서 새 코드를 받으세요.</string>
+    <string name="phone_sign_in_title">컴퓨터에서 확인</string>
+    <string name="phone_sign_in_body">컴퓨터에 같은 이모지 4개가 표시되는지 확인하세요.</string>
+    <string name="phone_sign_in_denied">컴퓨터의 로그인이 만료되었습니다. 컴퓨터에서 다시 로그인한 다음 새 코드를 스캔하세요.</string>
+    <string name="scan_switch_title">설정 방식을 바꿀까요?</string>
+    <string name="scan_switch_pair">컴퓨터를 연결하려면 자체 호스팅 설정으로 계속하세요.</string>
+    <string name="scan_switch_server">자체 호스팅 서버에 로그인하려면 계속하세요.</string>
+    <string name="scan_switch_phone">이 휴대폰에서 로그인하려면 Happy Cloud로 계속하세요.</string>
+    <string name="scan_switch_computer">컴퓨터에서 로그인하려면 Happy Cloud로 계속하세요.</string>
+    <string name="scan_switch_invite">Happy Cloud 초대를 열려면 계속하세요.</string>
+    <string name="scan_switch_terminal">터미널을 Happy CLI에 연결하려면 계속하세요.</string>
+    <string name="scan_switch_content">설정을 종료하고 이 링크를 해당 서버에서 엽니다.</string>
+    <string name="phone_sign_in_rescan">이 코드는 사용되었지만 서버를 저장할 수 없습니다. 컴퓨터에서 새 QR 코드를 받아 스캔하고 다시 확인하세요.</string>
+</resources>

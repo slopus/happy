@@ -12,6 +12,12 @@ import kotlinx.serialization.json.put
 fun botEditable(bot: JsonObject): Boolean = (bot["editable"] as? JsonPrimitive)?.booleanOrNull == true
 
 /**
+ * The caller may rename [bot] and change or remove its picture (`canRename`,
+ * docs/sidebar-folders-mentions-presence.md §7: "same as renaming"); absent is no.
+ */
+fun botCanRename(bot: JsonObject): Boolean = (bot["canRename"] as? JsonPrimitive)?.booleanOrNull == true
+
+/**
  * A bot's name and instructions as being edited, over what the bot last
  * said ([savedName], [savedInstructions]). Save sends only what differs
  * (`PATCH /v0/bots/:id` takes `{ name?, instructions? }`). The name is

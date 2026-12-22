@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -53,7 +54,7 @@ final class SendingDeliveryMetaTests: XCTestCase, @unchecked Sendable {
     /// Accepts "idle" without delivering it and returns its wire bytes.
     private func acceptIdle(_ store: LocalStore, _ engine: LegacySyncEngine, source: OutgoingMessage.Source = .chat) async throws -> Data {
         await engine.setBackgrounded(true)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let id = try await engine.accept(OutgoingMessage(text: "idle", source: source), sessionId: "s", filesDirectory: directory)
         let payload = try XCTUnwrap(store.outbox(localId: id)?.payload)
@@ -87,7 +88,7 @@ final class SendingDeliveryMetaTests: XCTestCase, @unchecked Sendable {
         archived.metadata = .object(["lifecycleState": .string("archived")])
         archived.metadataVersion += 1
         try store.upsertSessions([archived])
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let admitting: @Sendable (SessionRecord?) -> String? = { $0?.isArchived == false ? nil : "archived" }
         do {
@@ -199,7 +200,7 @@ final class SendingDeliveryMetaTests: XCTestCase, @unchecked Sendable {
             posted.record(try XCTUnwrap(cipher.decrypt(base64: item.content))["meta"])
             return (200, Data(#"{"messages":[{"id":"m1","seq":1,"localId":"\#(item.localId)","createdAt":1,"updatedAt":1}]}"#.utf8))
         }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         _ = try await engine.accept(OutgoingMessage(text: "first"), sessionId: "s", filesDirectory: directory)
         await engine.waitForIdle()

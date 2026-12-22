@@ -6,7 +6,7 @@ import XCTest
 /// Home's first group, as desktop has it now: Activity and Artifacts, then
 /// Plugins and Pipelines. Documents, todo lists and calendars are
 /// artifacts, never rows; a System Monitor is in Settings; chats and
-/// vaults show only while `SurfaceKinds.chatsAndVaultsEnabled`.
+/// vaults show only while `SurfaceKinds.vaultsEnabled`.
 final class NavigationTopGroupTests: XCTestCase {
     static let fixture = #"""
     {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],
@@ -36,7 +36,7 @@ final class NavigationTopGroupTests: XCTestCase {
 
     func testVaultsShowOnlyWhileChatsAndVaultsAre() throws {
         let rows = SidebarRows.make(try desktop(), settings: [:])
-        XCTAssertEqual(rows.contains { $0.id == "surface:vault" }, SurfaceKinds.chatsAndVaultsEnabled)
+        XCTAssertEqual(rows.contains { $0.id == "surface:vault" }, SurfaceKinds.vaultsEnabled)
     }
 
     // MARK: The spaces sidebar

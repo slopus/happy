@@ -153,7 +153,7 @@ final class HostedChatUltraPreparationTests: XCTestCase {
         }
         var plans = (0..<40).map { plan("row\($0)", height: 100) }
         let footer = plan("footer", height: 10)
-        func update(pin: String? = nil) -> ChatListUpdate {
+        func update(pin: ChatListPin? = nil) -> ChatListUpdate {
             ChatListUpdate(ids: plans.map(\.id), plans: plans, model: ChatListLayout(width: width, heights: plans.map { $0.size.height }, newerEndHeight: 10, olderEndHeight: ChatOlderEndLayout.height), footer: footer, changeset: .init(reconfigures: [0, 5]), pinning: pin)
         }
         adapter.apply(update(), animated: false)
@@ -166,7 +166,7 @@ final class HostedChatUltraPreparationTests: XCTestCase {
         let before = try XCTUnwrap(frame())
         await gate.hold(height: 260)
         plans[5] = plan("row5", height: 260)
-        adapter.apply(update(pin: "row5"), animated: false)
+        adapter.apply(update(pin: .row("row5")), animated: false)
         let waiting = await until { await gate.isWaiting }
         XCTAssertTrue(waiting)
         XCTAssertFalse(adapter.isDisplayReady)

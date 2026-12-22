@@ -2,10 +2,10 @@ import Foundation
 
 /// Where a Happy Cloud server's onboarding stands on a phone: desktop's flow
 /// (happy-desktop `happyAgentOnboardingFlowDerive`,
-/// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps,
-/// their order and Back are desktop's. A phone passes over what is only
-/// done on a computer (`passesOver`: adding a computer, payment): never a
-/// step, never waited on.
+/// happyAgentOnboardingGates.ts) over the gates a phone shows, so the steps
+/// and their order are desktop's. A phone passes over what is only
+/// done on a computer, and what it does by being here (`passesOver`:
+/// adding a computer, getting the app): never a step, never waited on.
 ///
 /// The gate on screen stays there after it turns done until the person
 /// continues (`pinned`), so a step finished in the background still says so
@@ -31,8 +31,6 @@ public struct OnboardingPlan: Equatable, Sendable {
     public var sequence: [String]
     /// The gate on screen; nil once nothing is left to show.
     public var current: OnboardingGate?
-    /// The step Back returns to; nil on the first.
-    public var previous: String?
     public var stance: Stance?
     /// A required step is still open, so the server refuses work until it
     /// is done: setup can't be put away for later.
@@ -56,15 +54,26 @@ public struct OnboardingPlan: Equatable, Sendable {
             ?? (onboarding.finished ? nil : gates.first { Self.shown($0) && !passed.contains($0.id) } ?? gates.first(where: \.blocking))
         self.current = current
         sequence = gates.filter { Self.stop($0) || $0.id == current?.id }.map(\.id)
-        previous = current.flatMap { current in sequence.firstIndex(of: current.id).flatMap { $0 > 0 ? sequence[$0 - 1] : nil } }
         stance = current.map(Self.stance)
     }
 
     /// Done on a computer, so a phone never shows or waits on it: adding a
-    /// computer, and payment (none on phones for now).
+    /// computer. Getting the app is done by this phone itself; Turn on
+    /// notifications is its own gate.
+    ///
+    /// Both payment gates are steps here, in every storefront. Phones used
+    /// to pass over them under App Store guideline 3.1.1. Steve decided on
+    /// 2026-12-15 that Cloud onboarding asks owners, optionally, to put a
+    /// card on file through Stripe (`paymentMethod`), with credit for doing
+    /// so (the `card-bonus` promotion), and on 2026-12-16 that it shows
+    /// the top-up too (`payment`: Add credit, paid through Stripe's page,
+    /// required while the team runs on Happy Inference with no credit),
+    /// accepting the review risk under 3.1.1 for both. Billing only manages
+    /// renewals from existing server credit (`BillingViewController`).
     public static func passesOver(_ gate: OnboardingGate) -> Bool {
         switch gate.kind {
-        case .computer, .paymentMethod, .payment: true
+        // The app: this phone reports itself as it signs in (`AgentConnections.reportEnvironment`).
+        case .computer, .mobileApp: true
         default: false
         }
     }

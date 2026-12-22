@@ -18,7 +18,7 @@ public enum Worktrees {
 
         public var errorDescription: String? {
             switch self {
-            case .notAGitRepository: "Not a Git repository"
+            case .notAGitRepository: L.native_worktrees_notAGitRepository
             case .unreachable(let message), .failed(let message): message
             }
         }
@@ -57,7 +57,7 @@ public enum Worktrees {
         guard check.success else {
             // -1 is the call itself failing, not git saying no.
             return .failure(check.exitCode == -1
-                ? .unreachable(check.stderr.isEmpty ? "Failed to connect to machine" : check.stderr)
+                ? .unreachable(check.stderr.isEmpty ? L.native_worktrees_failedToConnectTo : check.stderr)
                 : .notAGitRepository)
         }
         var result = await bash(ops, machineId, "git worktree add -b \(name) \(directory)/\(name)", basePath)
@@ -73,7 +73,7 @@ public enum Worktrees {
                 }
             }
         }
-        return .failure(.failed(result.stderr.isEmpty ? "Failed to create worktree" : result.stderr))
+        return .failure(.failed(result.stderr.isEmpty ? L.native_worktrees_failedToCreateWorktree : result.stderr))
     }
 
     /// `listWorktrees`: every worktree but the main checkout, or none when

@@ -107,7 +107,7 @@ final class CloudLayoutTests: XCTestCase {
     func testAStepIsCentredOverItsActions() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, art: 96, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
                                       content: .fixed(width: 0, height: 0), actions: [.init(height: 50), .init(height: 50, gap: 12)])
-        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 266.5, width: 96, height: 96))
+        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 282.5, width: 96, height: 96))
         XCTAssertEqual(layout.title, CGRect(x: 24, y: 426.5, width: 345, height: 34))
         XCTAssertEqual(layout.body, CGRect(x: 24, y: 472.5, width: 345, height: 48))
         XCTAssertEqual(layout.content.height, 0)
@@ -129,6 +129,7 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 450, width: 345, height: 50)])
         XCTAssertEqual(layout.keyboardInset, 852 - 516 - 34)
         XCTAssertEqual(layout.keyboardOffset, 0, "it fits: nothing scrolls")
+        XCTAssertEqual(layout.contentHeight + layout.keyboardInset, 852, "and a finger can't scroll it")
     }
 
     /// Placed by its steady measure, a step moves nothing above what comes
@@ -160,8 +161,8 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.title.minY, 103 + 24)
         XCTAssertEqual(layout.content, CGRect(x: 24, y: 229, width: 345, height: 400))
         XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 653, width: 345, height: 50)])
-        XCTAssertEqual(layout.contentHeight, 852)
-        XCTAssertGreaterThanOrEqual(layout.contentHeight + layout.keyboardInset - 516, layout.actions[0].maxY + 16 - 516)
+        XCTAssertEqual(layout.contentHeight + layout.keyboardInset - 852, layout.keyboardOffset, "it scrolls as far as the action, no further")
+        XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, 516 - 16)
     }
 
     func testQuickTypeChangesTheViewportButNotTheForm() {
@@ -183,7 +184,10 @@ final class CloudLayoutTests: XCTestCase {
             XCTAssertEqual(quickType.content, plain.content)
             XCTAssertEqual(quickType.actions, plain.actions)
             XCTAssertLessThanOrEqual(quickType.actions[0].maxY, quickType.contentHeight + quickType.keyboardInset - 16)
-            if height == 852 { XCTAssertEqual(quickType.keyboardOffset, plain.keyboardOffset) }
+            XCTAssertEqual(quickType.keyboardOffset, plain.keyboardOffset)
+            XCTAssertTrue(quickType.artShown)
+            XCTAssertLessThanOrEqual(quickType.actions[0].maxY - quickType.keyboardOffset, baseTop - 42 - (852 - height) - 16, "clear of the bar")
+            XCTAssertLessThanOrEqual(quickType.keyboardOffset, quickType.contentHeight + quickType.keyboardInset - height, "it can scroll there")
         }
         XCTAssertNil(CloudStageLayout.keyboardAnchor(current: baseTop, reported: nil))
         XCTAssertEqual(CloudStageLayout.keyboardAnchor(current: baseTop, reported: 380), 380)
@@ -201,14 +205,14 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// A tablet: the column keeps to 440, and a step with no action is
-    /// placed as one with an action is.
+    /// centred in the whole room, none kept for one (Steve, 2026-12-15).
     func testATabletCentresTheColumn() {
         let layout = CloudStageLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 74, left: 0, bottom: 20, right: 0), art: 96,
                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24), content: .fixed(width: 440, height: 164), actions: [])
         XCTAssertEqual(CloudStageLayout.column(size: CGSize(width: 1024, height: 1366), safeArea: .zero), 440)
-        XCTAssertEqual(layout.art, CGRect(x: 464, y: 516, width: 96, height: 96))
-        XCTAssertEqual(layout.title, CGRect(x: 292, y: 676, width: 440, height: 34))
-        XCTAssertEqual(layout.content, CGRect(x: 292, y: 778, width: 440, height: 164))
+        XCTAssertEqual(layout.art, CGRect(x: 464, y: 569, width: 96, height: 96))
+        XCTAssertEqual(layout.title, CGRect(x: 292, y: 713, width: 440, height: 34))
+        XCTAssertEqual(layout.content, CGRect(x: 292, y: 815, width: 440, height: 164))
         XCTAssertEqual(layout.actions, [])
         XCTAssertEqual(layout.contentHeight, 1366)
     }
@@ -273,6 +277,46 @@ final class CloudLayoutTests: XCTestCase {
             XCTAssertEqual(list.content.minY, layout.content.minY)
             XCTAssertEqual(list.actions, layout.actions)
         }
+    }
+
+    /// Invite your team with the keyboard up (QuickType's room kept over
+    /// it): a field that fits doesn't scroll at all, and a long list of
+    /// invites scrolls just far enough for its end to show over the actions.
+    func testARaisedListOverTheKeyboardScrollsOnlyWhatItCovers() {
+        func step(_ content: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 516 - 48, keyboardViewportTop: 516, title: .fixed(width: 300, height: 34),
+                             body: .fixed(width: 300, height: 48), content: .fixed(width: 345, height: content), steadyContent: .fixed(width: 345, height: 58),
+                             bodyLine: 24, pinsActions: true, header: .raised,
+                             actions: [.init(height: 50), .init(height: 50)])
+        }
+        let field = step(58)
+        XCTAssertEqual(field.content, CGRect(x: 24, y: 229, width: 345, height: 58))
+        XCTAssertEqual(field.actions, [CGRect(x: 24, y: 340, width: 345, height: 50), CGRect(x: 24, y: 402, width: 345, height: 50)])
+        XCTAssertEqual(field.keyboardInset, 852 - 516 - 34)
+        XCTAssertEqual(field.contentHeight + field.keyboardInset, 852, "nothing to scroll")
+        let long = step(600)
+        XCTAssertEqual(long.contentHeight + long.keyboardInset - 852, 829 + 24 - 340, "the list's end 24 over the actions")
+        XCTAssertEqual(field.keyboardOffset, 0, "the field already shows over the actions")
+    }
+
+    /// On an iPhone SE the field would sit behind the actions over the
+    /// keyboard: the step scrolls once, its header under the bar, so the
+    /// field rests clear of their fade; a list of invites under it doesn't
+    /// change where.
+    func testOnASmallPhoneTheInviteFieldScrollsOverThePinnedActions() {
+        let se = CGSize(width: 375, height: 667), safe = LayoutInsets(top: 64, left: 0, bottom: 0, right: 0)
+        func step(_ content: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: se, safeArea: safe, keyboardTop: 667 - 260 - 48, keyboardViewportTop: 667 - 260, title: .fixed(width: 300, height: 34),
+                             body: .fixed(width: 300, height: 48), content: .fixed(width: 327, height: content), steadyContent: .fixed(width: 327, height: 58),
+                             bodyLine: 24, pinsActions: true, header: .raised, actions: [.init(height: 50), .init(height: 50)])
+        }
+        let field = step(58)
+        XCTAssertTrue(field.headerScrolls)
+        XCTAssertEqual(field.content.minY, 64 + 8 + 34 + 12 + 48 + 24)
+        XCTAssertEqual(field.actions[0].minY, 667 - 260 - 48 - 16 - 112)
+        XCTAssertEqual(field.keyboardOffset, field.content.maxY + 44 - field.actions[0].minY)
+        XCTAssertLessThanOrEqual(field.keyboardOffset, field.contentHeight + field.keyboardInset - 667, "within its scroll")
+        XCTAssertEqual(step(400).keyboardOffset, field.keyboardOffset)
     }
 
     /// At a very large text size a raised list keeps too little room under
@@ -410,37 +454,38 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// The keyboard up, as it is when the screen shows, with no room for
-    /// the picture: it fades out over the title, which rises to the top
-    /// margin, and Continue rests 16 over the keyboard; nothing scrolls up
-    /// under the bar.
+    /// the picture over the rest: it stays, over the title as ever, and the
+    /// screen scrolls so Continue rests 16 over the keyboard, the picture
+    /// and the title going up together.
     func testAProfileOverTheKeyboard() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 516, art: CloudProfileLayout.Metrics.avatar, caption: caption,
                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent, actions: [.init(height: 50)])
-        XCTAssertFalse(layout.artShown)
-        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 127 - 136 - 24, width: 96, height: 96))
-        XCTAssertEqual(layout.title, CGRect(x: 24, y: 127, width: 345, height: 34))
-        XCTAssertEqual(layout.content, CGRect(x: 24, y: 253, width: 345, height: 58))
-        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 450, width: 345, height: 50)])
-        XCTAssertEqual(layout.contentHeight, 852)
+        XCTAssertTrue(layout.artShown)
+        XCTAssertEqual(layout.art, CGRect(x: 148.5, y: 127, width: 96, height: 96))
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 127 + 136 + 24, width: 345, height: 34))
+        XCTAssertEqual(layout.content, CGRect(x: 24, y: 413, width: 345, height: 58))
+        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 495, width: 345, height: 50)])
         XCTAssertEqual(layout.keyboardInset, 302)
-        XCTAssertEqual(layout.keyboardOffset, 0)
-        XCTAssertEqual(layout.actions[0].maxY, 516 - 16)
-        // A taller keyboard's room keeps the picture.
-        XCTAssertTrue(CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 700, art: CloudProfileLayout.Metrics.avatar, caption: caption,
-                                       title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
-                                       actions: [.init(height: 50)]).artShown)
+        XCTAssertEqual(layout.keyboardOffset, 45)
+        XCTAssertEqual(layout.contentHeight, 852 - 302 + 45)
+        XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, 516 - 16)
     }
 
-    /// A finger dragging the keyboard down from over the profile: the
-    /// picture stays gone as it was where the keyboard rested, though the
-    /// room it leaves would keep it, and Continue rides the keyboard.
-    func testTheArtIsHeldWhileAFingerDragsTheKeyboard() {
-        let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 700, art: CloudProfileLayout.Metrics.avatar, caption: caption,
-                                      title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
-                                      artHeld: false, actions: [.init(height: 50)])
-        XCTAssertFalse(layout.artShown)
-        XCTAssertEqual(layout.actions[0].maxY, 700 - 16)
-        XCTAssertEqual(layout.art.maxY, layout.title.minY - 24 - 136 + 96)
+    /// The art never comes or goes with the keyboard: wherever it rests,
+    /// or a finger drags it, the art keeps its place over the title, so
+    /// putting the keyboard away moves the whole block down in one piece.
+    func testTheArtStaysOverTheTitleWhereverTheKeyboardIs() {
+        let down = CloudStageLayout(size: phone, safeArea: barred, art: CloudProfileLayout.Metrics.avatar, caption: caption,
+                                    title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent, actions: [.init(height: 50)])
+        for keyboardTop: CGFloat in [400, 516, 600, 700, 780] {
+            let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: keyboardTop, art: CloudProfileLayout.Metrics.avatar, caption: caption,
+                                          title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
+                                          actions: [.init(height: 50)])
+            XCTAssertTrue(layout.artShown, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.title.minY - layout.art.minY, down.title.minY - down.art.minY, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.caption.minY - layout.art.minY, down.caption.minY - down.art.minY, "keyboard at \(keyboardTop)")
+            XCTAssertEqual(layout.actions[0].maxY - layout.keyboardOffset, min(keyboardTop, 852 - 34) - 16, "keyboard at \(keyboardTop)")
+        }
     }
 
     /// A tablet: the same column, 440 wide, in the middle.
@@ -519,16 +564,181 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(short.status, long.status)
     }
 
-    func testAToolPillSpreadsItsToolsAcrossTheColumn() {
-        let four = OnboardingToolPillLayout(count: 4, width: 344)
-        XCTAssertEqual(four.tiles.map(\.frame), [
-            CGRect(x: 8, y: 8, width: 82, height: 90), CGRect(x: 90, y: 8, width: 82, height: 90),
-            CGRect(x: 172, y: 8, width: 82, height: 90), CGRect(x: 254, y: 8, width: 82, height: 90),
+    // MARK: The plugins step
+
+    /// GitHub's card: its picture with the name centred beside it, the
+    /// three points each with its glyph, and Connect across the card's
+    /// inside, 20 in from every side.
+    func testTheGitHubCardStacksItsPictureItsPointsAndConnect() {
+        let layout = OnboardingGitHubCardLayout(width: 345, name: 24, pitch: 19, points: [20, 20, 20], button: 50)
+        XCTAssertEqual(OnboardingGitHubCardLayout.nameWidth(345), 235)
+        XCTAssertEqual(OnboardingGitHubCardLayout.pointWidth(345), 277)
+        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 20, width: 56, height: 56))
+        XCTAssertEqual(layout.name, CGRect(x: 90, y: 26.5, width: 235, height: 24), "the name over the pitch, the two centred on the picture")
+        XCTAssertEqual(layout.pitch, CGRect(x: 90, y: 50.5, width: 235, height: 19))
+        XCTAssertEqual(layout.points.map(\.icon), [
+            CGRect(x: 20, y: 93, width: 18, height: 18), CGRect(x: 20, y: 123, width: 18, height: 18), CGRect(x: 20, y: 153, width: 18, height: 18),
         ])
-        XCTAssertEqual(four.tiles[0].logo, CGRect(x: 23, y: 16, width: 52, height: 52))
-        XCTAssertEqual(four.tiles[0].name, CGRect(x: 12, y: 74, width: 74, height: 16))
-        XCTAssertEqual(OnboardingToolPillLayout.Metrics.height, 106)
-        XCTAssertEqual(OnboardingToolPillLayout(count: 2, width: 344).tiles.map(\.logo.minX), [64, 228])
-        XCTAssertEqual(OnboardingToolPillLayout(count: 0, width: 344).tiles, [])
+        XCTAssertEqual(layout.points.map(\.text), [
+            CGRect(x: 48, y: 92, width: 277, height: 20), CGRect(x: 48, y: 122, width: 277, height: 20), CGRect(x: 48, y: 152, width: 277, height: 20),
+        ])
+        XCTAssertEqual(layout.button, CGRect(x: 20, y: 192, width: 305, height: 50))
+        XCTAssertEqual(layout.height, 262)
+    }
+
+    /// Bigger text grows the card by what it grows: words taller than
+    /// the picture centre the picture on them, a point of two lines keeps
+    /// its glyph in its middle, and one shorter than its glyph is centred
+    /// on the glyph.
+    func testTheGitHubCardGrowsWithItsWords() {
+        let layout = OnboardingGitHubCardLayout(width: 272, name: 70, pitch: 38, points: [40, 20, 12], button: 62)
+        XCTAssertEqual(layout.picture, CGRect(x: 20, y: 46, width: 56, height: 56))
+        XCTAssertEqual(layout.name, CGRect(x: 90, y: 20, width: 162, height: 70))
+        XCTAssertEqual(layout.pitch, CGRect(x: 90, y: 90, width: 162, height: 38))
+        XCTAssertEqual(layout.points.map(\.icon.minY), [155, 195, 224])
+        XCTAssertEqual(layout.points.map(\.text), [
+            CGRect(x: 48, y: 144, width: 204, height: 40), CGRect(x: 48, y: 194, width: 204, height: 20), CGRect(x: 48, y: 227, width: 204, height: 12),
+        ])
+        XCTAssertEqual(layout.button, CGRect(x: 20, y: 262, width: 232, height: 62))
+        XCTAssertEqual(layout.height, 344)
+        // Connected or not, the card is the same: nothing in it depends on its state.
+        XCTAssertEqual(layout, OnboardingGitHubCardLayout(width: 272, name: 70, pitch: 38, points: [40, 20, 12], button: 62))
+    }
+
+    /// A tools card: the backdrop across the top at its picture's shape,
+    /// the words under the drawing's corner, five logos across its inside.
+    func testAToolCardPutsItsWordsUnderTheDrawingsCornerAndFiveLogosAcross() {
+        let layout = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(layout.art, CGRect(x: 0, y: 0, width: 345, height: 190))
+        XCTAssertEqual(layout.scrim, CGRect(x: 0, y: 114, width: 345, height: 76), "the backdrop's last two fifths fade into the card")
+        XCTAssertEqual(layout.pitch, CGRect(x: 20, y: 83, width: 305, height: 58))
+        XCTAssertEqual(layout.note, CGRect(x: 20, y: 145, width: 305, height: 19))
+        XCTAssertEqual(layout.tiles, [
+            CGRect(x: 20, y: 180, width: 51, height: 51), CGRect(x: 83.5, y: 180, width: 51, height: 51), CGRect(x: 147, y: 180, width: 51, height: 51),
+            CGRect(x: 210.5, y: 180, width: 51, height: 51), CGRect(x: 274, y: 180, width: 51, height: 51),
+        ])
+        XCTAssertEqual(layout.tileRadius, 12.75)
+        XCTAssertEqual(layout.height, 251)
+        XCTAssertGreaterThanOrEqual(layout.pitch.minY, OnboardingToolCardLayout.artSafe(345).maxY, "the words start under the drawing")
+        XCTAssertEqual(OnboardingToolCardLayout.textWidth(345), 305)
+    }
+
+    /// The logos shrink before they crowd and spread before they grow:
+    /// five across on the smallest phone and on a tablet's column, 56 at
+    /// most, the last ending where the words do.
+    func testAToolCardsLogosFitFiveAcrossOnEveryWidth() {
+        let small = OnboardingToolCardLayout(width: 272, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(small.tiles.map(\.minX), [20, 69, 118, 167, 216])
+        XCTAssertEqual(small.tiles[0].size, CGSize(width: 36, height: 36))
+        XCTAssertEqual(small.art.height, 150)
+        XCTAssertEqual(small.pitch.minY, 65)
+        XCTAssertEqual(small.height, 65 + 58 + 4 + 19 + 16 + 36 + 20)
+
+        let wide = OnboardingToolCardLayout(width: 440, pitch: 58, note: 19, tiles: 5)
+        XCTAssertEqual(wide.tiles.map(\.minX), [20, 106, 192, 278, 364])
+        XCTAssertEqual(wide.tiles[0].size, CGSize(width: 56, height: 56))
+        XCTAssertEqual(wide.art, CGRect(x: 0, y: 0, width: 440, height: 242))
+        XCTAssertEqual(wide.scrim, CGRect(x: 0, y: 145, width: 440, height: 97))
+        XCTAssertEqual(wide.pitch.minY, 106)
+        XCTAssertEqual(wide.height, 279)
+        for width: CGFloat in [272, 327, 345, 354, 382, 440] {
+            let layout = OnboardingToolCardLayout(width: width, pitch: 58, note: 19, tiles: 5)
+            XCTAssertEqual(layout.tiles.last?.maxX ?? 0, width - 20, accuracy: 0.001, "width \(width)")
+            XCTAssertGreaterThanOrEqual(layout.tiles[1].minX - layout.tiles[0].maxX, 12, "width \(width)")
+            XCTAssertGreaterThanOrEqual(layout.pitch.minY, OnboardingToolCardLayout.artSafe(width).maxY, "width \(width)")
+        }
+    }
+
+    /// A card with fewer tools keeps the five's places, from the leading
+    /// side, and its height; a taller note pushes only the logos down.
+    func testAToolCardWithFewerToolsKeepsTheirPlaces() {
+        let five = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 5)
+        let two = OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 2)
+        XCTAssertEqual(two.tiles, Array(five.tiles.prefix(2)))
+        XCTAssertEqual(two.height, five.height)
+        XCTAssertEqual(OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 9).tiles, five.tiles, "never more than five")
+        XCTAssertEqual(OnboardingToolCardLayout(width: 345, pitch: 58, note: 19, tiles: 0).tiles, [])
+        let wrapped = OnboardingToolCardLayout(width: 345, pitch: 58, note: 38, tiles: 5)
+        XCTAssertEqual(wrapped.pitch, five.pitch)
+        XCTAssertEqual(wrapped.tiles[0].minY, five.tiles[0].minY + 19)
+        XCTAssertEqual(wrapped.height, five.height + 19)
+    }
+
+    /// A step that scrolls whole is whole down to a little over its
+    /// action (1.8 of the way up from the foot to its middle), then fades
+    /// along home's dock's curve, nine tenths gone at the screen's foot.
+    func testAWholeScrollingStepFadesAtItsFoot() {
+        let stops = CloudStageLayout.footFade(height: 800, from: 700)
+        XCTAssertEqual(stops.count, 26)
+        XCTAssertEqual(stops[0], .init(location: 0, alpha: 1))
+        XCTAssertEqual(stops[1].location, 0.775, accuracy: 0.000_001, "from 180 over the foot, the action's middle 100 over it")
+        XCTAssertEqual(stops[1].alpha, 1)
+        XCTAssertEqual(stops[13].location, 0.8875, accuracy: 0.000_001)
+        XCTAssertEqual(stops[13].alpha, 0.7172, accuracy: 0.0002)
+        XCTAssertEqual(stops[25].location, 1)
+        XCTAssertEqual(stops[25].alpha, 0.1, accuracy: 0.000_001)
+        XCTAssertEqual(zip(stops, stops.dropFirst()).filter { $0.location > $1.location || $0.alpha < $1.alpha }.count, 0, "down the screen, never back")
+    }
+
+    /// With no action over it, the step is whole.
+    func testAWholeScrollingStepWithoutAnActionDoesNotFade() {
+        XCTAssertEqual(CloudStageLayout.footFade(height: 800, from: 800).map(\.alpha), [1, 1])
+        XCTAssertEqual(CloudStageLayout.footFade(height: 0, from: 0).map(\.alpha), [1, 1])
+    }
+
+    /// The step's column: GitHub's card and the needed rows 12 apart, the
+    /// tool cards 16 under them and apart, the spinner last and only
+    /// while it turns.
+    func testThePluginsStepsColumn() {
+        let items = OnboardingToolsLayout.items(rows: [262, 96], cards: [251, 251, 251], spinner: false)
+        let stack = CloudColumnLayout.stack(items, width: 345)
+        XCTAssertEqual(stack.frames.prefix(5).map(\.minY), [0, 274, 386, 653, 920])
+        XCTAssertEqual(stack.frames.prefix(5).map(\.width), [345, 345, 345, 345, 345])
+        XCTAssertEqual(stack.height, 1171, "a spinner at rest takes no room")
+        XCTAssertEqual(stack.frames[5].height, 0)
+
+        let loading = CloudColumnLayout.stack(OnboardingToolsLayout.items(rows: [], cards: [], spinner: true), width: 345)
+        XCTAssertEqual(loading.frames, [CGRect(x: 150.5, y: 0, width: 44, height: 44)])
+        let alone = CloudColumnLayout.stack(OnboardingToolsLayout.items(rows: [262], cards: [251], spinner: false), width: 345)
+        XCTAssertEqual(alone.frames[1].minY, 278, "the first card 16 under GitHub's")
+    }
+
+    /// Add a card's perks: one card, each row's emoji level with its title,
+    /// a row as tall as its words or the emoji, whichever is taller.
+    func testThePerksStackInOneCard() {
+        let layout = OnboardingPerksLayout(width: 345, rows: [(22, 20), (22, 40), (22, 0)])
+        XCTAssertEqual(OnboardingPerksLayout.textWidth(345), 269)
+        XCTAssertEqual(layout.rows.map(\.emoji), [
+            CGRect(x: 16, y: 16, width: 32, height: 32),
+            CGRect(x: 16, y: 76, width: 32, height: 32),
+            CGRect(x: 16, y: 156, width: 32, height: 32),
+        ])
+        XCTAssertEqual(layout.rows.map(\.title), [
+            CGRect(x: 60, y: 16, width: 269, height: 22),
+            CGRect(x: 60, y: 76, width: 269, height: 22),
+            CGRect(x: 60, y: 156, width: 269, height: 22),
+        ])
+        XCTAssertEqual(layout.rows.map(\.detail), [
+            CGRect(x: 60, y: 40, width: 269, height: 20),
+            CGRect(x: 60, y: 100, width: 269, height: 40),
+            CGRect(x: 60, y: 178, width: 269, height: 0),
+        ])
+        XCTAssertEqual(layout.height, 204, "the last row is the emoji's 32 tall; 16 under it")
+        XCTAssertEqual(OnboardingPerksLayout(width: 345, rows: []).height, 0)
+    }
+
+    /// Add credit's amounts: one row of equal pills, 12 apart, across the column.
+    func testTheAmountsShareOneRow() {
+        let layout = OnboardingAmountsLayout(width: 345, count: 3)
+        XCTAssertEqual(layout.pills, [
+            CGRect(x: 0, y: 0, width: 107, height: 56),
+            CGRect(x: 119, y: 0, width: 107, height: 56),
+            CGRect(x: 238, y: 0, width: 107, height: 56),
+        ])
+        XCTAssertEqual(layout.height, 56)
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 1).pills, [CGRect(x: 0, y: 0, width: 345, height: 56)])
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 0).pills, [])
+        XCTAssertEqual(OnboardingAmountsLayout(width: 345, count: 0).height, 0)
+        XCTAssertEqual(OnboardingAmountsLayout.label(in: CGSize(width: 107, height: 56), height: 24), CGRect(x: 0, y: 16, width: 107, height: 24))
     }
 }

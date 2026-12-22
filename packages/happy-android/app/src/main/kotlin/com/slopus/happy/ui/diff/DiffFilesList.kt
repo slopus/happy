@@ -267,7 +267,8 @@ fun DiffFilesList(
                     val hasTextRows = document?.files?.any { file -> file.rows.any { it is DiffRow.Line } } == true
                     when {
                         document == null -> item(key = "body:${item.id}") { Spinner(palette, tint, width) }
-                        document.error != null -> item(key = "body:${item.id}") { SectionMessage(document.error, palette, tint, width) }
+                        // The engine's one error is a diff over its budget.
+                        document.error != null -> item(key = "body:${item.id}") { SectionMessage(stringResource(R.string.diff_too_large), palette, tint, width) }
                         document.files.isEmpty() || (item.source is DiffSource.Contents && !hasTextRows) ->
                             item(key = "body:${item.id}") { SectionMessage(stringResource(R.string.diff_no_changes), palette, tint, width) }
                         item.rendersMarkdown && section?.markdown != null -> {

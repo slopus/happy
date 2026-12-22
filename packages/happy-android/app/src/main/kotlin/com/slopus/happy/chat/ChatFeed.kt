@@ -24,9 +24,10 @@ import kotlinx.coroutines.flow.onStart
  * What a person's own message shows at its foot (iOS's `MessageDelivery`,
  * 3c24acf5c): the clock while it is on this phone, one check when the
  * computer has it, two when the agent took it into its turn, a red mark
- * when it was refused.
+ * when it was refused. Where the server keeps read receipts (happy-cluster's §5) one check is
+ * sent, two ([Accepted]) read by the agent alone, and two in the accent ([Read]) read by a person.
  */
-enum class MessageDelivery { Sending, Received, Accepted, Failed }
+enum class MessageDelivery { Sending, Received, Accepted, Failed, Read }
 
 /**
  * One visible chat row: the reducer's message and what its renderer needs,

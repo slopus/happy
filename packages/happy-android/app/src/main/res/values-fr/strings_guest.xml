@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_guest.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="guest_more">Plus</string>
+    <string name="guest_report">Signaler la conversation</string>
+    <string name="guest_leave">Quitter la conversation</string>
+    <string name="guest_join_title">Rejoindre un bot Happy</string>
+    <string name="guest_reconnect">Se reconnecter</string>
+    <string name="guest_name">Votre nom</string>
+    <string name="guest_join">Rejoindre</string>
+    <string name="guest_join_notice">Toute personne qui rejoint via ce lien peut voir cette discussion, y compris les messages précédents. Les noms sont choisis par les membres et ne sont pas vérifiés.</string>
+    <string name="guest_message_as">Message en tant que %1$s</string>
+    <string name="guest_message">Message</string>
+    <string name="guest_send">Envoyer</string>
+    <string name="guest_you">Vous</string>
+    <string name="guest_member">Membre</string>
+    <string name="guest_status_invalid">Ce lien d’invitation n’est pas valide.</string>
+    <string name="guest_status_opening">Ouverture de l’invitation…</string>
+    <string name="guest_status_open_failed">Impossible d’ouvrir la session sécurisée. Réessayez.</string>
+    <string name="guest_status_enter_name">Saisissez votre nom pour commencer à discuter.</string>
+    <string name="guest_status_name_invalid">Utilisez 1 à 40 lettres ou chiffres. Les espaces et . \' - _ sont autorisés.</string>
+    <string name="guest_status_joining">Connexion à la discussion…</string>
+    <string name="guest_status_connecting">Connexion…</string>
+    <string name="guest_status_live">Conversation externe · Accès sur invitation uniquement</string>
+    <string name="guest_status_bot_offline">Le bot est hors ligne. Reconnexion…</string>
+    <string name="guest_status_read_only">Lecture seule · Vous pouvez consulter cette conversation.</string>
+    <string name="guest_status_not_confirmed">Message non confirmé. Reconnectez-vous pour réessayer.</string>
+    <string name="guest_status_connection_lost">Connexion perdue. Reconnexion…</string>
+    <string name="guest_status_sending">Envoi…</string>
+    <string name="guest_status_too_long">4 000 caractères maximum.</string>
+    <string name="guest_status_limit_reached">Limite de messages atteinte. Vous pouvez toujours lire cette conversation.</string>
+    <string name="guest_status_rejected">Message refusé. Modifiez-le et renvoyez-le (4 000 caractères maximum).</string>
+    <string name="guest_status_report_sent">Signalement envoyé à la personne propriétaire du bot.</string>
+    <string name="guest_status_report_failed">Impossible d’envoyer le signalement. Réessayez.</string>
+    <string name="guest_status_invite_full">Cette invitation est complète. Il n’y a plus de place libre.</string>
+    <string name="guest_status_expired">Cette invitation a expiré. Demandez un nouveau lien à la personne propriétaire du bot.</string>
+    <string name="guest_status_revoked">Cette invitation n’est plus disponible.</string>
+    <string name="guest_status_already_used">Cette invitation a déjà été utilisée sur un autre appareil.</string>
+    <string name="guest_status_left">Vous avez quitté cette conversation.</string>
+    <string name="guest_status_remove_failed">Accès terminé. Impossible de supprimer la session enregistrée.</string>
+</resources>

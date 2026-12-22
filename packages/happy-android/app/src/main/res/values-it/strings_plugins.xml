@@ -92,7 +92,6 @@
     <string name="plugins_connected_title">Collegato</string>
     <string name="plugins_connected_body">Ora gli agenti possono usare %1$s.</string>
     <string name="plugins_guide">Guida</string>
-    <string name="plugins_groups_on">%1$d gruppi su %2$d attivi</string>
     <string name="plugins_done">Fine</string>
     <string name="plugins_play_video">Riproduci video</string>
     <plurals name="plugins_action_count">
@@ -106,4 +105,5 @@
         <item quantity="other">in %1$d gruppi</item>
     </plurals>
     <string name="plugins_discover_empty">Hai installato tutti i plugin.</string>
+    <string name="plugins_groups_on">Gruppi attivi: %1$d su %2$d</string>
 </resources>

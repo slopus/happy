@@ -212,7 +212,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitHorizontalSizeClass.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitHorizontalSizeClass.self]) { (self: Self, _) in
             self.applyDetails()
             self.composerDelegate?.composerDidInvalidateHeight(self)
         }
@@ -1165,7 +1165,8 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
     private static func resetTime(_ ms: Double) -> String {
         let date = Date(timeIntervalSince1970: ms / 1000)
         let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate(ms - Double(now) < 22 * 3_600_000 ? "hhmm" : "MMMd")
+        formatter.locale = AppLocalization.locale
+        formatter.setLocalizedDateFormatFromTemplate(ms - Double(now) < 22 * 3_600_000 ? "jmm" : "MMMd")
         return formatter.string(from: date)
     }
 
@@ -1197,6 +1198,7 @@ final class SessionComposerView: UIView, ChatComposerView, AgentInputCardDelegat
         case .date(let ms):
             let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
             let formatter = DateFormatter()
+            formatter.locale = AppLocalization.locale
             let sameYear = Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: Date())
             formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
             return formatter.string(from: date)
@@ -1294,7 +1296,7 @@ final class ContextGaugeView: UIView {
         }
         progress.lineCap = .round
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }

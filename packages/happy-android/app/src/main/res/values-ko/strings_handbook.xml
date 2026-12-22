@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">핸드북</string>
+    <string name="handbook_search">핸드북 검색</string>
+    <string name="handbook_search_clear">검색 지우기</string>
+    <string name="handbook_private">비공개</string>
+    <string name="handbook_untitled">제목 없는 페이지</string>
+    <string name="handbook_untitled_folder">제목 없는 폴더</string>
+    <string name="handbook_always_in_context">항상 컨텍스트에 포함</string>
+    <string name="handbook_security">보안 문서</string>
+    <string name="handbook_unapplied">적용되지 않은 변경 사항</string>
+    <string name="handbook_unapplied_note">이 페이지에는 아직 적용되지 않은 변경 사항이 있습니다. 여기에는 적용된 내용이 표시됩니다.</string>
+    <string name="handbook_draft_only">이 페이지는 아직 적용되지 않았습니다. 초안입니다.</string>
+    <string name="handbook_empty_title">핸드북이 비어 있습니다</string>
+    <string name="handbook_empty_body">팀과 팀의 에이전트가 작성한 페이지가 여기에 표시됩니다.</string>
+    <string name="handbook_no_results">“%1$s”와(과) 일치하는 페이지가 없습니다</string>
+    <string name="handbook_unavailable_title">여기에는 핸드북이 없습니다</string>
+    <string name="handbook_unavailable_body">이 서버에는 핸드북이 없습니다.</string>
+    <string name="handbook_load_failed">핸드북을 불러올 수 없습니다</string>
+    <string name="handbook_load_failed_body">Happy가 핸드북을 불러오기 위해 연결하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="handbook_page_gone">이 페이지는 더 이상 없습니다</string>
+</resources>

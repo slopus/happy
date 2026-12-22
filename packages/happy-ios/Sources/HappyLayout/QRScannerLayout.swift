@@ -31,7 +31,7 @@ public struct QRScannerLayout: Equatable, Sendable {
     }
 
     public enum Mode {
-        case scanning(hint: Measurable, explanation: Measurable? = nil)
+        case scanning(hint: Measurable, explanation: Measurable? = nil, receiving: Bool = false)
         case message(text: Measurable, button: Measurable)
     }
 
@@ -51,6 +51,8 @@ public struct QRScannerLayout: Equatable, Sendable {
     public var preview: CGRect
     public var close: CGRect
     public var viewfinder: CGRect?
+    /// The seven-piece H while its four pages arrive.
+    public var progress: CGRect?
     public var hint: CGRect?
     public var explanation: CGRect?
     public var message: CGRect?
@@ -154,7 +156,7 @@ public struct QRScannerLayout: Equatable, Sendable {
         let textX = insets.left + M.textPaddingHorizontal
 
         switch input.mode {
-        case .scanning(let hint, let explanation):
+        case .scanning(let hint, let explanation, let receiving):
             let explained = explanation.map { CGRect(x: textX, y: close.maxY + M.explanationMarginTop, width: textWidth, height: $0.height(fitting: textWidth)) }
             self.explanation = explained
             var side = min(
@@ -168,7 +170,12 @@ public struct QRScannerLayout: Equatable, Sendable {
             side = max(0, side)
             let finder = CGRect(x: safe.midX - side / 2, y: max(safe.midY - side / 2, lowest ?? -.greatestFiniteMagnitude), width: side, height: side)
             viewfinder = finder
-            self.hint = CGRect(x: textX, y: finder.maxY + M.hintMarginTop, width: textWidth, height: hint.height(fitting: textWidth))
+            if receiving {
+                let size = PrismProgressLayout.side
+                progress = CGRect(x: finder.midX - size / 2, y: finder.maxY + 16, width: size, height: size)
+            }
+            let hintY = progress.map { $0.maxY + 8 } ?? (finder.maxY + M.hintMarginTop)
+            self.hint = CGRect(x: textX, y: hintY, width: textWidth, height: hint.height(fitting: textWidth))
             message = nil
             button = nil
         case .message(let text, let button):
@@ -188,5 +195,17 @@ public struct QRScannerLayout: Equatable, Sendable {
             hint = nil
             explanation = nil
         }
+    }
+}
+
+/// Three pairs of tiles followed by the bridge. Their flight begins
+/// below the viewfinder so even a moving tile doesn't cover a code.
+public enum PrismProgressLayout {
+    public static let side: CGFloat = 52
+    public static let cells = [(0, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2), (1, 1)].map { x, y in
+        CGRect(x: x * 18, y: y * 18, width: 16, height: 16)
+    }
+    public static func flight(to cell: CGRect) -> CGPoint {
+        CGPoint(x: (cell.midX - side / 2) * 2, y: -cell.midY)
     }
 }

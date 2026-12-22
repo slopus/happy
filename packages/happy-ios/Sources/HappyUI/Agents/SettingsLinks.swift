@@ -1,11 +1,12 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyWire
+import SafariServices
 import UIKit
 
 /// Opens a settings link (`happy://settings/<page>`) on `session`'s
 /// connection, where `SettingsLinkPlace` says: the app's own page, or a
-/// Happy Cloud server's web settings in the system browser. It only
+/// Happy Cloud server's web settings in Safari over the app. It only
 /// navigates: nothing is changed, and no sign-in starts on its own.
 @MainActor
 enum SettingsLinks {
@@ -30,7 +31,9 @@ enum SettingsLinks {
         case .teams:
             controller.navigationController?.pushViewController(TeamsViewController(session: session), animated: true)
         case .web(let url):
-            UIApplication.shared.open(url)
+            // In Safari over the app, never the system's open: the app claims
+            // its servers' addresses, so that would come straight back here.
+            controller.present(SFSafariViewController(url: url), animated: true)
         case .providers(let page):
             ProvidersViewController.open(page, options: options, session: session, from: controller)
         }

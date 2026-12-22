@@ -114,7 +114,6 @@
     <string name="pipelines_log_skipped">This node was skipped; it did nothing.</string>
     <string name="pipelines_log_pending">This node hasn\'t started.</string>
     <string name="pipelines_log_not_run">This node didn\'t run.</string>
-    <string name="pipelines_log_dropped">The server let go of the oldest %1$d entries.</string>
     <string name="pipelines_log_out_of_date">The log may be out of date: the last read failed.</string>
     <string name="pipelines_log_exit">Exit %1$d</string>
     <string name="pipelines_log_exit_unknown">Exit ?</string>
@@ -223,4 +222,9 @@
     <string name="pipelines_instructions_none">No instructions.</string>
     <string name="pipelines_child_pipeline">Child pipeline</string>
     <string name="pipelines_child_pipeline_words">Runs the current version of %1$s as a child run.</string>
+    <!-- A pipeline node's log: the server dropped its oldest %1$d entries. -->
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">The server let go of the oldest %1$d entry.</item>
+        <item quantity="other">The server let go of the oldest %1$d entries.</item>
+    </plurals>
 </resources>

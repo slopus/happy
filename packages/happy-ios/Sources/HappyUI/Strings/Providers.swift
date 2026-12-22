@@ -5,32 +5,47 @@ import HappyCore
 // words are shared with Android and desktop, word for word.
 extension Strings {
     enum Providers {
-        static let title = "Inference"
-        static let included = "Included"
-        static let team = "Server"
-        static let mine = "My account"
-        static let empty = "Nothing added yet"
-        static let off = "Off"
-        static let needsAttention = "Needs attention"
-        static func credentials(_ count: Int) -> String { count == 1 ? "1 credential" : "\(count) credentials" }
-        static let add = "Add a provider"
-        static let footer = "A chat runs on the connection you pick for it. Keys and sign-ins are kept on the server, never on this phone."
+        static var title: String { L.native_providers_title }
+        static var included: String { L.native_providers_included }
+        static var team: String { L.native_providers_team }
+        static var mine: String { L.native_providers_mine }
+        static var empty: String { L.native_providers_empty }
+        static var off: String { L.native_providers_off }
+        static var needsAttention: String { L.native_providers_needsAttention }
+        static func credentials(_ count: Int) -> String { L.native_providers_credentials(count: count) }
+        static var add: String { L.native_providers_add }
+        static var footer: String { L.native_providers_footer }
         static func footer(_ section: CloudProvider.Section) -> String {
             switch section {
-            case .included: "Included with Happy Cloud."
-            case .team: "Shared with everyone on this server."
-            case .mine: "Only you can use these."
+            case .included: L.native_providers_footer_included
+            case .team: L.native_providers_footer_team
+            case .mine: L.native_providers_footer_mine
             }
         }
-        static let loadFailed = "Couldn’t load the providers."
+        static var loadFailed: String { L.native_providers_loadFailed }
 
-        static let signInChatGPT = "Sign in with ChatGPT"
-        static let claudeSetupToken = "Use a Claude setup token"
-        static let addAPIKey = "Add API key"
+        /// A plugin's provider (`pluginProviders`): its models picked for everyone.
+        static var plugins: String { L.native_providers_plugins }
+        static var models: String { L.native_providers_models }
+        static var addProvider: String { L.native_providers_addProvider }
+        static var manageModels: String { L.native_providers_manageModels }
+        static var removeProvider: String { L.native_providers_removeProvider }
+        static var save: String { L.native_providers_save }
+        static func pluginNote(_ plugin: String) -> String {
+            L.native_providers_pluginNote(plugin: plugin)
+        }
+        static func modelCount(_ count: Int) -> String { L.native_providers_modelCount(count: count) }
+        static func removeTitle(_ name: String) -> String { L.native_providers_removeTitle(name: name) }
+        static var removeDetail: String { L.native_providers_removeDetail }
+        static var saveFailed: String { L.native_providers_saveFailed }
+
+        static var signInChatGPT: String { L.native_providers_signInChatGPT }
+        static var claudeSetupToken: String { L.native_providers_claudeSetupToken }
+        static var addAPIKey: String { L.native_providers_addAPIKey }
         static let openAI = "OpenAI"
         static let anthropic = "Anthropic"
         static let grok = "Grok"
-        static let custom = "Custom provider"
+        static var custom: String { L.native_providers_custom }
         /// The chooser's families, each with a line for its ways, and the
         /// ways where a family has two.
         static func family(_ kind: ProviderFamily.Kind) -> String {
@@ -38,66 +53,68 @@ extension Strings {
             case .chatGPT: "ChatGPT"
             case .claude: "Claude"
             case .grok: grok
-            case .custom: "Custom"
+            case .custom: L.native_providers_family_custom
             }
         }
         static func ways(_ family: ProviderFamily) -> String {
-            if family.kind == .custom { return "Any endpoint that speaks OpenAI’s API" }
+            if family.kind == .custom { return L.native_providers_ways }
             let ways = family.methods.map { method in
                 switch method {
-                case .signIn: "Sign in"
-                case .setupToken: "Setup token"
-                case .apiKey: family.methods.count == 1 && family.kind == .grok ? "xAI API key" : "API key"
+                case .signIn: L.native_providers_ways_signIn
+                case .setupToken: L.native_providers_ways_setupToken
+                case .apiKey: family.methods.count == 1 && family.kind == .grok ? L.native_providers_ways_apiKey : L.native_providers_ways_apiKey_2
                 case .custom: ""
                 }
             }
-            return ways.count == 2 ? "\(ways[0]) or \(ways[1])" : ways.joined()
+            return ways.count == 2 ? L.native_providers_ways_2(ways: "\(ways[0])", ways2: "\(ways[1])") : ways.joined()
         }
         static func method(_ method: ProviderFamily.Method) -> (title: String, detail: String) {
             switch method {
-            case .signIn: (signInChatGPT, "Uses your ChatGPT plan")
-            case .setupToken: ("Use a setup token", "Uses your Claude plan, from claude setup-token")
+            case .signIn: (signInChatGPT, L.native_providers_method_signIn)
+            case .setupToken: (L.native_providers_method_setupToken, L.native_providers_method_setupToken_2)
             case .apiKey(let vendor):
-                vendor == "anthropic" ? ("Anthropic API key", "Billed to your Anthropic account")
-                    : vendor == "grok" ? ("xAI API key", "Billed to your xAI account")
-                    : ("OpenAI API key", "Billed to your OpenAI account")
+                vendor == "anthropic" ? (L.native_providers_method, L.native_providers_method_2)
+                    : vendor == "grok" ? (L.native_providers_method_3, L.native_providers_method_4)
+                    : (L.native_providers_method_5, L.native_providers_method_6)
             case .custom: (custom, customBaseUrlHelp)
             }
         }
-        static let customName = "Name"
-        static let customNamePlaceholder = "Together AI"
-        static let customBaseUrl = "Base URL"
-        static let customBaseUrlHelp = "An endpoint that speaks OpenAI’s Responses API."
-        static let customModel = "Model ID"
-        static let customModelPlaceholder = "llama-4-maverick"
-        static let customFooter = "Shared with everyone on this server. The key is sent once and kept on the server, never on this phone."
-        static let customFailed = "Couldn’t add the provider"
-        static let addAction = "Add"
-        static let saveTo = "Save to"
-        static let destinationRefused = "Can’t add to this connection"
-        static let destinationRefusedHint = "You don’t have permission to save providers to the requested connection. Nothing was added."
+        static var customName: String { L.native_providers_customName }
+        static var customNamePlaceholder: String { L.native_providers_customNamePlaceholder }
+        static var customBaseUrl: String { L.native_providers_customBaseUrl }
+        static var customBaseUrlHelp: String { L.native_providers_customBaseUrlHelp }
+        static var customModel: String { L.native_providers_customModel }
+        static var customModelPlaceholder: String { L.native_providers_customModelPlaceholder }
+        static var customModels: String { L.native_providers_customModels }
+        static var loadModels: String { L.native_providers_loadModels }
+        static var loadingModels: String { L.native_providers_loadingModels }
+        static var customModelsFooter: String { L.native_providers_customModelsFooter }
+        static var noModels: String { L.native_providers_noModels }
+        static func contextWindow(_ tokens: Int) -> String { L.native_providers_contextWindow(formatted: "\(tokens.formatted(.number.locale(AppLocalization.locale)))") }
+        static var customFooter: String { L.native_providers_customFooter }
+        static var customFailed: String { L.native_providers_customFailed }
+        static var addAction: String { L.native_providers_addAction }
+        static var saveTo: String { L.native_providers_saveTo }
+        static var destinationRefused: String { L.native_providers_destinationRefused }
+        static var destinationRefusedHint: String { L.native_providers_destinationRefusedHint }
 
-        static let deviceInstructions = "Enter this code at OpenAI"
-        static let copy = "Copy"
-        static let copied = "Copied"
-        static let openOpenAI = "Open OpenAI"
-        static let waiting = "Waiting for you to finish…"
+        static var copy: String { L.native_providers_copy }
+        static var copied: String { L.native_providers_copied }
 
-        static let connect = "Connect"
-        static let addSetupToken = "Add setup token"
-        static let setupToken = "Setup token"
-        static let setupTokenHint = "From `claude setup-token` on your computer."
+        static var connect: String { L.native_providers_connect }
+        static var addSetupToken: String { L.native_providers_addSetupToken }
+        static var setupToken: String { L.native_providers_setupToken }
+        static var setupTokenHint: String { L.native_providers_setupTokenHint }
 
-        static let apiKey = "API key"
-        static let checking = "Checking the key…"
+        static var apiKey: String { L.native_providers_apiKey }
+        static var checking: String { L.native_providers_checking }
 
-        static let chatGPTConnected = "ChatGPT connected"
-        static let claudeConnected = "Claude connected"
-        static let keyAdded = "API key added"
-        static let codeExpired = "Code expired"
-        static let signInFailed = "Sign-in failed"
-        static let couldNotAddKey = "Couldn’t add the key"
-        static let tryAgain = "Try Again"
-        static let notAvailable = "This server doesn’t offer this sign-in yet."
+        static var chatGPTConnected: String { L.native_providers_chatGPTConnected }
+        static var claudeConnected: String { L.native_providers_claudeConnected }
+        static var keyAdded: String { L.native_providers_keyAdded }
+        static var signInFailed: String { L.native_providers_signInFailed }
+        static var couldNotAddKey: String { L.native_providers_couldNotAddKey }
+        static var tryAgain: String { L.native_providers_tryAgain }
+        static var notAvailable: String { L.native_providers_notAvailable }
     }
 }

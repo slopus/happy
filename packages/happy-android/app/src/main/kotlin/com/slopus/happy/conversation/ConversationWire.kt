@@ -20,6 +20,7 @@ import kotlinx.serialization.json.putJsonObject
 // anything this build doesn't know is skipped, never an error.
 
 /** The model, account and permission mode a message runs with. */
+@kotlinx.serialization.Serializable
 data class Mode(
     val providerId: String,
     val modelId: String,
@@ -112,8 +113,24 @@ sealed interface Presentation {
     /** [columns] is the grid the producer asked for (`layout` `{type: "columns", columns}`, 1 or 2), else 0: justified rows. */
     data class Media(val items: List<MediaItem>, val columns: Int = 0) : Presentation
     data class Artifact(val artifactId: String, val artifactType: String?, val title: String?, val version: Int?, val shows: String? = null) : Presentation
-    /** A compiled render document carried by this tool call, without an artifact. */
-    data class GenUi(val document: JsonElement?) : Presentation
+    /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
+    data class GenUi(
+        val document: JsonElement?,
+        val pictures: Map<String, com.slopus.happy.genui.GenUiPicture> = emptyMap(),
+        /** A presented widget (`widget_present`): drawn live where the server keeps widgets; [document] is its snapshot. */
+        val widget: PresentedWidget? = null,
+    ) : Presentation
+
+    /** A `gen_ui` presentation's `widget`; one without an ID is none, never a failure of the card. */
+    data class PresentedWidget(val id: String, val name: String) {
+        companion object {
+            fun parse(value: JsonElement?): PresentedWidget? {
+                val o = value as? kotlinx.serialization.json.JsonObject ?: return null
+                val id = (o["id"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
+                return PresentedWidget(id, (o["name"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty())
+            }
+        }
+    }
     /** An answered question as the person was shown it, and the values they gave (`user_input`). */
     data class UserInput(val prompts: List<Question.Prompt>, val answers: Map<String, List<String>>) : Presentation
     /**
@@ -173,7 +190,7 @@ sealed interface Presentation {
                 )
                 "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]))
                 "artifact" -> Artifact(o["artifactId"].str ?: return null, o["artifactType"].str, o["title"].str, o["version"].num?.toInt(), o["shows"].str)
-                "gen_ui" -> GenUi(o["document"])
+                "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]), PresentedWidget.parse(o["widget"]))
                 "user_input" -> UserInput(
                     o["questions"].arr.orEmpty().mapNotNull { value ->
                         val q = value.obj ?: return@mapNotNull null
@@ -289,8 +306,16 @@ object ToolData {
 sealed interface Block {
     data class Text(val text: String) : Block
     data class Reasoning(val text: String) : Block
-    /** `data` is base64; history may leave a large picture's bytes out, and then it is [Unknown]. */
+    /** Inline base64 from older servers and outgoing sends. */
     data class Image(val mimeType: String, val data: String) : Block
+    /** A response image whose bytes are read only when displayed. */
+    data class ImageBlob(val mimeType: String, val blob: String) : Block {
+        fun ref(messageId: String, index: Int) = MediaRef(messageId, index, MediaItem("image", "", mimeType), imageBlob = blob)
+
+        companion object {
+            val digest = Regex("[0-9a-f]{64}")
+        }
+    }
     /**
      * [arguments] and [result] are the raw data, which history leaves out
      * where a presentation stands for it (`omitToolData`); a string in them
@@ -311,6 +336,10 @@ sealed interface Block {
         val review: ToolReview? = null,
         val elevated: Boolean? = null,
         val cut: Boolean = false,
+        /** A `gen_ui` form's state, as the server keeps it beside the presentation (`form`); [com.slopus.happy.genui.GenUiForm] reads it. */
+        val form: JsonObject? = null,
+        /** The GenUI form the call raised (`formRef`): with the server's forms on, its record line stands in for the card. */
+        val formRef: JsonObject? = null,
     ) : Block {
         val running: Boolean get() = status == "running"
         val failed: Boolean get() = status == "failed"
@@ -411,12 +440,18 @@ sealed interface Block {
                 "image" -> {
                     val mimeType = o["mimeType"].str
                     val data = o["data"].str
-                    if (mimeType != null && data != null) Image(mimeType, data) else Unknown(type)
+                    val blob = o["blob"].str
+                    when {
+                        mimeType == null -> Unknown(type)
+                        data != null -> Image(mimeType, data)
+                        blob != null && ImageBlob.digest.matches(blob) -> ImageBlob(mimeType, blob)
+                        else -> Unknown(type)
+                    }
                 }
                 "tool_call" -> {
                     val name = o["name"].str.orEmpty()
                     val arguments = o["arguments"]?.takeIf { it is JsonObject }?.let(ToolData::bound)
-                    val result = o["result"]?.takeIf { it !is JsonNull }?.let(ToolData::bound)
+                    val result = DevPreview.safeResult(name, o["result"])?.takeIf { it !is JsonNull }?.let(ToolData::bound)
                     ToolCall(
                         id = o["id"].str,
                         name = name,
@@ -428,6 +463,8 @@ sealed interface Block {
                         review = ToolReview.parse(o["review"]),
                         elevated = o["elevated"].bool,
                         cut = arguments?.cut == true || result?.cut == true,
+                        form = o["form"].obj,
+                        formRef = o["formRef"].obj,
                     )
                 }
                 "file" -> {
@@ -465,6 +502,10 @@ data class Message(
     val pipelineRun: JsonObject? = null,
     /** A Gen UI action's result the computer told the origin agent with (`metadata.genUiAction`), kept as sent; [com.slopus.happy.genui.GenUiActionResult] reads it. */
     val genUiAction: JsonObject? = null,
+    /** A Gen UI form's answer this person's message tells the agent of (`metadata.genUiForm`), kept as sent. */
+    val genUiForm: JsonObject? = null,
+    /** What the person forwarded with it from Happy Messaging (`metadata.forwarded`); null for none. */
+    val forwarded: ForwardedMessage? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -480,6 +521,8 @@ data class Message(
      * ID (`<runId>:<index>`): a row's identity, never asked of the computer.
      */
     val localId: Boolean = false,
+    /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an older one or an event's copy. */
+    val reactions: Reactions? = null,
 ) {
     val text: String get() = content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
@@ -526,11 +569,14 @@ data class Message(
                 senderAgentExplanation = o["metadata"].obj?.get("senderAgentExplanation").str,
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
+                genUiForm = o["metadata"].obj?.get("genUiForm").obj,
+                forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,
                 undisplayable = o["undisplayable"].str,
                 localId = o["localId"].bool == true,
+                reactions = Reactions.of(o),
             )
         }
     }
@@ -584,6 +630,22 @@ data class MessagesPage(val runs: List<Run>, val hasMore: Boolean, val cursor: S
     }
 }
 
+/**
+ * `GET /v0/agents/:id/messages?around=`: the runs holding one message and about as many either
+ * side, oldest first, and whether older and newer ones are left (happy-cluster's §3.5).
+ */
+data class MessageWindow(val runs: List<Run>, val hasMoreBefore: Boolean, val hasMoreAfter: Boolean) {
+    companion object {
+        fun parse(value: JsonElement?): MessageWindow? {
+            val o = value.obj ?: return null
+            return MessageWindow(o["runs"].arr?.mapNotNull { Run.parse(it) } ?: return null, o["hasMoreBefore"].bool ?: false, o["hasMoreAfter"].bool ?: false)
+        }
+    }
+}
+
+/** A message to bring on screen and flash; [serial] tells one request for it from the next. */
+data class MessageFocus(val messageId: String, val serial: Int)
+
 /** The composer's draft on the agent: text and the mode it goes with, stamped so a clear survives. */
 data class Draft(val text: String?, val mode: Mode?, val updatedAt: Long?) {
     companion object {
@@ -615,6 +677,8 @@ data class AgentInfo(
     val subtask: Boolean? = null,
     /** Set while its cleanup runs before it is archived (API.md, "Archiving"). */
     val archivingAt: Long? = null,
+    /** The member who started it, a subtask's or subagent's included; null for one the server seeded. */
+    val creatorUserId: String? = null,
 ) {
     val isWorking: Boolean get() = status != "idle"
     /** Archived, or being archived: either way it reads as archived ([com.slopus.happy.agent.isArchived]). */
@@ -665,6 +729,7 @@ data class AgentInfo(
                 canSendMessages = o["canSendMessages"].bool,
                 subtask = o["subtask"].bool,
                 archivingAt = o["archivingAt"].long,
+                creatorUserId = o["creatorUserId"].str,
             )
         }
     }

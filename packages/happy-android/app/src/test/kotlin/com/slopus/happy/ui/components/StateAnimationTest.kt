@@ -41,7 +41,7 @@ import java.security.MessageDigest
 class StateAnimationTest {
     @get:Rule val rule = createComposeRule()
 
-    /** happy-desktop assets/animations/PROVENANCE.md's hashes (and the ticket's and magic wand's as given): the same bytes, unmodified. */
+    /** happy-desktop assets/animations/PROVENANCE.md's hashes (and the ticket's and magic wand's as given): the same bytes, unmodified but for the monkey's matte made a mask. */
     @Test
     fun theFilesAreDesktopsExactBytes() {
         val expected = mapOf(
@@ -51,6 +51,8 @@ class StateAnimationTest {
             StateArt.Owl to "95402270d116a310",
             StateArt.Tickets to "8715ac66cadbd7cb",
             StateArt.Action to "6d23637e2b8e7d83",
+            StateArt.MirrorBall to "58f32f20c8ac9d81",
+            StateArt.Private to "f5a3569121ec8dd2",
         )
         val resources = RuntimeEnvironment.getApplication().resources
         for ((art, hash) in expected) {

@@ -22,7 +22,7 @@ public final class SettingsHeaderView: UIView {
         addSubview(card)
         card.addSubview(logoView)
         updateAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateAppearance()
         }
     }
@@ -47,7 +47,7 @@ public final class SettingsHeaderView: UIView {
         // logotype-dark is the dark artwork for light backgrounds.
         let dark = traitCollection.userInterfaceStyle == .dark
         logoView.image = .happy(dark ? "logotype-light" : "logotype-dark")
-        logoView.accessibilityLabel = "Happy"
+        logoView.accessibilityLabel = "Happy"  // localization: ignore (brand)
         card.layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
         card.layer.borderWidth = 0.5
     }
@@ -104,7 +104,7 @@ public final class SettingsProfileHeaderView: UIView {
         }
         apply()
         updateBorder()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateBorder()
         }
     }
@@ -290,7 +290,7 @@ public final class BubblePreviewView: UIView {
             addSubview(line)
         }
         apply()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.apply()
         }
     }

@@ -30,7 +30,7 @@ class PosterRequiredTest {
 
     private class Backend(private val refusals: Int) : MessagingBackend {
         var sends = 0
-        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage {
+        override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>, mentionsChannel: Boolean, replyToId: String?): PostedMessage {
             sends++
             if (sends <= refusals) {
                 throw ClusterMessaging.refusal(
@@ -39,7 +39,7 @@ class PosterRequiredTest {
                     },
                 )
             }
-            return ChannelMessage(id, channelId, 1, "me", text, attachments = attachments)
+            return PostedMessage(ChannelMessage(id, channelId, 1, "me", text, attachments = attachments))
         }
         override suspend fun channels(): JoinedChannelsSnapshot? = null
         override suspend fun browse(): List<Channel> = emptyList()
@@ -51,11 +51,12 @@ class PosterRequiredTest {
         override suspend fun removeMember(channelId: String, userId: String) = Unit
         override suspend fun join(channelId: String): JoinedChannel = error("unused")
         override suspend fun leave(channelId: String) = Unit
-        override suspend fun notify(channelId: String, level: NotifyLevel): Membership = error("unused")
+        override suspend fun notify(channelId: String, level: NotifyLevel?): Membership = error("unused")
+        override suspend fun hide(channelId: String, hidden: Boolean): Membership = error("unused")
         override suspend fun openDm(userIds: List<String>): JoinedChannel = error("unused")
         override suspend fun messages(channelId: String, beforeSeq: Long?, afterSeq: Long?, limit: Int): MessagePage = throw MessagingException(MessagingRefusal.Failed)
-        override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage = error("unused")
-        override suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage = error("unused")
+        override suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage = error("unused")
+        override suspend fun delete(channelId: String, messageId: String, version: String?): PostedMessage = error("unused")
         override suspend fun read(channelId: String, seq: Long): ReadState = error("unused")
         override suspend fun unread(channelId: String, seq: Long?): ReadState = error("unused")
     }

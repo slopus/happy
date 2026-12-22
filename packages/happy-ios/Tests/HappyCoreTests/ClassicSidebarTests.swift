@@ -4,8 +4,7 @@ import XCTest
 import HappyWire
 
 /// Home's list (`SidebarRows`): desktop's sections in desktop's order, each
-/// parted from the last by a separator rather than titled, and nothing
-/// folded.
+/// under its title, and nothing folded.
 final class ClassicSidebarTests: XCTestCase {
     static let fixture = #"""
     {"cursor":"cursor-1","profile":{"userId":null},"userSettings":[],
@@ -42,17 +41,20 @@ final class ClassicSidebarTests: XCTestCase {
     func testDesktopsSectionsAndOrder() throws {
         XCTAssertEqual(labels(try rows()), [
             "Artifacts",
-            "—", "Happy", "Sub one", "Sub two", "Research", "Release",
-            "—", "Three", "One", "Two",
-            "—", "App", "Root chat", "Feature", "Fix", "Docs",
+            "Bots", "Happy", "Sub one", "Sub two", "Research", "Release",
+            "Tasks", "Three", "One", "Two",
+            "Projects", "App", "Root chat", "Feature", "Fix", "Docs",
         ])
     }
 
-    /// No titles and nothing to fold: no heading row, and no row with a fold.
-    func testSectionsHaveNoTitlesAndNothingFolds() throws {
+    /// Every section titled, with a "+" where the phone makes what it holds,
+    /// and nothing to fold.
+    func testSectionsAreTitledAndNothingFolds() throws {
         let rows = try rows()
-        XCTAssertFalse(rows.contains { $0.kind == .section })
-        XCTAssertEqual(rows.filter { $0.kind == .separator }.map(\.id), ["direct:bots", "direct:tasks", "direct:projects"])
+        XCTAssertFalse(rows.contains { $0.kind == .separator })
+        let headings = rows.filter { $0.kind == .section }
+        XCTAssertEqual(headings.map(\.id), ["direct:bots", "direct:tasks", "direct:projects"])
+        XCTAssertEqual(headings.map(\.add), [.bot, .task, nil])
         XCTAssertTrue(rows.allSatisfy { $0.collapsed == nil }, "a row has a fold")
     }
 }

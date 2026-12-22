@@ -27,6 +27,7 @@ private actor MembersServer: AgentTransport {
     struct Invite { var id: String; var email: String?; var status: String; var teams: [String]; var owner: Bool; var created: String; var expires: String; var accepted: String?; var delivery: String? }
 
     let manager: Bool
+    var devicesScene: String?
     var people: [Person] = [
         Person(account: "acc-steve", user: "steve", name: "Steve Korshakov", teams: [], owner: true, joined: "2026-09-02T10:00:00.000Z"),
         Person(account: "acc-ada", user: "ada", name: "Ada Lovelace", teams: ["design"], owner: true, joined: "2026-09-14T10:00:00.000Z"),
@@ -41,6 +42,8 @@ private actor MembersServer: AgentTransport {
         Squad(id: "research", name: "Research", description: "", color: "indigo", permissions: ["content.write", "compute.use", "pools.manage"], people: ["acc-grace"], teams: [], version: 1),
     ]
     var invites: [Invite]
+
+    func setDevicesScene(_ scene: String?) { devicesScene = scene }
 
     init(manager: Bool) {
         self.manager = manager
@@ -57,8 +60,31 @@ private actor MembersServer: AgentTransport {
         ]
     }
 
+    /// This phone, a MacBook used minutes ago, an iPad within the hour, the
+    /// web yesterday, a Windows PC this week and an old Linux box.
+    static func devices() -> [[String: Any]] {
+        let format = ISO8601DateFormatter()
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        func at(_ minutes: Double) -> String { format.string(from: Date().addingTimeInterval(-minutes * 60)) }
+        let acme: [String: Any] = ["id": "s-acme", "name": "acme"]
+        func device(_ id: String, current: Bool = false, name: String?, kind: String?, platform: String?, model: String?, os: String?, app: String?,
+                    servers: [[String: Any]], account: Bool, minutes: Double) -> [String: Any] {
+            ["id": id, "current": current, "name": name as Any, "kind": kind as Any, "platform": platform as Any, "model": model as Any, "osVersion": os as Any,
+             "appVersion": app as Any, "servers": servers, "account": account, "createdAt": at(minutes + 60_000), "lastUsedAt": at(minutes)]
+        }
+        return [
+            device("i-iphone", current: true, name: "Steve’s iPhone", kind: "phone", platform: "ios", model: "iPhone 17 Pro", os: "26.1", app: "1.9.0", servers: [acme], account: true, minutes: 0),
+            device("i-mac", name: "Steve’s MacBook Pro", kind: "desktop", platform: "macos", model: "MacBook Pro", os: "15.2", app: "1.9.0",
+                   servers: [acme, ["id": "s-research", "name": "research"]], account: true, minutes: 5),
+            device("i-ipad", name: nil, kind: "tablet", platform: "ios", model: "iPad Pro", os: "26.1", app: "1.8.4", servers: [acme], account: false, minutes: 42),
+            device("f-web", name: nil, kind: "web", platform: nil, model: nil, os: nil, app: nil, servers: [], account: true, minutes: 26 * 60),
+            device("i-pc", name: "Studio PC", kind: "desktop", platform: "windows", model: nil, os: "11", app: "1.7.2", servers: [acme], account: false, minutes: 4 * 24 * 60),
+            device("f-old", name: nil, kind: nil, platform: "linux", model: nil, os: nil, app: "1.2.0", servers: [acme], account: false, minutes: 40 * 24 * 60),
+        ]
+    }
+
     static let bootstrap = #"""
-    {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve Korshakov","photo":{"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"}},"userSettings":[],
+    {"cursor":"cursor-1","health":{"ok":true,"capabilities":{"search":true,"accountDevices":true}},"profile":{"userId":"steve","name":"Steve Korshakov","photo":{"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"}},"userSettings":[],
      "projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}
     """#
 
@@ -102,10 +128,21 @@ private actor MembersServer: AgentTransport {
         return ["team": team, "members": rows]
     }
 
+    /// An older server by default. With `-subscriptions`, the contract
+    /// examples on a server that doesn't accept payments through Stripe.
+    private var subscriptions: [[String: Any]]? = {
+        guard ProcessInfo.processInfo.arguments.contains("-subscriptions"),
+              let url = Bundle.main.url(forResource: "subscriptions", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let example = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let get = example["get"] as? [String: Any] else { return nil }
+        return get["subscriptions"] as? [[String: Any]]
+    }()
+
     private var payments: String {
         let cap = #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":18450,"currency":"usd"},"resetsAt":1767225600000}"#
         return #"""
-        {"enabled":true,"mode":"test","currency":"usd","paymentMethod":null,
+        {"enabled":\#(subscriptions == nil),"mode":"test","currency":"usd","paymentMethod":null,
          "balance":{"minor":4880,"currency":"usd"},"held":{"minor":350,"currency":"usd"},"available":{"minor":4530,"currency":"usd"},
          "spentThisPeriod":{"minor":1200,"currency":"usd"},"period":{"startsAt":1764547200000,"endsAt":1767225600000},"cap":\#(cap),
          "standing":{"hasPaymentMethod":false,"paidUp":true,"hasCredit":true},
@@ -143,11 +180,37 @@ private actor MembersServer: AgentTransport {
         let any: [String] = []
         switch any {
         case _ where route("GET v0/bootstrap/desktop") != nil: return text(Self.bootstrap)
-        case _ where route("GET v0/health") != nil: return text(#"{"ok":true,"capabilities":{"search":true}}"#)
+        case _ where route("GET v0/health") != nil: return text(#"{"ok":true,"capabilities":{"search":true,"accountDevices":true}}"#)
+        // The account's devices: `-devices unavailable` is a server whose directory is kept elsewhere.
+        case _ where route("GET v0/me/devices") != nil:
+            if devicesScene == "unavailable" { return refuse(503, "unavailable", "Devices aren't listed here.") }
+            return ok(["devices": Self.devices()])
         // Billing: an owner manages it; a member is refused, and sees no row.
         case _ where parts.first == "v0" && parts.dropFirst().first == "payments":
             guard manager else { return refuse(403, "forbidden", "This needs the payments.manage permission.") }
             if route("GET v0/payments/ledger") != nil { return text(Self.ledger) }
+            if route("GET v0/payments/subscriptions") != nil {
+                guard let subscriptions else { return refuse(404, "not_found", "Older server") }
+                return ok(["subscriptions": subscriptions])
+            }
+            if let id = route("PUT v0/payments/subscriptions/*")?.first {
+                // A single accepted cancellation. Only the exact current
+                // version can change it, and the next GET reflects it.
+                guard var items = subscriptions, let index = items.firstIndex(where: { $0["id"] as? String == id }),
+                      items[index]["status"] as? String == "active", let version = items[index]["version"] as? Int,
+                      input["version"] as? Int == version, input["autoRenew"] as? Bool == false else {
+                    return refuse(409, "stale", "Refresh the subscription")
+                }
+                items[index]["version"] = version + 1
+                items[index]["status"] = "non_renewing"
+                items[index]["reason"] = "canceled"
+                items[index]["autoRenew"] = false
+                items[index]["canEnable"] = true
+                items[index]["canCancel"] = false
+                items[index]["nextAttemptAt"] = NSNull()
+                subscriptions = items
+                return ok(["subscription": items[index]])
+            }
             return text(payments)
         case _ where route("GET v0/permissions") != nil:
             return manager
@@ -281,7 +344,8 @@ private actor MembersServer: AgentTransport {
 /// `member` (Grace's page), `teams`, `team` (Design), `invites`, `grant`
 /// (Joins As), `addPeople`, `settings`, `billing` or `settings-billing`, or
 /// `genui`, a Gen UI card of `billing` actions (`genui-alone`: with no
-/// navigation stack); `-member` reads as someone who may manage nothing
+/// navigation stack), `devices` (Settings › Devices; `-devices unavailable`
+/// for a server that can't list them) or `settings-devices`; `-member` reads as someone who may manage nothing
 /// (Billing is refused), `-dark` in dark mode; `-snapshot <name>` also draws
 /// the window into the app's Documents/members/<name>.png, for a device.
 @MainActor
@@ -296,6 +360,7 @@ final class MembersHarness {
 
     private func open(window: HarnessWindow, arguments: [String]) async {
         let server = MembersServer(manager: !arguments.contains("-member"))
+        await server.setDevicesScene(arguments.firstIndex(of: "-devices").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/members",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -335,6 +400,9 @@ final class MembersHarness {
                     let scroll = billing.scroll
                     scroll.setContentOffset(CGPoint(x: 0, y: max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
                 }
+            case "devices": navigation.pushViewController(AccountDevicesViewController(session: session), animated: false)
+            case "settings-devices":
+                SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.devices.id, from: navigation.viewControllers[0])
             case "settings-billing":
                 SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.billing.id, from: navigation.viewControllers[0])
             case "genui": navigation.pushViewController(Self.billingCard(session: session, window: window), animated: false)

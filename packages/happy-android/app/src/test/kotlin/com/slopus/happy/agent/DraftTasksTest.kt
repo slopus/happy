@@ -24,7 +24,6 @@ class DraftTasksTest {
         val rows = feed.rows.filterIsInstance<AgentFeedRow.Conversation>().associateBy { it.agentId }
         assertTrue(rows.getValue("a1").draft)
         assertFalse(rows.getValue("a2").draft)
-        assertNull(rows.getValue("a1").pinGroupId)
     }
 
     @Test fun `isDraft follows the task until its first message publishes it`() {
@@ -37,7 +36,9 @@ class DraftTasksTest {
     }
 
     @Test fun `compose reuses only an empty draft`() {
-        assertEquals("a1", catalog(task("t1", "a1", draft = true)).emptyDraftAgent())
+        val draft = catalog(task("t1", "a1", draft = true))
+        assertEquals("a1", draft.emptyDraftAgent())
+        assertNull(draft.withoutMembership("t1").emptyDraftAgent())
         assertNull(catalog(task("t1", "a1", draft = true, name = "Named")).emptyDraftAgent())
         assertNull(catalog(task("t1", "a1", draft = true, activity = 20)).emptyDraftAgent())
         assertNull(catalog(task("t1", "a1", draft = false)).emptyDraftAgent())

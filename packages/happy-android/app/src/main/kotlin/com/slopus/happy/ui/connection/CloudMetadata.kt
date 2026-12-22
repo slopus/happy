@@ -103,7 +103,7 @@ private fun CloudMetadata(graph: AppGraph, connectionId: String, page: CloudMeta
         val client = session?.client ?: return
         scope.launch {
             try {
-                val moved = client.moveCloudSecret(secret, owner)
+                val moved = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SecretMove) { client.moveCloudSecret(secret, owner) }
                 (state as? CloudMetadataState.Secrets)?.let { now ->
                     state = now.copy(secrets = now.secrets.map { if (it.id == moved.id) moved else it })
                 }
@@ -118,11 +118,12 @@ private fun CloudMetadata(graph: AppGraph, connectionId: String, page: CloudMeta
         }
     }
     CloudMetadataScreen(page, state, onRetry = { attempt++ }, onBack = onBack, onMove = { secret, owner ->
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SecretMove)
         val title = if (owner == "team") toServer else toMine
         alert = Alert(
             "$title: ${secret.name}",
             if (owner == "team") toServerAbout else toMineAbout,
-            listOf(AlertButton(cancel), AlertButton(title) { move(secret, owner) }),
+            listOf(AlertButton(cancel) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) }, AlertButton(title) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm); move(secret, owner) }),
         )
     })
     alert?.let { HappyAlert(it, onDismiss = { alert = null }) }

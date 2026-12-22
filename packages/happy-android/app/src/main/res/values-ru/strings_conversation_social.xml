@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Это сообщение недоступно</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d реакция</item>
+        <item quantity="few">%2$s: %1$d реакции</item>
+        <item quantity="many">%2$s: %1$d реакций</item>
+        <item quantity="other">%2$s: %1$d реакции</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">и ещё %d</item>
+        <item quantity="few">и ещё %d</item>
+        <item quantity="many">и ещё %d</item>
+        <item quantity="other">и ещё %d</item>
+    </plurals>
+    <string name="conversation_pinned">Закреплено</string>
+    <string name="conversation_pinned_of">Закреплено · %1$d из %2$d</string>
+    <string name="conversation_pins_title">Закреплённые сообщения</string>
+    <string name="conversation_pins_too_many">Здесь можно закрепить не больше 50 сообщений</string>
+    <string name="conversation_typing_one">%1$s печатает…</string>
+    <string name="conversation_typing_two">%1$s и %2$s печатают…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d человек печатает…</item>
+        <item quantity="few">%d человека печатают…</item>
+        <item quantity="many">%d человек печатают…</item>
+        <item quantity="other">%d человека печатают…</item>
+    </plurals>
+    <string name="receipts_read">Прочитано</string>
+    <string name="receipts_info">Информация</string>
+    <string name="receipts_read_by_agent">Прочитано агентом</string>
+    <string name="receipts_read_by_agent_at">Прочитано агентом · %1$s</string>
+    <string name="receipts_read_by">Прочитано: %1$s</string>
+    <string name="receipts_read_by_at">Прочитано: %1$s · %2$s</string>
+    <string name="receipts_none">Ещё не прочитано</string>
+    <string name="receipts_off">Отчёты о прочтении в этом разговоре отключены</string>
+    <string name="receipts_failed">Не удалось загрузить отметки о прочтении</string>
+    <string name="receipts_conversation">Отчёты о прочтении</string>
+    <string name="receipts_conversation_footer">Показывать отметки о прочтении у каждого сообщения. Если выключить, они скроются для всех в этом разговоре.</string>
+    <string name="receipts_send">Отправлять отчёты о прочтении</string>
+    <string name="receipts_send_footer">Если выключено, другие не увидят, что вы прочитали их сообщения.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">ещё %d</item>
+        <item quantity="few">ещё %d</item>
+        <item quantity="many">ещё %d</item>
+        <item quantity="other">ещё %d</item>
+    </plurals>
+    <string name="server_settings_title">Сервер</string>
+    <string name="server_settings_failed">Не удалось загрузить настройки сервера.</string>
+    <string name="server_settings_save_failed">Не удалось сохранить изменение. Попробуйте ещё раз.</string>
+    <string name="server_receipts_footer">Показывать, когда сообщения прочитаны агентом или другими людьми. Если выключено, у каждого сообщения одна галочка.</string>
+    <string name="server_read_times">Хранить время прочтения</string>
+    <string name="server_read_times_footer">Сколько хранится время, когда сообщение прочитали. Более старые прочтения по-прежнему учитываются, пропадает только их время.</string>
+    <string name="server_read_times_none">Не хранить</string>
+    <string name="server_read_times_year">1 год</string>
+    <string name="server_small_group">Время прочтения в разговорах до</string>
+    <string name="server_small_group_footer">В более крупных разговорах видно, кем прочитано сообщение, но не когда.</string>
+    <string name="server_default">%1$s (по умолчанию)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дня</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s участник</item>
+        <item quantity="few">%s участника</item>
+        <item quantity="many">%s участников</item>
+        <item quantity="other">%s участника</item>
+    </plurals>
+</resources>

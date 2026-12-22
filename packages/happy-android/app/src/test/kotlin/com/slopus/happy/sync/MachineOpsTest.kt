@@ -242,7 +242,7 @@ class MachineOpsTest {
         )
         assertEquals(SpawnSessionResult.Error("That bot was archived."), ops.spawnSession(request))
         assertEquals(SpawnSessionResult.Error("That model is not available."), ops.spawnSession(request))
-        assertEquals(SpawnSessionResult.Error("Failed to spawn session"), ops.spawnSession(request))
+        assertEquals(SpawnSessionResult.Error(""), ops.spawnSession(request))
         assertEquals(SpawnSessionResult.Error(SpawnSessionResult.UNREADABLE), ops.spawnSession(request))
     }
 

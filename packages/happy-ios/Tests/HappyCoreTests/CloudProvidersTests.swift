@@ -38,6 +38,42 @@ final class CloudProvidersTests: XCTestCase {
         XCTAssertEqual(CloudAddOffer(), CloudAddOffer(apiKeys: true, setupToken: false, signIns: []), "without word: keys, and no setup token")
     }
 
+    /// A plugin's providers come with the list, each with its models and
+    /// those picked; a pick goes out as the server asks, none removing it.
+    func testPluginProvidersAreListedAndTheirModelsPicked() async throws {
+        let server = ProvidersServer()
+        await server.answer("GET /v0/cloud/providers", 200, #"""
+        {"providers":[{"id":"codex","name":"Team","scope":"team","source":"tenant","vendors":["codex"],"models":[],
+                       "group":{"id":"subscription:chatgpt","name":"ChatGPT","kind":"subscription"}}],
+         "pluginProviders":[
+          {"id":"happy-inference","name":"Happy","pluginId":"happy","pluginName":"Happy Inference",
+           "models":[{"id":"happy-inference/google/gemini-4-neon","name":"Gemini 4 Neon","contextWindow":1048576}],
+           "modelIds":["happy-inference/google/gemini-4-neon"],"canManage":true,"image":{"digest":"d1","mime":"image/png","thumbhash":"t"}},
+          {"id":"acme","pluginId":"acme","models":[],"modelIds":[],"canManage":false},
+          {"name":"no id"}
+         ]}
+        """#)
+        let client = AgentClient(transport: server, token: "t")
+        let listing = try await client.cloudProviderListing()
+        XCTAssertEqual(listing.providers.first?.group, ModelCatalog.Group(id: "subscription:chatgpt", name: "ChatGPT", kind: .subscription))
+        XCTAssertEqual(listing.plugins.map(\.id), ["happy-inference", "acme"], "an entry without an id is passed over")
+        XCTAssertEqual(listing.plugins[0].models, [.init(id: "happy-inference/google/gemini-4-neon", name: "Gemini 4 Neon", contextWindow: 1_048_576)])
+        XCTAssertEqual(listing.plugins[0].image, PluginImage(digest: "d1", thumbhash: "t"))
+        XCTAssertTrue(listing.plugins[0].added)
+        XCTAssertEqual(listing.plugins[1].name, "acme")
+        XCTAssertFalse(listing.plugins[1].added)
+
+        await server.answer("PUT /v0/cloud/providers/plugins/happy-inference", 200,
+                            #"{"provider":{"id":"happy-inference","name":"Happy","pluginName":"Happy Inference","models":[],"modelIds":[],"canManage":true}}"#)
+        let removed = try await client.setPluginProviderModels("happy-inference", modelIds: [])
+        XCTAssertFalse(removed.added)
+        let sent = await server.rawBodies.last
+        XCTAssertEqual(sent, .object(["modelIds": .array([])]))
+        await server.answer("GET /v0/cloud/providers", 200, #"{"providers":[]}"#)
+        let older = try await client.cloudProviderListing()
+        XCTAssertEqual(older.plugins, [], "a server without the field lists none")
+    }
+
     func testTheChooserReadsAsFamiliesWithTheWaysTheServerRuns() {
         let everything = ProviderFamily.offered(CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex, .claude]), custom: true)
         XCTAssertEqual(everything.map(\.kind), [.chatGPT, .claude, .grok, .custom])
@@ -57,13 +93,61 @@ final class CloudProvidersTests: XCTestCase {
             CloudProvider(id: "private", name: "Personal", scope: .private, source: .tenant, vendors: ["codex"], models: [terra.id, "unknown/model"]),
             CloudProvider(id: "operator:openai", name: "Happy (free)", scope: .team, source: .operator, vendors: ["openai"], models: [terra.id]),
         ])
-        XCTAssertEqual(catalog.providers.map(\.id), ["operator:openai", "private"])
-        XCTAssertEqual(catalog.providers.map(\.name), ["Happy (free)", "My account"])
-        XCTAssertEqual(catalog.providers[1].models.map(\.id), [terra.id], "a model the configuration doesn't define was offered")
+        XCTAssertEqual(catalog.providers.map(\.id), ["private", "operator:openai"], "in the server's order")
+        XCTAssertEqual(catalog.providers.map(\.name), ["Personal", "Happy (free)"])
+        XCTAssertEqual(catalog.providers[0].models.map(\.id), [terra.id], "a model the configuration doesn't define was offered")
         // The declared default isn't a connection: the first that serves.
-        XCTAssertEqual(catalog.defaultMode().providerId, "operator:openai")
+        XCTAssertEqual(catalog.defaultMode().providerId, "private")
         XCTAssertEqual(catalog.select(providerId: "private", modelId: terra.id, from: catalog.defaultMode()).providerId, "private")
         XCTAssertEqual(base.connections([]), base)
+    }
+
+    func testATeamEndpointsModelsSayTheNameTheyAreSentAs() throws {
+        let config = #"""
+        {"config":{"defaults":{"providerId":"river-ai","modelId":"river-ai/moonshotai/Kimi-K3.1-Pro"},
+          "models":{"river-ai/moonshotai/Kimi-K3.1-Pro":{"name":"Kimi K3.1 Pro","efforts":["medium"],"wire":"moonshotai/Kimi-K3.1-Pro"},
+                    "openai/gpt-6.1-terra":{"name":"GPT-6.1 Terra","efforts":["medium"]}},
+          "providers":{"river-ai":{"type":"openai_compatible","name":"River AI","enabled":true,"protocol":"openai_responses",
+                       "models":[{"id":"river-ai/moonshotai/Kimi-K3.1-Pro","enabled":true,"wire":"moonshotai/Kimi-K3.1-Pro"}]},
+                       "openai":{"type":"openai","enabled":true,"models":[{"id":"openai/gpt-6.1-terra","enabled":true}]}}}}
+        """#
+        let catalog = try XCTUnwrap(ModelCatalog(response: Data(config.utf8)))
+        XCTAssertEqual(catalog.provider("river-ai")?.models.first?.wire, "moonshotai/Kimi-K3.1-Pro")
+        XCTAssertNil(catalog.provider("openai")?.models.first?.wire)
+        // The team's own endpoint stays beside the connections, its wire with it.
+        let cloud = catalog.connections([CloudProvider(id: "operator:openai", name: "Happy (free)", scope: .team, source: .operator, vendors: ["openai"], models: ["openai/gpt-6.1-terra"])])
+        let menus = ModelMenus(catalog: cloud, selection: cloud.defaultMode())
+        let river = menus.services.flatMap(\.accounts).first { $0.id == "river-ai" }
+        XCTAssertEqual(river?.models.map(\.wire), ["moonshotai/Kimi-K3.1-Pro"])
+    }
+
+    /// On Happy Cloud the picker's sections are the server's groups:
+    /// subscriptions, then API keys, then plugins, each in the server's
+    /// order, a plugin's provider kept beside the connections.
+    func testCloudSectionsAreTheServersGroups() throws {
+        let config = #"""
+        {"config":{"defaults":{"providerId":"happy-inference","modelId":"happy-inference/google/gemini-4-neon"},
+          "models":{"openai/gpt-6.1-terra":{"name":"GPT-6.1 Terra","efforts":["medium"]},
+                    "happy-inference/google/gemini-4-neon":{"name":"Gemini 4 Neon","efforts":["auto"],"contextWindow":1048576}},
+          "providers":{"happy-inference":{"type":"plugin_inference","name":"Happy","enabled":true,
+                         "group":{"id":"plugin:happy","name":"Happy","kind":"plugin","image":{"digest":"d1","mime":"image/png","thumbhash":"t"}},
+                         "models":[{"id":"happy-inference/google/gemini-4-neon","enabled":true}]}}}}
+        """#
+        let catalog = try XCTUnwrap(ModelCatalog(response: Data(config.utf8)))
+        let chatGPT = ModelCatalog.Group(id: "subscription:chatgpt", name: "ChatGPT", kind: .subscription)
+        let cloud = catalog.connections([
+            CloudProvider(id: "openai", name: "OpenAI", scope: .team, source: .tenant, vendors: ["openai"], models: ["openai/gpt-6.1-terra"],
+                          group: .init(id: "api:openai", name: "OpenAI", kind: .api)),
+            CloudProvider(id: "codex", name: "Team", scope: .team, source: .tenant, vendors: ["codex"], models: ["openai/gpt-6.1-terra"], group: chatGPT),
+            CloudProvider(id: "private", name: "Personal", scope: .private, source: .tenant, vendors: ["codex"], models: ["openai/gpt-6.1-terra"], group: chatGPT),
+            CloudProvider(id: "old", name: "Older", scope: .team, source: .tenant, vendors: ["grok"], models: ["openai/gpt-6.1-terra"]),
+        ])
+        let menus = ModelMenus(catalog: cloud, selection: cloud.defaultMode())
+        XCTAssertEqual(menus.services.map(\.label), ["ChatGPT", "OpenAI", "Happy", "Older"])
+        XCTAssertEqual(menus.services[0].accounts.map(\.label), ["Team", "Personal"])
+        XCTAssertEqual(cloud.providers.first { $0.group?.id == "plugin:happy" }?.group?.image, PluginImage(digest: "d1", thumbhash: "t"))
+        XCTAssertEqual(menus.selectedService?.id, "plugin:happy")
+        XCTAssertEqual(menus.current?.label, "Gemini 4 Neon")
     }
 
     func testDestinationsFollowTheRole() {

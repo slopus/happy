@@ -211,6 +211,8 @@ private fun RetainedBackHandler(nav: NavHostController, retention: RetainedPages
                 retention.seekGesture(nav.backStackEntries.value.filter { it.destination !is NavGraph }.map { it.id }, event.progress, direction)
             }
             override fun onBackCompleted() {
+                // System back or the edge swipe, on whatever place is on top: recorded only on a tracked one.
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back)
                 retention.beforePop()
                 nav.popBackStack()
             }

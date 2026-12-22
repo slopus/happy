@@ -269,6 +269,13 @@ data class CallTargetState(
     val checkedAt: Long? = null,
 ) {
     companion object {
+        /** The person's message as the call reads it: their own words, then what they forwarded, marked as not theirs; null for one with no words. */
+        private fun said(row: ConversationRow.User): String? {
+            if (row.forwardedFrom == null) return row.text.ifEmpty { null }
+            val forwarded = (row.original?.text ?: row.text).ifEmpty { null }?.let { "Forwarded: $it" } // i18n-ignore: words the model reads
+            return listOfNotNull(row.text.takeIf { row.original != null && it.isNotEmpty() }, forwarded).joinToString("\n").ifEmpty { null }
+        }
+
         /**
          * A conversation's state as the call reads it: the person's and the
          * agent's words only, each of the agent's text blocks its own message
@@ -293,13 +300,14 @@ data class CallTargetState(
             for (row in state.rows.asReversed()) {
                 if (row.isStep) lastStep = row
                 when (row) {
-                    is ConversationRow.User -> if (row.text.isNotEmpty()) {
+                    is ConversationRow.User -> {
+                        val words = said(row) ?: continue
                         val delivery = when (row.delivery) {
                             Delivery.Sending -> CallMessage.Delivery.Queued
                             Delivery.Pending, Delivery.Sent -> CallMessage.Delivery.Accepted
                             is Delivery.Failed -> CallMessage.Delivery.Failed
                         }
-                        val message = CallMessage(row.messageId, CallMessage.Role.User, row.text, row.createdAt.takeIf { it > 0 }, delivery = delivery, author = row.author)
+                        val message = CallMessage(row.messageId, CallMessage.Role.User, words, row.createdAt.takeIf { it > 0 }, delivery = delivery, author = row.author)
                         messages += message
                         if (asked == null) asked = message
                     }

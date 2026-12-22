@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import Testing
 import HappyWire
@@ -144,6 +145,50 @@ struct MessageSchemaTests {
 
     /// A history page with the bad card between two good messages: the
     /// page decodes whole, the card is a placeholder in its place.
+    @Test func imageReferencesAreRequestedForMessagesAndResumedStreams() async throws {
+        let server = SchemaServer(history: [])
+        let client = AgentClient(transport: server, token: "t")
+        for path in ["/v0/bootstrap/desktop", "/v0/agents/a/bootstrap", "/v0/agents/a/messages?limit=10", "/v0/events?after=c"] {
+            _ = try await client.send("GET", path)
+        }
+        _ = try await client.send("POST", "/v0/agents/a/send")
+        _ = try await client.events(after: "cursor")
+        let headers = await server.headers
+        #expect(headers.count == 6)
+        #expect(headers.allSatisfy { $0["X-Happy-Image-Refs"] == "1" })
+        #expect(headers.last?["Last-Event-ID"] == "cursor")
+    }
+
+    @Test(arguments: ["image/png", "image/jpeg", "image/webp", "image/gif"])
+    func messageImagesKeepReferencesUntilTheViewerReadsThem(mimeType: String) async throws {
+        let digest = String(repeating: "ab01", count: 16)
+        func image(_ blob: String) -> JSONValue {
+            .object(["type": .string("image"), "mimeType": .string(mimeType), "blob": .string(blob)])
+        }
+        let value: JSONValue = .object(["id": .string("m/1"), "role": .string("agent"), "createdAt": .number(1),
+                                        "metadata": .object([:]), "content": .array([image(digest)])])
+        let message = try Self.decode(value)
+        #expect(message.content == [.imageBlob(mimeType: mimeType, blob: digest)])
+        #expect(Conversation.decodeMessage(value)?.content == message.content)
+        let kept = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(message.content))
+        #expect(kept == value["content"])
+        for bad in [digest.uppercased(), String(digest.dropLast()), "../" + digest] {
+            let block = try JSONDecoder().decode(AgentWire.Block.self, from: JSONEncoder().encode(image(bad)))
+            #expect(block == .unknown("image"))
+        }
+
+        let server = SchemaServer(history: [value])
+        let client = AgentClient(transport: server, token: "paired-device-token")
+        let page = Shared.of(messages: [message])
+        guard case .tool(let media) = page.media.first else { Issue.record("Missing image"); return }
+        #expect(media.isVisual && media.isMessageMedia)
+        #expect(media.item.mimeType == mimeType)
+        #expect(await server.imagePaths.isEmpty)
+        let response = try await client.media("a b", item: media, range: 0...10)
+        #expect(response.body == Data([137, 80, 78, 71]))
+        #expect(await server.imagePaths == ["/v0/agents/a%20b/messages/m%2F1/images/\(digest)"])
+    }
+
     @Test func aPageKeepsTheMessagesAroundABadOne() throws {
         let valid = Self.fixtures.valid
         let page: JSONValue = .object(["hasMore": .bool(false), "cursor": .string("c"), "runs": .array([.object([
@@ -182,7 +227,7 @@ struct MessageSchemaTests {
         let valid = Self.fixtures.valid
         let server = SchemaServer(history: [valid[0].message, Self.cancelledCard, Self.agentWords("a9", "Done")])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = SchemaLatest()
         let updates = conversation.updates
@@ -243,7 +288,7 @@ struct MessageSchemaTests {
                                           "content": .array([.object(["type": .string("tool_call"), "id": .string("c40"), "name": .string("send_agent_message"), "status": .string("running")])])])
         let server = SchemaServer(history: [Self.fixtures.valid[0].message, Self.fixtures.valid[9].message, running])
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = SchemaLatest()
         let updates = conversation.updates
@@ -343,10 +388,24 @@ private actor SchemaLatest {
 /// One agent whose one run holds `history`, still running.
 private actor SchemaServer: AgentTransport {
     let history: [JSONValue]
+    var imagePaths: [String] = []
+    var headers: [[String: String]] = []
+
+    func stream(path: String, credential: String, headers: [String: String]) -> HTTP1Stream {
+        self.headers.append(headers)
+        return .init(status: 200, body: AsyncThrowingStream { $0.finish() })
+    }
 
     init(history: [JSONValue]) { self.history = history }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
+        self.headers.append(headers)
+        if path.contains("/images/") {
+            #expect(method == "GET" && credential == "paired-device-token")
+            #expect(headers["Range"] == nil)
+            imagePaths.append(path)
+            return .init(status: 200, body: Data([137, 80, 78, 71]))
+        }
         let value: JSONValue
         if path.contains("/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array([.object([

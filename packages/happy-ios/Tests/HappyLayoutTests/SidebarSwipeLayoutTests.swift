@@ -20,6 +20,17 @@ final class SidebarSwipeLayoutTests: XCTestCase {
         XCTAssertEqual(SidebarSwipeLayout.fullThreshold(width: 100), 85, "a narrow card still opens on its action before it archives")
     }
 
+    func testRevealOnlyNeverArmsTheActionEvenOnAFullFlick() {
+        for width: CGFloat in [60, 100, 295, 358] {
+            let shown = SidebarSwipeLayout.shown(width * 2, width: width, revealOnly: true)
+            XCTAssertEqual(shown, min(width, 84))
+            XCTAssertFalse(SidebarSwipeLayout.isFull(shown, width: width))
+            XCTAssertEqual(SidebarSwipeLayout.release(reveal: shown, velocity: 1200, width: width), .open)
+        }
+        let archive = SidebarSwipeLayout.shown(340, width: 358)
+        XCTAssertEqual(SidebarSwipeLayout.release(reveal: archive, velocity: 0, width: 358), .full)
+    }
+
     /// Short of the action's width, the label stands in what shows.
     func testAShortSwipeShowsTheActionAsFarAsTheFinger() {
         let frames = SidebarSwipeLayout.frames(box: card, reveal: 40, full: false, icon: icon, title: title)

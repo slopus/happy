@@ -18,7 +18,7 @@ final class GlassCapsuleView: UIVisualEffectView {
         super.init(effect: nil)
         cornerConfiguration = .capsule()
         applyGlass()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyGlass()
         }
     }

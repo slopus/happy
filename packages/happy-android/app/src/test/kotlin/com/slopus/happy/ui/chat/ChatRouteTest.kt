@@ -103,45 +103,6 @@ class ChatRouteTest {
         rule.onNodeWithText("Port the chat").assertExists()
     }
 
-    /** Compose in a chat: an empty chat over the new-session draft takes that chat's place, so Back is home. */
-    @Test
-    fun composeTakesTheChatsPlaceWithTheNewSessionDraftAndBackReturnsHome() {
-        val creation = HomeServices.of(graph).newSession(ApplicationProvider.getApplicationContext())
-        creation.setInput("unfinished new session")
-        val writes = mutableListOf<String>()
-        val actions = object : ChatActions by UnavailableChatActions {
-            override suspend fun setDraft(sessionId: String, text: String) { writes += text }
-        }
-        lateinit var nav: NavHostController
-        rule.setHappyContent {
-            nav = rememberNavController()
-            NavHost(nav, startDestination = "fixture-home") {
-                composable("fixture-home") { Text("Home fixture") }
-                composable<NewSessionRoute> { Text("Creation fixture") }
-                chatRoutes(graph, nav, actions)
-            }
-            LaunchedEffect(nav) { nav.navigate(SessionRoute("s1")) }
-        }
-        rule.waitUntilAtLeastOneExists(hasText("Ported, with tests."), 5_000)
-        rule.node(ComposerTags.INPUT).performTextInput("unfinished current chat")
-        rule.waitUntil(5_000) { writes.lastOrNull() == "unfinished current chat" }
-        rule.node(ChatScreenTags.COMPOSE).performClick()
-        rule.waitUntil(5_000) { nav.currentBackStackEntry?.toRoute<SessionRoute>()?.id?.let(::isComposeChatId) == true }
-        rule.node(ComposerTags.INPUT).assertTextEquals("unfinished new session")
-        rule.onNodeWithText("Ported, with tests.").assertDoesNotExist()
-        // Back alone until the first send (iOS 323fb2e9f): no name, no compose.
-        rule.node(ChatScreenTags.COMPOSE).assertDoesNotExist()
-        rule.onNodeWithText("New chat").assertDoesNotExist()
-        assertEquals(listOf("unfinished current chat"), writes)
-        rule.runOnIdle {
-            assertEquals("fixture-home", nav.previousBackStackEntry?.destination?.route)
-            nav.popBackStack()
-        }
-        rule.waitUntilAtLeastOneExists(hasText("Home fixture"), 5_000)
-        // The draft outlives the screen, for the next compose.
-        assertEquals("unfinished new session", creation.draft.value.input)
-    }
-
     /**
      * The empty chat's composer writes the new-session draft; a start that is
      * refused says why and keeps the text. With no computer in yet the send

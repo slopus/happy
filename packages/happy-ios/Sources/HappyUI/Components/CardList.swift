@@ -36,6 +36,9 @@ struct CardItem: Equatable, Sendable {
     /// heading or a note.
     var card: CGRect?
     var place = CardPlace.alone
+    /// The card is the page's own ground inside a hairline, not a filled
+    /// card on a grouped ground (the Handbook's sections).
+    var bordered = false
     var drawing: CardDrawing
     /// A finger lights it and a tap opens it.
     var opens = false
@@ -219,7 +222,7 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
         tap.delegate = self
         addGestureRecognizer(tap)
         applyRow()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -290,7 +293,12 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
     }
 
     private func applyColors() {
-        card.backgroundColor = UIColor(Palette.groupedCard)
+        let bordered = shown.bordered
+        card.backgroundColor = UIColor(bordered ? Palette.surface : Palette.groupedCard)
+        // Drawn a radius past the row where it joins the next, the border
+        // shows only along the card's own edges (`layoutSubviews`).
+        card.layer.borderWidth = bordered ? 1 / max(1, traitCollection.displayScale) : 0
+        card.layer.borderColor = bordered ? UIColor(Palette.groupedSeparator).resolvedColor(with: traitCollection).cgColor : nil
         pressFill.backgroundColor = UIColor(Palette.groupedCellHighlight)
     }
 

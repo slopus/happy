@@ -18,6 +18,8 @@ import kotlinx.serialization.json.contentOrNull
 /** The permissions a Happy Cloud server's teams grant (`GET /v0/permissions`), as the apps gate their controls by them. */
 object Permission {
     const val CONTENT_WRITE = "content.write"
+    /** Reading the server's billing and changing how its existing services renew. */
+    const val PAYMENTS_MANAGE = "payments.manage"
     /** Admin bots, the Chief of Staff among them, and messages to them. */
     const val BOTS_MANAGE = "bots.manage"
     /** Adding providers to one's own connection ("My account"). */
@@ -55,8 +57,10 @@ object Permission {
  * its controls by the [granted] permissions of the person's teams
  * (docs/teams.md); until they are read, or when reading them failed,
  * nothing is granted, so no control shows only to be refused. Any other
- * server decides for itself: nothing gated. Controls follow [granted]
- * alone, never [owner] or [teams]: owners are granted everything.
+ * server decides for itself: nothing gated. Controls follow [granted],
+ * not [owner] or [teams]: owners are granted everything. The one
+ * exception is the server's read receipts, which the server lets only
+ * its [owner] change (Settings › Server).
  */
 data class ServerPermissions(
     val gated: Boolean,
@@ -106,7 +110,10 @@ data class ServerPermissions(
 internal class AgentPermissionsSource(
     private val read: suspend () -> JsonObject,
     events: SharedFlow<AgentEvent>,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    /** A failed read is tried again after this, doubling, up to [retries] times; [ServerPermissions.Unknown] meanwhile. */
+    private val retries: Int = 3,
+    private val retryMillis: Long = 1_000,
 ) {
     private val state = MutableStateFlow(ServerPermissions.Unknown)
     val permissions: StateFlow<ServerPermissions> = state.asStateFlow()
@@ -120,13 +127,25 @@ internal class AgentPermissionsSource(
         }
     }
 
+    /** Read again now where nothing is known yet (onboarding asks as it opens); a known answer is kept. */
+    fun refresh() {
+        if (state.value == ServerPermissions.Unknown) scope.launch { reload() }
+    }
+
     private suspend fun reload() {
-        state.value = try {
-            ServerPermissions.parse(read()) ?: ServerPermissions.Unknown
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            ServerPermissions.Unknown
+        var wait = retryMillis
+        for (attempt in 0..retries) {
+            val read = try {
+                ServerPermissions.parse(read())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            state.value = read ?: ServerPermissions.Unknown
+            if (read != null || attempt == retries) return
+            kotlinx.coroutines.delay(wait)
+            wait *= 2
         }
     }
 }

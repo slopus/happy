@@ -79,9 +79,18 @@ internal fun CloudPushPanel(graph: AppGraph, connectionId: String) {
         }
     }
     CloudPushGroups(state, permissionInfo.granted, asking, permissionFailed,
-        onChange = { enabled -> scope.launch { source?.set(enabled) } },
-        onRetry = { scope.launch { source?.refresh() } },
+        onChange = { enabled ->
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingNotifications, isOn = enabled)
+            scope.launch {
+                val action = if (enabled) com.slopus.happy.analytics.ConfigAction.NotificationEnable else com.slopus.happy.analytics.ConfigAction.NotificationDisable
+                val attempt = com.slopus.happy.analytics.Analytics.config(action)
+                val failed = try { source?.set(enabled) } catch (e: CancellationException) { attempt.cancelled(); throw e }
+                if (failed == null) attempt.ok() else attempt.failed(com.slopus.happy.analytics.configError(failed))
+            }
+        },
+        onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); scope.launch { source?.refresh() } },
         onAllow = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.NotificationsSystemSettings)
             if (!asking) {
                 asking = true
                 permissionFailed = false

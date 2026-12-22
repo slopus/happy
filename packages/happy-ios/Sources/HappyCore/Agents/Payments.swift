@@ -1,12 +1,15 @@
 import Foundation
 import HappyWire
 
-// Settings › Billing on a Happy Agent server, read-only on the phone:
+// Read-only account information in Settings › Billing on a Happy Agent server:
 // the team's prepaid credit, its monthly spending cap and its ledger
 // (desktop's Settings › Payments reads the same, `happyAgentPaymentsStore`).
 // Every route needs `payments.manage`; anyone else gets 403 and sees no
-// Billing at all. Nothing is bought or managed here: the phone only reads
-// `GET /v0/payments` and the ledger.
+// Billing at all. Renewal choices live in ServerSubscription. Adding funds
+// stays separate, in onboarding. What the phone does is onboarding's
+// Add a card (`paymentMethod`): Stripe's page to put a card on file
+// (`paymentsSetup`), and its Add credit (`payment`): Stripe's page paying a
+// top-up (`paymentsTopUp`); then `paymentsSync` once the person is back.
 
 /// An amount in a currency's smallest unit, as the server counts it.
 public struct Money: Equatable, Sendable {
@@ -161,6 +164,14 @@ public enum Payments {
     /// What says the account changed: read it again.
     public static let refreshEvents = ["payments.updated"]
 
+    /// `503 payments_unavailable`: the server can't take payments now
+    /// (Stripe isn't set up or is out of reach). A step that asks for a
+    /// card lets the person skip it.
+    public static func unavailable(_ error: any Error) -> Bool {
+        guard case AgentClientError.status(503, let code, _) = error else { return false }
+        return code == "payments_unavailable"
+    }
+
     static func text(_ value: JSONValue?) -> String? {
         guard let text = value?.stringValue, !text.isEmpty else { return nil }
         return text
@@ -182,12 +193,12 @@ public enum Payments {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency.uppercased()
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: "en_US")  // localization: machine (digits only)
         return formatter.maximumFractionDigits
     }
 
     /// An amount as money is read, for example "$25.00", or "$25" `whole`.
-    public static func text(_ money: Money, whole: Bool = false, locale: Locale = .current) -> String {
+    public static func text(_ money: Money, whole: Bool = false, locale: Locale = AppLocalization.locale) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = locale
@@ -200,7 +211,7 @@ public enum Payments {
     }
 
     /// "+$25.00" or "−$1.20".
-    public static func signed(_ money: Money, locale: Locale = .current) -> String {
+    public static func signed(_ money: Money, locale: Locale = AppLocalization.locale) -> String {
         let text = text(Money(minor: abs(money.minor), currency: money.currency), locale: locale)
         return money.minor < 0 ? "−" + text : "+" + text
     }
@@ -225,5 +236,34 @@ extension AgentClient {
         let page = try await decode(JSONValue.self, "GET", path)
         return PaymentsLedgerPage(entries: (page["entries"]?.arrayValue ?? []).compactMap { PaymentsEntry.read($0, currency: currency) },
                                   nextCursor: Payments.text(page["nextCursor"]))
+    }
+
+    /// `POST /v0/payments/setup`: Stripe's page for putting a card on file,
+    /// which sends the person back to the app (`returnTo: mobile`, `happy://payments/…`).
+    public func paymentsSetup() async throws -> URL {
+        let answer = try await decode(JSONValue.self, "POST", "/v0/payments/setup", json: .object(["returnTo": .string("mobile")]))
+        guard let text = Payments.text(answer["url"]), text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }
+        return url
+    }
+
+    /// `POST /v0/payments/top-ups`: Stripe's page paying `amount`, which
+    /// sends the person back to the app (`returnTo: mobile`). The
+    /// same `idempotencyKey` answers the same top-up and page; nil once it
+    /// was paid or ended, when there is nothing left to open.
+    public func paymentsTopUp(_ amount: Money, idempotencyKey: String) async throws -> URL? {
+        let answer = try await decode(JSONValue.self, "POST", "/v0/payments/top-ups", json: .object([
+            "amount": .object(["minor": .number(Double(amount.minor)), "currency": .string(amount.currency)]),
+            "idempotencyKey": .string(idempotencyKey),
+            "returnTo": .string("mobile"),
+        ]))
+        guard let text = Payments.text(answer["url"]) else { return nil }
+        guard text.hasPrefix("https://"), let url = URL(string: text) else { throw AgentClientError.invalidResponse }
+        return url
+    }
+
+    /// `POST /v0/payments/sync`: the server asks Stripe what changed, for
+    /// when the person is back before Stripe's word reaches it.
+    public func paymentsSync() async throws {
+        _ = try await send("POST", "/v0/payments/sync", json: .object([:]))
     }
 }

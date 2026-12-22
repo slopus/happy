@@ -9,59 +9,59 @@ import CoreGraphics
 
 extension Palette {
     /// A row's ink at rest (`--text-secondary`).
-    public static let rowText = ColorToken("#49454f", "#cac4d0")
+    public static let rowText = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
     /// The open row's ink (`--text`).
-    public static let rowTextActive = ColorToken("#000000", "#ffffff")
+    public static let rowTextActive = ColorToken("#000000", "#ffffff", role: .text)
     /// The open row's fill (`--surface-selected`).
-    public static let rowSelected = ColorToken("#eaeaea", "#2c2c2e")
+    public static let rowSelected = ColorToken("#eaeaea", "#2c2c2e", role: .surfaceSelected)
     /// A row someone looped the person into, not yet opened: its fill and
     /// the dot in its trailing square.
     public static let rowNew = ColorToken("#e3f3f7", "#16343c")
-    public static let rowNewDot = ColorToken("#2baccc")
+    public static let rowNewDot = ColorToken("#2baccc", role: .textLink)
 
     /// A person a message mentions ("@Steve"), and the tint behind a
     /// mention of the person reading.
-    public static let mention = ColorToken("#1a7f99", "#5cc8e2")
+    public static let mention = ColorToken("#1a7f99", "#5cc8e2", role: .textLink)
     public static let mentionMe = ColorToken("#d8eef4", "#1d3f48")
     /// A pressed or carried row's fill (`--surface-ripple`).
-    public static let rowPressed = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.08))
+    public static let rowPressed = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.08), role: .surfaceRipple)
     /// A separator's hairline (`--divider`).
-    public static let divider = ColorToken("#eaeaea", "#292929")
+    public static let divider = ColorToken("#eaeaea", "#292929", role: .divider)
     /// The composer's "+" sheet: its ground, and the fill of its rows'
     /// group and camera tile, as iOS's grouped lists draw them.
-    public static let attachGround = ColorToken("#F2F2F7", "#1C1C1E")
-    public static let attachFill = ColorToken("#FFFFFF", "#2C2C2E")
+    public static let attachGround = ColorToken("#F2F2F7", "#1C1C1E", role: .grouppedBackground)
+    public static let attachFill = ColorToken("#FFFFFF", "#2C2C2E", role: .surface)
     /// The seedling (`--v2-membrane`, `--v2-core`).
     public static let membrane = ColorToken("#f6cfe3", "#653c53")
     public static let core = ColorToken("#ee9fcb")
     /// A question waiting on the person (`--status-error`).
-    public static let question = ColorToken("#FF3B30", "#FF453A")
+    public static let question = ColorToken("#FF3B30", "#FF453A", role: .statusError)
     /// The person's own message (`--user-message-background`).
-    public static let userBubble = ColorToken("#f0eee6", "#2c2c2e")
+    public static let userBubble = ColorToken("#f0eee6", "#2c2c2e", role: .userMessageBackground)
     /// A secondary button's fill (`--surface-high`), ringed in `--divider`.
-    public static let button = ColorToken("#f8f8f8", "#171717")
+    public static let button = ColorToken("#f8f8f8", "#171717", role: .surfaceHigh)
     /// The sidebar's ground (`--groupped-background`).
-    public static let background = ColorToken("#f5f5f5", "#1e1e1e")
+    public static let background = ColorToken("#f5f5f5", "#1e1e1e", role: .grouppedBackground)
     /// The working line's loader, clock and phase (`--text-secondary`), and
     /// the "·" between them (`--input-placeholder`).
-    public static let workingText = ColorToken("#49454f", "#cac4d0")
-    public static let workingSeparator = ColorToken("#999999", "#8e8e93")
+    public static let workingText = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
+    public static let workingSeparator = ColorToken("#999999", "#8e8e93", role: .inputPlaceholder)
     /// A recording's play button over its first frame, and its glyph.
     public static let playFill = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.55), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.55))
     public static let playGlyph = ColorToken("#ffffff")
     /// A result card (`ResultCard`): its fill (`--surface`), its chip
     /// (`--surface-selected`), its title (`--text`) and its glyph, detail and
     /// chevron (`--text-secondary`); its ring is `divider`.
-    public static let cardFill = ColorToken("#ffffff", "#212121")
-    public static let cardChip = ColorToken("#eaeaea", "#2c2c2e")
-    public static let cardTitle = ColorToken("#000000", "#ffffff")
-    public static let cardDetail = ColorToken("#49454f", "#cac4d0")
+    public static let cardFill = ColorToken("#ffffff", "#212121", role: .surface)
+    public static let cardChip = ColorToken("#eaeaea", "#2c2c2e", role: .surfaceSelected)
+    public static let cardTitle = ColorToken("#000000", "#ffffff", role: .text)
+    public static let cardDetail = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
     /// A media layout's text tones (`data-tone`): default, muted, accent.
-    public static let treeText = ColorToken("#000000", "#ffffff")
-    public static let treeMuted = ColorToken("#49454f", "#cac4d0")
-    public static let treeAccent = ColorToken("#2baccc")
+    public static let treeText = ColorToken("#000000", "#ffffff", role: .text)
+    public static let treeMuted = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
+    public static let treeAccent = ColorToken("#2baccc", role: .textLink)
     /// A picture that could not be read: its quiet glyph over the placeholder.
-    public static let mediaFailed = ColorToken("#49454f", "#cac4d0")
+    public static let mediaFailed = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
     /// A picture opened on its own: black behind it, white controls.
     public static let viewerGround = ColorToken("#000000")
     public static let viewerControl = ColorToken("#ffffff")
@@ -71,22 +71,22 @@ extension Palette {
     /// white ink (`--button-primary-*`), grey while it waits; "Keep mine" on
     /// `button` ringed in `divider`; a refusal's notice
     /// (`--status-error`).
-    public static let proposalBorder = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.1), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
-    public static let primaryButton = ColorToken("#000000")
-    public static let primaryButtonInk = ColorToken("#ffffff")
-    public static let primaryButtonDisabled = ColorToken("#c0c0c0")
-    public static let notice = ColorToken("#ff3b30", "#ff453a")
+    public static let proposalBorder = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.1), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1), role: .modalBorder)
+    public static let primaryButton = ColorToken("#000000", role: .buttonPrimaryBackground)
+    public static let primaryButtonInk = ColorToken("#ffffff", role: .buttonPrimaryTint)
+    public static let primaryButtonDisabled = ColorToken("#c0c0c0", role: .buttonPrimaryDisabled)
+    public static let notice = ColorToken("#ff3b30", "#ff453a", role: .statusError)
 
     /// Settings, after Telegram's: the ground under the cards, a card, its
     /// separators, a row's title and quieter value, and the red of leaving.
-    public static let settingsGround = ColorToken("#efeff4", "#000000")
-    public static let settingsCard = ColorToken("#ffffff", "#1c1c1e")
-    public static let settingsSeparator = ColorToken("#c8c7cc", "#38383a")
-    public static let settingsText = ColorToken("#000000", "#ffffff")
-    public static let settingsSecondary = ColorToken("#8e8e93", "#98989f")
-    public static let settingsDestructive = ColorToken("#ff3b30", "#ff453a")
+    public static let settingsGround = ColorToken("#efeff4", "#000000", role: .grouppedBackground)
+    public static let settingsCard = ColorToken("#ffffff", "#1c1c1e", role: .surface)
+    public static let settingsSeparator = ColorToken("#c8c7cc", "#38383a", role: .divider)
+    public static let settingsText = ColorToken("#000000", "#ffffff", role: .text)
+    public static let settingsSecondary = ColorToken("#8e8e93", "#98989f", role: .textSecondary)
+    public static let settingsDestructive = ColorToken("#ff3b30", "#ff453a", role: .textDestructive)
     /// The chosen profile's ring, and the bar's glass buttons' glyphs.
-    public static let settingsRing = ColorToken("#000000", "#ffffff")
+    public static let settingsRing = ColorToken("#000000", "#ffffff", role: .text)
     /// The squares under a row's white glyph (iOS's system colours).
     public static let settingsTileOrange = ColorToken("#ff9500")
     public static let settingsTileGray = ColorToken("#8e8e93")
@@ -112,8 +112,8 @@ extension Palette {
     public static let holdMenu = ColorToken(light: RGBA(red: 249 / 255.0, green: 249 / 255.0, blue: 249 / 255.0, alpha: 0.78), dark: RGBA(red: 37 / 255.0, green: 37 / 255.0, blue: 37 / 255.0, alpha: 0.78))
     public static let holdSeparator = ColorToken(light: RGBA(red: 138 / 255.0, green: 138 / 255.0, blue: 138 / 255.0, alpha: 0.2), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.15))
     public static let holdHighlight = ColorToken(light: RGBA(red: 60 / 255.0, green: 60 / 255.0, blue: 67 / 255.0, alpha: 0.2), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.15))
-    public static let holdInk = ColorToken("#000000", "#ffffff")
-    public static let holdDestructive = ColorToken("#ff3b30", "#eb5545")
+    public static let holdInk = ColorToken("#000000", "#ffffff", role: .text)
+    public static let holdDestructive = ColorToken("#ff3b30", "#eb5545", role: .textDestructive)
 
     /// The model and effort lists, iOS's menus over their glass: a pressed
     /// line or heading, the hairline, the ink and the quiet ink, and the
@@ -121,14 +121,14 @@ extension Palette {
     public static let panelPressed = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.12))
     public static let panelDivider = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.1), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.12))
     public static let panelShadow = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.16), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4))
-    public static let panelText = ColorToken("#000000", "#ffffff")
-    public static let panelSecondary = ColorToken(light: RGBA(red: 60 / 255.0, green: 60 / 255.0, blue: 67 / 255.0, alpha: 0.6), dark: RGBA(red: 235 / 255.0, green: 235 / 255.0, blue: 245 / 255.0, alpha: 0.6))
+    public static let panelText = ColorToken("#000000", "#ffffff", role: .text)
+    public static let panelSecondary = ColorToken(light: RGBA(red: 60 / 255.0, green: 60 / 255.0, blue: 67 / 255.0, alpha: 0.6), dark: RGBA(red: 235 / 255.0, green: 235 / 255.0, blue: 245 / 255.0, alpha: 0.6), role: .textSecondary)
     /// A usage ring (`UsageRing`): its quiet track, its arc, and the arc
     /// when little or almost nothing is left.
     public static let usageTrack = ColorToken("#c0c0c0", "#48484a")
-    public static let usageArc = ColorToken("#49454f", "#cac4d0")
+    public static let usageArc = ColorToken("#49454f", "#cac4d0", role: .textSecondary)
     public static let usageLow = ColorToken("#ff9500", "#ffab00")
-    public static let usageCritical = ColorToken("#ff3b30", "#ff453a")
+    public static let usageCritical = ColorToken("#ff3b30", "#ff453a", role: .statusError)
 }
 
 /// The model control panels as iOS's own menus draw theirs: liquid glass,
@@ -147,6 +147,11 @@ public enum PickerMetrics {
     /// A model, effort or account line, and a service's heading.
     public static let row: CGFloat = 44
     public static let heading: CGFloat = 32
+    /// A line with a quieter one under its name (a team endpoint's model
+    /// and the name it is sent as): 54 high, the two 1 apart, the second at 13.
+    public static let detailedRow: CGFloat = 54
+    public static let detailGap: CGFloat = 1
+    public static let detailSize: CGFloat = 13
     /// A line's text inset, and its highlight 2 inside it.
     public static let padding: CGFloat = 12
     public static let highlightInset: CGFloat = 2
@@ -158,6 +163,8 @@ public enum PickerMetrics {
     /// past the line's padding, picked or not.
     public static let check: CGFloat = 15
     public static let checkColumn: CGFloat = 23
+    /// A Happy Cloud account under its connection: a step in, as a child.
+    public static let memberIndent: CGFloat = 20
     /// Between a name and the gauge after it.
     public static let checkGap: CGFloat = 8
     /// A heading: its service, 5, its account (at most 110 wide), its
@@ -166,6 +173,9 @@ public enum PickerMetrics {
     public static let accountMax: CGFloat = 110
     public static let usageGap: CGFloat = 8
     public static let chevron: CGFloat = 13
+    /// The bolt after the name of a model its account runs Ultrafast, 4 after it.
+    public static let bolt: CGFloat = 14
+    public static let boltGap: CGFloat = 4
     /// A usage gauge: its number, 4, a ring 13 across.
     public static let gaugeSize: CGFloat = 13
     public static let ring: CGFloat = 13
@@ -188,7 +198,7 @@ public enum PickerMetrics {
     public static let modelsMaxWidth: CGFloat = 250
     public static let effortsMinWidth: CGFloat = 160
     public static let accountsMinWidth: CGFloat = 250
-    public static let accountsMaxWidth: CGFloat = 280
+    public static let accountsMaxWidth: CGFloat = 320
 }
 
 public enum Metrics {

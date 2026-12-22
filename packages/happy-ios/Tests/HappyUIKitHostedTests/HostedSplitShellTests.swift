@@ -238,7 +238,16 @@ final class HostedSplitShellTests: XCTestCase {
 
         try await until("the owl read") { scene.isLoaded }
         guard !UIAccessibility.isReduceMotionEnabled else { return }
-        try await until("the owl's one play", 10) { !scene.isAnimating && scene.progress == 1 }
+        // The last frame can appear before Lottie's completion clears
+        // the guard on replay. Both must happen within the same deadline.
+        func finishedPlaying() -> Bool {
+            guard !scene.isAnimating, scene.progress == 1 else { return false }
+            #if DEBUG
+            guard !scene.isPlaybackCompletionPending else { return false }
+            #endif
+            return true
+        }
+        try await until("the owl's one play", 10, finishedPlaying)
         // The coordinator applies the account's theme on restore: pin the look.
         app.window.overrideUserInterfaceStyle = style
         app.window.layoutIfNeeded()
@@ -253,7 +262,7 @@ final class HostedSplitShellTests: XCTestCase {
         try await settle(shell)
         XCTAssertEqual(shell.main.viewControllers, [placeholder])
         try await until("the owl again") { scene.isAnimating }
-        try await until("the owl's second play", 10) { !scene.isAnimating && scene.progress == 1 }
+        try await until("the owl's second play", 10, finishedPlaying)
 
         // A tap plays it again.
         scene.replay()

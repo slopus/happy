@@ -24,6 +24,14 @@ private actor AttachComputer: AgentTransport {
         try answer(method: method, path: path, body: body)
     }
 
+    func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
+        // The older computer refuses the attachment route before accepting bytes.
+        // The inline picture's /send carries X-Happy-Image-Refs and must still
+        // report each write, just like the workspace file below.
+        if path.contains("/attachments/") { return try answer(method: method, path: path, body: nil) }
+        return try await send(method: method, path: path, credential: credential, body: body, upload: false, sent: sent)
+    }
+
     func send(method: String, path: String, credential: String, body: Data, upload: Bool, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
         var offset = 0
         while offset < body.count {
@@ -320,8 +328,12 @@ final class HostedAttachMenuTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(800))
         caption.text = Array(repeating: "A caption that goes on and on.", count: 40).joined(separator: " ")
         caption.delegate?.textViewDidChange?(caption)
-        try await Task.sleep(for: .milliseconds(400))
-        sheet.view.layoutIfNeeded()
+        // Growing the card and laying out the full text can take separate
+        // passes. Measure the glass only once the extra lines scroll inside.
+        try await wait {
+            sheet.view.layoutIfNeeded()
+            return caption.isScrollEnabled && caption.contentSize.height > caption.bounds.height
+        }
         let sheetLayout = try XCTUnwrap(sheet.sheet)
         let glass = sheet.panel.glassFrame
         let room = sheet.view.bounds.height - sheet.keyboard - sheetLayout.expandedTop
@@ -613,6 +625,16 @@ final class HostedAttachMenuTests: XCTestCase {
             try await wait { self.chat.presentedViewController is AttachSheetViewController }
             let sheet = try XCTUnwrap(chat.presentedViewController as? AttachSheetViewController)
             try await Task.sleep(for: .milliseconds(700))
+            if how == "dim" {
+                // Calling the selector below bypasses hit testing. A full-screen
+                // container must leave the area above the card to the dim.
+                let card = try XCTUnwrap(views(sheet.view).first { $0.accessibilityIdentifier == "attach-sheet" })
+                let frame = card.convert(card.bounds, to: sheet.view)
+                let top = sheet.view.safeAreaInsets.top
+                XCTAssertGreaterThan(frame.minY, top)
+                let point = CGPoint(x: frame.midX, y: (top + frame.minY) / 2)
+                XCTAssertEqual(sheet.view.hitTest(point, with: nil)?.accessibilityIdentifier, "attach-dim")
+            }
             let closing = try await film({ sheet }, plus: plus, for: 0.9) {
                 if how == "dim" {
                     _ = sheet.perform(NSSelectorFromString("dimTapped"))
@@ -650,7 +672,7 @@ final class HostedAttachMenuTests: XCTestCase {
     /// out, shrinks and fades over frames before it goes.
     func testComposerPicturesGrowInAndShrinkOut() async throws {
         try await open(FixtureAttachLibrary(access: .authorized, count: 4))
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("chip-\(UUID().uuidString).png")
+        let file = TestScratch.directory.appendingPathComponent("chip-\(UUID().uuidString).png")
         try UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
             UIColor.systemTeal.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))

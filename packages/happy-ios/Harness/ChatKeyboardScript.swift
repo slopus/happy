@@ -212,7 +212,23 @@ final class ChatKeyboardScript: NSObject {
 
     /// The keyboard's host view in the app's window, as drawn and as laid out.
     private func keyboardFrame() -> (presented: CGRect, model: CGRect)? {
-        guard let window = chat?.view.window, let scene = window.windowScene else { return nil }
+        guard let window = chat?.view.window else { return nil }
+        return HarnessKeyboard.frame(in: window) { [weak self] missing in
+            guard let self, !self.reportedMissing else { return }
+            self.reportedMissing = true
+            self.mark(missing)
+        }
+    }
+    private var reportedMissing = false
+}
+
+/// The keyboard's host view (`UIInputSetHostView`) in `window`, where its
+/// content is drawn and where it is laid out, for a harness to trace.
+@MainActor
+enum HarnessKeyboard {
+    /// `missing` hears which windows were searched when none has a host.
+    static func frame(in window: UIWindow, missing: ((String) -> Void)? = nil) -> (presented: CGRect, model: CGRect)? {
+        guard let scene = window.windowScene else { return nil }
         func named(_ view: UIView, _ suffixes: [String]) -> Bool {
             let name = NSStringFromClass(type(of: view))
             return name.hasPrefix("UI") && suffixes.contains(where: name.hasSuffix)
@@ -243,13 +259,9 @@ final class ChatKeyboardScript: NSObject {
             let presented = CGRect(origin: inWindow(shown.convert(CGPoint.zero, to: root)), size: size)
             return (presented, model)
         }
-        if !reportedMissing {
-            reportedMissing = true
-            mark("no-host-" + windows.map { "\(NSStringFromClass(type(of: $0)))(hidden=\($0.isHidden))" }.joined(separator: ","))
-        }
+        missing?("no-host-" + windows.map { "\(NSStringFromClass(type(of: $0)))(hidden=\($0.isHidden))" }.joined(separator: ","))
         return nil
     }
-    private var reportedMissing = false
 }
 
 /// One finger as the digitizer reports it, put on UIKit's event queue

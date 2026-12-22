@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -11,6 +12,8 @@ import UIKit
 /// an admin removes someone with a hold), then Leave, and Archive for
 /// admins. A DM has its people and notifications only.
 final class ChannelSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .channelSettings }
+
     private let session: Session
     private let channelId: String
     private let library: MessagingLibrary
@@ -18,10 +21,17 @@ final class ChannelSettingsViewController: SettingsPageViewController {
     private var members: [MessagingWire.Member] = []
     private var people: [String: TeamUser] = [:]
     private var following: [Task<Void, Never>] = []
+    /// The channel's read receipts, as its screen follows them: their
+    /// switch, where the reader may change it.
+    private let receipts: ReceiptsFollower?
+    /// Opens the reader's own @happy agent's conversation here, as the
+    /// channel's screen finds it.
+    var openMyHappy: (() -> Void)?
 
-    init(session: Session, channelId: String) {
+    init(session: Session, channelId: String, receipts: ReceiptsFollower? = nil) {
         self.session = session
         self.channelId = channelId
+        self.receipts = receipts
         library = session.engine.messaging
         super.init(title: Strings.Messaging.settings)
     }
@@ -31,6 +41,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "channel-settings"
+        receipts?.policyChanged = { [weak self] in self?.reload() }
         let library = library
         following.append(Task { [weak self] in
             for await state in await library.states() {
@@ -86,15 +97,33 @@ final class ChannelSettingsViewController: SettingsPageViewController {
                 }
             }
             about.append(visibility)
+            if admin, let level = channel.defaultNotify {
+                var defaults = SettingsRow(id: "default-notify", title: Strings.Messaging.defaultNotifications,
+                                           icon: ("notifications-outline", .orange), value: Strings.Messaging.notify(level))
+                defaults.pullDown = { [weak self] in
+                    UIMenu(children: MessagingWire.Notify.allCases.map { option in
+                        UIAction(title: Strings.Messaging.notify(option), state: option == level ? .on : .off) { _ in
+                            self?.change(.init(defaultNotify: option))
+                        }
+                    })
+                }
+                about.append(defaults)
+            }
             cards.append(about)
         }
-        var notify = SettingsRow(id: "notify", title: Strings.Messaging.notifications, icon: ("notifications-outline", .red), value: Strings.Messaging.notify(joined.membership.notify))
+        let title = joined.supportsDefault ? Strings.Messaging.personalNotifications : Strings.Messaging.notifications
+        let value = joined.notifyChoice == .inherited ? Strings.Messaging.channelDefault : Strings.Messaging.notify(joined.membership.notify)
+        var notify = SettingsRow(id: "notify", title: title, icon: ("notifications-outline", .red), value: value)
         notify.pullDown = { [weak self] in
-            UIMenu(children: MessagingWire.Notify.allCases.map { option in
-                UIAction(title: Strings.Messaging.notify(option), state: option == joined.membership.notify ? .on : .off) { _ in self?.setNotify(option) }
+            UIMenu(children: joined.notifyChoices.map { option in
+                UIAction(title: Strings.Messaging.notify(option, in: joined), state: option == joined.notifyChoice ? .on : .off) { _ in self?.setNotify(option) }
             })
         }
         cards.append([notify])
+        if let openMyHappy {
+            cards.append([SettingsRow(id: "my-happy", title: Strings.Messaging.openMyHappy, icon: ("chatbubbles-outline", .blue), accessory: .chevron, action: openMyHappy)])
+        }
+        if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.reload() }) { cards.append([row]) }
 
         var people: [SettingsRow] = members.map { member in
             var row = SettingsRow(id: "member-\(member.userId)", title: name(member.userId), icon: ("person-outline", .gray),
@@ -149,7 +178,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
         }
     }
 
-    private func setNotify(_ notify: MessagingWire.Notify) {
+    private func setNotify(_ notify: MessagingWire.NotifyChoice) {
         let (library, channelId) = (library, channelId)
         Task { @MainActor [weak self] in
             do { try await library.setNotify(channelId, notify) }

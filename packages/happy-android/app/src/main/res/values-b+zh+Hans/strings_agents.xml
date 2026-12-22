@@ -22,16 +22,22 @@
     <string name="compose_ago_minutes">%1$d分钟</string>
     <string name="compose_ago_hours">%1$d小时</string>
     <string name="compose_ago_days">%1$d天</string>
-    <string name="compose_ago_weeks">%1$d周</string>
-    <string name="compose_ago_months">%1$d个月</string>
-    <string name="compose_ago_years">%1$d年</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="other">%1$d周</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="other">%1$d个月</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="other">%1$d年</item>
+    </plurals>
     <string name="task_leave">离开任务</string>
     <string name="task_archive">归档任务</string>
     <string name="task_failed_to_leave">无法离开任务</string>
     <string name="task_archive_needs_machine">请连接到任务所在的电脑后再归档。</string>
     <string name="task_leave_needs_machine">请连接到任务所在的电脑后再离开。</string>
     <string name="task_cannot_leave">这台电脑上的 Happy Agent 还不能离开任务。请更新后重试。</string>
-    <string name="agent_search_new_task">新对话</string>
-    <string name="agent_search_new_task_picture">带图片的新对话</string>
+    <string name="agent_search_new_task">新标签页</string>
+    <string name="agent_search_new_task_picture">带图片的新标签页</string>
     <string name="agent_search_connect_agent">连接 Happy Agent</string>
 </resources>

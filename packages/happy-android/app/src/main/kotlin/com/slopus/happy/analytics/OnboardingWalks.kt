@@ -1,5 +1,6 @@
 package com.slopus.happy.analytics
 
+import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.OnboardingPlan
@@ -63,7 +64,7 @@ class OnboardingWalks(
         if (part == OnboardingPart.Organization) walk.organization = true
         if (gate.status == OnboardingGate.Status.Open || gate.status == OnboardingGate.Status.Unavailable) walk.open[gate.id] = now
         walk.blocked.remove(gate.id)
-        record(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.of(gate.id), part, gate.requirement == OnboardingGate.Requirement.Required), connectionId)
+        record(AnalyticsEvent.OnboardingGateViewed(gateId(gate), part, gate.requirement == OnboardingGate.Requirement.Required), connectionId)
         return true
     }
 
@@ -86,7 +87,7 @@ class OnboardingWalks(
             return
         }
         if (!walk.blocked.add(gate.id)) return
-        record(AnalyticsEvent.OnboardingGateBlocked(OnboardingGateId.of(gate.id), block), connectionId)
+        record(AnalyticsEvent.OnboardingGateBlocked(gateId(gate), block), connectionId)
     }
 
     /** The inference gate connected an account of [vendor] (a connection's `vendor`): it is saved. */
@@ -102,15 +103,29 @@ class OnboardingWalks(
      */
     @Synchronized
     fun changed(connectionId: String, gate: OnboardingGate, now: Long) {
-        val walk = walk(connectionId, null) ?: return
         val skipped = when (gate.status) {
             OnboardingGate.Status.Done -> false
             OnboardingGate.Status.Skipped -> true
             else -> return
         }
+        ended(connectionId, gate, skipped, now)
+    }
+
+    /**
+     * The server took what [gate] asks for from this phone: the profile's
+     * name, saved (`PATCH /v0/profile` answered). Done as [changed] would
+     * have it, once per walk: the step leaves on that answer ([OnboardingFlow]'s
+     * `passed`), so a read saying the gate is done may come only after the
+     * walk has moved on, or never be read while the walk is on screen.
+     */
+    @Synchronized
+    fun done(connectionId: String, gate: OnboardingGate, now: Long) = ended(connectionId, gate, skipped = false, now)
+
+    private fun ended(connectionId: String, gate: OnboardingGate, skipped: Boolean, now: Long) {
+        val walk = walk(connectionId, null) ?: return
         val viewedAt = walk.open.remove(gate.id) ?: return
         if (!walk.completed.add(gate.id)) return
-        val id = OnboardingGateId.of(gate.id)
+        val id = gateId(gate)
         record(
             AnalyticsEvent.OnboardingGateCompleted(
                 id, part(gate), skipped, DurationBucket.of(now - viewedAt),
@@ -126,12 +141,12 @@ class OnboardingWalks(
      * phone showed an organization's gate in the walk.
      */
     @Synchronized
-    fun completed(connectionId: String, landsOn: LandsOn, now: Long) {
+    fun completed(connectionId: String, landsOn: LandsOn, now: Long, avatar: ChatAvatar? = null) {
         val walk = walk(connectionId, null)
         walks.remove(connectionId)
         if (generation() == null) return
         val part = if (walk?.organization == true) OnboardingPart.Organization else OnboardingPart.Person
-        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }), connectionId)
+        record(AnalyticsEvent.OnboardingCompleted(part, landsOn, walk?.let { DurationBucket.of(now - it.startedAt) }, avatar?.metric()), connectionId)
     }
 
     companion object {
@@ -150,4 +165,13 @@ class OnboardingWalks(
             else -> ProviderKind.Other
         }
     }
+}
+
+/** A gate as analytics names it: the phone's own Continue on your computer is the computer step. */
+private fun gateId(gate: OnboardingGate): OnboardingGateId =
+    if (gate.kind is OnboardingGate.Kind.ContinueOnComputer) OnboardingGateId.Computer else OnboardingGateId.of(gate.id)
+
+internal fun ChatAvatar.metric() = when (this) {
+    ChatAvatar.Founder -> InterviewAvatar.Founder
+    ChatAvatar.Happy -> InterviewAvatar.Happy
 }

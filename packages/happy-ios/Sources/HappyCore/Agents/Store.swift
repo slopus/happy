@@ -115,14 +115,22 @@ public actor Store {
     private var agents = Agents()
     /// Artifact titles references asked for, as read; and those being read.
     private var artifactTitles: [String: References.Artifact] = [:]
-    private var artifactPages: [String: References.Page] = [:]
     private var artifactApps: [String: Int] = [:]
-    private var artifactGenUI: [String: References.GenUI] = [:]
+    private var artifactPreviews: [String: References.Preview] = [:]
     private var artifactReads: Set<String> = []
-    /// People messages mention, as named, and those being read; the person reading.
+    /// The web links people's messages show a card for, as read.
+    private var linkPreviews = LinkPreviewCache()
+    /// Agents messages name that the lists don't hold, as read by ID; those
+    /// being read; and those whose read failed, asked again when the stream opens.
+    private var agentsRead: [String: References.AgentRead] = [:]
+    private var agentReads: Set<String> = []
+    private var agentsUnread: Set<String> = []
+    /// People messages mention, as named, and those being read; those whose
+    /// read failed, asked again when the stream opens; the person reading.
     private var userNames: [String: String] = [:]
     private var userReads: Set<String> = []
     private var usersMissing: Set<String> = []
+    private var usersUnread: Set<String> = []
     private var me: String?
     private var places = Places()
     private var placesReload: Task<Void, Never>?
@@ -176,6 +184,7 @@ public actor Store {
     @discardableResult
     public func externalResync(loadSidebar: Bool) async -> Bool {
         resync(from: nil)
+        readUnread()
         snapshot.live = true
         if loadSidebar {
             await load()
@@ -205,6 +214,11 @@ public actor Store {
     /// Nil: it picked up where it left off and replays what they missed.
     public func externalOpened(missedBefore cursor: String?) {
         if let cursor { resync(from: cursor) }
+        else {
+            // Some feeds also recheck access after a gapless resume.
+            for listener in typeListeners.values where listener.onResume { listener.continuation.yield(.resync(from: nil)) }
+        }
+        readUnread()
         snapshot.live = true
         publish()
     }
@@ -379,7 +393,7 @@ public actor Store {
         }
     }
 
-    private var typeListeners: [UUID: (prefixes: [String], wanted: (@Sendable (JSONValue) -> Bool)?, continuation: AsyncStream<ConversationEvent>.Continuation)] = [:]
+    private var typeListeners: [UUID: (prefixes: [String], onResume: Bool, wanted: (@Sendable (JSONValue) -> Bool)?, continuation: AsyncStream<ConversationEvent>.Continuation)] = [:]
 
     /// Every event whose type starts with one of `prefixes`, for what no
     /// conversation or Surface key names. A prefix ends at a dot
@@ -387,10 +401,10 @@ public actor Store {
     /// found by key (`prefixes(of:)`). `wanted`, when given, picks among
     /// them here, so what isn't wanted isn't handed over at all. `resync`
     /// as above.
-    public func events(matching prefixes: [String], wanted: (@Sendable (JSONValue) -> Bool)? = nil) -> AsyncStream<ConversationEvent> {
+    public func events(matching prefixes: [String], onResume: Bool = false, wanted: (@Sendable (JSONValue) -> Bool)? = nil) -> AsyncStream<ConversationEvent> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: ConversationEvent.self)
-        typeListeners[id] = (prefixes, wanted, continuation)
+        typeListeners[id] = (prefixes, onResume, wanted, continuation)
         for prefix in prefixes { prefixed[prefix, default: []].insert(id) }
         continuation.onTermination = { [weak self] _ in Task { await self?.unlisten(id) } }
         return stream
@@ -453,9 +467,8 @@ public actor Store {
             heldEvents = nil
             // What changed while away is read again when next asked for.
             artifactTitles = [:]
-            artifactPages = [:]
             artifactApps = [:]
-            artifactGenUI = [:]
+            artifactPreviews = [:]
             for event in pending { receive(event) }
             publish()
             keeping?.cancel()
@@ -573,50 +586,59 @@ public actor Store {
         Task {
             for id in wanted {
                 let read: References.Artifact?
-                var page: References.Page?
                 var app: Int?
-                var genUI: References.GenUI?
+                var preview: References.Preview?
                 do {
                     let object = try await client.artifact(id)
                     read = References.artifact(object)
-                    page = References.page(object)
-                    // An app is never run inline, so a page waits for its
-                    // start to say it isn't one; unread, it shows as before.
+                    preview = References.preview(object)
+                    // An app's card opens it full screen; unread, it is a plain card.
                     if let entry = References.entry(object),
                        (try? await client.artifactPage(id, version: entry.version, path: entry.path))?.mode == .app {
                         app = entry.version
-                    }
-                    if let version = References.genUIVersion(object) {
-                        genUI = await Self.genUI(client, artifactId: id, version: version)
                     }
                 } catch AgentClientError.status(404, _, _) {
                     read = .missing
                 } catch {
                     read = nil
                 }
-                await artifactRead(id, read, page: page, app: app, genUI: genUI)
+                await artifactRead(id, read, app: app, preview: preview)
             }
         }
     }
 
-    /// A `gen_ui` version's render document (`GenUIRenderDocument.path`),
-    /// read and parsed here, off the main thread, with the agent that made
-    /// the version; nil when the document can't be had. A version that
-    /// can't be read names no agent, and its actions that need one are
-    /// drawn disabled.
-    private static func genUI(_ client: AgentClient, artifactId: String, version: Int) async -> References.GenUI? {
-        async let read = try? client.artifactVersion(artifactId, version: version)
-        guard let data = try? await client.genUIRender(artifactId, version: version), let document = GenUIRenderDocument.parse(data) else { return nil }
-        return References.GenUI(version: version, document: document, origin: await read?.origin)
-    }
-
-    private func artifactRead(_ id: String, _ read: References.Artifact?, page: References.Page?, app: Int?, genUI: References.GenUI?) {
+    private func artifactRead(_ id: String, _ read: References.Artifact?, app: Int?, preview: References.Preview?) {
         artifactReads.remove(id)
         guard let read else { return }
         artifactTitles[id] = read
-        artifactPages[id] = page
         artifactApps[id] = app
-        artifactGenUI[id] = genUI
+        artifactPreviews[id] = preview
+        publish()
+    }
+
+    /// Reads the previews of web links in people's messages on screen,
+    /// each once (`LinkPreviewCache`), on a server signed in to only: a
+    /// paired computer keeps none. Failing, a link has no card, quietly.
+    public func readLinkPreviews(_ urls: [String]) {
+        guard client.signsIn else { return }
+        let now = Date()
+        let wanted = Array(Set(urls)).filter { linkPreviews.ask($0, now: now) }
+        guard !wanted.isEmpty else { return }
+        let client = client
+        for url in wanted {
+            Task {
+                do {
+                    let value = try await client.linkPreview(url)
+                    await linkPreviewRead(url, LinkPreview.read(url, value), failed: false)
+                } catch {
+                    await linkPreviewRead(url, nil, failed: true)
+                }
+            }
+        }
+    }
+
+    private func linkPreviewRead(_ url: String, _ preview: LinkPreview?, failed: Bool) {
+        guard linkPreviews.settle(url, preview, failed: failed) else { return }
         publish()
     }
 
@@ -636,24 +658,78 @@ public actor Store {
         let wanted = Array(Set(ids.filter { userNames[$0] == nil && !userReads.contains($0) && !usersMissing.contains($0) }))
         guard !wanted.isEmpty else { return }
         userReads.formUnion(wanted)
+        usersUnread.subtract(wanted)
         let client = client
         Task {
             var names: [String: String] = [:]
+            var answered: [String] = []
             for start in stride(from: 0, to: wanted.count, by: 100) {
                 let batch = Array(wanted[start..<min(start + 100, wanted.count)])
-                names.merge((try? await client.userNames(batch)) ?? [:]) { _, new in new }
+                guard let read = try? await client.userNames(batch) else { continue }
+                names.merge(read) { _, new in new }
+                answered += batch
             }
-            await usersRead(wanted, names)
+            await usersRead(wanted, answered: answered, names)
         }
     }
 
-    private func usersRead(_ asked: [String], _ names: [String: String]) {
+    /// `answered`: the IDs of the batches the server answered.
+    private func usersRead(_ asked: [String], answered: [String], _ names: [String: String]) {
         userReads.subtract(asked)
         // The reader's own name is the profile's; `/v0/users` may not hold it.
         for (id, name) in names where !name.isEmpty { userNames[id] = name }
-        // Omitted: no such person here. A failed read is asked again later.
-        if !names.isEmpty || asked.isEmpty { usersMissing.formUnion(asked.filter { userNames[$0] == nil }) }
+        // Left out of an answer: no such person here. A computer without
+        // people (standalone) answers no names, which marks no one; a batch
+        // that failed marks none of its IDs, which are asked again later.
+        if !names.isEmpty { usersMissing.formUnion(answered.filter { userNames[$0] == nil }) }
+        let answeredIds = Set(answered)
+        usersUnread.formUnion(asked.filter { !answeredIds.contains($0) && userNames[$0] == nil })
         publish()
+    }
+
+    /// Reads the agents messages name that the lists don't hold, once each:
+    /// there to open, private to the reader, or not there.
+    public func readAgents(_ ids: [String]) {
+        let wanted = Array(Set(ids.filter { agentsRead[$0] == nil && !agentReads.contains($0) }))
+        guard !wanted.isEmpty else { return }
+        agentReads.formUnion(wanted)
+        agentsUnread.subtract(wanted)
+        let client = client
+        Task {
+            for id in wanted {
+                let read: References.AgentRead?
+                do {
+                    let agent = try await client.agent(id)
+                    // An archived one is off the lists, and reads as they leave it.
+                    read = agent.isArchived ? .missing : .ready(title: agent.title ?? "")
+                } catch AgentClientError.status(403, let code, _) where code == "no_access" {
+                    read = .private
+                } catch AgentClientError.status(404, _, _) {
+                    // Servers before `no_access` answer this of a private one too.
+                    read = .missing
+                } catch {
+                    read = nil
+                }
+                await agentRead(id, read)
+            }
+        }
+    }
+
+    /// `read`: nil for a read that failed, asked again later.
+    private func agentRead(_ id: String, _ read: References.AgentRead?) {
+        agentReads.remove(id)
+        guard let read else {
+            agentsUnread.insert(id)
+            return
+        }
+        agentsRead[id] = read
+        publish()
+    }
+
+    /// The people and agents whose reads failed, asked again.
+    private func readUnread() {
+        readUsers(Array(usersUnread))
+        readAgents(Array(agentsUnread))
     }
 
     private func readProfile() {
@@ -744,10 +820,14 @@ public actor Store {
         case "task.membership.updated":
             guard let membership = payload["membership"] else { return }
             adoptMembership(membership)
-        case "task.removed":
+        case "task.removed", "task.deleted":
             // Deleted for good, its memberships with it, as home takes it
             // (`HomeEvent`); a read on its way may still hold it.
             guard let id = payload["taskId"]?.stringValue else { return }
+            // A private task's deletion closes its conversation wherever it is open.
+            if type == "task.deleted", let agentId = payload["agentId"]?.stringValue ?? tasks.first(where: { $0["id"]?.stringValue == id })?["agent"]?["id"]?.stringValue {
+                NotificationCenter.default.post(name: Self.taskDeleted, object: nil, userInfo: ["agentId": agentId, "taskId": id])
+            }
             if placesHeld != nil { placesHeld?.append(event) }
             announcedTasks[id] = nil
             tasks.removeAll { $0["id"]?.stringValue == id }
@@ -784,11 +864,10 @@ public actor Store {
                 artifactTitles[id] = .active(title: changes["title"]?.stringValue ?? title, type: kind, latestVersion: changes["latestVersion"]?.numberValue.map { Int($0) } ?? latest)
             }
             if type == "artifact.deleted" || changes["status"]?.stringValue == "deleted" {
-                artifactPages[id] = nil
                 artifactApps[id] = nil
-                artifactGenUI[id] = nil
-            } else if case .active(_, let kind, _) = held, kind == "html" || kind == "gen_ui" {
-                // A page or Gen UI shown inline follows its latest version and display.
+                artifactPreviews[id] = nil
+            } else if case .active = held {
+                // Its card's picture, and whether it opens an app, follow its latest version.
                 read(artifacts: [id])
             }
 
@@ -886,13 +965,15 @@ public actor Store {
         snapshot.botAgentIds = Set(places.bots.compactMap { $0.agent?.id })
         var references = References.entities(owners: bootstrapped?.owners ?? composedOwners)
         references.artifacts = artifactTitles
-        references.pages = artifactPages
         references.apps = artifactApps
-        references.genUI = artifactGenUI
+        references.previews = artifactPreviews
+        references.linkPreviews = linkPreviews.ready
         references.genUIServed = GenUIServed(capabilities)
+        references.servesSpaces = capabilities.spaces == true
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing
+        references.agentsRead = agentsRead
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // The conversations whose rows shimmer: links to them do too.
         references.busy = References.busy(in: snapshot.allRows)
@@ -1017,6 +1098,10 @@ public actor Store {
         if active { attentionSend("interacting") } else { released() }
     }
 
+    /// Posted when a private task is deleted for good (`task.deleted`),
+    /// with its `agentId` and `taskId`: its conversation closes.
+    public static let taskDeleted = Notification.Name("HappyStore.taskDeleted")
+
     // MARK: New work
 
     /// The task compose opens, until its first message makes it: compose
@@ -1032,8 +1117,8 @@ public actor Store {
     /// (`NewTask`), so leaving it leaves nothing behind.
     public func newTask(drafts: Drafts? = nil) async -> NewTask {
         if let unsent {
-            if !unsent.isDraft, !(await unsent.isMade) { return unsent }
-            if unsent.isDraft, !(await unsent.isSent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+            if !unsent.isDraft, !(await unsent.isMade), !(await unsent.isSent) { return unsent }
+            if unsent.isDraft, !(await unsent.isSent), !settled(unsent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
                 return unsent
             }
         }
@@ -1044,6 +1129,35 @@ public actor Store {
             Task { _ = try? await task.make() }
         }
         return task
+    }
+
+    /// A draft task's row opened: the draft as the new work it still is, so
+    /// it opens on the New Tab page as compose opens it, never as an
+    /// ordinary conversation. Leaving new work empty leaves its draft in
+    /// Recent (made the moment compose opened it), and that row opened as a
+    /// plain conversation lost the Thread | Channel | DM selector for good.
+    /// The one compose holds if it is this; else the draft as the computer
+    /// keeps it, made already, which compose then opens again too. Nil for
+    /// a draft no longer one (published, archived) or unknown here.
+    public func newTask(openingDraft taskId: String) async -> NewTask? {
+        if let unsent, unsent.isDraft, unsent.identity.taskId == taskId, !(await unsent.isSent), !settled(unsent) { return unsent }
+        guard let kept = tasks.first(where: { $0["id"]?.stringValue == taskId }), kept["draft"]?.boolValue == true,
+              kept["archivedAt"].map({ $0 == .null }) ?? true,
+              let agentId = kept["agent"]?["id"]?.stringValue else { return nil }
+        let workspaceId = kept["agent"]?["workspaceId"]?.stringValue ?? kept["workspaceId"]?.stringValue ?? ""
+        let task = NewTask(client: client, identity: Identity(taskId: taskId, workspaceId: workspaceId, agentId: agentId), draft: true)
+        await task.adopt(agentId: agentId, isPrivate: kept["private"]?.boolValue == true)
+        unsent = task
+        return task
+    }
+
+    /// The computer says the draft compose made is not one to open again:
+    /// its first message went from somewhere else (its row's own screen,
+    /// another device), which `NewTask.sent` never hears of, or it was
+    /// discarded elsewhere. Not read yet, it still is.
+    private func settled(_ task: NewTask) -> Bool {
+        guard let kept = tasks.first(where: { $0["id"]?.stringValue == task.identity.taskId }) else { return false }
+        return kept["draft"]?.boolValue != true || kept["archivedAt"].map { $0 != .null } == true
     }
 
     /// The draft compose would open again was archived: the next compose makes another.

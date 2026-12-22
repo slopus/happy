@@ -1,8 +1,6 @@
 // A stand-in for Happy Cloud's accounts service and the cluster's API at
-// once, for email sign-in on a phone or simulator (CloudEmailSignInUITests,
-// with the harness's `-cloudAccounts http://<this Mac>:8790`, which sends
-// both there). Plain HTTP on PORT (default 8790) and HOST (default every
-// interface). It plays happy-accounts' email routes, the API's session and
+// once, for CloudEmailSignInUITests in the simulator. The harness receives
+// the assigned loopback origin through `-cloudAccounts`. It plays happy-accounts' email routes, the API's session and
 // the servers list:
 //  - POST /v2/auth/email/start {email}: 202 {}. An address without `@` is
 //    400 invalid_email; `…@unsupported.test` 400 unsupported_provider (email
@@ -32,8 +30,6 @@
 import http from "node:http";
 import crypto from "node:crypto";
 
-const PORT = Number(process.env.PORT ?? 8790);
-const HOST = process.env.HOST ?? "0.0.0.0";
 const CODE = process.env.CODE ?? "123456";
 const ACCOUNTS = "https://auth.happy.engineering";
 const API = process.env.API ?? "https://api.happy-clusters.com";
@@ -161,4 +157,4 @@ const server = http.createServer(async (req, res) => {
     answer(res, 404, { code: "not_found", error: "Not found." });
 });
 
-server.listen(PORT, HOST, () => console.log(JSON.stringify({ listening: PORT })));
+server.listen(0, "127.0.0.1", () => console.log(JSON.stringify({ port: server.address().port })));

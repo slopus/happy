@@ -8,6 +8,21 @@ import XCTest
 /// V2 settings on a 390-wide phone: the bar, the profile strip,
 /// the cards and the QR sheet, frame by frame.
 final class SettingsLayoutTests: XCTestCase {
+    func testWrappedTitleKeepsTheFullSubtitleAndNextButtonBelowIt() {
+        var identity = SettingsLayout.RowSpec(hasIcon: true, accessory: .chevron, subtitle: true, subtitleHeight: 54)
+        identity.titleHeight = 66
+        var action = SettingsLayout.RowSpec(hasIcon: false, accessory: .none)
+        action.titleHeight = 44
+        let rows = SettingsLayout(width: 320, nameHeight: 0, subtitleHeight: 0, cards: [[identity, action]], searching: true).cards[0].rows
+        XCTAssertEqual(rows[0].box, CGRect(x: 0, y: 0, width: 288, height: 142))
+        XCTAssertEqual(rows[0].title, CGRect(x: 62, y: 10, width: 194, height: 66))
+        XCTAssertEqual(rows[0].subtitle, CGRect(x: 62, y: 76, width: 194, height: 54))
+        XCTAssertEqual(rows[0].icon, CGRect(x: 16, y: 56, width: 30, height: 30))
+        XCTAssertEqual(rows[0].chevron, CGRect(x: 264, y: 64, width: 8, height: 14))
+        XCTAssertEqual(rows[1].box, CGRect(x: 0, y: 142, width: 288, height: 74))
+        XCTAssertEqual(rows[1].title, CGRect(x: 16, y: 157, width: 256, height: 44))
+    }
+
     /// A row home's search found comes to the middle of the page, as far
     /// as the page scrolls.
     func testARowSearchFoundScrollsToTheMiddle() {

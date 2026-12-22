@@ -109,7 +109,6 @@
     <string name="pipelines_log_skipped">Aquest node s\'ha omès; no ha fet res.</string>
     <string name="pipelines_log_pending">Aquest node encara no ha començat.</string>
     <string name="pipelines_log_not_run">Aquest node no s\'ha executat.</string>
-    <string name="pipelines_log_dropped">El servidor ha descartat les %1$d entrades més antigues.</string>
     <string name="pipelines_log_out_of_date">Pot ser que el registre no estigui actualitzat: l\'última lectura ha fallat.</string>
     <string name="pipelines_log_exit">Sortida %1$d</string>
     <string name="pipelines_log_exit_unknown">Sortida ?</string>
@@ -158,7 +157,7 @@
     <string name="pipelines_triggers_footer">Aquests agents l\'inicien amb run_pipeline mentre està activat.</string>
     <string name="pipelines_triggers_none">Encara cap agent el pot iniciar.</string>
     <string name="pipelines_permissions">Permisos</string>
-    <string name="pipelines_permissions_footer">El màxim que es pot concedir a qualsevol node. Cada node té només el que ell mateix indica.</string>
+    <string name="pipelines_permissions_footer">El màxim que es pot concedir a qualsevol node. Cada node té només el que indica.</string>
     <string name="pipelines_permissions_none">No s\'ha concedit res: els seus nodes només poden calcular.</string>
     <string name="pipelines_node_permissions">Permisos de cada node</string>
     <string name="pipelines_nothing_granted">No s\'ha concedit res</string>
@@ -218,4 +217,9 @@
     <string name="pipelines_instructions_none">Sense instruccions.</string>
     <string name="pipelines_child_pipeline">Pipeline fill</string>
     <string name="pipelines_child_pipeline_words">Executa la versió actual de %1$s com a execució filla.</string>
+    <plurals name="pipelines_log_dropped">
+        <item quantity="one">El servidor ha descartat %1$d entrada, la més antiga.</item>
+        <item quantity="many">El servidor ha descartat les %1$d entrades més antigues.</item>
+        <item quantity="other">El servidor ha descartat les %1$d entrades més antigues.</item>
+    </plurals>
 </resources>

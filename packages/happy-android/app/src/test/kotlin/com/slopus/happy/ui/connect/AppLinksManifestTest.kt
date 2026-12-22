@@ -119,9 +119,74 @@ class AppLinksManifestTest {
             assertEquals(DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInvite(token)), DeepLinks.pending.value)
         }
         // The host's other paths are the web's.
-        for (link in listOf("https://happybases.com/", "https://happybases.com/#$token", "https://acme.happybases.com/join#$token")) {
+        for (link in listOf("https://happybases.com/", "https://happybases.com/#$token")) {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
             assertEquals(link.replace(token, "…"), emptyList<String>(), context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name })
+        }
+    }
+
+    /** The new invite host takes its one page, `/`, in every build; the token is the fragment. */
+    @Test
+    fun everyBuildClaimsTheJoinHost() {
+        val filter = filters("src/main/AndroidManifest.xml").single { filter -> filter.data.any { it["host"] == "join.happy.engineering" } }
+        assertTrue(filter.autoVerify)
+        assertEquals(listOf(mapOf("scheme" to "https", "host" to "join.happy.engineering", "path" to "/")), filter.data)
+        val token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://join.happy.engineering/#$token")).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName)
+        assertEquals(listOf("com.slopus.happy.MainActivity"), context.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.name })
+        assertTrue(DeepLinks.offer(intent))
+        assertEquals(DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInvite(token)), DeepLinks.pending.value)
+    }
+
+    /**
+     * A Happy Cloud server's web app links to what it holds open the app in
+     * every build, verified, on the share paths alone: the web app's own
+     * pages (`/`, sign-in, its API, its assets) stay the browser's.
+     */
+    @Test
+    fun everyBuildClaimsServerWebLinksOnTheSharePathsAlone() {
+        val filter = filters("src/main/AndroidManifest.xml").single { filter -> filter.data.any { it["host"] == "*.\${happyCloudWebHost}" } }
+        assertTrue(filter.autoVerify)
+        assertEquals(setOf(Intent.ACTION_VIEW), filter.actions)
+        assertEquals(setOf(Intent.CATEGORY_BROWSABLE, Intent.CATEGORY_DEFAULT), filter.categories)
+        assertEquals(listOf("https"), filter.data.mapNotNull { it["scheme"] })
+        assertEquals(
+            listOf("/artifacts/", "/agents/", "/workspaces/", "/projects/", "/surfaces/", "/users/", "/spaces/"),
+            filter.data.mapNotNull { it["pathPrefix"] },
+        )
+        assertEquals(listOf("/join"), filter.data.mapNotNull { it["path"] })
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun handlers(link: String) = context.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(context.packageName), 0,
+        ).map { it.activityInfo.name }
+        for (link in listOf(
+            "https://acme.happybases.com/artifacts/r1?version=2",
+            "https://acme.happybases.com/agents/a1/files/src/main.ts#L42-L50",
+            "https://acme.happybases.com/workspaces/w1/services/s1",
+        )) {
+            assertEquals(link, listOf("com.slopus.happy.MainActivity"), handlers(link))
+            assertTrue(link, DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
+            assertTrue(link, DeepLinks.pending.value is DeepLink.OnCloudServer)
+        }
+        // A server's own invite link opens the invite, never as a share link.
+        val token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+        val invite = "https://acme.happybases.com/join#$token"
+        assertEquals(listOf("com.slopus.happy.MainActivity"), handlers(invite))
+        assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(invite))))
+        assertEquals(DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInvite(token)), DeepLinks.pending.value)
+        assertEquals(null, com.slopus.happy.agent.CloudWebLinks.parse(invite))
+        for (link in listOf(
+            "https://acme.happybases.com/",
+            "https://acme.happybases.com/auth/callback",
+            "https://acme.happybases.com/v0/artifacts/r1",
+            "https://acme.happybases.com/assets/index.js",
+            // A settings page the phone lacks opens in a Custom Tab: claimed, it would come straight back.
+            "https://acme.happybases.com/settings/members",
+            "https://happybases.com/artifacts/r1",
+            "http://acme.happybases.com/artifacts/r1",
+        )) {
+            assertEquals(link, emptyList<String>(), handlers(link))
         }
     }
 

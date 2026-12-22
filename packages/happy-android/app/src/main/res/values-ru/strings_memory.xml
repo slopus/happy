@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Память</string>
+    <string name="memory_graph">Граф</string>
+    <string name="memory_table">Таблица</string>
+    <string name="memory_class">Класс</string>
+    <string name="memory_name">Название</string>
+    <string name="memory_updated">Обновлено</string>
+    <string name="memory_links">Связи</string>
+    <string name="memory_history">История</string>
+    <string name="memory_retracted">Отозвано</string>
+    <string name="memory_evidence">Основание: %1$s</string>
+    <string name="memory_disabled">Отключено</string>
+    <string name="memory_open">Открыть</string>
+    <string name="memory_fit">Показать весь граф</string>
+    <string name="memory_truncated">Память большая: показана самая свежая часть</string>
+    <string name="memory_no_records">Записей этого класса пока нет</string>
+    <string name="memory_empty_title">Пока ничего не запомнено</string>
+    <string name="memory_empty_body">Здесь появится то, что узнают агенты вашей команды.</string>
+    <string name="memory_unavailable_title">Память недоступна</string>
+    <string name="memory_unavailable_body">Для этой учётной записи на этом сервере память не включена.</string>
+    <string name="memory_load_failed">Не удалось загрузить память</string>
+    <string name="memory_load_failed_body">Happy не удалось подключиться, чтобы загрузить память. Проверьте подключение и попробуйте снова.</string>
+    <string name="memory_entity_gone">Этой записи больше нет</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d связь</item>
+        <item quantity="few">%1$d связи</item>
+        <item quantity="many">%1$d связей</item>
+        <item quantity="other">%1$d связи</item>
+    </plurals>
+</resources>

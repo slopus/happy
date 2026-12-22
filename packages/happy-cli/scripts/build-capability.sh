@@ -24,7 +24,9 @@ if [ "$#" -eq 0 ]; then
 fi
 
 mkdir -p "$archives"
-build_root=$(mktemp -d "${TMPDIR:-/tmp}/happy-capability.XXXXXX")
+mkdir -p "$root/.context"
+build_root=$(mktemp -d "$root/.context/happy-capability.XXXXXXXX")
+export TMPDIR="$build_root" TEMP="$build_root" TMP="$build_root"
 trap 'rm -rf "$build_root"' EXIT INT TERM
 
 for platform in "$@"; do

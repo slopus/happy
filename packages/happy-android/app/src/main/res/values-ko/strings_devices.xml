@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_devices.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="devices_title">기기</string>
+    <string name="devices_footer">Happy 계정에 로그인된 모든 기기입니다. 최근에 사용한 기기부터 표시됩니다.</string>
+    <string name="devices_empty">기기 없음</string>
+    <string name="devices_failed">기기 목록을 불러오지 못했습니다.</string>
+    <string name="devices_unavailable">이 서버는 기기 목록을 제공하지 않습니다.</string>
+    <string name="devices_unsupported">이 서버는 아직 기기 목록을 표시할 수 없습니다.</string>
+    <string name="devices_kind_phone">휴대폰</string>
+    <string name="devices_kind_tablet">태블릿</string>
+    <string name="devices_kind_computer">컴퓨터</string>
+    <string name="devices_kind_browser">브라우저</string>
+    <string name="devices_unknown">알 수 없는 기기</string>
+    <string name="devices_account">계정</string>
+    <string name="devices_hours_ago">%1$d시간 전</string>
+</resources>

@@ -9,19 +9,13 @@ import { spawnSync } from 'node:child_process'
 
 export async function setup() {
     process.env.VITEST_POOL_TIMEOUT = '60000'
-    process.env.HAPPY_RUN_SANDBOX_NETWORK_TESTS = '1'
+    process.env.HAPPY_RUN_SANDBOX_NETWORK_TESTS ??= '1'
+    process.env.CLAUDE_TMPDIR = process.env.TMPDIR
 
-    const buildResult = spawnSync('pnpm', ['build'], { stdio: 'pipe' })
-    if (buildResult.stderr && buildResult.stderr.length > 0) {
-        const errorOutput = buildResult.stderr.toString()
-        console.error(`Build stderr (could be debugger output): ${errorOutput}`)
-        console.log(`Build stdout: ${buildResult.stdout.toString()}`)
-        if (errorOutput.includes('Command failed with exit code')) {
-            throw new Error(`Build failed STDERR: ${errorOutput}`)
-        }
-    }
-}
-
-export async function teardown() {
-    // Per-suite integration environments clean themselves up.
+    // Each Vitest project can run this setup. Build once before they start.
+    if (process.env.HAPPY_TEST_CLI_BUILT === '1') return
+    const build = spawnSync('pnpm', ['build'], { stdio: 'inherit' })
+    if (build.error) throw build.error
+    if (build.status !== 0) throw new Error(`CLI build failed (${build.signal ?? build.status})`)
+    process.env.HAPPY_TEST_CLI_BUILT = '1'
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_download">다운로드</string>
+    <string name="media_pause_download">다운로드 일시 중지</string>
+    <string name="data_storage_title">데이터 및 저장 공간</string>
+    <string name="data_storage_usage">저장 공간 사용량</string>
+    <string name="data_storage_calculating">계산 중…</string>
+    <string name="data_storage_clear_media">미디어 삭제</string>
+    <string name="data_storage_clear_footer">사진, 동영상, 파일은 네트워크 없이도 열 수 있도록 이 휴대폰에 계속 보관됩니다. 삭제하면 공간이 확보되며, 삭제한 항목은 열 때 다시 다운로드됩니다.</string>
+    <string name="data_storage_clear_confirm">이 휴대폰에서 미디어 %1$s을(를) 삭제할까요? 열 때 다시 다운로드됩니다.</string>
+    <string name="data_storage_clear">삭제</string>
+    <string name="data_storage_auto">미디어 자동 다운로드</string>
+    <string name="data_storage_auto_footer">크기 제한 이하의 미디어는 채팅에 나타날 때 자동으로 다운로드되어 오프라인에서도 볼 수 있습니다. Wi-Fi와 모바일 데이터에서 동일하게 적용됩니다.</string>
+    <string name="data_storage_photos">사진</string>
+    <string name="data_storage_videos">동영상</string>
+    <string name="data_storage_limit">최대 크기</string>
+</resources>

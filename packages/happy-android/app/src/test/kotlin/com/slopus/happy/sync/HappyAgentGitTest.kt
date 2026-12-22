@@ -1,7 +1,9 @@
 package com.slopus.happy.sync
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.R
 import com.slopus.happy.model.SessionMetadata
+import com.slopus.happy.text.Words
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -221,7 +223,7 @@ class HappyAgentGitTest {
             assertTrue(git.readFile("g", base, file(status = status)) is GitFileContent.Message)
         }
         assertEquals(
-            GitFileContent.Message("Binary file changes cannot be previewed."),
+            GitFileContent.Message(Words.ours(R.string.files_git_binary)),
             git.readFile("g", base, file(path = "archive.dat", binary = true)),
         )
         assertTrue(calls.isEmpty())
@@ -284,16 +286,16 @@ class HappyAgentGitTest {
         h.startAndSync()
         reads(null, b64("a\u0000b"))
         assertEquals(
-            GitFileContent.Message("This file contains binary data and cannot be shown as text."),
+            GitFileContent.Message(Words.ours(R.string.files_git_binary_data)),
             git.readFile("g", base, file(status = "added")),
         )
         reads(null, "")
         assertEquals(
-            GitFileContent.Message("Image content is empty."),
+            GitFileContent.Message(Words.ours(R.string.files_git_image_empty)),
             git.readFile("g", base, file(path = "empty.png", status = "added", binary = true)),
         )
         reads(null, b64("\u00ff\u00fe"))
-        assertEquals(GitFileContent.Message("This file is not valid UTF-8 text."), git.readFile("g", base, file(status = "added")))
+        assertEquals(GitFileContent.Message(Words.ours(R.string.files_git_not_utf8)), git.readFile("g", base, file(status = "added")))
     }
 
     @Test
@@ -304,7 +306,7 @@ class HappyAgentGitTest {
         assertEquals(GitFileContent.Text(tenThousand, tenThousand), git.readFile("g", base, file()))
         reads(null, b64("x\n".repeat(20_001)))
         assertEquals(
-            GitFileContent.Message("This file has too many lines to preview here."),
+            GitFileContent.Message(Words.ours(R.string.files_git_too_many_lines)),
             git.readFile("g", base, file(status = "added")),
         )
     }

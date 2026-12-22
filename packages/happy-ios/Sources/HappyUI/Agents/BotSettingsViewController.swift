@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -11,7 +12,19 @@ import UIKit
 /// bot, or one the person may not change, has no such page. Back with
 /// unsaved changes asks first, as Instructions does. Frames are
 /// `BotSettingsLayout`'s.
-final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate {
+final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .botSettings }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
+    }
+
     private let session: Session
     let botId: String
     /// The face its home row wears, until a picture is picked here.
@@ -124,6 +137,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        placeWillDisappear()
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
     }
 
@@ -155,9 +169,30 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
 
     // MARK: Editing
 
+    /// A picture to choose, or, where it has one, to choose or take away.
     @objc private func pickPhoto() {
-        guard edit != nil, !saving else { return }
-        picker.present(from: self)
+        guard let edit, !saving else { return }
+        guard edit.hasPhoto else { return picker.present(from: self) }
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: Strings.Bots.choosePhoto, style: .default) { [weak self] _ in
+            guard let self else { return }
+            picker.present(from: self)
+        })
+        sheet.addAction(UIAlertAction(title: Strings.Bots.removePhoto, style: .destructive) { [weak self] _ in self?.removePhoto() })
+        sheet.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))
+        sheet.popoverPresentationController?.sourceView = photoButton
+        sheet.popoverPresentationController?.sourceRect = photoButton.bounds
+        present(sheet, animated: true)
+    }
+
+    /// Its picture goes at the save: until then the face it would have.
+    private func removePhoto() {
+        photoImage = nil
+        picked.image = nil
+        picked.isHidden = true
+        edit?.removesPhoto = true
+        avatar.mark = edit?.base.systemKey == "chief_of_staff" ? .happy : .placeholder(seed: botId)
+        update()
     }
 
     /// Shows `image` as the picture to save, made JPEG at once.
@@ -165,6 +200,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         photoImage = image
         picked.image = image
         picked.isHidden = false
+        avatar.mark = mark
         Task { [weak self] in
             let jpeg = await ProfilePhotoPicker.jpeg(image)
             guard let self, photoImage === image else { return }
@@ -242,10 +278,13 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         for control in [nameField, photoButton] as [UIControl] { control.isEnabled = ready }
         instructionsView.isEditable = ready
         avatar.isUserInteractionEnabled = ready
-        for shown in [nameField, instructionsView, nameCard, instructionsCard, nameHeading, instructionsHeading, avatar, photoButton] as [UIView] {
+        for shown in [nameField, nameCard, nameHeading, avatar, photoButton] as [UIView] {
             shown.isHidden = edit == nil
         }
-        placeholder.isHidden = edit == nil || !(instructionsView.text ?? "").isEmpty
+        // A bot the person may only rename shows its name and picture alone.
+        let instructions = edit?.instructionsEditable == true
+        for shown in [instructionsView, instructionsCard, instructionsHeading] as [UIView] { shown.isHidden = !instructions }
+        placeholder.isHidden = !instructions || !(instructionsView.text ?? "").isEmpty
         navigationItem.rightBarButtonItem = edit != nil ? saveItem : (failed ? retryItem : nil)
         saveItem.isEnabled = edit?.canSave == true && !saving
         // Swiping back would lose what was typed: Back asks instead.
@@ -254,7 +293,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
             else if failed { (Strings.Bots.loadFailed, true) }
             else if let shown = edit?.problem, edit?.isDirty == true { (Strings.Bots.problem(shown), true) }
             else if edit == nil { ("", false) }
-            else { (Strings.Bots.about, false) }
+            else { (instructions ? Strings.Bots.about : Strings.Bots.renameAbout, false) }
         note.text = words
         note.textColor = UIColor(warning ? Palette.textDestructive : Palette.settingsSecondary)
         view.setNeedsLayout()
@@ -294,14 +333,18 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         instructionsView.frame = layout.instructionsText
         placeholder.frame = CGRect(origin: layout.instructionsText.origin, size: placeholder.sizeThatFits(measuring))
         note.isHidden = layout.note == nil
-        if let frame = layout.note { note.frame = frame }
+        if var frame = layout.note {
+            // Without instructions, under the name as it is under them.
+            if instructionsCard.isHidden { frame.origin.y = layout.nameCard.maxY + (frame.minY - layout.instructionsCard.maxY) }
+            note.frame = frame
+        }
         spinner.center = CGPoint(x: layout.avatar.midX, y: layout.avatar.midY)
         let bottom = keyboardTop.map { max(0, view.bounds.maxY - $0) } ?? 0
         if scroll.contentInset.bottom != bottom {
             scroll.contentInset.bottom = bottom
             scroll.verticalScrollIndicatorInsets.bottom = bottom
         }
-        let size = CGSize(width: width, height: layout.contentHeight)
+        let size = CGSize(width: width, height: instructionsCard.isHidden ? (note.isHidden ? layout.nameCard.maxY : note.frame.maxY) + 24 : layout.contentHeight)
         if scroll.contentSize != size { scroll.contentSize = size }
     }
 }

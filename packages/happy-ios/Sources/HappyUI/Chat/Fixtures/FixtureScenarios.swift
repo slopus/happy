@@ -252,11 +252,20 @@ enum FixtureScenarios {
     // MARK: Scenarios
 
     static func markdown(_ b: inout Builder) {
+        let arguments = ProcessInfo.processInfo.arguments
+        let testing = arguments.contains("-qaProbe")
+        let image: String
+        if testing, let i = arguments.firstIndex(of: "-qaImagePort"), arguments.indices.contains(i + 1),
+           let port = UInt16(arguments[i + 1]), port > 0 {
+            image = "http://127.0.0.1:\(port)/diagram.png"
+        } else {
+            image = testing ? "https://example.invalid/diagram.png" : "https://raw.githubusercontent.com/slopus/happy/main/.github/logotype-dark.png"
+        }
         b.user("Can you explain how the **chat list** keeps its place while a reply streams in?")
         b.thinking("The reader wants the anchoring rules, with an example.")
-        b.agent(markdownAnswer)
+        b.agent(markdownAnswer(notes: testing ? "https://notes.invalid/anchoring" : "https://github.com/slopus/happy"))
         b.user("Show me the same thing in TypeScript and Python, and a table of the thresholds.")
-        b.agent(codeAnswer)
+        b.agent(codeAnswer(image: image))
         b.user("""
         Two follow-ups:
         1. What happens on rotation?
@@ -516,7 +525,8 @@ enum FixtureScenarios {
     That's the whole loop. The tricky part is keeping the reader's row still when they have scrolled up — the anchor handles that.
     """
 
-    static let markdownAnswer = """
+    static func markdownAnswer(notes: String) -> String {
+    """
     # Keeping the reader's place
 
     The list is **inverted**: row 0 is the newest message and sits at the bottom of the screen. That one choice removes most of the work.
@@ -537,7 +547,7 @@ enum FixtureScenarios {
 
     ### Thresholds
 
-    Within `200` points of the newest edge the list *follows* new content. Further up, it holds still. See [the notes](https://github.com/slopus/happy) for details.
+    Within `200` points of the newest edge the list *follows* new content. Further up, it holds still. See [the notes](\(notes)) for details.
 
     ---
 
@@ -545,8 +555,10 @@ enum FixtureScenarios {
 
     That's all there is to it — ~~magic~~ bookkeeping.
     """
+    }
 
-    static let codeAnswer = """
+    static func codeAnswer(image: String) -> String {
+    """
     Here it is in TypeScript:
 
     ```typescript
@@ -577,10 +589,11 @@ enum FixtureScenarios {
 
     A one-liner: `layout.rows(from: minY, to: maxY)` returns the visible range.
 
-    ![The anchoring diagram](https://raw.githubusercontent.com/slopus/happy/main/.github/logotype-dark.png)
+    ![The anchoring diagram](\(image))
 
     ![](https://example.invalid/never-loads.png)
     """
+    }
 
     static let optionsAnswer = """
     Rotation re-lays every row at the new width; the anchor is captured before and restored after, so the reader stays on the same message.

@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyCrypto
 import XCTest
@@ -24,6 +25,8 @@ final class FakeMediaServer: @unchecked Sendable {
     func source(length: Int? = nil, seal: MediaSeal? = nil) -> MediaSource {
         MediaSource(length: length, seal: seal) { [self] range in
             if let gate { await gate() }
+            // A request cancelled while it waited is never answered.
+            try Task.checkCancellation()
             if let failing { throw failing }
             if ignoresRanges {
                 lock.withLock { asked.append(0..<bytes.count) }
@@ -44,7 +47,7 @@ final class MediaStoreTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("MediaStoreTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("MediaStoreTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {
@@ -238,7 +241,7 @@ final class MediaDownloadsTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("MediaDownloadsTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("MediaDownloadsTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() {
@@ -339,6 +342,47 @@ final class MediaDownloadsTests: XCTestCase {
         XCTAssertEqual(board.phase("f"), .paused(done: MediaDownloads.chunk, total: bytes.count))
         let running = await downloads.isRunning("f")
         XCTAssertFalse(running)
+    }
+
+    /// A pause that lands after the server answered a range, while the
+    /// answer is still on its way: what came is kept, and the resume asks
+    /// only for what is missing, so no byte is read twice.
+    func testAnAnswerOnItsWayAsAPauseLandsIsKeptAndNotReadAgain() async throws {
+        let bytes = mediaBytes(3 * MediaDownloads.chunk)
+        let server = FakeMediaServer(bytes)
+        let answered = AsyncStream<Void>.makeStream()
+        let delivery = MediaGate()
+        let count = Counter()
+        let served = server.source()
+        // The second range is answered, then held on the wire, where a
+        // cancel no longer reaches it.
+        let source = MediaSource { range in
+            let piece = try await served.fetch(range)
+            if count.next() == 1 {
+                answered.continuation.yield()
+                await delivery.wait()
+            }
+            return piece
+        }
+        let board = DownloadBoard()
+        let downloads = MediaDownloads(store: MediaStore(directory: directory), board: board)
+        let kept = expectation(description: "the answer on its way is kept")
+        let watch = board.observe {
+            if board.phase("f") == .paused(done: 2 * MediaDownloads.chunk, total: bytes.count) { kept.fulfill() }
+        }
+        defer { board.stopObserving(watch) }
+        await downloads.download("f", source: source, priority: .user)
+        for await _ in answered.stream { break }
+        await downloads.pause("f")
+        XCTAssertEqual(board.phase("f"), .paused(done: MediaDownloads.chunk, total: bytes.count))
+        _ = board.drain()
+        await delivery.open()
+        await fulfillment(of: [kept], timeout: 10)
+
+        let data = try await downloads.data("f", source: source)
+        XCTAssertEqual(data, bytes)
+        XCTAssertEqual(server.served, bytes.count, "a range was read twice: \(server.requests)")
+        XCTAssertEqual(server.requests.map(\.lowerBound), [0, MediaDownloads.chunk, 2 * MediaDownloads.chunk])
     }
 
     func testAFailingServerIsGivenUpOnUntilATap() async throws {

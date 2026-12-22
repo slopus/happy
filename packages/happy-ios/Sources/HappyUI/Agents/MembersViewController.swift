@@ -11,6 +11,8 @@ import UIKit
 /// may invite. A tap opens a member's page for those who may change
 /// them, else the member's profile.
 final class MembersViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .teamMembers }
+
     static func offered(_ session: Session) -> Bool { session.isCloud }
 
     init(session: Session) {
@@ -20,11 +22,6 @@ final class MembersViewController: DirectoryPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "members"
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        Analytics.shared.screenViewed(.teamMembers)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -104,6 +101,8 @@ final class MembersViewController: DirectoryPageViewController {
 /// profile; and Remove from Server. What the server refuses is said in
 /// an alert and the page shows what is there.
 final class MemberViewController: DirectoryPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .memberProfile }
+
     let accountId: String
     /// What is being saved: `owner`, `team-<id>`, `remove`.
     private(set) var saving: Set<String> = []
@@ -155,7 +154,7 @@ final class MemberViewController: DirectoryPageViewController {
         var cards: [[SettingsRow]] = status.map { [$0] } ?? []
 
         var head = personRow(id: "member-head", userId: member.userId, seed: member.accountId, name: member.name, me: shown.isMe)
-        let joined = ServerInvite.date(member.joinedAt).map { Text.joined($0.formatted(date: .abbreviated, time: .omitted)) }
+        let joined = ServerInvite.date(member.joinedAt).map { Text.joined($0.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(AppLocalization.locale))) }
         head.subtitle = [Text.standing(owner: member.owner, teams: shown.teams), joined ?? (shown.arrived ? nil : Text.notJoined)].compactMap { $0 }.joined(separator: " · ")
         var headCard = [head]
         if let userId = member.userId {
@@ -219,7 +218,8 @@ final class MemberViewController: DirectoryPageViewController {
         guard let member, let team = directory.teams?.first(where: { $0.id == teamId }), managesTeams, mayGive(team, among: directory.teams ?? []),
               saving.isEmpty else { return }
         let into = !(shownIn[teamId] ?? member.teams.contains(teamId))
-        write("team-\(teamId)") { client, accountId in
+        Analytics.shared.controlUsed(into ? .teamAddMember : .teamRemoveMember, on: .memberProfile)
+        write("team-\(teamId)", into ? .teamMemberAdd : .teamMemberRemove, on: .memberProfile) { client, accountId in
             _ = try await client.setPerson(accountId, in: teamId, into)
             return { $0.shownIn[teamId] = into }
         }
@@ -230,7 +230,7 @@ final class MemberViewController: DirectoryPageViewController {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let sure = await Alerts.confirm(on ? Text.makeOwnerTitle(name) : Text.removeOwnerTitle(name), on ? Text.makeOwnerMessage : Text.removeOwnerMessage,
-                                            confirmTitle: on ? Text.makeOwner : Text.removeOwner, destructive: !on, on: self)
+                                            confirmTitle: on ? Text.makeOwner : Text.removeOwner, destructive: !on, on: self, dialog: .memberRole)
             guard sure else { return reload() }
             setOwner(on)
         }
@@ -238,7 +238,7 @@ final class MemberViewController: DirectoryPageViewController {
 
     func setOwner(_ on: Bool) {
         guard isOwner, saving.isEmpty else { return }
-        write("owner") { client, accountId in
+        write("owner", .memberRoleChange, on: .memberRole) { client, accountId in
             try await client.setOwner(accountId, on)
             return { $0.shownOwner = on }
         }
@@ -247,14 +247,15 @@ final class MemberViewController: DirectoryPageViewController {
     private func confirmRemove(name: String) {
         typealias Text = Strings.Members
         Task { @MainActor [weak self] in
-            guard let self, await Alerts.confirm(Text.removeTitle(name), Text.removeMessage, confirmTitle: Text.removeAction, destructive: true, on: self) else { return }
+            guard let self, await Alerts.confirm(Text.removeTitle(name), Text.removeMessage, confirmTitle: Text.removeAction, destructive: true, on: self,
+                                                 dialog: .memberRemoveConfirm) else { return }
             remove()
         }
     }
 
     func remove() {
         guard managesMembers, saving.isEmpty else { return }
-        write("remove") { client, accountId in
+        write("remove", .memberRemove, on: .memberRemoveConfirm) { client, accountId in
             try await client.removeMember(accountId)
             return { $0.leave() }
         }
@@ -263,18 +264,22 @@ final class MemberViewController: DirectoryPageViewController {
     /// Runs `change` with `key` saving; what it returns is applied on
     /// success, and the directory read again either way, a read already
     /// under way dropped.
-    private func write(_ key: String, _ change: @escaping @Sendable (AgentClient, String) async throws -> @MainActor @Sendable (MemberViewController) -> Void) {
+    private func write(_ key: String, _ action: AnalyticsEvent.ConfigAction, on screen: AnalyticsEvent.Screen,
+                       _ change: @escaping @Sendable (AgentClient, String) async throws -> @MainActor @Sendable (MemberViewController) -> Void) {
         saving.insert(key)
         reload()
         let client = session.client, accountId = accountId
+        let attempt = Analytics.shared.configStarted(action, on: screen)
         Task { @MainActor [weak self] in
             do {
                 let apply = try await change(client, accountId)
+                attempt.succeeded()
                 guard let self else { return }
                 saving.remove(key)
                 apply(self)
                 settledAt = directory.generation
             } catch {
+                attempt.ended(error)
                 guard let self else { return }
                 saving.remove(key)
                 refused(Strings.Members.actionFailed, error)

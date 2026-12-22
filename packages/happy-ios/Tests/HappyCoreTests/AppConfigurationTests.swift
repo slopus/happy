@@ -34,11 +34,15 @@ final class AppConfigurationTests: XCTestCase {
             // The microphone's dictation (`RecordButton`) asks for both.
             XCTAssertNotNil(info["NSMicrophoneUsageDescription"] as? String)
             XCTAssertNotNil(info["NSSpeechRecognitionUsageDescription"] as? String)
-            let ats = try XCTUnwrap(info["NSAppTransportSecurity"] as? [String: Bool])
-            XCTAssertEqual(ats["NSAllowsLocalNetworking"], true)
+            let ats = try XCTUnwrap(info["NSAppTransportSecurity"] as? [String: Any])
+            XCTAssertEqual(ats["NSAllowsLocalNetworking"] as? Bool, true)
             // Plain HTTP to any host only in dev and preview, as in app.config.js.
-            XCTAssertEqual(ats["NSAllowsArbitraryLoads"] ?? false, variant != .production)
-            XCTAssertEqual(ats["NSAllowsArbitraryLoadsInWebContent"], true)
+            XCTAssertEqual(ats["NSAllowsArbitraryLoads"] as? Bool ?? false, variant != .production)
+            XCTAssertEqual(ats["NSAllowsArbitraryLoadsInWebContent"] as? Bool, true)
+            // Apple's captive-portal page over plain HTTP, everywhere
+            // (`ConnectivityDiagnosis.probeURL`): a Wi-Fi's sign-in answers it.
+            let exceptions = try XCTUnwrap(ats["NSExceptionDomains"] as? [String: [String: Bool]])
+            XCTAssertEqual(exceptions, ["captive.apple.com": ["NSExceptionAllowsInsecureHTTPLoads": true]])
         }
     }
 
@@ -77,7 +81,7 @@ final class AppConfigurationTests: XCTestCase {
             XCTAssertEqual(settings.map { $0.trimmingCharacters(in: .whitespaces) }, ["MARKETING_VERSION: \"\(version)\""], spec)
         }
         for variant in AppVariant.allCases {
-            XCTAssertEqual(try plist(variant)["CFBundleVersion"] as? String, variant == .production ? "177" : "1")
+            XCTAssertEqual(try plist(variant)["CFBundleVersion"] as? String, variant == .production ? "215" : "1")
         }
     }
 

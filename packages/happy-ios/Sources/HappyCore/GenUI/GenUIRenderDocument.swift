@@ -103,6 +103,8 @@ public struct GenUIRenderDocument: Equatable, Sendable {
             case "spark": kind = GenUISpark(props).map(GenUINode.Kind.spark)
             case "plot": kind = GenUIPlot(props).map(GenUINode.Kind.plot)
             case "code": kind = props["text"]?.stringValue.map { .code(GenUICode(text: $0, language: props["language"]?.stringValue, title: props["title"]?.stringValue)) }
+            // A form's field (FORMS.md); one this client can't answer is dropped.
+            case "input": kind = GenUIInput(props).map(GenUINode.Kind.input)
             default: kind = nil
             }
             return kind.map { GenUINode(key: key, kind: $0) }
@@ -115,6 +117,36 @@ public struct GenUIRenderDocument: Equatable, Sendable {
         private mutating func slot(_ element: JSONValue, _ name: String, _ depth: Int) -> GenUINode? {
             (element["slots"]?[name]?.arrayValue ?? []).lazy.compactMap { $0.stringValue }.first.flatMap { node($0, depth: depth + 1) }
         }
+    }
+}
+
+extension GenUIRenderDocument {
+    /// A handbook review's approval: the element that applies its pages,
+    /// and the pages. A card holds one.
+    public var handbookApproval: (key: String, pages: [GenUIHandbookPage])? {
+        for key in elements.keys.sorted() {
+            if case .handbookApply(let pages)? = GenUIAction(elements[key]?["props"]?["action"]) { return (key, pages) }
+        }
+        return nil
+    }
+
+    /// The document without `key`, for someone who may not press it; a
+    /// box left holding nothing goes too, so no empty row stays behind.
+    public func removing(_ key: String) -> GenUIRenderDocument {
+        var document = self
+        var gone = [key]
+        while let removed = gone.popLast() {
+            document.elements[removed] = nil
+            for (parent, element) in document.elements {
+                guard case .object(var object) = element, let children = object["children"]?.arrayValue,
+                      children.contains(.string(removed)) else { continue }
+                let kept = children.filter { $0 != .string(removed) }
+                object["children"] = .array(kept)
+                document.elements[parent] = .object(object)
+                if kept.isEmpty, parent != document.root { gone.append(parent) }
+            }
+        }
+        return document
     }
 }
 
@@ -162,6 +194,7 @@ public struct GenUINode: Equatable, Sendable {
         case spark(GenUISpark)
         case plot(GenUIPlot)
         case code(GenUICode)
+        case input(GenUIInput)
     }
 }
 

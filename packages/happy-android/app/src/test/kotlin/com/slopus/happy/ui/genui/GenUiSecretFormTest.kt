@@ -97,12 +97,12 @@ class GenUiSecretFormTest {
         cloud,
     ).also { it.noteHealth(Json.parseToJsonElement("""{"capabilities":$capabilities}""").jsonObject) }
 
-    private fun open(origin: String? = "a1", cloud: Boolean = false): GenUiInline {
-        val inline = GenUiInline(computer(origin, cloud), null, "a1", onMessage = {}, onOpenWeb = {})
-        rule.setHappyContent { GenUiInlineBlock("s1", 3, inline, label = { it }) }
-        rule.waitUntil(5_000) { inline.block("s1", 3) != null }
-        if (origin != null && !cloud && "\"artifactSecretActions\":true" in capabilities) rule.waitUntil(5_000) { inline.secrets.served }
-        return inline
+    private fun open(origin: String? = "a1", cloud: Boolean = false): GenUiArtifactFixture {
+        val fixture = GenUiArtifactFixture(computer(origin, cloud), "s1", 3)
+        rule.setHappyContent { GenUiArtifactBlock(fixture) }
+        rule.waitUntil(5_000) { fixture.ui != null }
+        if (origin != null && !cloud && "\"artifactSecretActions\":true" in capabilities) rule.waitUntil(5_000) { fixture.secrets.served }
+        return fixture
     }
 
     private fun values() = rule.onAllNodesWithTag(GenUiSecretTags.VALUE)

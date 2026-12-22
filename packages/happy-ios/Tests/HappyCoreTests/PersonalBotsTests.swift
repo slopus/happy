@@ -82,7 +82,6 @@ final class PersonalBotsTests: XCTestCase {
             "direct:feed", "direct:artifacts",
             "direct:bots", "bot:cos", "session:cos-sub", "bot:helper", "bot:notes",
             "direct:tasks", "task:t1",
-            "direct:projects",
         ])
         let chief = try XCTUnwrap(rows.first { $0.id == "bot:cos" })
         XCTAssertTrue(chief.isHappy)

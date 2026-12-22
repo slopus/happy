@@ -20,11 +20,11 @@ final class SearchShownTests: XCTestCase {
     func testThePhoneAsksAsDesktopDoesForEveryType() throws {
         XCTAssertEqual(Search.request("launch"), .object(["q": .string("launch"), "limit": .number(20)]))
         XCTAssertNil(Search.request("launch")["types"], "every type is searched, as on desktop")
-        XCTAssertEqual(Search.resultTypes.count, 13)
+        XCTAssertEqual(Search.resultTypes.count, 14)
     }
 
     func testAVaultFileSaysWhereItIsOrTheWordsItMatched() throws {
-        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
+        try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         let named = try XCTUnwrap(Search.shown(result(#"""
         {"type":"vault_file","key":"vault_file:f1","rank":1,"surfaceId":"v1","fileId":"f1","name":"Site.artifact","path":"/Launch materials/Site.artifact",
          "kind":"artifact","match":"name","innerPath":null,"line":null,"snippet":null}
@@ -135,5 +135,72 @@ final class SearchShownTests: XCTestCase {
         let list = ArtifactSummary(id: "t1", type: "todo", title: "Groceries", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1)
         XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.key), ["artifact:t1"])
         XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.detail), ["Todo list"])
+    }
+
+    // MARK: searchV2 (sidebar-folders-mentions-presence 4)
+
+    private var v2: Search.Names {
+        var names = names
+        names.v2 = true
+        return names
+    }
+
+    func testAServerWithSearchV2IsAskedForEveryTypeByName() throws {
+        let body = Search.request("launch", v2: true)
+        let types = try XCTUnwrap(body["types"]?.arrayValue?.compactMap(\.stringValue))
+        XCTAssertEqual(Set(types), Set(Search.resultTypes + ["task", "bot", "automaton", "channel"]))
+    }
+
+    func testTasksBotsChannelsAndFoldersOpenWhereTheyLive() throws {
+        let task = try XCTUnwrap(Search.shown(result(#"""
+        {"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"a9","title":"Launch plan","joined":false,"left":false,"archived":false,"draft":false,"inFolder":false}
+        """#), names: v2))
+        XCTAssertEqual(task.detail, "Task · Not joined")
+        XCTAssertEqual(task.opens, .conversation(agentId: "a9", title: "Launch plan"))
+
+        let bot = try XCTUnwrap(Search.shown(result(#"""
+        {"type":"bot","key":"bot:b1","rank":1,"botId":"b1","name":"Chief of Staff","username":"chief","avatar":null,"archived":false,"agentId":"a2"}
+        """#), names: v2))
+        XCTAssertEqual(bot.detail, "Bot · @chief")
+        XCTAssertNil(Search.shown(try result(#"{"type":"bot","key":"bot:b2","rank":1,"botId":"b2","name":"Scout","username":"scout","archived":false,"agentId":null}"#), names: v2),
+                     "a bot the reader has no conversation with has nowhere to open")
+
+        let channel = try XCTUnwrap(Search.shown(result(#"""
+        {"type":"channel","key":"channel:c1","rank":1,"channelId":"c1","kind":"channel","name":"design","joined":true,"archived":false}
+        """#), names: v2))
+        XCTAssertEqual(channel.title, "design")
+        XCTAssertEqual(channel.glyph, "hash")
+        XCTAssertEqual(channel.opens, .channel(id: "c1", title: "# design"))
+        let dm = try XCTUnwrap(Search.shown(result(#"""
+        {"type":"channel","key":"channel:d1","rank":1,"channelId":"d1","kind":"dm","name":"Alex, Mia","joined":true,"archived":false}
+        """#), names: v2))
+        XCTAssertEqual(dm.detail, "Direct message")
+        XCTAssertEqual(dm.opens, .channel(id: "d1", title: "Alex, Mia"))
+        XCTAssertNil(Search.shown(try result(#"{"type":"channel","key":"channel:c2","rank":1,"channelId":"c2","kind":"channel","name":"old","joined":false,"archived":true}"#), names: v2))
+
+        XCTAssertNil(Search.shown(try result(#"{"type":"folder","key":"folder:f1","rank":1,"folderId":"f1","name":"Launch","audience":{"kind":"private"}}"#), names: v2),
+                     "folders are gone: one an older server sends shows nothing")
+
+    }
+
+    func testAMessageOnACloudServerOpensOnTheMessage() throws {
+        let message = try result(#"""
+        {"type":"message","key":"message:m1","rank":1,"agentId":"a1","messageId":"m1","role":"user","snippet":"ship it","createdAt":1700000000000,"projectId":null}
+        """#)
+        XCTAssertNil(Search.shown(message, names: names), "a computer's message in no workspace has nowhere to open")
+        XCTAssertEqual(try XCTUnwrap(Search.shown(message, names: v2)).opens, .message(agentId: "a1", messageId: "m1", title: "Research Assistant"))
+    }
+
+    func testATaskOrBotFusesWithItsConversation() throws {
+        XCTAssertEqual(Search.fusionKey(try result(#"{"type":"task","key":"task:t1","rank":1,"taskId":"t1","agentId":"a9"}"#)), "agent:a9")
+        XCTAssertEqual(Search.fusionKey(try result(#"{"type":"bot","key":"bot:b1","rank":1,"botId":"b1","agentId":"a2"}"#)), "agent:a2")
+        XCTAssertEqual(Search.fusionKey(try result(#"{"type":"channel","key":"channel:c1","rank":1,"channelId":"c1"}"#)), "channel:c1")
+        // A channel's own row is the computer's channel result.
+        var listed = Row(id: MessagingRows.rowId("c1"), nodeId: "c1", kind: .space, label: "design", mark: .glyph("hash"), targetKind: MessagingRows.channelKind)
+        listed.targetId = "c1"
+        XCTAssertEqual(Search.key(listed), "channel:c1")
+        // The bot and its conversation, both found, are one row.
+        let fused = Search.found(local: [], remote: [("agent:a2", 1), ("agent:a2", 2)])
+        XCTAssertEqual(fused.map(\.key), ["agent:a2"])
     }
 }

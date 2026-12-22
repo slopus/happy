@@ -47,6 +47,8 @@ private final class CloudFrames: NSObject {
         /// The keyboard host's top, or the window's bottom without one.
         var keyboard: CGFloat
         var rects: [String: CGRect]
+        /// Each named view's opacity as drawn.
+        var opacities: [String: Float] = [:]
         var top: UIViewController?
         var picture: UIImage?
     }
@@ -80,6 +82,7 @@ private final class CloudFrames: NSObject {
     func start() {
         frames = []
         notes = []
+        sawKeyboard = false
         startedAt = Date().timeIntervalSince1970
         NotificationCenter.default.removeObserver(self)
         for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
@@ -109,9 +112,19 @@ private final class CloudFrames: NSObject {
     }
 
     @objc private func tick() {
+        // A tick in the turn that just started an animation, before it
+        // commits, isn't a frame anyone sees: every presentation then
+        // reads its model, the animation's end (the keyboard's top for
+        // one frame where it is going, then back where it was).
+        let layers = [KeyboardMotionSampler.keyboardHost(in: window.windowScene)?.layer] + views.values.map { $0()?.layer }
+        guard !layers.contains(where: { $0.map(hostedUncommitted) ?? false }) else { return }
         var rects: [String: CGRect] = [:]
+        var opacities: [String: Float] = [:]
         for (name, view) in views {
-            if let view = view(), view.window === window, !view.isHidden, let rect = presented(view) { rects[name] = rect }
+            if let view = view(), view.window === window, !view.isHidden, let rect = presented(view) {
+                rects[name] = rect
+                opacities[name] = view.layer.presentation()?.opacity
+            }
         }
         var picture: UIImage?
         if keepsPictures {
@@ -121,7 +134,7 @@ private final class CloudFrames: NSObject {
                 window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
             }
         }
-        frames.append(Frame(time: CACurrentMediaTime(), keyboard: keyboardTop(), rects: rects, top: navigation?.topViewController, picture: picture))
+        frames.append(Frame(time: CACurrentMediaTime(), keyboard: keyboardTop(), rects: rects, opacities: opacities, top: navigation?.topViewController, picture: picture))
     }
 
     /// Nil until it has been drawn: a view just added has no presentation yet.
@@ -137,6 +150,18 @@ private final class CloudFrames: NSObject {
         let inKeyboardWindow = layer.convert(layer.bounds, to: root)
         let onScreen = inKeyboardWindow.offsetBy(dx: host.window?.frame.minX ?? 0, dy: host.window?.frame.minY ?? 0)
         return min(onScreen.minY - window.frame.minY, window.bounds.maxY)
+    }
+
+    /// A cold keyboard can start after the push has finished. Its guide
+    /// reaches the destination first, then the keyboard and the step.
+    func settled(_ step: CloudStageViewController, keyboardUp: Bool) -> Bool {
+        guard let view = step.viewIfLoaded else { return false }
+        let guide = view.convert(view.keyboardLayoutGuide.layoutFrame, to: window)
+        guard (guide.height > 100) == keyboardUp,
+              abs(keyboardTop() - (keyboardUp ? guide.minY : window.bounds.maxY)) <= 0.5,
+              let drawn = presented(step.primary) else { return false }
+        let target = step.primary.convert(step.primary.bounds, to: window)
+        return abs(drawn.minY - target.minY) < 0.1 && abs(drawn.minX - target.minX) < 0.1
     }
 
     // MARK: Reading the frames
@@ -170,8 +195,14 @@ private final class CloudFrames: NSObject {
     }
 
     /// The first frame `name` moved on, sideways (a push or a pop) or up and down.
+    /// A pushed step is first drawn already on its way in: that frame is its
+    /// first move, not the next one, which a busy main thread can hold back
+    /// for several frames' time.
     func firstMove(_ name: String, sideways: Bool = false) -> Int? {
         let track = track(name)
+        if sideways, let first = track.first, let last = track.last, first.index > 0, moved(first.rect.minX, last.rect.minX) {
+            return first.index
+        }
         return track.indices.dropFirst().first { index in
             let a = track[index - 1].rect, b = track[index].rect
             return sideways ? moved(a.minX, b.minX) : moved(a.minY, b.minY)
@@ -202,9 +233,19 @@ private final class CloudFrames: NSObject {
     /// Frames `name` still moved on after the keyboard stopped: a late snap.
     func lateMoves(_ name: String) -> Int {
         guard let motion = keyboardMotion else { return 0 }
-        let track = track(name)
-        return track.indices.dropFirst().filter { index in
-            track[index].index > motion.upperBound + 1 && moved(track[index - 1].rect.minY, track[index].rect.minY)
+        let positions = track(name).map { (index: $0.index, keyboard: frames[$0.index].keyboard, y: $0.rect.minY) }
+        return Self.lateMoves(positions, after: motion.upperBound)
+    }
+
+    /// The keyboard's last 0.49 pt can carry a button 0.51 pt on the same
+    /// curve. Measure the movement left over once the keyboard's share is
+    /// taken out. Once it stops, the whole step counts as before.
+    static func lateMoves(_ positions: [(index: Int, keyboard: CGFloat, y: CGFloat)], after end: Int) -> Int {
+        guard let first = positions.first, let last = positions.last else { return 0 }
+        let travel = last.keyboard - first.keyboard
+        let scale = abs(travel) > 10 ? (last.y - first.y) / travel : 0
+        return zip(positions, positions.dropFirst()).filter { a, b in
+            b.index > end + 1 && abs((b.y - a.y) - (b.keyboard - a.keyboard) * scale) > 0.5
         }.count
     }
 
@@ -386,6 +427,14 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(700))
     }
 
+    /// For tests starting *after* a transition, insist on the requested
+    /// keyboard state before changing any of the content being measured.
+    private func settle(_ frames: CloudFrames, on step: CloudStageViewController, keyboardUp: Bool = true,
+                        file: StaticString = #filePath, line: UInt = #line) async throws {
+        let ready = try await until { frames.settled(step, keyboardUp: keyboardUp) }
+        XCTAssertTrue(ready, "step did not settle with keyboard \(keyboardUp ? "up" : "down")", file: file, line: line)
+    }
+
     private func stepViews(_ step: @escaping () -> CloudStageViewController?) -> [String: () -> UIView?] {
         [
             "step": { step()?.view },
@@ -408,6 +457,17 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     }
 
     // MARK: The keyboard
+
+    func testTheLastFractionOfKeyboardTravelIsNotALateSnap() {
+        // The last step on an iPhone 17 Pro. The primary travels slightly
+        // farther than the keyboard, then both stop in the same frame.
+        let positions: [(index: Int, keyboard: CGFloat, y: CGFloat)] = [
+            (0, 874, 774), (1, 574.4, 460.47), (2, 573.9, 459.94),
+            (3, 573.49, 459.51), (4, 573, 459), (5, 573, 459),
+        ]
+        XCTAssertEqual(CloudFrames.lateMoves(positions, after: 1), 0)
+        XCTAssertEqual(CloudFrames.lateMoves(positions + [(6, 573, 458.49)], after: 1), 1)
+    }
 
     /// Continue with email: the address step comes in with its keyboard.
     /// The keyboard starts with the push, not after it, and the step rides
@@ -434,6 +494,66 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         XCTAssertLessThanOrEqual(step.primary.convert(step.primary.bounds, to: window).maxY, (frames.frames.last?.keyboard ?? 0) - 15, "Send code stays above the keyboard and its accessory row")
     }
 
+    /// `step`'s keyboard put away by `field` and brought back: what sits
+    /// over its title (`art`) never goes or comes. It is drawn, opaque, on
+    /// every frame, and keeps its place over the title, the two moving as
+    /// one, so nothing jumps (Kirill, 2026-12-15).
+    private func assertArtStays(_ step: CloudStageViewController, art: UIView, field: UITextField, window: UIWindow,
+                                navigation: UINavigationController, name: String) async throws {
+        var views = stepViews { step }
+        views["art"] = { art }
+        let moves: [(String, () -> Void)] = [
+            ("\(name)-keyboard-down", { window.endEditing(true) }),
+            ("\(name)-keyboard-up", { field.becomeFirstResponder() }),
+        ]
+        for (index, (name, move)) in moves.enumerated() {
+            let frames = CloudFrames(window: window, navigation: navigation, views: views)
+            try await settle(frames, on: step, keyboardUp: index == 0)
+            await frames.sample(seconds: 1.2) { move() }
+            try requireKeyboard(frames)
+            frames.attachStrip(name, to: self)
+            let names = ["art", "title", "primary"]
+            XCTAssertNotNil(frames.keyboardMotion, "\(name): the keyboard moved\n" + frames.log(names))
+            XCTAssertEqual(frames.track("art").count, frames.frames.count, "\(name): the art is drawn on every frame\n" + frames.log(names))
+            XCTAssertEqual(frames.frames.compactMap { $0.opacities["art"] }.min() ?? 0, 1, "\(name): the art never fades")
+            let gaps = zip(frames.track("art"), frames.track("title")).map { $1.rect.minY - $0.rect.minY }
+            XCTAssertLessThanOrEqual((gaps.max() ?? 0) - (gaps.min() ?? 0), 0.5, "\(name): the art and the title move as one\n" + frames.log(names))
+            for part in ["art", "title", "primary"] {
+                XCTAssertEqual(frames.reversals(part), 0, "\(name): \(part) never turns back\n" + frames.log(names))
+            }
+            try await settle(navigation)
+        }
+    }
+
+    /// The address step's scene stays as its keyboard goes and comes.
+    func testTheSceneStaysOverTheTitleAsTheKeyboardGoesAndComes() async throws {
+        let welcome = CloudWelcomeViewController(context: context())
+        welcome.http = SignInHTTP()
+        let (window, navigation) = try await present(welcome)
+        try await settle(navigation)
+        welcome.email.tapped()
+        try await settle(navigation)
+        let address = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
+        try await assertArtStays(address, art: try XCTUnwrap(address.art), field: address.field.text, window: window, navigation: navigation, name: "email")
+    }
+
+    /// Create your profile's picture, its placeholder until one is
+    /// chosen, stays as its keyboard goes and comes.
+    func testTheProfilesPictureStaysOverTheTitleAsTheKeyboardGoesAndComes() async throws {
+        let origin = HappyCloud.server(named: "acme")
+        let http = SignInHTTP()
+        await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":null,"methods":[]}"#)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(accessToken(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        let (driver, server, window, navigation) = try await listing(origin, http: http)
+        driver.send(.serverTapped(server))
+        _ = try await until { navigation.topViewController is CloudProfileViewController }
+        try await settle(navigation)
+        let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
+        let field = try XCTUnwrap(profile.typingField)
+        XCTAssertTrue(field.isFirstResponder)
+        try await assertArtStays(profile, art: profile.picture.avatar, field: field, window: window, navigation: navigation, name: "profile")
+    }
+
     /// Send code: the code step comes in over the keyboard already up; the
     /// keyboard never goes down on the way, only changes to digits, and
     /// the step's buttons ride its change. Change email goes back the same
@@ -452,6 +572,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         address.edited()
 
         let code = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudEmailCodeViewController })
+        try await settle(code, on: address)
         await code.sample(seconds: 1.4) {
             address.primary.tapped()
             _ = try? await until { navigation.topViewController is CloudEmailCodeViewController }
@@ -548,6 +669,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
                 try await settle(navigation)
             }
             let frames = CloudFrames(window: window, navigation: navigation, views: stepViews { address })
+            try await settle(frames, on: address, keyboardUp: keyboardUp)
             await frames.sample(seconds: 0.4) {
                 for line in [Strings.CloudEmail.invalidEmail, Strings.CloudEmail.failure(CloudAccountError.refused(status: 400, code: "unsupported_provider", message: nil)), "", Strings.CloudEmail.emailMissing] {
                     address.say(line.isEmpty ? nil : line)
@@ -579,6 +701,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { step }
         views["change"] = { step.change }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: step)
         var shown: [CGRect] = []
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudEmail.failure(CloudAccountError.refused(status: 400, code: "invalid_code", message: nil)),
@@ -610,6 +733,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { create }
         views["field"] = { create.field }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: create)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.checking, Strings.CloudConnect.available("acme"),
                          Strings.CloudConnect.unavailable(.taken, name: "acme") ?? "", Strings.CloudConnect.invalidName, ""] {
@@ -633,6 +757,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { profile }
         views["avatar"] = { profile.picture.avatar }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        try await settle(frames, on: profile)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.nameFailed, ""] {
                 profile.warn(line)
@@ -693,7 +818,6 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }
-        views["scan"] = { servers.scan }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.6) {
             await gate.open()
@@ -706,11 +830,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             servers.relayout()
         }
         frames.attachStrip("servers-list", to: self)
-        print(frames.summary("servers-list", ["title", "content", "scan", "primary"]))
+        print(frames.summary("servers-list", ["title", "content", "primary"]))
         for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "scan", "primary"]))
+            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "primary"]))
         }
-        XCTAssertLessThanOrEqual(frames.drift("scan"), 0.5, "Scan QR code stays pinned\n" + frames.log(["title", "content", "scan", "primary"]))
     }
 
     // MARK: The stack

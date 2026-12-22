@@ -25,6 +25,37 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         var placeholder: String?
     }
 
+    /// Names a field may be filled from, read from the server once the
+    /// fields they need are filled: a team endpoint's models. Picked ones
+    /// are sent with what was typed into `key`, which then may stay empty.
+    struct Choices {
+        enum Read {
+            /// Each choice, and a quieter line under it (its window).
+            case choices([(id: String, detail: String?)])
+            /// Why they couldn't be read, in the server's words: typing
+            /// stays the way in.
+            case refused(String)
+        }
+
+        var key: String
+        var header: String
+        var load: String
+        var loading: String
+        var footer: String
+        /// The fields a read needs filled, and those whose editing ending
+        /// reads them on its own (never each keystroke).
+        var needs: [String]
+        var readsOnEnd: [String]
+        var read: @MainActor ([String: String]) async -> Read
+    }
+
+    private enum ChoicesState {
+        case idle
+        case loading
+        case loaded([(id: String, detail: String?)])
+        case refused(String)
+    }
+
     private let fields: [Field]
     private let footer: String?
     private let action: String
@@ -35,9 +66,17 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     private var inputs: [String: UITextField] = [:]
     private var refused: [String: String] = [:]
     private var saving = false
+    private let choices: Choices?
+    private var choicesState = ChoicesState.idle
+    private(set) var picked: [String] = []
+    /// What the last read was asked with: ending an edit that changed
+    /// nothing doesn't read again.
+    private var choicesAsked: [String: String]?
+    private var choicesTask: Task<Void, Never>?
 
-    init(title: String, fields: [Field], footer: String? = nil, action: String, failure: String, words: @escaping (any Error) -> String, save: @escaping Save) {
+    init(title: String, fields: [Field], footer: String? = nil, choices: Choices? = nil, action: String, failure: String, words: @escaping (any Error) -> String, save: @escaping Save) {
         self.fields = fields
+        self.choices = choices
         self.footer = footer
         self.action = action
         self.failure = failure
@@ -81,8 +120,10 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         if let first = fields.first, let input = inputs[first.key], !input.isFirstResponder { input.becomeFirstResponder() }
     }
 
+    deinit { choicesTask?.cancel() }
+
     override func makeRows() -> [[SettingsRow]] {
-        fields.enumerated().map { index, field in
+        var cards: [[SettingsRow]] = fields.enumerated().map { index, field in
             var card = [SettingsRow(id: "field-\(field.key)", title: "", accessory: .none, action: { [weak self] in self?.inputs[field.key]?.becomeFirstResponder() })]
             // What the server refused about it, in red under the field.
             if let refusal = refused[field.key] {
@@ -92,9 +133,90 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
             }
             card[0].header = field.label
             let help = field.help.isEmpty ? nil : field.help
-            card[card.count - 1].footer = index == fields.count - 1 ? [help, footer].compactMap { $0 }.joined(separator: "\n\n") : help
+            card[card.count - 1].footer = index == fields.count - 1 && choices == nil ? [help, footer].compactMap { $0 }.joined(separator: "\n\n") : help
             return card
         }
+        if let choices { cards.append(choiceRows(choices)) }
+        return cards
+    }
+
+    /// Load models, or its spinner, then each choice with its check, or
+    /// the server's words for why there are none.
+    private func choiceRows(_ choices: Choices) -> [SettingsRow] {
+        var load = SettingsRow(id: "choices-load", title: choices.load, icon: ("refresh-outline", .action), accessory: .none, action: { [weak self] in self?.readChoices() })
+        load.header = choices.header
+        load.dimmed = !choicesReady
+        var card = [load]
+        switch choicesState {
+        case .idle:
+            break
+        case .loading:
+            card[0].title = choices.loading
+            card[0].action = nil
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            card[0].valueView = spinner
+        case .refused(let message):
+            var row = SettingsRow(id: "choices-refused", title: "", accessory: .none)
+            row.subtitle = message
+            row.subtitleLines = 0
+            row.destructive = true
+            card.append(row)
+        case .loaded(let listed):
+            for choice in listed {
+                var row = SettingsRow(id: "choice-\(choice.id)", title: choice.id, accessory: .none, action: { [weak self] in self?.toggle(choice.id) })
+                row.subtitle = choice.detail
+                if picked.contains(choice.id) { row.valueView = DirectoryPageViewController.checkmark() }
+                card.append(row)
+            }
+        }
+        card[card.count - 1].footer = [choices.footer, footer].compactMap { $0 }.joined(separator: "\n\n")
+        return card
+    }
+
+    private var choicesReady: Bool { choices?.needs.allSatisfy { values[$0]?.isEmpty == false } ?? false }
+
+    /// Reads the choices with the fields as they are now.
+    func readChoices() {
+        guard let choices, choicesReady, !saving else { return }
+        let asked = values
+        choicesAsked = choicesReadWith(asked)
+        choicesState = .loading
+        reload()
+        choicesTask?.cancel()
+        choicesTask = Task { @MainActor [weak self] in
+            let read = await choices.read(asked)
+            guard !Task.isCancelled, let self else { return }
+            switch read {
+            case .choices(let listed):
+                choicesState = .loaded(listed)
+                // A pick the endpoint no longer lists goes.
+                picked = picked.filter { id in listed.contains { $0.id == id } }
+            case .refused(let message):
+                choicesState = .refused(message)
+            }
+            reload()
+            updateConnect()
+        }
+    }
+
+    private func toggle(_ id: String) {
+        if let index = picked.firstIndex(of: id) { picked.remove(at: index) } else { picked.append(id) }
+        reload()
+        updateConnect()
+    }
+
+    /// An edit to a field the choices are read with ended: they are read
+    /// again when it changed what they were read with.
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        guard let key = fields.first(where: { inputs[$0.key] === textField })?.key, choices?.readsOnEnd.contains(key) == true, choicesReady else { return }
+        if choicesAsked != choicesReadWith(values) { readChoices() }
+    }
+
+    /// The fields the choices are read with, as `values` has them.
+    private func choicesReadWith(_ values: [String: String]) -> [String: String] {
+        guard let choices else { return [:] }
+        return Dictionary(Set(choices.needs + choices.readsOnEnd).map { ($0, values[$0] ?? "") }, uniquingKeysWith: { first, _ in first })
     }
 
     override func viewDidLayoutSubviews() {
@@ -108,7 +230,9 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         inputs.mapValues { ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    private var complete: Bool { fields.allSatisfy { !$0.required || values[$0.key]?.isEmpty == false } }
+    private var complete: Bool {
+        fields.allSatisfy { !$0.required || values[$0.key]?.isEmpty == false || ($0.key == choices?.key && !picked.isEmpty) }
+    }
 
     /// Typed into again, a refused field's refusal goes.
     @objc private func edited(_ input: UITextField) {
@@ -135,7 +259,11 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         let button = navigationItem.rightBarButtonItem
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
         for input in inputs.values { input.isEnabled = false }
-        let values = values.filter { !$0.value.isEmpty }
+        var values = values.filter { !$0.value.isEmpty }
+        // Picked choices go with what was typed, one a line.
+        if let key = choices?.key, !picked.isEmpty {
+            values[key] = ([values[key]].compactMap { $0 } + picked).joined(separator: "\n")
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {

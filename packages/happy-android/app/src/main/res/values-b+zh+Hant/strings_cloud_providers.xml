@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">使用 Claude 設定權杖</string>
     <string name="cloud_providers_add_key">新增 API 金鑰</string>
     <string name="cloud_providers_save_to">儲存到</string>
-    <string name="cloud_providers_device_enter">在 OpenAI 輸入此代碼</string>
-    <string name="cloud_providers_open_openai">開啟 OpenAI</string>
     <string name="cloud_providers_waiting">正在等待你完成…</string>
     <string name="cloud_providers_setup_token">設定權杖</string>
     <string name="cloud_providers_setup_token_hint">在你的電腦上執行 `claude setup-token` 取得。</string>
@@ -23,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">已連線 ChatGPT</string>
     <string name="cloud_providers_claude_done">已連線 Claude</string>
     <string name="cloud_providers_key_done">已新增 API 金鑰</string>
-    <string name="cloud_providers_expired">代碼已過期</string>
     <string name="cloud_providers_failed">登入失敗</string>
     <string name="cloud_providers_key_failed">無法新增金鑰</string>
     <string name="cloud_providers_try_again">重試</string>
@@ -31,4 +28,15 @@
     <plurals name="cloud_providers_credentials">
         <item quantity="other">%1$d 個憑證</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">已登入</string>
+    <string name="cloud_loopback_signed_in_body">返回 Happy 完成。</string>
+    <string name="cloud_loopback_failed">登入未完成</string>
+    <string name="cloud_loopback_failed_body">返回 Happy 再試一次。</string>
+    <string name="cloud_loopback_return">返回 Happy</string>
+    <string name="cloud_loopback_channel">登入</string>
+    <string name="cloud_loopback_notification">正在等待 ChatGPT 登入</string>
+    <string name="cloud_providers_chatgpt_unavailable">無法開始登入，請再試一次。</string>
+    <string name="cloud_providers_chatgpt_expired">登入已過期，請再試一次。</string>
+    <string name="cloud_providers_chatgpt_failed_title">無法登入</string>
+    <string name="cloud_loopback_wrong_sign_in">這不是 Happy 正在等待的登入。</string>
 </resources>

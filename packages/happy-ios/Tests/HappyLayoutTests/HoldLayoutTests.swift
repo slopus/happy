@@ -44,3 +44,23 @@ final class HoldLayoutTests: XCTestCase {
         XCTAssertEqual(over.menu, CGRect(x: 170, y: 640, width: 220, height: 150))
     }
 }
+
+final class HoldOpenLayoutTests: XCTestCase {
+    /// A 378-wide card over a 402-wide conversation, read to a row at the top.
+    func testTopRowsMeet() {
+        let layout = HoldOpenLayout(card: CGRect(x: 12, y: 150, width: 378, height: 460), cardRows: CGRect(x: 0, y: 64, width: 378, height: 388),
+                                    screen: CGSize(width: 402, height: 874), screenRows: CGRect(x: 0, y: 116, width: 402, height: 650), top: true)
+        XCTAssertEqual(layout.scale, 378.0 / 402.0, accuracy: 1e-9)
+        XCTAssertEqual(layout.start.minX, 0)
+        XCTAssertEqual(layout.start.minY, 64 - 116 * 378.0 / 402.0, accuracy: 1e-9)
+        XCTAssertEqual(layout.start.width, 378, accuracy: 1e-9)
+        XCTAssertEqual(layout.start.height, 874 * 378.0 / 402.0, accuracy: 1e-9)
+    }
+
+    /// Unread to, both show the newest at their foot.
+    func testFeetMeet() {
+        let layout = HoldOpenLayout(card: CGRect(x: 12, y: 150, width: 378, height: 460), cardRows: CGRect(x: 0, y: 64, width: 378, height: 388),
+                                    screen: CGSize(width: 402, height: 874), screenRows: CGRect(x: 0, y: 116, width: 402, height: 650), top: false)
+        XCTAssertEqual(layout.start.minY, 452 - 766 * 378.0 / 402.0, accuracy: 1e-9)
+    }
+}

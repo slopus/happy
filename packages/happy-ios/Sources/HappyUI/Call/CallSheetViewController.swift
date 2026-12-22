@@ -262,12 +262,12 @@ final class CallSheetViewController: OfferSheetViewController {
     /// When free time is back, as a sentence ends it: "at 5:19 PM" today,
     /// "on Thu at 5:19 PM" this week, "on Dec 3" after.
     static func when(_ date: Date, now: Date) -> String {
-        let time = date.formatted(date: .omitted, time: .shortened)
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocalization.locale))
         let calendar = Calendar.current
         if calendar.isDate(date, inSameDayAs: now) { return Strings.Call.at(time) }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
-        if days < 7 { return Strings.Call.on(Strings.Call.at(time, day: date.formatted(.dateTime.weekday(.abbreviated)))) }
-        return Strings.Call.on(date.formatted(.dateTime.month(.abbreviated).day()))
+        if days < 7 { return Strings.Call.on(Strings.Call.at(time, day: date.formatted(.dateTime.weekday(.abbreviated).locale(AppLocalization.locale)))) }
+        return Strings.Call.on(date.formatted(.dateTime.month(.abbreviated).day().locale(AppLocalization.locale)))
     }
 
 }

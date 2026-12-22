@@ -3,18 +3,26 @@ import HappyWire
 
 /// A team's own inference provider on Happy Cloud (`PUT /v0/providers/:id`,
 /// owners with `providers.manage`): an endpoint speaking OpenAI's Responses
-/// API, the one protocol Happy Cloud serves today, with one model and the
-/// team's key. The key is sent once with it and never comes back. Desktop's
-/// HappyAgentCustomProviderDialog edits the rest (more models, other
-/// protocols, the prompt cache key).
+/// API, the one protocol Happy Cloud serves today, with its models and the
+/// team's key. Each model's name is sent to the endpoint exactly as it is
+/// here: the provider's ID only names it in Happy. The key is sent once with
+/// it and never comes back. Desktop's HappyAgentCustomProviderDialog edits
+/// the rest (other protocols, the prompt cache key).
 public struct CustomProvider: Equatable, Sendable {
     public var name: String
     public var baseUrl: String
-    public var model: String
+    /// The names the endpoint knows its models by, as typed or picked from
+    /// its list, each with its window when the list said.
+    public var models: [EndpointModel]
     public var apiKey: String
 
+    public init(name: String, baseUrl: String, models: [EndpointModel], apiKey: String) {
+        self.name = name; self.baseUrl = baseUrl; self.models = models; self.apiKey = apiKey
+    }
+
+    /// One model, typed.
     public init(name: String, baseUrl: String, model: String, apiKey: String) {
-        self.name = name; self.baseUrl = baseUrl; self.model = model; self.apiKey = apiKey
+        self.init(name: name, baseUrl: baseUrl, models: [EndpointModel(id: model)], apiKey: apiKey)
     }
 
     /// The IDs the server keeps for its own providers and their types: a
@@ -38,28 +46,89 @@ public struct CustomProvider: Equatable, Sendable {
         return slug
     }
 
-    /// Every part filled in, the address an https URL.
+    /// An https address, which is all the model list needs.
+    public static func isAddress(_ baseUrl: String) -> Bool {
+        guard let url = URL(string: baseUrl.trimmingCharacters(in: .whitespaces)), url.scheme?.lowercased() == "https", url.host?.isEmpty == false else { return false }
+        return true
+    }
+
+    /// The models to send: trimmed, the empty and repeated ones left out.
+    var sentModels: [EndpointModel] {
+        var seen = Set<String>()
+        return models.compactMap { model in
+            let id = model.id.trimmingCharacters(in: .whitespaces)
+            guard !id.isEmpty, seen.insert(id).inserted else { return nil }
+            return EndpointModel(id: id, contextWindow: model.contextWindow)
+        }
+    }
+
+    /// Every part filled in, the address an https URL, at least one model.
     public var isComplete: Bool {
-        let address = baseUrl.trimmingCharacters(in: .whitespaces)
-        guard let url = URL(string: address), url.scheme?.lowercased() == "https", url.host?.isEmpty == false else { return false }
-        return [name, model, apiKey].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        Self.isAddress(baseUrl) && !sentModels.isEmpty && [name, apiKey].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
     var body: JSONValue {
-        let model = model.trimmingCharacters(in: .whitespaces)
-        return .object([
+        .object([
             "name": .string(name.trimmingCharacters(in: .whitespaces)),
             "baseUrl": .string(baseUrl.trimmingCharacters(in: .whitespaces)),
             "protocol": .string("openai_responses"),
-            "models": .array([.object(["id": .string(model), "name": .string(model), "inputTypes": .array([.string("text")])])]),
+            "models": .array(sentModels.map { model in
+                var entry: [String: JSONValue] = ["id": .string(model.id), "name": .string(model.id), "inputTypes": .array([.string("text")])]
+                if let window = model.contextWindow { entry["contextWindow"] = .number(Double(window)) }
+                return .object(entry)
+            }),
             "apiKey": .string(apiKey.trimmingCharacters(in: .whitespaces)),
         ])
     }
+}
+
+/// A model an endpoint serves, by the exact name it is sent as.
+public struct EndpointModel: Equatable, Sendable {
+    public var id: String
+    /// Its window in tokens, when the endpoint says.
+    public var contextWindow: Int?
+
+    public init(id: String, contextWindow: Int? = nil) {
+        self.id = id
+        self.contextWindow = contextWindow
+    }
+}
+
+/// What an endpoint's model list said (`POST /v0/providers/models`): its
+/// models, sorted, or why it couldn't be read, in the server's words.
+public enum EndpointModelList: Equatable, Sendable {
+    case models([EndpointModel])
+    /// `kind` is `unauthorized`, `not_found`, `unreachable` or `invalid`;
+    /// `message` is a sentence to show as it is.
+    case refused(kind: String, message: String)
 }
 
 extension AgentClient {
     /// Adds (or replaces) the team's own provider and its key.
     public func putCustomProvider(_ provider: CustomProvider) async throws {
         _ = try await send("PUT", "/v0/providers/\(Self.escape(provider.id))", json: provider.body)
+    }
+
+    /// The models an endpoint serves, read by the server: an unsaved form's
+    /// address and key, or a saved provider's (`providerId`), where a typed
+    /// address or key stands in for its own. The key is sent only for this.
+    public func endpointModels(baseUrl: String?, apiKey: String?, providerId: String? = nil) async throws -> EndpointModelList {
+        var body: [String: JSONValue] = [:]
+        if let providerId { body["providerId"] = .string(providerId) }
+        if let baseUrl = baseUrl?.trimmingCharacters(in: .whitespaces), !baseUrl.isEmpty { body["baseUrl"] = .string(baseUrl) }
+        if let apiKey = apiKey?.trimmingCharacters(in: .whitespaces), !apiKey.isEmpty { body["apiKey"] = .string(apiKey) }
+        let value = try await decode(JSONValue.self, "POST", "/v0/providers/models", json: .object(body))
+        return try Self.endpointModelList(value)
+    }
+
+    static func endpointModelList(_ value: JSONValue) throws -> EndpointModelList {
+        if value["ok"]?.boolValue == true {
+            return .models((value["models"]?.arrayValue ?? []).compactMap { model in
+                guard let id = model["id"]?.stringValue, !id.isEmpty else { return nil }
+                return EndpointModel(id: id, contextWindow: model["contextWindow"]?.numberValue.map { Int($0) })
+            })
+        }
+        guard let error = value["error"], let message = error["message"]?.stringValue else { throw AgentClientError.invalidResponse }
+        return .refused(kind: error["kind"]?.stringValue ?? "invalid", message: message)
     }
 }

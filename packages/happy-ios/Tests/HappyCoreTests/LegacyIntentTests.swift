@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import GRDB
 import XCTest
@@ -20,7 +21,7 @@ final class LegacyIntentTests: XCTestCase {
         fixture = ServerFixture()
         http = FakeHTTP()
         rpc = FakeRPC()
-        file = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-intents-\(UUID().uuidString).sqlite")
+        file = TestScratch.directory.appendingPathComponent("legacy-intents-\(UUID().uuidString).sqlite")
     }
 
     override func tearDown() async throws {

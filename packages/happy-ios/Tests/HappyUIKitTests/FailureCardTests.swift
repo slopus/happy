@@ -20,7 +20,7 @@ final class FailureCardTests: XCTestCase {
         key.switchTarget = target
         key.modelNames = ["sonnet-5.5": "Sonnet 5.5"]
         let item = ChatItem(id: failure.messageId, role: .failure(failure), pieces: [.text(failure.reason)], delivery: .sent)
-        return ChatPlanner.plan(item, key: key, copied: false, syntax: CodeSyntaxService())
+        return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
     }
 
     private func mode(_ provider: String, _ model: String) -> AgentWire.Mode {

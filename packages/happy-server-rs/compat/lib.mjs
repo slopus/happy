@@ -109,13 +109,13 @@ const UUID4 = /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
  * timestamps become placeholders. Everything else, including key order and
  * number formatting, must match byte for byte.
  */
-export function normalizer(extra = (s) => s) {
+export function normalizer(extra = (s) => s, port) {
     const ids = new Map();
     const idOf = (s) => {
         if (!ids.has(s)) ids.set(s, `<id${ids.size + 1}>`);
         return ids.get(s);
     };
-    const text = (t) => String(t).replace(SID, '"sid":"<sid>"').replace(JSID, '\\"sid\\":\\"<sid>\\"').replace(EIOSID, '$1<sid>').replace(RKEY, '"id":"<rkey>"').replace(JWT, '<jwt>').replace(ISO, '<iso>').replace(CUID, idOf).replace(UUID4, idOf).replace(PKEY, idOf).replace(ELEVEN, idOf).replace(UNIX, 'call_start_after_unix=<unix>').replace(MS, '<ts>').replace(/127\.0\.0\.1:320[12]|localhost:320[12]/g, '<host>');
+    const text = (t) => String(t).replace(SID, '"sid":"<sid>"').replace(JSID, '\\"sid\\":\\"<sid>\\"').replace(EIOSID, '$1<sid>').replace(RKEY, '"id":"<rkey>"').replace(JWT, '<jwt>').replace(ISO, '<iso>').replace(CUID, idOf).replace(UUID4, idOf).replace(PKEY, idOf).replace(ELEVEN, idOf).replace(UNIX, 'call_start_after_unix=<unix>').replace(MS, '<ts>').replace(/(127\.0\.0\.1|localhost):(\d+)/g, (host, name, value) => value === port ? `${name}:<port>` : host);
     const all = (t) => extra(text(t));
     return (entry) => {
         const e = { name: entry.name, status: entry.status, headers: entry.headers && all(JSON.stringify(entry.headers)) };
@@ -126,8 +126,8 @@ export function normalizer(extra = (s) => s) {
 
 /** Compares two transcripts; returns a list of human-readable differences. */
 export function compare(a, b, extra) {
-    const na = normalizer(extra);
-    const nb = normalizer(extra);
+    const na = normalizer(extra, process.env.TS_PORT);
+    const nb = normalizer(extra, process.env.RS_PORT);
     const diffs = [];
     const n = Math.max(a.length, b.length);
     for (let i = 0; i < n; i++) {

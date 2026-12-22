@@ -7,7 +7,7 @@ import XCTest
 /// code, wrong codes until Verify waits, and the right code to Join a
 /// server; and an invite link from its invite to its server, the code
 /// pasted with the field's edit menu. Runs only with `TEST_RUNNER_HAPPY_CLOUD_EMAIL_MOCK` set to the
-/// mock's origin as the phone reaches it (`http://<this Mac>:8790`).
+/// mock's assigned loopback origin.
 @MainActor
 final class CloudEmailSignInUITests: XCTestCase {
     private let app = XCUIApplication()

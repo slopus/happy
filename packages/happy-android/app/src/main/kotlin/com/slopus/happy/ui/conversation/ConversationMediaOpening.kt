@@ -59,7 +59,8 @@ class MediaOpener internal constructor(
      * Reads [item] with [load] and opens it; tapped again while reading, it
      * stops. With [inApp], a file whose name says it is Markdown, source or
      * text (and not over [PresentedFile.MAX_BYTES]) opens in the app's own
-     * file viewer when its bytes read as text (desktop 24f532b3, 30b9e165);
+     * file viewer when its bytes read as text (desktop 24f532b3, 30b9e165),
+     * and a 3D model (by its name or `model/` media type) in its model viewer;
      * anything else goes to whatever on the phone opens it.
      */
     fun open(key: String, item: MediaItem, inApp: Boolean = false, load: suspend () -> ByteArray) {
@@ -73,8 +74,13 @@ class MediaOpener internal constructor(
             try {
                 val bytes = load()
                 if (inApp && PresentedFile.previews(item)) {
-                    val shown = withContext(Dispatchers.Default) { com.slopus.happy.ui.files.fileLoadOf(item.name, bytes) }
-                    if (shown is com.slopus.happy.ui.files.FileLoad.Loaded) {
+                    val model = com.slopus.happy.ui.files.ModelFormats.of(item.name, item.mimeType)
+                    val shown = if (model != null && bytes.isNotEmpty()) {
+                        com.slopus.happy.ui.files.FileLoad.Model(bytes, model)
+                    } else {
+                        withContext(Dispatchers.Default) { com.slopus.happy.ui.files.fileLoadOf(item.name, bytes) }
+                    }
+                    if (shown is com.slopus.happy.ui.files.FileLoad.Loaded || shown is com.slopus.happy.ui.files.FileLoad.Model) {
                         preview = PresentedFile(item.name, bytes, shown)
                         states.remove(key)
                         return@launch
@@ -142,8 +148,10 @@ class PresentedFile(val name: String, val bytes: ByteArray, val load: com.slopus
 
         /** Its name says it reads as text: Markdown, source or plain text (desktop takes the kind from the name). */
         fun previews(item: MediaItem): Boolean {
-            if ((item.size ?: 0.0) > MAX_BYTES) return false
             val name = item.name.substringAfterLast('/')
+            // A model opens in the app's own viewer, as desktop's FilePreview has it: by its name, else its `model/*` type.
+            if (com.slopus.happy.ui.files.ModelFormats.of(name, item.mimeType) != null) return (item.size ?: 0.0) <= com.slopus.happy.ui.files.ModelFormats.LIMIT
+            if ((item.size ?: 0.0) > MAX_BYTES) return false
             val extension = name.substringAfterLast('.', "").lowercase()
             return com.slopus.happy.ui.files.isMarkdownPath(name) || com.slopus.happy.ui.files.fileLanguage(name) != null ||
                 extension in TEXT || name in setOf("Makefile", "Dockerfile", "LICENSE", "README")
@@ -159,14 +167,15 @@ class PresentedFile(val name: String, val bytes: ByteArray, val load: com.slopus
 @Composable
 internal fun MediaPreview(opener: MediaOpener) {
     val shown = opener.preview ?: return
-    val save = com.slopus.happy.ui.files.rememberFileSave(shown.name) { shown.bytes }
+    val context = LocalContext.current
+    val export = remember(shown) { FileExport.ofBytes(context, "preview-${shown.name.hashCode()}", shown.name) { shown.bytes } }
     TrackOverlay(true) { opener.preview = null }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { opener.preview = null },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.testTag(MediaPreviewTags.PREVIEW)) {
-            com.slopus.happy.ui.files.FileScreen(shown.load, shown.name, onBack = { opener.preview = null }, save = save)
+            com.slopus.happy.ui.files.FileScreen(shown.load, shown.name, onBack = { opener.preview = null }, export = export)
         }
     }
 }

@@ -56,12 +56,14 @@ extension AgentClient {
         public var topic: String?
         public var visibility: MessagingWire.Channel.Visibility?
         public var archived: Bool?
+        public var defaultNotify: MessagingWire.Notify?
 
-        public init(name: String? = nil, topic: String? = nil, visibility: MessagingWire.Channel.Visibility? = nil, archived: Bool? = nil) {
+        public init(name: String? = nil, topic: String? = nil, visibility: MessagingWire.Channel.Visibility? = nil, archived: Bool? = nil, defaultNotify: MessagingWire.Notify? = nil) {
             self.name = name
             self.topic = topic
             self.visibility = visibility
             self.archived = archived
+            self.defaultNotify = defaultNotify
         }
     }
 
@@ -70,6 +72,7 @@ extension AgentClient {
         if let name = change.name { body["name"] = .string(name) }
         if let topic = change.topic { body["topic"] = .string(topic) }
         if let visibility = change.visibility { body["visibility"] = .string(visibility.rawValue) }
+        if let level = change.defaultNotify { body["defaultNotify"] = .string(level.rawValue) }
         if let archived = change.archived { body["archived"] = .bool(archived) }
         return try await messagingValue(MessagingWire.Channel.self, "PATCH", "/channels/\(Self.escape(id))", json: .object(body), ifMatch: version, key: "channel")
     }
@@ -97,14 +100,26 @@ extension AgentClient {
         _ = try await send("POST", Self.messaging("/channels/\(Self.escape(id))/leave"), json: .object([:]))
     }
 
-    public func setChannelNotify(_ id: String, _ notify: MessagingWire.Notify) async throws -> MessagingWire.Membership {
+    public func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership {
         try await messagingValue(MessagingWire.Membership.self, "PATCH", "/channels/\(Self.escape(id))/membership",
-                                 json: .object(["notify": .string(notify.rawValue)]), key: "membership")
+                                 json: .object(["notify": .string(notify.wireValue)]), key: "membership")
+    }
+
+    public func setChannelHidden(_ id: String, _ hidden: Bool) async throws -> MessagingWire.Membership {
+        try await messagingValue(MessagingWire.Membership.self, "PATCH", "/channels/\(Self.escape(id))/membership",
+                                 json: .object(["hidden": .bool(hidden)]), key: "membership")
     }
 
     /// The DM with exactly the person and `userIds`, found or made.
     public func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel {
         try await messagingValue(MessagingWire.JoinedChannel.self, "POST", "/dms", json: .object(["userIds": .array(userIds.map(JSONValue.string))]))
+    }
+
+    /// The caller's own @happy agent in the channel, nil until they first
+    /// summoned it there: its conversation is theirs to open.
+    public func channelAgent(_ id: String) async throws -> String? {
+        struct Answer: Decodable { var agentId: String? }
+        return try await messagingValue(Answer.self, "GET", "/channels/\(Self.escape(id))/agent").agentId
     }
 
     // MARK: Messages
@@ -116,24 +131,58 @@ extension AgentClient {
         return try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?" + query.joined(separator: "&"))
     }
 
+    /// The reader's own `emoji` on a channel's message, added or taken back.
+    public func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer {
+        try await messagingValue(ReactionsAnswer.self, on ? "PUT" : "DELETE",
+                                 "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))/reactions/\(Self.escape(emoji))")
+    }
+
+    /// A channel message's reactions read again (an event was missed).
+    public func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer {
+        try await messagingValue(ReactionsAnswer.self, "GET", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))/reactions")
+    }
+
+    /// The message and the ones around it, paged on with its cursors; 404
+    /// when it isn't in the channel (a deleted one keeps its place).
+    public func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage {
+        try await messagingValue(MessagingWire.MessagePage.self, "GET", "/channels/\(Self.escape(id))/messages?limit=\(limit)&aroundId=\(Self.escape(aroundId))")
+    }
+
     /// Sends a message under the client's own `id`, so a retry after a lost
-    /// answer is the same message.
-    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message {
+    /// answer is the same message. `mentionsChannel`: its `@channel`
+    /// mentions every member but the writer. `replyToId`: the message of
+    /// the same channel it answers.
+    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         var body: [String: JSONValue] = ["id": .string(id), "text": .string(text), "mutationId": .string(mutationId)]
         if !mentions.isEmpty { body["mentions"] = .array(mentions.map(JSONValue.string)) }
+        if mentionsChannel { body["mentionsChannel"] = .bool(true) }
         if !attachments.isEmpty { body["attachments"] = try JSONValue.decode(JSONEncoder().encode(attachments)) }
-        return try await messagingValue(MessagingWire.Message.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body), key: "message")
+        if let replyToId { body["replyToId"] = .string(replyToId) }
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body))
     }
 
-    public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message {
+    /// Forwards `source` into `channelId` under the client's own `id`: the
+    /// server copies its words, files and cards, and takes nothing else with it.
+    public func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
+        let body: JSONValue = .object(["id": .string(id), "mutationId": .string(mutationId),
+                                       "forward": .object(["channelId": .string(source.channelId), "messageId": .string(source.messageId)])])
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: body)
+    }
+
+    /// Whether the server takes `@channel` (`capabilities.channelMentions`).
+    public func channelMentionsOffered() async throws -> Bool {
+        try await served()["capabilities"]?["channelMentions"]?.boolValue == true
+    }
+
+    public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         let body: JSONValue = .object(["text": .string(text), "mentions": .array(mentions.map(JSONValue.string)), "mutationId": .string(mutationId)])
-        return try await messagingValue(MessagingWire.Message.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
-                                        json: body, ifMatch: version, key: "message")
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
+                                        json: body, ifMatch: version)
     }
 
-    public func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message {
-        try await messagingValue(MessagingWire.Message.self, "DELETE", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
-                                 ifMatch: version, key: "message")
+    public func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer {
+        try await messagingValue(MessagingWire.MessageAnswer.self, "DELETE", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
+                                 ifMatch: version)
     }
 
     public func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState {
@@ -228,6 +277,19 @@ extension AgentClient {
     public func messagingFile(_ channelId: String, digest: String, variant: MessagingWire.FileVariant? = nil, range: Range<Int>? = nil) async throws -> HTTP1Response {
         let path = "/channels/\(Self.escape(channelId))/files/\(Self.escape(digest))" + (variant.map { "?variant=" + $0.rawValue } ?? "")
         return try await send("GET", Self.messaging(path), headers: range.map { ["Range": MediaPiece.header($0)] } ?? [:], category: .file)
+    }
+
+    /// A channel's file known only by its digest (a picture on a Gen UI
+    /// card an agent posted), read whole through the same route.
+    public func messagingMedia(_ channelId: String, digest: String) -> MediaSource {
+        MediaSource(length: nil) { range in
+            do {
+                let result = try await self.messagingFile(channelId, digest: digest, range: range)
+                return try MediaPiece.http(status: result.status, headers: result.headers, body: result.body)
+            } catch AgentClientError.status(let status, _, _) where (400..<500).contains(status) && status != 408 && status != 429 {
+                throw MediaError.status(status)
+            }
+        }
     }
 
     public func messagingMedia(_ channelId: String, file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil) -> MediaSource {

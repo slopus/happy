@@ -4,5 +4,5 @@
     <string name="sharing_surfaces">Unirse a los documentos, listas y calendarios de otras personas</string>
     <string name="sharing_footer">Excepto los que abandonaste. Al desactivarlo, conservas aquellos a los que ya te uniste.</string>
     <string name="sharing_update">Actualiza Happy Agent de esta conexión para cambiar esta preferencia.</string>
-    <string name="sharing_unsupported">Esta conexión no ofrece ajustes de usuario.</string>
+    <string name="sharing_unsupported">Esta conexión no ofrece ajustes personales.</string>
 </resources>

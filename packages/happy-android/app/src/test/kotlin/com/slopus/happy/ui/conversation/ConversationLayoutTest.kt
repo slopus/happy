@@ -148,7 +148,6 @@ class ConversationLayoutTest {
         rule.node(ConversationScreenTags.BACK).assertIsDisplayed()
         rule.node(com.slopus.happy.ui.chat.NewWorkTags.PANEL).assertIsDisplayed()
         rule.node(ConversationScreenTags.EMPTY).assertDoesNotExist()
-        rule.node(ConversationScreenTags.COMPOSE).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         // The composer runs edge to edge, 8 in, above the navigation bar.
         val composer = rule.node(ConversationComposerTags.COMPOSER).bounds
@@ -157,7 +156,7 @@ class ConversationLayoutTest {
         shot("new-chat")
     }
 
-    @Test fun `the name, status and compose fade in with the first send`() {
+    @Test fun `the name and status fade in with the first send`() {
         var created by androidx.compose.runtime.mutableStateOf(false)
         rule.setHappyContent {
             ConversationScreen(
@@ -187,7 +186,8 @@ class ConversationLayoutTest {
         // Ease-out: more than half shown at half the time, and black once over.
         assertTrue("half way: $half, then $whole", half in 0x10 until 0x80 && whole < 0x10)
         rule.node(ConversationScreenTags.TITLE).assertTextEquals("Fix it")
-        rule.node(ConversationScreenTags.COMPOSE).assertIsDisplayed()
+        // Compose is home's alone (Steve): the bar has no action of its own.
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
     }
 
     @Test fun `history renders text, tools, media and a failure, with the status line in the header`() {
@@ -195,8 +195,8 @@ class ConversationLayoutTest {
         rule.onNodeWithText("Fix the login redirect").assertIsDisplayed()
         rule.node(ConversationScreenTags.SUBTITLE).assertIsDisplayed()
         rule.onNodeWithText("online").assertIsDisplayed()
-        // Compose alone: the details open from the name, the permission mode is on them (iOS da5fda505).
-        rule.node(ConversationScreenTags.COMPOSE).assertIsDisplayed()
+        // No compose (Steve: home's alone) and no More: the details open from the name, the permission mode is on them (iOS da5fda505).
+        rule.onNode(hasContentDescription("New chat") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         rule.onNode(hasContentDescription("More") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR))).assertDoesNotExist()
         rule.node(ConversationRowTags.FAILURE).assertIsDisplayed()
         // The header is the standard 64 bar.
@@ -410,6 +410,32 @@ class ConversationLayoutTest {
         show(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(parentAgentId = "p")))
         rule.node(ConversationScreenTags.READ_ONLY).assertIsDisplayed()
         rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
+    }
+
+    /** Its task archived for good: who can bring it back, in the composer's place. */
+    @Test fun `a task only its owner can restore reads as archived`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Locked, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivedAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.onNodeWithText("This task is archived. Only its owner or a team owner can bring it back.").assertIsDisplayed()
+        rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
+        shot("task-archived-locked")
+    }
+
+    @Test fun `a task being archived says so and takes nothing`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Archiving, mayRestore = true, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivingAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.onNodeWithText("Being archived…").assertIsDisplayed()
+        rule.node(ConversationComposerTags.COMPOSER).assertDoesNotExist()
+        shot("task-being-archived")
+    }
+
+    /** Being brought back: its agent still reads archived, and the composer takes words already. */
+    @Test fun `a task being restored takes words while its agent still reads archived`() {
+        val task = com.slopus.happy.agent.TaskAccess("t1", com.slopus.happy.agent.TaskAccess.State.Member, mayRestore = true, agentId = "a1")
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = history, agent = agent.copy(archivedAt = 5L)), ConversationScreenActions(), task = task) }
+        rule.node(ConversationComposerTags.COMPOSER).assertIsDisplayed()
+        rule.node(ConversationScreenTags.READ_ONLY).assertDoesNotExist()
+        shot("task-restoring")
     }
 
     @Test fun `a role that only reads gets a line saying so in the composer's place, in a new chat too`() {

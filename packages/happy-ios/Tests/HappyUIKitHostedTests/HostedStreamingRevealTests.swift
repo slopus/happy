@@ -82,8 +82,12 @@ private final class RevealSampler: NSObject {
         var row: CGRect?
         /// The height the row is going to: its model.s.
         var target: CGFloat?
-        /// The row's drawing's top, less the row's: its words' place in it.
+        /// The row's drawing's top, less the row's: its words' place in it,
+        /// without the drawing's own transform (an agent's reply grows in
+        /// on it once, `ArrivalMotion`).
         var drawingOffset: CGFloat?
+        /// The drawing's own scale, 1 but while it grows in.
+        var drawingScale: CGFloat?
         var composer: CGRect
         var reader: CGRect?
         var glyphs: Int
@@ -143,13 +147,26 @@ private final class RevealSampler: NSObject {
         return layer.convert(layer.bounds, to: root)
     }
 
+    /// Where `view` is drawn now, in the window, as if it had no transform
+    /// of its own.
+    func untransformed(_ view: UIView) -> CGRect {
+        guard let layer = view.layer.presentation(), let parent = view.layer.superlayer?.presentation(), let root = window.layer.presentation() else {
+            return presented(view)
+        }
+        let size = layer.bounds.size
+        let frame = CGRect(x: layer.position.x - size.width * layer.anchorPoint.x, y: layer.position.y - size.height * layer.anchorPoint.y, width: size.width, height: size.height)
+        return parent.convert(frame, to: root)
+    }
+
     @objc private func tick() {
         let found = rowView()
         let row = found.map { presented($0.row) }
-        let drawing = found.map { presented($0.drawing) }
+        let drawing = found.map { untransformed($0.drawing) }
         frames.append(Frame(
             time: CACurrentMediaTime(), row: row, target: found?.row.bounds.height,
             drawingOffset: zip2(row, drawing).map { $1.minY - $0.minY },
+            // Not drawn yet without a presentation layer.
+            drawingScale: found?.drawing.layer.presentation()?.transform.m22,
             composer: presented(composer), reader: reader().map(presented),
             glyphs: found?.overlay.sublayers?.count ?? 0, streaming: streaming
         ))
@@ -325,7 +342,7 @@ final class HostedStreamingRevealTests: XCTestCase {
         sampler.start()
         try await stream(Self.reply, run: "live", id: "live-m", into: screen.store, sampler: sampler)
         sampler.stop()
-        assertGrowsSmoothly(sampler.frames, "agent")
+        assertGrowsSmoothly(sampler.frames, "agent", growsIn: true)
         assertFollowsByTheBudget(sampler.frames, "agent", budget: ChatFollow.budget(body: ChatTextStyles.text, scale: .standard))
         let plan = try XCTUnwrap(screen.chat.plans.first { $0.id == "live-m" })
         XCTAssertEqual(try XCTUnwrap(sampler.frames.last?.row).height, plan.size.height, accuracy: 0.5, "the finished reply shows whole")
@@ -339,9 +356,9 @@ final class HostedStreamingRevealTests: XCTestCase {
         sampler.start()
         try await stream(Self.reply, run: "tools", id: "tools-m", tools: ["swift test --filter CacheTests", "git diff Sources/Cache"], into: screen.store, sampler: sampler)
         sampler.stop()
-        assertGrowsSmoothly(sampler.frames, "after tools")
+        assertGrowsSmoothly(sampler.frames, "after tools", growsIn: true)
         assertFollowsByTheBudget(sampler.frames, "after tools", budget: ChatFollow.budget(body: ChatTextStyles.text, scale: .standard))
-        XCTAssertEqual(screen.chat.plans.suffix(3).map(\.id), ["tools:trace", "tools-m", "tools:status"], "the tool calls folded behind their traces")
+        XCTAssertEqual(screen.chat.plans.suffix(2).map(\.id), ["tools:trace", "tools-m"], "the tool calls folded behind their traces")
     }
 
     /// Not a check: the reply streaming for a screen recording, with the
@@ -477,8 +494,11 @@ final class HostedStreamingRevealTests: XCTestCase {
     // MARK: What every reply keeps to
 
     /// The row only grows, by no more in a frame than its height animation
-    /// moves it; its words never move inside it; and glyphs came out.
-    private func assertGrowsSmoothly(_ frames: [RevealSampler.Frame], _ label: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// moves it; its words never move inside it; and glyphs came out. With
+    /// `growsIn` its drawing grows in once as its first words show
+    /// (`ArrivalMotion`), and never again as more come; without, it never
+    /// scales.
+    private func assertGrowsSmoothly(_ frames: [RevealSampler.Frame], _ label: String, growsIn: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         let shown = frames.filter { $0.row != nil }
         XCTAssertGreaterThan(shown.count, 60, "\(label): the reply was on screen for \(shown.count) frames", file: file, line: line)
         var log: [String] = []
@@ -527,6 +547,20 @@ final class HostedStreamingRevealTests: XCTestCase {
         XCTAssertEqual(jumped, 0, "\(label): the reply's row jumped\n\(log.joined(separator: "\n"))", file: file, line: line)
         let offsets = shown.compactMap(\.drawingOffset)
         XCTAssertLessThanOrEqual((offsets.map(abs).max() ?? 0), 0.5, "\(label): the reply's words moved inside its row", file: file, line: line)
+        let scales = shown.compactMap(\.drawingScale)
+        let scaleLog = shown.compactMap { frame in frame.drawingScale.map { "\(Int(((frame.time - start) * 1000).rounded()))ms:\(String(format: "%.3f", $0))" } }.joined(separator: " ")
+        let smallest = scales.min() ?? 1
+        if growsIn {
+            XCTAssertLessThan(smallest, 0.99, "\(label): the reply grew in\n\(scaleLog)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(smallest, ArrivalMotion.startScale - 0.01, "\(label): the reply grew in from its start scale\n\(scaleLog)", file: file, line: line)
+            // Once grown, it stays: a spring's overshoot is fine, another
+            // arrival is not.
+            if let grown = scales.firstIndex(where: { $0 >= 0.995 }) {
+                XCTAssertGreaterThanOrEqual(scales[grown...].min() ?? 1, 0.98, "\(label): the reply grew in again as more words came\n\(scaleLog)", file: file, line: line)
+            }
+        } else {
+            XCTAssertEqual(smallest, 1, accuracy: 0.001, "\(label): the reply's drawing scaled", file: file, line: line)
+        }
         XCTAssertGreaterThan(frames.map(\.glyphs).max() ?? 0, 0, "\(label): no glyph came out", file: file, line: line)
     }
 
@@ -733,8 +767,12 @@ extension HostedStreamingRevealTests {
         sampler.start()
         await started("far", store: screen.store)
         let streaming = Task { try await self.streamAgent(Self.reply + "\n\n" + Self.reply, id: "far-m", run: "far", store: screen.store) }
+        let appeared = try await until { self.agentPresenter(screen, identity) != nil }
+        XCTAssertTrue(appeared, "the streaming row is on screen before scrolling away")
         try await Task.sleep(for: .milliseconds(800))
-        screen.transcript.list.scrollTo(.init(index: 24), transition: .none)
+        let list = screen.transcript.list
+        let oldest = try XCTUnwrap(list.items.firstIndex { $0.identity == "chat:row:u0" })
+        list.scrollTo(.init(index: oldest), transition: .none)
         let away = try await until { self.agentPresenter(screen, identity) == nil }
         XCTAssertTrue(away, "the reply's row stayed on the list")
         try await Task.sleep(for: .milliseconds(400))

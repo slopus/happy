@@ -7,6 +7,9 @@ import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.chat.strings
+import com.slopus.happy.plugins.ClusterPlugins
+import com.slopus.happy.plugins.PluginImage
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
@@ -23,14 +26,43 @@ data class ModelChoice(
     val serviceTiers: List<String>,
     /** The speed menu in the daemon's order (`serviceTierOptions`); empty from a daemon that sends none. */
     val serviceTierOptions: List<ServiceTierOption> = emptyList(),
+    /** The exact name sent to the endpoint, for a model of a team's own provider (`wire`); null for every other. */
+    val wire: String? = null,
 ) {
     /** [tier] is one of the speeds the menu offers (`null` is Regular when the menu has it). */
     fun offersTier(tier: String?): Boolean = serviceTierOptions.any { it.id == tier }
+
+    /** Its account offers Ultrafast: the full model list marks it with a bolt. */
+    val ultrafast: Boolean get() = offersTier(ServiceTierOption.ULTRAFAST)
+
+    /**
+     * This model as a Happy Cloud connection serves it ([tiers], the
+     * connection's `serviceTiers` for it): Regular, then each tier in the
+     * server's order, in the words the server gave them in [labels] or its own.
+     */
+    fun servedAt(tiers: List<String>, labels: Map<String, String> = emptyMap()): ModelChoice = copy(
+        serviceTiers = tiers,
+        serviceTierOptions = (listOf<String?>(null) + tiers).distinct().map { id ->
+            serviceTierOptions.firstOrNull { it.id == id } ?: ServiceTierOption(id, id?.let(labels::get) ?: ServiceTierOption.label(id))
+        },
+    )
 }
 
 /** One speed (API.md `serviceTierOptions[]`): the id sent as `mode.serviceTier` unchanged (null clears it) and the daemon's own label. */
 @Immutable
-data class ServiceTierOption(val id: String?, val label: String)
+data class ServiceTierOption(val id: String?, val label: String) {
+    companion object {
+        const val ULTRAFAST = "ultrafast"
+
+        /** The server's word for a tier it named in no menu (`service_tiers::label`). */
+        fun label(id: String?): String = when (id) {
+            null -> "Regular"
+            "priority" -> "Fast"
+            ULTRAFAST -> "Ultrafast"
+            else -> id.replaceFirstChar { it.uppercaseChar() }
+        }
+    }
+}
 
 /**
  * One account on the computer (`config.providers`), switched off, hidden or
@@ -46,9 +78,32 @@ data class ModeProvider(
     val hidden: Boolean,
     val models: List<ModelChoice>,
     val hiddenModels: Set<String> = emptySet(),
+    /** The picker's section it is listed under, as the server groups it; none from an older server. */
+    val group: ProviderGroup? = null,
 ) {
     /** Switched off, or on with nothing to offer: its models can't be picked. */
     val isDisabled: Boolean get() = !enabled || models.isEmpty()
+}
+
+/**
+ * A section of the model picker as the server names it (`group` on `/v0/config`'s
+ * providers and on `/v0/cloud/providers`' connections): its [id], the [name]
+ * its heading says, its [kind] (`subscription`, `api` or `plugin`), and for a
+ * plugin's, the plugin's picture.
+ */
+@Immutable
+data class ProviderGroup(val id: String, val name: String, val kind: String, val image: PluginImage? = null) {
+    companion object {
+        const val SUBSCRIPTION = "subscription"
+        const val API = "api"
+        const val PLUGIN = "plugin"
+
+        fun parse(json: JsonElement?): ProviderGroup? {
+            val group = json.obj ?: return null
+            val id = group["id"].str?.takeIf { it.isNotEmpty() } ?: return null
+            return ProviderGroup(id, group["name"].str?.takeIf { it.isNotBlank() } ?: id, group["kind"].str.orEmpty(), ClusterPlugins.image(group["image"]))
+        }
+    }
 }
 
 /**
@@ -88,9 +143,16 @@ data class ModeCatalog(
         return current.copy(
             providerId = providerId,
             modelId = modelId,
-            effort = effort?.takeIf { it in choice.efforts || choice.efforts.isEmpty() } ?: choice.defaultEffort ?: choice.efforts.firstOrNull() ?: current.effort,
+            effort = effort?.takeIf { it in choice.efforts } ?: choice.defaultEffort ?: choice.efforts.firstOrNull() ?: ModelPreferences.DEFAULT_EFFORT,
             serviceTier = current.serviceTier?.takeIf(choice::offersTier),
         )
+    }
+
+    /** The computer can withdraw an effort for one account while a draft is open. */
+    fun reconcileEffort(mode: Mode): Mode {
+        val choice = model(mode.providerId, mode.modelId) ?: return mode
+        if (mode.effort in choice.efforts) return mode
+        return mode.copy(effort = choice.defaultEffort ?: choice.efforts.firstOrNull() ?: ModelPreferences.DEFAULT_EFFORT)
     }
 
     /**
@@ -132,6 +194,7 @@ data class ModeCatalog(
                             else -> null
                         }
                     },
+                    wire = field("wire").str,
                 )
             }
             val providers = root["providers"].obj?.mapNotNull { (providerId, value) ->
@@ -148,6 +211,7 @@ data class ModeCatalog(
                     hidden = provider["hidden"].bool ?: false,
                     models = refs.mapNotNull { ref -> ref["id"].str?.let { choice(providerId, shownName, type, it, ref) } },
                     hiddenModels = refs.filter { it["hidden"].bool == true }.mapNotNull { it["id"].str }.toSet(),
+                    group = ProviderGroup.parse(provider["group"]),
                 )
             }.orEmpty()
             val models = providers.filter { it.enabled && !it.hidden }.flatMap { it.models }
@@ -169,13 +233,21 @@ data class ModeCatalog(
         /**
          * [catalog] on a Happy Cloud server, whose pickers offer connections
          * (onboarding contract §1), not `/v0/config`'s vendors: each of
-         * [connections] is an account whose id goes out as the mode's
+         * [connections] is an account, under the name the server gives it, whose id goes out as the mode's
          * `providerId` exactly, with the models it lists as the computer
-         * defines them. One that can't serve now is listed switched off. The
-         * team's own endpoints are not connections: [catalog]'s entries for
-         * them follow, under their own ids.
+         * defines them. One that can't serve now is listed switched off. Each
+         * model's speeds are the connection's own (`serviceTiers`), as
+         * eligibility is per account; a server that doesn't send them leaves
+         * the model's own menu. The team's own endpoints and the server's
+         * plugin providers are not connections: [catalog]'s entries for them
+         * follow, under their own ids.
          */
         fun withConnections(catalog: ModeCatalog, connections: List<com.slopus.happy.agent.CloudConnection>): ModeCatalog {
+            // The words the configuration gives each tier, wherever it names one.
+            val labels = (catalog.defined.values + catalog.providers.flatMap { it.models })
+                .flatMap { it.serviceTierOptions }
+                .mapNotNull { option -> option.id?.let { it to option.label } }
+                .toMap()
             val providers = connections.map { connection ->
                 val type = connection.models.firstOrNull()?.substringBefore('/', "")?.takeIf { it.isNotEmpty() } ?: connection.vendors.firstOrNull() ?: connection.id
                 ModeProvider(
@@ -184,15 +256,17 @@ data class ModeCatalog(
                     type = type,
                     enabled = connection.enabled,
                     hidden = false,
+                    group = connection.group,
                     models = connection.models.map { modelId ->
-                        (catalog.defined[modelId] ?: ModelChoice("", "", null, modelId, modelId, emptyList(), null, emptyList()))
+                        val choice = (catalog.defined[modelId] ?: ModelChoice("", "", null, modelId, modelId, emptyList(), null, emptyList()))
                             .copy(providerId = connection.id, providerName = connection.name, providerType = type)
+                        connection.serviceTiers?.let { tiers -> choice.servedAt(tiers[modelId].orEmpty(), labels) } ?: choice
                     },
                 )
             }
             val ids = providers.map { it.id }.toSet()
             val endpoints = catalog.providers.filter {
-                it.type in ENDPOINT_TYPES && it.id !in ids && !it.id.startsWith("operator:")
+                it.id !in ids && (it.group?.kind == ProviderGroup.PLUGIN || (it.type in ENDPOINT_TYPES && !it.id.startsWith("operator:")))
             }
             val all = providers + endpoints
             return catalog.copy(models = all.filter { it.enabled }.flatMap { it.models }, providers = all)
@@ -208,6 +282,7 @@ data class ModeCatalog(
             "codex" -> "Codex"
             "grok" -> "Grok"
             "kimi" -> "Kimi"
+            "openai" -> "OpenAI"
             else -> type.split('_', '-').filter { it.isNotEmpty() }.joinToString(" ") { part -> part.replaceFirstChar { it.uppercaseChar() } }
         }
     }

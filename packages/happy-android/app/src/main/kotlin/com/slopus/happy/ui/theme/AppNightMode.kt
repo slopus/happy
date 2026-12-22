@@ -56,10 +56,12 @@ object AppNightMode {
 /**
  * The window's colour and the system bar icons for the app's theme, which
  * can differ from the system's. The window shows wherever Compose hasn't
- * drawn: a frame before the content, a resize, the keyboard's gap.
+ * drawn: a frame before the content, a resize, the keyboard's gap. A
+ * library theme's [background] is its grouped background; its bars follow
+ * its base, [dark].
  */
-fun ComponentActivity.paintWindow(dark: Boolean) {
-    window.setBackgroundDrawable(ColorDrawable(AppNightMode.windowBackground(dark)))
+fun ComponentActivity.paintWindow(dark: Boolean, background: Int = AppNightMode.windowBackground(dark)) {
+    window.setBackgroundDrawable(ColorDrawable(background))
     val style = if (dark) {
         SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
     } else {

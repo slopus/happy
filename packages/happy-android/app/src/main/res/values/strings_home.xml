@@ -101,10 +101,15 @@
     <string name="home_not_signed_in">Not signed in</string>
     <!-- botName.ts describeBotNameProblem. -->
     <string name="home_bot_name_empty">Give the bot a name</string>
-    <string name="home_bot_name_too_long">A bot\'s name is at most %1$d characters</string>
     <string name="home_bot_name_control">A bot\'s name cannot contain line breaks or control characters</string>
     <!-- utils/worktree.ts createWorktree. -->
     <string name="home_worktree_unreachable">Failed to connect to machine</string>
     <string name="home_worktree_not_git">Not a Git repository</string>
     <string name="home_worktree_failed">Failed to create worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">A bot’s name is at most %1$d character</item>
+        <item quantity="other">A bot’s name is at most %1$d characters</item>
+    </plurals>
+    <!-- A computer's name when it published none, in pickers and lists. -->
+    <string name="machine_unknown_name">Unknown machine</string>
 </resources>

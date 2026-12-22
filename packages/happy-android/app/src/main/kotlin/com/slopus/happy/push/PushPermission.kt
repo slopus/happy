@@ -23,6 +23,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.PermissionKind
+import com.slopus.happy.analytics.PermissionSurface
 import com.slopus.happy.auth.AuthState
 import com.slopus.happy.model.settings.PushPermission
 import com.slopus.happy.model.settings.PushPermissionRequest
@@ -73,10 +77,11 @@ private fun permission(status: PushPermissionStatus, canAskAgain: Boolean) =
  * would still show its prompt (the rationale flag).
  */
 @Composable
-fun rememberNotificationPermission(): NotificationPermission {
+fun rememberNotificationPermission(surface: PermissionSurface = PermissionSurface.Home): NotificationPermission {
     val context = LocalContext.current
     val pending = remember { arrayOfNulls<CompletableDeferred<Boolean>>(1) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        Analytics.record(AnalyticsEvent.PermissionResult(PermissionKind.Notifications, granted, surface))
         pending[0]?.complete(granted)
         pending[0] = null
     }
@@ -121,6 +126,15 @@ fun rememberNotificationPermission(): NotificationPermission {
 }
 
 private const val KEY_ASKED = "notification-permission-asked"
+
+/**
+ * Whether the notification permission is decided, allowed or turned off, by
+ * [rememberNotificationPermission]'s rules: there is no prompt left to show.
+ * Before Android 13 there never is one; from 13 on, until it was asked once.
+ */
+fun notificationsDecided(context: Context): Boolean =
+    NotificationManagerCompat.from(context).areNotificationsEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.applicationContext.getSharedPreferences(RegisteredPushTokenStore.PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ASKED, false)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

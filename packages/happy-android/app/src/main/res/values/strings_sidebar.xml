@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">New bot</string>
+    <string name="sidebar_new_bot_ask">"Help me create a new bot. Ask me what I need before you set it up. I’d like a bot that "</string>
+    <string name="sidebar_rename_bot">Rename bot</string>
+    <string name="sidebar_ask_chief_picture">Ask %1$s for a new picture</string>
+    <string name="sidebar_ask_chief_rename">Ask %1$s to rename</string>
+    <string name="sidebar_bot_change_failed">Couldn’t change the bot. Try again.</string>
+    <string name="messaging_join_channel">Join #%1$s</string>
+    <string name="settings_hide_subtasks">Hide subtasks</string>
+    <string name="settings_hide_subtasks_footer">Subtasks stay out of the sidebar. Open them from the conversation that started them, from search or from a link. Applies on all your devices.</string>
+    <string name="search_kind_automaton">Automaton</string>
+    <string name="search_kind_channel">Channel</string>
+    <string name="inbox_new">New</string>
+    <string name="inbox_earlier">Earlier</string>
+    <string name="inbox_loading">Loading…</string>
+    <string name="inbox_failed">Couldn’t load your inbox</string>
+    <string name="inbox_empty">Mentions of you, reactions to and pins of your messages, and folders shared with you show here.</string>
+    <string name="inbox_mark_all_read">Mark all as read</string>
+    <string name="inbox_unread">Unread</string>
+    <string name="inbox_an_agent">An agent</string>
+    <string name="inbox_mentioned">%1$s mentioned you</string>
+    <string name="inbox_mentioned_in">%1$s mentioned you in %2$s</string>
+    <string name="inbox_reacted">%1$s reacted %2$s to your message</string>
+    <string name="inbox_reacted_in">%1$s reacted %2$s to your message in %3$s</string>
+    <string name="inbox_pinned">%1$s pinned your message</string>
+    <string name="inbox_pinned_in">%1$s pinned your message in %2$s</string>
+    <string name="inbox_more">Show older</string>
+</resources>

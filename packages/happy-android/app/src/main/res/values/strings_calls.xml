@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Happy Calls (calls/, ui/calls/): voice calls in channels and DMs, their ringing, the call's
+  panel and notifications, and the transcript's call cards with their recordings. Words follow desktop's.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="calls_recorded_notice">Calls are recorded. Everyone in the call can play it back.</string>
+    <string name="calls_recorded">Recorded</string>
+    <string name="calls_start">Start call</string>
+    <string name="calls_start_title">Start a call?</string>
+    <string name="calls_join">Join call</string>
+    <string name="calls_join_title">Join the call?</string>
+    <string name="calls_join_action">Join</string>
+    <string name="calls_leave">Leave call</string>
+    <string name="calls_cancel">Cancel call</string>
+    <string name="calls_answer">Answer</string>
+    <string name="calls_decline">Decline</string>
+    <string name="calls_joining">Joining…</string>
+    <string name="calls_ringing">Ringing…</string>
+    <string name="calls_connecting">Connecting…</string>
+    <string name="calls_reconnecting">Reconnecting…</string>
+    <string name="calls_mute">Mute microphone</string>
+    <string name="calls_unmute">Unmute microphone</string>
+    <string name="calls_microphone_unavailable">Microphone unavailable</string>
+    <string name="calls_microphone_retry">Microphone unavailable. Try again</string>
+    <string name="calls_try_again">Try again</string>
+    <string name="calls_speaker">Speaker</string>
+    <string name="calls_is_calling">%1$s is calling</string>
+    <string name="calls_calling_you_in">Calling you in %1$s</string>
+    <string name="calls_calling_you">Calling you</string>
+    <string name="calls_answer_ends_current">Answering ends your current call.</string>
+    <string name="calls_join_ends_current">Joining ends your current call.</string>
+    <string name="calls_in_this_call">You\'re in this call.</string>
+    <string name="calls_in_progress">Call in progress</string>
+    <string name="calls_card_calling">Calling…</string>
+    <string name="calls_card_incoming">Incoming call</string>
+    <string name="calls_card_missed">Missed call</string>
+    <string name="calls_card_declined">Call declined</string>
+    <string name="calls_card_not_connected">Call didn\'t connect</string>
+    <string name="calls_voice_call">Voice call</string>
+    <string name="calls_started_at">Started %1$s</string>
+    <string name="calls_recording_saving">Saving recording…</string>
+    <string name="calls_recording_preparing">Preparing recording…</string>
+    <string name="calls_recording_unavailable">Recording unavailable</string>
+    <string name="calls_recording_play">Play recording</string>
+    <string name="calls_recording_pause">Pause recording</string>
+    <string name="calls_recording_failed">Couldn\'t play the recording.</string>
+    <string name="calls_refusal_ended">This call has ended.</string>
+    <string name="calls_refusal_not_in_call">You\'re no longer in this call.</string>
+    <string name="calls_refusal_not_ringing">This call isn\'t ringing any more.</string>
+    <string name="calls_refusal_unavailable">This server doesn\'t offer calls.</string>
+    <string name="calls_refusal_archived">This channel is archived, so it can\'t have calls.</string>
+    <string name="calls_refusal_forbidden">You can\'t join calls in this channel.</string>
+    <string name="calls_refusal_not_found">This call isn\'t here any more.</string>
+    <string name="calls_refusal_offline">Couldn\'t reach the server. Check your connection and try again.</string>
+    <string name="calls_refusal_no_codec">This phone can\'t play this call\'s audio.</string>
+    <string name="calls_refusal_failed">The call couldn\'t connect.</string>
+    <string name="calls_channel_incoming">Incoming calls</string>
+    <string name="calls_channel_ongoing">Ongoing calls</string>
+    <string name="calls_ongoing">Ongoing call</string>
+    <string name="calls_hang_up">Hang up</string>
+    <string name="calls_you">%1$s (you)</string>
+    <string name="calls_length_seconds">%1$d s</string>
+    <string name="calls_length_minutes">%1$d min</string>
+    <string name="calls_length_hours">%1$d h</string>
+    <string name="calls_length_hours_minutes">%1$d h %2$d min</string>
+    <plurals name="calls_in_progress_people">
+        <item quantity="one">Call in progress · %1$d person</item>
+        <item quantity="other">Call in progress · %1$d people</item>
+    </plurals>
+</resources>

@@ -71,7 +71,7 @@ export async function createIntegrationEnvironment(options?: { template?: Enviro
 }
 
 export function applyEnvironmentToProcess(env: IntegrationEnvironment) {
-    process.env.HAPPY_SERVER_URL = `http://localhost:${env.serverPort}`;
+    process.env.HAPPY_SERVER_URL = `http://127.0.0.1:${env.serverPort}`;
     process.env.HAPPY_HOME_DIR = join(env.envDir, 'cli', 'home');
     process.env.HAPPY_PROJECT_DIR = env.projectPath;
     process.env.HAPPY_VARIANT = 'dev';

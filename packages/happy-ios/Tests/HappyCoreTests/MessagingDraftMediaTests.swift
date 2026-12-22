@@ -1,4 +1,5 @@
 #if canImport(ImageIO)
+import HappyTestSupport
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -18,7 +19,7 @@ final class MessagingDraftMediaTests: XCTestCase {
     }
 
     private func jpeg(_ image: CGImage, orientation: Int) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("draft-\(UUID().uuidString).jpg")
+        let url = TestScratch.directory.appendingPathComponent("draft-\(UUID().uuidString).jpg")
         let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, image, [kCGImagePropertyOrientation: orientation] as CFDictionary)
         XCTAssertTrue(CGImageDestinationFinalize(destination))

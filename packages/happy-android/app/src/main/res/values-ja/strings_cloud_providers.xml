@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">Claude のセットアップトークンを使う</string>
     <string name="cloud_providers_add_key">API キーを追加</string>
     <string name="cloud_providers_save_to">保存先</string>
-    <string name="cloud_providers_device_enter">このコードを OpenAI で入力してください</string>
-    <string name="cloud_providers_open_openai">OpenAI を開く</string>
     <string name="cloud_providers_waiting">完了を待っています…</string>
     <string name="cloud_providers_setup_token">セットアップトークン</string>
     <string name="cloud_providers_setup_token_hint">コンピュータで `claude setup-token` を実行して取得します。</string>
@@ -23,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">ChatGPT を接続しました</string>
     <string name="cloud_providers_claude_done">Claude を接続しました</string>
     <string name="cloud_providers_key_done">API キーを追加しました</string>
-    <string name="cloud_providers_expired">コードの有効期限切れ</string>
     <string name="cloud_providers_failed">サインインできませんでした</string>
     <string name="cloud_providers_key_failed">キーを追加できませんでした</string>
     <string name="cloud_providers_try_again">もう一度</string>
@@ -31,4 +28,15 @@
     <plurals name="cloud_providers_credentials">
         <item quantity="other">認証情報 %1$d 件</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">サインインしました</string>
+    <string name="cloud_loopback_signed_in_body">Happy に戻って完了してください。</string>
+    <string name="cloud_loopback_failed">サインインが完了しませんでした</string>
+    <string name="cloud_loopback_failed_body">Happy に戻ってもう一度お試しください。</string>
+    <string name="cloud_loopback_return">Happy に戻る</string>
+    <string name="cloud_loopback_channel">サインイン</string>
+    <string name="cloud_loopback_notification">ChatGPT のサインインを待っています</string>
+    <string name="cloud_providers_chatgpt_unavailable">サインインを開始できませんでした。もう一度お試しください。</string>
+    <string name="cloud_providers_chatgpt_expired">サインインの期限が切れました。もう一度お試しください。</string>
+    <string name="cloud_providers_chatgpt_failed_title">サインインできませんでした</string>
+    <string name="cloud_loopback_wrong_sign_in">これは Happy が待っているサインインではありません。</string>
 </resources>

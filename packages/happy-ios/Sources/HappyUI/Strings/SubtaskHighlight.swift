@@ -6,7 +6,12 @@ import HappyCore
 // agent screens' others do.
 extension Strings {
     enum SubtaskHighlight {
-        static let title = "Highlight unread subtasks"
-        static let description = "On home, a subtask’s row stands out while it is unread, as a task’s does. Off, only tasks and bots do."
+        static var title: String { L.native_subtaskHighlight_title }
+        static var description: String { L.native_subtaskHighlight_description }
+    }
+
+    enum SubtasksHidden {
+        static var title: String { L.native_subtasksHidden_title }
+        static var description: String { L.native_subtasksHidden_description }
     }
 }

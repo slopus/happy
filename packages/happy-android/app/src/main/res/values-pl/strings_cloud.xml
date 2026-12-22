@@ -21,16 +21,16 @@
     <string name="cloud_name_taken">%1$s jest zajęta.</string>
     <string name="cloud_name_reserved">%1$s jest zarezerwowana.</string>
     <string name="cloud_failed">Coś poszło nie tak. Spróbuj ponownie.</string>
-    <string name="cloud_unreachable">Nie udało się połączyć z Happy Cloud. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="cloud_unreachable">Happy nie może połączyć się z Happy Cloud. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="cloud_connecting">Łączenie z %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s nie odpowiedział na czas. Spróbuj ponownie lub wróć do swoich serwerów.</string>
+    <string name="cloud_connect_timed_out">Happy nie zdołał na czas połączyć się z %1$s. Sprawdź połączenie i spróbuj ponownie lub wróć do swoich serwerów.</string>
     <string name="cloud_back_to_servers">Wróć do swoich serwerów</string>
     <string name="cloud_session_expired">Logowanie do Happy Cloud wygasło. Zaloguj się ponownie, aby otworzyć, utworzyć serwer lub do niego dołączyć. Serwery już dodane na tym telefonie pozostają połączone.</string>
     <string name="cloud_members">Członkowie</string>
     <string name="cloud_leave">Opuść serwer</string>
     <string name="cloud_leave_confirm_title">Opuścić %1$s?</string>
     <string name="cloud_leave_confirm_message">Stracisz jego agentów i zadania na wszystkich urządzeniach. Możesz wrócić z nowym linkiem z zaproszeniem.</string>
-    <string name="cloud_leave_last_owner">Jesteś jego jedynym właścicielem, więc nie możesz go opuścić.</string>
+    <string name="cloud_leave_last_owner">Nie możesz go opuścić, bo nie ma w nim innego właściciela.</string>
     <string name="cloud_test_title">Zaloguj się kontem testowym.</string>
     <string name="cloud_test_login">Login</string>
     <string name="cloud_test_password">Hasło</string>
@@ -47,7 +47,7 @@
     <string name="cloud_slide_permissions_title">Programowalne uprawnienia</string>
     <string name="cloud_slide_permissions_body">Decyduj, co każdy agent może widzieć i robić, i trzymaj każdego w izolacji.</string>
     <string name="cloud_slide_yours_title">Bez uzależnienia</string>
-    <string name="cloud_slide_yours_body">Nigdy nie jesteś skazany na cudzą moc obliczeniową. Używaj naszej lub swojej, a tokeny i RAM bierz skądkolwiek.</string>
+    <string name="cloud_slide_yours_body">Bez uzależnienia od cudzej mocy obliczeniowej. Używaj naszej lub swojej, a tokeny i RAM bierz skądkolwiek.</string>
     <string name="cloud_slide_source_title">Prywatny open source</string>
     <string name="cloud_slide_source_body">Każdą linię Happy Cloud udostępniamy do przeglądu wybranym klientom i firmom zajmującym się bezpieczeństwem.</string>
     <string name="cloud_servers_detail">Otwórz dowolny serwer, na którym jest twoje konto.</string>
@@ -67,7 +67,7 @@
     <string name="cloud_email_verify">Potwierdź</string>
     <string name="cloud_email_resend">Wyślij ponownie</string>
     <string name="cloud_email_resend_in">Wyślij ponownie za %1$s</string>
-    <string name="cloud_email_resent">Wysłaliśmy nowy kod.</string>
+    <string name="cloud_email_resent">Wysłano nowy kod.</string>
     <string name="cloud_email_change">Zmień e-mail</string>
     <string name="cloud_email_invalid">To nie wygląda na adres e-mail.</string>
     <string name="cloud_email_code_wrong">Ten kod jest błędny lub wygasł.</string>
@@ -122,7 +122,7 @@
     <string name="cloud_account_waitlist_message">Nie chcesz czekać na swoją kolej? Po prostu napisz do mnie :D</string>
     <string name="cloud_account_waitlist_email">Napisz e-mail</string>
     <string name="cloud_account_waitlist_email_subject">Wpuść mnie: %1$s</string>
-    <string name="cloud_account_waitlist_email_body">Cześć Kirill, zarezerwowałem %1$s i chętnie dołączę wcześniej. Do czego użyłbym Happy Cloud:\u0020</string>
+    <string name="cloud_account_waitlist_email_body">Cześć Kirill, mam rezerwację %1$s i chętnie dołączę wcześniej. Do tego chcę używać Happy Cloud:\u0020</string>
     <string name="cloud_account_waitlist_row">Lista oczekujących</string>
     <string name="cloud_account_waitlist_handle_checking">Sprawdzam %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s jest dostępna</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">Użyj 3–32 małych liter, cyfr lub łączników.</string>
     <string name="cloud_account_waitlist_handle_check_failed">Nie udało się sprawdzić %1$s. Sprawdź połączenie.</string>
     <string name="cloud_account_waitlist_join_failed">Nie udało się dołączyć, więc %1$s nie jest jeszcze zarezerwowane. Spróbuj ponownie.</string>
+    <string name="cloud_server_private_title">Osobisty</string>
+    <string name="cloud_server_private_subtitle">Prywatny · tylko ty</string>
+    <string name="cloud_server_onboarding_title">Nowy serwer</string>
+    <string name="cloud_server_onboarding_subtitle">Wymaga konfiguracji</string>
+    <string name="cloud_server_continue_label">Kontynuuj konfigurację %1$s</string>
 </resources>

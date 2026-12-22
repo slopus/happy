@@ -65,4 +65,7 @@
     <string name="cloud_settings_move_server_about">可授予服务器的智能体，管理服务器密钥的人可以修改它。它的值保持不变。</string>
     <string name="cloud_settings_move_mine_about">它将归你所有：只能授予你自己的智能体。它的值保持不变。</string>
     <string name="cloud_settings_move_failed">无法移动此密钥</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_system_named">跟随系统（%1$s）</string>
+    <string name="settings_language_device_footer">仅在此设备上生效。在 Android 13 及更高版本中，也可以在系统设置的 Happy 应用信息页面中进行相同的选择。</string>
 </resources>

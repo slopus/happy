@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -84,6 +85,8 @@ final class SupportBobaArt: UIView {
 /// restores (`Offers`), with nothing in between; where nothing is on sale,
 /// subscribing is listed and says so.
 final class AgentVoiceViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsVoice }
+
     private let status: () -> AgentVoiceStatus
     private var observation: SubscriptionObservation?
 
@@ -112,7 +115,7 @@ final class AgentVoiceViewController: SettingsPageViewController {
             Row(id: "voice-left", title: Text.left, icon: ("hourglass-outline", .green), value: status.minutesLeft > 0 ? Text.minutes(status.minutesLeft) : Text.usedUp, accessory: .none),
         ]
         if status.minutesLeft == 0, let back = status.freeAgain {
-            allowance.append(Row(id: "voice-back", title: Text.back, icon: ("calendar-outline", .gray), value: back.formatted(.dateTime.month(.abbreviated).day().hour().minute()), accessory: .none))
+            allowance.append(Row(id: "voice-back", title: Text.back, icon: ("calendar-outline", .gray), value: back.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(AppLocalization.locale)), accessory: .none))
         }
         if status.subscribed { return [allowance.withFooter(Text.about), [Row(id: "voice-thanks", title: Strings.SupportUs.thankYou, icon: ("heart", .red), accessory: .none)]] }
         let subscribe: Row

@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -44,7 +45,7 @@ final class AccountsTests: XCTestCase {
     private let rn = SecureStoreCredentialStore.item.writeTarget
 
     private func directory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
@@ -90,6 +91,25 @@ final class AccountsTests: XCTestCase {
         XCTAssertFalse(account.session === previous)
         XCTAssertEqual(account.session?.credentials, shared)
         XCTAssertEqual(keychain.items.stored(rn)?.data, Data(TokenStorageFixtures.typicalJSON.utf8))
+        await account.session?.stop()
+    }
+
+    func testQuickSwitchesNeverFailAndTheLastOneOpens() async throws {
+        let keychain = AccountsKeychain()
+        let account = try await twoAccounts(keychain)
+        let first = try accountID(shared), other = try accountID(second)
+        let switches = [first, other, first, other, first].map { id in
+            Task { () -> Error? in
+                do { try await account.switchAccount(to: id); return nil } catch { return error }
+            }
+        }
+        var errors: [Error] = []
+        for task in switches { if let error = await task.value { errors.append(error) } }
+        XCTAssertTrue(errors.allSatisfy { $0 is CancellationError }, "only superseded switches end early: \(errors)")
+        XCTAssertFalse(errors.contains { ($0 as? AccountSwitchError) == .operationInProgress })
+        XCTAssertEqual(account.session?.credentials, shared)
+        try await account.switchAccount(to: other)
+        XCTAssertEqual(account.session?.credentials, second)
         await account.session?.stop()
     }
 

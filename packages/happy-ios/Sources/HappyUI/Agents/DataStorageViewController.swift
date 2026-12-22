@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -9,6 +10,8 @@ import UIKit
 /// Automatic Media Download's switches and size limits, one setting for
 /// every network.
 final class DataStorageViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsDataStorage }
+
     private let library: MediaLibrary?
     private let defaults: UserDefaults
     /// The Connection page, made when its row is tapped; nil hides the row.

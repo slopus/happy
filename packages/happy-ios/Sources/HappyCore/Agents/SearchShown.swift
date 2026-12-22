@@ -1,4 +1,5 @@
 import Foundation
+import HappyWire
 
 /// How search's results read and where each goes, as desktop's ⌘K palette
 /// draws them (happy-desktop `commandPaletteResults.ts`: `remoteRow`,
@@ -16,7 +17,12 @@ extension Search {
         case conversation(agentId: String, title: String)
         case surface(id: String, type: String, name: String)
         case artifact(id: String, type: String, title: String)
+        case space(id: String, preview: Bool, title: String)
         case vaultItem(surfaceId: String, itemId: String, folder: Bool, vaultName: String?)
+        /// A message, its conversation opened on it.
+        case message(agentId: String, messageId: String, title: String)
+        /// A channel or DM; one the reader isn't in opens as its preview, to join.
+        case channel(id: String, title: String)
     }
 
     /// One result of the computer's as its row shows it.
@@ -42,46 +48,53 @@ extension Search {
         public var conversations: [String: String]
         public var timeZone: TimeZone
         public var locale: Locale
+        /// The server answers `searchV2`: a Happy Cluster, whose
+        /// conversations are in no workspace, and whose message results
+        /// name the message.
+        public var v2: Bool
 
-        public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = .current) {
+        public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
+                    v2: Bool = false) {
             self.surfaces = surfaces
             self.artifacts = artifacts
             self.conversations = conversations
             self.timeZone = timeZone
             self.locale = locale
+            self.v2 = v2
         }
     }
 
     /// A Surface kind's name (desktop's `surfaceTypeLabel`).
     public static func surfaceTypeLabel(_ type: String?) -> String {
         switch type {
-        case "todo": "Todo list"
-        case "document": "Document"
-        case "calendar": "Calendar"
-        case "vault": "Vault"
-        case "system_monitor": "System Monitor"
-        case "chat": "Chat"
-        case "artifact": "Artifact"
-        case "bot": "Bot"
-        case "task": "Task"
-        default: "Shared"
+        case "todo": L.native_searchShown_todoList
+        case "document": L.native_searchShown_document
+        case "calendar": L.native_searchShown_calendar
+        case "vault": L.native_searchShown_vault
+        case "system_monitor": L.native_searchShown_systemMonitor
+        case "chat": L.native_searchShown_chat
+        case "artifact": L.native_searchShown_artifact
+        case "bot": L.native_searchShown_bot
+        case "task": L.native_searchShown_task
+        default: L.native_searchShown_shared
         }
     }
 
     /// An artifact type's name (desktop's `happyAgentArtifactTypeLabel`).
     public static func artifactTypeLabel(_ type: String?) -> String {
         switch type {
-        case "markdown": "Markdown"
-        case "html": "Web page"
-        case "image": "Image"
-        case "image_series": "Image series"
-        case "video": "Video"
-        case "document": "File"
-        case "rich_document": "Document"
-        case "todo": "Todo list"
-        case "calendar": "Calendar"
-        case "gen_ui": "Gen UI"
-        default: "Artifact"
+        case "markdown": L.native_searchShown_markdown
+        case "html": L.native_searchShown_webPage
+        case "image": L.native_searchShown_image
+        case "image_series": L.native_searchShown_imageSeries
+        case "video": L.native_searchShown_video
+        case "document": L.native_searchShown_file
+        case "rich_document": L.native_searchShown_document
+        case "todo": L.native_searchShown_todoList
+        case "calendar": L.native_searchShown_calendar
+        case "gen_ui": L.native_searchShown_genUi
+        case "model": L.native_artifacts_kindModel
+        default: L.native_searchShown_artifact
         }
     }
 
@@ -93,6 +106,7 @@ extension Search {
         case "gen_ui": "apps-outline"
         case "todo": "tasks"
         case "calendar": "calendar"
+        case "model": "cube-outline"
         default: "doc"
         }
     }
@@ -100,10 +114,11 @@ extension Search {
     /// A conversation kind's name (desktop's `AGENT_KIND_LABEL`).
     static func agentKindLabel(_ kind: String?) -> String {
         switch kind {
-        case "task": "Task"
-        case "subtask": "Subtask"
-        case "bot": "Bot"
-        default: "Chat"
+        case "task": L.native_searchShown_task
+        case "subtask": L.native_searchShown_subtask
+        case "bot": L.native_searchShown_bot
+        case "automaton": L.native_searchShown_automaton
+        default: L.native_searchShown_chat
         }
     }
 
@@ -158,7 +173,7 @@ extension Search {
         case "todo":
             guard let artifactId = result.artifactId else { return nil }
             let list = names.artifacts[artifactId]
-            shown = Shown(title: result.text ?? "", detail: joined([result.status == "completed" ? "Done" : nil, list]), glyph: "tasks",
+            shown = Shown(title: result.text ?? "", detail: joined([result.status == "completed" ? L.native_searchShown_done : nil, list]), glyph: "tasks",
                           opens: .artifact(id: artifactId, type: "todo", title: list ?? ""))
         case "calendar_event":
             guard let artifactId = result.artifactId else { return nil }
@@ -170,12 +185,22 @@ extension Search {
                           opens: .artifact(id: artifactId, type: "calendar", title: calendar ?? ""))
             shown.snippet = snippet(result)
         case "message":
-            // A message opens its conversation, where the conversation is known.
-            guard let agentId = result.agentId, result.workspaceId != nil else { return nil }
+            // A message opens its conversation, where the conversation is
+            // known; on a server with searchV2, on the message.
+            guard let agentId = result.agentId, result.workspaceId != nil || names.v2 else { return nil }
             let conversation = names.conversations[agentId]
             let when = result.createdAt.map { day($0, time: false, timeZone: names.timeZone, locale: names.locale) }
-            shown = Shown(title: snippet(result) ?? "", detail: joined([conversation ?? "Chat", result.role == "agent" ? "Agent" : nil, when]),
-                          glyph: "chatbubbles-outline", opens: .conversation(agentId: agentId, title: conversation ?? ""))
+            let opens: Opens = if names.v2, let messageId = result.messageId {
+                .message(agentId: agentId, messageId: messageId, title: conversation ?? "")
+            } else {
+                .conversation(agentId: agentId, title: conversation ?? "")
+            }
+            shown = Shown(title: snippet(result) ?? "", detail: joined([conversation ?? L.native_searchShown_chat, result.role == "agent" ? L.native_searchShown_agent : nil, when]),
+                          glyph: "chatbubbles-outline", opens: opens)
+        case "space":
+            guard let id = result.spaceId, HappyLink.isInstanceID(id), result.spaceType == "html", let title = result.title else { return nil }
+            shown = Shown(title: title, detail: result.joined == true ? L.native_searchShown_spaceJoined : L.native_searchShown_space, glyph: "layers",
+                          opens: .space(id: id, preview: result.publishedVersion == nil, title: title))
         case "artifact":
             guard let artifactId = result.artifactId else { return nil }
             let title = result.title ?? ""
@@ -190,8 +215,29 @@ extension Search {
             guard SurfaceKinds.shown(type) else { return nil }
             shown = Shown(title: name, detail: surfaceTypeLabel(type), glyph: Rows.surfaceGlyph(type, access: surface?.access, policyVault: surface?.policyVault),
                           opens: .surface(id: surfaceId, type: type ?? "", name: name))
+        case "task":
+            // Every task the reader may read: joined, left, archived, their drafts.
+            guard let agentId = result.agentId else { return nil }
+            let title = result.title ?? ""
+            let state = result.archived == true ? L.native_searchShown_archived : result.draft == true ? L.native_searchShown_draft : result.joined == false ? L.native_searchShown_notJoined : nil
+            shown = Shown(title: title, detail: joined([L.native_searchShown_task, state]), glyph: "agents", opens: .conversation(agentId: agentId, title: title))
+        case "bot", "automaton":
+            // One the reader has no conversation with has nowhere to open.
+            guard let agentId = result.agentId else { return nil }
+            let name = result.name ?? ""
+            shown = Shown(title: name, detail: joined([agentKindLabel(result.type), result.username.map { "@\($0)" }, result.archived == true ? L.native_searchShown_archived : nil]),
+                          glyph: result.type == "automaton" ? Rows.automatonGlyph : "agents", opens: .conversation(agentId: agentId, title: name))
+        case "channel":
+            // An archived channel the reader isn't in can't be joined.
+            guard let channelId = result.channelId, result.joined == true || result.archived != true else { return nil }
+            let dm = result.kind == "dm"
+            let name = result.name ?? ""
+            let state = result.archived == true ? L.native_searchShown_archived : result.joined == false ? L.native_searchShown_notJoined : nil
+            // A channel's name under its hash, as the sidebar draws it.
+            shown = Shown(title: name, detail: joined([dm ? L.native_searchShown_directMessage : L.native_searchShown_channel, state]), glyph: dm ? "people-outline" : "hash",
+                          opens: .channel(id: channelId, title: dm ? name : "# " + name))
         case "agent":
-            guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil else { return nil }
+            guard let agentId = result.agentId, result.archived != true, result.workspaceId != nil || names.v2 else { return nil }
             let title = result.title ?? ""
             shown = Shown(title: title, detail: agentKindLabel(result.kind),
                           glyph: result.kind == "task" || result.kind == "bot" ? "agents" : "chatbubbles-outline",

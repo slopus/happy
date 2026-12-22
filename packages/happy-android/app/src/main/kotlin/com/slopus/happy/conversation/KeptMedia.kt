@@ -42,7 +42,12 @@ class KeptMedia(
     @Volatile private var handedUnder: MediaAutoDownload? = null
 
     /** The file's ID in the library: a tool call's media is never another's; an attachment is its bytes'. */
-    fun id(ref: MediaRef): String = ref.attachment?.let { attachmentId(agentId, it) } ?: "tool/$agentId/${ref.toolCallId}/${ref.index}"
+    fun id(ref: MediaRef): String = when {
+        ref.channelFile != null -> "channel/${ref.channelFile.channelId}/${ref.channelFile.digest}"
+        ref.imageBlob != null -> "image/$agentId/${ref.toolCallId}/${ref.imageBlob}"
+        ref.attachment != null -> attachmentId(agentId, ref.attachment)
+        else -> "tool/$agentId/${ref.toolCallId}/${ref.index}"
+    }
 
     /** Where its bytes come from: the computer's media route, a range at a time. */
     fun source(ref: MediaRef): MediaSource = MediaSource(ref.item.size?.toLong()) { span ->

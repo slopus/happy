@@ -1,5 +1,6 @@
 // Exit tests run where a child process can: not in the iOS simulator.
 #if os(macOS) || os(Linux) || os(Windows)
+import HappyTestSupport
 import Foundation
 import Testing
 import HappyWire
@@ -40,7 +41,7 @@ private enum StreamNumbersRig {
     static func survives(_ event: JSONValue) async throws {
         let server = StreamNumbersServer()
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = StreamNumbersLatest()
         let updates = conversation.updates

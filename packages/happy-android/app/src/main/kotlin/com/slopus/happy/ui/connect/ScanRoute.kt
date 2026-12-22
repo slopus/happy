@@ -1,6 +1,9 @@
 package com.slopus.happy.ui.connect
 
+import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.ComputerCode
+import com.slopus.happy.connection.PhoneCode
 import com.slopus.happy.connection.ServerInvite
 
 /**
@@ -31,14 +34,42 @@ sealed interface ScanRoute {
      */
     data class CloudInvite(val link: CloudInviteLink) : ScanRoute
 
+    /**
+     * A link to what a server holds: a Happy Cloud server's web app link
+     * (`https://<server>.<web>/artifacts/…`) or a link.happy.page share
+     * link. It opens on its own server, as the same link from anywhere
+     * does ([DeepLink.OnCloudServer], [DeepLink.Instance]), or says that
+     * server isn't one of this phone's.
+     */
+    data class Open(val link: DeepLink) : ScanRoute
+
+    /**
+     * Happy on a computer, signed in to Happy Cloud, offering to sign this
+     * phone in to the same account and server (`#1/phone?…`); null for one
+     * that can't be read, which its screen says.
+     */
+    class PhoneSignIn(val code: PhoneCode?) : ScanRoute
+
+    /**
+     * Happy on a computer asking to be signed in from this phone
+     * (`#1/sign-in?…`), to the Happy Cloud server open here; null for one
+     * that can't be read, which its screen says.
+     */
+    class ComputerSignIn(val code: ComputerCode?) : ScanRoute
+
     /** Nothing to open: said in words. */
     data class Problem(val problem: ScanProblem) : ScanRoute
 
     companion object {
         /** Where [text], read at [kind]'s way in, goes; [pasted]: typed or pasted rather than scanned. */
         fun of(text: String, kind: ConnectKind, pasted: Boolean = false): ScanRoute {
-            // First: an invite is at a web address any other code would call not Happy.
+            // First: a phone sign-in and an invite are at web addresses any other code would call not Happy.
+            if (text.trim().startsWith(PhoneCode.PREFIX)) return PhoneSignIn(PhoneCode.parse(text.trim()))
+            if (text.trim().startsWith(ComputerCode.PREFIX)) return ComputerSignIn(ComputerCode.parse(text.trim()))
+            // The phone no longer approves a computer's sign-in: that code opens nothing, and says so.
+            if (PhoneCode.isRetired(text.trim())) return Problem(ScanProblem.Retired)
             CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }
+            parseDeepLink(text.trim())?.takeIf { it is DeepLink.OnCloudServer || it is DeepLink.Instance && !HappyUrls.owns(text.trim()) }?.let { return Open(it) }
             return when (val code = HappyCode.classify(text)) {
                 is HappyCode.AgentPairing -> Pair(code.text)
                 is HappyCode.Terminal -> if (kind == ConnectKind.Account) Problem(ScanProblem.TerminalElsewhere) else Approve(code.url)
@@ -81,4 +112,7 @@ enum class ScanProblem {
 
     /** A server code pasted: one is taken only from the camera. */
     ServerScanOnly,
+
+    /** A computer's sign-in code from before (`#1/signin?`), no longer used: a computer's sign-in is now `#1/sign-in?`. */
+    Retired,
 }

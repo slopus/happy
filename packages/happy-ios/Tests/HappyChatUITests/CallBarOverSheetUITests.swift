@@ -28,20 +28,23 @@ final class CallBarOverSheetUITests: XCTestCase {
 
     @MainActor
     func testTheBarIsReachableAboveASheetAndEndsTheCall() throws {
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "split", "-agent", "-callSheet"]
         app.launchEnvironment = ["HAPPY_CALL_FIXTURE": "listening", "HAPPY_CALL_DELAY": "0.3"]
         app.launch()
-        XCTAssertTrue(app.buttons["End call"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["call-end"].waitForExistence(timeout: 10))
         keep("bar-over-home")
         // What VoiceOver is given over home: one summary that says the
         // state and the clock, and two buttons with room for a finger.
         let summary = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Voice call'")).firstMatch
         XCTAssertTrue(summary.exists)
         XCTAssertTrue(summary.label.contains("Listening"), summary.label)
-        for name in ["Mute microphone", "End call"] {
-            let button = app.buttons[name]
+        // The navigation bar can also offer an “End call” action.
+        for (id, name) in [("call-mute", "Mute microphone"), ("call-end", "End call")] {
+            let button = app.buttons[id]
             XCTAssertTrue(button.exists, name)
+            XCTAssertEqual(button.label, name)
             XCTAssertGreaterThanOrEqual(button.frame.width, 44, name)
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, name)
         }

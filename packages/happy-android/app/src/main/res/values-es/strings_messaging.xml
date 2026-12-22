@@ -11,6 +11,10 @@
     <string name="messaging_mark_unread">Marcar como no leído</string>
     <string name="messaging_mark_unread_here">Marcar como no leído desde aquí</string>
     <string name="messaging_leave">Salir del canal</string>
+    <string name="messaging_hide">Ocultar de la barra lateral</string>
+    <string name="messaging_channel_default">Notificaciones predeterminadas del canal</string>
+    <string name="messaging_my_notifications">Mis notificaciones</string>
+    <string name="messaging_follow_default">Usar la opción predeterminada del canal</string>
     <string name="messaging_notifications">Notificaciones</string>
     <string name="messaging_notify_all">Todos los mensajes</string>
     <string name="messaging_notify_mentions">Solo menciones</string>
@@ -28,12 +32,14 @@
     <string name="messaging_editing">Editando el mensaje</string>
     <string name="messaging_delete">Eliminar mensaje</string>
     <string name="messaging_delete_title">¿Eliminar este mensaje?</string>
-    <string name="messaging_delete_body">Se quitará para todos en la conversación.</string>
+    <string name="messaging_delete_body">Se quitará de la conversación para todo el mundo.</string>
     <string name="messaging_sending">Enviando…</string>
     <string name="messaging_not_sent">No enviado</string>
     <string name="messaging_send">Enviar</string>
     <string name="messaging_start_channel">Aquí empieza #%1$s.</string>
     <string name="messaging_start_dm">Aquí empieza vuestra conversación.</string>
+    <string name="messaging_service_joined">%1$s se ha unido al servidor.</string>
+    <string name="messaging_service_left">%1$s ha salido del servidor.</string>
     <string name="messaging_missing">Esta conversación no está disponible.</string>
     <string name="messaging_load_failed">No se pudieron cargar los mensajes</string>
     <string name="messaging_tap_to_retry">Toca para volver a intentarlo.</string>
@@ -55,16 +61,16 @@
     <string name="messaging_join">Unirse</string>
     <string name="messaging_browse_empty">No hay otros canales públicos a los que unirse.</string>
     <string name="messaging_loading">Cargando…</string>
-    <string name="messaging_admin">Administrador</string>
+    <string name="messaging_admin">Admin</string>
     <string name="messaging_remove_member">Quitar del canal</string>
     <string name="messaging_archive">Archivar canal</string>
     <string name="messaging_archive_title">¿Archivar #%1$s?</string>
-    <string name="messaging_archive_body">Desaparece para todos. Sus mensajes se conservan.</string>
+    <string name="messaging_archive_body">Desaparece para todo el mundo. Sus mensajes se conservan.</string>
     <string name="messaging_leave_title">¿Salir de #%1$s?</string>
     <string name="messaging_leave_public_body">Puedes volver a unirte desde Explorar canales.</string>
     <string name="messaging_leave_private_body">Alguien del canal tendrá que volver a añadirte.</string>
     <string name="messaging_channel_name_taken">Ya existe un canal con ese nombre.</string>
-    <string name="messaging_error_offline">No se pudo conectar con el servidor. Vuelve a intentarlo.</string>
+    <string name="messaging_error_offline">Happy no pudo conectarse. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="messaging_error_failed">No funcionó. Vuelve a intentarlo.</string>
     <string name="messaging_error_poster">Este vídeo aún no tiene imagen de vista previa. Envíalo de nuevo.</string>
     <string name="messaging_error_missing">Ya no existe.</string>
@@ -83,5 +89,18 @@
         <item quantity="one">%1$d miembro</item>
         <item quantity="many">%1$d miembros</item>
         <item quantity="other">%1$d miembros</item>
+    </plurals>
+    <string name="messaging_agent_for">para %1$s</string>
+    <string name="messaging_your_agent">Tu agente</string>
+    <string name="messaging_mention_channel">Notificar a todos en este canal</string>
+    <string name="messaging_replying_to">Respondiendo a %1$s</string>
+    <string name="messaging_replying_to_message">Respondiendo a un mensaje</string>
+    <string name="messaging_open_my_agent">Abrir mi conversación con Happy</string>
+    <string name="messaging_open_my_agent_short">Abrir mi Happy</string>
+    <string name="messaging_agent_thinking">Happy (para %1$s) está pensando…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d agente Happy está pensando…</item>
+        <item quantity="many">%1$d agentes Happy están pensando…</item>
+        <item quantity="other">%1$d agentes Happy están pensando…</item>
     </plurals>
 </resources>

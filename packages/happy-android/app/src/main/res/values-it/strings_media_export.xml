@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">Condividi…</string>
+    <string name="media_export_save_gallery">Salva nella galleria</string>
+    <string name="media_export_save_downloads">Salva in Download</string>
+    <string name="media_export_copy_image">Copia immagine</string>
+    <string name="media_export_saved_gallery">Salvato nella galleria</string>
+    <string name="media_export_saved_downloads">Salvato in Download</string>
+    <string name="media_export_copied">Immagine copiata</string>
+    <string name="media_export_failed">Impossibile salvare. Riprova.</string>
+    <string name="media_export_denied">Consenti l’accesso alla memoria per salvare i file.</string>
+    <string name="media_export_copy_text">Copia testo</string>
+    <string name="media_export_copied_text">Testo copiato</string>
+    <string name="media_export_actions">Condividi e salva</string>
+</resources>

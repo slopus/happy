@@ -102,7 +102,7 @@ internal class VaultSettingsModel(val session: AgentSession, val surfaceId: Stri
         saving += 1
         viewModelScope.launch {
             try {
-                val saved = session.vaults.routes.saveSettings(surfaceId, retention)
+                val saved = com.slopus.happy.analytics.configuring(com.slopus.happy.analytics.ConfigAction.SettingSave) { session.vaults.routes.saveSettings(surfaceId, retention) }
                 if (saving == 1) stateFlow.update { it.copy(retention = saved.retention) }
             } catch (e: CancellationException) {
                 throw e
@@ -136,7 +136,7 @@ fun VaultSettingsScreen(session: AgentSession, surfaceId: String, onBack: () -> 
         if (retention == null) {
             if (state.error != null) com.slopus.happy.ui.artifacts.PlaceMessage(problemText(state.error!!)) else LoadingIndicator()
         } else {
-            VaultSettingsPage(retention, model::save)
+            VaultSettingsPage(retention) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save(it) }
         }
     }
     state.failed?.let { problem ->
@@ -279,7 +279,7 @@ private fun presetSubtitle(preset: VaultRetentionPreset, retention: VaultRetenti
 private fun days(count: Int): String = pluralResource(R.plurals.vaults_days, count, count)
 
 @Composable
-private fun everyDays(count: Int): String = if (count == 1) stringResource(R.string.vaults_one_a_day) else pluralResource(R.plurals.vaults_one_every_days, count, count)
+private fun everyDays(count: Int): String = if (count == 1) stringResource(R.string.vaults_one_a_day) else pluralResource(R.plurals.vaults_one_every_days, count, count) // i18n-ignore: a daily cadence has its own phrase; other counts take the plural
 
 @Composable
 private fun retentionProblem(problem: VaultRetentionPreset.Problem): String = stringResource(

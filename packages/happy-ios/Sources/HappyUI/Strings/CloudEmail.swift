@@ -6,32 +6,32 @@ import HappyCore
 extension Strings {
     enum CloudEmail {
         /// The welcome's third way in, under GitHub's.
-        static let action = "Continue with email"
+        static var action: String { L.native_cloudEmail_action }
 
-        static let emailTitle = "Sign in with email"
-        static let emailMessage = "We’ll email you a code to sign in or create your Happy Cloud account."
+        static var emailTitle: String { L.native_cloudEmail_emailTitle }
+        static var emailMessage: String { L.native_cloudEmail_emailMessage }
         static let emailPlaceholder = "you@example.com"
-        static let send = "Send code"
-        static let emailMissing = "Enter your email address."
+        static var send: String { L.native_cloudEmail_send }
+        static var emailMissing: String { L.native_cloudEmail_emailMissing }
 
-        static let codeTitle = "Check your email"
-        static func codeMessage(_ email: String) -> String { "Enter the 6-digit code we sent to \(email)." }
-        static let codePlaceholder = "6-digit code"
-        static let verify = "Verify"
-        static let resend = "Resend code"
+        static var codeTitle: String { L.native_cloudEmail_codeTitle }
+        static func codeMessage(_ email: String) -> String { L.native_cloudEmail_codeMessage(email: email) }
+        static var codePlaceholder: String { L.native_cloudEmail_codePlaceholder }
+        static var verify: String { L.native_cloudEmail_verify }
+        static var resend: String { L.native_cloudEmail_resend }
         /// Told to VoiceOver; on screen Resend code's countdown starting again says it.
-        static let resent = "We sent a new code."
-        static let changeEmail = "Change email"
+        static var resent: String { L.native_cloudEmail_resent }
+        static var changeEmail: String { L.native_cloudEmail_changeEmail }
 
-        static func send(in seconds: TimeInterval) -> String { "Send code in \(clock(seconds))" }
-        static func verify(in seconds: TimeInterval) -> String { "Verify in \(clock(seconds))" }
-        static func resend(in seconds: TimeInterval) -> String { "Resend code in \(clock(seconds))" }
+        static func send(in seconds: TimeInterval) -> String { L.native_cloudEmail_send_2(seconds: "\(clock(seconds))") }
+        static func verify(in seconds: TimeInterval) -> String { L.native_cloudEmail_verify_2(seconds: "\(clock(seconds))") }
+        static func resend(in seconds: TimeInterval) -> String { L.native_cloudEmail_resend_2(seconds: "\(clock(seconds))") }
 
-        static let invalidEmail = "Enter a valid email address."
-        static let invalidCode = "That code didn’t work."
-        static let unsupported = "Email sign-in isn’t available yet. Sign in with Apple or GitHub."
-        static let unavailable = "Happy Cloud couldn’t send or check codes just now. Try again in a moment."
-        static let rateLimited = "Too many tries. Wait a moment and try again."
+        static var invalidEmail: String { L.native_cloudEmail_invalidEmail }
+        static var invalidCode: String { L.native_cloudEmail_invalidCode }
+        static var unsupported: String { L.native_cloudEmail_unsupported }
+        static var unavailable: String { L.native_cloudEmail_unavailable }
+        static var rateLimited: String { L.native_cloudEmail_rateLimited }
 
         /// Why sending or checking a code failed. Email sign-in not set up
         /// on the accounts service says so in the app's words; the rest

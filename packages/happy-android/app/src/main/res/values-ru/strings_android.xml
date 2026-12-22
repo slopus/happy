@@ -29,6 +29,8 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Закрыть</string>
     <string name="scan_hint">Наведите камеру на QR-код</string>
+    <string name="scan_hold_steady">Держите телефон ровно</string>
+    <string name="scan_h_failed">Не удалось проверить H. Попробуйте новый код или отсканируйте QR-код.</string>
     <string name="scan_open_settings">Открыть настройки</string>
     <string name="scan_torch_on">Включить фонарик</string>
     <string name="scan_torch_off">Выключить фонарик</string>
@@ -36,4 +38,6 @@
     <string name="scan_no_camera">На этом устройстве нет камеры. Вставьте ссылку.</string>
     <string name="scan_camera_failed">Не удалось запустить камеру. Попробуйте снова или вставьте ссылку.</string>
     <string name="scan_explanation">Подключите этот телефон, когда будете настраивать Local Happy на компьютере, или позже в Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Вам нравится Happy?</string>
+    <string name="review_yeah">Да!</string>
 </resources>

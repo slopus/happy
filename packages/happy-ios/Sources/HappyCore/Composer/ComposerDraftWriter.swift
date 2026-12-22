@@ -235,7 +235,8 @@ public final class ComposerDraftWriter: @unchecked Sendable {
                     }
                     return
                 } catch {
-                    guard !Task.isCancelled else { return }
+                    // A closed store (its account signed out) never opens again.
+                    guard !Task.isCancelled, !Self.isClosed(error) else { return }
                     onFailure(Failure(operation: .observation, error: error))
                     guard let delay = retryDelays.isEmpty ? nil : retryDelays[min(restarts, retryDelays.count - 1)] else { return }
                     try? await Task.sleep(for: delay)
@@ -454,7 +455,7 @@ public final class ComposerDraftWriter: @unchecked Sendable {
         do {
             value = try await storage.composerValue(sessionId: sessionId)
         } catch {
-            onFailure(Failure(operation: .read, error: error))
+            if !Self.isClosed(error) { onFailure(Failure(operation: .read, error: error)) }
             return
         }
         if !forced, value == held { return }
@@ -470,19 +471,32 @@ public final class ComposerDraftWriter: @unchecked Sendable {
     private var isOpen: Bool {
         lock.withLock { !closed && deliver != nil }
     }
+
+    /// The store was closed under the composer: its account signed out
+    /// and the draft went with it. Nothing to read or report.
+    private static func isClosed(_ error: any Error) -> Bool {
+        (error as? LocalStoreError) == .closed
+    }
 }
 
 extension OutboxSender: ComposerStorage {
     private static let composerQueue = DispatchQueue(label: "HappyCore.composer", qos: .userInitiated)
 
     public func composerValue(sessionId: String) throws -> ComposerStoreValue {
-        ThreadRules.assertOffMain()
-        return try store.writer.read { db in try ComposerStoreValue.fetch(db, sessionId: sessionId) }
+        // The store's read checks the thread.
+        try store.read { db in try ComposerStoreValue.fetch(db, sessionId: sessionId) }
     }
 
     public func composerValues(sessionId: String) -> AsyncThrowingStream<ComposerStoreValue, any Error> {
+        let store = store
         let writer = store.writer
         return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            // Its account signed out: nothing to follow, and the closed
+            // connections mustn't be reached.
+            guard !store.isClosed else {
+                continuation.finish(throwing: LocalStoreError.closed)
+                return
+            }
             // No removeDuplicates: a store that moves away and back between
             // two fetches must still wake the writer, which compares with
             // what the composer holds.
@@ -494,7 +508,9 @@ extension OutboxSender: ComposerStorage {
                 .start(
                     in: writer,
                     scheduling: .async(onQueue: Self.composerQueue),
-                    onError: { continuation.finish(throwing: $0) },
+                    // Closed while followed: the closed connection's error
+                    // is the store's closing.
+                    onError: { continuation.finish(throwing: store.isClosed ? LocalStoreError.closed : $0) },
                     onChange: { continuation.yield($0) }
                 )
             continuation.onTermination = { _ in cancellable.cancel() }

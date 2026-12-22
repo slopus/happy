@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -12,7 +13,19 @@ import UIKit
 /// while it is on screen, off the main thread, and redraws only when what
 /// it shows changed; off screen it reads nothing. The recorder itself
 /// counts whether or not this page is open.
-final class ConnectionViewController: UIViewController {
+final class ConnectionViewController: UIViewController, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsConnection }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     enum Source {
         case agent(id: String)
         case legacy(AccountSession)
@@ -88,6 +101,7 @@ final class ConnectionViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
         visible = false
         timer?.invalidate()
         timer = nil
@@ -217,6 +231,11 @@ final class ConnectionViewController: UIViewController {
 
     /// Runs the row `id`'s action, as a finger on it would.
     func tapRow(_ id: String) {
+        if id == "open-portal" {
+            // Apple's check page over plain HTTP: the Wi-Fi answers it with its sign-in.
+            UIApplication.shared.open(ConnectivityDiagnosis.probeURL)
+            return
+        }
         guard id == "copy", let page else { return }
         UIPasteboard.general.string = page.diagnostics
         Haptics.play(.pick)
@@ -332,7 +351,7 @@ final class SparklineView: UIView {
         super.init(frame: frame)
         isOpaque = false
         contentMode = .redraw
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: SparklineView, _) in view.setNeedsDisplay() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: SparklineView, _) in view.setNeedsDisplay() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

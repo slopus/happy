@@ -28,6 +28,8 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Tanca</string>
     <string name="scan_hint">Apunta la càmera al codi QR</string>
+    <string name="scan_hold_steady">Mantén la càmera fixa</string>
+    <string name="scan_h_failed">No s’ha pogut verificar la H. Prova un codi nou o escaneja el codi QR.</string>
     <string name="scan_open_settings">Obre els paràmetres</string>
     <string name="scan_torch_on">Encén la llanterna</string>
     <string name="scan_torch_off">Apaga la llanterna</string>
@@ -35,4 +37,6 @@
     <string name="scan_no_camera">Aquest dispositiu no té càmera. Enganxa l\'enllaç.</string>
     <string name="scan_camera_failed">No s\'ha pogut iniciar la càmera. Torna-ho a provar o enganxa l\'enllaç.</string>
     <string name="scan_explanation">Vincula aquest telèfon mentre configures Local Happy a l’ordinador, o més endavant a Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">T’agrada Happy fins ara?</string>
+    <string name="review_yeah">I tant!</string>
 </resources>

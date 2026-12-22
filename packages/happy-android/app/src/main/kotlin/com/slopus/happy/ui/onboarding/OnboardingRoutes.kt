@@ -94,11 +94,12 @@ fun NavGraphBuilder.onboardingRoutes(
 private fun Restore(graph: AppGraph, nav: NavHostController) {
     val link = viewModel { RestoreLink(graph) }
     val code by link.code.collectAsStateWithLifecycle()
+    com.slopus.happy.analytics.OnboardingStepShown(com.slopus.happy.analytics.OnboardingStep.RestoreAccount, surface = { graph.signInSurface() })
     RestoreScreen(
         code = code,
         onBack = { nav.popBackStack() },
-        onRetry = link::retry,
-        onUseSecretKey = { nav.navigate(RestoreManualRoute) },
+        onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); link.retry() },
+        onUseSecretKey = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.RestoreAccountEnterKey); nav.navigate(RestoreManualRoute) },
     )
 }
 

@@ -73,11 +73,20 @@ final class GenUIFixtureViewController: UIViewController {
         if width != self.width {
             self.width = width
             let traits = GenUITraits(text: nil, displayScale: traitCollection.displayScale)
-            block.load(document, width: width, traits: traits, files: GenUIFixturesViewController.folder.map(GenUIFolderFiles.init), runs: .reporting)
+            block.load(document, width: width, traits: traits, files: GenUIFixturesViewController.folder.map(GenUIFolderFiles.init), runs: runs)
         }
         let height = block.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         block.frame = CGRect(x: scroll.safeAreaInsets.left + margin, y: margin, width: width, height: height)
         scroll.contentSize = CGSize(width: scroll.bounds.width, height: height + 2 * margin)
+    }
+
+    /// Everything enabled; a handbook review is shown as on Happy Cloud to
+    /// someone who may apply it.
+    private var runs: GenUIRuns {
+        guard document.handbookApproval != nil else { return .reporting }
+        var runs = GenUIRuns(host: GenUIHost(server: .cluster, origin: true, secretActions: true, plugins: true, actionResults: true), sends: true, forms: true)
+        runs.handbook = GenUIHandbookRights(apply: true, security: true)
+        return runs
     }
 
     private func report(_ title: String, _ message: String) {

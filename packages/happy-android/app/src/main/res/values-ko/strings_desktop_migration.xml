@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_migration_close">닫기</string>
+    <string name="desktop_migration_desktop_title">Happy, 이제 데스크톱에서</string>
+    <string name="desktop_migration_desktop_body">원격 서버 멀티플레이어, 더 낮은 지연 시간, 향상된 첨부 파일 지원 등 많은 것이 새로워졌습니다. 꼭 옮겨 주세요! 5분 정도 걸리고, 머신이 여러 대라면 조금 더 걸립니다.</string>
+    <string name="desktop_migration_agent_connection_title">직접 연결로 전환</string>
+    <string name="desktop_migration_agent_connection_body">지금은 Happy 서버를 통해 Happy Agent를 사용하고 있습니다. 가장 낮은 지연 시간과 최신 기능을 위해 직접 연결하세요.</string>
+    <string name="desktop_migration_settings_step">Settings\u00A0›\u00A0Mobile\u00A0access로 이동하세요.</string>
+    <string name="desktop_migration_up_to_date">Happy Desktop이 최신 버전인지 확인하세요.</string>
+    <string name="desktop_migration_server_step">서버에서 Happy를 사용하고 있나요?</string>
+    <string name="desktop_migration_server_step_detail">Happy Desktop에서 해당 서버를 선택하고 코드를 스캔하세요.\n새 원격 서버를 설정하려면 Happy Desktop의 Chief of Staff 봇에게 요청하세요.</string>
+    <string name="desktop_migration_learn_more">자세히 알아보기</string>
+    <string name="desktop_migration_server_code_title">Happy 서버 코드입니다</string>
+    <string name="desktop_migration_server_code_body">이 코드는 컴퓨터를 직접 연결하지 않고 Happy 서버를 통해 연결합니다. Happy Desktop에 직접 연결 코드가 표시되면 그 코드를 스캔하세요. Happy Desktop을 업데이트해야 할 수도 있습니다.</string>
+    <string name="desktop_migration_link_anyway">그래도 연결</string>
+</resources>

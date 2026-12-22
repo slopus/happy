@@ -25,6 +25,7 @@ import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.start.StartWarmup
 import com.slopus.happy.ui.theme.AppNightMode
 import com.slopus.happy.ui.theme.paintWindow
+import androidx.compose.ui.graphics.toArgb
 import androidx.profileinstaller.ProfileInstaller
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val built = ready.await()
             seedChat(built)
+            // The system's language or Happy's App info > Language may have changed since the last activity.
+            built.language.refresh()
             graph.value = built
             // Start's shaders and grain, made off the main thread while its first frame is put together.
             if (built.openAccount.value == OpenAccount.None) StartWarmup.warm(this@MainActivity)
@@ -108,7 +111,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val shown by graph.collectAsState()
             shown?.let { CompositionLocalProvider(LocalAfterStart provides afterStart) {
-                HappyApp(it, onNavigationReady = ::navigationReady, onDarkThemeChange = ::showTheme)
+                HappyApp(it, onNavigationReady = ::navigationReady, onDarkThemeChange = ::showTheme, onWindowBackground = ::showWindow)
             } }
         }
     }
@@ -138,12 +141,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private var shownDark: Boolean? = null
+    private var shownWindow: Int? = null
 
     /** [HappyApp]'s theme, before its first frame is drawn and on every change ([paintWindow]). */
     private fun showTheme(dark: Boolean) {
         if (shownDark == dark) return
         shownDark = dark
-        paintWindow(dark)
+        paintWindow(dark, shownWindow ?: AppNightMode.windowBackground(dark))
+    }
+
+    /** The theme's window colour: a library theme's grouped background ([paintWindow]). */
+    private fun showWindow(color: androidx.compose.ui.graphics.Color) {
+        val argb = color.toArgb()
+        if (shownWindow == argb) return
+        shownWindow = argb
+        shownDark?.let { paintWindow(it, argb) }
     }
 
     /** Both homes and the first screen report it once their rows (or loader) are drawn. */
@@ -181,13 +193,20 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        // In front again: Stripe's page, if it was over the app, is gone (closed by hand, or done).
+        com.slopus.happy.ui.browser.StripePage.back()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!oauthCallback(intent)) DeepLinks.offer(intent)
     }
 
     /**
-     * The browser coming back to a team server sign-in
+     * ChatGPT's sign-in page sending the person back ([com.slopus.happy.agent.LoopbackServer.RETURN]),
+     * or the browser coming back to a team server sign-in
      * ([ServerSignInFlow.REDIRECT_URI]): handed to the sign-in in progress,
      * if this process still has it (its verifier was in memory only), and
      * never treated as a Happy link. Bringing this activity up closes the
@@ -195,6 +214,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun oauthCallback(intent: Intent?): Boolean {
         val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return false
+        // ChatGPT's sign-in page's way back (agent/Loopback.kt): coming to the front is all it asks.
+        if (uri == com.slopus.happy.agent.LoopbackServer.RETURN) return true
+        // Stripe's page done: coming to the front closes it, and the step reads what the server says.
+        if (com.slopus.happy.ui.browser.StripePage.returned(uri)) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
         val ready = (application as HappyApplication).graphReady
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)

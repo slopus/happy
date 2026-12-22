@@ -18,6 +18,15 @@ final class ProviderChooser {
     /// The sign-ins the server runs (`codex`, `claude`); empty until read,
     /// and when it has none yet.
     var offer = CloudAddOffer()
+    /// The plugins' providers (`pluginProviders`): those not yet added that
+    /// the person may manage are offered, each by its name and logo.
+    var plugins: [PluginProvider] = []
+    private weak var page: SettingsPageViewController?
+    /// Their logos: one read redraws the chooser and the screen it is over.
+    private lazy var art = PluginArt(session: session) { [weak self] in
+        self?.page?.reload()
+        self?.changed()
+    }
 
     init(session: Session, host: UIViewController, added: @escaping () -> Void, changed: @escaping () -> Void = {}) {
         self.session = session
@@ -41,28 +50,68 @@ final class ProviderChooser {
         host?.present(navigation, animated: true)
     }
 
+    /// The plugins' providers the chooser offers.
+    var addablePlugins: [PluginProvider] { plugins.filter { $0.canManage && !$0.added } }
+
     /// The families, each with a line for its ways; one with two ways
-    /// asks which next, in the same sheet.
+    /// asks which next, in the same sheet. Under them, each plugin's
+    /// provider not yet added, which opens its models.
     func chooser(destination: CloudProvider.Destination? = nil) -> SettingsPageViewController {
         typealias Text = Strings.Providers
         let families = families
-        let page = SettingsPageViewController(title: Text.add) { [weak self] in
-            [families.map { family in
+        let page = SettingsPageViewController(title: Text.add, screen: .providerAdd) { [weak self] in
+            let ways = families.map { family in
                 var row = SettingsRow(id: "provider-family-\(family.kind.rawValue)", title: Text.family(family.kind))
                 row.subtitle = Text.ways(family)
                 Self.mark(family.kind, on: &row)
                 row.accessory = family.methods.count > 1 ? .chevron : .none
                 row.action = { self?.pick(family, destination: destination) }
                 return row
-            }]
+            }
+            var plugins = self?.pluginRows() ?? []
+            if !plugins.isEmpty { plugins[0].header = Text.plugins }
+            return [ways, plugins].filter { !$0.isEmpty }
         }
         page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak page] _ in
             page?.dismiss(animated: true)
         })
+        self.page = page
         return page
     }
 
+    /// A plugin's provider: its name and logo, the plugin's glyph until it has one.
+    func pluginRow(_ provider: PluginProvider, scale: CGFloat) -> SettingsRow {
+        var row = SettingsRow(id: "provider-plugin-\(provider.id)", title: provider.name, icon: ("plugin", .blue))
+        if let image = art.image(provider.image, points: SettingsLayout.Metrics.tile, scale: scale) {
+            row.image = image
+            row.squareImage = true
+        }
+        return row
+    }
+
+    private func pluginRows() -> [SettingsRow] {
+        let scale = page?.traitCollection.displayScale ?? 3
+        return addablePlugins.map { provider in
+            var row = pluginRow(provider, scale: scale)
+            row.action = { [weak self] in self?.choose(provider) }
+            return row
+        }
+    }
+
+    /// Its models, in the chooser's sheet; added, the sheet goes.
+    private func choose(_ provider: PluginProvider) {
+        let models = PluginProviderModelsViewController(session: session, provider: provider) { [weak self] saved in
+            guard let self else { return }
+            if let index = plugins.firstIndex(where: { $0.id == saved.id }) { plugins[index] = saved }
+            host?.presentedViewController?.dismiss(animated: true)
+            added()
+        }
+        (host?.presentedViewController as? UINavigationController)?.pushViewController(models, animated: true)
+    }
+
     private func pick(_ family: ProviderFamily, destination: CloudProvider.Destination?) {
+        // ChatGPT's sheet holds both of its ways, the plan's button inline.
+        if family.kind == .chatGPT { return add(.signIn, destination: destination) }
         if family.methods.count == 1, let method = family.methods.first { return add(method, destination: destination) }
         typealias Text = Strings.Providers
         let ways = SettingsPageViewController(title: Text.family(family.kind)) { [weak self] in
@@ -101,32 +150,16 @@ final class ProviderChooser {
         }
     }
 
-    /// ChatGPT's and Claude's own marks on a tile; Grok and Custom a glyph.
+    /// ChatGPT's, Claude's and Grok's own marks on a tile
+    /// (`ProviderAccountMark`); Custom a glyph.
     private static func mark(_ kind: ProviderFamily.Kind, on row: inout SettingsRow) {
         switch kind {
-        case .chatGPT: row.icon = ("sparkles-outline", .green); row.image = chatGPTTile
-        case .claude: row.icon = ("sparkles-outline", .orange); row.image = claudeTile
-        case .grok: row.icon = ("flash-outline", .gray)
+        case .chatGPT: row.icon = ("sparkles-outline", .green); row.image = ProviderAccountMark.codex
+        case .claude: row.icon = ("sparkles-outline", .orange); row.image = ProviderAccountMark.claude
+        case .grok: row.icon = ("sparkles-outline", .gray); row.image = ProviderAccountMark.grok
         case .custom: row.icon = ("code-slash-outline", .blue)
         }
         row.squareImage = row.image != nil
-    }
-
-    // Drawn once: a new picture on every reload would dissolve in again.
-    private static let chatGPTTile = tile("icon-gpt", Palette.settingsTileGreen)
-    private static let claudeTile = tile("icon-claude", Palette.settingsTileOrange)
-
-    private static func tile(_ name: String, _ fill: ColorToken) -> UIImage? {
-        guard let mark = UIImage.happy(name) else { return nil }
-        let side = SettingsLayout.Metrics.tile, size = SettingsLayout.Metrics.glyph * 0.9
-        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-            UIColor(fill).setFill()
-            UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: side, height: side), cornerRadius: SettingsLayout.Metrics.tileRadius).fill()
-            let fit = min(size / mark.size.width, size / mark.size.height)
-            let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
-            mark.withTintColor(.white, renderingMode: .alwaysOriginal)
-                .draw(in: CGRect(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2, width: drawn.width, height: drawn.height))
-        }
     }
 
     /// The team's own provider: owners with `providers.manage` only.
@@ -147,7 +180,7 @@ final class ProviderChooser {
         if page == .providersAdd || page == .providers { return page == .providers ? () : choose(destination: destination) }
         // A way this server doesn't offer (a link from elsewhere): the chooser.
         let offered = switch page {
-        case .providersAddOpenAI: offer.signIns.contains(.codex)
+        case .providersAddOpenAI: offer.signIns.contains(.codex) || offer.apiKeys
         case .providersAddAnthropic: offer.setupToken
         case .providersAddAPIKey: offer.apiKeys
         default: false
@@ -161,7 +194,7 @@ final class ProviderChooser {
         }) { [weak self] in self?.added() }
         switch page {
         case .providersAddOpenAI:
-            host.navigationController?.pushViewController(DeviceSignInViewController(flows: flows), animated: true)
+            openChatGPT(destination: picked, on: host)
         case .providersAddAnthropic:
             host.navigationController?.pushViewController(ClaudeSignInViewController(flows: flows), animated: true)
         case .providersAddAPIKey:
@@ -169,6 +202,33 @@ final class ProviderChooser {
         default:
             break
         }
+    }
+
+    /// ChatGPT's sheet, as onboarding shows it: where it is kept, its plan
+    /// or an API key, and the plan's one button, which opens OpenAI's page
+    /// over the app right there.
+    private func openChatGPT(destination: CloudProvider.Destination, on host: UIViewController) {
+        let listed = ProviderRow(provider: .chatGPT, accounts: 0, ways: (offer.signIns.contains(.codex) ? [.plan] : []) + (offer.apiKeys ? [.key] : []))
+        let client = session.client
+        Task { @MainActor [weak self, weak host] in
+            let row = await ChatGPTSignIn.offered(listed, client: client)
+            guard let self, let host, host.presentedViewController == nil else { return }
+            guard !row.ways.isEmpty else { return Alerts.show(Strings.Providers.notAvailable, nil, on: host) }
+            presentChatGPT(row, destination: destination, on: host)
+        }
+    }
+
+    private func presentChatGPT(_ row: ProviderRow, destination: CloudProvider.Destination, on host: UIViewController) {
+        let server = session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
+            ?? (session.computerName.isEmpty ? Strings.CloudOnboarding.yourServer : session.computerName)
+        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: [destination], server: server) { [weak self] _ in
+            self?.added()
+        }
+        sheet.unavailable = { [weak self] cli in
+            self?.offer.signIns.remove(cli)
+            self?.changed()
+        }
+        host.present(sheet.inSheet(), animated: true)
     }
 
     func chooseDestination(_ page: HappyLink.SettingsPage, vendor: String?) {

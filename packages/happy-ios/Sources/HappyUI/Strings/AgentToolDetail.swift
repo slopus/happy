@@ -9,65 +9,65 @@ import HappyCore
 extension Strings {
     enum ToolDetail {
         // ToolCallPreview.tsx `presentationTitle`
-        static let terminal = "Terminal"
-        static let fileEdit = "File edit"
-        static let toolCall = "Tool call"
-        static let exploration = "Exploration"
-        static let search = "Search"
-        static let web = "Web page"
-        static let subagent = "Subagent"
-        static let plan = "Plan"
-        static let message = "Message"
-        static let question = "Question"
-        static let compaction = "Context compaction"
-        static let media = "Shown to you"
+        static var terminal: String { L.native_toolDetail_terminal }
+        static var fileEdit: String { L.native_toolDetail_fileEdit }
+        static var toolCall: String { L.native_toolDetail_toolCall }
+        static var exploration: String { L.native_toolDetail_exploration }
+        static var search: String { L.native_toolDetail_search }
+        static var web: String { L.native_toolDetail_web }
+        static var subagent: String { L.native_toolDetail_subagent }
+        static var plan: String { L.native_toolDetail_plan }
+        static var message: String { L.native_toolDetail_message }
+        static var question: String { L.native_toolDetail_question }
+        static var compaction: String { L.native_toolDetail_compaction }
+        static var media: String { L.native_toolDetail_media }
 
         // ToolCallPreview.tsx `statusLabel`
-        static let running = "Running"
-        static let completed = "Completed"
-        static let failed = "Failed"
+        static var running: String { L.native_toolDetail_running }
+        static var completed: String { L.native_toolDetail_completed }
+        static var failed: String { L.native_toolDetail_failed }
 
-        static let command = "Command"
-        static let input = "Input"
-        static let output = "Output"
-        static let result = "Result"
-        static let error = "Error"
-        static let arguments = "Arguments"
-        static let prompt = "Prompt"
-        static let content = "Content"
-        static let explanation = "Explanation"
-        static let sources = "Sources"
-        static let operations = "Operations"
-        static let questions = "Questions"
-        static let patch = "Patch"
-        static let files = "Files"
-        static let review = "Review"
-        static let noOutput = "(no output)"
-        static let noAnswer = "No answer"
-        static let loading = "Reading the whole call…"
+        static var command: String { L.native_toolDetail_command }
+        static var input: String { L.native_toolDetail_input }
+        static var output: String { L.native_toolDetail_output }
+        static var result: String { L.native_toolDetail_result }
+        static var error: String { L.native_toolDetail_error }
+        static var arguments: String { L.native_toolDetail_arguments }
+        static var prompt: String { L.native_toolDetail_prompt }
+        static var content: String { L.native_toolDetail_content }
+        static var explanation: String { L.native_toolDetail_explanation }
+        static var sources: String { L.native_toolDetail_sources }
+        static var operations: String { L.native_toolDetail_operations }
+        static var questions: String { L.native_toolDetail_questions }
+        static var patch: String { L.native_toolDetail_patch }
+        static var files: String { L.native_toolDetail_files }
+        static var review: String { L.native_toolDetail_review }
+        static var noOutput: String { L.native_toolDetail_noOutput }
+        static var noAnswer: String { L.native_toolDetail_noAnswer }
+        static var loading: String { L.native_toolDetail_loading }
         /// A plan's line in the chat.
-        static func planProgress(done: Int, of total: Int) -> String { "plan · \(done) of \(total) done" }
+        static func planProgress(done: Int, of total: Int) -> String { L.native_toolDetail_planProgress(done: done, total: total) }
 
-        static let listed = "List"
-        static let read = "Read"
-        static let searched = "Search"
+        static var listed: String { L.native_toolDetail_listed }
+        static var read: String { L.native_toolDetail_read }
+        static var searched: String { L.native_toolDetail_searched }
 
-        static func omittedFiles(_ count: Int) -> String { "\(count) more \(count == 1 ? "file" : "files") not shown" }
-        static func omittedLines(_ count: Int) -> String { "\(count) more \(count == 1 ? "line" : "lines") not shown" }
+        static func omittedFiles(_ count: Int) -> String { L.native_toolDetail_omittedFiles(count: count) }
+        static func omittedLines(_ count: Int) -> String { L.native_toolDetail_omittedLines(count: count) }
 
         // The automatic reviewer (API.md "review").
-        static let allowed = "Allowed"
-        static let denied = "Denied"
-        static let unproven = "Not reviewed"
-        static let decision = "Decision"
-        static let risk = "Risk"
-        static let authorization = "Asked for"
-        static let access = "Access"
-        static let fullAccess = "Ran with Full access"
-        static let sandboxed = "Stayed in the sandbox"
-        static let reason = "Reason"
-        static let timedOut = "Timed out"
-        static let unavailable = "Unavailable"
+        static var allowed: String { L.native_toolDetail_allowed }
+        static var denied: String { L.native_toolDetail_denied }
+        static var unproven: String { L.native_toolDetail_unproven }
+        static var decision: String { L.native_toolDetail_decision }
+        static var risk: String { L.native_toolDetail_risk }
+        static var authorization: String { L.native_toolDetail_authorization }
+        static var access: String { L.native_toolDetail_access }
+        static var fullAccess: String { L.native_toolDetail_fullAccess }
+        static var sandboxed: String { L.native_toolDetail_sandboxed }
+        static var reason: String { L.native_toolDetail_reason }
+        static var timedOut: String { L.native_toolDetail_timedOut }
+        static var unavailable: String { L.native_toolDetail_unavailable }
 
         static func kind(_ kind: HappyCore.ToolDetail.Kind) -> String {
             switch kind {
@@ -104,7 +104,7 @@ extension Strings {
             case .arguments: arguments
             case .prompt: prompt
             case .message: message
-            case .description: "Description"
+            case .description: L.native_toolDetail_title_description
             case .content: content
             case .plan: plan
             case .explanation: explanation
@@ -124,13 +124,13 @@ extension Strings {
     }
 
     enum WorkspaceChanges {
-        static let changes = "Changes"
+        static var changes: String { L.native_workspaceChanges_changes }
         static func summary(files: Int, insertions: Int, deletions: Int) -> String {
-            var parts = ["\(files) \(files == 1 ? "file" : "files")"]
+            var parts = [L.native_workspaceChanges_files(count: files)]
             if insertions > 0 { parts.append("+\(insertions)") }
             if deletions > 0 { parts.append("\u{2212}\(deletions)") }
             return parts.joined(separator: " ")
         }
-        static let noRepository = "This workspace is not a Git repository."
+        static var noRepository: String { L.native_workspaceChanges_noRepository }
     }
 }

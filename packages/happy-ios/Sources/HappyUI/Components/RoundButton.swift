@@ -7,8 +7,12 @@ import UIKit
 /// `onTap` is the plain variant.
 public final class RoundButton: UIControl {
     public var title: String {
-        didSet { updateLabel() }
+        didSet { updateLabel(); onStateChange?() }
     }
+
+    /// Its title, shown, enabled or loading changed: for whoever shows it
+    /// elsewhere (a step's Skip in the bar).
+    var onStateChange: (() -> Void)?
 
     /// Shown beside the spinner while loading; without it the spinner
     /// replaces the title.
@@ -23,7 +27,7 @@ public final class RoundButton: UIControl {
 
     /// Set from outside (a screen-level busy state) or by `action`.
     public var isLoading = false {
-        didSet { updateLabel(); updateSpinner() }
+        didSet { updateLabel(); updateSpinner(); onStateChange?() }
     }
 
     /// The label's size, measured off the main thread for the width the
@@ -58,9 +62,70 @@ public final class RoundButton: UIControl {
         didSet { if isOutlined != oldValue { applyGlass() } }
     }
 
+    /// A glyph before the title, in the title's colour, the pair centred
+    /// together (a check before "Connected"); hidden while loading.
+    public var icon: UIImage? {
+        didSet {
+            iconView.image = icon?.withRenderingMode(.alwaysTemplate)
+            setNeedsLayout()
+        }
+    }
+
+    /// A filled pill's own colours, on either theme, for one on a ground
+    /// of its own (the plugins step's GitHub card); nil: the theme's.
+    public struct Colors: Equatable, Sendable {
+        public var fill: ColorToken
+        public var pressed: ColorToken
+        public var text: ColorToken
+
+        public init(fill: ColorToken, pressed: ColorToken, text: ColorToken) {
+            self.fill = fill
+            self.pressed = pressed
+            self.text = text
+        }
+    }
+
+    public var colors: Colors? {
+        didSet {
+            guard colors != oldValue, display == .filled else { return }
+            label.color = colors?.text ?? Palette.roundButtonText
+            spinner.color = UIColor(label.color)
+            updateBackground()
+            setNeedsLayout()
+        }
+    }
+
+    /// A filled pill in Happy Desktop's drifting rainbow (`RainbowFill`)
+    /// with its white, shadowed label, on either theme: the steps that send
+    /// a person to desktop's own rainbow button.
+    var rainbow = false {
+        didSet {
+            guard rainbow != oldValue, display == .filled else { return }
+            rainbowFill?.removeFromSuperview()
+            rainbowFill = nil
+            if rainbow {
+                let fill = RainbowFill()
+                insertSubview(fill, aboveSubview: background)
+                rainbowFill = fill
+            }
+            label.color = rainbow ? Self.rainbowText : colors?.text ?? Palette.roundButtonText
+            spinner.color = UIColor(label.color)
+            // CSS's `text-shadow: 0 1px 2px rgb(0 0 0 / 0.45)`.
+            label.layer.shadowColor = UIColor.black.cgColor
+            label.layer.shadowOpacity = rainbow ? 0.45 : 0
+            label.layer.shadowOffset = CGSize(width: 0, height: 1)
+            label.layer.shadowRadius = 1
+            updateBackground()
+            setNeedsLayout()
+        }
+    }
+    private static let rainbowText = ColorToken(light: .white, dark: .white)
+    private var rainbowFill: RainbowFill?
+
     let background = UIView()
     private var glassView: UIVisualEffectView?
     let label: StyledLabel
+    private let iconView = UIImageView()
     let spinner = UIActivityIndicatorView(style: .medium)
 
     public init(title: String, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled) {
@@ -79,15 +144,17 @@ public final class RoundButton: UIControl {
         label.isUserInteractionEnabled = false
         spinner.color = UIColor(display == .filled ? Palette.roundButtonText : Palette.textSecondary)
         spinner.hidesWhenStopped = true
+        iconView.isUserInteractionEnabled = false
         addSubview(background)
         addSubview(label)
+        addSubview(iconView)
         addSubview(spinner)
         updateBackground()
         updateLabel()
         isAccessibilityElement = true
         accessibilityTraits = .button
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateBackground() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.updateBackground() }
     }
 
     @available(*, unavailable)
@@ -105,7 +172,7 @@ public final class RoundButton: UIControl {
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
         let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -117,11 +184,20 @@ public final class RoundButton: UIControl {
         let layout = layout(width: bounds.width)
         background.setLayoutFrame(CGRect(origin: .zero, size: layout.size))
         background.layer.cornerRadius = layout.cornerRadius
+        if let rainbowFill {
+            rainbowFill.frame = background.frame
+            rainbowFill.layer.cornerRadius = layout.cornerRadius
+        }
         if let glassView {
             glassView.frame = background.frame
             glassView.cornerConfiguration = .corners(radius: .fixed(Double(layout.cornerRadius)))
         }
         label.setLayoutFrame(layout.label)
+        iconView.isHidden = layout.icon == nil
+        if let frame = layout.icon {
+            iconView.tintColor = UIColor(label.color)
+            iconView.setLayoutFrame(frame)
+        }
         if let frame = layout.spinner { spinner.setLayoutFrame(frame) }
     }
 
@@ -130,7 +206,17 @@ public final class RoundButton: UIControl {
     }
 
     public override var isEnabled: Bool {
-        didSet { alpha = isEnabled ? 1 : 0.5 }
+        didSet { updateBackground(); setNeedsLayout(); onStateChange?() }
+    }
+
+    /// The theme's filled pill greys out when disabled, opaque so what
+    /// scrolls under a pinned action never shows through; the rest fade.
+    private var greysWhenDisabled: Bool {
+        display == .filled && glass == nil && !isOutlined && colors == nil
+    }
+
+    public override var isHidden: Bool {
+        didSet { if isHidden != oldValue { onStateChange?() } }
     }
 
     /// Small buttons answer a little outside their frame, like hitSlop.
@@ -157,7 +243,18 @@ public final class RoundButton: UIControl {
         setNeedsLayout()
     }
 
+    /// The dim last given for being disabled. The alpha is set only when
+    /// that changes: a screen that hides the button by its alpha (the
+    /// onboarding chat's Complete) keeps it hidden through a press, a
+    /// theme change or the light/dark snapshots iOS takes on backgrounding.
+    private var dimmed: CGFloat = 1
+
     private func updateBackground() {
+        let dim: CGFloat = isEnabled || greysWhenDisabled ? 1 : 0.5
+        if dim != dimmed {
+            dimmed = dim
+            alpha = dim
+        }
         background.layer.borderWidth = isOutlined ? 1.5 : 0
         if isOutlined {
             background.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
@@ -169,9 +266,18 @@ public final class RoundButton: UIControl {
             glassView.alpha = isHighlighted ? 0.7 : 1
             return
         }
+        if let rainbowFill {
+            background.backgroundColor = .clear
+            rainbowFill.alpha = isHighlighted ? 0.85 : 1
+            return
+        }
         switch display {
+        case .filled where !isEnabled && greysWhenDisabled:
+            background.backgroundColor = UIColor(Palette.roundButtonFillDisabled)
+            label.color = Palette.roundButtonTextDisabled
         case .filled:
-            background.backgroundColor = UIColor(isHighlighted ? Palette.roundButtonFillPressed : Palette.roundButtonFill)
+            background.backgroundColor = UIColor(isHighlighted ? colors?.pressed ?? Palette.roundButtonFillPressed : colors?.fill ?? Palette.roundButtonFill)
+            label.color = colors?.text ?? Palette.roundButtonText
         case .inverted:
             background.backgroundColor = isHighlighted ? UIColor(Palette.surfacePressedOverlay) : .clear
         }

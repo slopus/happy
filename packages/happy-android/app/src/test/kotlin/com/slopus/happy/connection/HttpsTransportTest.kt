@@ -59,6 +59,26 @@ class HttpsTransportTest {
             } finally { transport.close() }
         }
     }
+    @Test fun cloudStreamDeadlineCoversHeadersAndAnIdleAttachmentReleasesItsSocket() = runBlocking {
+        val (serverKeys, clientRoots) = certificates()
+        server(serverKeys).use { server ->
+            val transport = HttpsTransport(AgentOrigin.parse("https://localhost:${server.port}"), clientRoots.sslSocketFactory(), attachmentIdleMillis = 500)
+            val client = com.slopus.happy.agent.AgentClient(transport, "token", cloud = true)
+            try {
+                server.enqueue(MockResponse.Builder().headersDelay(2, TimeUnit.SECONDS).body("late").build())
+                try { client.eventsWithDeadline(null, 500); fail("stream headers waited past their deadline") }
+                catch (e: AgentConnectionException) { assertEquals(AgentConnectionException.Reason.Unavailable, e.reason) }
+                currentCoroutineContext().ensureActive()
+                server.enqueue(MockResponse.Builder().bodyDelay(2, TimeUnit.SECONDS).body("late").build())
+                try { client.sendBytes("PUT", "/v0/agents/a/attachments/file", byteArrayOf(1), emptyMap()); fail("idle upload did not time out") }
+                catch (e: AgentConnectionException) { assertEquals(AgentConnectionException.Reason.Unavailable, e.reason) }
+                currentCoroutineContext().ensureActive()
+                server.enqueue(MockResponse.Builder().body("recovered").build())
+                assertEquals("recovered", client.send("GET", "/v0/health").text)
+            } finally { transport.close() }
+        }
+    }
+
     private fun certificates(host: String = "localhost"): Pair<HandshakeCertificates, HandshakeCertificates> {
         val certificate = HeldCertificate.Builder().commonName(host).addSubjectAlternativeName(host).build()
         return HandshakeCertificates.Builder().heldCertificate(certificate).build() to

@@ -24,6 +24,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.ConfigError
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
 import com.slopus.happy.plugins.PluginAuthMethod
@@ -72,26 +75,41 @@ class PluginActs {
         private set
     var refusal by mutableStateOf<PluginRefusal?>(null)
 
-    /** Runs [act] unless another is under way; true when it worked. */
-    suspend fun run(what: String, act: suspend () -> Unit): Boolean {
+    /** Runs [act] unless another is under way; true when it worked. A change the person asked for names its [action] for analytics. */
+    suspend fun run(what: String, action: ConfigAction? = null, act: suspend () -> Unit): Boolean {
         if (pending != null) return false
         pending = what
         refusal = null
+        val attempt = action?.let { Analytics.config(it) }
         return try {
             act()
+            attempt?.ok()
             true
         } catch (e: CancellationException) {
+            attempt?.cancelled()
             throw e
         } catch (e: PluginsException) {
+            attempt?.failed(configError(e.refusal))
             refusal = e.refusal
             false
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            attempt?.failed(com.slopus.happy.analytics.configError(e))
             refusal = PluginRefusal.Failed
             false
         } finally {
             pending = null
         }
     }
+}
+
+/** A plugin's refusal as `config_ended` names it. */
+private fun configError(refusal: PluginRefusal): ConfigError = when (refusal) {
+    is PluginRefusal.Fields -> ConfigError.InvalidInput
+    PluginRefusal.Forbidden -> ConfigError.Forbidden
+    PluginRefusal.NotFound -> ConfigError.NotFound
+    PluginRefusal.Unsupported -> ConfigError.Unsupported
+    is PluginRefusal.Said -> ConfigError.Refused
+    PluginRefusal.Failed -> ConfigError.Unknown
 }
 
 /** A refusal that isn't about one field, said in our words, or the server's own. */

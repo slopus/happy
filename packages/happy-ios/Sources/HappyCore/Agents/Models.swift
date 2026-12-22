@@ -16,6 +16,18 @@ public struct ModelCatalog: Equatable, Sendable {
             self.id = id
             self.label = label
         }
+
+        public static let ultrafast = "ultrafast"
+
+        /// The server's word for a tier it named in no menu (`service_tiers::label`).
+        public static func defaultLabel(_ id: String?) -> String {
+            switch id {
+            case nil: L.native_models_regular
+            case "priority": L.native_models_fast
+            case ultrafast: L.native_models_ultrafast
+            case let id?: id.prefix(1).uppercased() + id.dropFirst()
+            }
+        }
     }
 
     public struct Model: Equatable, Sendable {
@@ -33,8 +45,11 @@ public struct ModelCatalog: Equatable, Sendable {
         /// The measured size at which the daemon compacts on its own, below
         /// the window; nil from an older daemon or a model without one.
         public var autoCompactWindow: Int?
+        /// The exact name sent to the endpoint, for a model of a team's own
+        /// provider (`wire`); nil for every other.
+        public var wire: String?
 
-        public init(id: String, name: String, efforts: [String], defaultEffort: String, serviceTiers: [String] = [], speeds: [Speed] = [], contextWindow: Int? = nil, autoCompactWindow: Int? = nil) {
+        public init(id: String, name: String, efforts: [String], defaultEffort: String, serviceTiers: [String] = [], speeds: [Speed] = [], contextWindow: Int? = nil, autoCompactWindow: Int? = nil, wire: String? = nil) {
             self.id = id
             self.name = name
             self.efforts = efforts
@@ -43,12 +58,58 @@ public struct ModelCatalog: Equatable, Sendable {
             self.speeds = speeds
             self.contextWindow = contextWindow
             self.autoCompactWindow = autoCompactWindow
+            self.wire = wire
+        }
+
+        /// This model as a Happy Cloud connection serves it (`tiers`, the
+        /// connection's `serviceTiers` for it): Regular, then each tier in
+        /// the server's order, in the words the server gave them in
+        /// `labels` or its own.
+        public func served(at tiers: [String], labels: [String: String] = [:]) -> Model {
+            var model = self
+            model.serviceTiers = tiers
+            var ids: [String?] = [nil]
+            for tier in tiers where !ids.contains(tier) { ids.append(tier) }
+            model.speeds = ids.map { id in
+                speeds.first { $0.id == id } ?? Speed(id: id, label: id.flatMap { labels[$0] } ?? Speed.defaultLabel(id))
+            }
+            return model
+        }
+    }
+
+    /// What the server groups a provider under in the pickers (`group`):
+    /// one section per group, titled with its name. Sections go
+    /// subscriptions, then API keys, then plugins.
+    public struct Group: Equatable, Sendable {
+        public enum Kind: String, Sendable { case subscription, api, plugin }
+
+        public var id: String
+        public var name: String
+        /// Nil for a kind this app doesn't know: it sorts after the rest.
+        public var kind: Kind?
+        public var image: PluginImage?
+
+        public init(id: String, name: String, kind: Kind?, image: PluginImage? = nil) {
+            self.id = id
+            self.name = name
+            self.kind = kind
+            self.image = image
+        }
+
+        /// A `group` object as the server sends it; nil without an id.
+        public init?(_ value: JSONValue?) {
+            guard let value, let id = value["id"]?.stringValue, !id.isEmpty else { return nil }
+            self.init(
+                id: id, name: value["name"]?.stringValue ?? id, kind: value["kind"]?.stringValue.flatMap(Kind.init(rawValue:)),
+                image: value["image"]?["digest"]?.stringValue.map { PluginImage(digest: $0, thumbhash: value["image"]?["thumbhash"]?.stringValue) }
+            )
         }
     }
 
     public struct Provider: Equatable, Sendable {
         public var id: String
-        /// The account's friendly name ("Current CLI"), when it has one.
+        /// What the server calls it ("Current CLI", "Happy"): the pickers'
+        /// heading for it, shown as it is. Its ID when it has none.
         public var name: String?
         /// The service it is an account of ("claude", "codex").
         public var type: String
@@ -59,8 +120,11 @@ public struct ModelCatalog: Equatable, Sendable {
         /// Its switched-on models the daemon keeps out of the pickers (a
         /// reference's `hidden`); a selection on one still works.
         public var hiddenModels: [String]
+        /// The pickers' section it is in; nil from an older server: then
+        /// it is a section of its own.
+        public var group: Group?
 
-        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = []) {
+        public init(id: String, name: String?, type: String, enabled: Bool, hidden: Bool, models: [Model], hiddenModels: [String] = [], group: Group? = nil) {
             self.id = id
             self.name = name
             self.type = type
@@ -68,6 +132,7 @@ public struct ModelCatalog: Equatable, Sendable {
             self.hidden = hidden
             self.models = models
             self.hiddenModels = hiddenModels
+            self.group = group
         }
 
         /// Switched off, or on with nothing to offer: its models can't be picked.
@@ -116,7 +181,8 @@ public struct ModelCatalog: Equatable, Sendable {
                 speeds: speeds,
                 // The window is the model's own, whichever account serves it.
                 contextWindow: definition["contextWindow"]?.numberValue.map { Int($0) },
-                autoCompactWindow: definition["autoCompactWindow"]?.numberValue.map { Int($0) }
+                autoCompactWindow: definition["autoCompactWindow"]?.numberValue.map { Int($0) },
+                wire: (reference?["wire"] ?? definition["wire"])?.stringValue
             )
         }
         let modelOrder = JSONKeyOrder.keys(in: data, at: ["config", "models"])
@@ -139,7 +205,8 @@ public struct ModelCatalog: Equatable, Sendable {
                     models: references.compactMap { reference in
                         reference["id"]?.stringValue.flatMap { model($0, reference) }
                     },
-                    hiddenModels: references.filter { $0["hidden"]?.boolValue == true }.compactMap { $0["id"]?.stringValue }
+                    hiddenModels: references.filter { $0["hidden"]?.boolValue == true }.compactMap { $0["id"]?.stringValue },
+                    group: Group(provider["group"])
                 )
             }
         )
@@ -183,6 +250,16 @@ public struct ModelCatalog: Equatable, Sendable {
         return AgentWire.Mode(providerId: providerId, modelId: modelId, effort: effort, serviceTier: tier, permissionMode: current.permissionMode)
     }
 
+    /// The computer can withdraw an effort for one account while a draft is open.
+    public func reconcileEffort(_ mode: AgentWire.Mode) -> AgentWire.Mode {
+        guard let provider = provider(mode.providerId), !provider.isDisabled,
+              let model = provider.models.first(where: { $0.id == mode.modelId }),
+              !model.efforts.contains(mode.effort), mode.effort != model.defaultEffort else { return mode }
+        var next = mode
+        next.effort = model.defaultEffort
+        return next
+    }
+
     /// `happyAgentSelectionServiceTierReconcile`: the mode without a speed
     /// its account no longer offers, as the computer may take one back
     /// (`config.updated`); the default route then, as desktop's draft has it.
@@ -202,10 +279,12 @@ public struct ModelCatalog: Equatable, Sendable {
 }
 
 /// Desktop's `happyAgentComposerModelControlProps`, flattened for a phone:
-/// the services (one per provider type) with their accounts in catalog
-/// order, the models each lists, and what is selected. Desktop nests the
-/// accounts in the model menu and the efforts as its second row; the phone
-/// shows Model, Provider and Effort as three pickers of their own.
+/// one section per group the server puts providers in (`Group`), titled
+/// with its name, subscriptions first, then API keys, then plugins, then
+/// each provider without a group on its own; its accounts are its
+/// providers, by their names, and it lists the models of the one shown.
+/// Desktop nests the efforts as its model menu's second row; the phone
+/// shows Model and Effort as pickers of their own.
 public struct ModelMenus: Equatable, Sendable {
     public struct Choice: Equatable, Sendable {
         public var id: String
@@ -215,6 +294,12 @@ public struct ModelMenus: Equatable, Sendable {
         /// None on an account that is switched off or gone.
         public var speeds: [ModelCatalog.Speed]
         public var disabled: Bool
+        /// The exact name a team's own endpoint is sent (`Model.wire`).
+        public var wire: String? = nil
+
+        /// The Ultrafast speed's label where its account offers it: the
+        /// full model list marks it with a bolt.
+        public var ultrafast: String? { speeds.first { $0.id == ModelCatalog.Speed.ultrafast }?.label }
     }
 
     public struct Account: Equatable, Sendable {
@@ -230,6 +315,9 @@ public struct ModelMenus: Equatable, Sendable {
         /// The account whose models the service lists: the selected one when
         /// it is this service's, else the first that is switched on.
         public var account: String
+        /// Its accounts pool their sign-ins (a subscription's), so which a
+        /// chat starts on is a choice; an older server's, without groups, too.
+        public var pools = true
 
         public var shown: Account? { accounts.first { $0.id == account } ?? accounts.first }
     }
@@ -253,6 +341,7 @@ public struct ModelMenus: Equatable, Sendable {
     public init(catalog: ModelCatalog, selection: AgentWire.Mode) {
         self.selection = selection
         var services: [Service] = []
+        var ranks: [String: Int] = [:]
         var current: Choice?
         for provider in catalog.providers {
             let choices = provider.models.map { Self.choice($0, disabled: provider.isDisabled) }
@@ -267,19 +356,25 @@ public struct ModelMenus: Equatable, Sendable {
             }
             guard !offered.isEmpty else { continue }
             let account = Account(id: provider.id, label: provider.name ?? provider.id, models: offered)
-            if let index = services.firstIndex(where: { $0.id == provider.type }) {
+            // The server's group, else the provider alone.
+            let id = provider.group?.id ?? provider.id
+            if let index = services.firstIndex(where: { $0.id == id }) {
                 services[index].accounts.append(account)
                 if provider.id == selection.providerId { services[index].account = provider.id }
             } else {
-                services.append(Service(id: provider.type, label: Self.serviceName(provider.type), accounts: [account], account: provider.id))
+                services.append(Service(id: id, label: provider.group?.name ?? account.label, accounts: [account], account: provider.id,
+                                        pools: provider.group.map { $0.kind == .subscription } ?? true))
+                ranks[id] = Self.rank(provider.group)
             }
             // A switched-off account is listed, but a service opens on one that works.
-            if let index = services.firstIndex(where: { $0.id == provider.type }), !provider.isDisabled,
+            if let index = services.firstIndex(where: { $0.id == id }), !provider.isDisabled,
                catalog.provider(services[index].account)?.isDisabled == true,
                !services[index].accounts.contains(where: { $0.id == selection.providerId }) {
                 services[index].account = provider.id
             }
         }
+        // Subscriptions, API keys, plugins, then the rest, each in the server's order.
+        services = services.enumerated().sorted { (ranks[$0.element.id] ?? 3, $0.offset) < (ranks[$1.element.id] ?? 3, $1.offset) }.map(\.element)
         let selected = catalog.provider(selection.providerId)
         // An account removed from the configuration still names its model.
         if current == nil, let model = catalog.models.first(where: { $0.id == selection.modelId }) {
@@ -297,8 +392,19 @@ public struct ModelMenus: Equatable, Sendable {
         }
     }
 
+    /// Where a group's sections stand: subscriptions, API keys, plugins,
+    /// then a kind this app doesn't know and providers without a group.
+    static func rank(_ group: ModelCatalog.Group?) -> Int {
+        switch group?.kind {
+        case .subscription: 0
+        case .api: 1
+        case .plugin: 2
+        case nil: 3
+        }
+    }
+
     static func choice(_ model: ModelCatalog.Model, disabled: Bool) -> Choice {
-        Choice(id: model.id, label: model.name, efforts: model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled)
+        Choice(id: model.id, label: model.name, efforts: disabled ? [] : model.efforts, defaultEffort: model.defaultEffort, speeds: disabled ? [] : model.speeds, disabled: disabled, wire: model.wire)
     }
 
     /// The selected service, and its account.
@@ -347,15 +453,15 @@ public struct ModelMenus: Equatable, Sendable {
     /// `happyAgentThinkingLabel`.
     public static func effortName(_ level: String) -> String {
         switch level {
-        case "off": "Off"
+        case "off": L.native_models_off
         case "on": "On"
-        case "minimal": "Minimal"
-        case "low": "Low"
-        case "medium": "Medium"
-        case "high": "High"
-        case "xhigh": "Extra High"
-        case "max": "Maximum"
-        case "ultra": "Ultra"
+        case "minimal": L.native_models_minimal
+        case "low": L.native_models_low
+        case "medium": L.native_models_medium
+        case "high": L.native_models_high
+        case "xhigh": L.native_models_extraHigh
+        case "max": L.native_models_maximum
+        case "ultra": L.native_models_ultra
         default: level.prefix(1).uppercased() + level.dropFirst()
         }
     }

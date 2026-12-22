@@ -27,7 +27,7 @@ configFiles:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "2026.12.4"
+    MARKETING_VERSION: "2026.12.6"
     CURRENT_PROJECT_VERSION: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -93,9 +93,11 @@ targets:
         # Every variant has aps-environment "development", as the RN app's
         # expo-notifications plugin writes it; signing for distribution
         # replaces it with the profile's "production". Every variant
-        # opens Happy Cloud's invite links (applinks:happybases.com, whose
-        # site association lists /join only); production also has
-        # app.happy.engineering and link.happy.page.
+        # opens Happy Cloud's invite links (applinks:join.happy.engineering,
+        # and applinks:happybases.com, whose site association lists /join)
+        # and its servers' links (applinks:*.happybases.com, the Happy link
+        # paths); production also has app.happy.engineering and
+        # link.happy.page.
         #
         # HAPPY_GOOGLE_CLIENT is the variant's own iOS OAuth client for
         # Continue with Google (public, not a secret): the Info.plists make
@@ -116,7 +118,7 @@ targets:
           INFOPLIST_FILE: App/Info-Production.plist
           CODE_SIGN_ENTITLEMENTS: App/Happy-Production.entitlements
           HAPPY_GOOGLE_CLIENT: 902947412706-3a9fl74rsj3566r0a9i2310mgeu1qd09
-          CURRENT_PROJECT_VERSION: "177"
+          CURRENT_PROJECT_VERSION: "215"
   HappyMac:
     # Genuine AppKit/macOS SDK target. No UIKit, Catalyst or iPad binary.
     type: application
@@ -181,9 +183,12 @@ targets:
     platform: iOS
     sources:
       - path: Tests/HappyUIKitTests
+      - path: Tests/HappyTestSupport
       # Gen UI's compiled examples, laid out in GenUIRenderTests.
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder
+        buildPhase: resources
+      - path: Tests/HappyCoreTests/Fixtures/subscriptions.json
         buildPhase: resources
     dependencies:
       - package: HappyIOS
@@ -214,6 +219,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests/HappyUIKitHostedTests
+      - path: Tests/HappyTestSupport
       # The time scale both UIKit bundles read.
       - path: Tests/HappyUIKitTests/TestTime.swift
       # Gen UI's compiled examples, served as gen_ui artifacts.
@@ -228,6 +234,7 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.hosted-uikit-tests
+        INFOPLIST_KEY_NSPrincipalClass: HostedTestObserver
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/HappyUIKitTestHost.app/HappyUIKitTestHost"
         BUNDLE_LOADER: "$(TEST_HOST)"
   HappyChatHarness:
@@ -239,9 +246,12 @@ targets:
       - path: Harness
         excludes:
           - Info.plist
+      - path: Tests/HappyTestSupport
       # Gen UI's render documents and their images, as one folder (-genui).
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder
+        buildPhase: resources
+      - path: Tests/HappyCoreTests/Fixtures/subscriptions.json
         buildPhase: resources
     dependencies:
       - package: HappyIOS
@@ -263,6 +273,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests/HappyChatUITests
+      - path: Tests/HappyTestSupport
     dependencies:
       - target: HappyChatHarness
     settings:
@@ -275,6 +286,7 @@ targets:
     platform: iOS
     sources:
       - path: Tests/HappyDirectUITests
+      - path: Tests/HappyTestSupport
     dependencies:
       - target: Happy
     settings:

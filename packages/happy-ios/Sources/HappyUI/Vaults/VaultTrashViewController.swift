@@ -16,6 +16,8 @@ struct VaultTrashInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: Strings.Artifacts.DateWords
     var now = Date()
     var calendar = Calendar.current
@@ -103,7 +105,7 @@ final class VaultTrashViewController: UIViewController {
                 return true
             }
         })
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
     }
@@ -124,6 +126,7 @@ final class VaultTrashViewController: UIViewController {
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.now = Date()
         return input
     }
@@ -136,6 +139,7 @@ final class VaultTrashViewController: UIViewController {
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.words = next.words
             input.now = next.now
         }

@@ -154,6 +154,8 @@ fun TabletShell(
         val drawing = drawer != null && !shows
         if (panel.drawer != drawing) panel.drawer = drawing
         val drawerState = rememberDrawerState(DrawerValue.Closed)
+        val shortcuts = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+        LaunchedEffect(entry, drawing, drawerState.targetValue) { shortcuts?.revealed = null }
         val scope = rememberCoroutineScope()
         panel.onOpenDrawer = { if (panel.drawer) scope.launch { drawerState.open() } }
         LaunchedEffect(drawing) { if (!drawing) drawerState.snapTo(DrawerValue.Closed) }
@@ -168,7 +170,14 @@ fun TabletShell(
         val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
         val atRoot = home >= 0 && (screens.size == home + 1 || (screens.size == home + 2 && panel.opened(screens.last())))
 
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().pointerInput(shortcuts) {
+            // A tap outside all shortcut rows dismisses the action without consuming the tap.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                if (shortcuts?.insideDown != down.uptimeMillis) shortcuts?.revealed = null
+            }
+        }) {
             if (shows && !hidden) {
                 val width = TabletShellSpec.sidebarWidth(window.width)
                 val root = MainPanel.root(screens)
@@ -176,7 +185,7 @@ fun TabletShell(
                 val chat = root?.takeIf { it.destination.hasRoute<SessionRoute>() }?.savedStateHandle
                 val started by remember(root) { chat?.getStateFlow<String?>(COMPOSE_STARTED, null) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
                 val shown by remember(root) { chat?.getStateFlow<String?>(SHOWN_CHAT, null) ?: flowOf(null) }.collectAsStateWithLifecycle(null)
-                val selected = remember(root, started, shown) { root?.let(MainPanelKey::of) }
+                val selected = remember(root, started, shown, screens.lastOrNull()) { MainPanel.selected(screens) }
                 Box(Modifier.width(width).fillMaxHeight().testTag(SidebarTags.SIDEBAR)) {
                     CompositionLocalProvider(
                         LocalWindowLayout provides window.sidebar(width, direction),
@@ -199,8 +208,9 @@ fun TabletShell(
                     // back gesture inset at the window's edge stays the system's (predictive) back. Shut, only over a root.
                     gesturesEnabled = drawing && (drawerState.isOpen || (!gated && atRoot)),
                 ) {
-                    // Over a pushed screen (a chat, a page nested in Settings) a swipe toward the closed side goes back, as on iOS.
-                    val swipesBack = drawing && !atRoot && !gated
+                    // Over a pushed screen (a chat, a page nested in Settings) a swipe toward the closed side goes back, as on iOS;
+                    // never over a web page, whose sideways drags are its own (a map's pan).
+                    val swipesBack = drawing && !atRoot && !gated && screens.lastOrNull()?.let(panel::holdsDrags) != true
                     Box(if (swipesBack) Modifier.fillMaxSize().swipeBack(direction) { back?.onBackPressed() } else Modifier.fillMaxSize()) {
                         CompositionLocalProvider(
                             LocalWindowLayout provides detail,
@@ -208,6 +218,7 @@ fun TabletShell(
                             LocalMainPanel provides panel,
                             content = content,
                         )
+                        if (shortcuts?.revealed != null) BackHandler { shortcuts.revealed = null }
                     }
                 }
             }

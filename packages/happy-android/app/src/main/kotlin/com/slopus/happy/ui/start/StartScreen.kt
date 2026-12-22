@@ -122,7 +122,7 @@ object StartSpec {
 
 /**
  * The first screen, shown while there is no Happy account and no agent
- * connection; also Connect's (the account menu's and Settings',
+ * connection, on first launch too (Steve, 2026-12-14); also Connect's (the account menu's and Settings',
  * [com.slopus.happy.ui.connection.ConnectRoute]) with ✕ at the top left
  * ([onClose]): one screen asks where agents run, however the person comes
  * to it, as iOS's StartViewController. No header (Steve's exception,
@@ -212,7 +212,7 @@ fun StartScreen(
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {
-                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, onClose, Modifier.testTag(StartTags.CLOSE))
+                    StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); onClose() }, Modifier.testTag(StartTags.CLOSE))
                 }
                 Spacer(Modifier.weight(1f))
                 StartMore(
@@ -231,7 +231,7 @@ fun StartScreen(
 
 /**
  * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
- * then the "or" and Scan QR code ([OrScan]), 24 above the bottom inset;
+ * then the "or" and Scan QR code ([SecondaryWay]), 24 above the bottom inset;
  * as wide as Start's label, at least 280. Happy Cloud's sign-in measures
  * it, unseen ([tagged] false), to put its slides where these put the
  * first screen's.
@@ -250,50 +250,58 @@ internal fun StartActions(
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
-            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
+            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.start_toggle_cloud)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
             badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
-            onSelect = { onWay(StartWay.entries[it]) },
+            onSelect = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.WelcomeToggle)
+                onWay(StartWay.entries[it])
+            },
             modifier = Modifier.tag(StartTags.TOGGLE),
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
         RoundButton(
-            title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
+            title = stringResource(if (way == StartWay.Cloud) R.string.common_continue else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
             modifier = Modifier.tag(StartTags.CONNECT),
         )
-        OrScan(tint, onScan, enabled = !connecting, tagged = tagged)
+        SecondaryWay(tint, onScan, enabled = !connecting, tagged = tagged)
     }
 }
 
 /**
- * Under Start, the faint "or" and Scan QR code, a secondary pill of Start's
- * size (Happy Cloud's steps' secondary, [CloudSpec.SURFACE_ALPHA]): the
- * first screen's. [InstallDesktopScreen] keeps its room, unseen, so its
- * Scan falls where Start is.
+ * Under Start, the faint "or" ([lead]) and Scan QR code ([label]), a
+ * secondary pill of Start's size (Happy Cloud's steps' secondary,
+ * [CloudSpec.SURFACE_ALPHA]): the first screen's. [InstallDesktopScreen]
+ * has its own, "No computer handy?" over Continue on this phone, in the
+ * same room, so its Scan falls where Start is.
  */
 @Composable
-internal fun OrScan(tint: Color, onScan: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true) {
+internal fun SecondaryWay(
+    tint: Color, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true,
+    label: Int = R.string.onboarding_scan_button, tag: String = StartTags.SCAN,
+    lead: Int = R.string.start_or, leadTag: String = StartTags.OR,
+) {
     Column(modifier) {
         // Quiet, so either way in reads as fine.
         Text(
-            text = stringResource(R.string.start_or),
+            text = stringResource(lead),
             style = StartSpec.or,
             color = tint.copy(alpha = StartSpec.OR_ALPHA),
             textAlign = TextAlign.Center,
-            modifier = Modifier.then(if (tagged) Modifier.testTag(StartTags.OR) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
+            modifier = Modifier.then(if (tagged) Modifier.testTag(leadTag) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
         )
         RoundButton(
-            title = stringResource(R.string.onboarding_scan_button),
-            onClick = onScan,
+            title = stringResource(label),
+            onClick = onClick,
             enabled = enabled,
             display = RoundButtonDisplay.Inverted,
             contentColor = tint,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier)
+                .then(if (tagged) Modifier.testTag(tag) else Modifier)
                 .clip(RoundedCornerShape(percent = 50))
                 .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
         )
@@ -336,7 +344,7 @@ internal fun StartMore(
 ) {
     Box {
         var open by remember { mutableStateOf(false) }
-        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { open = true }, modifier)
+        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.More); open = true }, modifier)
         StartMenu(
             open = open,
             enabled = enabled,
@@ -383,6 +391,8 @@ internal fun StartMenu(
                     onClick()
                 },
                 modifier = Modifier.testTag(tag),
+                // The menu's max width cuts longer languages' labels (ru's Restore) on one line.
+                labelMaxLines = 2,
             )
         }
         if (onEnterLink != null) {
@@ -400,7 +410,7 @@ internal fun StartMenu(
             )
         }
         if (onRestore != null || onServer != null) HappyMenuDivider()
-        item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { help = true }
+        item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Help); help = true }
     }
     if (help) GetHelpAlert(onDismiss = { help = false })
 }

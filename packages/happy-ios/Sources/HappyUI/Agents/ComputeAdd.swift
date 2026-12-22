@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -47,7 +48,12 @@ final class ComputeAddFlow: NSObject, UIAdaptivePresentationControllerDelegate {
         let client = client
         creating = Task { @MainActor [weak self] in
             let result: Result<ComputeInstall, ComputeFailure>
-            do { result = .success(try await client.createComputerJoinToken(request)) }
+            do {
+                let install = try await SettingsAnalytics.change(.computerAdd, on: .computerAdd) {
+                    try await client.createComputerJoinToken(request)
+                }
+                result = .success(install)
+            }
             catch AgentClientError.invalidResponse { result = .failure(ComputeFailure(Strings.Compute.invalidInstall)) }
             catch { result = .failure(ComputeFailure(ComputeViewController.words(error))) }
             guard let self, !Task.isCancelled else { return }
@@ -89,6 +95,8 @@ final class ComputeAddFlow: NSObject, UIAdaptivePresentationControllerDelegate {
 /// how many agents it runs at once. A member may add only a private computer
 /// of their own, so shared is shown, greyed out.
 final class ComputeAccessViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .computerAdd }
+
     private let flow: ComputeAddFlow
 
     init(flow: ComputeAddFlow) {
@@ -171,6 +179,8 @@ final class ComputeAccessViewController: SettingsPageViewController {
 /// copy it, or the server and token where the server publishes no
 /// installer, and what running it does.
 final class ComputeInstallViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .computerAdd }
+
     let install: ComputeInstall
     private weak var flow: ComputeAddFlow?
     /// The row last copied, which says so.

@@ -19,18 +19,28 @@ sealed interface CloudInviteLink {
         private const val SCHEME_HOST = "cloud"
         private const val PATH = "/join"
 
+        /** Where invite links are sent from now on, `https://join.happy.engineering/#<token>`: the host's own page, `/`. */
+        const val JOIN_HOST = "join.happy.engineering"
+
+        /** A Happy Cloud server's name, the label left of the web host in its own invite link; lowercase as the cluster makes them. */
+        private val SERVER_NAME = Regex("[a-z0-9][a-z0-9-]{1,30}[a-z0-9]", RegexOption.IGNORE_CASE)
+        private const val JOIN_PATH = "/"
+
         /**
          * [link] as an invite link, by the one grammar every Happy client
-         * reads: `https://<webHost>/join#<token>` or
-         * `happy://cloud/join#<token>`, the scheme and host in any case,
-         * the raw path exactly `/join` (no `/join/`, nothing
-         * percent-encoded), and the token the whole fragment. A query is
+         * reads: a server's own `https://<name>.<webHost>/join#<token>`,
+         * `https://join.happy.engineering/#<token>` (the raw path
+         * exactly `/`), or the older `https://<webHost>/join#<token>` and
+         * `happy://cloud/join#<token>` (the raw path exactly `/join`: no
+         * `/join/`, nothing percent-encoded), the scheme and host in any
+         * case, and the token the whole fragment. A query is
          * ignored: links get decorated (`?utm_source=`), and a token is
          * never read from one.
          *
          * Null for anything that isn't that address: another host or path
-         * (the web host's `/` is the server picker and `<name>.<webHost>` a
-         * server's web app), user info, a port, and wherever the build has
+         * (the web host's `/` is the server picker and every other path of
+         * `<name>.<webHost>` a server's web app), a host more than one name
+         * deep, user info, a port, and wherever the build has
          * no Happy Cloud (a null [webHost]). At that address, a fragment
          * that is missing, misshapen or doubled (`#a#b`) is [Malformed].
          */
@@ -45,13 +55,20 @@ sealed interface CloudInviteLink {
                 return null
             }
             val host = uri.host ?: return null
-            val ours = when (uri.scheme?.lowercase()) {
-                "https" -> host.equals(webHost, ignoreCase = true)
-                SCHEME -> host.equals(SCHEME_HOST, ignoreCase = true)
-                else -> false
+            val path = when (uri.scheme?.lowercase()) {
+                "https" -> when {
+                    host.equals(JOIN_HOST, ignoreCase = true) -> JOIN_PATH
+                    host.equals(webHost, ignoreCase = true) -> PATH
+                    // A server's own invite link (Steve, 2026-12-13): https://<name>.<webHost>/join#<token>.
+                    host.endsWith(".$webHost", ignoreCase = true) &&
+                        SERVER_NAME.matches(host.dropLast(webHost.length + 1)) -> PATH
+                    else -> null
+                }
+                SCHEME -> PATH.takeIf { host.equals(SCHEME_HOST, ignoreCase = true) }
+                else -> null
             }
             // The authority is the host and nothing more: no user info, and no port, not even an empty one.
-            if (!ours || uri.rawAuthority != host || uri.rawPath != PATH) return null
+            if (path == null || uri.rawAuthority != host || uri.rawPath != path) return null
             return parts.getOrNull(1)?.takeIf(CloudInvite.TOKEN::matches)?.let(::CloudInvite) ?: Malformed
         }
     }

@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Espais</string>
+    <string name="spaces_space">Espai</string>
+    <string name="spaces_left">N’has sortit</string>
+    <string name="spaces_joined">Els meus espais</string>
+    <string name="spaces_draft_version">Esborrany v%1$d</string>
+    <string name="spaces_live_version">Publicat v%1$d</string>
+    <string name="spaces_search">Cerca espais</string>
+    <string name="spaces_no_matches">No hi ha espais coincidents.</string>
+    <string name="spaces_joined_empty">Aquí apareixeran els espais als quals t’uneixis.</string>
+    <string name="spaces_discover_empty">No hi ha més espais per descobrir.</string>
+    <string name="spaces_unavailable">Els espais no estan disponibles. Comprova la connexió i els permisos.</string>
+    <string name="spaces_conflict">Aquest espai ha canviat. Revisa l’última versió i torna-ho a provar.</string>
+    <string name="spaces_open_live">Obre la versió publicada</string>
+    <string name="spaces_open_draft">Previsualitza l’esborrany</string>
+    <string name="spaces_fork">Crea una còpia privada</string>
+    <string name="spaces_sharing">Gestiona l’accés</string>
+    <string name="spaces_publish">Publica l’esborrany</string>
+    <string name="spaces_confirm_publish">Tothom amb accés a «%1$s» veurà aquesta versió.</string>
+    <string name="spaces_confirm_discard">Vols descartar l’esborrany de «%1$s»? Aquesta acció no es pot desfer.</string>
+    <string name="spaces_everyone">Tothom d’aquest servidor</string>
+    <string name="spaces_only_owner">Només hi té accés la persona titular.</string>
+    <string name="spaces_memory">Accés a la memòria</string>
+    <string name="spaces_memory_preview">Memòria de la previsualització</string>
+    <string name="spaces_memory_missing">La memòria no està instal·lada en aquest servidor.</string>
+    <string name="spaces_memory_granted">«%1$s» pot llegir i modificar la memòria de l’equip en nom teu. Revocar l’escriptura restaura l’accés de només lectura.</string>
+    <string name="spaces_memory_read_only">«%1$s» només pot llegir la memòria de l’equip.</string>
+    <string name="spaces_memory_request">«%1$s» pot llegir la memòria de l’equip. Vols permetre que aquesta versió i les següents facin canvis en nom teu?</string>
+    <string name="spaces_memory_warning">Els canvis en aquesta previsualització afecten la memòria real de l’equip.</string>
+    <string name="spaces_memory_revoke">Revoca l’escriptura</string>
+    <string name="spaces_memory_allow">Permet l’escriptura</string>
+    <string name="spaces_remove_shortcut">Treu %1$s de la barra lateral</string>
+    <string name="spaces_preview_ended">Aquesta previsualització ha finalitzat. Torna a Artefactes per veure les versions disponibles.</string>
+    <string name="spaces_retrying">No s’ha pogut carregar aquest espai. S’està tornant a provar…</string>
+</resources>

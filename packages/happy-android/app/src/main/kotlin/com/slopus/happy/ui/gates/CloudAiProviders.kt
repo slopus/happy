@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,12 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +71,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +84,8 @@ import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.agent.CloudSignInHandle
 import com.slopus.happy.agent.CloudSignInRun
+import com.slopus.happy.ui.connection.FollowBrowserSignIn
+import com.slopus.happy.ui.connection.ChatGptFailureAlert
 import com.slopus.happy.agent.CustomProvider
 import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.HappyTextField
@@ -95,6 +105,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -112,27 +123,28 @@ enum class AiProvider(val vendors: Set<String>) {
     Custom(emptySet()),
 }
 
-/** One way to connect a provider: its plan's sign-in, a Claude setup token, or a key. */
+/** One way to connect a provider: ChatGPT's plan sign-in, a Claude setup token, or a key. */
 enum class AiWay { Plan, Token, Key }
 
 object AiProviderTags {
     const val SHEET = "cloudAi.sheet"
     const val CLOSE = "cloudAi.close"
-    const val SAVE_LINE = "cloudAi.saveLine"
-    const val SAVE_SWITCH = "cloudAi.saveSwitch"
     const val CODE = "cloudAi.code"
     const val COPY = "cloudAi.copy"
-    const val OPEN = "cloudAi.open"
     const val FIELD = "cloudAi.field"
     const val SUBMIT = "cloudAi.submit"
     const val ERROR = "cloudAi.error"
     const val DONE = "cloudAi.done"
     const val ANOTHER = "cloudAi.another"
     const val SUCCESS = "cloudAi.success"
+    /** The sheet's content at its one height ([AiProviderPanel]), and its actions at the foot. */
+    const val PANEL = "cloudAi.panel"
+    const val ACTIONS = "cloudAi.actions"
     fun row(provider: AiProvider) = "cloudAi.row.${provider.name}"
     fun accounts(provider: AiProvider) = "cloudAi.accounts.${provider.name}"
     fun addAnother(provider: AiProvider) = "cloudAi.addAnother.${provider.name}"
     fun way(way: AiWay) = "cloudAi.way.${way.name}"
+    fun mark(provider: AiProvider) = "cloudAi.mark.${provider.name}"
     fun field(name: String) = "cloudAi.field.$name"
 }
 
@@ -149,6 +161,12 @@ object AiProviderSpec {
     val sheetMarkGlyph = 20.dp
     val sheetClose = 32.dp
     val sheetPadding = 20.dp
+    /** Under the mark and name, over "Connect with" or the form. */
+    val headerGap = 20.dp
+    /** Under the sheet's actions, over the keyboard or the navigation bar (iOS's 16). */
+    val sheetFoot = 16.dp
+    /** Between what scrolls and the sheet's actions under it (iOS's 12 and 12). */
+    val actionsGap = 24.dp
     val pillHeight = 32.dp
 }
 
@@ -165,8 +183,8 @@ class InferenceHost(
     val allowed: List<CloudDestination>,
     /** Checks and keeps a key or setup token ([CloudProviders.addCredential]) in [to]'s connection for [vendor]. */
     val addCredential: suspend (to: CloudDestination, vendor: String, kind: String, secret: String) -> Unit,
-    /** A plan's sign-in for [vendor] into [to], not yet started. */
-    val signIn: (vendor: String, to: CloudDestination, scope: CoroutineScope) -> CloudSignInHandle,
+    /** ChatGPT's plan sign-in into [to], not yet started. */
+    val signIn: (to: CloudDestination, scope: CoroutineScope) -> CloudSignInHandle,
     val defineCustom: suspend (CustomProvider) -> Unit,
     val saveBedrockRegion: suspend (String) -> Unit,
     /** Something was connected: the connections and the gate are read again. */
@@ -192,7 +210,7 @@ internal fun aiWays(provider: AiProvider, capabilities: CloudCapabilities): List
     val key = AiWay.Key.takeIf { capabilities.apiKeys }
     return when (provider) {
         AiProvider.ChatGpt -> listOfNotNull(AiWay.Plan.takeIf { capabilities.codexSignIn }, key)
-        AiProvider.Claude -> listOfNotNull(AiWay.Plan.takeIf { capabilities.claudeSignIn }, AiWay.Token.takeIf { capabilities.claudeSetupToken }, key)
+        AiProvider.Claude -> listOfNotNull(AiWay.Token.takeIf { capabilities.claudeSetupToken }, key)
         AiProvider.Xai, AiProvider.Bedrock -> listOfNotNull(key)
         AiProvider.Custom -> emptyList()
     }
@@ -252,34 +270,36 @@ private fun aiKey(provider: AiProvider): AiKey = when (provider) {
 /** A way as the "Connect with" switch says it. */
 @Composable
 private fun wayLabel(provider: AiProvider, way: AiWay): String = when (way) {
-    AiWay.Plan -> stringResource(if (provider == AiProvider.Claude) R.string.cloud_ai_plan_claude else R.string.cloud_ai_plan_chatgpt)
+    AiWay.Plan -> stringResource(R.string.cloud_ai_plan_chatgpt)
     AiWay.Token -> stringResource(R.string.cloud_providers_setup_token)
     AiWay.Key -> stringResource(aiKey(provider).label)
 }
 
 @Composable
 private fun wayNote(provider: AiProvider, way: AiWay): String = when (way) {
-    AiWay.Plan -> stringResource(if (provider == AiProvider.Claude) R.string.cloud_ai_note_plan_claude else R.string.cloud_ai_note_plan_chatgpt)
+    AiWay.Plan -> stringResource(R.string.cloud_ai_note_plan_chatgpt)
     AiWay.Token -> stringResource(R.string.cloud_ai_note_token)
     AiWay.Key -> stringResource(R.string.cloud_ai_note_key, aiKey(provider).keyVendor)
 }
 
 /**
- * A provider's mark on a tile: ChatGPT's and Claude's own, xAI, Bedrock and a
- * custom endpoint a glyph, in the add chooser's colours (FamilyMark).
+ * A provider's mark on a tile, in the add chooser's colours (FamilyMark):
+ * the vendor's own where there is one, desktop's AssistantMark paths as
+ * vectors (OpenAI's for ChatGPT, Claude's, Grok's for xAI), all three at
+ * one size so none looks smaller; Bedrock and a custom endpoint a glyph.
  */
 @Composable
 internal fun AiMark(provider: AiProvider, size: Dp = AiProviderSpec.mark, radius: Dp = AiProviderSpec.markRadius, glyph: Dp = AiProviderSpec.markGlyph) {
     val (color, icon, drawable) = when (provider) {
-        AiProvider.ChatGpt -> Triple(SettingsTiles.green, null, R.drawable.icon_gpt)
-        AiProvider.Claude -> Triple(SettingsTiles.orange, null, R.drawable.icon_claude)
-        AiProvider.Xai -> Triple(SettingsTiles.gray, Ionicon.FlashOutline, null)
+        AiProvider.ChatGpt -> Triple(SettingsTiles.green, null, R.drawable.ai_mark_openai)
+        AiProvider.Claude -> Triple(SettingsTiles.orange, null, R.drawable.ai_mark_claude)
+        AiProvider.Xai -> Triple(SettingsTiles.gray, null, R.drawable.ai_mark_grok)
         AiProvider.Bedrock -> Triple(SettingsTiles.indigo, Ionicon.CloudOutline, null)
         AiProvider.Custom -> Triple(SettingsTiles.blue, Ionicon.CodeSlashOutline, null)
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(color), contentAlignment = Alignment.Center) {
         if (drawable != null) {
-            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(glyph * 0.9f))
+            Image(painterResource(drawable), null, contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(glyph * 0.9f).testTag(AiProviderTags.mark(provider)))
         } else if (icon != null) {
             Icon(icon, glyph, Color.White)
         }
@@ -362,7 +382,16 @@ private fun AiProviderRow(provider: AiProvider, accounts: Int, onOpen: () -> Uni
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: String, onDismiss: () -> Unit) {
+internal fun AiProviderSheet(
+    provider: AiProvider,
+    host: InferenceHost,
+    server: String,
+    /** For analytics, from the signup chat's card: whose sheet it is, the setup step it is for, and whether its arrival is [told] already. */
+    account: (() -> com.slopus.happy.analytics.AnalyticsAccount)? = null,
+    gate: com.slopus.happy.analytics.OnboardingGateId? = null,
+    told: Boolean = false,
+    onDismiss: () -> Unit,
+) {
     var busy by remember { mutableStateOf(false) }
     val locked by rememberUpdatedState(busy)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !locked })
@@ -370,8 +399,9 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
     val close = {
         if (!busy) scope.launch { sheet.hide() }.invokeOnCompletion { if (!sheet.isVisible) onDismiss() }
     }
+    if (!told) com.slopus.happy.analytics.OverlayShown(if (provider == AiProvider.Custom) com.slopus.happy.analytics.Screen.ProviderCustom else com.slopus.happy.analytics.Screen.ProviderAdd, account, gate)
     ModalBottomSheet(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = { if (!busy) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SwipeDismiss); onDismiss() } },
         sheetState = sheet,
         sheetMaxWidth = ContentTokens.sheetMaxWidth,
         containerColor = HappyTheme.colors.surface,
@@ -384,37 +414,87 @@ internal fun AiProviderSheet(provider: AiProvider, host: InferenceHost, server: 
 
 /**
  * What the sheet shows, top to bottom (desktop's dialog): the mark (36) and
- * name (20 semibold) with a 32 ✕; the save line; "Connect with" and its
- * switch where there is more than one way, with what that way uses; that
- * way's steps; the action. Once connected, "<Provider> connected" with Add
- * another (the same form again) and Done.
+ * name (20 semibold) with a 32 ✕; "Connect with" and its switch where there
+ * is more than one way (tight, its segments one width, at the start), with
+ * what that way uses; that way's steps; the action. Once connected,
+ * "<Provider> connected" with Add another (the same form again) and Done.
+ * No save line during onboarding (Kirill): what is added goes where it
+ * would by default, the team's where the person may add for it, else
+ * their own, and the connected view says which.
+ *
+ * Its height never follows what it shows (iOS's, Steve 2026-12-14): it is
+ * the tallest of every state it can show (each way, Bedrock's two kinds of
+ * key, connected), laid out once at its width
+ * ([StableHeight]), so picking a way, typing, waiting or connecting moves
+ * nothing. The actions sit at its foot, [AiProviderSpec.actionsGap] under
+ * what scrolls over them and [AiProviderSpec.sheetFoot] over the keyboard
+ * while it is up; what grows past the height (an error) scrolls.
  */
 @Composable
 internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: String, onBusy: (Boolean) -> Unit, onClose: () -> Unit) {
-    val colors = HappyTheme.colors
     val capabilities by host.capabilities.collectAsStateWithLifecycle()
-    val ways = capabilities?.let { aiWays(provider, it) }.orEmpty()
+    val ways = aiWays(provider, capabilities ?: CloudCapabilities.Permissive)
     // Each Add another is a new form: what was typed and the sign-in are let go.
     var attempt by remember { mutableIntStateOf(0) }
     var way by remember(attempt) { mutableStateOf(ways.firstOrNull() ?: AiWay.Key) }
     val teamOnly = provider == AiProvider.Bedrock || provider == AiProvider.Custom
-    var to by remember { mutableStateOf(if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private) }
+    val to = if (teamOnly || host.team) CloudDestination.Team else CloudDestination.Private
     var done by remember(attempt) { mutableStateOf(false) }
     var busy by remember(attempt) { mutableStateOf(false) }
     LaunchedEffect(busy) { onBusy(busy) }
-    BackHandler(enabled = !busy) { onClose() }
-    val connected = {
-        done = true
-        host.changed()
-    }
-    Column(
+    BackHandler(enabled = !busy) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Back); onClose() }
+    val calls = SheetCalls(
+        onWay = { way = it },
+        onBusy = { busy = it },
+        onConnected = {
+            done = true
+            host.changed()
+        },
+        onAnother = { attempt++ },
+        onClose = onClose,
+    )
+    // Every state it can show, drawn over a host with nothing behind it: the tallest is the sheet's height.
+    val idle = remember(host) { host.idle() }
+    val shownWays = ways.ifEmpty { listOf(way) }
+    val keys = if (provider == AiProvider.Bedrock) listOf(false, true) else listOf(false)
+    val looks = shownWays.flatMap { w -> keys.map { aws -> SheetLook(w, to, done = false, awsKeys = aws) } } +
+        shownWays.map { w -> SheetLook(w, to, done = true) }
+    Box(
         Modifier
             .fillMaxWidth()
             .imePadding()
-            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(start = AiProviderSpec.sheetPadding, end = AiProviderSpec.sheetPadding, bottom = 16.dp),
+            .padding(start = AiProviderSpec.sheetPadding, end = AiProviderSpec.sheetPadding, bottom = AiProviderSpec.sheetFoot),
     ) {
+        StableHeight(looks, measure = { SheetContent(provider, idle, server, ways, it, busy = false, SheetCalls.None) }) {
+            androidx.compose.runtime.key(attempt) {
+                SheetContent(provider, host, server, ways, SheetLook(way, to, done), busy, calls)
+            }
+        }
+    }
+}
+
+/** One state of the sheet: the way picked, where it is kept, connected or not, and Bedrock's AWS keys picked. */
+private data class SheetLook(val way: AiWay, val to: CloudDestination, val done: Boolean, val awsKeys: Boolean = false)
+
+/** What the sheet's controls do; [None] for a state only measured. */
+private class SheetCalls(
+    val onWay: (AiWay) -> Unit,
+    val onBusy: (Boolean) -> Unit,
+    val onConnected: () -> Unit,
+    val onAnother: () -> Unit,
+    val onClose: () -> Unit,
+) {
+    companion object {
+        val None = SheetCalls({}, {}, {}, {}, {})
+    }
+}
+
+/** The sheet in [look]: the header and way switch over that way's form, or the connected view. */
+@Composable
+private fun SheetContent(provider: AiProvider, host: InferenceHost, server: String, ways: List<AiWay>, look: SheetLook, busy: Boolean, calls: SheetCalls) {
+    val colors = HappyTheme.colors
+    val top: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AiMark(provider, AiProviderSpec.sheetMark, AiProviderSpec.sheetMarkRadius, AiProviderSpec.sheetMarkGlyph)
             Text(aiName(provider), style = happyTextStyle(fontSize = 20, lineHeight = 25, weight = FontWeight.SemiBold), color = colors.text, modifier = Modifier.weight(1f))
@@ -423,101 +503,133 @@ internal fun AiProviderPanel(provider: AiProvider, host: InferenceHost, server: 
                     .size(AiProviderSpec.sheetClose)
                     .clip(CircleShape)
                     .background(colors.surfaceHigh)
-                    .clickable(enabled = !busy, role = Role.Button, onClick = onClose)
+                    .clickable(enabled = !busy, role = Role.Button, onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close); calls.onClose() })
                     .testTag(AiProviderTags.CLOSE),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Ionicon.Close, 16.dp, colors.textSecondary, contentDescription = stringResource(R.string.cloud_ai_close))
             }
         }
-        SaveLine(
-            provider = provider,
-            server = server,
-            to = to,
-            switchable = !teamOnly && host.allowed.size > 1 && !done,
-            enabled = !busy,
-            onFlip = { to = if (to == CloudDestination.Team) CloudDestination.Private else CloudDestination.Team },
-        )
-        if (done) {
-            Success(provider, way, to, server)
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RoundButton(
-                    title = stringResource(R.string.cloud_ai_add_another),
-                    onClick = { attempt++ },
-                    display = RoundButtonDisplay.Inverted,
-                    contentColor = colors.text,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(colors.surfaceHigh).testTag(AiProviderTags.ANOTHER),
-                )
-                RoundButton(title = stringResource(R.string.cloud_ai_done), onClick = onClose, modifier = Modifier.weight(1f).testTag(AiProviderTags.DONE))
-            }
-            return@Column
-        }
-        if (ways.size > 1) {
+        Spacer(Modifier.height(AiProviderSpec.headerGap))
+        if (!look.done && ways.size > 1) {
             Label(stringResource(R.string.cloud_ai_connect_with))
             SegmentedTabs(
                 segments = ways.map { Segment(wayLabel(provider, it), AiProviderTags.way(it)) },
-                selected = ways.indexOf(way).coerceAtLeast(0),
-                onPick = { if (!busy) way = ways[it] },
-                modifier = Modifier.fillMaxWidth(),
+                selected = ways.indexOf(look.way).coerceAtLeast(0),
+                onPick = { if (!busy) calls.onWay(ways[it]) },
+                equal = true,
             )
-            Text(wayNote(provider, way), style = happyTextStyle(fontSize = 14, lineHeight = 19), color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp, start = 2.dp, end = 2.dp))
+            Text(wayNote(provider, look.way), style = happyTextStyle(fontSize = 14, lineHeight = 19), color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp, start = 2.dp, end = 2.dp))
         }
-        // Keyed by everything that makes it another form, so nothing typed or started carries over.
-        androidx.compose.runtime.key(attempt, way, to) {
-            when {
-                provider == AiProvider.Custom -> CustomForm(host, onBusy = { busy = it }, onDone = connected)
-                way == AiWay.Plan && provider == AiProvider.ChatGpt -> ChatGptPlan(host, to, onDone = connected)
-                way == AiWay.Plan -> ClaudePlan(host, to, onBusy = { busy = it }, onDone = connected)
-                way == AiWay.Token -> ClaudeToken(host, to, onBusy = { busy = it }, onDone = connected)
-                provider == AiProvider.Bedrock -> BedrockKeys(host, onBusy = { busy = it }, onDone = connected)
-                else -> KeyForm(provider, host, to, onBusy = { busy = it }, onDone = connected)
-            }
+    }
+    if (look.done) {
+        SheetLayout(
+            top,
+            actions = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RoundButton(
+                        title = stringResource(R.string.cloud_ai_add_another),
+                        onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderAdd); calls.onAnother() },
+                        display = RoundButtonDisplay.Inverted,
+                        contentColor = colors.text,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(colors.surfaceHigh).testTag(AiProviderTags.ANOTHER),
+                    )
+                    RoundButton(title = stringResource(R.string.cloud_ai_done), onClick = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Done); calls.onClose() }, modifier = Modifier.weight(1f).testTag(AiProviderTags.DONE))
+                }
+            },
+        ) { Success(provider, look.way, look.to, server) }
+        return
+    }
+    val onBusy = calls.onBusy
+    val onDone = calls.onConnected
+    // Keyed by everything that makes it another form, so nothing typed or started carries over.
+    androidx.compose.runtime.key(look.way, look.to) {
+        when {
+            provider == AiProvider.Custom -> CustomForm(top, host, onBusy, onDone)
+            look.way == AiWay.Plan -> ChatGptPlan(top, host, look.to, onDone)
+            look.way == AiWay.Token -> ClaudeToken(top, host, look.to, onBusy, onDone)
+            provider == AiProvider.Bedrock -> BedrockKeys(top, host, look.awsKeys, onBusy, onDone)
+            else -> KeyForm(top, provider, host, look.to, onBusy, onDone)
         }
     }
 }
 
-/** "Saved in @acme for everyone to use." with Keep private, or "Private. Only you can use it." with Share with team; Bedrock's is the team's alone. */
+/**
+ * One state of the sheet: [top] and [fields] in one scroll, and [actions]
+ * [AiProviderSpec.actionsGap] under it. Given a height ([StableHeight]'s),
+ * it fills it, the actions on its foot and the rest scrolling over them;
+ * given none, as it is measured, it is as tall as all of it.
+ */
 @Composable
-private fun SaveLine(provider: AiProvider, server: String, to: CloudDestination, switchable: Boolean, enabled: Boolean, onFlip: () -> Unit) {
-    val colors = HappyTheme.colors
-    val team = to == CloudDestination.Team
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 18.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceHigh)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag(AiProviderTags.SAVE_LINE),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(if (team) Ionicon.PeopleOutline else Ionicon.PersonOutline, 16.dp, colors.textSecondary)
-        Text(
-            when {
-                provider == AiProvider.Bedrock -> stringResource(R.string.cloud_ai_saved_bedrock)
-                team -> stringResource(R.string.cloud_ai_saved_team, server)
-                else -> stringResource(R.string.cloud_ai_saved_private)
-            },
-            style = happyTextStyle(fontSize = 14, lineHeight = 19),
-            color = colors.text,
-            modifier = Modifier.weight(1f),
-        )
-        if (switchable) {
-            Text(
-                stringResource(if (team) R.string.cloud_ai_keep_private else R.string.cloud_ai_share_team),
-                style = happyTextStyle(fontSize = 14, lineHeight = 19, weight = FontWeight.SemiBold),
-                color = colors.textLink,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onFlip)
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                    .testTag(AiProviderTags.SAVE_SWITCH),
-            )
+private fun SheetLayout(top: @Composable ColumnScope.() -> Unit, actions: @Composable () -> Unit, fields: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Layout(
+        contents = listOf(
+            { Column(Modifier.fillMaxWidth().verticalScroll(scroll)) { top(); fields() } },
+            { Box(Modifier.fillMaxWidth().testTag(AiProviderTags.ACTIONS)) { actions() } },
+        ),
+    ) { (body, foot), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val footer = foot.single().measure(loose)
+        val gap = AiProviderSpec.actionsGap.roundToPx()
+        val bounded = constraints.hasBoundedHeight
+        // Measured, a scroll still needs a bound: one far past any sheet.
+        val room = if (bounded) (constraints.maxHeight - gap - footer.height).coerceAtLeast(0) else MEASURED_ROOM
+        val main = body.single().measure(loose.copy(maxHeight = room))
+        val height = if (bounded) constraints.maxHeight else main.height + gap + footer.height
+        layout(constraints.maxWidth, height) {
+            main.place(0, 0)
+            footer.place(0, height - footer.height)
         }
     }
+}
+
+/**
+ * [content] as tall as the tallest of [states] ([measure] draws each), each
+ * laid out once at the width given and again only at another width or for
+ * other [states]; never shown, and with no saved state of its own. Less
+ * where there is less room (the keyboard up), never more.
+ */
+@Composable
+private fun <T> StableHeight(states: List<T>, measure: @Composable (T) -> Unit, content: @Composable () -> Unit) {
+    // The width last measured at, and the tallest there.
+    val measured = remember(states) { intArrayOf(-1, 0) }
+    SubcomposeLayout(Modifier.fillMaxWidth().testTag(AiProviderTags.PANEL)) { constraints ->
+        val width = constraints.maxWidth
+        if (measured[0] != width) {
+            val free = Constraints(maxWidth = width)
+            measured[1] = subcompose(StableSlot.States) {
+                CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+                    for (state in states) Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { measure(state) }
+                }
+            }.maxOfOrNull { it.measure(free).height } ?: 0
+            measured[0] = width
+        }
+        val height = measured[1].coerceIn(constraints.minHeight, constraints.maxHeight)
+        val placeables = subcompose(StableSlot.Content, content).map { it.measure(constraints.copy(minHeight = height, maxHeight = height)) }
+        layout(width, height) { placeables.forEach { it.place(0, 0) } }
+    }
+}
+
+private enum class StableSlot { States, Content }
+
+/** The room a state laid out only to be measured gets: more than any sheet's, in pixels, and within what a constraint holds. */
+private const val MEASURED_ROOM = 1 shl 16
+
+/** [this] host with nothing behind it, for a sheet's states laid out only to be measured: nothing it is asked goes anywhere. */
+private fun InferenceHost.idle() = InferenceHost(
+    providers, capabilities, customCount, allowed,
+    addCredential = { _, _, _, _ -> },
+    signIn = { _, _ -> IdleSignIn },
+    defineCustom = {},
+    saveBedrockRegion = {},
+    changed = {},
+)
+
+private object IdleSignIn : CloudSignInHandle {
+    override val current = MutableStateFlow<CloudSignInRun.State>(CloudSignInRun.State.Idle)
+    override fun start() {}
+    override fun close() {}
 }
 
 @Composable
@@ -579,10 +691,9 @@ private fun Waiting(text: String, failed: Boolean) {
     }
 }
 
-/** The sheet's action at its foot, as wide as the sheet. */
+/** The sheet's action at its foot ([SheetLayout]'s actions), as wide as the sheet. */
 @Composable
 private fun SheetAction(title: String, onClick: () -> Unit, enabled: Boolean = true, loading: Boolean = false) {
-    Spacer(Modifier.height(24.dp))
     RoundButton(title = title, onClick = onClick, enabled = enabled, loading = loading, size = RoundButtonSize.Large, modifier = Modifier.fillMaxWidth().testTag(AiProviderTags.SUBMIT))
 }
 
@@ -652,115 +763,31 @@ private suspend fun attempt(failed: String, onBusy: (Boolean) -> Unit, setError:
     }
 }
 
-/** A plan's sign-in into [to], started as it shows and let go (cancelled on the server if unfinished) as it goes. */
+/**
+ * ChatGPT's plan, one button: its tap opens ChatGPT's page in a Custom Tab,
+ * which calls the app back, and the button spins until the server says how
+ * it went. A cancel puts the button back with nothing said; a failure is
+ * the app's usual alert ([ChatGptFailureAlert]).
+ */
 @Composable
-private fun rememberSignIn(host: InferenceHost, vendor: String, to: CloudDestination, onDone: () -> Unit): Pair<CloudSignInHandle, CloudSignInRun.State> {
+private fun ChatGptPlan(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val run = remember { host.signIn(vendor, to, scope).also { it.start() } }
+    val run = remember { host.signIn(to, scope) }
     DisposableEffect(run) { onDispose { run.close() } }
     val state by run.current.collectAsStateWithLifecycle()
     LaunchedEffect(state) { if (state == CloudSignInRun.State.Done) onDone() }
-    return run to state
-}
-
-/** ChatGPT's plan: the code to copy, OpenAI's page to enter it at, and the wait, which finishes by itself. */
-@Composable
-private fun ChatGptPlan(host: InferenceHost, to: CloudDestination, onDone: () -> Unit) {
-    val (run, state) = rememberSignIn(host, CloudProviders.OPENAI, to, onDone)
-    val colors = HappyTheme.colors
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val waiting = state as? CloudSignInRun.State.Waiting
-    val failed = state as? CloudSignInRun.State.Failed
-    val code = waiting?.userCode
-    fun copy() {
-        code ?: return
-        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(code, code))) }
-    }
-    Steps {
-        Step(1, stringResource(R.string.cloud_ai_copy_code)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (code != null) {
-                    Text(
-                        code,
-                        style = happyTextStyle(fontSize = 22, lineHeight = 28, weight = FontWeight.SemiBold).copy(fontFamily = FontFamily.Monospace),
-                        color = colors.text,
-                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.surfaceHigh).padding(horizontal = 12.dp, vertical = 6.dp).testTag(AiProviderTags.CODE),
-                    )
-                    SmallButton(stringResource(R.string.common_copy), ::copy, dark = false, tag = AiProviderTags.COPY)
-                } else if (failed == null) {
-                    CircularProgressIndicator(color = colors.textSecondary, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                }
-            }
-        }
-        Step(2, stringResource(R.string.cloud_ai_enter_at_openai)) {
-            SmallButton(
-                stringResource(R.string.cloud_providers_open_openai),
-                {
-                    copy()
-                    waiting?.url?.let { openSignInPage(context, it, colors.dark) }
-                },
-                dark = true,
-                tag = AiProviderTags.OPEN,
-                enabled = waiting?.url != null,
-                external = true,
-            )
-        }
-        Step(3, stringResource(R.string.cloud_ai_come_back)) {
-            Waiting(failed?.let { signInFailure(it) } ?: stringResource(R.string.cloud_ai_waiting_openai), failed = failed != null)
-            if (failed != null) SmallButton(stringResource(R.string.cloud_providers_try_again), run::start, dark = false, tag = AiProviderTags.SUBMIT)
-        }
-    }
-}
-
-@Composable
-private fun signInFailure(failed: CloudSignInRun.State.Failed): String =
-    failed.message?.takeIf { it.isNotBlank() } ?: stringResource(if (failed.code == "expired") R.string.cloud_providers_expired else R.string.cloud_providers_failed)
-
-/** Claude's plan: Claude's page in the browser, then the code it shows pasted back. */
-@Composable
-private fun ClaudePlan(host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
-    val (run, state) = rememberSignIn(host, CloudProviders.ANTHROPIC, to, onDone)
-    val colors = HappyTheme.colors
-    val context = LocalContext.current
-    // Held only while the sheet is up; never saved.
-    var code by remember { mutableStateOf("") }
-    val waiting = state as? CloudSignInRun.State.Waiting
-    val failed = state as? CloudSignInRun.State.Failed
-    val sending = waiting?.sendingCode == true
-    LaunchedEffect(sending) { onBusy(sending) }
-    Steps {
-        Step(1, stringResource(R.string.cloud_ai_sign_in_claude)) {
-            SmallButton(
-                stringResource(R.string.cloud_ai_open_claude),
-                { waiting?.url?.let { openSignInPage(context, it, colors.dark) } },
-                dark = true,
-                tag = AiProviderTags.OPEN,
-                enabled = waiting?.url != null,
-                external = true,
-            )
-        }
-        Step(2, stringResource(R.string.cloud_ai_paste_claude)) {
-            SheetField(
-                code,
-                { code = it },
-                placeholder = stringResource(R.string.cloud_ai_claude_code),
-                tag = AiProviderTags.FIELD,
-                enabled = waiting != null && !sending,
-                hint = stringResource(R.string.cloud_ai_claude_code_hint),
-                error = failed?.let { signInFailure(it) },
-                onDone = { run.sendCode(code) },
-            )
-        }
-    }
-    if (failed != null) SheetAction(stringResource(R.string.cloud_providers_try_again), run::start)
-    else SheetAction(stringResource(R.string.cloud_ai_connect), { run.sendCode(code) }, enabled = waiting != null && code.isNotBlank(), loading = sending)
+    val dark = HappyTheme.colors.dark
+    FollowBrowserSignIn(state, run) { openSignInPage(context, it, dark) }
+    val running = state is CloudSignInRun.State.Starting || state is CloudSignInRun.State.Waiting
+    ChatGptFailureAlert(state, onDismiss = run::dismissFailure)
+    // Spinning, it takes no tap.
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_providers_add_chatgpt), com.slopus.happy.ui.connection.trackedSignIn(state, com.slopus.happy.analytics.Control.ProviderSignIn, run::start), loading = running) }) {}
 }
 
 /** A Claude setup token: `claude setup-token` run where Claude Code is signed in, then what it prints. */
 @Composable
-private fun ClaudeToken(host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
+private fun ClaudeToken(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
     val colors = HappyTheme.colors
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -770,6 +797,7 @@ private fun ClaudeToken(host: InferenceHost, to: CloudDestination, onBusy: (Bool
     val failed = stringResource(R.string.cloud_providers_key_failed)
     fun submit() {
         if (busy || token.isBlank()) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 host.addCredential(to, CloudProviders.CLAUDE_CODE, "oauth_token", token.trim())
@@ -777,45 +805,46 @@ private fun ClaudeToken(host: InferenceHost, to: CloudDestination, onBusy: (Bool
             if (ok) onDone()
         }
     }
-    Steps {
-        Step(1, stringResource(R.string.cloud_ai_run_setup_token)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    SETUP_TOKEN_COMMAND,
-                    style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(fontFamily = FontFamily.Monospace),
-                    color = colors.text,
-                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.surfaceHigh).padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-                SmallButton(
-                    stringResource(R.string.common_copy),
-                    { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(SETUP_TOKEN_COMMAND, SETUP_TOKEN_COMMAND))) } },
-                    dark = false,
-                    tag = AiProviderTags.COPY,
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_ai_connect), ::submit, enabled = token.isNotBlank(), loading = busy) }) {
+        Steps {
+            Step(1, stringResource(R.string.cloud_ai_run_setup_token)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        SETUP_TOKEN_COMMAND,
+                        style = happyTextStyle(fontSize = 15, lineHeight = 20).copy(fontFamily = FontFamily.Monospace),
+                        color = colors.text,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.surfaceHigh).padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    SmallButton(
+                        stringResource(R.string.common_copy),
+                        { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(SETUP_TOKEN_COMMAND, SETUP_TOKEN_COMMAND))) } },
+                        dark = false,
+                        tag = AiProviderTags.COPY,
+                    )
+                }
+            }
+            Step(2, stringResource(R.string.cloud_ai_paste_token)) {
+                SheetField(
+                    token,
+                    { token = it; error = null },
+                    placeholder = "sk-ant-oat01-…",
+                    tag = AiProviderTags.FIELD,
+                    enabled = !busy,
+                    hidden = true,
+                    hint = stringResource(R.string.cloud_ai_token_hint),
+                    error = error,
+                    onDone = ::submit,
                 )
             }
         }
-        Step(2, stringResource(R.string.cloud_ai_paste_token)) {
-            SheetField(
-                token,
-                { token = it; error = null },
-                placeholder = "sk-ant-oat01-…",
-                tag = AiProviderTags.FIELD,
-                enabled = !busy,
-                hidden = true,
-                hint = stringResource(R.string.cloud_ai_token_hint),
-                error = error,
-                onDone = ::submit,
-            )
-        }
     }
-    SheetAction(stringResource(R.string.cloud_ai_connect), ::submit, enabled = token.isNotBlank(), loading = busy)
 }
 
 private const val SETUP_TOKEN_COMMAND = "claude setup-token"
 
 /** An OpenAI, Anthropic or xAI key, checked with its vendor and kept in [to]. */
 @Composable
-private fun KeyForm(provider: AiProvider, host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
+private fun KeyForm(top: @Composable ColumnScope.() -> Unit, provider: AiProvider, host: InferenceHost, to: CloudDestination, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
     val key = aiKey(provider)
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
@@ -826,31 +855,33 @@ private fun KeyForm(provider: AiProvider, host: InferenceHost, to: CloudDestinat
     val failed = stringResource(R.string.cloud_providers_key_failed)
     fun submit() {
         if (busy || secret.isBlank()) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) { host.addCredential(to, key.vendor, "api_key", secret.trim()) }
             if (ok) onDone()
         }
     }
-    SheetField(
-        secret,
-        { secret = it; error = null },
-        placeholder = key.placeholder,
-        tag = AiProviderTags.FIELD,
-        enabled = !busy,
-        label = stringResource(key.label),
-        hidden = true,
-        monospace = true,
-        hint = stringResource(R.string.cloud_ai_key_hint, key.keyVendor),
-        error = error,
-        onDone = ::submit,
-    )
-    Text(
-        stringResource(R.string.cloud_ai_get_key, key.keyVendor) + " ↗",
-        style = happyTextStyle(fontSize = 14, lineHeight = 19, weight = FontWeight.SemiBold),
-        color = HappyTheme.colors.textLink,
-        modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { openSignInPage(context, key.url, dark) }.padding(2.dp),
-    )
-    SheetAction(stringResource(R.string.cloud_ai_add_key), ::submit, enabled = secret.isNotBlank(), loading = busy)
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_ai_add_key), ::submit, enabled = secret.isNotBlank(), loading = busy) }) {
+        SheetField(
+            secret,
+            { secret = it; error = null },
+            placeholder = key.placeholder,
+            tag = AiProviderTags.FIELD,
+            enabled = !busy,
+            label = stringResource(key.label),
+            hidden = true,
+            monospace = true,
+            hint = stringResource(R.string.cloud_ai_key_hint, key.keyVendor),
+            error = error,
+            onDone = ::submit,
+        )
+        Text(
+            stringResource(R.string.cloud_ai_get_key, key.keyVendor) + " ↗",
+            style = happyTextStyle(fontSize = 14, lineHeight = 19, weight = FontWeight.SemiBold),
+            color = HappyTheme.colors.textLink,
+            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { openSignInPage(context, key.url, dark) }.padding(2.dp),
+        )
+    }
 }
 
 /**
@@ -858,9 +889,9 @@ private fun KeyForm(provider: AiProvider, host: InferenceHost, to: CloudDestinat
  * Bedrock key routes to, or AWS access keys with their own region.
  */
 @Composable
-private fun BedrockKeys(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
+private fun BedrockKeys(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, awsKeys: Boolean, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var aws by remember { mutableStateOf(false) }
+    var aws by remember { mutableStateOf(awsKeys) }
     var secret by remember { mutableStateOf("") }
     var accessKeyId by remember { mutableStateOf("") }
     var region by remember { mutableStateOf("") }
@@ -870,6 +901,7 @@ private fun BedrockKeys(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: 
     val ready = if (aws) accessKeyId.isNotBlank() && secret.isNotBlank() else secret.isNotBlank()
     fun submit() {
         if (busy || !ready) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 val to = CloudDestination.Team
@@ -883,46 +915,47 @@ private fun BedrockKeys(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: 
             if (ok) onDone()
         }
     }
-    Label(stringResource(R.string.cloud_ai_sign_with))
-    SegmentedTabs(
-        segments = listOf(
-            Segment(stringResource(R.string.cloud_ai_bedrock_key), AiProviderTags.field("bedrockKey")),
-            Segment(stringResource(R.string.cloud_ai_aws_keys), AiProviderTags.field("awsKeys")),
-        ),
-        selected = if (aws) 1 else 0,
-        onPick = {
-            if (!busy) {
-                aws = it == 1
-                secret = ""
-                accessKeyId = ""
-                region = ""
-                error = null
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_ai_add_keys), ::submit, enabled = ready, loading = busy) }) {
+        Label(stringResource(R.string.cloud_ai_sign_with))
+        SegmentedTabs(
+            segments = listOf(
+                Segment(stringResource(R.string.cloud_ai_bedrock_key), AiProviderTags.field("bedrockKey")),
+                Segment(stringResource(R.string.cloud_ai_aws_keys), AiProviderTags.field("awsKeys")),
+            ),
+            selected = if (aws) 1 else 0,
+            onPick = {
+                if (!busy) {
+                    aws = it == 1
+                    secret = ""
+                    accessKeyId = ""
+                    region = ""
+                    error = null
+                }
+            },
+            equal = true,
+        )
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (aws) {
+                SheetField(accessKeyId, { accessKeyId = it; error = null }, "AKIA…", AiProviderTags.field("accessKeyId"), !busy, label = stringResource(R.string.cloud_ai_access_key_id), monospace = true)
+                SheetField(region, { region = it }, "us-east-1", AiProviderTags.field("region"), !busy, label = stringResource(R.string.cloud_ai_region))
+                SheetField(
+                    secret, { secret = it; error = null }, "", AiProviderTags.FIELD, !busy,
+                    label = stringResource(R.string.cloud_ai_secret_access_key), hidden = true, monospace = true,
+                    hint = stringResource(R.string.cloud_ai_aws_hint), error = error, onDone = ::submit,
+                )
+            } else {
+                SheetField(
+                    secret, { secret = it; error = null }, "ABSK…", AiProviderTags.FIELD, !busy,
+                    label = stringResource(R.string.cloud_ai_bedrock_key), hidden = true, monospace = true, error = error,
+                )
+                SheetField(
+                    region, { region = it }, "us-east-1", AiProviderTags.field("region"), !busy,
+                    label = stringResource(R.string.cloud_ai_region), hint = stringResource(R.string.cloud_ai_region_hint), onDone = ::submit,
+                )
             }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(Modifier.height(16.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (aws) {
-            SheetField(accessKeyId, { accessKeyId = it; error = null }, "AKIA…", AiProviderTags.field("accessKeyId"), !busy, label = stringResource(R.string.cloud_ai_access_key_id), monospace = true)
-            SheetField(region, { region = it }, "us-east-1", AiProviderTags.field("region"), !busy, label = stringResource(R.string.cloud_ai_region))
-            SheetField(
-                secret, { secret = it; error = null }, "", AiProviderTags.FIELD, !busy,
-                label = stringResource(R.string.cloud_ai_secret_access_key), hidden = true, monospace = true,
-                hint = stringResource(R.string.cloud_ai_aws_hint), error = error, onDone = ::submit,
-            )
-        } else {
-            SheetField(
-                secret, { secret = it; error = null }, "ABSK…", AiProviderTags.FIELD, !busy,
-                label = stringResource(R.string.cloud_ai_bedrock_key), hidden = true, monospace = true, error = error,
-            )
-            SheetField(
-                region, { region = it }, "us-east-1", AiProviderTags.field("region"), !busy,
-                label = stringResource(R.string.cloud_ai_region), hint = stringResource(R.string.cloud_ai_region_hint), onDone = ::submit,
-            )
         }
     }
-    SheetAction(stringResource(R.string.cloud_ai_add_keys), ::submit, enabled = ready, loading = busy)
 }
 
 /**
@@ -932,7 +965,7 @@ private fun BedrockKeys(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: 
  * its field before anything is sent.
  */
 @Composable
-private fun CustomForm(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
+private fun CustomForm(top: @Composable ColumnScope.() -> Unit, host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var id by remember { mutableStateOf("") }
@@ -949,6 +982,7 @@ private fun CustomForm(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: (
     fun submit() {
         shown = draft.problem()
         if (shown != null || busy) return
+        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
                 try {
@@ -962,27 +996,29 @@ private fun CustomForm(host: InferenceHost, onBusy: (Boolean) -> Unit, onDone: (
     }
     @Composable
     fun problem(field: CustomProvider.Problem, text: Int) = if (shown == field) stringResource(text) else null
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SheetField(name, { name = it }, "Acme vLLM", AiProviderTags.field("name"), !busy, label = stringResource(R.string.cloud_custom_name), keyboard = KeyboardType.Text, error = problem(CustomProvider.Problem.Name, R.string.cloud_custom_name_error))
-        SheetField(
-            draft.id, { id = it.lowercase(); idEdited = true }, "acme", AiProviderTags.field("id"), !busy,
-            label = stringResource(R.string.cloud_custom_id), hint = stringResource(R.string.cloud_custom_id_help), error = problem(CustomProvider.Problem.Id, R.string.cloud_custom_id_error),
-        )
-        SheetField(
-            baseUrl, { baseUrl = it }, "https://llm.example.com/v1", AiProviderTags.field("baseUrl"), !busy,
-            label = stringResource(R.string.cloud_custom_base_url), keyboard = KeyboardType.Uri, error = problem(CustomProvider.Problem.BaseUrl, R.string.cloud_custom_base_url_error),
-        )
-        SheetField(
-            models, { models = it }, "llama-4-70b, qwen-3", AiProviderTags.field("models"), !busy,
-            label = stringResource(R.string.cloud_custom_models), hint = stringResource(R.string.cloud_custom_models_help), error = problem(CustomProvider.Problem.Models, R.string.cloud_custom_models_error),
-        )
-        SheetField(
-            apiKey, { apiKey = it }, stringResource(R.string.cloud_providers_key), AiProviderTags.FIELD, !busy,
-            label = stringResource(R.string.cloud_providers_key), hidden = true, monospace = true,
-            error = problem(CustomProvider.Problem.ApiKey, R.string.cloud_custom_key_error) ?: error, onDone = ::submit,
-        )
+    val ready = name.isNotBlank() && baseUrl.isNotBlank() && models.isNotBlank() && apiKey.isNotBlank()
+    SheetLayout(top, actions = { SheetAction(stringResource(R.string.cloud_ai_add_endpoint), ::submit, enabled = ready, loading = busy) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SheetField(name, { name = it }, "Acme vLLM", AiProviderTags.field("name"), !busy, label = stringResource(R.string.cloud_custom_name), keyboard = KeyboardType.Text, error = problem(CustomProvider.Problem.Name, R.string.cloud_custom_name_error))
+            SheetField(
+                draft.id, { id = it.lowercase(); idEdited = true }, "acme", AiProviderTags.field("id"), !busy,
+                label = stringResource(R.string.cloud_custom_id), hint = stringResource(R.string.cloud_custom_id_help), error = problem(CustomProvider.Problem.Id, R.string.cloud_custom_id_error),
+            )
+            SheetField(
+                baseUrl, { baseUrl = it }, "https://llm.example.com/v1", AiProviderTags.field("baseUrl"), !busy,
+                label = stringResource(R.string.cloud_custom_base_url), keyboard = KeyboardType.Uri, error = problem(CustomProvider.Problem.BaseUrl, R.string.cloud_custom_base_url_error),
+            )
+            SheetField(
+                models, { models = it }, "moonshotai/Kimi-K3.1-Pro", AiProviderTags.field("models"), !busy,
+                label = stringResource(R.string.cloud_custom_models), hint = stringResource(R.string.cloud_custom_models_help), error = problem(CustomProvider.Problem.Models, R.string.cloud_custom_models_error),
+            )
+            SheetField(
+                apiKey, { apiKey = it }, stringResource(R.string.cloud_providers_key), AiProviderTags.FIELD, !busy,
+                label = stringResource(R.string.cloud_providers_key), hidden = true, monospace = true,
+                error = problem(CustomProvider.Problem.ApiKey, R.string.cloud_custom_key_error) ?: error, onDone = ::submit,
+            )
+        }
     }
-    SheetAction(stringResource(R.string.cloud_ai_add_endpoint), ::submit, enabled = name.isNotBlank() && baseUrl.isNotBlank() && models.isNotBlank() && apiKey.isNotBlank(), loading = busy)
 }
 
 /** "<Provider> connected", with the way it was connected and who may use it. */

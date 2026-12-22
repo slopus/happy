@@ -85,7 +85,6 @@ object MessageTags {
     const val COMMAND_CHIP = "message.user.command"
     const val GOAL_ROW = "message.user.goal"
     const val AGENT = "message.agent"
-    const val AGENT_COPY = "message.agent.copy"
     const val EVENT = "message.event"
 }
 
@@ -122,8 +121,6 @@ object MessageSpec {
     val chipText = happyTextStyle(fontSize = 13, family = AppMono)
     val agentMarginHorizontal = 16.dp
     val agentMarginVertical = 10.dp
-    val copyHeight = 20.dp
-    val copyIcon = 16.dp
     val eventMarginHorizontal = 8.dp
     val eventPaddingVertical = 8.dp
     val eventText = happyTextStyle(fontSize = 14)
@@ -215,6 +212,8 @@ fun UserMessage(
     peer: PeerBubble? = null,
     /** Files the message carries, inside the bubble over its words. */
     cards: (@Composable () -> Unit)? = null,
+    /** What closes the bubble under its words: the card of an artifact they name. */
+    closing: (@Composable () -> Unit)? = null,
 ) {
     val message = row.message
     val colors = HappyTheme.colors
@@ -284,14 +283,16 @@ fun UserMessage(
             // The foot stacks these: the name, the files, the words.
             val words = @Composable {
                 val name = peer?.name
-                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text)
-                if (cards != null && !selectable) cards()
+                if (name != null && !selectable) PeerName(name, peer.nameColor, tight = deleted || cards == null && blocks.firstOrNull() is com.slopus.happy.chat.markdown.MarkdownBlock.Text, onOpen = peer.onOpen, note = peer.note)
+                if (cards != null && !selectable) CompositionLocalProvider(LocalMessageHold provides if (lift != null) ({ hold[0]?.invoke() }) else null) { cards() }
                 when {
                     deleted -> PeerDeleted()
                     blocks.isEmpty() && cards != null -> {}
                     body != null && !selectable -> body(blocks)
                     else -> MarkdownView(blocks, onOptionPress = callbacks.onOptionPress)
                 }
+                // Its gap is from the words' last line, not from their paragraph's own margin under it.
+                if (closing != null && !selectable && !deleted) ClosingCard(if (peer != null && com.slopus.happy.chat.markdown.MarkdownBlock.Text::class.isInstance(blocks.lastOrNull())) MarkdownSpec.textMarginBottom else 0.dp, closing)
             }
             if (foot && (delivery != null || peer != null)) {
                 val slot = remember { TrailingSlot() }
@@ -304,13 +305,16 @@ fun UserMessage(
                 val named = peer?.name != null && !selectable
                 val carded = cards != null && !selectable
                 val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
-                val trimBottom = if (peer != null && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
+                val closed = closing != null && !selectable && !deleted
+                val trimBottom = if (peer != null && !closed && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
                 val ink = if (bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
                     status = {
                         val before = if (peer != null) PeerSpec.timeGap else DeliverySpec.gap
-                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before) else PeerTime(time, ink, before = before) }
+                        // Read by a person (§5): the checks in the bubble's accent, white on a filled one.
+                        val accent = if (bubble.filled) Color.White else bubble.indicator
+                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before, accent = accent) else PeerTime(time, ink, before = before) }
                     },
                     modifier = if (selectable) Modifier else lands,
                     trimTop = trimTop,
@@ -353,7 +357,7 @@ fun UserMessage(
         ) {
             if (peer?.faced == true) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(PeerSpec.face).testTag(PeerTags.FACE_SLOT)) { peer.face?.invoke() }
+                    Box(Modifier.size(PeerSpec.face).opensPerson(peer.onOpen.takeIf { peer.face != null }).testTag(PeerTags.FACE_SLOT)) { peer.face?.invoke() }
                     Spacer(Modifier.size(PeerSpec.faceGap))
                     Column(Modifier.weight(1f), horizontalAlignment = alignment, content = content)
                 }
@@ -522,11 +526,9 @@ private fun rememberPendingStatusVisible(pending: Boolean, queuedWhileBusy: Bool
 
 /**
  * Agent text (`AgentTextBlock`). Spec: 16 side margins, 10 above and below;
- * the markdown, selectable; under it a copy button the width of its 16
- * glyph and 20 high at the text's left edge, copy-outline swapping to a
- * checkmark for 1.5 s after a copy. While the words stream, [reveal]
- * draws them in as Telegram does ([TextReveal]): the copy button shows
- * once they are all there.
+ * the markdown, selectable (a hold copies and selects; there is no copy
+ * button). While the words stream, [reveal] draws them in as Telegram does
+ * ([TextReveal]).
  */
 @Composable
 fun AgentMessage(row: ChatRow.AgentText, callbacks: MessageCallbacks, modifier: Modifier = Modifier, reveal: TextReveal? = null) {
@@ -570,12 +572,11 @@ fun AgentMessage(row: ChatRow.AgentText, callbacks: MessageCallbacks, modifier: 
                     }
                 }
             }
-            MessageCopyButton(row.message.text)
         }
     }
 }
 
-/** An answer's words as the lift lays them out to select: AgentMessage's margins, without its copy button. */
+/** An answer's words as the lift lays them out to select: AgentMessage's margins. */
 @Composable
 fun AgentSelectable(blocks: List<com.slopus.happy.chat.markdown.MarkdownBlock>, callbacks: MessageCallbacks) {
     MarkdownView(
@@ -583,35 +584,6 @@ fun AgentSelectable(blocks: List<com.slopus.happy.chat.markdown.MarkdownBlock>, 
         modifier = Modifier.fillMaxWidth().padding(horizontal = MessageSpec.agentMarginHorizontal, vertical = MessageSpec.agentMarginVertical),
         onOptionPress = callbacks.onOptionPress,
     )
-}
-
-@Composable
-private fun MessageCopyButton(text: String) {
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1500)
-            copied = false
-        }
-    }
-    Box(
-        modifier = Modifier
-            .testTag(MessageTags.AGENT_COPY)
-            .height(MessageSpec.copyHeight)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.common_copy)) {
-                copy(text)
-                copied = true
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon = if (copied) Ionicon.Checkmark else Ionicon.CopyOutline,
-            size = MessageSpec.copyIcon,
-            color = HappyTheme.colors.text,
-            contentDescription = stringResource(if (copied) R.string.common_copied else R.string.common_copy),
-        )
-    }
 }
 
 /**
@@ -642,3 +614,25 @@ fun EventMessage(event: AgentEvent, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * What closes a bubble under its words ([UserMessage]'s `closing`),
+ * [PeerSpec.closingGap] under their last line, [margin] being the
+ * paragraph's own margin already under it: the time can't stand on the
+ * words' last line any more, so it goes on a line of its own under it
+ * ([TrailingSlot] is cleared once this is measured).
+ */
+@Composable
+private fun ClosingCard(margin: Dp, content: @Composable () -> Unit) {
+    val slot = LocalTrailingSlot.current
+    androidx.compose.ui.layout.Layout(content) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints) }
+        slot?.line = null
+        // [PeerSpec.closingGap] under the words' last line: the paragraph's own [margin] under it counts toward it.
+        val top = PeerSpec.closingGap.roundToPx() - margin.roundToPx()
+        val height = placeables.sumOf { it.height }
+        layout(placeables.maxOfOrNull { it.width } ?: 0, (height + top).coerceAtLeast(0)) {
+            var y = top
+            placeables.forEach { it.place(0, y); y += it.height }
+        }
+    }
+}

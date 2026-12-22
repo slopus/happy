@@ -55,6 +55,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,7 +87,6 @@ import com.slopus.happy.R
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.attachments.PendingPicture
 import com.slopus.happy.conversation.AccountUsage
-import com.slopus.happy.conversation.ContextGauge
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.InlinePictures
 import com.slopus.happy.conversation.Mode
@@ -147,7 +148,15 @@ object ConversationComposerSpec {
     val rest = 48.dp
     val restCorner = 24.dp
     val openCorner = 28.dp
-    val margin = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    /**
+     * In from the column's edges on each side: the pill's, its suggestions'
+     * and the forms tray's ([com.slopus.happy.ui.forms.FormTray]), so all
+     * three share one pair of edges.
+     */
+    val inset = 12.dp
+    /** The open card's shape, which the forms tray's card wears too. */
+    val cardShape = RoundedCornerShape(openCorner)
+    val margin = PaddingValues(horizontal = inset, vertical = 8.dp)
     val fieldPadding = 16.dp
     /** Above and below the field's words. */
     val fieldVertical = 12.dp
@@ -172,7 +181,6 @@ private object Slot {
     const val LABEL = "label"
     const val PRIMARY = "primary"
     const val EXPAND = "expand"
-    const val METER = "meter"
 }
 
 /**
@@ -204,13 +212,13 @@ internal fun ConversationComposer(
     state: ConversationState?,
     text: String,
     onTextChange: (String) -> Unit,
-    onSend: (String, List<AttachmentPreview>) -> Boolean,
+    onSend: suspend (String, List<AttachmentPreview>) -> Boolean,
     onSent: () -> Unit,
     onStop: () -> Unit = {},
     onModeChange: (Mode) -> Unit = {},
     modifier: Modifier = Modifier,
     /** [onSend] with gallery photos still being read; null reads them before they go. */
-    onSendPending: ((String, List<AttachmentPreview>, List<PendingPicture>) -> Boolean)? = null,
+    onSendPending: (suspend (String, List<AttachmentPreview>, List<PendingPicture>) -> Boolean)? = null,
     backdrop: GlassSource? = null,
     pictures: ImagePicker? = rememberComposerImages(enabled = true),
     /** "+"'s sheet is up as the composer first shows. */
@@ -242,6 +250,8 @@ internal fun ConversationComposer(
     extraContent: Boolean = false,
     showAttach: Boolean = true,
     savingEdit: Boolean = false,
+    /** Told whether the composer is open (focused, or holding words or pictures), as it changes. */
+    onOpenChange: ((Boolean) -> Unit)? = null,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_COMPOSER)
     val colors = HappyTheme.colors
@@ -330,20 +340,30 @@ internal fun ConversationComposer(
     }
 
     // The draft and what waits go together; new work keeps them until it is made.
+    val submissionScope = androidx.compose.runtime.rememberCoroutineScope()
+    var committing by remember { mutableStateOf(false) }
+    val latestText by rememberUpdatedState(text)
     fun submit(extra: List<AttachmentPreview> = emptyList(), pending: List<PendingPicture> = emptyList()) {
+        if (committing) return
         val sent = text
         val alone = attached.isEmpty() && extra.isEmpty() && pending.isEmpty()
         if (attachments != null && extra.isNotEmpty()) {
             attachments.onAdd(extra, true)
             return
         }
-        val went = if (pending.isEmpty() || onSendPending == null) onSend(text, attached + extra) else onSendPending(text, attached + extra, pending)
-        if (went) {
-            if (alone && !reduceMotion) fly(sent)
-            pictures?.clear()
-            onSent()
-        } else if (extra.isNotEmpty()) {
-            pictures?.state?.images?.addAll(extra)
+        val selected = attached.toList()
+        submissionScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            committing = true
+            try {
+                val went = if (pending.isEmpty() || onSendPending == null) onSend(sent, selected + extra) else onSendPending(sent, selected + extra, pending)
+                if (went) {
+                    if (alone && !reduceMotion) fly(sent)
+                    pictures?.state?.images?.removeAll(selected.toSet())
+                    if (latestText == sent) onSent()
+                } else if (extra.isNotEmpty()) {
+                    pictures?.state?.images?.addAll(extra)
+                }
+            } finally { committing = false }
         }
     }
 
@@ -353,6 +373,8 @@ internal fun ConversationComposer(
     var attachedFocus by remember { mutableStateOf(false) }
 
     val open = focused || text.isNotEmpty() || attached.isNotEmpty()
+    val latestOpenChange by rememberUpdatedState(onOpenChange)
+    LaunchedEffect(open) { latestOpenChange?.invoke(open) }
     val corner by animateDpAsState(
         if (open) ConversationComposerSpec.openCorner else ConversationComposerSpec.restCorner,
         if (reduceMotion) snap() else spring(stiffness = 700f),
@@ -366,14 +388,11 @@ internal fun ConversationComposer(
     val minimumField = lineHeight + 24.dp
     val minimumActions = maxOf(ConversationComposerSpec.rest, labelHeight + 24.dp)
     val minimumCompact = maxOf(minimumField, minimumActions)
-    // There is no meter while history is read, nor for new work before its first message: nothing to measure yet.
-    val gauge = if (state?.loaded == true && state.created) ContextGauge.derive(state.catalog, state.context, state.mode ?: state.catalog?.defaults) else null
     val warning = state?.catalog?.let { catalog -> (state.mode ?: catalog.defaults)?.let { usage[it.providerId]?.warning } }
     ComposerViewport(
         minimumField + minimumActions + if (attached.isEmpty()) 0.dp else 76.dp,
         minimumCompact,
         modifier,
-        meter = gauge?.let { { ContextMeter(it) } },
         keep = barFoot?.let { it + ConversationComposerSpec.transcriptMin } ?: 0.dp,
     ) { compact ->
         // Telegram's expand: once the words scroll (past the card's eight lines, or the one row's one).
@@ -381,7 +400,7 @@ internal fun ConversationComposer(
         val words = field.text
         val width = fullWidth.intValue
         val expands = onExpand != null && width > 0 && words.isNotEmpty() &&
-            remember(words, width, bodyStyle) { measurer.measure(com.slopus.happy.autocomplete.shownDraft(words.toString()), bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
+            remember(words, width, bodyStyle) { measurer.measure(com.slopus.happy.autocomplete.shownDraft(words.toString(), agents = true), bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
         val showCount = compact && attached.isNotEmpty()
         val moreLabel = stringResource(R.string.conversation_composer_more) + if (showCount) ", " + pluralResource(R.plurals.conversation_attached_picture_count, attached.size, attached.size) else ""
         Column(
@@ -452,7 +471,7 @@ internal fun ConversationComposer(
                         modifier = Modifier.layoutId(Slot.LABEL),
                     )
                 }
-                val live = primary == PrimaryAction.Send || primary == PrimaryAction.Stop
+                val live = !committing && (primary == PrimaryAction.Send || primary == PrimaryAction.Stop)
                 Box(Modifier.layoutId(Slot.PRIMARY).padding(end = 6.dp).shake(stopShake)) {
                     FilledIconButton(
                         onClick = {
@@ -576,7 +595,7 @@ class ComposerReturn(val selection: TextRange, val focused: Boolean, val serial:
 /**
  * The full-screen editor's button (iOS `expandButton`): send's size, centred
  * over send, as far in from the card's top as send is from its foot; its
- * glyph 18 in the text colour. It shows where it stands, fading in over 0.1 s.
+ * glyph 18, two thin arrows in a faint secondary grey. It shows where it stands, fading in over 0.1 s.
  */
 @Composable
 private fun ExpandButton(reduceMotion: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -588,11 +607,11 @@ private fun ExpandButton(reduceMotion: Boolean, modifier: Modifier, onClick: () 
             onClick = onClick,
             modifier = Modifier.size(ConversationComposerSpec.primary).testTag(ConversationComposerTags.EXPAND),
         ) {
-            com.slopus.happy.ui.components.Icon(
-                com.slopus.happy.ui.components.Ionicon.ExpandOutline,
-                ConversationComposerSpec.expandGlyph,
-                colors.text,
+            Icon(
+                com.slopus.happy.ui.components.MaterialSymbols.OpenInFull,
                 contentDescription = stringResource(R.string.conversation_editor_expand),
+                modifier = Modifier.size(ConversationComposerSpec.expandGlyph),
+                tint = colors.textSecondary.copy(alpha = 0.55f),
             )
         }
     }
@@ -673,16 +692,14 @@ private fun ComposerLayout(
 /**
  * Keep the full card when it fits and leaves [keep] above it, judged from
  * the card with one line so neither typing nor going to one row flips it;
- * otherwise use one row and spend spare height on margins. With a [meter], its 20 row stands under the full card,
- * the bar's end under send (iOS `ChatScreenLayout.meter`); the one-row
- * composer has none, as the transcript needs every point.
+ * otherwise use one row and spend spare height on margins. The card stands
+ * 8 above the foot either way, so opening it never moves its bottom edge.
  */
 @Composable
 private fun ComposerViewport(
     minimumOpen: Dp,
     minimumCompact: Dp,
     modifier: Modifier,
-    meter: (@Composable () -> Unit)? = null,
     /** Room the full card must leave above itself, or it is one row: decided from the card with one line, never as it is. */
     keep: Dp = 0.dp,
     content: @Composable (Boolean) -> Unit,
@@ -690,23 +707,19 @@ private fun ComposerViewport(
     // The margins are worked out where it measures, so the room round it changing (the keyboard
     // settling) measures the pill again and composes it only when it changes shape.
     SubcomposeLayout(modifier.fillMaxWidth().testTag(ConversationComposerTags.COMPOSER)) { constraints ->
-        val below = if (meter != null) ContextMeterSpec.height else 8.dp
-        val compact = constraints.hasBoundedHeight && constraints.maxHeight.toDp() < minimumOpen + 8.dp + below + keep
+        val compact = constraints.hasBoundedHeight && constraints.maxHeight.toDp() < minimumOpen + 8.dp + 8.dp + keep
         // Split whole spare pixels so rounding each margin cannot steal
         // one pixel from the minimum touch surface at fractional densities.
         val vertical = if (compact) ((constraints.maxHeight - minimumCompact.roundToPx()).coerceAtLeast(0) / 2).coerceAtMost(8.dp.roundToPx()) else 8.dp.roundToPx()
-        val bottom = if (compact || meter == null) vertical else ContextMeterSpec.height.roundToPx()
-        val horizontal = 12.dp.roundToPx()
+        val bottom = vertical
+        val horizontal = ConversationComposerSpec.inset.roundToPx()
         val inner = constraints.copy(minWidth = 0, minHeight = 0).offset(-2 * horizontal, -vertical - bottom)
         val placeables = subcompose(Unit) { content(compact) }.map { it.measure(inner) }
-        val shown = if (compact) null else meter?.let { row -> subcompose(Slot.METER, row).map { it.measure(Constraints()) } }
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (placeables.maxOfOrNull { it.width } ?: 0) + 2 * horizontal
         val pill = placeables.maxOfOrNull { it.height } ?: 0
         val height = constraints.constrainHeight(pill + vertical + bottom)
         layout(width, height) {
             placeables.forEach { it.place(horizontal, vertical) }
-            val end = width - horizontal - ContextMeterSpec.trailingInset.roundToPx()
-            shown?.forEach { it.place(end - it.width, vertical + pill) }
         }
     }
 }
@@ -738,7 +751,7 @@ internal fun ComposerSuggestionDock(autocomplete: com.slopus.happy.ui.autocomple
             .fillMaxWidth()
             .height(0.dp)
             .offset(y = ConversationComposerSpec.margin.calculateTopPadding())
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = ConversationComposerSpec.inset)
             .wrapContentHeight(Alignment.Bottom, unbounded = true),
     ) { com.slopus.happy.ui.autocomplete.ComposerSuggestions(autocomplete, backdrop = backdrop) }
 }

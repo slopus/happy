@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -65,7 +66,7 @@ final class AgentModeTests: XCTestCase {
 
     private func open(_ server: ModeServer) async throws -> (Opened, Updates) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "a")
         let updates = Updates(conversation.updates)
         await conversation.start()

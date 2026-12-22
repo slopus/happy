@@ -252,10 +252,13 @@ internal fun AccountMenuDropdown(
     offset: DpOffset = AccountMenuSpec.menuOffset,
 ) {
     val colors = HappyTheme.colors
-    if (expanded) com.slopus.happy.analytics.ScreenViewedOnce(com.slopus.happy.analytics.Screen.AccountSwitcher)
+    if (expanded) com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.AccountSwitcher)
     HappyDropdownMenu(
         expanded = expanded,
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Close)
+            onDismiss()
+        },
         offset = offset,
         modifier = Modifier.testTag(AccountMenuTags.MENU),
     ) {
@@ -276,6 +279,7 @@ internal fun AccountMenuDropdown(
                 },
                 selected = entry.active,
                 onClick = {
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountSwitch)
                     onDismiss()
                     if (!entry.active) onSwitch(entry.id)
                 },
@@ -295,6 +299,7 @@ internal fun AccountMenuDropdown(
                 leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = false) },
                 selected = false,
                 onClick = {
+                    com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open, com.slopus.happy.analytics.Place.step(com.slopus.happy.analytics.OnboardingStep.Waitlist))
                     onDismiss()
                     openWaitlist?.invoke(entry.id)
                 },
@@ -311,6 +316,7 @@ internal fun AccountMenuDropdown(
                 }
             },
             onClick = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AccountAdd)
                 onDismiss()
                 onConnect()
             },

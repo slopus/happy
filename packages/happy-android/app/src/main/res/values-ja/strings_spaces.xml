@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">スペース</string>
+    <string name="spaces_space">スペース</string>
+    <string name="spaces_left">退出しました</string>
+    <string name="spaces_joined">参加中</string>
+    <string name="spaces_draft_version">下書き v%1$d</string>
+    <string name="spaces_live_version">公開中 v%1$d</string>
+    <string name="spaces_search">スペースを検索</string>
+    <string name="spaces_no_matches">一致するスペースはありません。</string>
+    <string name="spaces_joined_empty">参加したスペースがここに表示されます。</string>
+    <string name="spaces_discover_empty">ほかに参加できるスペースはありません。</string>
+    <string name="spaces_unavailable">スペースを利用できません。接続とアクセス権を確認してください。</string>
+    <string name="spaces_conflict">スペースが変更されました。最新版を確認してから再試行してください。</string>
+    <string name="spaces_open_live">公開版を開く</string>
+    <string name="spaces_open_draft">下書きをプレビュー</string>
+    <string name="spaces_fork">非公開の下書きとして複製</string>
+    <string name="spaces_sharing">アクセス権を管理</string>
+    <string name="spaces_publish">下書きを公開</string>
+    <string name="spaces_confirm_publish">「%1$s」にアクセスできる全員にこのバージョンが表示されます。</string>
+    <string name="spaces_confirm_discard">「%1$s」の下書きを破棄しますか？この操作は元に戻せません。</string>
+    <string name="spaces_everyone">このサーバーの全員</string>
+    <string name="spaces_only_owner">所有者のみアクセスできます。</string>
+    <string name="spaces_memory">メモリへのアクセス</string>
+    <string name="spaces_memory_preview">プレビューのメモリ権限</string>
+    <string name="spaces_memory_missing">このサーバーにはメモリがインストールされていません。</string>
+    <string name="spaces_memory_granted">「%1$s」はあなたに代わってチームのメモリを読み書きできます。書き込み権限を取り消すと読み取り専用に戻ります。</string>
+    <string name="spaces_memory_read_only">「%1$s」はチームのメモリの読み取りのみ可能です。</string>
+    <string name="spaces_memory_request">「%1$s」はチームのメモリを読み取れます。現在と今後のバージョンで、あなたに代わって変更することを許可しますか？</string>
+    <string name="spaces_memory_warning">このプレビューでの変更は、チームの実際のメモリに反映されます。</string>
+    <string name="spaces_memory_revoke">書き込み権限を取り消す</string>
+    <string name="spaces_memory_allow">書き込みを許可</string>
+    <string name="spaces_remove_shortcut">サイドバーから「%1$s」を削除</string>
+    <string name="spaces_preview_ended">このプレビューは終了しました。アーティファクトに戻って利用できるバージョンを確認してください。</string>
+    <string name="spaces_retrying">スペースを読み込めませんでした。再試行中…</string>
+</resources>

@@ -12,11 +12,13 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.CloudConnection
 import com.slopus.happy.chat.markdown.parseMarkdown
 import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.AgentInfo
@@ -24,10 +26,13 @@ import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModeCatalog
+import com.slopus.happy.conversation.ModelMenus
+import com.slopus.happy.conversation.ModelPreferences
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -76,7 +81,7 @@ class ModelPickerTest {
         "work" to AccountUsage(week = AccountUsage.Window(AccountUsage.Window.Kind.Week, 10.0)),
     )
 
-    private fun show(dark: Boolean = false, picks: MutableList<Mode> = ArrayList(), asked: MutableList<List<String>> = ArrayList(), current: Mode = mode) {
+    private fun show(dark: Boolean = false, picks: MutableList<Mode> = ArrayList(), asked: MutableList<List<String>> = ArrayList(), current: Mode = mode, catalog: ModeCatalog = this.catalog) {
         rule.setHappyContent(dark) {
             ConversationScreen(
                 ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = current, catalog = catalog),
@@ -100,6 +105,38 @@ class ModelPickerTest {
         File(dir, "$name-screen.png").outputStream().use { screen.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun `a team endpoint's model says the exact name it is sent as`() {
+        val river = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{
+                "defaults":{"providerId":"river-ai","modelId":"river-ai/moonshotai/Kimi-K3.1-Pro","permissionMode":"auto"},
+                "models":{
+                    "river-ai/moonshotai/Kimi-K3.1-Pro":{"name":"Kimi K3.1 Pro","efforts":["medium"],"wire":"moonshotai/Kimi-K3.1-Pro"},
+                    "opus":{"name":"Opus 5 1M","efforts":["high"],"defaultEffort":"high"}
+                },
+                "providers":{
+                    "river-ai":{"name":"River AI","type":"openai_compatible","enabled":true,"protocol":"openai_responses","models":[{"id":"river-ai/moonshotai/Kimi-K3.1-Pro","enabled":true,"wire":"moonshotai/Kimi-K3.1-Pro"}]},
+                    "claude":{"type":"claude","enabled":true,"models":[{"id":"opus","enabled":true}]}
+                }}}""",
+            ).jsonObject,
+        )
+        assertEquals("moonshotai/Kimi-K3.1-Pro", river.provider("river-ai")?.models?.single()?.wire)
+        assertEquals(null, river.provider("claude")?.models?.single()?.wire)
+        rule.setHappyContent {
+            ConversationScreen(
+                ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("river-ai", "river-ai/moonshotai/Kimi-K3.1-Pro", "medium", null, "auto"), catalog = river),
+                ConversationScreenActions(onModeChange = {}),
+            )
+        }
+        rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Sent as moonshotai/Kimi-K3.1-Pro").assertExists()
+        rule.node(ModelPickerTags.detail(PickerKeys.model("claude", "opus"))).assertDoesNotExist()
+        shot("model-picker-sent-as")
+    }
+
     @Test fun `the model list stands over its chip, services under headings, the hidden model out, and asks for fresh readings`() {
         val asked = ArrayList<List<String>>()
         show(asked = asked)
@@ -110,6 +147,7 @@ class ModelPickerTest {
         assertEquals(chip.top - 10 * rule.density.density, panel.bottom, 1f)
         assertEquals(chip.right, panel.right, 1f)
         rule.node(ModelPickerTags.heading("claude")).assertExists()
+        rule.node(ModelPickerTags.heading("work")).assertExists()
         rule.node(ModelPickerTags.heading("codex")).assertExists()
         rule.node(ModelPickerTags.option(PickerKeys.model("claude", "opus"))).assertExists()
         rule.node(ModelPickerTags.option(PickerKeys.model("claude", "haiku"))).assertDoesNotExist()
@@ -118,12 +156,70 @@ class ModelPickerTest {
         shot("model-picker-models")
     }
 
+    @Test fun `a removed account's notice stands on the panel's text margin over its model`() {
+        show(current = Mode("gone", "opus", "high", null, "auto"))
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.node(ModelPickerTags.NOTICE).assertExists()
+        rule.onNodeWithText("The gone account is no longer configured on this Happy Agent.").assertExists()
+        shot("model-picker-notice")
+    }
+
+    @Test fun `a Happy Cloud connection's heading is the name the server gives it`() {
+        fun connection(id: String, name: String, scope: String, vendor: String, model: String) =
+            CloudConnection(id, name, scope, "tenant", listOf(vendor), listOf(model), 1, emptyList(), true)
+        val cloud = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{"defaults":{"providerId":"claude-code","modelId":"opus","permissionMode":"auto"},
+                "models":{"opus":{"name":"Opus 5","efforts":["high"],"defaultEffort":"high"},"sol":{"name":"GPT-6 Sol","efforts":["medium"],"defaultEffort":"medium"}},
+                "providers":{}}}""",
+            ).jsonObject,
+        )
+        val team = listOf(connection("claude-code", "Claude Code", "team", "claude-code", "opus"), connection("codex", "Codex", "team", "codex", "sol"))
+        show(current = Mode("claude-code", "opus", "high", null, "auto"), catalog = ModeCatalog.withConnections(cloud, team))
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        rule.node(ModelPickerTags.heading("claude-code")).assertExists()
+        rule.node(ModelPickerTags.heading("codex")).assertExists()
+        rule.onNodeWithText("Claude Code").assertExists()
+        rule.onNodeWithText("Codex").assertExists()
+        rule.onNodeWithText("OpenAI").assertDoesNotExist()
+        rule.onNodeWithText("Team").assertDoesNotExist()
+    }
+
+    @Test fun `the server's groups are the sections, each by its name alone, the account named where there is a choice`() {
+        val cloud = com.slopus.happy.ui.connection.PluginProviderFixtures.catalog
+        rule.setHappyContent {
+            ConversationScreen(
+                ConversationState(created = true, loaded = true, rows = rows, agent = agent, mode = Mode("codex", "openai/gpt-6.3-astra", "high", null, "auto"), catalog = cloud),
+                ConversationScreenActions(onModeChange = {}),
+            )
+        }
+        rule.node(ConversationComposerTags.INPUT).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        rule.node(ConversationModeTags.MODEL).performClick()
+        rule.waitForIdle()
+        for (group in listOf("subscription:chatgpt", "api:openai", "api:xai", "custom:river-ai", "plugin:happy", "plugin:acme")) rule.node(ModelPickerTags.heading(group)).assertExists()
+        // ChatGPT has two accounts, so its heading names the one it lists; a sole account goes unnamed.
+        rule.onNodeWithText("ChatGPT").assertExists()
+        rule.onNodeWithText("Team").assertExists()
+        assertTrue(rule.onAllNodesWithText("Grok").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("DeepSeek V5").assertExists()
+        rule.onNodeWithText("Acme Anvil Mini").assertExists()
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            Thread.sleep(150)
+        }
+        shot("model-picker-groups")
+    }
+
     @Test fun `a heading opens its accounts over the list, and an account switched keeps the models up on its model`() {
         val picks = ArrayList<Mode>()
         show(picks = picks)
         rule.node(ConversationModeTags.MODEL).performClick()
         rule.waitForIdle()
-        rule.node(ModelPickerTags.heading("claude")).performClick()
+        rule.node(ModelPickerTags.heading("work")).performClick()
         rule.waitForIdle()
         rule.node(ModelPickerTags.ACCOUNTS).assertExists()
         rule.node(ModelPickerTags.WINDOWS).assertExists()
@@ -139,6 +235,42 @@ class ModelPickerTest {
         assertEquals(listOf(Mode("work", "sonnet", "high", null, "auto")), picks)
         rule.node(ModelPickerTags.ACCOUNTS).assertDoesNotExist()
         rule.node(ModelPickerTags.PANEL).assertExists()
+    }
+
+    @Test fun `Persistent follows the account effort menu and survives a restart`() {
+        val astra = ModeCatalog.parse(
+            Json.parseToJsonElement(
+                """{"config":{
+                "defaults":{"providerId":"codex","modelId":"openai/gpt-6.3-astra"},
+                "models":{"openai/gpt-6.3-astra":{"name":"GPT-6.3 Astra","efforts":["medium","high","persistent"],"defaultEffort":"high"}},
+                "providers":{
+                    "codex":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true}]},
+                    "work":{"type":"codex","enabled":true,"models":[{"id":"openai/gpt-6.3-astra","enabled":true,"efforts":["high"]}]}
+                }}}""",
+            ).jsonObject,
+        )
+        val picks = ArrayList<Mode>()
+        show(picks = picks, current = requireNotNull(astra.defaults), catalog = astra)
+        rule.onNodeWithText("High").assertExists()
+        rule.node(ConversationModeTags.EFFORT).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Persistent").assertExists()
+        val key = PickerKeys.effort("persistent")
+        rule.node(ModelPickerTags.option(key)).performClick()
+        rule.waitForIdle()
+        val picked = picks.single()
+        assertEquals(JsonPrimitive("persistent"), picked.json()["effort"])
+        val restored = ModelPreferences.parse(ModelPreferences().started(picked).encode())
+        assertEquals("persistent", restored.memory.single().effort)
+        assertEquals(picked, restored.startMode(astra))
+        val active = ModelMenus.of(astra, picked)
+        val switched = PickerKeys.pick(PickerKeys.account("work"), active, astra)
+        assertEquals("high", switched?.effort)
+        val stale = picked.copy(providerId = "work")
+        assertEquals(switched, astra.reconcileEffort(stale))
+        val restricted = ModelMenus.of(astra, stale)
+        assertEquals(listOf("high"), restricted.current?.efforts)
+        assertEquals(null, PickerKeys.pick(key, restricted, astra))
     }
 
     @Test fun `the effort list over its chip picks the effort and closes`() {

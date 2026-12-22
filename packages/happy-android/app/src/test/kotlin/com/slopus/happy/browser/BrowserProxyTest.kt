@@ -1,6 +1,8 @@
 package com.slopus.happy.browser
 
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpacePage
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -32,6 +34,7 @@ import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -50,6 +53,7 @@ class BrowserProxyTest {
         val connections = AtomicInteger()
         val ended = AtomicInteger()
         val heads = CopyOnWriteArrayList<String>()
+        val nextEvent = Semaphore(0)
 
         init {
             thread(isDaemon = true) {
@@ -89,7 +93,7 @@ class BrowserProxyTest {
                 val target = text.substringBefore("\r\n").split(' ')[1]
                 val keepAlive = text.contains("Connection: keep-alive")
                 // A live artifact's proxy, and the destinations it opens: localhost:4191 is its dev server.
-                if (text.startsWith("CONNECT /v0/artifacts/live1/proxy ") || text.startsWith("CONNECT /v0/networks/host/proxy ") || text.startsWith("CONNECT localhost:4191 ") || text.startsWith("CONNECT cdn.example.com:80 ")) {
+                if (text.startsWith("CONNECT /v0/workspaces/host1/proxy ") || text.startsWith("CONNECT /v0/artifacts/live1/proxy ") || text.startsWith("CONNECT /v0/networks/host/proxy ") || text.startsWith("CONNECT localhost:4191 ") || text.startsWith("CONNECT cdn.example.com:80 ")) {
                     output.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
                     output.flush()
                     continue
@@ -130,6 +134,24 @@ class BrowserProxyTest {
                     text.contains("Host: localhost:4191") || text.contains("Host: cdn.example.com") -> {
                         val answer = "site:$target"
                         output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${answer.length}\r\n\r\n$answer".toByteArray())
+                    }
+                    target.startsWith("/v0/spaces/") && target.substringBefore('?').endsWith("/events") -> {
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+                        fun event(id: Int) {
+                            val frame = "id: $id\ndata: {\"cursor\":$id}\n\n"
+                            output.write("${frame.length.toString(16)}\r\n$frame\r\n".toByteArray())
+                            output.flush()
+                        }
+                        event(8)
+                        // Only a client that already received the first event can unlock the next one.
+                        if (!nextEvent.tryAcquire(5, TimeUnit.SECONDS)) return
+                        event(9)
+                        output.write("0\r\n\r\n".toByteArray())
+                    }
+                    target.startsWith("/v0/spaces/") -> {
+                        val answer = "space:".toByteArray() + body
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Security-Policy: sandbox allow-scripts; connect-src 'self'\r\n" +
+                            "Set-Cookie: session=private\r\nContent-Length: ${answer.size}\r\nETag: v2\r\n\r\n").toByteArray() + answer)
                     }
                     target.startsWith("/v0/artifacts/a1/api/echo") -> {
                         val answer = "echo:" + body.decodeToString()
@@ -201,9 +223,16 @@ class BrowserProxyTest {
         fun close() = server.close()
     }
 
-    private class Sockets(val port: Int) : Transport {
-        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse =
+    private class Sockets(val port: Int, private val hostWorkspace: Boolean = false) : Transport {
+        val lookups = CopyOnWriteArrayList<String>()
+        override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+            lookups += "$method $path"
+            if (hostWorkspace && path == "/v0/workspaces") {
+                val response = """{"workspaces":[{"id":"host1","status":"active","compute":{"type":"host"}}]}"""
+                return TransportResponse(200, body = response.toByteArray())
+            }
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+        }
 
         override suspend fun socket(): TransportSocket = LocalSocket(Socket(InetAddress.getLoopbackAddress(), port))
         override suspend fun close() {}
@@ -250,6 +279,161 @@ class BrowserProxyTest {
     private fun through(page: BrowserProxy.Page) = http.newBuilder()
         .proxyAuthenticator { _, response -> response.request.newBuilder().header("Proxy-Authorization", Credentials.basic(page.username, page.password)).build() }
         .build()
+
+    @Test fun aSpaceUsesTheArtifactSandboxOnlyOnItsOwnOrigin() {
+        val url = "http://aspace.happy-artifact.invalid"
+        val id = "lunchballot0000000000001"
+        val space = Space(id, "html", "Test", "u1", "revision", 1, 2)
+        val draft = SpacePage(space, true, 2, "Draft", setOf("index.html", "two words.png"))
+        val cloud = AgentClient(Sockets(daemon.server.localPort), "device-token", cloud = true)
+        val route = BrowserProxy.Scope.Space(cloud, BrowserPolicy.Authority.of(url)!!, draft)
+        assertTrue(runCatching { proxy.open(route) }.isFailure)
+        val profile = proxy.open(route, webView = true, isolated = true)
+        val browser = through(profile)
+        fun call(request: Request.Builder) = browser.newCall(request.build()).execute()
+        fun get(url: String) = call(Request.Builder().url(url))
+        get("$url/index.html").use {
+            assertEquals(200, it.code)
+            assertEquals(listOf("sandbox allow-scripts allow-same-origin; connect-src 'self'"), it.headers("Content-Security-Policy"))
+            assertEquals(null, it.header("Permissions-Policy"))
+            assertEquals(null, it.header("Access-Control-Allow-Origin"))
+            assertEquals("private, no-store", it.header("Cache-Control"))
+            assertEquals(null, it.header("Set-Cookie"))
+        }
+        assertTrue(daemon.heads.single().startsWith("GET /v0/spaces/$id/versions/2/files/index.html "))
+        val api = "$url/api/v1/kv/ballot"
+        for (other in listOf("null", origin, "https://example.org")) {
+            call(Request.Builder().url(api).header("Origin", other)).use { assertEquals(403, it.code) }
+        }
+        call(Request.Builder().url(api).header("Sec-Fetch-Site", "cross-site")).use { assertEquals(403, it.code) }
+        assertEquals(1, daemon.heads.size)
+        call(Request.Builder().url(api).put("vote".toRequestBody()).header("Origin", url).header("Cookie", "private")
+            .header("If-Match", "v1").header("Authorization", "Bearer bogus").header("Content-Type", "application/json")).use {
+            assertEquals("space:vote", it.body.string())
+            assertEquals("v2", it.header("ETag"))
+        }
+        val request = daemon.heads.last()
+        assertTrue(request.startsWith("PUT /v0/spaces/$id/preview/api/v1/kv/ballot "))
+        assertTrue(request.contains("Authorization: Bearer device-token"))
+        assertTrue(request.contains("If-Match: v1"))
+        assertFalse(request.contains("bogus") || request.contains("private"))
+        for (bad in listOf("$url/memory-access", "$url/api/other", "$url/publish", "$url/other.html")) {
+            get(bad).use { assertEquals(bad, 403, it.code) }
+        }
+        // Like any Cloud artifact without a source, there is no other network to borrow.
+        for (external in listOf("$origin/index.html", "http://public.test/")) {
+            get(external).use { assertEquals(503, it.code) }
+        }
+        // Even a same-origin request cannot change native grants.
+        for (grant in listOf("$url/memory-access", "$url/preview/memory-access", "$url/v0/spaces/$id/memory-access")) {
+            call(Request.Builder().url(grant).put("""{"access":"write"}""".toRequestBody()).header("Origin", url)).use { assertEquals(403, it.code) }
+            call(Request.Builder().url(grant).delete().header("Origin", url)).use { assertEquals(403, it.code) }
+        }
+        assertEquals(2, daemon.heads.size)
+        assertTrue(directs.isEmpty())
+        assertEquals("/v0/spaces/$id/api/v1/kv", SpaceBridge.path("/api/v1/kv", draft.copy(preview = false, number = 1)))
+        for (path in listOf("/api/v1/../publish", "/api/v1/%2e%2e/other", "/api/v1/%252F", "/api/v1/%5c", "//host/file")) {
+            assertTrue(path, runCatching { SpaceBridge.path(path, draft) }.isFailure)
+        }
+        assertTrue(runCatching { SpaceBridge.response(HttpHead("HTTP/1.1 302 Found", listOf("Location" to "https://example.org"))) }.isFailure)
+        profile.close()
+    }
+
+    @Test fun spaceUsesTheSourcelessArtifactNetworkForExternalResources() {
+        val transport = Sockets(daemon.server.localPort, hostWorkspace = true)
+        val paired = AgentClient(transport, "device-token")
+        val url = "http://aspace.happy-artifact.invalid"
+        val space = Space("lunchballot0000000000001", "html", "Test", "u1", "revision", 1, 2)
+        val live = SpacePage(space, false, 1, "Test", setOf("index.html", "app.js"))
+        val profile = proxy.open(BrowserProxy.Scope.Space(paired, BrowserPolicy.Authority.of(url)!!, live), isolated = true)
+        try {
+            val browser = through(profile)
+            browser.newCall(Request.Builder().url("$url/app.js").build()).execute().use { assertEquals(200, it.code) }
+            assertTrue(transport.lookups.isEmpty())
+            assertTrue(daemon.heads.single().startsWith("GET /v0/spaces/${space.id}/versions/1/files/app.js "))
+            browser.newCall(Request.Builder().url("http://cdn.example.com/lib.js").build()).execute().use {
+                assertEquals("site:/lib.js", it.body.string())
+            }
+            assertEquals(listOf("GET /v0/workspaces"), transport.lookups)
+            val tunnel = daemon.heads.single { it.startsWith("CONNECT /v0/") }
+            assertTrue(tunnel.startsWith("CONNECT /v0/workspaces/host1/proxy "))
+            assertTrue(tunnel.contains("Authorization: Bearer device-token"))
+            assertTrue(daemon.heads.filter { !it.contains(" /v0/") }.none { it.contains("device-token") || it.contains("Proxy-Authorization:") })
+            assertTrue(directs.isEmpty())
+        } finally {
+            profile.close()
+        }
+    }
+
+    @Test fun spaceAndArtifactRespectTheSameServerSandbox() {
+        val sandbox = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
+        for (policy in listOf(null, sandbox, "$sandbox; default-src 'self'")) {
+            val server = HttpHead("HTTP/1.1 200 OK", listOfNotNull(policy?.let { "Content-Security-Policy" to it }))
+            val artifact = server.artifactResponse()
+            val space = SpaceBridge.response(server)
+            assertEquals(artifact.value("Content-Security-Policy"), space.value("Content-Security-Policy"))
+            assertEquals(1, space.fields.count { it.first.equals("Content-Security-Policy", true) })
+        }
+    }
+
+    /** The SDK fetches relative URLs from the same synthetic origin as an HTML artifact. */
+    @Test fun spaceSdkPreservesJsonWritesAndStreamsEventsBeforeTheAnswerEnds() {
+        val id = "lunchballot0000000000001"
+        val space = Space(id, "html", "Lunch ballot", "u1", "revision", 1, 2)
+        for (preview in listOf(false, true)) {
+            val url = "http://aspace${if (preview) "draft" else "live"}.happy-artifact.invalid/api/v1"
+            val prefix = "/v0/spaces/$id${if (preview) "/preview" else ""}/api/v1"
+            val bundle = SpacePage(space, preview, if (preview) 2 else 1, space.title, setOf("index.html"))
+            val profile = proxy.open(BrowserProxy.Scope.Space(client, BrowserPolicy.Authority.of(url)!!, bundle), isolated = true)
+            val browser = through(profile)
+            fun request(path: String) = Request.Builder().url(url + path).header("Origin", url.substringBefore("/api/v1"))
+                .header("Sec-Fetch-Site", "same-origin")
+            fun write(method: String, path: String, payload: String, condition: Pair<String, String>? = null) {
+                val bytes = payload.toByteArray()
+                val call = request(path).method(method, bytes.toRequestBody()).header("content-type", "application/json").header("accept", "application/json")
+                if (condition != null) call.header(condition.first, condition.second)
+                browser.newCall(call.build()).execute().use {
+                    assertEquals(200, it.code)
+                    assertEquals(null, it.header("Access-Control-Allow-Origin"))
+                    org.junit.Assert.assertArrayEquals("space:".toByteArray() + bytes, it.body.bytes())
+                }
+                val sent = daemon.heads.last()
+                assertTrue(sent.startsWith("$method $prefix$path HTTP/1.1\r\n"))
+                assertTrue(sent.contains("content-length: ${bytes.size}\r\n", ignoreCase = true))
+                assertTrue(sent.contains("content-type: application/json\r\n", ignoreCase = true))
+                if (condition != null) assertTrue(sent.contains("${condition.first}: ${condition.second}\r\n", ignoreCase = true))
+            }
+            try {
+                val kv = "/kv/entry?key=team%2Flunch"
+                write("PUT", kv, """{"value":"🍜","writeId":"first"}""", "if-none-match" to "*")
+                write("PUT", kv, """{"value":"café","writeId":"second"}""", "if-match" to "\"v1\"")
+                write("DELETE", kv, """{"writeId":"third"}""", "if-match" to "\"v2\"")
+                // Larger than one socket read, with a UTF-8 byte length different from the string length.
+                write("POST", "/memory/assert", """{"entityId":"lunch","predicate":"core/note","value":"${"麺".repeat(24000)}"}""")
+                for (kind in listOf("kv", "memory")) {
+                    val path = "/$kind/events?since=7"
+                    browser.newCall(request(path).header("accept", "text/event-stream").build()).execute().use {
+                        assertEquals(200, it.code)
+                        assertEquals(null, it.header("Access-Control-Allow-Origin"))
+                        assertEquals("text/event-stream", it.header("Content-Type"))
+                        val source = it.body.source()
+                        for (cursor in 8..9) {
+                            assertEquals("id: $cursor", source.readUtf8LineStrict())
+                            assertEquals("data: {\"cursor\":$cursor}", source.readUtf8LineStrict())
+                            assertEquals("", source.readUtf8LineStrict())
+                            if (cursor == 8) daemon.nextEvent.release()
+                        }
+                        assertTrue(source.exhausted())
+                    }
+                    assertTrue(daemon.heads.last().startsWith("GET $prefix$path "))
+                    assertTrue(daemon.heads.last().contains("accept: text/event-stream", ignoreCase = true))
+                }
+            } finally {
+                profile.close()
+            }
+        }
+        assertEquals(12, daemon.heads.size) // One request each. No forwarded OPTIONS or replayed writes.
+    }
 
     @Test fun anIsolatedPageCannotReachAnotherPagesOrigin() {
         // A WebView in a profile of its own, as with MULTI_PROFILE: its credential, its workspace.

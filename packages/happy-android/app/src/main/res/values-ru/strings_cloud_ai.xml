@@ -14,25 +14,10 @@
     </plurals>
     <string name="cloud_ai_add_another">Добавить ещё</string>
     <string name="cloud_ai_close">Закрыть</string>
-    <string name="cloud_ai_saved_team">Сохранено в %1$s для всех.</string>
-    <string name="cloud_ai_saved_private">Лично. Пользоваться можете только вы.</string>
-    <string name="cloud_ai_saved_bedrock">Сохранено для команды. Bedrock — только для команды.</string>
-    <string name="cloud_ai_keep_private">Оставить личным</string>
-    <string name="cloud_ai_share_team">Поделиться с командой</string>
     <string name="cloud_ai_connect_with">Подключить через</string>
     <string name="cloud_ai_plan_chatgpt">План ChatGPT</string>
-    <string name="cloud_ai_plan_claude">План Claude</string>
     <string name="cloud_ai_note_token">Использует ваш план Claude через токен, созданный Claude Code.</string>
     <string name="cloud_ai_note_key">Оплата за использование агентами — через ваш аккаунт %1$s.</string>
-    <string name="cloud_ai_copy_code">Скопируйте этот код</string>
-    <string name="cloud_ai_enter_at_openai">Введите его на сайте OpenAI</string>
-    <string name="cloud_ai_come_back">Вернитесь сюда</string>
-    <string name="cloud_ai_waiting_openai">Ждём OpenAI. Всё завершится само.</string>
-    <string name="cloud_ai_sign_in_claude">Войдите в Claude</string>
-    <string name="cloud_ai_open_claude">Открыть Claude</string>
-    <string name="cloud_ai_paste_claude">Вставьте код, который покажет Claude</string>
-    <string name="cloud_ai_claude_code">Код от Claude</string>
-    <string name="cloud_ai_claude_code_hint">Claude покажет его после того, как вы разрешите доступ Happy.</string>
     <string name="cloud_ai_connect">Подключить</string>
     <string name="cloud_ai_run_setup_token">Выполните это там, где выполнен вход в Claude Code</string>
     <string name="cloud_ai_paste_token">Вставьте выведенный токен</string>
@@ -56,5 +41,4 @@
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Готово</string>
     <string name="cloud_ai_note_plan_chatgpt">Использует ваш план ChatGPT, за который вы уже платите. Ключ не нужен.</string>
-    <string name="cloud_ai_note_plan_claude">Использует ваш план Claude, за который вы уже платите. Ключ не нужен.</string>
 </resources>

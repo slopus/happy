@@ -86,6 +86,11 @@ import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
+import com.slopus.happy.ui.theme.CustomTheme
+import com.slopus.happy.ui.theme.ThemeLevel
+import androidx.compose.runtime.Immutable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,17 +111,23 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val route = entry.toRoute<AgentAppearanceRoute>()
         val id = route.connectionId
         val session = remember(id) { graph.agentSessions.session(id) }
-        val theme by graph.localSettings.themePreference.collectAsStateWithLifecycle()
+        val theme = graph.theme.resolution.collectAsStateWithLifecycle().value.preference
+        val library = rememberThemeLibraryRows(graph, id)
         val hidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
+        val subtasksKept = session?.hideSubtasksAvailable?.collectAsStateWithLifecycle()?.value ?: false
+        val subtasksHidden = session?.subtasksHidden?.collectAsStateWithLifecycle()?.value ?: false
+        val receiptsKept = session?.client?.conversationFeatures?.collectAsStateWithLifecycle()?.value?.readReceipts ?: false
+        val receiptsSent = session?.receiptsSent?.collectAsStateWithLifecycle()?.value ?: true
         val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+        val bubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
         val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
                 theme = theme,
-                onTheme = graph.localSettings::setThemePreference,
+                onTheme = { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.of(it)) },
                 projectsHidden = hidden,
                 onProjectsHidden = { session?.setProjectsHidden(it) },
                 onBack = { nav.popBackStack() },
@@ -129,8 +140,15 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 onSubtasksHighlighted = graph.subtasksHighlighted::set,
                 thinkingShown = thinking,
                 onThinkingShown = graph.thinkingShown::set,
+                alwaysBubbles = bubbles,
+                onAlwaysBubbles = graph.alwaysBubbles::set,
                 messageSound = messageSound.takeIf { session?.messaging != null },
                 onMessageSound = graph.messageSound::set,
+                subtasksHidden = subtasksHidden.takeIf { subtasksKept },
+                onSubtasksHidden = { session?.setSubtasksHidden(it) },
+                receiptsSent = receiptsSent.takeIf { receiptsKept },
+                onReceiptsSent = { session?.setReceiptsSent(it) },
+                library = library,
             )
         }
     }
@@ -169,9 +187,16 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
             subscribedPrice = subscribedPrice,
         )
     }
+    page<AgentServerRoute> { entry -> ServerSettingsPage(graph, nav, entry.toRoute<AgentServerRoute>().connectionId) }
     page<AgentDataStorageRoute> { entry -> AgentDataStorage(graph, nav, entry.toRoute<AgentDataStorageRoute>().connectionId) }
     page<AgentUsageRoute> { entry -> AgentUsagePage(graph, nav, entry.toRoute<AgentUsageRoute>().connectionId) }
-    page<AgentBillingRoute> { entry -> AgentBillingPage(graph, nav, entry.toRoute<AgentBillingRoute>().connectionId) }
+    page<AccountDevicesRoute> { entry -> AccountDevicesPage(graph, nav, entry.toRoute<AccountDevicesRoute>().connectionId) }
+    page<AgentBillingRoute> { entry -> AgentBillingPage(graph, nav, entry, entry.toRoute<AgentBillingRoute>().connectionId) }
+    page<BillingSubscriptionRoute> { entry ->
+        val route = entry.toRoute<BillingSubscriptionRoute>()
+        val billing = remember(entry) { nav.getBackStackEntry(AgentBillingRoute(route.connectionId)) }
+        AgentBillingPage(graph, nav, billing, route.connectionId, route.subscriptionId)
+    }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
         val route = entry.toRoute<AgentSharingRoute>()
@@ -221,15 +246,47 @@ internal fun rememberPersonSeed(graph: AppGraph, connectionId: String): String {
     return PersonSeed.seed(user, "person:${computer ?: connectionId}")
 }
 
+/**
+ * The theme rows' library part for connection [connectionId] while it is the
+ * open one and its server keeps the person's themes; null otherwise, and
+ * the theme rows are the phone's own.
+ */
+@Composable
+internal fun rememberThemeLibraryRows(graph: AppGraph, connectionId: String): ThemeLibraryRows? {
+    val open by graph.openAgentId.collectAsStateWithLifecycle()
+    val settings by graph.theme.settings.collectAsStateWithLifecycle()
+    val resolution by graph.theme.resolution.collectAsStateWithLifecycle()
+    val deviceKnown by graph.theme.deviceKnown.collectAsStateWithLifecycle()
+    val library = settings?.takeIf { open == connectionId } ?: return null
+    return remember(library, resolution, deviceKnown) {
+        ThemeLibraryRows(
+            themes = library.themes,
+            active = (resolution.choice as? com.slopus.happy.ui.theme.ThemeChoice.Custom)?.id,
+            level = resolution.level,
+            onPick = { graph.theme.pick(com.slopus.happy.ui.theme.ThemeChoice.Custom(it)) },
+            onOnlyThisDevice = graph.theme::setOnlyThisDevice.takeIf { deviceKnown },
+        )
+    }
+}
+
 object AgentPagesTags {
     const val BAR = "agentPages.bar"
     fun theme(theme: ThemePreference) = "agentPages.theme.${theme.name}"
+    fun customTheme(id: String) = "agentPages.theme.custom.$id"
+    const val THEME_ONLY_DEVICE = "agentPages.themeOnlyDevice"
+    const val THEME_ONLY_DEVICE_ROW = "agentPages.themeOnlyDeviceRow"
     const val HIDE_PROJECTS = "agentPages.hideProjects"
     const val HIDE_PROJECTS_ROW = "agentPages.hideProjectsRow"
+    const val HIDE_SUBTASKS = "agentPages.hideSubtasks"
+    const val HIDE_SUBTASKS_ROW = "agentPages.hideSubtasksRow"
+    const val SEND_RECEIPTS = "agentPages.sendReceipts"
+    const val SEND_RECEIPTS_ROW = "agentPages.sendReceiptsRow"
     const val GROUP_TOOL_CALLS = "agentPages.groupToolCalls"
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
     const val SHOW_THINKING = "agentPages.showThinking"
     const val SHOW_THINKING_ROW = "agentPages.showThinkingRow"
+    const val ALWAYS_BUBBLES = "agentPages.alwaysBubbles"
+    const val ALWAYS_BUBBLES_ROW = "agentPages.alwaysBubblesRow"
     const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
     const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
@@ -259,8 +316,26 @@ internal fun AgentPage(title: String, onBack: () -> Unit, listModifier: Modifier
 }
 
 /**
+ * The theme rows' library part, where the connection's server keeps the
+ * person's themes (Happy Theme v1): its saved [themes] after Adaptive, Light
+ * and Dark, [active] checked; picking one is [onPick]. [level] is what
+ * decides this device's theme, which the section's footer names when it
+ * isn't the general choice, and [onOnlyThisDevice] the "Only on this device"
+ * switch (null without one: the install ID isn't read yet).
+ */
+@Immutable
+class ThemeLibraryRows(
+    val themes: List<CustomTheme>,
+    val active: String?,
+    val level: ThemeLevel,
+    val onPick: (String) -> Unit,
+    val onOnlyThisDevice: ((Boolean) -> Unit)?,
+)
+
+/**
  * A connection's look on this phone (iOS's `appearanceRows`): the theme,
- * Adaptive, Light or Dark with a check on the chosen one; and, self-hosted only, Hide projects,
+ * Adaptive, Light or Dark with a check on the chosen one, then the server's
+ * saved themes and "Only on this device" ([ThemeLibraryRows]); and, self-hosted only, Hide projects,
  * the desktop's own setting, which home follows here and Happy Desktop
  * there. Deliberately no renderer or layout choice. Then desktop's Group
  * tool calls, kept on this phone and on unless turned off, which its chats
@@ -286,11 +361,20 @@ fun AgentAppearanceScreen(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     /** Message sound, where the connection has channels and DMs; null where it has none, and no row. */
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
+    /** Hide subtasks, where the server keeps it (§11); null where it doesn't, and no row. */
+    subtasksHidden: Boolean? = null,
+    onSubtasksHidden: (Boolean) -> Unit = {},
+    /** Send read receipts, where the server keeps receipts (§5.4); null where it doesn't, and no row. */
+    receiptsSent: Boolean? = null,
+    onReceiptsSent: (Boolean) -> Unit = {},
+    library: ThemeLibraryRows? = null,
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, alwaysBubbles, onAlwaysBubbles, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -312,8 +396,15 @@ fun agentAppearanceSections(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
+    subtasksHidden: Boolean? = null,
+    onSubtasksHidden: (Boolean) -> Unit = {},
+    receiptsSent: Boolean? = null,
+    onReceiptsSent: (Boolean) -> Unit = {},
+    library: ThemeLibraryRows? = null,
 ): List<SettingsSection> = listOfNotNull(
     SettingsSection(
         listOf(
@@ -323,17 +414,49 @@ fun agentAppearanceSections(
         ).map { (option, name) ->
             SettingsEntry(
                 id = AgentPagesTags.theme(option),
+                control = com.slopus.happy.analytics.Control.SettingTheme,
                 title = stringResource(name),
-                checked = option == theme,
+                checked = option == theme && library?.active == null,
                 chevron = false,
                 onClick = { onTheme(option) },
             )
+        } + library?.themes.orEmpty().map { saved ->
+            SettingsEntry(
+                id = AgentPagesTags.customTheme(saved.id),
+                control = com.slopus.happy.analytics.Control.SettingTheme,
+                title = saved.name,
+                icon = { ThemeSwatch(saved) },
+                checked = saved.id == library?.active,
+                chevron = false,
+                onClick = { library?.onPick?.invoke(saved.id) },
+            )
         },
     ),
+    library?.onOnlyThisDevice?.let { onOnly ->
+        SettingsSection(
+            listOf(
+                SettingsEntry(
+                    id = AgentPagesTags.THEME_ONLY_DEVICE_ROW,
+                    title = stringResource(R.string.settings_appearance_theme_only_this_device),
+                    toggle = library.level == ThemeLevel.Device,
+                    onToggle = onOnly,
+                    toggleTag = AgentPagesTags.THEME_ONLY_DEVICE,
+                    chevron = false,
+                ),
+            ),
+            footer = when (library.level) {
+                ThemeLevel.Device -> stringResource(R.string.settings_appearance_theme_set_for_this_device)
+                ThemeLevel.Android -> stringResource(R.string.settings_appearance_theme_set_for_android)
+                ThemeLevel.Mobile -> stringResource(R.string.settings_appearance_theme_set_for_mobile)
+                ThemeLevel.Default, ThemeLevel.Fallback -> null
+            },
+        )
+    },
     SettingsSection(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.HIDE_PROJECTS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingHideProjects,
                 title = stringResource(R.string.settings_hide_projects),
                 icon = { SettingsTile(Ionicon.FolderOutline, SettingsTiles.orange) },
                 toggle = projectsHidden,
@@ -344,10 +467,45 @@ fun agentAppearanceSections(
         ),
         footer = stringResource(R.string.settings_hide_projects_footer),
     ).takeIf { projectsAvailable },
+    // Synced through the person's user settings, on every device (§11).
+    subtasksHidden?.let { hidden ->
+        SettingsSection(
+            listOf(
+                SettingsEntry(
+                    id = AgentPagesTags.HIDE_SUBTASKS_ROW,
+                    title = stringResource(R.string.settings_hide_subtasks),
+                    icon = { SettingsTile(Ionicon.GitBranchOutline, SettingsTiles.orange) },
+                    toggle = hidden,
+                    onToggle = onSubtasksHidden,
+                    toggleTag = AgentPagesTags.HIDE_SUBTASKS,
+                    chevron = false,
+                ),
+            ),
+            footer = stringResource(R.string.settings_hide_subtasks_footer),
+        )
+    },
+    // The person's own, synced through their user settings (§5.4).
+    receiptsSent?.let { sent ->
+        SettingsSection(
+            listOf(
+                SettingsEntry(
+                    id = AgentPagesTags.SEND_RECEIPTS_ROW,
+                    title = stringResource(R.string.receipts_send),
+                    icon = { SettingsTile(Ionicon.CheckmarkDoneOutline, SettingsTiles.green) },
+                    toggle = sent,
+                    onToggle = onReceiptsSent,
+                    toggleTag = AgentPagesTags.SEND_RECEIPTS,
+                    chevron = false,
+                ),
+            ),
+            footer = stringResource(R.string.receipts_send_footer),
+        )
+    },
     SettingsSection(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.GROUP_TOOL_CALLS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingGroupToolCalls,
                 title = stringResource(R.string.agent_settings_group_tool_calls),
                 icon = { SettingsTile(Ionicon.LayersOutline, SettingsTiles.purple) },
                 toggle = toolCallsGrouped,
@@ -362,6 +520,7 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.SHOW_THINKING_ROW,
+                control = com.slopus.happy.analytics.Control.SettingShowThinking,
                 title = stringResource(R.string.agent_settings_show_thinking),
                 icon = { SettingsTile(Ionicon.BulbOutline, SettingsTiles.orange) },
                 toggle = thinkingShown,
@@ -375,7 +534,23 @@ fun agentAppearanceSections(
     SettingsSection(
         listOf(
             SettingsEntry(
+                id = AgentPagesTags.ALWAYS_BUBBLES_ROW,
+                control = com.slopus.happy.analytics.Control.SettingAlwaysBubbles,
+                title = stringResource(R.string.agent_settings_always_bubbles),
+                icon = { SettingsTile(Ionicon.ChatbubblesOutline, SettingsTiles.blue) },
+                toggle = alwaysBubbles,
+                onToggle = onAlwaysBubbles,
+                toggleTag = AgentPagesTags.ALWAYS_BUBBLES,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_always_bubbles_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
                 id = AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW,
+                control = com.slopus.happy.analytics.Control.SettingHighlightSubtasks,
                 title = stringResource(R.string.agent_settings_highlight_subtasks),
                 icon = { SettingsTile(Ionicon.GitBranchOutline, SettingsTiles.blue) },
                 toggle = subtasksHighlighted,
@@ -411,6 +586,7 @@ fun agentAppearanceSections(
                     title = stringResource(R.string.agent_settings_message_sound),
                     icon = { SettingsTile(Ionicon.ChatbubbleEllipsesOutline, SettingsTiles.blue) },
                     toggle = on,
+                    control = com.slopus.happy.analytics.Control.SettingMessageSound,
                     onToggle = onMessageSound,
                     toggleTag = AgentPagesTags.MESSAGE_SOUND,
                     chevron = false,
@@ -536,10 +712,10 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
     val couldNotSave = stringResource(R.string.settings_could_not_save_profile)
     val couldNotChange = stringResource(R.string.settings_could_not_change_photo)
     val couldNotRemove = stringResource(R.string.settings_could_not_remove_photo)
-    fun attempt(title: String, block: suspend () -> Unit) {
+    fun attempt(title: String, action: com.slopus.happy.analytics.ConfigAction, block: suspend () -> Unit) {
         scope.launch {
             try {
-                block()
+                com.slopus.happy.analytics.configuring(action, block = block)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -548,16 +724,16 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
         }
     }
     val choosePhoto = rememberProfilePhotoPicker(
-        onPicked = { jpeg -> attempt(couldNotChange) { source.setPhoto(jpeg) } },
+        onPicked = { jpeg -> attempt(couldNotChange, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.setPhoto(jpeg) } },
         onFailed = { e -> alert = Alert(couldNotChange, e.message ?: "", listOf(AlertButton(ok))) },
     )
     AgentProfileScreen(
         seed = seed,
         state = state,
         photo = photo,
-        onRename = { name -> attempt(couldNotSave) { source.rename(name) } },
-        onChangePhoto = choosePhoto,
-        onRemovePhoto = { attempt(couldNotRemove) { source.removePhoto() } },
+        onRename = { name -> com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); attempt(couldNotSave, com.slopus.happy.analytics.ConfigAction.ProfileSave) { source.rename(name) } },
+        onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProfileEditPhoto); choosePhoto() },
+        onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); attempt(couldNotRemove, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.removePhoto() } },
         onBack = onBack,
     )
     alert?.let { HappyAlert(it, onDismiss = { alert = null }) }
@@ -572,12 +748,27 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
  */
 @Composable
 internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed: (Exception) -> Unit): () -> Unit {
+    val pick = rememberPhotoPickerFor({ _, jpeg -> onPicked(jpeg) }, onFailed)
+    return { pick("") }
+}
+
+/**
+ * [rememberProfilePhotoPicker] for one of many (a bot by its ID): what it
+ * was opened for is kept across the activity's recreation and taken as the
+ * pick comes back, before it is prepared, so a picture goes only where it
+ * was picked for, however long preparing it takes.
+ */
+@Composable
+internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
+        val forTarget = target
+        target = null
+        if (uri == null || forTarget == null) return@rememberLauncherForActivityResult
         scope.launch {
             val jpeg = try {
                 withContext(Dispatchers.IO) { ProfilePhoto.prepare { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") } }
@@ -587,8 +778,32 @@ internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed:
                 failed(e)
                 return@launch
             }
-            picked(jpeg)
+            picked(forTarget, jpeg)
         }
     }
-    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    return { forTarget ->
+        target = forTarget
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+}
+
+/**
+ * A saved theme's tile: its floor, with a disc of its accent on its main
+ * panel, so a list of themes reads at a glance. 28, as a settings tile.
+ */
+@Composable
+private fun ThemeSwatch(theme: CustomTheme) {
+    val colors = remember(theme) { com.slopus.happy.ui.theme.ThemeRoleMap.themed(theme, theme.dark) }
+    androidx.compose.foundation.layout.Box(
+        Modifier.size(28.dp).clip(RoundedCornerShape(7.dp)).background(colors.grouped.background)
+            .border(0.5.dp, HappyTheme.colors.divider, RoundedCornerShape(7.dp)),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.size(16.dp).clip(CircleShape).background(colors.surface),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.foundation.layout.Box(Modifier.size(8.dp).clip(CircleShape).background(colors.textLink))
+        }
+    }
 }

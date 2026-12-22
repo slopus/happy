@@ -178,14 +178,14 @@ final class AnalyticsIdentityTests: XCTestCase {
         analytics.identity = { _ in shown }
         analytics.shownAccount = { shownID }
         // Picking the account already open, or a pick that failed, is no switch.
-        analytics.accountSwitch()()
-        let switched = analytics.accountSwitch()
-        shown = .computer(agentId: agent)
-        shownID = "computer"
-        switched()
+        await analytics.accountSwitch(on: .screen(.accountSwitcher)) {}
+        await analytics.accountSwitch(on: .screen(.accountSwitcher)) {
+            shown = .computer(agentId: agent)
+            shownID = "computer"
+        }
         let events = try await sent(analytics, http)
-        XCTAssertEqual(events.count, 1)
-        let properties = try XCTUnwrap(events.first?["properties"])
+        XCTAssertEqual(events.count, 5)
+        let properties = try XCTUnwrap(events.last?["properties"])
         XCTAssertEqual(properties["from_kind"], .string("happy_relay"))
         XCTAssertEqual(properties["to_kind"], .string("my_computer"))
         XCTAssertEqual(properties["happy_identity"], .string("5557bc1b55d86ecf107cc178cc656c3d"))
@@ -302,6 +302,20 @@ final class AnalyticsIdentityTests: XCTestCase {
 
     // MARK: Onboarding
 
+    func testInterviewExposesOnceAndOnlyTagsItsOwnCompletion() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        let screen = NSObject()
+        analytics.onboardingStepViewed(.interview, on: screen, avatar: .happy)
+        analytics.onboardingStepViewed(.interview, on: screen, avatar: .happy)
+        analytics.onboardingCompleted(connection: "cloud", landing: nil, avatar: .happy)
+        analytics.onboardingCompleted(connection: "cloud", landing: nil)
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, ["onboarding_step_viewed", "onboarding_completed", "onboarding_completed"])
+        XCTAssertEqual(events.map { $0["properties"]?.objectValue?["interview_avatar"]?.stringValue }, ["happy", "happy", nil])
+    }
+
     func testAGateIsViewedThenCompletedOnceWithHowLongItTook() async throws {
         let http = http()
         let analytics = started(http)
@@ -363,6 +377,32 @@ final class AnalyticsIdentityTests: XCTestCase {
         XCTAssertEqual(own(11), ["part": .string("organization"), "lands_on": .string("chief_of_staff"), "duration": .string("5m_to_15m")])
         XCTAssertEqual(own(12), ["part": .string("person"), "lands_on": .string("home")], "no gate shown on this walk: no duration")
         XCTAssertEqual(events[0]["properties"]?["account_kind"], .string("happy_cloud"), "the server being onboarded")
+    }
+
+    /// Add a card is walked like every other step: viewed, then completed
+    /// once the card is on file, or skipped.
+    func testAddACardIsViewedThenCompletedOrSkipped() async throws {
+        let http = http()
+        let analytics = started(http)
+        accounts(analytics)
+        var card = HappyCore.OnboardingGate(id: "paymentMethod", scope: .server, requirement: .optional, status: .open, kind: .paymentMethod)
+        analytics.gateShown(card, stance: .act, connection: "cloud")
+        clock += 20
+        card.status = .done
+        analytics.onboardingRead(Onboarding(finished: false, gates: [card]), connection: "cloud")
+        analytics.onboardingCompleted(connection: "cloud", landing: nil)
+        // A new walk, skipped this time.
+        let skipped = HappyCore.OnboardingGate(id: "paymentMethod", scope: .server, requirement: .optional, status: .open, kind: .paymentMethod)
+        analytics.gateShown(skipped, stance: .act, connection: "cloud")
+        analytics.gateSkipped(skipped, connection: "cloud")
+        let events = try await sent(analytics, http)
+        XCTAssertEqual(events.map { $0["event"]?.stringValue }, [
+            "onboarding_gate_viewed", "onboarding_gate_completed", "onboarding_completed", "onboarding_gate_viewed", "onboarding_gate_completed",
+        ])
+        XCTAssertEqual([0, 1, 3, 4].map { events[$0]["properties"]?["gate"]?.stringValue }, Array(repeating: "payment_method", count: 4))
+        XCTAssertEqual(events[0]["properties"]?["part"]?.stringValue, "organization")
+        XCTAssertEqual(events[1]["properties"]?["outcome"]?.stringValue, "done")
+        XCTAssertEqual(events[4]["properties"]?["outcome"]?.stringValue, "skipped")
     }
 
     /// Nothing of a walk is kept while the accounts' settings are unread:

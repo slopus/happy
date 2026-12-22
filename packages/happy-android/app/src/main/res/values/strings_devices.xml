@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings › Devices on Happy Cloud (ui/connection/AccountDevices.kt), desktop's:
+  everywhere the person's Happy account is signed in. "This device", "Active now",
+  "N min ago", Yesterday and "N days ago" reuse push_this_device, status_active_now,
+  conversation_usage_minutes_ago and session_history_*.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="devices_title">Devices</string>
+    <string name="devices_footer">Every device signed in to your Happy account, the most recently used first.</string>
+    <string name="devices_empty">No devices</string>
+    <string name="devices_failed">Couldn\'t read your devices.</string>
+    <string name="devices_unavailable">This server doesn\'t list devices.</string>
+    <string name="devices_unsupported">This server can\'t list devices yet.</string>
+    <string name="devices_kind_phone">Phone</string>
+    <string name="devices_kind_tablet">Tablet</string>
+    <string name="devices_kind_computer">Computer</string>
+    <string name="devices_kind_browser">Browser</string>
+    <string name="devices_unknown">Unknown device</string>
+    <string name="devices_account">Account</string>
+    <string name="devices_hours_ago">%1$d h ago</string>
+    <string name="devices_app_version" translatable="false">Happy %1$s</string>
+</resources>

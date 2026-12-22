@@ -130,10 +130,14 @@ class LinkChipsDeviceShots {
             added.id
         }
         connection = id
-        val here = { instanceId: String -> instanceId == INSTANCE }
+        val here = { url: com.slopus.happy.agent.HappyUrl -> url.instanceId == INSTANCE }
         val catalog = MutableStateFlow(CATALOG)
-        val files = ArtifactClient(AgentClient(Agent(request), "fixture"))
-        val reader = ReferenceReader(scope, catalog, emptyFlow(), readArtifact = { files.artifact(it) }, readUsers = { emptyMap() })
+        val client = AgentClient(Agent(request), "fixture")
+        val files = ArtifactClient(client)
+        val reader = ReferenceReader(
+            scope, catalog, emptyFlow(),
+            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+        )
         val conversation = Conversation(
             api = ConversationApi(request),
             signals = emptyFlow(),
@@ -152,7 +156,8 @@ class LinkChipsDeviceShots {
                     val context = LocalContext.current
                     // As ConversationEntry wires its chat: a name opens what it names, a Happy URL or share link goes to HappyLinks.
                     val references = remember(nav) { ReferenceOpener(nav, id, reader, happyLinks, here) }
-                    val links = remember(references) { LinkOpener.agent(context, "Fixture", app = references::open, opens = references::opens) {} }
+                    val dark = HappyTheme.colors.dark
+                    val links = remember(references, dark) { LinkOpener.agent(context, "Fixture", dark, app = references::open, opens = references::opens) {} }
                     // The sweep held where it crosses the middle of a link, since a test runs no infinite frames.
                     ProvideLinks(links) { ProvideBusyLinks(references, reader) { CompositionLocalProvider(LocalShimmerPhase provides 0.45f) {
                         NavHost(nav, startDestination = "chat") {
@@ -288,7 +293,7 @@ class LinkChipsDeviceShots {
         """.trimIndent()
 
         val PAGE = """{"hasMore":false,"runs":[{"id":"r1","status":"completed","startedAt":1,"messages":[
-            {"id":"m1","role":"user","createdAt":1,"content":[{"type":"text","text":"How is []($TASK) going?"}],"metadata":{}},
+            {"id":"m1","role":"user","status":"accepted","delivery":"queue","mode":null,"runId":"r1","createdAt":1,"content":[{"type":"text","text":"How is []($TASK) going?"}],"metadata":{}},
             {"id":"m2","role":"agent","createdAt":2,"content":[
                 {"type":"text","text":"Task: []($TASK) is on track (its label is ignored: [old name]($TASK))."},
                 {"type":"text","text":"Bot: [](happy://agents/ab) is cooking. Tag: <happy-agent id=\"ab\"/> is cooking too."},

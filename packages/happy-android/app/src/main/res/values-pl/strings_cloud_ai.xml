@@ -14,25 +14,10 @@
     </plurals>
     <string name="cloud_ai_add_another">Dodaj kolejne</string>
     <string name="cloud_ai_close">Zamknij</string>
-    <string name="cloud_ai_saved_team">Zapisane w %1$s, dla wszystkich.</string>
-    <string name="cloud_ai_saved_private">Prywatne. Tylko Ty możesz z niego korzystać.</string>
-    <string name="cloud_ai_saved_bedrock">Zapisane dla zespołu. Bedrock jest tylko dla zespołu.</string>
-    <string name="cloud_ai_keep_private">Zachowaj jako prywatne</string>
-    <string name="cloud_ai_share_team">Udostępnij zespołowi</string>
     <string name="cloud_ai_connect_with">Połącz przez</string>
     <string name="cloud_ai_plan_chatgpt">Plan ChatGPT</string>
-    <string name="cloud_ai_plan_claude">Plan Claude</string>
     <string name="cloud_ai_note_token">Korzysta z planu Claude przez token utworzony w Claude Code.</string>
     <string name="cloud_ai_note_key">Rozliczane na Twoim koncie %1$s za to, czego używają agenci.</string>
-    <string name="cloud_ai_copy_code">Skopiuj ten kod</string>
-    <string name="cloud_ai_enter_at_openai">Wpisz go w OpenAI</string>
-    <string name="cloud_ai_come_back">Wróć tutaj</string>
-    <string name="cloud_ai_waiting_openai">Czekamy na OpenAI. Zakończy się samo.</string>
-    <string name="cloud_ai_sign_in_claude">Zaloguj się w Claude</string>
-    <string name="cloud_ai_open_claude">Otwórz Claude</string>
-    <string name="cloud_ai_paste_claude">Wklej kod pokazany przez Claude</string>
-    <string name="cloud_ai_claude_code">Kod z Claude</string>
-    <string name="cloud_ai_claude_code_hint">Claude pokaże go po zatwierdzeniu Happy.</string>
     <string name="cloud_ai_connect">Połącz</string>
     <string name="cloud_ai_run_setup_token">Uruchom to tam, gdzie zalogowano Claude Code</string>
     <string name="cloud_ai_paste_token">Wklej wyświetlony token</string>
@@ -56,5 +41,4 @@
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Gotowe</string>
     <string name="cloud_ai_note_plan_chatgpt">Korzysta z planu ChatGPT, za który już płacisz. Klucz nie jest potrzebny.</string>
-    <string name="cloud_ai_note_plan_claude">Korzysta z planu Claude, za który już płacisz. Klucz nie jest potrzebny.</string>
 </resources>

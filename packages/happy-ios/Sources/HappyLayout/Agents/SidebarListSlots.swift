@@ -55,10 +55,13 @@ extension SidebarLayout {
         moved.trailing = move(frame.trailing)
         moved.chevron = move(frame.chevron)
         moved.chevronGlyph = move(frame.chevronGlyph)
+        moved.add = move(frame.add)
+        moved.addHit = move(frame.addHit)
         moved.rule = move(frame.rule)
         moved.corner = move(frame.corner)
         moved.lineChanges = move(frame.lineChanges)
         moved.detail = move(frame.detail)
+        moved.tiles = frame.tiles.map { $0.offsetBy(dx: 0, dy: -top) }
         if let cell = frame.cell {
             moved.cell = Cell(roundsTop: cell.roundsTop, roundsBottom: cell.roundsBottom, separator: move(cell.separator))
         }

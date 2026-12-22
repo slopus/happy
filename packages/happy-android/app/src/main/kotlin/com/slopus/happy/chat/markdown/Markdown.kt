@@ -38,10 +38,12 @@ sealed interface MarkdownBlock {
     data class Image(val alt: String, val url: String) : MarkdownBlock
     /** The well-formed Happy links titled `button` in the block before, lifted out of it, in order: one button each. */
     data class Buttons(val links: List<MarkdownSpan>) : MarkdownBlock
+    /** A message's `>` lines: [blocks] what they quote, [text] their Markdown with one level of markers taken off (a nested quote keeps its own), which its copy button copies. */
+    data class Quote(val blocks: List<MarkdownBlock>, val text: String) : MarkdownBlock
 }
 
 private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))""")
-private val URL_PATTERN = Regex("""https?://[^\s<]+""")
+private val URL_PATTERN = Regex("""(?:https?://|happy://spaces/)[^\s<]+""")
 private val TRAILING_PUNCTUATION = Regex("""[),.;:!?]$""")
 private val TABLE_SEPARATOR = Regex("""^[|\s\-:=]*$""")
 private val OPTION = Regex("""<option>(.*?)</option>""")
@@ -140,6 +142,7 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
                 if (block.items.none { item -> item.spans.any(::inert) }) block else MarkdownBlock.BulletList(block.items.map { it.copy(spans = settle(it.spans)) })
             is MarkdownBlock.NumberedList ->
                 if (block.items.none { item -> item.spans.any(::inert) }) block else MarkdownBlock.NumberedList(block.items.map { it.copy(spans = settle(it.spans)) })
+            is MarkdownBlock.Quote -> settleSettingsLinks(block.blocks, hasPage).let { if (it === block.blocks) block else MarkdownBlock.Quote(it, block.text) }
             is MarkdownBlock.Table ->
                 if ((block.headers + block.rows.flatten()).none { cell -> cell.any(::inert) }) block
                 else MarkdownBlock.Table(block.headers.map(::settle), block.rows.map { row -> row.map(::settle) })
@@ -166,6 +169,30 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
     return if (changed) out else blocks
 }
 
+/** [blocks] with each link [isMention] says names the reader marked [SpanStyle.OwnMention]: the reader's own, tinted. */
+fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boolean): List<MarkdownBlock> {
+    fun own(span: MarkdownSpan) = span.url?.let(isMention) == true && SpanStyle.OwnMention !in span.styles
+    fun mark(spans: List<MarkdownSpan>): List<MarkdownSpan> =
+        if (spans.none(::own)) spans else spans.map { if (own(it)) it.copy(styles = it.styles + SpanStyle.OwnMention) else it }
+    var changed = false
+    val out = blocks.map { block ->
+        val marked = when (block) {
+            is MarkdownBlock.Text -> mark(block.content).let { if (it === block.content) block else MarkdownBlock.Text(it) }
+            is MarkdownBlock.Header -> mark(block.content).let { if (it === block.content) block else MarkdownBlock.Header(block.level, it) }
+            is MarkdownBlock.BulletList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.BulletList(block.items.map { it.copy(spans = mark(it.spans)) })
+            is MarkdownBlock.NumberedList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.NumberedList(block.items.map { it.copy(spans = mark(it.spans)) })
+            is MarkdownBlock.Quote -> markOwnMentions(block.blocks, isMention).let { if (it === block.blocks) block else MarkdownBlock.Quote(it, block.text) }
+            is MarkdownBlock.Table ->
+                if ((block.headers + block.rows.flatten()).none { cell -> cell.any(::own) }) block
+                else MarkdownBlock.Table(block.headers.map(::mark), block.rows.map { row -> row.map(::mark) })
+            else -> block
+        }
+        if (marked !== block) changed = true
+        marked
+    }
+    return if (changed) out else blocks
+}
+
 private fun MutableList<MarkdownSpan>.pushTextWithAutoLinks(text: String, styles: Set<SpanStyle>) {
     var lastIndex = 0
     for (match in URL_PATTERN.findAll(text)) {
@@ -177,7 +204,7 @@ private fun MutableList<MarkdownSpan>.pushTextWithAutoLinks(text: String, styles
             trailing = url.last() + trailing
             url = url.dropLast(1)
         }
-        if (url.isNotEmpty()) add(MarkdownSpan(styles, url, url))
+        if (url.isNotEmpty()) add(MarkdownSpan(styles, url, url.takeUnless { it.startsWith("happy:") && HappyUrls.parse(it) == null }))
         if (trailing.isNotEmpty()) add(MarkdownSpan(styles, trailing))
         lastIndex = match.range.last + 1
     }
@@ -307,6 +334,9 @@ private fun parseTable(lines: List<String>, startIndex: Int, spans: (String) -> 
 
 private fun String.indent(): Int = length - trimStart().length
 
+/** A quote's line without its `>` and the one space after it. */
+private fun unquote(line: String): String = line.trimStart().removePrefix(">").removePrefix(" ")
+
 fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<MarkdownBlock> =
     parseBlocks(markdown, frontmatter, message = false, mask = null)
 
@@ -349,6 +379,19 @@ private fun parseBlocks(markdown: String, frontmatter: Boolean, message: Boolean
             }
             val text = content.joinToString("\n")
             blocks.add(if (language == "mermaid") MarkdownBlock.Mermaid(text) else MarkdownBlock.CodeBlock(language, text))
+            continue
+        }
+
+        // A message's run of `>` lines is one quote, what it quotes read as a message is; a nested quote is one of its blocks.
+        if (message && trimmed.startsWith(">")) {
+            val quoted = arrayListOf(unquote(line))
+            while (index < lines.size && lines[index].trimStart().startsWith(">")) {
+                quoted.add(unquote(lines[index]))
+                index++
+            }
+            val inner = quoted.joinToString("\n")
+            val quote = parseBlocks(inner, frontmatter = false, message = true, mask = mask)
+            if (quote.isNotEmpty()) blocks.add(MarkdownBlock.Quote(quote, (mask?.literal(inner) ?: inner).trim()))
             continue
         }
 

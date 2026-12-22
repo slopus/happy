@@ -20,17 +20,24 @@ public protocol MessagingRoutes: Sendable {
     func removeChannelMember(_ id: String, userId: String) async throws
     func joinChannel(_ id: String) async throws -> MessagingWire.JoinedChannel
     func leaveChannel(_ id: String) async throws
-    func setChannelNotify(_ id: String, _ notify: MessagingWire.Notify) async throws -> MessagingWire.Membership
+    func setChannelNotify(_ id: String, _ notify: MessagingWire.NotifyChoice) async throws -> MessagingWire.Membership
+    func setChannelHidden(_ id: String, _ hidden: Bool) async throws -> MessagingWire.Membership
     func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
+    func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer
+    func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
-    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
-    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
+    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
+    func channelAgent(_ id: String) async throws -> String?
+    func channelMentionsOffered() async throws -> Bool
 }
 
 extension AgentClient: MessagingRoutes {}
@@ -76,6 +83,7 @@ public actor MessagingLibrary {
     private var listCursor: String?
     private var heldEvents: [(JSONValue, String?)] = []
     private var channelReads: Set<String> = []
+    private var readChannelAgain: Set<String> = []
     private var peopleAsked: Set<String> = []
     /// Who the person is: their own messages aren't unread.
     public private(set) var me: String?
@@ -183,6 +191,8 @@ public actor MessagingLibrary {
         guard running else { return }
         listCursor = nil
         load()
+        // The people a failed read left unnamed are asked again.
+        askPeople()
         for feed in feeds.all { await feed.resync() }
     }
 
@@ -224,7 +234,12 @@ public actor MessagingLibrary {
         switch result {
         case .success(let page):
             listCursor = page.cursor
-            state.channels = MessagingRules.sorted(page.channels)
+            let previous = Dictionary(before.channels.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            state.channels = MessagingRules.sorted(page.channels.map { joined in
+                let merged = MessagingRules.snapshot(joined, over: previous[joined.id])
+                if merged.read.lastSeq > joined.read.lastSeq { readChannel(joined.id) }
+                return merged
+            })
             state.available = true
             state.failed = false
             state.loaded = true
@@ -258,20 +273,26 @@ public actor MessagingLibrary {
 
     /// One channel read again, for an event the list can't apply alone.
     private func readChannel(_ id: String) {
-        guard channelReads.insert(id).inserted else { return }
+        guard channelReads.insert(id).inserted else { readChannelAgain.insert(id); return }
         let routes = routes
+        let before = state.joined(id)?.membership
         Task {
             let detail = try? await routes.channel(id)
-            self.landedChannel(id, detail)
+            self.landedChannel(id, detail, before: before)
         }
     }
 
-    private func landedChannel(_ id: String, _ detail: AgentClient.ChannelDetail?) {
+    private func landedChannel(_ id: String, _ detail: AgentClient.ChannelDetail?, before: MessagingWire.Membership?) {
         channelReads.remove(id)
+        if readChannelAgain.remove(id) != nil { readChannel(id) }
         guard let detail else { return }
+        // Membership has no version. A live update (including removal) that
+        // crossed this request takes precedence over its snapshot.
+        let current = state.joined(id)?.membership
         if let membership = detail.membership, let read = detail.read, detail.channel.archivedAt == nil {
-            adopt(MessagingWire.JoinedChannel(channel: detail.channel, membership: membership, read: read))
-        } else if let index = state.channels.firstIndex(where: { $0.id == id }) {
+            guard let latest = current == before ? membership : current else { return }
+            adopt(MessagingWire.JoinedChannel(channel: detail.channel, membership: latest, read: read))
+        } else if current == before, let index = state.channels.firstIndex(where: { $0.id == id }) {
             state.channels.remove(at: index)
             save()
             publish()
@@ -281,7 +302,7 @@ public actor MessagingLibrary {
     /// A channel the person is in, as the server just said: in its place.
     func adopt(_ joined: MessagingWire.JoinedChannel) {
         var list = state.channels.filter { $0.id != joined.id }
-        list.append(joined)
+        list.append(MessagingRules.snapshot(joined, over: state.joined(joined.id)))
         let sorted = MessagingRules.sorted(list)
         guard sorted != state.channels else { return }
         state.channels = sorted
@@ -298,19 +319,28 @@ public actor MessagingLibrary {
         requestPeople(Array(wanted))
     }
 
-    /// People the screens name (members, authors) read when not known yet.
+    /// People the screens name (members, authors) read when not known yet,
+    /// a batch of at most 100 at a time. A batch that fails is forgotten,
+    /// and asked again by the next ask or resync: never left unnamed.
     public func requestPeople(_ ids: [String]) {
-        let missing = ids.filter { state.people[$0] == nil && !peopleAsked.contains($0) }
+        let missing = Array(Set(ids.filter { state.people[$0] == nil && !peopleAsked.contains($0) }))
         guard !missing.isEmpty else { return }
         peopleAsked.formUnion(missing)
         let routes = routes
         Task {
-            let users = (try? await routes.teamUsers(missing)) ?? []
-            self.learned(users)
+            var users: [TeamUser] = []
+            var failed: [String] = []
+            for start in stride(from: 0, to: missing.count, by: 100) {
+                let batch = Array(missing[start..<min(start + 100, missing.count)])
+                do { users += try await routes.teamUsers(batch) }
+                catch { failed += batch }
+            }
+            self.learned(users, failed: failed)
         }
     }
 
-    private func learned(_ users: [TeamUser]) {
+    private func learned(_ users: [TeamUser], failed: [String]) {
+        peopleAsked.subtract(failed)
         var changed = false
         for user in users where state.people[user.id] != user {
             state.people[user.id] = user
@@ -352,6 +382,10 @@ public actor MessagingLibrary {
             return true
         case .reread: load()
         case .readChannel(let id): readChannel(id)
+        case .changedReading(let list, let id):
+            state.channels = list
+            readChannel(id)
+            return true
         }
         return false
     }
@@ -385,32 +419,73 @@ public actor MessagingLibrary {
             state.channels[index].read.markedUnread = true
             publish()
         }
-        do { tookRead(channelId, try await routes.markChannelUnread(channelId, seq: seq)) }
+        do { tookRead(channelId, try await routes.markChannelUnread(channelId, seq: seq), markingUnread: true) }
         catch { readChannel(channelId); throw error }
     }
 
-    private func tookRead(_ channelId: String, _ read: MessagingWire.ReadState) {
-        guard let index = state.channels.firstIndex(where: { $0.id == channelId }), state.channels[index].read != read else { return }
-        state.channels[index].read = read
+    private func tookRead(_ channelId: String, _ read: MessagingWire.ReadState, markingUnread: Bool = false) {
+        guard let index = state.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        let held = state.channels[index].read
+        guard markingUnread || read.readSeq >= held.readSeq else { return }
+        let merged = MessagingRules.mergeRead(read, into: held, allowRewind: markingUnread)
+        if read.lastSeq < held.lastSeq, read.updatedAt >= held.updatedAt { readChannel(channelId) }
+        guard held != merged else { return }
+        state.channels[index].read = merged
         save()
         publish()
     }
 
-    public func setNotify(_ channelId: String, _ notify: MessagingWire.Notify) async throws {
+    public func setNotify(_ channelId: String, _ notify: MessagingWire.NotifyChoice) async throws {
         let before = state.joined(channelId)?.membership
         if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
-            state.channels[index].membership.notify = notify
+            switch notify {
+            case .inherited:
+                guard state.channels[index].supportsDefault else { throw AgentClientError.invalidResponse }
+                state.channels[index].membership.notifyInherited = true
+                state.channels[index].followDefault()
+            case .level(let level):
+                state.channels[index].membership.notifyInherited = false
+                state.channels[index].membership.notify = level
+            }
             publish()
         }
         do {
             let membership = try await routes.setChannelNotify(channelId, notify)
             if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
                 state.channels[index].membership = membership
+                state.channels[index].followDefault()
                 save()
                 publish()
             }
         } catch {
             if let before, let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = before
+                state.channels[index].followDefault()
+                publish()
+            }
+            throw error
+        }
+    }
+
+    /// Hides the channel from the person's list (or shows it) at once;
+    /// back if the server refuses. They stay in it, and its next message
+    /// shows it again.
+    public func setHidden(_ channelId: String, _ hidden: Bool) async throws {
+        guard let index = state.channels.firstIndex(where: { $0.id == channelId }) else { return }
+        let before = state.channels[index].membership
+        guard before.hidden != hidden else { return }
+        state.channels[index].membership.hidden = hidden
+        publish()
+        do {
+            let membership = try await routes.setChannelHidden(channelId, hidden)
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
+                state.channels[index].membership = membership
+                state.channels[index].followDefault()
+                save()
+                publish()
+            }
+        } catch {
+            if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
                 state.channels[index].membership = before
                 publish()
             }
@@ -453,17 +528,31 @@ public actor MessagingLibrary {
     public func update(_ channelId: String, _ change: AgentClient.ChannelChange) async throws -> MessagingWire.Channel {
         guard let held = state.joined(channelId) else { throw AgentClientError.invalidResponse }
         let channel = try await routes.updateChannel(channelId, change, version: held.channel.version, mutationId: ClientID.make())
+        changed(channel)
+        return channel
+    }
+
+    /// A channel as the server answered a change to it (its icon's, for
+    /// one): held at once, before its `messaging.channel.updated` comes.
+    public func changed(_ channel: MessagingWire.Channel) {
+        let channelId = channel.id
         if channel.archivedAt != nil {
             state.channels.removeAll { $0.id == channelId }
             save()
             publish()
         } else if let index = state.channels.firstIndex(where: { $0.id == channelId }) {
-            state.channels[index].channel = channel
+            state.channels[index].channel = MessagingRules.mergeChannel(channel, into: state.channels[index].channel)
+            state.channels[index].followDefault()
             state.channels = MessagingRules.sorted(state.channels)
             save()
             publish()
         }
-        return channel
+    }
+
+    /// Whether the server takes `@channel` (`capabilities.channelMentions`);
+    /// no when it can't be told.
+    public func channelMentionsOffered() async -> Bool {
+        (try? await routes.channelMentionsOffered()) ?? false
     }
 
     public func browse() async throws -> [MessagingWire.Channel] {

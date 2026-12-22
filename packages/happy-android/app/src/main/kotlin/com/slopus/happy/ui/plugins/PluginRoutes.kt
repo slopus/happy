@@ -23,6 +23,11 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.ConfigAction
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.OverlayShown
+import com.slopus.happy.analytics.Screen
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.Permission
@@ -147,7 +152,7 @@ private fun RefreshOnResume(source: PluginsSource) {
  */
 private suspend fun install(plugins: PagePlugins, source: PluginsSource, acts: PluginActs, nav: NavHostController, connectionId: String, plugin: Plugin) {
     var id: String? = null
-    val installed = acts.run(PluginActionTags.INSTALL) { id = source.write { install(plugin) } }
+    val installed = acts.run(PluginActionTags.INSTALL, ConfigAction.PluginInstall) { id = source.write { install(plugin) } }
     if (installed && plugin.feature) plugins.noteFeature(plugin.id, true)
     if (installed && plugin.authRequired) id?.let { nav.navigate(PluginSetupRoute(connectionId, plugin.key, it)) }
 }
@@ -163,10 +168,15 @@ private fun PluginsPage(plugins: PagePlugins, nav: NavHostController, connection
     CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
         PluginsScreen(
             state,
-            onOpen = { nav.openPlugin(connectionId, it) },
-            onRetry = source::refresh,
+            onOpen = { Analytics.open(Screen.Plugin); nav.openPlugin(connectionId, it) },
+            onRetry = { Analytics.control(Control.Retry); source.refresh() },
             onBack = { nav.popBackStack() },
             onAction = { plugin, action ->
+                when (action) {
+                    StoreAction.Install -> Analytics.control(Control.PluginInstall)
+                    StoreAction.Configure -> Analytics.control(Control.PluginConfigure)
+                    else -> Analytics.open(Screen.Plugin)
+                }
                 val snapshot = (state as? PluginsState.Loaded)?.snapshot
                 val install = snapshot?.installOf(plugin)
                 when {
@@ -208,15 +218,16 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
             state,
             pluginKey,
             onBack = { nav.popBackStack() },
-            onRetry = source::refresh,
+            onRetry = { Analytics.control(Control.Retry); source.refresh() },
             acts = acts,
-            onInstall = { plugin -> scope.launch { install(plugins, source, acts, nav, connectionId, plugin) } },
-            onConfigure = { plugin, id -> nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) },
+            onInstall = { plugin -> Analytics.control(Control.PluginInstall); scope.launch { install(plugins, source, acts, nav, connectionId, plugin) } },
+            onConfigure = { plugin, id -> Analytics.control(Control.PluginConfigure); nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) },
             // Open is the installation's setup for someone who may change it, else what it is and where it stands.
             onOpen = { plugin, id ->
+                Analytics.control(Control.Open)
                 if (manage && !plugin.feature) nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) else nav.navigate(PluginInstallationRoute(connectionId, id))
             },
-            onUninstall = { uninstalling = it },
+            onUninstall = { Analytics.control(Control.PluginUninstall); uninstalling = it },
             onLink = { openCustomTab(context, it, dark) },
             installationRow = { installation ->
                 Item(
@@ -224,7 +235,7 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
                     subtitle = statusWords(installation),
                     subtitleColor = statusColor(installation),
                     // A feature plugin's has nothing to set up, sign in to or name.
-                    onClick = if (manage && !installation.feature) ({ nav.navigate(PluginInstallationRoute(connectionId, installation.id)) }) else null,
+                    onClick = if (manage && !installation.feature) ({ Analytics.open(Screen.PluginInstallation); nav.navigate(PluginInstallationRoute(connectionId, installation.id)) }) else null,
                     showChevron = manage && !installation.feature,
                     modifier = Modifier.testTag(PluginsTags.installation(installation.id)),
                 )
@@ -232,11 +243,13 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
         )
     }
     uninstalling?.let { plugin ->
+        OverlayShown(Screen.PluginRemoveConfirm)
         HappyAlert(
             uninstallAlert(plugin) {
+                Analytics.control(Control.Confirm)
                 val installation = (state as? PluginsState.Loaded)?.snapshot?.installationsOf(plugin.key)?.firstOrNull()?.id ?: plugin.id
                 scope.launch {
-                    if (acts.run(PluginActionTags.UNINSTALL) { source.write { remove(installation) } }) plugins.noteFeature(plugin.id, false)
+                    if (acts.run(PluginActionTags.UNINSTALL, ConfigAction.PluginUninstall) { source.write { remove(installation) } }) plugins.noteFeature(plugin.id, false)
                 }
             },
             onDismiss = { uninstalling = null },
@@ -277,17 +290,19 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             acts = acts,
             signingIn = signingIn,
             onConnect = { method ->
+                Analytics.control(Control.PluginConfigure)
                 scope.launch {
                     var url: String? = null
-                    if (acts.run(PluginActionTags.method(method.id)) { url = source.write { connect(installationId, method.id) } }) {
+                    if (acts.run(PluginActionTags.method(method.id), ConfigAction.PluginConfigure) { url = source.write { connect(installationId, method.id) } }) {
                         url?.let { openCustomTab(context, it, dark) }
                         signingIn = true
                     }
                 }
             },
             onSave = { method, values, picked ->
+                Analytics.control(Control.Save)
                 scope.launch {
-                    val saved = acts.run(PluginActionTags.SAVE) {
+                    val saved = acts.run(PluginActionTags.SAVE, ConfigAction.PluginConfigure) {
                         if (method != null) source.write { configure(installationId, method.id, values) }
                         if (picked != null) source.write { setToolGroups(installationId, picked) }
                     }
@@ -296,7 +311,7 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             },
             onLink = { openCustomTab(context, it, dark) },
             onPlay = { asset -> scope.launch { plugins.pictures?.let { playVideo(context, it, asset) } } },
-            onClose = { nav.popBackStack() },
+            onClose = { Analytics.control(Control.Close); nav.popBackStack() },
         )
     }
 }
@@ -351,22 +366,26 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, insta
             acts = acts,
             signingIn = signingIn,
             onConnect = { _, method ->
+                Analytics.control(Control.PluginConfigure)
                 scope.launch {
                     var url: String? = null
-                    if (acts.run(PluginActionTags.method(method.id)) { url = source.write { connect(installationId, method.id) } }) {
+                    if (acts.run(PluginActionTags.method(method.id), ConfigAction.PluginConfigure) { url = source.write { connect(installationId, method.id) } }) {
                         url?.let { openCustomTab(context, it, dark) }
                         signingIn = true
                     }
                 }
             },
             onConfigure = { _, method, values ->
-                scope.launch { acts.run(PluginActionTags.method(method.id)) { source.write { configure(installationId, method.id, values) } } }
+                Analytics.control(Control.PluginConfigure)
+                scope.launch { acts.run(PluginActionTags.method(method.id), ConfigAction.PluginConfigure) { source.write { configure(installationId, method.id, values) } } }
             },
             onDisconnect = { _, connection ->
-                scope.launch { acts.run(PluginActionTags.DISCONNECT) { source.write { disconnect(installationId, connection?.id) } } }
+                Analytics.control(Control.PluginDisable)
+                scope.launch { acts.run(PluginActionTags.DISCONNECT, ConfigAction.PluginDisable) { source.write { disconnect(installationId, connection?.id) } } }
             },
             onRemove = { _ ->
-                scope.launch { if (acts.run(PluginActionTags.REMOVE) { source.write { remove(installationId) } }) nav.popBackStack() }
+                Analytics.control(Control.PluginUninstall)
+                scope.launch { if (acts.run(PluginActionTags.REMOVE, ConfigAction.PluginUninstall) { source.write { remove(installationId) } }) nav.popBackStack() }
             },
             onBack = { nav.popBackStack() },
         )

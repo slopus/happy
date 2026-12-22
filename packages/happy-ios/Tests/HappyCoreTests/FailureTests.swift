@@ -34,6 +34,24 @@ final class FailureTests: XCTestCase {
         try JSONDecoder().decode(AgentWire.Message.self, from: JSONEncoder().encode(value))
     }
 
+    func testAnEndpointsRefusalCarriesWhatWasSent() throws {
+        let message: JSONValue = .object([
+            "id": .string("s9"), "role": .string("service"), "createdAt": .number(2), "metadata": .object([:]),
+            "content": .array([]),
+            "failure": .object([
+                "kind": .string("provider_error"), "status": .number(404), "code": .string("model_not_found"),
+                "message": .string("The endpoint has no model named \"Kimi-K3.1-Pro\" (HTTP 404, model_not_found). Check the model name in the provider's settings."),
+                "request": .object(["url": .string("https://api.river.ai/v1/responses"), "model": .string("Kimi-K3.1-Pro")]),
+                "provider": .object(["id": .string("river"), "type": .string("openai_compatible"), "label": .string("River AI")]),
+            ]),
+        ])
+        let failure = try XCTUnwrap(Failure.of(decode(message)))
+        XCTAssertEqual(failure.reason, "The endpoint has no model named \"Kimi-K3.1-Pro\" (HTTP 404, model_not_found). Check the model name in the provider's settings.")
+        XCTAssertEqual(failure.request, Failure.Request(url: "https://api.river.ai/v1/responses", model: "Kimi-K3.1-Pro", status: 404, code: "model_not_found"))
+        // Any other failure has no Details.
+        XCTAssertNil(try XCTUnwrap(Failure.of(decode(Self.usageLimit(resetsAt: 0)))).request)
+    }
+
     func testAUsageLimitReadsAsDesktopWritesIt() throws {
         // Six days and nine hours on: 3:00 PM, the clocks having gone back.
         let resets = (now.timeIntervalSince1970 + 6 * 86_400 + 9 * 3_600) * 1000

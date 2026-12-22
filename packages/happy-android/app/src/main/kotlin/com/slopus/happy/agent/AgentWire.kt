@@ -176,8 +176,16 @@ data class WireDesktopBootstrap(
     val cursor: String? = null,
     /** The person's open Feed entries; null from a daemon, or for a person, without a Feed. */
     val feedUnread: Int? = null,
-    /** The person's pinned tasks (happy-cluster docs/pinned-tasks.md); null from a server without them. */
-    val taskPins: JsonObject? = null,
+    /** The person's unread inbox entries (happy-cluster's §12); null from a server without an inbox. */
+    val inboxUnread: Int? = null,
+    /** The person's reads of agent conversations with an unread mention or a read position (§3.3); null from a server without them. */
+    val conversationReads: List<JsonObject>? = null,
+    /** False when [conversationReads] was cut short: the rest come from `GET /v0/conversation-reads?after=`. */
+    val conversationReadsComplete: Boolean? = null,
+    /** A computer's own setup (`completed`), as `GET /v0/onboarding` says it; null from one that doesn't say. */
+    val onboarding: JsonObject? = null,
+    /** The server's Chief of Staff, `{ botId, name }` ([AgentCatalog.ChiefOfStaff]); null from a server without one, or older. */
+    val chiefOfStaff: JsonObject? = null,
 )
 
 /** `x` of [o] when it is a JSON string. */

@@ -155,7 +155,9 @@ final class ChatScrollUITests: XCTestCase {
     /// The phone landscape layout and the iPad's docked layout
     /// keep the list's frame still while its inset rides the keyboard.
     func testUltraListLandscapeKeyboardShowReturnDismissAndHide() throws {
-        try keyboardShowReturnDismissAndHide(landscape: true)
+        try keyboardShowReturnDismissAndHide(landscape: true, arguments: [
+            "-fixture", "long", "-hideKeyboardButton", "-noKeyboardPredictions",
+        ])
     }
 
     private func keyboardShowReturnDismissAndHide(empty: Bool = false, landscape: Bool = false, arguments: [String]? = nil) throws {
@@ -232,6 +234,7 @@ final class ChatScrollUITests: XCTestCase {
         state = try show("show")
         let shownTop = number(state["keyboardTop"])
         var dockTop = number(state["dockMinY"])
+        XCTAssertLessThan(start(dockTop), dockTop, "the drag must start on the list above the dock")
         let dock = shownTop - dockTop
         // A third of the way to where the dock's bottom meets the screen's.
         let partial = max(dockTop - 40, shownTop + (height - dock - shownTop) / 3 - dock)

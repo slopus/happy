@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_connection.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="connection_title">연결</string>
+    <string name="connection_status">상태</string>
+    <string name="connection_type">유형</string>
+    <string name="connection_server">서버</string>
+    <string name="connection_network">네트워크 사용 가능</string>
+    <string name="connection_last_error">마지막 오류</string>
+    <string name="connection_open_flows">열린 앱 흐름</string>
+    <string name="connection_tunnels">Tailcat 터널</string>
+    <string name="connection_tunnel">터널 %1$d</string>
+    <string name="connection_path">경로</string>
+    <string name="connection_direct">직접</string>
+    <string name="connection_relayed">릴레이</string>
+    <string name="connection_relay">구성된 릴레이</string>
+    <string name="connection_copy">진단 정보 복사</string>
+    <string name="connection_copy_failed">진단 정보를 복사하지 못했습니다</string>
+</resources>

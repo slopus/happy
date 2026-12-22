@@ -13,25 +13,10 @@
     </plurals>
     <string name="cloud_ai_add_another">Adicionar outra</string>
     <string name="cloud_ai_close">Fechar</string>
-    <string name="cloud_ai_saved_team">Salvo em %1$s para todos usarem.</string>
-    <string name="cloud_ai_saved_private">Privado. Só você pode usar.</string>
-    <string name="cloud_ai_saved_bedrock">Salvo para a equipe. O Bedrock é só para a equipe.</string>
-    <string name="cloud_ai_keep_private">Manter privado</string>
-    <string name="cloud_ai_share_team">Compartilhar com a equipe</string>
     <string name="cloud_ai_connect_with">Conectar com</string>
     <string name="cloud_ai_plan_chatgpt">Plano do ChatGPT</string>
-    <string name="cloud_ai_plan_claude">Plano do Claude</string>
     <string name="cloud_ai_note_token">Usa seu plano do Claude por meio de um token criado pelo Claude Code.</string>
     <string name="cloud_ai_note_key">Cobrado na sua conta da %1$s pelo que os agentes usarem.</string>
-    <string name="cloud_ai_copy_code">Copie este código</string>
-    <string name="cloud_ai_enter_at_openai">Digite-o na OpenAI</string>
-    <string name="cloud_ai_come_back">Volte aqui</string>
-    <string name="cloud_ai_waiting_openai">Aguardando a OpenAI. Termina sozinho.</string>
-    <string name="cloud_ai_sign_in_claude">Entre no Claude</string>
-    <string name="cloud_ai_open_claude">Abrir o Claude</string>
-    <string name="cloud_ai_paste_claude">Cole o código que o Claude mostrar</string>
-    <string name="cloud_ai_claude_code">Código do Claude</string>
-    <string name="cloud_ai_claude_code_hint">O Claude mostra depois que você aprovar o Happy.</string>
     <string name="cloud_ai_connect">Conectar</string>
     <string name="cloud_ai_run_setup_token">Rode isto onde o Claude Code estiver conectado</string>
     <string name="cloud_ai_paste_token">Cole o token exibido</string>
@@ -50,10 +35,9 @@
     <string name="cloud_ai_add_keys">Adicionar chaves</string>
     <string name="cloud_ai_add_endpoint">Adicionar endpoint</string>
     <string name="cloud_ai_connected">%1$s conectado</string>
-    <string name="cloud_ai_done_team">Todos em %1$s já podem usar.</string>
+    <string name="cloud_ai_done_team">Todo mundo em %1$s já pode usar.</string>
     <string name="cloud_ai_done_private">Só você pode usar.</string>
     <string name="cloud_ai_done_detail">%1$s. %2$s</string>
     <string name="cloud_ai_done">Concluído</string>
     <string name="cloud_ai_note_plan_chatgpt">Usa o plano do ChatGPT que você já paga. Não precisa de chave.</string>
-    <string name="cloud_ai_note_plan_claude">Usa o plano do Claude que você já paga. Não precisa de chave.</string>
 </resources>

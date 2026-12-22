@@ -68,6 +68,20 @@ enum GenUIMark {
     case button(GenUIButtonMark)
     /// A code block's own copy control, with its glyph in `rect`.
     case copy(String, rect: CGRect)
+    /// A form field (`input`): its children are its parts.
+    case input(GenUIInputMark)
+    /// A typed field's box, a dropdown's or a select's "Other" box, where
+    /// the native control sits (`GenUIFormControls`).
+    case field(GenUIFieldMark)
+    /// A toggle's switch, native too.
+    case toggle(name: String)
+    /// One option of a select: a list row, a chip or a picture card. Its
+    /// words and picture are its children; its pick is drawn from the form.
+    case option(GenUIOptionMark)
+    /// The line under a field: its help, or what is wrong with it.
+    case fieldNote(GenUIFieldNoteMark)
+    /// The line under a form's card: its state, or why it wasn't sent.
+    case formStatus(TextEnvironment?)
 }
 
 struct GenUISurface {
@@ -84,6 +98,9 @@ struct GenUITextMark {
     let links: [(range: NSRange, url: String)]
     /// What VoiceOver reads.
     let plain: String
+    /// The part of `layout` this mark draws, at its frame's origin; nil for all
+    /// of it. A piece past the first is not read by VoiceOver.
+    var part: CGRect?
 }
 
 struct GenUIScrollMark {
@@ -115,19 +132,25 @@ struct GenUIButtonMark {
 /// is made once; the document's elements are read once.
 final class GenUIPlanner: @unchecked Sendable {
     let traits: GenUITraits
+    let document: GenUIRenderDocument
     private let root: GenUIElement
     private let lock = NSLock()
     private var plans: [CGFloat: GenUIPlan] = [:]
 
     /// `framed`: the whole document in one card, as a direct message draws
     /// it; a root that is a card already is that card, never a second one.
+    /// A framed form has the line its state is told on under its card,
+    /// as tall whatever the state (FORMS.md, RENDER.md M2).
     init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false) {
         self.traits = traits
+        self.document = document
         let context = GenUIPlanContext(document: document, traits: traits)
         let place = GenUIPlace(inCard: false, bleed: traits.bleed)
-        var tree = document.tree() ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
+        let drawn = document.tree()
+        var tree = drawn ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
         if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
-        root = GenUIElements.make(tree, context: context, place: place)
+        let root = GenUIElements.make(tree, context: context, place: place)
+        self.root = framed && drawn != nil && document.isForm ? GenUIFormFrameElement(card: root, context: context) : root
     }
 
     func plan(width: CGFloat) -> GenUIPlan {
@@ -249,6 +272,7 @@ enum GenUIElements {
         case .spark(let spark): GenUISparkElement(key: node.key, spark)
         case .plot(let plot): GenUIPlotElement(key: node.key, plot, context: context)
         case .code(let code): GenUICodeElement(key: node.key, code, context: context)
+        case .input(let input): GenUIInputElement(key: node.key, input, context: context)
         }
     }
 }

@@ -139,7 +139,7 @@ fun LegacyHome(
     onTroubleshoot: () -> Unit,
     go: MainPanelOpener = MainPanelOpener.Push,
 ) {
-    HomeListHost(graph, remember(nav, go) { HomeNavigation.of(graph, nav, onOpenSession, onTroubleshoot).through(go) }, phone = true) { host ->
+    HomeListHost(graph, remember(nav, go) { HomeNavigation.of(graph, nav, onOpenSession, onTroubleshoot).through(go) }) { host ->
         // Fully drawn (cold start's timeToFullDisplay, research/cold-start.md): the rows are read from disk.
         ReportDrawnWhen { host.state != null }
         HomeScreen(
@@ -177,9 +177,9 @@ fun NavGraphBuilder.homeRoutes(
             path = path,
             scanning = scan.isLoading,
             onBack = { nav.popBackStack() },
-            onScan = scan::scan,
-            onOpenSite = { uriHandler.openUri(DESKTOP_URL) },
-            onLearnMore = { uriHandler.openUri(DesktopMigrationSpec.LEARN_MORE_URL) },
+            onScan = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.PairScan); scan.scan() },
+            onOpenSite = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open); uriHandler.openUri(DESKTOP_URL) },
+            onLearnMore = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.LearnMore); uriHandler.openUri(DesktopMigrationSpec.LEARN_MORE_URL) },
         )
     }
     page<NewSessionRoute> {

@@ -31,6 +31,10 @@ final class ChatRowPlan: @unchecked Sendable {
     /// not it flies in: the newest of them, last, stays on the composer
     /// while what is above it grows.
     let mine: Bool
+    /// Another person's message, in a channel, a DM or a shared
+    /// conversation (`mine` too: it is a person's bubble): what grows in
+    /// as it arrives (`ArrivalMotion`).
+    let fromAnotherPerson: Bool
     /// An agent's words, which may still be arriving: shown a character at
     /// a time as they grow (`ChatRevealDriver`).
     let revealable: Bool
@@ -39,7 +43,7 @@ final class ChatRowPlan: @unchecked Sendable {
     /// whole message as Copy copies it; nil where there are none.
     let selection: ChatSelectable?
 
-    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
+    init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
         self.id = id
         self.size = size
         self.items = items
@@ -50,6 +54,7 @@ final class ChatRowPlan: @unchecked Sendable {
         self.toggles = toggles
         self.flight = flight
         self.mine = mine
+        self.fromAnotherPerson = fromAnotherPerson
         self.revealable = revealable
         self.selection = selection
     }
@@ -225,6 +230,17 @@ enum ChatDrawItem {
     case toolLine(ChatToolLine, frame: CGRect)
     /// Another person's face beside their message (`ChatFaceView`).
     case face(ChatPersonFace, frame: CGRect)
+    /// An artifact's picture across its card's top (`ChatCoverView`).
+    case cover(ChatCover, frame: CGRect)
+}
+
+/// An artifact's picture as its card shows it: filling the frame, its top
+/// corners rounded by `radius`.
+struct ChatCover: Equatable, Sendable {
+    var preview: References.Preview
+    var radius: CGFloat
+    /// Every corner rounded, not only the top: a web link's picture.
+    var rounded = false
 }
 
 /// A person's face as a channel shows it beside their message: their
@@ -236,19 +252,10 @@ struct ChatPersonFace: Equatable, Sendable {
 
 /// What an embedded view shows.
 enum ChatEmbed: Equatable, Sendable {
-    /// An HTML artifact's page (`InlinePageView`).
-    case page(InlinePage)
-    /// A `gen_ui` artifact's document (`GenUIBlockView`).
-    case genUI(GenUIEmbed)
+    /// A `gen_ui` tool call's document (`GenUIBlockView`).
     case genUIMessage(GenUIMessageEmbed)
-}
-
-/// An artifact's page shown inline in a V2 conversation: the
-/// version and entry its web view loads through the paired computer.
-struct InlinePage: Equatable, Sendable {
-    var artifactId: String
-    var title: String
-    var page: References.Page
+    /// A widget an agent presented, live (`GenUIBlockView`).
+    case widget(WidgetEmbed)
 }
 
 /// A diagram in a row: `index` is its place among the row's diagrams, so
@@ -286,6 +293,9 @@ struct ChatMedia: Equatable, Sendable {
     /// Each corner's own radius, as a channel rounds its bubbles (nil:
     /// the chat's tile).
     var corners: MessageLayout.Corners? = nil
+    /// Small in the quote of a message: a picture only, with no ring,
+    /// badge or element of its own.
+    var thumbnail = false
 }
 
 /// A picture or video of a message on its way: how far it is lives on
@@ -380,6 +390,21 @@ enum ChatRowAction: Equatable, Sendable {
     case openPipelineRun(runId: String, pipelineName: String?)
     /// A finished V2 turn's "View traces" / "Hide traces", by its run.
     case toggleTurn(String)
+    /// A person in a channel or DM, by user ID (their name, face or
+    /// "@Name" on a message, or a service line's name): their profile.
+    case openPerson(String)
+    /// A Happy Call's card in a channel, by call ID: join it while it goes
+    /// on, play its recording once it has one.
+    case openCall(String)
+    /// A reaction's chip: the reader's own `emoji` on the message, added or taken back.
+    case react(messageId: String, emoji: String)
+    /// A Space's card on Happy's message in a channel: the Space.
+    case openSpace(id: String, title: String)
+    /// The quote over a reply in a channel: the message it answers.
+    case openReply(messageId: String)
+    /// "Forwarded from" over a channel's message: the original, in the
+    /// public channel it was in.
+    case openForwarded(channelId: String, messageId: String)
 
     // Long presses
 

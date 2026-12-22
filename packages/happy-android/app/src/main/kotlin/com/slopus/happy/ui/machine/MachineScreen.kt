@@ -5,6 +5,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalResources
+import com.slopus.happy.text.SignedOutException
+import com.slopus.happy.text.errorText
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -99,7 +102,7 @@ interface MachineControls {
 
 /** [MachineControls] over the signed-in account's ops. */
 class LiveMachineControls(private val account: () -> AccountSync?) : MachineControls {
-    private fun signedIn() = account() ?: error("Not signed in")
+    private fun signedIn() = account() ?: throw SignedOutException()
 
     override suspend fun stopDaemon(machineId: String): String? = signedIn().machineOps.stopDaemon(machineId)
 
@@ -171,6 +174,7 @@ fun MachineScreen(
     val metadata = machine.metadata
     val name = metadata?.displayName?.ifEmpty { null } ?: metadata?.host?.ifEmpty { null } ?: stringResource(R.string.machine_unknown)
     val online = machine.isOnline
+    val resources = LocalResources.current
     val strings = MachineStrings(
         error = stringResource(R.string.common_error),
         ok = stringResource(R.string.common_ok),
@@ -240,7 +244,7 @@ fun MachineScreen(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    show(strings.error, e.message ?: strings.renameFailed)
+                    show(strings.error, resources.errorText(e) ?: strings.renameFailed)
                     controls.refresh()
                 } finally {
                     renaming = false

@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 @testable import HappyCore
 import HappyLayout
+import HappyWire
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -47,6 +48,34 @@ final class GenUIMessageEmbedTests: XCTestCase {
         }
     }
 
+    /// `request_secret`'s recorded card opens its secret form through its
+    /// call where health says `inlineSecretActions`, and nowhere else; any
+    /// other card never does.
+    func testARecordedCardsSecretSavesThroughItsCallOnlyWhereServed() async throws {
+        let folder = Bundle(for: Self.self).resourceURL!.appendingPathComponent("GenUI")
+        let json = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: folder.appendingPathComponent("14-cluster-secret.render.json")))
+        let document = GenUIMessage.document(json)
+        let action = try XCTUnwrap(GenUIAction(json["elements"]?["add-stripe"]?["props"]?["action"]))
+        for (served, recorded, opens) in [(true, true, true), (false, true, false), (true, false, false)] {
+            let host = MessageHost()
+            host.loadViewIfNeeded()
+            let block = GenUIBlockView()
+            host.view.addSubview(block)
+            let embed = GenUIMessageEmbed(agentId: "origin", toolCallId: "call", document: document, width: 361, environment: nil,
+                                          served: GenUIServed(inlineSecretActions: served), recorded: recorded ? GenUIRecordedCard(ownerOnly: true) : nil)
+            XCTAssertEqual(embed.card, recorded ? .toolCall(agentId: "origin", callId: "call") : nil)
+            XCTAssertEqual(embed.runs(action), opens, "served \(served), recorded \(recorded)")
+            block.frame = CGRect(x: 16, y: 80, width: 361, height: embed.height)
+            block.apply(embed)
+            block.interaction.onAction?("add-stripe", action)
+            XCTAssertEqual(host.forms.map(\.key), opens ? ["add-stripe"] : [])
+            XCTAssertEqual(host.forms.map(\.card), opens ? [.toolCall(agentId: "origin", callId: "call")] : [])
+            XCTAssertEqual(host.forms.map(\.ownerOnly), opens ? [true] : [])
+            XCTAssertEqual(host.actions, [], "a secret action never goes as a message")
+        }
+        XCTAssertEqual(GenUICard.toolCall(agentId: "origin", callId: "call").actionsPath, "/v0/agents/origin/tool-calls/call/actions")
+    }
+
     func testDirectResultHasMeasuredDocumentWithoutAnArtifactCard() throws {
         let folder = Bundle(for: Self.self).resourceURL!.appendingPathComponent("GenUI")
         let document = try XCTUnwrap(GenUIRenderDocument.parse(Data(contentsOf: folder.appendingPathComponent("01-stats.render.json"))))
@@ -54,7 +83,7 @@ final class GenUIMessageEmbedTests: XCTestCase {
             var key = ChatPlanner.Key(width: width, maxContentWidth: 10_000, environment: nil)
             key.agentId = "origin"
             let item = ChatItem(id: "message", role: .agent, pieces: [.genUI(toolCallId: "call", document: document)], delivery: .sent)
-            let plan = ChatPlanner.plan(item, key: key, copied: false, syntax: CodeSyntaxService())
+            let plan = ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
             let embeds = plan.items.compactMap { item -> (GenUIMessageEmbed, CGRect)? in
                 if case .embed(.genUIMessage(let embed), let frame) = item { return (embed, frame) }
                 return nil
@@ -69,19 +98,23 @@ final class GenUIMessageEmbedTests: XCTestCase {
             view.apply(plan)
             let block = try XCTUnwrap(view.subviews.compactMap { $0 as? GenUIBlockView }.first)
             XCTAssertEqual(block.frame, frame)
-            XCTAssertNil(block.conversationVersion)
             XCTAssertEqual(block.accessibilityIdentifier, "chat-gen-ui-message")
         }
     }
 }
 
 @MainActor
-private final class MessageHost: UIViewController, PageHosting, GenUIMessageActing {
-    let pageClient = AgentClient(transport: MessageOffline(), token: "test")
+private final class MessageHost: UIViewController, GenUIMessageActing {
+    let genUIClient = AgentClient(transport: MessageOffline(), token: "test")
     var actions: [GenUIAction] = []
     var origins: [String] = []
-    func page(_ artifactId: String, measured height: CGFloat) { XCTFail("unexpected artifact") }
+    /// A recorded card's secret forms: the element and the card it saves through.
+    var forms: [(key: String, card: GenUICard, ownerOnly: Bool)] = []
     func genUIMessage(run action: GenUIAction, agentId: String) { actions.append(action); origins.append(agentId) }
+    func genUIMessage(form action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool, in block: GenUIBlockView) {
+        forms.append((key, card, ownerOnly))
+    }
+    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView) {}
 }
 
 private struct MessageOffline: AgentTransport {

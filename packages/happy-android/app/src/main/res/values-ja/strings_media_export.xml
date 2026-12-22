@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">共有…</string>
+    <string name="media_export_save_gallery">ギャラリーに保存</string>
+    <string name="media_export_save_downloads">ダウンロードに保存</string>
+    <string name="media_export_copy_image">画像をコピー</string>
+    <string name="media_export_saved_gallery">ギャラリーに保存しました</string>
+    <string name="media_export_saved_downloads">ダウンロードに保存しました</string>
+    <string name="media_export_copied">画像をコピーしました</string>
+    <string name="media_export_failed">保存できませんでした。もう一度お試しください。</string>
+    <string name="media_export_denied">ファイルを保存するにはストレージへのアクセスを許可してください。</string>
+    <string name="media_export_copy_text">テキストをコピー</string>
+    <string name="media_export_copied_text">テキストをコピーしました</string>
+    <string name="media_export_actions">共有と保存</string>
+</resources>

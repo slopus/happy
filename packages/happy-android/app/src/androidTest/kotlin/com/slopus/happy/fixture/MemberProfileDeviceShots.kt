@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -110,8 +111,8 @@ class MemberProfileDeviceShots {
         shot("profile")
         device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 30)
         shot("profile-scrolled")
-        rule.onNodeWithText("Write release notes").performClick()
-        assertEquals(listOf("a2"), opened)
+        rule.onNodeWithText("Write release notes").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(listOf("a2"), opened) }
     }
 
     @Test fun searchFindsPeople() {

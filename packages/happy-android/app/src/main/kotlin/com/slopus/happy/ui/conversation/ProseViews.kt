@@ -1,7 +1,6 @@
 package com.slopus.happy.ui.conversation
 
 import android.graphics.Picture
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
@@ -58,17 +56,14 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,6 +73,7 @@ import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.ui.browser.Link
 import com.slopus.happy.ui.browser.linkAt
+import com.slopus.happy.ui.browser.person
 import com.slopus.happy.ui.browser.webLinkGestures
 import com.slopus.happy.ui.chat.AgentSelectable
 import com.slopus.happy.ui.chat.LocalBusyLinks
@@ -96,14 +92,11 @@ import com.slopus.happy.ui.chat.MessageTags
 import com.slopus.happy.ui.chat.TextReveal
 import com.slopus.happy.ui.chat.drawRevealed
 import com.slopus.happy.ui.chat.liftSource
-import com.slopus.happy.ui.chat.rememberCopyText
 import com.slopus.happy.ui.chat.rememberLiftSource
 import com.slopus.happy.ui.chat.revealHeight
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.ShimmerSpec
 import com.slopus.happy.ui.components.shimmerBoxes
 import com.slopus.happy.ui.theme.HappyTheme
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,10 +150,13 @@ internal fun ProseColumn(
     modifier: Modifier = Modifier,
     reveal: ProseReveal? = null,
     onLongPress: ((SelectionStart) -> Unit)? = null,
+    /** Which of its segments: a part of it between two tables ([WordsBubble]). */
+    segments: IntRange = prose.segments.indices,
     composed: @Composable (MarkdownBlock) -> Unit,
 ) {
     Column(modifier) {
-        prose.segments.forEachIndexed { index, segment ->
+        for (index in segments) {
+            val segment = prose.segments[index]
             key(index) {
                 when (segment) {
                     is DrawnSegment -> DrawnProse(prose, segment, index, fill, reveal, onLongPress)
@@ -189,11 +185,15 @@ private fun DrawnProse(prose: Prose, segment: DrawnSegment, index: Int, fill: Bo
     // Set in measure, read in draw and in hit tests: the stale layout's scale.
     val scale = remember { FloatArray(1) { 1f } }
     val handler = LocalUriHandler.current
-    val semantics = remember(segment, handler) {
-        val links = segment.texts.flatMap { text -> text.getLinkAnnotations(0, text.length).map { text.substring(it.start, it.end) to it.item } }
+    val person = com.slopus.happy.ui.browser.LocalPersonOpener.current
+    val semantics = remember(segment, handler, person) {
+        val links = segment.texts.flatMap { text -> text.getLinkAnnotations(0, text.length).map { text.substring(it.start, it.end) to Link(it.item) } }
+            .filter { (_, link) -> link.person() == null || person != null }
         Modifier.semantics {
             this[SemanticsProperties.Text] = segment.texts
-            if (links.isNotEmpty()) customActions = links.map { (words, link) -> CustomAccessibilityAction(words) { Link(link).activate(handler); true } }
+            if (links.isNotEmpty()) customActions = links.map { (words, link) ->
+                CustomAccessibilityAction(words) { link.person()?.let { person?.invoke(it) } ?: link.activate(handler); true }
+            }
         }
     }
     val unscaled = { width: Float -> width / scale[0] }
@@ -425,18 +425,14 @@ internal class ProseReveal(private val reveal: TextReveal) {
 
 /**
  * An answer drawn from its laid-out [source]: AgentMessage's spec (16 in,
- * 10 above and below, the copy button under the text unless its turn's
- * end offers it, [copies]) with the text
+ * 10 above and below) with the text
  * drawn, not composed. A long press on the words puts this one answer
  * back in a SelectionContainer over MarkdownView, exactly as it lays out,
  * with the word under the finger selected; once nothing is selected it is
  * drawn again. [reveal] draws streaming words in as AgentMessage's does.
  */
 @Composable
-internal fun AnswerProse(source: ProseSource, callbacks: MessageCallbacks, modifier: Modifier, reveal: TextReveal?, copies: Boolean = true) {
-    val prose = rememberProse(source)
-    var selecting by remember(source.key) { mutableStateOf<SelectionStart?>(null) }
-    val haptics = LocalHapticFeedback.current
+internal fun AnswerProse(source: ProseSource, callbacks: MessageCallbacks, modifier: Modifier, reveal: TextReveal?) {
     // Held, it lifts over the chat on a card (iOS 8c2a92172); without a lift, its words become selectable in place.
     val lift = rememberLiftSource(source.key)
     Box(modifier.revealHeight(reveal).liftSource(lift)) {
@@ -446,38 +442,60 @@ internal fun AnswerProse(source: ProseSource, callbacks: MessageCallbacks, modif
                 .padding(horizontal = MessageSpec.agentMarginHorizontal, vertical = MessageSpec.agentMarginVertical)
                 .testTag(MessageTags.AGENT),
         ) {
-            val start = selecting
-            if (start != null && reveal == null) {
-                SelectableAnswer(source.blocks, start, callbacks.onOptionPress) { selecting = null }
-            } else {
-                val revealed = reveal?.let { remember(it) { ProseReveal(it) } }
-                if (revealed != null) {
-                    SideEffect { revealed.sync(prose) }
-                    DisposableEffect(revealed) { onDispose { revealed.dispose() } }
-                }
-                CompositionLocalProvider(LocalTextReveal provides reveal) {
-                    ProseColumn(
-                        prose,
-                        fill = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        reveal = revealed,
-                        onLongPress = if (reveal == null) {
-                            { at ->
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (lift != null) {
-                                    lift.lift(source.text, card = true, select = at.lifted()) { AgentSelectable(source.blocks, callbacks) }
-                                } else {
-                                    selecting = at
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    ) { block -> MarkdownBlockView(block, callbacks.onOptionPress) }
-                }
+            AnswerWords(source, callbacks, reveal, fill = true) { at ->
+                lift?.lift(source.text, card = true, select = at.lifted()) { AgentSelectable(source.blocks, callbacks) } != null
             }
-            if (copies) ProseCopyButton(source.text)
         }
+    }
+}
+
+/**
+ * An answer's words, drawn: as wide as they are given with [fill], else as
+ * their longest line (a bubble's). Held, [onLift] lifts them; where it
+ * can't (false), they become selectable in place.
+ */
+@Composable
+internal fun AnswerWords(source: ProseSource, callbacks: MessageCallbacks, reveal: TextReveal?, fill: Boolean, onLift: (SelectionStart) -> Boolean) {
+    AnswerWords(source, callbacks, reveal, onLift) { prose, revealed, onLongPress ->
+        ProseColumn(prose, fill = fill, modifier = if (fill) Modifier.fillMaxWidth() else Modifier, reveal = revealed, onLongPress = onLongPress) { block ->
+            MarkdownBlockView(block, callbacks.onOptionPress)
+        }
+    }
+}
+
+/** The same, its laid-out words put on the page by [drawn]; selected in place, all of them stand in [selected]. */
+@Composable
+internal fun AnswerWords(
+    source: ProseSource,
+    callbacks: MessageCallbacks,
+    reveal: TextReveal?,
+    onLift: (SelectionStart) -> Boolean,
+    selected: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    drawn: @Composable (Prose, ProseReveal?, ((SelectionStart) -> Unit)?) -> Unit,
+) {
+    val prose = rememberProse(source)
+    var selecting by remember(source.key) { mutableStateOf<SelectionStart?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val start = selecting
+    if (start != null && reveal == null) return selected { SelectableAnswer(source.blocks, start, callbacks.onOptionPress) { selecting = null } }
+    val revealed = reveal?.let { remember(it) { ProseReveal(it) } }
+    if (revealed != null) {
+        SideEffect { revealed.sync(prose) }
+        DisposableEffect(revealed) { onDispose { revealed.dispose() } }
+    }
+    CompositionLocalProvider(LocalTextReveal provides reveal) {
+        drawn(
+            prose,
+            revealed,
+            if (reveal == null) {
+                { at ->
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!onLift(at)) selecting = at
+                }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -518,48 +536,6 @@ private fun SelectableAnswer(blocks: List<MarkdownBlock>, start: SelectionStart,
 }
 
 /**
- * MessageCopyButton drawn: 20 high, its 16 glyph's width, copy-outline
- * swapping to a checkmark for 1.5 s after a copy. The glyph was laid out
- * on the lane with the rows.
- */
-@Composable
-internal fun ProseCopyButton(text: String) {
-    val typesetter = Typesetter.of(LocalContext.current)
-    val geometry = rememberProseGeometry(typesetter)
-    val copy = rememberCopyText()
-    var copied by remember { mutableStateOf(false) }
-    if (copied) {
-        LaunchedEffect(Unit) {
-            delay(1500)
-            copied = false
-        }
-    }
-    val glyph = typesetter.glyph(if (copied) Ionicon.Checkmark else Ionicon.CopyOutline, MessageSpec.copyIcon, geometry)
-    val color = HappyTheme.colors.text
-    val description = stringResource(if (copied) R.string.common_copied else R.string.common_copy)
-    Box(
-        modifier = Modifier
-            .testTag(MessageTags.AGENT_COPY)
-            .height(MessageSpec.copyHeight)
-            .width(MessageSpec.copyIcon)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.common_copy)) {
-                copy(text)
-                copied = true
-            }
-            .semantics { contentDescription = description }
-            .drawBehind { drawGlyph(glyph, MessageSpec.copyIcon.toPx().roundToInt(), color) },
-    )
-}
-
-/** An [com.slopus.happy.ui.components.Icon]'s glyph: in its [box] square, centred in this node, the text centred in the box. */
-private fun DrawScope.drawGlyph(glyph: TextLayoutResult, box: Int, color: Color, left: Float = -1f) {
-    val boxAt = Alignment.Center.align(IntSize(box, box), IntSize(if (left >= 0f) box else size.width.roundToInt(), size.height.roundToInt()), layoutDirection)
-    val textAt = Alignment.Center.align(glyph.size, IntSize(box, box), layoutDirection)
-    val x = (if (left >= 0f) left else boxAt.x.toFloat()) + textAt.x
-    drawText(glyph, color, Offset(x, (boxAt.y + textAt.y).toFloat()))
-}
-
-/**
  * The thinking row, drawn (Appearance's Show thinking): its "Thinking" line
  * (13/18 semibold, secondary) and under it, always open, the thought as a
  * quote (14/20 secondary, 4 under and [ReasoningSpec.quoteIndent] in, no
@@ -575,13 +551,12 @@ internal fun ReasoningProse(row: ConversationRow.Reasoning, modifier: Modifier) 
     val density = LocalDensity.current
     Column(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(ConversationRowTags.REASONING),
     ) {
         Box(
-            Modifier
-                .fillMaxWidth()
+            (if (LocalWorkBubble.current?.hugs == true) Modifier.width(with(density) { line.size.width.toDp() }) else Modifier.fillMaxWidth())
                 .height(with(density) { line.size.height.toDp() })
                 .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(label)) }
                 .drawBehind {
@@ -590,7 +565,7 @@ internal fun ReasoningProse(row: ConversationRow.Reasoning, modifier: Modifier) 
                 },
         )
         val words = row.live?.let { framed(it).text } ?: row.text
-        ProseColumn(rememberProse(ProseSource(row.key, ProseKind.Reasoning, words, emptyList())), fill = false) {}
+        ProseColumn(rememberProse(ProseSource(row.key, workKind(ProseKind.Reasoning), words, emptyList())), fill = false) {}
     }
 }
 
@@ -600,11 +575,11 @@ internal fun CollaboratorProse(row: ConversationRow.Collaborator, callbacks: Mes
     val label = stringResource(R.string.conversation_from_agent)
     Column(
         modifier
-            .fillMaxWidth()
+            .workWidth()
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(ConversationRowTags.COLLABORATOR),
     ) {
-        ProseColumn(rememberProse(ProseSource(row.key, ProseKind.Collaborator, row.text, row.blocks, label)), fill = false) { block ->
+        ProseColumn(rememberProse(ProseSource(row.key, workKind(ProseKind.Collaborator), row.text, row.blocks, label)), fill = false) { block ->
             MarkdownBlockView(block, callbacks.onOptionPress)
         }
     }
@@ -676,6 +651,7 @@ private fun MarkdownBlock.lineCount(): Int = when (this) {
     is MarkdownBlock.Table -> rows.size + 1
     is MarkdownBlock.Options -> items.size
     is MarkdownBlock.Buttons -> links.size
+    is MarkdownBlock.Quote -> blocks.sumOf { it.lineCount() }
     else -> 1
 }
 

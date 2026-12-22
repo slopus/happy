@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.text.listResource
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.IconButton
@@ -93,13 +94,13 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
                 else -> null
             },
             leaving = leaving,
-            onRetry = source::retry,
-            onLeave = { confirming = true },
+            onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); source.retry() },
+            onLeave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.MemberRemove); confirming = true },
             onBack = { nav.popBackStack() },
-            onOpenMember = { userId -> nav.navigate(MemberProfileRoute(connectionId, userId)) },
+            onOpenMember = { userId -> com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.MemberOpen); nav.navigate(MemberProfileRoute(connectionId, userId)) },
             selfUserId = connection.userId,
             pendingInvites = (inviteState as? InviteSource.State.Loaded)?.invites?.count { it.status == ServerInvite.Status.Pending } ?: 0,
-            onInvites = if (invites != null) ({ invitesOpen = true }) else null,
+            onInvites = if (invites != null) ({ com.slopus.happy.analytics.Analytics.open(com.slopus.happy.analytics.Screen.TeamInvites); invitesOpen = true }) else null,
         )
     }
     if (invites != null && invitesOpen) {
@@ -113,25 +114,32 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
         )
     }
     if (confirming) {
+        com.slopus.happy.analytics.OverlayShown(com.slopus.happy.analytics.Screen.MemberRemoveConfirm)
         HappyAlert(
             Alert(
                 title = stringResource(R.string.cloud_leave_confirm_title, handle),
                 message = stringResource(R.string.cloud_leave_confirm_message),
                 buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
+                    AlertButton(stringResource(R.string.common_cancel)) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Cancel) },
                     AlertButton(stringResource(R.string.cloud_leave), destructive = true) {
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Confirm)
                         leaving = true
                         lastOwner = false
                         leaveFailed = false
                         scope.launch {
+                            val attempt = com.slopus.happy.analytics.Analytics.config(com.slopus.happy.analytics.ConfigAction.MemberRemove)
                             try {
                                 TeamMembers.leave(session.client)
+                                attempt.ok()
                                 removeAgentConnection(graph, connectionId)
                             } catch (e: CancellationException) {
+                                attempt.cancelled()
                                 throw e
                             } catch (e: AgentApiException) {
+                                attempt.failed(if (TeamMembers.lastOwner(e)) com.slopus.happy.analytics.ConfigError.Refused else com.slopus.happy.analytics.configError(e))
                                 if (TeamMembers.lastOwner(e)) lastOwner = true else leaveFailed = true
-                            } catch (_: Exception) {
+                            } catch (e: Exception) {
+                                attempt.failed(com.slopus.happy.analytics.configError(e))
                                 leaveFailed = true
                             } finally {
                                 leaving = false
@@ -277,7 +285,7 @@ private fun InvitesButton(pending: Int, onClick: () -> Unit) {
 @Composable
 internal fun memberStanding(member: TeamMember, team: Team): String {
     val teams = member.teams ?: return member.role?.let { team.roleName(it) ?: builtInRoleName(it) } ?: stringResource(R.string.cloud_role_member)
-    val names = teams.joinToString(", ") { team.teamName(it) ?: it }
+    val names = listResource(teams.map { team.teamName(it) ?: it })
     val owner = stringResource(R.string.cloud_role_owner)
     return when {
         member.isOwner && names.isNotEmpty() -> "$owner · $names"

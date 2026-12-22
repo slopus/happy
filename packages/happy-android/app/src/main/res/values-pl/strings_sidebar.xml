@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">Nowy bot</string>
+    <string name="sidebar_new_bot_ask">"Pomóż mi stworzyć nowego bota. Zapytaj, czego potrzebuję, zanim go skonfigurujesz. Chcę bota, który "</string>
+    <string name="sidebar_rename_bot">Zmień nazwę bota</string>
+    <string name="sidebar_ask_chief_picture">Poproś %1$s o nowe zdjęcie</string>
+    <string name="sidebar_ask_chief_rename">Poproś %1$s o zmianę nazwy</string>
+    <string name="sidebar_bot_change_failed">Nie udało się zmienić bota. Spróbuj ponownie.</string>
+    <string name="messaging_join_channel">Dołącz do #%1$s</string>
+    <string name="settings_hide_subtasks">Ukrywaj podzadania</string>
+    <string name="settings_hide_subtasks_footer">Podzadania nie pojawiają się na pasku bocznym. Otwieraj je z rozmowy, która je uruchomiła, z wyszukiwania lub z linku. Dotyczy wszystkich Twoich urządzeń.</string>
+    <string name="search_kind_automaton">Automat</string>
+    <string name="search_kind_channel">Kanał</string>
+    <string name="inbox_new">Nowe</string>
+    <string name="inbox_earlier">Wcześniej</string>
+    <string name="inbox_loading">Ładowanie…</string>
+    <string name="inbox_failed">Nie udało się wczytać skrzynki</string>
+    <string name="inbox_empty">Tu pojawią się wzmianki o Tobie, reakcje na Twoje wiadomości, ich przypięcia i foldery udostępnione Tobie.</string>
+    <string name="inbox_mark_all_read">Oznacz wszystkie jako przeczytane</string>
+    <string name="inbox_unread">Nieprzeczytane</string>
+    <string name="inbox_an_agent">Agent</string>
+    <string name="inbox_mentioned">Wzmianka o Tobie od %1$s</string>
+    <string name="inbox_mentioned_in">Wzmianka o Tobie od %1$s w %2$s</string>
+    <string name="inbox_reacted">Reakcja %2$s od %1$s na Twoją wiadomość</string>
+    <string name="inbox_reacted_in">Reakcja %2$s od %1$s na Twoją wiadomość w %3$s</string>
+    <string name="inbox_pinned">Twoja wiadomość przypięta przez %1$s</string>
+    <string name="inbox_pinned_in">Twoja wiadomość przypięta przez %1$s w %2$s</string>
+    <string name="inbox_more">Pokaż starsze</string>
+</resources>

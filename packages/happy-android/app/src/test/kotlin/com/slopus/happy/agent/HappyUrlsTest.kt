@@ -243,4 +243,19 @@ class HappyUrlsTest {
         assertEquals(url, HappyUrls.format(HappyLink.Settings("mobile-access"), instance))
         assertNull(HappyUrls.parse("happy://$instance/settings/nowhere"))
     }
+
+    @Test
+    fun aMessageOfAConversationOrAChannelHasItsOwnLink() {
+        val agent = HappyLink.Message(HappyLink.MessagePlace.Agent("a1"), "m7")
+        val channel = HappyLink.Message(HappyLink.MessagePlace.Channel("c1"), "m8")
+        assertEquals(HappyUrl(agent), HappyUrls.parse("happy://agents/a1/messages/m7"))
+        assertEquals(HappyUrl(channel), HappyUrls.parse("happy://channels/c1/messages/m8"))
+        assertEquals("happy://agents/a1/messages/m7", HappyUrls.format(agent))
+        assertEquals("happy://channels/c1/messages/m8", HappyUrls.format(channel))
+        assertEquals(HappyUrl(channel, instance), HappyUrls.parse("happy://$instance/channels/c1/messages/m8"))
+        for (url in listOf("happy://channels/c1", "happy://channels/c1/messages/", "happy://agents/a1/messages/m7/x", "happy://channels/c1/messages/m8?x=1")) {
+            assertNull(url, HappyUrls.parse(url))
+            assertTrue(url, HappyUrls.owns(url))
+        }
+    }
 }

@@ -3,6 +3,7 @@ package com.slopus.happy.ui.chat
 import com.slopus.happy.connection.accountLinkState
 import com.slopus.happy.connection.networkPath
 import com.slopus.happy.net.ConnectionStatus
+import com.slopus.happy.text.errorText
 import com.slopus.happy.ui.page
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,8 +75,6 @@ import com.slopus.happy.ui.files.MessageDetailRoute
 import com.slopus.happy.ui.files.toolPressRoute
 import com.slopus.happy.ui.home.SessionViewingEffect
 import com.slopus.happy.ui.home.resumeAvailability
-import com.slopus.happy.ui.usage.LocalUsageDisplay
-import com.slopus.happy.ui.usage.UsageDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -115,8 +114,6 @@ fun NavGraphBuilder.chatRoutes(
             graph, shown ?: route.id, actions,
             onBack = { nav.popBackStack() },
             onInfo = onInfo,
-            // An empty chat in this one's place, so Back still leads home.
-            onCompose = { nav.composeChat(inPlace = true) },
             onToolPress = { sessionId, message -> nav.navigate(toolPressRoute(sessionId, message)) },
             onToolFilePress = { sessionId, message, file -> nav.navigate(MessageDetailRoute(sessionId, message.id, file = file)) },
             // A resume that comes back as another session, or another tab of the checkout, replaces this chat in place:
@@ -134,7 +131,6 @@ private fun ChatRoute(
     actions: ChatActions,
     onBack: () -> Unit,
     onInfo: (sessionId: String) -> Unit,
-    onCompose: () -> Unit,
     onToolPress: (sessionId: String, ChatMessage.ToolCallMessage) -> Unit,
     onToolFilePress: (sessionId: String, ChatMessage.ToolCallMessage, String) -> Unit,
     onOpenSession: (shown: String, sessionId: String) -> Unit,
@@ -199,7 +195,7 @@ private fun ChatRoute(
     val modesMetadata = metadata ?: anchor?.metadata
     val modesMirror = if (metadata == null && anchor != null) anchorMirror ?: mirror else mirror
     val modes = remember(drafting, draftOptions, modesMetadata, modesMirror, settings.agentDefaultOverrides) {
-        if (drafting) composeChatModes(draftOptions) else ComposerModeResolver.resolve(modesMetadata, modesMirror, settings.agentDefaultOverrides, resources::getString)
+        if (drafting) composeChatModes(draftOptions, resources::getString) else ComposerModeResolver.resolve(modesMetadata, modesMirror, settings.agentDefaultOverrides, resources::getString)
     }
     val latestMirror by rememberUpdatedState(mirror)
     val local by graph.localSettings.values.collectAsStateWithLifecycle()
@@ -244,16 +240,13 @@ private fun ChatRoute(
     val foreground by graph.isForeground.collectAsState()
 
     fun report(e: Exception) {
-        failure = e.message?.takeIf { it.isNotBlank() } ?: notSent
+        failure = resources.errorText(e)?.takeIf { it.isNotBlank() } ?: notSent
     }
 
-    val latestCompose by rememberUpdatedState(onCompose)
     val screenActions = remember(sessionId, actions, feed, draft, resources, route, compose) {
         ChatScreenActions(
             onBack = onBack,
             onInfo = { onInfo(sessionId) },
-            // An empty chat already here stays.
-            onCompose = { if (compose?.composing != true) latestCompose() },
             onToolPress = { message -> onToolPress(sessionId, message) },
             onToolFilePress = { message, file -> onToolFilePress(sessionId, message, file) },
             onDraftChange = draft::set,
@@ -347,7 +340,6 @@ private fun ChatRoute(
         LocalSessionAttachments provides rememberSessionAttachments(graph, sessionId),
         LocalComposerImages provides images,
         LocalSuggestionSource provides rememberSessionSuggestions(graph, sessionId, state.session?.metadata),
-        LocalUsageDisplay provides UsageDisplay(settings.alwaysShowContextSize, settings.usageLimitShowRemaining),
     ) {
         // The account's link, as home reads it: its socket, its catch-up and the network (iOS's LegacyLink).
         val socket by graph.connectionStatus.collectAsStateWithLifecycle()
@@ -363,7 +355,6 @@ private fun ChatRoute(
                 headerSubtitle = compose.progress(),
                 pending = ChatPendingSlot(
                     compose.session,
-                    focusComposer = true,
                     composerPlaceholder = if (kind == ComposeKind.Task) stringResource(R.string.compose_task_placeholder) else null,
                     headerShown = !compose.composing || compose.starting,
                 ) { ComposeTarget(compose) },

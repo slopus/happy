@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.home
 
+import com.slopus.happy.R
 import com.slopus.happy.text.Words
 import android.content.Context
 import android.util.Log
@@ -140,6 +141,7 @@ class HomeServices private constructor(private val graph: AppGraph) {
         unreadSessionIds = reads.unreadSessionIds,
         archivingSessionIds = archiver.archiving,
         scope = scope,
+        homeName = { graph.string(R.string.common_home) },
     )
 
     private val update = MutableStateFlow<String?>(null)
@@ -223,7 +225,7 @@ class HomeServices private constructor(private val graph: AppGraph) {
                 val sender = account.value?.sender ?: return false
                 return when (val result = sender.send(sessionId, text, SendOptions(source = "new_session"))) {
                     is SendResult.Accepted -> true
-                    is SendResult.NotSent -> result.message?.let { throw SendException(it) } ?: false
+                    is SendResult.NotSent -> result.message?.let { throw SendException(it, result.words) } ?: false
                 }
             }
 
@@ -292,21 +294,6 @@ class HomeServices private constructor(private val graph: AppGraph) {
         val resources = context.resources
         NewSessionServices(drafts, snapshots, settings, machineActions, starter, newSessionLabels(resources), resources::getString, scope)
     }.also { newSessionServices = it }
-
-    private var reviewPrompter: ReviewPrompter? = null
-    private var playStoreReview: PlayStoreReview? = null
-
-    /** requestReview.ts: its stamps in the app's own preferences, its answer in the synced settings. */
-    @Synchronized
-    fun review(context: Context): Pair<ReviewPrompter, PlayStoreReview> {
-        val prompter = reviewPrompter ?: ReviewPrompter(
-            answered = { settings.value.let { it.reviewPromptAnswered to it.reviewPromptLikedApp } },
-            answer = { liked -> graph.settings.change { it.copy(reviewPromptAnswered = true, reviewPromptLikedApp = liked) } },
-            stamps = PrefsReviewStamps(context.getSharedPreferences(PrefsReviewStamps.PREFS_NAME, Context.MODE_PRIVATE)),
-        ).also { reviewPrompter = it }
-        val store = playStoreReview ?: PlayStoreReview(context.applicationContext).also { playStoreReview = it }
-        return prompter to store
-    }
 
     /** sync.ts ensureSessionReady: the new session's row in the store, pulled in by a sync if need be. */
     private suspend fun awaitSession(id: String): Boolean {

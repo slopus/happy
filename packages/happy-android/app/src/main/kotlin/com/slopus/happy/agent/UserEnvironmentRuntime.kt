@@ -64,8 +64,24 @@ class UserEnvironmentRuntime(
         }
     }
 
+    /**
+     * Tells [client]'s computer this phone's environment now, whether or not its connection is the open one: the
+     * onboarding chat's server, which a phone that reported itself counts as having the app (its mobileApp step).
+     * Failures are dropped: it is told again at the next open, foreground or change.
+     */
+    fun reportNow(client: AgentClient) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.environment.report(client, current(), installation.getOrCreate()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun current(): UserEnvironment {
-        val tablet = context.resources.configuration.smallestScreenWidthDp >= 600
+        val tablet = installation.isTablet()
         val languages = LocaleList.getDefault().let { list -> List(list.size()) { list[it] } }
         return UserEnvironment.of(
             kind = if (tablet) UserEnvironment.DeviceKind.Tablet else UserEnvironment.DeviceKind.Phone,

@@ -27,11 +27,13 @@
     <string name="attach_files_recent">最近のファイル</string>
     <string name="attach_caption_hint">キャプションを追加…</string>
     <string name="attach_send">送信</string>
-    <string name="attach_limit_message">一度に送信できるのは %1$d 件までです。</string>
     <string name="attach_unsupported_title">ファイルを送信できません</string>
     <string name="attach_unsupported_message">このチャットは「%1$s」のような種類のファイルを受け付けません。</string>
     <string name="attach_unreadable_message">「%1$s」を読み込めなかったため、送信されませんでした。</string>
     <plurals name="attach_selected">
         <item quantity="other">%1$d 件選択</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="other">一度に送信できるのは %1$d 件までです。</item>
     </plurals>
 </resources>

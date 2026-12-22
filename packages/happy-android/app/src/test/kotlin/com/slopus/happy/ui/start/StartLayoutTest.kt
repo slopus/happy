@@ -136,6 +136,20 @@ class StartLayoutTest {
         rule.assertActionsLabelled()
     }
 
+    /** A phone whose only server keeps it waiting has no ✕: it chooses as everyone does, and the toggle says Waitlist. */
+    @Test
+    fun aPhoneKeptWaitingChoosesAndReadsWhy() {
+        rule.setHappyContent {
+            StartScreen(connecting = false, onStart = { taps += it.name }, onScan = { taps += "scan" }, waitlist = true)
+        }
+        rule.node(StartTags.CLOSE).assertDoesNotExist()
+        rule.node(StartTags.TOGGLE).assertExists()
+        rule.onNodeWithContentDescription("Cloud, Beta · Waitlist").assertExists()
+        rule.onNodeWithText("Pair my computer").performClick()
+        rule.onNodeWithText("Scan QR code").performClick()
+        assertEquals(listOf("SelfHosted", "scan"), taps)
+    }
+
     /** The toggle, Start, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
     @Test
     fun startScanAndTheMenuAreAllThereIs() {

@@ -56,10 +56,6 @@
     <string name="cloud_invites_reading">招待を読み込んでいます…</string>
     <string name="cloud_invites_link">リンク</string>
     <string name="cloud_invites_resend">再送信</string>
-    <string name="cloud_invites_revoke">取り消す</string>
-    <string name="cloud_invites_revoke_title">この招待を取り消しますか？</string>
-    <string name="cloud_invites_revoke_message">%1$sは使えなくなります。後でもう一度招待できます。</string>
-    <string name="cloud_invites_the_link">リンク</string>
     <string name="cloud_invites_accepted">承諾済み</string>
     <string name="cloud_invites_expired">期限切れ</string>
     <string name="cloud_invites_revoked">取り消し済み</string>

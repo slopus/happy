@@ -2,7 +2,6 @@
 <resources>
     <string name="tool_open">詳細を開く</string>
     <string name="tool_open_file">ファイルを開く</string>
-    <string name="tool_plan_progress">プラン · %2$d 件中 %1$d 件完了</string>
     <string name="tool_unavailable">このツール呼び出しはもう会話にありません。</string>
     <string name="tool_reading_whole">呼び出し全体を読み込んでいます…</string>
     <string name="tool_whole_failed">呼び出し全体を読み込めませんでした。チャットにあった内容を表示しています。</string>
@@ -53,5 +52,8 @@
     </plurals>
     <plurals name="tool_diff_more_files">
         <item quantity="other">あと %1$d 個のファイルは表示されていません</item>
+    </plurals>
+    <plurals name="tool_plan_progress">
+        <item quantity="other">プラン · %2$d ステップ中 %1$d 完了</item>
     </plurals>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Why Happy can't get through, said about the network and never a server
+  (connection/NetworkDiagnosis.kt, ui/connection/NetworkProblem.kt). Not in happy-app's catalogs.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="network_offline">You’re offline. Happy will reconnect when you’re back online.</string>
+    <string name="network_captive_portal">This Wi-Fi needs you to sign in before Happy can connect.</string>
+    <string name="network_no_internet">This network isn’t connected to the internet. Try another Wi-Fi or mobile data.</string>
+    <string name="network_blocked_cloud">Your network is blocking Happy Cloud. Try mobile data or another Wi-Fi, or turn off your VPN.</string>
+    <string name="network_blocked">Your network is blocking Happy. Try mobile data or another Wi-Fi, or turn off your VPN.</string>
+    <string name="network_unknown">Happy couldn’t connect. Check your connection and try again.</string>
+    <string name="network_sign_in">Sign in to Wi-Fi</string>
+</resources>

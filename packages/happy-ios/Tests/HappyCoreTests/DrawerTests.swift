@@ -31,7 +31,7 @@ final class DrawerTests: XCTestCase {
         let items = Drawer.items(try rows(pipelines: true), home: Drawer.homeRow(label: "Home"))
         XCTAssertEqual(items.map(\.id), [
             "drawer:home", "direct:feed", "direct:artifacts", "direct:plugins", "direct:pipelines",
-        ] + (SurfaceKinds.chatsAndVaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
+        ] + (SurfaceKinds.vaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
         XCTAssertEqual(items.first { $0.id == "direct:feed" }?.count, 3, "Activity keeps its unread count")
         XCTAssertEqual(items.first?.mark, .glyph("home"))
         XCTAssertFalse(items.contains { $0.targetKind == "bot" }, "the Chief of Staff stays on home")
@@ -47,7 +47,7 @@ final class DrawerTests: XCTestCase {
 
     func testHomeIsTheBotsTasksAndProjects() throws {
         let home = Drawer.home(try rows())
-        XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1", "direct:projects", "project:p1", "session:root"])
+        XCTAssertEqual(home.map(\.id), ["direct:bots", "bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1", "direct:projects", "project:p1", "session:root"])
     }
 
     /// A group with nothing in it leaves no divider of its own.

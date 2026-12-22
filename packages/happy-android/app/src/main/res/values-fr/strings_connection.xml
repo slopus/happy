@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_connection.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="connection_title">Connexion</string>
+    <string name="connection_status">État</string>
+    <string name="connection_type">Type</string>
+    <string name="connection_server">Serveur</string>
+    <string name="connection_network">Réseau disponible</string>
+    <string name="connection_last_error">Dernière erreur</string>
+    <string name="connection_open_flows">Flux ouverts de l’app</string>
+    <string name="connection_tunnels">Tunnels Tailcat</string>
+    <string name="connection_tunnel">Tunnel %1$d</string>
+    <string name="connection_path">Chemin</string>
+    <string name="connection_direct">Direct</string>
+    <string name="connection_relayed">Relayé</string>
+    <string name="connection_relay">Relais configuré</string>
+    <string name="connection_copy">Copier le diagnostic</string>
+    <string name="connection_copy_failed">Impossible de copier le diagnostic</string>
+</resources>

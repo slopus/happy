@@ -301,7 +301,7 @@ final class ChangelogEntryView: UIView {
         addSubview(card)
         addGestureRecognizer(tap)
         addGestureRecognizer(hold)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.rasterize()
         }
     }

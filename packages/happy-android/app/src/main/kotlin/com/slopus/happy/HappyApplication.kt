@@ -43,7 +43,7 @@ class HappyApplication : Application() {
                 traced("PushServices") { PushServices.get(this) }
                 com.slopus.happy.ui.components.glassBlurEnabled(this)
                 // New work's robot and magic wand, there in its first frame.
-                traced("StateCompositions") { StateCompositions.preload(this, listOf(StateArt.Action, StateArt.Ready)) }
+                traced("StateCompositions") { StateCompositions.preload(this, listOf(StateArt.Action, StateArt.Ready, StateArt.Private)) }
             } catch (e: Throwable) {
                 built.completeExceptionally(e)
             }

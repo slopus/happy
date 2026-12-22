@@ -93,16 +93,22 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's toggle over Start, Self Hosted (chosen
-  first) or Happy Cloud with its Beta tag (`StartViewController`,
-  `ConnectToggle`), and "Connect to Happy Cloud" in the account switcher's
-  menu (the list of accounts and servers, under Add) and in Settings
+- **Where.** The first screen's toggle on Happy Cloud, then Sign up
+  (`StartViewController`; the Self Hosted / Happy Cloud toggle is back,
+  Steve 2026-12-14), Continue on this phone under "No computer handy?" on
+  Open Happy on your computer (`InstallDesktopViewController`, which Pair
+  my computer opens), and
+  "Connect to Happy Cloud" in the account switcher's menu (the list of
+  accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
   the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
-  `happy-cloud` are no longer read). Under Start, after a faint "or", Scan
-  QR code opens the scanner on either side of the toggle; it reads a
-  Happy Cloud invite as well as a computer's or a team server's code. The
+  `happy-cloud` are no longer read). Under Start, on either side of the
+  toggle, after a faint "or", Scan QR code opens the scanner at once. Open Happy on your
+  computer's Scan QR code opens it too, and ⋯'s Enter link manually takes
+  the same codes typed; either reads a Happy Cloud invite as well as a
+  computer's code, a team server's, or Happy Desktop's code for this
+  phone (Signing in from Happy Desktop, below). The
   first screen's ⋯ is the next screen's (the self-hosted ways in, then
   Get help); the welcome's ⋯ has Get help alone. Invite links are claimed
   and opened by every variant, the App Store app included (Invite links,
@@ -340,10 +346,20 @@ split contract (v1, frozen 2026-11-15).
   your profile) says why on Connecting, with Try Again and Back to
   servers, never Create again, whose name is taken now.
 - **Invite links** (`CloudInviteLink`, `CloudInviteViewController`). An
-  invite is a private link in one of two forms, and both open in the app
+  invite is a private link in one of four forms, and all open in the app
   and finish there, with no browser but a provider's own sign-in sheet:
-  - `https://happybases.com/join#<token>`, the link people are sent: a
-    universal link. Every variant claims `applinks:happybases.com` (the
+  - `https://<name>.happybases.com/join#<token>`, the link people are
+    sent now: a universal link on the server's own web app host, under
+    `applinks:*.happybases.com` (whose site association lists `/join`
+    beside the Happy link paths), the token only ever the fragment. It is
+    an invite and nothing else: never a share link (`CloudWebLink` reads
+    no `/join`) and never a page in the app's browser.
+  - `https://join.happy.engineering/#<token>`, sent before it: a
+    universal link on a host of its own (`HappyCloud.join`), its path `/`
+    or none. Every variant claims `applinks:join.happy.engineering`.
+  - `https://happybases.com/join#<token>`, sent before both, still
+    taken: a universal link. Every variant claims
+    `applinks:happybases.com` (the
     web host, `HappyCloud.web`); the host's
     `/.well-known/apple-app-site-association` lists the apps for `/join`
     only, so its other pages (the server picker at `/`) stay the
@@ -352,6 +368,20 @@ split contract (v1, frozen 2026-11-15).
     takes `/join` alone and ignores anything else that arrives.
   - `happy://cloud/join#<token>`, what the web page's Open in Happy
     opens; it needs no association file.
+- **Server links** (`CloudWebLink`). A Happy Cloud server's links are
+  plain addresses in its web app, `https://<name>.happybases.com/<rest>`
+  for `happy://<rest>` (`/artifacts/<id>?version=2`, `/agents/<id>`,
+  `/agents/<id>/files/<path>#L42-L50`, `/settings/<page>`…), with no
+  instance ID: Copy Link on a cloud server makes one; a Happy Agent
+  installation keeps link.happy.page. Every variant claims
+  `applinks:*.happybases.com`; each server host's site association lists
+  the Happy link paths only. One opens, from outside the app, the
+  scanner, Enter link manually, a message or the app's browser, only on the
+  connection signed in to the server it names (`InstanceLinkRoute`),
+  never another; a waitlisted one shows its waitlist, and a server not
+  on this phone says so and offers Happy Cloud's sign-in. The grammar is
+  `HappyLink`'s, read exactly: a query it doesn't know, a port, another
+  spelling, and the link is none.
 
   Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
   the web's join page opens once someone has joined in a phone's
@@ -648,6 +678,99 @@ split contract (v1, frozen 2026-11-15).
   internally as before.
 - Same-origin and audience binding apply unchanged: a server's token must
   name its address.
+- **Signing in from Happy Desktop** (`PhonePairingLink`, `PhonePairing`,
+  `PhonePairingViewController`; contract: happy-cluster's
+  `crates/hc-accounts/PHONE_PAIRING.md`, v1.1). Happy Desktop, signed in
+  to Happy Cloud and set up, shows
+  `https://link.happy.page/#1/phone?<code>`, the code 43 characters of
+  canonical unpadded base64url (32 bytes); anything else is refused here
+  as a code that can't be used. The scanner, Enter link manually and a
+  universal link (cold or warm, `AppCoordinator`; a newer one replaces
+  the step on screen, which cancels) all take it. The link is a
+  capability, never a URL to open: nothing is fetched from its host, it
+  carries no server, and neither it nor a token is logged
+  (`description` redacted).
+  - Every request is a POST to Happy Cloud's API (`HappyCloud.api`),
+    never the link's host or a server, with no credential. Each scan
+    makes a 32-byte secret, kept in memory only: `claim` sends the code
+    and the secret's lowercase hex SHA-256 and gets four emoji, shown as
+    sent, and `expiresAt`. The step says "Confirm on your computer"; its
+    only action is Cancel (which posts `cancel`).
+  - `redeem` with the secret every 2 s until `expiresAt`: 202 waits; 429
+    and 5xx back off from 3 s, doubling; 410 (expired, cancelled — Desktop
+    said they don't match or started over), 404 and 403 are final, and
+    the step says so with Close. 200 is a fresh token set for the same
+    account and server: installed as that Cloud server's native sign-in
+    (`client_id` happy, resource and audience `<name>.<base>/`, refreshed
+    at the API's `/token`), the member read from the server, and the
+    server opened at once: no sign-in, profile or Done of the phone's
+    own. A session here as the same member takes the new one in place;
+    another member's is never replaced (`AgentConnections.addServer`).
+  - The production app alone claims `applinks:link.happy.page`; its site
+    association has to list `#1/phone?*` for the Camera to open the app.
+  - Happy Desktop's old request for this phone to approve its sign-in
+    (`#1/signin?`, `/v0/desktop-signin/*`) is gone from the app: its code
+    only says it is no longer used, read no further and sent nowhere.
+  - Tests: `PhonePairingTests`, `ScanRouteTests`, `HostedQRScannerTests`
+    (signed in and out; expired, cancelled, used; under a sheet; confirmed
+    on the computer, the server opened and another member's session
+    kept), `HostedCloudEntryTests` (cold and warm links),
+    `StartUITests` (the scanner and manual entry).
+- **Signing a computer in from the phone** (`SignInRequestLink`,
+  `ComputerSignIn`, `ComputerSignInViewController`). Happy Desktop shows
+  `https://link.happy.page/#1/sign-in?<publicKey>` (43 characters, an
+  Ed25519 key) with four emoji. From the scanner, Enter link or a cold
+  or warm universal link, the phone approves it for the Happy Cloud
+  server on screen (none: it says so and claims nothing). It claims the
+  request at the relay (`HappyCloud.accounts`,
+  `/v2/auth/sign-in-request/claim`, with the SHA-256 of a secret kept in
+  memory), verifies the key, the ID, the signature over
+  `happy-sign-in-request:v1\n` ‖ document and the document (v 1), and
+  cancels anything that doesn't verify. It shows the computer's name and
+  platform and the four emoji derived on the phone. They match asks the
+  cluster (`HappyCloud.api`, `POST /v1/device-grants`) with the server's
+  own access token, refreshed once after a 401, and passes the sealed
+  grant to the relay's `/result` unchanged; then Finish on your computer.
+  They don't match, Cancel and any failure after the claim cancel the
+  request. 429 and 503 are asked again after `Retry-After` or 1, 2, 4 s.
+  Every error code has its own words (403 `ineligible`: this phone's
+  sign-in came from another device; 400 "already approved": another
+  device signed it in). Nothing is logged; only `sign_in_failed`
+  (`happy_cloud`) goes to analytics, by kind. Desktop's
+  `desktop-cloud-qr-signin` flag gates Desktop only: the phone always
+  takes the code. Tests: `ComputerSignInTests`, `ScanRouteTests`,
+  `HostedComputerSignInTests`.
+- **Animated H in the same scanner** (`PrismPrefix`, `PrismFace`). A
+  stable page zero can wake Desktop's animation with an anonymous
+  `POST /v2/auth/sign-in-request/wake` carrying the integer `face`,
+  at most once every four seconds. Its response is ignored. After all four
+  pages and their checksum pass, `POST /v2/auth/sign-in-request/lookup`
+  carries the ten-character `prefix`. Both use `HappyCloud.accounts`
+  without redirects, cookies, cache or credentials. The scanner accepts a
+  200 with a canonical 32-byte `publicKey` only if the first ten base64url
+  characters of SHA-256 over `happy-prism:v1\n` (one LF) followed by the
+  raw key match the scanned prefix. This gives `SignInRequestLink` directly
+  to the same approval flow described above. Any lookup failure leaves QR
+  available. Neither a wake nor a lookup claims a request or gives a grant.
+- **Continue on your computer** (`Onboarding.computerStep`,
+  `OnboardingComputerViewController`), a step of a Cloud server's
+  onboarding made on the phone, right after its AI and Tools steps:
+  download Happy from happy.engineering, follow its setup to the QR code,
+  Scan QR code, which runs the approval above for that server and goes
+  on with the walk (no Done). With no AI provider linked it is required
+  and has no Skip for now (Connect your AI no longer offers "Set up AI on
+  your computer", Steve, 2026-12-14); once the computer is signed in the phone passes over
+  AI, which is set up on the computer, and keeps that per server
+  (`OnboardingCache.computerSignedIn`). With AI linked it is optional,
+  titled Set up your computer (Steve, 2026-12-15), and Skip for now goes on. It replaced handing the server's setup to the computer
+  (Continue setup on your computer with Continue on this phone): a
+  server is never held for its computer now, and a mark an older build
+  left is cleared when it opens (`SetupWait` is a pairing's alone).
+  Someone who already has a desktop never sees it (`Onboarding.hasDesktop`):
+  the server says Happy Desktop is signed in to it for them
+  (`desktopHandoff.desktop`), or, from a server that doesn't say, the
+  computer gate says one of their own computers runs work (`data.own`).
+  Their AI and the rest are set up there, as the server's gates say.
 
 ## Sign-in
 
@@ -890,8 +1013,10 @@ ported from happy-agent-client's `happyLinks.ts`.
   secure key form. Every add link accepts `to=private|team`, subject to
   the member's permissions. Bedrock setup remains on desktop.
   Every other page opens
-  `https://<name>.happybases.com/#/settings/<page>` in the system browser
-  on a Happy Cloud server, and nothing elsewhere. Opening one only
+  `https://<name>.happybases.com/settings/<page>` (a plain path, never
+  after a `#`) in Safari over the app (`SFSafariViewController`: the app
+  claims that address, so the system's open would bring it back) on a
+  Happy Cloud server, and nothing elsewhere. Opening one only
   navigates. A malformed or blank-labelled settings link is its words.
 - **Buttons.** A well-formed Happy link titled exactly `button` is lifted
   out of its paragraph, header or list item into `MarkdownBlock.buttons`
@@ -947,12 +1072,12 @@ exchange and at refresh, refresh-and-retry, a single shared refresh, the WebSock
 framing, and tunnel classification.
 
 `scripts/edge-sso-mock/server.mjs` plays the load balancer, the identity
-provider and the daemon in one Node process: HTTPS on 8443 (certificates
-from `certs.sh`) and the same on plain HTTP on 8444. Without a valid
+provider and the daemon in one Node process: HTTPS (certificates
+from `certs.sh`) and plain HTTP on separate assigned loopback ports. Without a valid
 bearer everything but discovery is a `302` to the IdP, CONNECT is a `405`
 HTML page, and `/control/expire`, `/control/revoke` and `/control/restore`
 expire every access token, end the SSO session, or let it sign in again.
-Access tokens are unsigned JWTs for `https://localhost:8443/`;
+Access tokens are unsigned JWTs for the assigned HTTPS origin;
 `/control/audience?aud=…` mints them for another server and
 `/control/split` advertises a token URL on another site (`/control/bind`
 undoes it).
@@ -999,12 +1124,11 @@ that link's grammar too (`testTheServersLink`).
 `scripts/cloud-email-mock/server.mjs` plays the accounts service's email
 routes (`/v2/auth/email/*`, identity tokens; `/v1/auth/*` answers `410
 update_required`) and the API's session, `/token`, `/revoke`, servers
-list and the two invite calls over plain HTTP on 8790 (a fixed code,
+list and the two invite calls over plain HTTP on an assigned loopback port (a fixed code,
 `123456`; special addresses for each refusal; a `429` after three codes a
 minute or three wrong codes; an invite token's first letters pick a
 refusal). `scripts/cloud-email-mock/run-device-test.sh` (on a Mac) starts it
-and runs `CloudEmailSignInUITests` on a connected phone or a simulator
-(`DEVICE`) in the chat harness, whose `-cloudAccounts <origin>` sends the
+and runs `CloudEmailSignInUITests` on a fresh simulator in the chat harness, whose `-cloudAccounts <origin>` sends the
 welcome's sign-ins and the API's calls there, then exports the
 screenshots. Its second test opens an invite (`-cloudScreen invite
 -cloudName happy://cloud/join#<token>`), signs in by email with the code
@@ -1022,10 +1146,10 @@ formatting, and every malformed form. `ScanRouteTests` routes it from any
 scan.
 
 - `EdgeMockInteropTests` runs the real code flow, rotation, an edge
-  refusal and a WebSocket tunnel against it: start the mock, then
-  `HAPPY_EDGE_MOCK_PORT=8444 swift test --filter EdgeMockInteropTests`.
+  refusal and a WebSocket tunnel against it. Run
+  `scripts/run-mock-test.sh edge-sso-mock swift test --filter EdgeMockInteropTests`.
 - `scripts/edge-sso-mock/run-ui-test.sh` (on a Mac) runs
-  `ServerSignInUITests` in a freshly erased simulator that trusts the
+  `ServerSignInUITests` in a new simulator that trusts the
   mock's CA. The
   simulator has no camera, so each launch hands the scanner its code with
   `HAPPY_SIMULATED_SCAN` (debug builds only). A code under a path prefix is

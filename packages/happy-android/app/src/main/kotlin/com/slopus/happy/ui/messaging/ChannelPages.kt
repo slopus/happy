@@ -59,6 +59,8 @@ object ChannelPagesTags {
     const val NAME = "channelPages.name"
     const val TOPIC = "channelPages.topic"
     const val PRIVATE = "channelPages.private"
+    const val RECEIPTS = "channelPages.receipts"
+    const val OPEN_AGENT = "channelPages.openAgent"
     const val PEOPLE = "channelPages.people"
     const val DONE = "channelPages.done"
     const val SEARCH = "channelPages.search"
@@ -69,6 +71,8 @@ object ChannelPagesTags {
     const val ADD_PEOPLE = "channelPages.addPeople"
     const val LEAVE = "channelPages.leave"
     const val ARCHIVE = "channelPages.archive"
+    const val FOLLOW = "channelPages.follow"
+    fun defaultNotify(level: NotifyLevel) = "channelPages.default.${level.wire}"
     fun notify(level: NotifyLevel) = "channelPages.notify.${level.wire}"
 }
 
@@ -77,7 +81,7 @@ private val fieldPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
 /** A filled field in a card's column, the forms' one look. */
 @Composable
-private fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
+internal fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
     Box(Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = 16.dp)) {
         HappyTextField(
             value = value,
@@ -118,7 +122,7 @@ private fun FieldFooter(text: String) {
 
 /** The bar's text action (Create, Start, Save), greyed out until it can go. */
 @Composable
-private fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+internal fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.testTag(ChannelPagesTags.DONE)) {
         Text(label, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
@@ -317,12 +321,16 @@ fun BrowseChannelsScreen(
 class ChannelSettingsActions(
     val onBack: () -> Unit = {},
     val onSave: (ChannelChange) -> Unit = {},
-    val onNotify: (NotifyLevel) -> Unit = {},
+    val onNotify: (NotifyLevel?) -> Unit = {},
     val onAddPeople: () -> Unit = {},
     val onRemove: (userId: String) -> Unit = {},
     val onLeave: () -> Unit = {},
     val onArchive: () -> Unit = {},
     val onNoticeClosed: () -> Unit = {},
+    /** The channel's read receipts switched on or off. */
+    val onReceipts: (Boolean) -> Unit = {},
+    /** Opens the reader's own @happy agent's conversation here ([ChannelView.ownAgentId]), by its ID. */
+    val onOpenAgent: ((agentId: String) -> Unit)? = null,
 )
 
 /**
@@ -330,6 +338,8 @@ class ChannelSettingsActions(
  * and Private, saved from the bar; how it notifies the reader; its people,
  * with Add people (a channel only) and, for an admin, removing one; then
  * Leave, and Archive for an admin. A DM is its people and notifications.
+ * Above them all, once the reader has summoned their own @happy here, "Open
+ * my Happy conversation" with Happy's face opens its agent conversation.
  */
 @Composable
 fun ChannelSettingsScreen(
@@ -339,10 +349,15 @@ fun ChannelSettingsScreen(
     busy: Boolean,
     notice: String?,
     actions: ChannelSettingsActions,
+    serverOwner: Boolean = false,
+    /** Its read receipts as they apply to the reader (§5.4); the switch shows where they may change it. */
+    receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
 ) {
     val channel = view.channel ?: return Screen(header = { StackHeader(stringResource(R.string.messaging_details), actions.onBack) }) {}
     val joined = view.joined
     val admin = joined?.membership?.isAdmin == true && !channel.isDm
+    val defaultNotify = channel.defaultNotify?.takeUnless { channel.isDm }
+    val inherited = defaultNotify != null && joined?.membership?.notifyInherited == true
     var name by rememberSaveable(channel.id) { mutableStateOf(channel.name.orEmpty()) }
     var topic by rememberSaveable(channel.id) { mutableStateOf(channel.topic) }
     LaunchedEffect(channel.name, channel.topic) {
@@ -374,6 +389,19 @@ fun ChannelSettingsScreen(
         avoidKeyboard = true,
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // Their own @happy here, once they have summoned it: the agent conversation it works in.
+            val agentId = view.ownAgentId
+            val openAgent = actions.onOpenAgent
+            if (agentId != null && openAgent != null) {
+                ItemGroup {
+                    Item(
+                        title = stringResource(R.string.messaging_open_my_agent),
+                        icon = { com.slopus.happy.ui.connection.ChiefOfStaffMark(32.dp, 16.dp) },
+                        onClick = { openAgent(agentId) },
+                        modifier = Modifier.testTag(ChannelPagesTags.OPEN_AGENT),
+                    )
+                }
+            }
             if (!channel.isDm) {
                 if (admin) {
                     FieldLabel(stringResource(R.string.messaging_name))
@@ -400,15 +428,52 @@ fun ChannelSettingsScreen(
                     }
                 }
             }
-            ItemGroup(title = stringResource(R.string.messaging_notifications)) {
+            if (defaultNotify != null && (admin || serverOwner)) {
+                ItemGroup(title = stringResource(R.string.messaging_channel_default)) {
+                    NotifyLevel.entries.forEach { level ->
+                        val current = level == defaultNotify
+                        Item(
+                            title = notifyWords(level),
+                            rightElement = if (current) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
+                            onClick = { if (!current && !busy) actions.onSave(ChannelChange(defaultNotify = level)) },
+                            showChevron = false,
+                            modifier = Modifier.testTag(ChannelPagesTags.defaultNotify(level)),
+                        )
+                    }
+                }
+            }
+            ItemGroup(title = stringResource(if (defaultNotify != null) R.string.messaging_my_notifications else R.string.messaging_notifications)) {
+                if (defaultNotify != null) {
+                    Item(
+                        title = stringResource(R.string.messaging_follow_default),
+                        subtitle = notifyWords(defaultNotify),
+                        rightElement = if (inherited) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
+                        onClick = { if (!inherited && !busy) actions.onNotify(null) },
+                        showChevron = false,
+                        modifier = Modifier.testTag(ChannelPagesTags.FOLLOW),
+                    )
+                }
                 NotifyLevel.entries.forEach { level ->
-                    val current = joined?.membership?.notify == level
+                    val current = !inherited && joined?.membership?.notify == level
                     Item(
                         title = notifyWords(level),
                         rightElement = if (current) ({ Icon(Ionicon.Checkmark, 22.dp, HappyTheme.colors.textLink) }) else null,
-                        onClick = { if (!current) actions.onNotify(level) },
+                        onClick = { if (!current && !busy) actions.onNotify(level) },
                         showChevron = false,
                         modifier = Modifier.testTag(ChannelPagesTags.notify(level)),
+                    )
+                }
+            }
+            receipts?.takeIf { it.canChange }?.let { policy ->
+                val title = stringResource(R.string.receipts_conversation)
+                ItemGroup(footer = stringResource(R.string.receipts_conversation_footer)) {
+                    Item(
+                        title = title,
+                        icon = { Icon(Ionicon.CheckmarkDoneOutline, 24.dp, HappyTheme.colors.text) },
+                        rightElement = { HappySwitch(policy.conversation, actions.onReceipts, enabled = !busy, label = title) },
+                        onClick = { if (!busy) actions.onReceipts(!policy.conversation) },
+                        showChevron = false,
+                        modifier = Modifier.testTag(ChannelPagesTags.RECEIPTS),
                     )
                 }
             }

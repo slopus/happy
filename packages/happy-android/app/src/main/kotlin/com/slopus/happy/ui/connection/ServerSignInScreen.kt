@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -114,7 +115,7 @@ fun ServerSignInScreen(
             )
 
             @Composable
-            fun Field(value: String, onChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, keyboard: KeyboardOptions) = HappyTextField(
+            fun Field(value: String, onChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, keyboard: KeyboardOptions, actions: KeyboardActions = KeyboardActions.Default) = HappyTextField(
                 value = value,
                 onValueChange = onChange,
                 placeholder = placeholder,
@@ -125,6 +126,7 @@ fun ServerSignInScreen(
                 singleLine = true,
                 enabled = enabled,
                 keyboardOptions = keyboard,
+                keyboardActions = actions,
                 modifier = Modifier.testTag(tag),
             )
 
@@ -151,6 +153,8 @@ fun ServerSignInScreen(
                         display = RoundButtonDisplay.Inverted,
                     )
                 }
+                // A Happy Cloud server's, which never shows here ([CloudConnectingScreen]).
+                is ServerSignInState.AccountRequired -> Spinner()
                 is ServerSignInState.Finishing -> {
                     Spinner()
                     Line(stringResource(R.string.team_server_finishing), body)
@@ -166,6 +170,7 @@ fun ServerSignInScreen(
                         ServerSignInTags.NAME,
                         enabled = !state.saving,
                         keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                        actions = KeyboardActions(onDone = { if (name.isNotBlank() && !state.saving) onSubmitName(name) }),
                     )
                     if (state.failed) Line(stringResource(R.string.team_server_name_failed), note, secondary = true)
                     Spacer(Modifier.height(8.dp))
@@ -186,7 +191,7 @@ fun ServerSignInScreen(
                 }
                 is ServerSignInState.Failed -> {
                     Line(stringResource(R.string.team_server_failed), title)
-                    Line(stringResource(failureText(state.reason)), body, secondary = true)
+                    Line(failureMessage(state.reason), body, secondary = true)
                     Spacer(Modifier.height(8.dp))
                     RoundButton(stringResource(R.string.team_server_try_again), onRetry, Modifier.testTag(ServerSignInTags.RETRY))
                 }
@@ -197,6 +202,13 @@ fun ServerSignInScreen(
 
 /** An origin as people read it: a Happy Cloud server's `@name`, else its host, and port when not 443. */
 internal fun host(origin: String): String = HappyCloud.handle(origin) ?: origin.removePrefix("https://")
+
+/** [failureText] in words; out of reach or out of time says what the network is doing ([networkProblem]). */
+@Composable
+internal fun failureMessage(reason: ServerAuthException.Reason): String = when (reason) {
+    ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> networkProblem(R.string.team_server_error_unreachable)
+    else -> stringResource(failureText(reason))
+}
 
 internal fun failureText(reason: ServerAuthException.Reason): Int = when (reason) {
     ServerAuthException.Reason.InvalidAddress -> R.string.team_server_error_invalid_address

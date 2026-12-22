@@ -127,15 +127,19 @@ class ShareLinksDeviceShots {
             added.id
         }
         connection = id
-        val files = ArtifactClient(AgentClient(Agent(request), "fixture"))
-        val reader = ReferenceReader(scope, MutableStateFlow(AgentCatalog()), emptyFlow(), readArtifact = { files.artifact(it) }, readUsers = { emptyMap() })
+        val client = AgentClient(Agent(request), "fixture")
+        val files = ArtifactClient(client)
+        val reader = ReferenceReader(
+            scope, MutableStateFlow(AgentCatalog()), emptyFlow(),
+            readArtifact = { files.artifact(it) }, readUsers = { emptyMap() }, readAgent = client::fixtureAgent,
+        )
         val conversation = Conversation(
             api = ConversationApi(request),
             signals = emptyFlow(),
             scope = scope,
             agentId = FixtureTransport.AGENT,
             references = reader,
-            here = { it == INSTANCE },
+            here = { it.instanceId == INSTANCE },
         ).also { it.start() }
         rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
         rule.setContent {
@@ -146,8 +150,9 @@ class ShareLinksDeviceShots {
                     ProvideReferenceWords(reader)
                     val context = LocalContext.current
                     // As ConversationEntry wires its chat: a name opens what it names, a Happy URL or share link goes to HappyLinks.
-                    val references = remember(nav) { ReferenceOpener(nav, id, reader, happyLinks) { it == INSTANCE } }
-                    val links = remember(references) { LinkOpener.agent(context, "Fixture", app = references::open, opens = references::opens) {} }
+                    val references = remember(nav) { ReferenceOpener(nav, id, reader, happyLinks) { it.instanceId == INSTANCE } }
+                    val dark = HappyTheme.colors.dark
+                    val links = remember(references, dark) { LinkOpener.agent(context, "Fixture", dark, app = references::open, opens = references::opens) {} }
                     ProvideLinks(links) {
                         NavHost(nav, startDestination = "artifacts") {
                             composable("artifacts") {
@@ -260,7 +265,7 @@ class ShareLinksDeviceShots {
         fun json(text: String) = TransportResponse(200, mapOf("content-type" to "application/json"), text.toByteArray())
 
         val PAGE = """{"hasMore":false,"runs":[{"id":"r1","status":"completed","startedAt":1,"messages":[
-            {"id":"m1","role":"user","createdAt":1,"content":[{"type":"text","text":"Where did we put the notes?"}],"metadata":{}},
+            {"id":"m1","role":"user","status":"accepted","delivery":"queue","mode":null,"runId":"r1","createdAt":1,"content":[{"type":"text","text":"Where did we put the notes?"}],"metadata":{}},
             {"id":"m2","role":"agent","createdAt":2,"content":[
                 {"type":"text","text":"They are here: $NOTES"},
                 {"type":"text","text":"[Open the notes]($NOTES), labelled."},

@@ -291,7 +291,7 @@ final class ViewersHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/viewers-real",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in SocketAgentTransport(.tcp(host: host, port: port)) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in SocketAgentTransport(host: host, port: port) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ViewersOffline(), connector: ViewersNoSocket()
         )
         self.account = account

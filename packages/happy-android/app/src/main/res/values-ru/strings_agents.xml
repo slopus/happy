@@ -22,16 +22,31 @@
     <string name="compose_ago_minutes">%1$d мин</string>
     <string name="compose_ago_hours">%1$d ч</string>
     <string name="compose_ago_days">%1$d д</string>
-    <string name="compose_ago_weeks">%1$d нед</string>
-    <string name="compose_ago_months">%1$d мес</string>
-    <string name="compose_ago_years">%1$d г</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d нед</item>
+        <item quantity="few">%1$d нед</item>
+        <item quantity="many">%1$d нед</item>
+        <item quantity="other">%1$d нед</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d мес</item>
+        <item quantity="few">%1$d мес</item>
+        <item quantity="many">%1$d мес</item>
+        <item quantity="other">%1$d мес</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d год</item>
+        <item quantity="few">%1$d года</item>
+        <item quantity="many">%1$d лет</item>
+        <item quantity="other">%1$d года</item>
+    </plurals>
     <string name="task_leave">Покинуть задачу</string>
     <string name="task_archive">Архивировать задачу</string>
     <string name="task_failed_to_leave">Не удалось покинуть задачу</string>
     <string name="task_archive_needs_machine">Подключитесь к компьютеру задачи, чтобы архивировать её.</string>
     <string name="task_leave_needs_machine">Подключитесь к компьютеру задачи, чтобы покинуть её.</string>
     <string name="task_cannot_leave">Happy Agent на этом компьютере пока не умеет покидать задачи. Обновите его и попробуйте снова.</string>
-    <string name="agent_search_new_task">Новый тред</string>
-    <string name="agent_search_new_task_picture">Новый тред с картинкой</string>
+    <string name="agent_search_new_task">Новая вкладка</string>
+    <string name="agent_search_new_task_picture">Новая вкладка с картинкой</string>
     <string name="agent_search_connect_agent">Подключить Happy Agent</string>
 </resources>

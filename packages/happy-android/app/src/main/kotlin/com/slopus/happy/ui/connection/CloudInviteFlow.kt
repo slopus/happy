@@ -3,6 +3,11 @@ package com.slopus.happy.ui.connection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.JoinError
+import com.slopus.happy.analytics.JoinFailedVia
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudInvite
 import com.slopus.happy.connection.CloudInviteException
@@ -73,7 +78,13 @@ sealed interface CloudInviteStep {
  * newer link takes it ([close]). So nothing is accepted without a press on
  * [join] or [signInAgain]. The token is held here only.
  */
-class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteService, private val scope: CoroutineScope) {
+class CloudInviteFlow(
+    link: CloudInviteLink,
+    private val service: CloudInviteService,
+    private val scope: CoroutineScope,
+    /** `cloud_server_join_failed`, as an invite is refused or its accept fails. */
+    private val joinFailed: (JoinError) -> Unit = { Analytics.record(AnalyticsEvent.CloudServerJoinFailed(JoinFailedVia.InviteLink, it), AnalyticsAccount.HappyCloud(null, null, null)) },
+) {
     private val invite = link as? CloudInvite
 
     var step by mutableStateOf<CloudInviteStep>(if (invite == null) CloudInviteStep.Refused(CloudInviteRefusal.Unknown) else CloudInviteStep.Loading)
@@ -100,6 +111,7 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
     }
 
     init {
+        if (invite == null) joinFailed(JoinError.Invalid)
         load()
         scope.launch { service.signIn.collect(::signedIn) }
     }
@@ -117,6 +129,7 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CloudInviteException) {
+                joinFailed(joinError(e.refusal))
                 CloudInviteStep.Refused(e.refusal, sentence = e.sentence)
             } catch (e: CloudException) {
                 CloudInviteStep.Unloaded(e.reason)
@@ -188,13 +201,27 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
             } catch (e: CancellationException) {
                 throw e
             } catch (e: CloudInviteException) {
+                joinFailed(joinError(e.refusal))
                 CloudInviteStep.Refused(e.refusal, preview, e.sentence)
             } catch (e: CloudException) {
+                if (e.reason != CloudException.Reason.SignInRequired) {
+                    joinFailed(if (e.reason == CloudException.Reason.Unreachable) JoinError.Unreachable else JoinError.Unknown)
+                }
                 // The session gone on the way (a 401), or the account changed: the offer again, for whoever is there now to press anew.
                 CloudInviteStep.Ready(preview, failure = e.reason)
             }
         }
     }
+}
+
+/** An invite's refusal as `cloud_server_join_failed` names it. */
+internal fun joinError(refusal: CloudInviteRefusal): JoinError = when (refusal) {
+    CloudInviteRefusal.Expired -> JoinError.Expired
+    CloudInviteRefusal.Revoked -> JoinError.Revoked
+    CloudInviteRefusal.UsedUp -> JoinError.UsedUp
+    CloudInviteRefusal.Accepted -> JoinError.AlreadyAccepted
+    CloudInviteRefusal.Unknown -> JoinError.Invalid
+    is CloudInviteRefusal.EmailMismatch -> JoinError.EmailMismatch
 }
 
 /**

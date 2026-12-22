@@ -4,13 +4,20 @@ extension Strings {
     /// What a scan says when it can't do what the code asks. happy-app's
     /// scanner ignores codes of the wrong kind, so this copy is new.
     public enum Scan {
-        public static let notHappyTitle = "Not a Happy code"
-        public static let notHappy = "On your computer, open Happy and choose Link Mobile App, then scan the code it shows."
-        public static let alreadyUsedTitle = "Code already used"
-        public static let alreadyUsed = "This code was already used or has expired. Show a new one on your computer and scan it again."
-        public static let deviceNeedsAccountTitle = "No account to share"
+        public static var notHappyTitle: String { L.native_scan_notHappyTitle }
+        public static var notHappy: String { L.native_scan_notHappy }
+        public static var alreadyUsedTitle: String { L.native_scan_alreadyUsedTitle }
+        public static var alreadyUsed: String { L.native_scan_alreadyUsed }
+        public static var deviceNeedsAccountTitle: String { L.native_scan_deviceNeedsAccountTitle }
         public static var deviceNeedsAccount: String { AccountKind.deviceNeedsCLIAccount }
-        public static let accountNotShareableTitle = "Can’t share this account"
+        public static var accountNotShareableTitle: String { L.native_scan_accountNotShareableTitle }
         public static var accountNotShareable: String { AccountKind.accountNotShareable }
+        public static var invalidPhonePairingTitle: String { L.native_scan_invalidPhonePairingTitle }
+        public static var invalidPhonePairing: String { L.native_scan_invalidPhonePairing }
+        /// A computer's sign-in request that isn't well-formed.
+        public static var invalidSignInRequest: String { L.native_scan_invalidSignInRequest }
+        /// Happy Desktop's old code for approving its Happy Cloud sign-in here.
+        public static var retiredDesktopSignInTitle: String { L.native_scan_retiredDesktopSignInTitle }
+        public static var retiredDesktopSignIn: String { L.native_scan_retiredDesktopSignIn }
     }
 }

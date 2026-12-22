@@ -273,7 +273,7 @@ final class UITests: XCTestCase {
         let untitled = app.descendants(matching: .any).matching(identifier: "row:space:New")
         let composer = app.textViews["composer"]
         // How many the computer holds, as the driver's `count-new` reads it.
-        let counted = URL(fileURLWithPath: "/Users/kirilldubovitskiy/Happy/Workspaces/happy/ios-settings-rework/.context/tmp/count-new")
+        let counted = TestScratch.driver.appendingPathComponent("count-new")
         func onComputer() -> Int? {
             try? FileManager.default.removeItem(at: counted)
             print("HAPPY_STEP count-new")
@@ -388,7 +388,7 @@ final class UITests: XCTestCase {
     /// `make-removables`).
     func testRemovalsAreOptimistic() {
         let run = String(Int(Date().timeIntervalSince1970) % 100_000)
-        try? run.write(toFile: "/Users/kirilldubovitskiy/Happy/Workspaces/happy/ios-settings-rework/.context/tmp/remove-run", atomically: true, encoding: .utf8)
+        try? run.write(toFile: TestScratch.driver.appendingPathComponent("remove-run").path, atomically: true, encoding: .utf8)
         print("HAPPY_STEP make-removables")
         pause(3)
         app.terminate()
@@ -749,7 +749,7 @@ final class UITests: XCTestCase {
         let fresh = row("space", "New").firstMatch
         if fresh.exists {
             fresh.press(forDuration: 1.0)
-            let close = app.buttons["Close new thread"]
+            let close = app.buttons["Close New Tab"]
             if close.waitForExistence(timeout: 3) { close.tap() }
             pause(1)
         }
@@ -771,7 +771,7 @@ final class UITests: XCTestCase {
         let fresh = row("space", "New").firstMatch
         if fresh.exists {
             fresh.press(forDuration: 1.0)
-            let discard = app.buttons["Close new thread"]
+            let discard = app.buttons["Close New Tab"]
             if discard.waitForExistence(timeout: 3) { discard.tap() }
             pause(1)
         }
@@ -1775,7 +1775,7 @@ final class UITests: XCTestCase {
         let fresh = row("space", "New").firstMatch
         if fresh.exists {
             fresh.press(forDuration: 1.0)
-            let discard = app.buttons["Close new thread"]
+            let discard = app.buttons["Close New Tab"]
             if discard.waitForExistence(timeout: 3) { discard.tap() }
             pause(1)
         }
@@ -3040,7 +3040,7 @@ final class UITests: XCTestCase {
         let made = app.descendants(matching: .any)["row:space:New"].firstMatch
         if made.waitForExistence(timeout: 3) {
             made.press(forDuration: 1.0)
-            let close = app.buttons["Close new thread"]
+            let close = app.buttons["Close New Tab"]
             if close.waitForExistence(timeout: 3) { close.tap() }
             pause(1.5)
         }
@@ -3281,7 +3281,7 @@ final class UITests: XCTestCase {
             let made = app.descendants(matching: .any)["row:space:New"].firstMatch
             guard made.waitForExistence(timeout: 3) else { break }
             made.press(forDuration: 1.0)
-            let close = app.buttons["Close new thread"]
+            let close = app.buttons["Close New Tab"]
             if close.waitForExistence(timeout: 3) { close.tap() }
             pause(1.5)
         }

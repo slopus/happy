@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import Foundation
+import HappyAnalytics
 import HappyCore
 import HappyUI
 import UIKit
@@ -61,6 +62,8 @@ final class PushNotifications: NSObject {
     func install() {
         UNUserNotificationCenter.current().delegate = self
         SettingsHooks.cloudPush = cloudPush
+        let cloudPush = self.cloudPush
+        Task { await HappyCallsApp.voipTokens.onChange { await cloudPush.voipTokenChanged() } }
     }
 
     /// Servers' own push (`CloudPush`): the relay's token for this
@@ -76,6 +79,8 @@ final class PushNotifications: NSObject {
             permission: { await Self.permission() },
             requestPermission: { await Self.requestPermission() },
             apnsToken: { try await apns.token() },
+            // Happy Calls ring through PushKit, on Happy Cloud servers that take its token.
+            voipToken: { await HappyCallsApp.voipTokens.token() },
             leaving: KeychainCloudPushUnregisterStore(backend: SecurityKeychainBackend())
         ))
     }()
@@ -215,7 +220,7 @@ final class PushNotifications: NSObject {
 
     /// `requestPermissionsAsync()` with expo's default options.
     nonisolated private static func requestPermission() async -> PushPermission {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+        await NotificationPrompt.request()
         return await permission()
     }
 
@@ -233,13 +238,11 @@ final class PushNotifications: NSObject {
     nonisolated static func tap(_ response: UNNotificationResponse) -> Tap {
         let request = response.notification.request
         let info = request.content.userInfo
-        let data = NotificationRouting.data(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
         return Tap(
             identifier: request.identifier,
             delivered: response.notification.date,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            opens: NotificationRouting.messagingTarget(userInfo: info).map(NotificationTap.channel)
-                ?? NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: data)
+            opens: NotificationRouting.tap(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
         )
     }
 

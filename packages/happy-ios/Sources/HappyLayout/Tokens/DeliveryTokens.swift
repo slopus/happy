@@ -7,6 +7,10 @@ extension Palette {
     public static let deliveryInk = Palette.textSecondary
     /// On pictures sent alone, over Telegram's dark pill.
     public static let deliveryOnMedia = ColorToken("#FFFFFF")
+    /// Both checks once a person other than its author read it, apart
+    /// from the agent's two in the bubble's own ink: a mint that reads on
+    /// the own bubble's blue and on the pill alike.
+    public static let deliveryRead = ColorToken("#7CF2C4")
     public static let deliveryPill = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.3), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.3))
     /// A refused send's mark (`deliveryFailedColors`).
     public static let deliveryFailed = ColorToken("#FF3B30")

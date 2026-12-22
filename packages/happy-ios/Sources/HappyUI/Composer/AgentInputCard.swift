@@ -273,6 +273,11 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     public var compact: Bool
     /// The lines the compact card shows before its text scrolls.
     public var compactLines: Int
+    /// The person may switch between the full card and the compact one
+    /// (an iPad, an iPhone Duo): the full card's collapse button, and on
+    /// the compact card a row in the options menu. The delegate hears
+    /// `agentInputCardDidToggleRow`; its owner sets `compact`.
+    public var offersRowToggle: Bool
 
     public init(
         placeholder: String,
@@ -295,7 +300,8 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         desktop: AgentInputDesktopConfiguration? = nil,
         showsExpand: Bool = false,
         compact: Bool = false,
-        compactLines: Int = 2
+        compactLines: Int = 2,
+        offersRowToggle: Bool = false
     ) {
         self.placeholder = placeholder
         self.isEditable = isEditable
@@ -318,6 +324,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
         self.showsExpand = showsExpand
         self.compact = compact
         self.compactLines = compactLines
+        self.offersRowToggle = offersRowToggle
     }
 }
 
@@ -356,6 +363,9 @@ public protocol AgentInputCardDelegate: AnyObject {
     func agentInputCardDidRefuse(_ card: AgentInputCardView, control: AgentInputControl)
     /// The full-screen editor's button (`showsExpand`).
     func agentInputCardDidPressExpand(_ card: AgentInputCardView)
+    /// The full card's collapse button, or the compact card's way back
+    /// (`offersRowToggle`): the owner flips `compact`.
+    func agentInputCardDidToggleRow(_ card: AgentInputCardView)
 }
 
 extension AgentInputCardDelegate {
@@ -375,6 +385,7 @@ extension AgentInputCardDelegate {
     public func agentInputCardShouldInsertTab(_ card: AgentInputCardView) -> Bool { true }
     public func agentInputCardDidRefuse(_ card: AgentInputCardView, control: AgentInputControl) {}
     public func agentInputCardDidPressExpand(_ card: AgentInputCardView) {}
+    public func agentInputCardDidToggleRow(_ card: AgentInputCardView) {}
 }
 
 /// The card. Give it a frame from `height(fitting:)`; it lays itself out.
@@ -405,26 +416,58 @@ public final class AgentInputCardView: UIView {
     private let surface = UIView()
     private let material = PartialBlurView(fraction: ComposerShadow.materialFraction)
     private let frosted = UIView()
+    /// Liquid glass in place of the frosted material, its shadow and its
+    /// rim (`usesGlass`): the agent chat's, over its pages. The tabs' and
+    /// the strip's own glass, its corners the card's; under the surface,
+    /// not in it, since clipping glass takes its edge away.
+    private var glassView: GlassCapsuleView?
+    /// What sits on the card (the forms' tray) takes these corners too.
+    var shellRadius: CGFloat { metrics.shellRadius }
+    /// On glass, the round button a shade off the card rather than white.
+    var subtlePrimary = true {
+        didSet { primaryButton.inked = usesGlass && subtlePrimary }
+    }
+    var usesGlass = false {
+        didSet {
+            guard usesGlass != oldValue else { return }
+            surface.layer.cornerRadius = shellRadius
+            if usesGlass, glassView == nil {
+                let glass = GlassCapsuleView(interactive: false, tinted: false)
+                glass.isUserInteractionEnabled = false
+                glass.cornerConfiguration = .corners(radius: .fixed(shellRadius))
+                insertSubview(glass, belowSubview: surface)
+                glassView = glass
+            }
+            glassView?.isHidden = !usesGlass
+            primaryButton.inked = usesGlass && subtlePrimary
+            primaryButton.bareRecord = usesGlass
+            applyAppearance()
+            setNeedsLayout()
+        }
+    }
     /// The attachment strip and the text, and the action row: each group
     /// fills the card so its children keep card coordinates, and moves as
     /// one for `setReveal`.
     private let inputGroup = PassthroughView()
     private let actionsGroup = PassthroughView()
     private let placeholderLabel = UILabel()
-    private let expandButton = ComposerIconButton(icon: .ionicons("expand-outline"), size: AgentInputCardLayout.Metrics.expandIconSize)
+    private let expandButton = ComposerLineIconButton(.expand, size: AgentInputCardLayout.Metrics.expandIconSize)
     private let attachmentStrip = AttachmentStripView()
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
     /// The "+", for what it opens to sit over (the iPad's attachment card).
     var addControl: UIView { addButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
     var primaryControl: UIControl { primaryButton }
-    private let middle = UIView()
+    private let actionRowBackground = UIControl()
+    private let middle = PassthroughView()
     private let permissionChip = ComposerChipButton(chip: .permission)
     private let modelChip = ComposerChipButton(chip: .model)
     private let separator = UILabel()
     private let effortChip = ComposerChipButton(chip: .effort)
     /// The compact card's button for the chips.
     private let optionsButton = ComposerOptionsButton()
+    /// The full card's button that makes it one row (`offersRowToggle`).
+    private let collapseButton = ComposerIconButton(icon: .ionicons("chevron-collapse"), size: AgentInputCardLayout.Metrics.expandIconSize)
     private var menuPresenter: ComposerMenuPresenter?
     private let primaryHost = PassthroughView()
     private let primaryButton = ComposerPrimaryButton()
@@ -559,7 +602,7 @@ public final class AgentInputCardView: UIView {
 
         layer.shadowColor = UIColor(Palette.shadow).cgColor
         surface.clipsToBounds = true
-        surface.layer.cornerRadius = metrics.shellRadius
+        surface.layer.cornerRadius = shellRadius
         surface.layer.cornerCurve = .continuous
         addSubview(surface)
         material.clipsToBounds = true
@@ -602,11 +645,14 @@ public final class AgentInputCardView: UIView {
         placeholderLabel.isUserInteractionEnabled = false
         inputGroup.addSubview(placeholderLabel)
         expandButton.isHidden = true
-        expandButton.tint = Palette.text
         expandButton.accessibilityLabel = Strings.Composer.expandEditor
         expandButton.accessibilityIdentifier = "composer-expand"
         expandButton.addTarget(self, action: #selector(expandTapped), for: .touchUpInside)
         inputGroup.addSubview(expandButton)
+
+        // Only empty space reaches this control. The chips and buttons sit above it.
+        actionRowBackground.addAction(UIAction { [weak self] _ in self?.focus() }, for: .touchUpInside)
+        actionsGroup.addSubview(actionRowBackground)
 
         addButton.accessibilityLabel = Strings.Composer.addPhoto
         addButton.addTarget(self, action: #selector(addTapped), for: .touchUpInside)
@@ -655,6 +701,12 @@ public final class AgentInputCardView: UIView {
         }
         optionsButton.onOpen = { [weak self] in self?.showMenu(chip: nil) }
         actionsGroup.addSubview(optionsButton)
+        collapseButton.isHidden = true
+        collapseButton.tint = Palette.text
+        collapseButton.accessibilityLabel = Strings.Composer.oneRow
+        collapseButton.accessibilityIdentifier = "composer-one-row"
+        collapseButton.addTarget(self, action: #selector(collapseTapped), for: .touchUpInside)
+        actionsGroup.addSubview(collapseButton)
 
         primaryButton.addTarget(self, action: #selector(primaryTapped), for: .touchUpInside)
         primaryHost.addSubview(primaryButton)
@@ -665,7 +717,7 @@ public final class AgentInputCardView: UIView {
         applyTextSize()
         apply(previous: nil)
         applyAppearance()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyAppearance()
         }
         registerForTraitChanges(UIView.textSizeTraits) { (self: Self, _) in
@@ -934,9 +986,19 @@ public final class AgentInputCardView: UIView {
             guard let self else { return }
             delegate?.agentInputCard(self, didOpenMenuIn: chip)
         }
+        if isCompact, configuration.offersRowToggle {
+            presenter.rootActions = [.option(key: Self.fullCardAction, label: Strings.Composer.fullComposer, checked: false, disabled: false, gauge: nil)]
+            presenter.onRootAction = { [weak self] key in
+                guard let self, key == Self.fullCardAction else { return }
+                delegate?.agentInputCardDidToggleRow(self)
+            }
+        }
         menuPresenter = presenter
         presenter.show(in: host, chip: chip)
     }
+
+    /// The options menu's row that brings the full card back.
+    private static let fullCardAction = "row:full"
 
     private var menuChips: [(AgentInputChip, AgentInputChipConfiguration)] {
         let chips: [(AgentInputChip, AgentInputChipConfiguration)] = [configuration.model.map { (.model, $0) }, configuration.effort.map { (.effort, $0) }].compactMap { $0 }
@@ -1303,6 +1365,7 @@ public final class AgentInputCardView: UIView {
             offersExpand: config.showsExpand,
             compact: compact,
             compactLines: config.compactLines,
+            offersRowToggle: config.offersRowToggle,
             recording: isDictating
         )
     }
@@ -1317,16 +1380,18 @@ public final class AgentInputCardView: UIView {
         surface.frame = bounds
         material.frame = surface.bounds
         frosted.frame = surface.bounds
+        glassView?.frame = surface.frame
         for group in [inputGroup, actionsGroup] {
             group.bounds = CGRect(origin: .zero, size: surface.bounds.size)
             group.center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
         }
+        actionRowBackground.isHidden = isCompact || configuration.desktop != nil
         if let desktop = desktopLayout(width: bounds.width) {
             layoutDesktop(desktop)
             return
         }
         let layout = layout(width: bounds.width)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: metrics.shellRadius).cgPath
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: shellRadius).cgPath
 
         if let strip = layout.attachments {
             attachmentStrip.isHidden = false
@@ -1372,9 +1437,15 @@ public final class AgentInputCardView: UIView {
         if let options = layout.options {
             optionsButton.setLayoutFrame(options)
         }
+        collapseButton.isHidden = layout.collapse == nil
+        if let collapse = layout.collapse {
+            collapseButton.setLayoutFrame(collapse)
+        }
         // The chips stay in the hierarchy, unseen, while the options
-        // button holds them.
-        middle.isHidden = isCompact
+        // button holds them; faded, not hidden, so they go and come back
+        // with the card's fold.
+        actionRowBackground.setLayoutFrame(layout.actionRow)
+        fadeChips(shown: !isCompact)
         middle.setLayoutFrame(layout.middle)
         let content = layout.middleContent
         place(permissionChip, content.permission)
@@ -1400,6 +1471,7 @@ public final class AgentInputCardView: UIView {
         layer.shadowPath = nil
         expandButton.isHidden = true
         optionsButton.isHidden = true
+        collapseButton.isHidden = true
         setTextTrailingInset(0)
         if let strip = layout.attachments {
             attachmentStrip.isHidden = false
@@ -1454,10 +1526,38 @@ public final class AgentInputCardView: UIView {
         textView.textContainerInset.right = inset
     }
 
+    /// The chips going or coming with the card's fold: inside its
+    /// animation they leave quickly, before the text slides down over
+    /// their row, and come back only once the row has opened under them.
+    private func fadeChips(shown: Bool) {
+        middle.isUserInteractionEnabled = shown
+        let alpha: CGFloat = shown ? 1 : 0
+        guard middle.alpha != alpha else { return }
+        guard UIView.inheritedAnimationDuration > 0 else { return middle.alpha = alpha }
+        // Its own timing, not the fold's spring: a fade of its own on the
+        // layer, from where it is drawn now.
+        let timing = shown ? ComposerMorph.chipsIn : ComposerMorph.chipsOut
+        let from = middle.layer.presentation()?.opacity ?? Float(middle.alpha)
+        UIView.performWithoutAnimation { middle.alpha = alpha }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = from
+        fade.toValue = Float(alpha)
+        fade.beginTime = CACurrentMediaTime() + timing.delay
+        fade.duration = timing.duration
+        fade.fillMode = .backwards
+        fade.timingFunction = CAMediaTimingFunction(name: shown ? .easeOut : .easeIn)
+        middle.layer.add(fade, forKey: "chipsFade")
+    }
+
+    /// Set where they stand, never carried there by an animation around
+    /// them (a changed label slid and stretched); the chip fades instead.
     private func place(_ chip: ComposerChipButton, _ frame: AgentInputCardLayout.ChipFrame?) {
         guard let frame else { return }
-        chip.setLayoutFrame(frame.frame)
-        chip.labelFrame = frame.label
+        UIView.performWithoutAnimation {
+            chip.setLayoutFrame(frame.frame)
+            chip.labelFrame = frame.label
+            chip.layoutIfNeeded()
+        }
     }
 
     // MARK: Configuration
@@ -1504,6 +1604,7 @@ public final class AgentInputCardView: UIView {
         separator.isHidden = config.zenMode || config.effort == nil
         optionsButton.refuses = config.refusesControls
         optionsButton.configure(config.zenMode ? [] : [config.model.map { (.model, $0) }, config.effort.map { (.effort, $0) }].compactMap { $0 })
+        optionsButton.opensEmpty = config.offersRowToggle
         if config.refusesControls || config.zenMode { menuPresenter?.close(); menuPresenter = nil }
         else { menuPresenter?.update(chips: menuChips) }
 
@@ -1535,6 +1636,7 @@ public final class AgentInputCardView: UIView {
             || previous.zenMode != config.zenMode
             || previous.compact != config.compact
             || previous.compactLines != config.compactLines
+            || previous.offersRowToggle != config.offersRowToggle
             || Self.panelShape(previous.desktop) != Self.panelShape(config.desktop) {
             // Chips that come with the session's record, the panel: the
             // card takes its new height at once. What is typed, and a
@@ -1543,7 +1645,8 @@ public final class AgentInputCardView: UIView {
                 && previous.inputMinHeight == config.inputMinHeight && previous.showsAdd == config.showsAdd
                 && previous.permission == config.permission && previous.model == config.model
                 && previous.effort == config.effort && previous.zenMode == config.zenMode
-                && previous.compact == config.compact && previous.compactLines == config.compactLines && Self.panelShape(previous.desktop) == Self.panelShape(config.desktop)
+                && previous.compact == config.compact && previous.compactLines == config.compactLines
+                && previous.offersRowToggle == config.offersRowToggle && Self.panelShape(previous.desktop) == Self.panelShape(config.desktop)
             reportHeightChange(animated: picturesOnly && window != nil)
             setNeedsLayout()
         }
@@ -1553,7 +1656,7 @@ public final class AgentInputCardView: UIView {
     /// stretches over them, as Telegram's attach button does under its
     /// recording panel, and come back as it shrinks away.
     private func fadeRow(recording: Bool) {
-        let row: [UIView?] = [addButton, middle, optionsButton, installedDesktopControls]
+        let row: [UIView?] = [addButton, middle, optionsButton, collapseButton, installedDesktopControls]
         UIView.animate(withDuration: recording ? 0.15 : 0.25, delay: recording ? 0 : 0.1, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for view in row { view?.alpha = recording ? 0 : 1 }
         }
@@ -1593,10 +1696,10 @@ public final class AgentInputCardView: UIView {
         let isDesktop = configuration.desktop != nil
         material.isHidden = isDesktop
         frosted.isHidden = isDesktop
-        middle.isHidden = isDesktop || isCompact
+        middle.isHidden = isDesktop
         primaryHost.isHidden = isDesktop
         installedDesktopControls?.isHidden = !isDesktop
-        surface.layer.cornerRadius = isDesktop ? AgentInputDesktopLayout.Metrics.panelRadius : metrics.shellRadius
+        surface.layer.cornerRadius = isDesktop ? AgentInputDesktopLayout.Metrics.panelRadius : shellRadius
         let padding = isDesktop
             ? (top: AgentInputDesktopLayout.Metrics.textPaddingTop, bottom: AgentInputDesktopLayout.Metrics.textPaddingBottom)
             : (top: metrics.inputPaddingTop, bottom: metrics.inputPaddingBottom)
@@ -1611,9 +1714,11 @@ public final class AgentInputCardView: UIView {
         let isDesktop = configuration.desktop != nil
         layer.shadowOffset = CGSize(width: 0, height: dark ? ComposerShadow.darkOffsetY : ComposerShadow.lightOffsetY)
         layer.shadowRadius = dark ? ComposerShadow.darkRadius : ComposerShadow.lightRadius
-        layer.shadowOpacity = isDesktop ? 0 : dark ? ComposerShadow.darkOpacity : ComposerShadow.lightOpacity
+        layer.shadowOpacity = isDesktop || usesGlass ? 0 : dark ? ComposerShadow.darkOpacity : ComposerShadow.lightOpacity
         surface.backgroundColor = isDesktop ? UIColor(Palette.inputBackground) : nil
-        surface.layer.borderWidth = isDesktop ? 0 : hairline
+        surface.layer.borderWidth = isDesktop || usesGlass ? 0 : hairline
+        material.isHidden = isDesktop || usesGlass
+        frosted.isHidden = isDesktop || usesGlass
         surface.layer.borderColor = UIColor(Palette.composerRim).resolvedColor(with: traitCollection).cgColor
         // The typed text keeps the colour it was typed in; re-colour it.
         restyleText()
@@ -1666,6 +1771,10 @@ public final class AgentInputCardView: UIView {
 
     @objc private func expandTapped() {
         delegate?.agentInputCardDidPressExpand(self)
+    }
+
+    @objc private func collapseTapped() {
+        delegate?.agentInputCardDidToggleRow(self)
     }
 }
 
@@ -1771,6 +1880,33 @@ final class ComposerIconButton: ComposerPressableButton {
     }
 }
 
+/// The full-screen editor's button: a `LineIcon` centred, faint in the
+/// secondary grey so it stays out of the words' way.
+final class ComposerLineIconButton: ComposerPressableButton {
+    private let iconView: LineIconView
+    private let size: CGFloat
+
+    init(_ icon: LineIcon, size: CGFloat) {
+        iconView = LineIconView(icon, tint: Palette.textSecondary)
+        self.size = size
+        super.init(frame: .zero)
+        iconView.alpha = 0.55
+        addSubview(iconView)
+        accessibilityTraits = .button
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        iconView.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
+    }
+}
+
 /// A chip that opens its menu on tap, with the label where the native
 /// trigger draws it.
 final class ComposerChipButton: UIButton {
@@ -1860,6 +1996,14 @@ final class ComposerChipButton: UIButton {
 
     func configure(_ configuration: AgentInputChipConfiguration?) {
         guard configuration != chipConfiguration else { return }
+        // A chip that comes or changes its words cross-fades on its layer.
+        if window != nil, !UIAccessibility.isReduceMotionEnabled, configuration?.content != chipConfiguration?.content {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = ComposerMorph.chipChange
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "chipChange")
+        }
         chipConfiguration = configuration
         isHidden = configuration == nil
         guard let configuration else { return }
@@ -1943,6 +2087,8 @@ final class ComposerOptionsButton: UIButton {
         }
     }
     private var chips: [(AgentInputChip, AgentInputChipConfiguration)] = []
+    /// It opens with no chips: its menu holds the way back to the full card.
+    var opensEmpty = false
     private let iconView = IconView(.ionicons("options-outline"), size: AgentInputCardLayout.Metrics.expandIconSize, tint: Palette.text)
 
     override init(frame: CGRect) {
@@ -1970,7 +2116,7 @@ final class ComposerOptionsButton: UIButton {
         if refuses {
             AgentInputCardView.shake(self, .refusal)
             onRefuse?()
-        } else if !chips.isEmpty {
+        } else if !chips.isEmpty || opensEmpty {
             onOpen?()
         }
     }
@@ -2015,6 +2161,15 @@ final class ComposerPrimaryButton: ComposerPressableButton {
     private var action: AgentInputPrimaryAction = .idle
     private var style: AgentInputPrimaryStyle = .standard
     private var busy = false
+    /// On glass the white fill washes out: send, record and stop take
+    /// the glass control's fill, a step off the card.
+    var inked = false {
+        didSet { if inked != oldValue { applyColors() } }
+    }
+    /// On glass the microphone is a bare glyph, no disc under it.
+    var bareRecord = false {
+        didSet { if bareRecord != oldValue { applyColors() } }
+    }
     private var configured = false
 
     /// The refusal wash's alpha, drawn under the glyph on Stop only.
@@ -2034,7 +2189,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         addSubview(spinner)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
     }
@@ -2071,6 +2226,7 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         // `disabled={!canPressSendButton}`: idle can't be pressed, nor can
         // anything while a stop is in flight.
         isEnabled = !busy && action != .idle
+        accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
         if busy {
             spinner.startAnimating()
         } else {
@@ -2155,15 +2311,17 @@ final class ComposerPrimaryButton: ComposerPressableButton {
         switch action {
         case .stop:
             // Send's fill and tint: the one button, its glyph changed.
-            backgroundColor = UIColor(Palette.composerControl)
+            backgroundColor = UIColor(inked ? Palette.composerGlassControl : Palette.composerControl)
             stopView.tintColor = UIColor(Palette.text)
         case .blocked:
             backgroundColor = UIColor(Palette.surfaceHigh)
             layer.borderWidth = 1
             layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
             iconView.tintColor = UIColor(Palette.textSecondary)
+        case .record where bareRecord:
+            backgroundColor = .clear
         case .send, .record:
-            backgroundColor = UIColor(Palette.composerControl)
+            backgroundColor = UIColor(inked ? Palette.composerGlassControl : Palette.composerControl)
             iconView.tintColor = UIColor(Palette.text)
         case .idle:
             backgroundColor = UIColor(Palette.composerPrimaryInactive)
@@ -2376,7 +2534,7 @@ final class AttachmentThumbnailView: UIView {
         addSubview(removeButton)
         accessibilityIdentifier = "composer-attachment"
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
         }
         load()

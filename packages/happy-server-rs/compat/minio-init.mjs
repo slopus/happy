@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(fileURLToPath(new URL('../../happy-server/package.json', import.meta.url)));
 const { Client } = require('minio');
-export const minio = () => new Client({ endPoint: '127.0.0.1', port: Number(process.env.MINIO_PORT || 9187), useSSL: false, accessKey: 'compatadmin', secretKey: 'compatsecret', region: 'us-east-1' });
+export const minio = () => new Client({ endPoint: '127.0.0.1', port: Number(process.env.MINIO_PORT), useSSL: false, accessKey: 'compatadmin', secretKey: 'compatsecret', region: 'us-east-1' });
 
 if (import.meta.url === `file://${process.argv[1]}`) {
     const c = minio();

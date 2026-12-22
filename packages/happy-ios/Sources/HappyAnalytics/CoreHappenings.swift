@@ -8,6 +8,12 @@ import HappyWire
 extension Analytics {
     func receive(_ happening: Happening) {
         switch happening {
+        case .cloudDelivery(let connection, let outcome, let duration):
+            log(.cloudDeliveryChanged(outcome: outcome, duration: .init(seconds: Double(duration.components.seconds))), in: .connection(connection))
+        case .cloudRecovery(let connection, let duration):
+            log(.cloudRecoveryCompleted(duration: .init(seconds: Double(duration.components.seconds))), in: .connection(connection))
+        case .cloudSyncFailed(let connection, let surface):
+            log(.cloudSyncFailed(surface: surface), in: .connection(connection))
         case .errorShown(let place, let problem):
             let area: AnalyticsEvent.ErrorArea = switch place {
             case .conversationLoad: .conversationLoad

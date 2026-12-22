@@ -27,7 +27,7 @@
     <string name="cloud_team_everyone_in">伺服器上的所有人都已在此團隊中。</string>
     <string name="cloud_team_remove">從團隊中移除</string>
     <string name="cloud_team_remove_title">將 %1$s 從 %2$s 移除？</string>
-    <string name="cloud_team_remove_message">他們會失去此團隊授予的權限，但仍留在伺服器上。</string>
+    <string name="cloud_team_remove_message">該成員會失去此團隊授予的權限，但仍會留在伺服器上。</string>
     <string name="cloud_team_remove_confirm">移除</string>
     <string name="cloud_team_nobody">此團隊還沒有任何人。</string>
     <string name="cloud_team_gone">此團隊已被刪除。</string>
@@ -56,10 +56,6 @@
     <string name="cloud_invites_reading">正在讀取邀請…</string>
     <string name="cloud_invites_link">連結</string>
     <string name="cloud_invites_resend">重新傳送</string>
-    <string name="cloud_invites_revoke">撤銷</string>
-    <string name="cloud_invites_revoke_title">撤銷此邀請？</string>
-    <string name="cloud_invites_revoke_message">%1$s 將失效。你稍後可以再次邀請。</string>
-    <string name="cloud_invites_the_link">該連結</string>
     <string name="cloud_invites_accepted">已接受</string>
     <string name="cloud_invites_expired">已過期</string>
     <string name="cloud_invites_revoked">已撤銷</string>

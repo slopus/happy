@@ -50,20 +50,30 @@ them.
 What it needs:
 
 - Xcode and XcodeGen;
-- Happy Agent 0.4.110-preview.11, the gym's fixed daemon (`AGENT_VERSION` in
-  `gym.py`). The first run copies it from
+- A foreground Happy Agent executable that accepts `run`, supports mobile
+  pairing (protocol 27 or newer), and publishes the Agent perf manifest
+  in `$PERF_SCRATCH/daemon.json`. It must supply `httpUrl` in the form
+  `http://127.0.0.1:<port>` and `tokenPath`, an absolute path to its private
+  bearer file. Pass it with `--agent` or `HAPPY_AGENT_BIN`. A binary that
+  does not publish this manifest needs a compatible adapter. The original
+  baseline used 0.4.110-preview.11 (`AGENT_VERSION` in `gym.py`). If no
+  explicit executable is supplied, the first run looks for that version in
   `~/.happy/dist/version/0.4.110-preview.11/happy-agent` into
   `<work>/../gym-agents/`, as Happy Agent's updater later prunes old versions
-  from `~/.happy/dist`, and checks its `--version`. Another daemon through
-  `--agent` or `HAPPY_AGENT_BIN`. Keep it fixed so a run compares the
+  from `~/.happy/dist`, and checks its `--version`. Keep it fixed so a run compares the
   app, not the daemon. From 0.4.110-preview.6 until the fix in .9, the mobile
   connector cut history pages over about 130 KB short (the app reads an empty
   chat), and the app asks for desktop's 100 runs a page;
 - full access outside the sandbox: it binds local ports and drives the
   simulator;
-- free local ports 24821 for the mobile connector and 24823 for the fake model,
-  or others through `GYM_CONNECTOR_PORT` and `GYM_FAKE_PORT`;
-- a short work folder, because the daemon's unix socket lives in it.
+- a separate `GYM_WORK` under the checkout's ignored `.context/` for each
+  concurrent session. The model binds port zero and publishes its port. The
+  connector takes an OS-assigned port through its configuration. `down`
+  stops this session's processes and removes the private runtime directory.
+
+Run `python3 -B -m unittest discover -s scripts/perf-gym` to check the HTTP
+contract, including the pairing handshake, with a throwaway local fixture.
+It requires neither a simulator nor a Happy Agent installation.
 
 The runner makes and boots its own simulator, "Happy Perf Gym", an iPhone 17
 Pro, and pairs the app with the throwaway daemon as desktop would: it asks for
@@ -112,8 +122,8 @@ the fake model, enough rows for the `sidebar` workload to scroll.
 
 ### Real conversations, locally only
 
-`gym.py export AGENT_ID...` copies conversations from this Mac's own Happy
-Agent into `<work>/fixtures/live`, pictures included. It only ever sends GET
+`gym.py export --manifest PATH AGENT_ID...` copies conversations from the
+loopback Agent identified by an explicit local manifest into `<work>/fixtures/live`, pictures included. It only ever sends GET
 requests to that daemon and never prints its token. Load the copies with
 `gym.py up --fixtures <work>/fixtures/live`, then run them with `gym.py run
 --chat "<title>" --images "<title>"`.

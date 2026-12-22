@@ -372,7 +372,7 @@ public enum ChatToolPresentation {
             if let title = input["title"]?.stringValue, !title.isEmpty { return .literal(title) }
             return .name(.reasoning)
         case "change_title":
-            return .literal("Change Title")
+            return .literal(L.native_toolPresentation_changeTitle)
         case "search":
             return .name(.search)
         case "edit":

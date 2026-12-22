@@ -6,7 +6,7 @@
 <resources>
     <string name="cloud_connect_row">Connecta a Happy Cloud</string>
     <string name="cloud_title">Happy Cloud</string>
-    <string name="cloud_role_owner">Propietari</string>
+    <string name="cloud_role_owner">Titular</string>
     <string name="cloud_role_member">Membre</string>
     <string name="cloud_create">Crea el teu servidor</string>
     <string name="cloud_create_detail">Posa nom al nou servidor del teu equip. Sempre ho pots canviar més endavant.</string>
@@ -21,23 +21,23 @@
     <string name="cloud_name_taken">%1$s ja està agafat.</string>
     <string name="cloud_name_reserved">%1$s està reservat.</string>
     <string name="cloud_failed">Alguna cosa ha anat malament. Torna-ho a provar.</string>
-    <string name="cloud_unreachable">No s\'ha pogut connectar amb Happy Cloud. Comprova la connexió i torna-ho a provar.</string>
+    <string name="cloud_unreachable">Happy no s’ha pogut connectar a Happy Cloud. Comprova la connexió i torna-ho a provar.</string>
     <string name="cloud_connecting">S\'està connectant a %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s no ha respost a temps. Torna-ho a provar o torna als teus servidors.</string>
+    <string name="cloud_connect_timed_out">Happy no s’ha pogut connectar a %1$s a temps. Comprova la connexió i torna-ho a provar, o torna als teus servidors.</string>
     <string name="cloud_back_to_servers">Torna als teus servidors</string>
     <string name="cloud_session_expired">La sessió de Happy Cloud s\'ha acabat. Torna a iniciar la sessió per obrir, crear o unir-te a un servidor. Els servidors que ja són en aquest telèfon continuen connectats.</string>
     <string name="cloud_members">Membres</string>
     <string name="cloud_leave">Surt del servidor</string>
     <string name="cloud_leave_confirm_title">Vols sortir de %1$s?</string>
     <string name="cloud_leave_confirm_message">Perdràs els seus agents i tasques a tots els dispositius. Pots tornar amb un enllaç d\'invitació nou.</string>
-    <string name="cloud_leave_last_owner">N\'ets l\'únic propietari, així que no en pots sortir.</string>
+    <string name="cloud_leave_last_owner">Ets l\'única persona titular, així que no en pots sortir.</string>
     <string name="cloud_test_title">Inicia la sessió amb un compte de prova.</string>
-    <string name="cloud_test_login">Usuari</string>
+    <string name="cloud_test_login">Nom d\'usuari</string>
     <string name="cloud_test_password">Contrasenya</string>
     <string name="cloud_test_sign_in">Inicia la sessió</string>
-    <string name="cloud_test_wrong">L\'usuari o la contrasenya no són correctes.</string>
+    <string name="cloud_test_wrong">El nom d\'usuari o la contrasenya no són correctes.</string>
     <string name="cloud_test_locked">Massa intents. Torna-ho a provar d\'aquí a %1$d min.</string>
-    <string name="cloud_role_admin">Administrador</string>
+    <string name="cloud_role_admin">Admin</string>
     <string name="cloud_role_viewer">Lector</string>
     <string name="cloud_slide_cloud_body">Un pla de control reforçat i d’alt rendiment per als teus agents, allotjat per Happy.</string>
     <string name="cloud_slide_teams_title">Fet per a equips</string>
@@ -47,7 +47,7 @@
     <string name="cloud_slide_permissions_title">Permisos programables</string>
     <string name="cloud_slide_permissions_body">Decideix què pot veure i fer cada agent, i mantén-los aïllats.</string>
     <string name="cloud_slide_yours_title">Sense lligams</string>
-    <string name="cloud_slide_yours_body">Mai lligat a la computació d’un altre. Fes servir la nostra o la teva, i treu tokens i RAM d’on vulguis.</string>
+    <string name="cloud_slide_yours_body">Mai dependent de la computació d’altri. Fes servir la nostra o la teva, i treu tokens i RAM d’on vulguis.</string>
     <string name="cloud_slide_source_title">Codi obert privat</string>
     <string name="cloud_slide_source_body">Compartim cada línia de Happy Cloud amb clients seleccionats i empreses de seguretat perquè la revisin.</string>
     <string name="cloud_servers_detail">Obre qualsevol servidor on sigui el teu compte.</string>
@@ -93,7 +93,7 @@
     <string name="cloud_invite_email_mismatch_unknown">Aquesta invitació es va enviar a un altre correu. Inicia la sessió amb aquest correu per unir-te.</string>
     <string name="cloud_invite_other_email">Inicia la sessió amb un altre correu</string>
     <string name="cloud_invite_not_now">Ara no</string>
-    <string name="cloud_invite_inviter">%1$s t\'ha convidat</string>
+    <string name="cloud_invite_inviter">Invitació de %1$s</string>
     <string name="cloud_invite_loading_title">S\'està obrint la invitació</string>
     <string name="cloud_invite_loading">S\'està consultant Happy Cloud…</string>
     <string name="cloud_invite_failed_title">No s\'ha pogut connectar</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">Fes servir de 3 a 32 lletres minúscules, xifres o guions.</string>
     <string name="cloud_account_waitlist_handle_check_failed">No s’ha pogut comprovar %1$s. Comprova la connexió.</string>
     <string name="cloud_account_waitlist_join_failed">No s’ha pogut unir a la llista, així que %1$s encara no està reservat. Torna-ho a provar.</string>
+    <string name="cloud_server_private_title">Personal</string>
+    <string name="cloud_server_private_subtitle">Privat · només tu</string>
+    <string name="cloud_server_onboarding_title">Servidor nou</string>
+    <string name="cloud_server_onboarding_subtitle">Cal configurar-lo</string>
+    <string name="cloud_server_continue_label">Continua configurant %1$s</string>
 </resources>

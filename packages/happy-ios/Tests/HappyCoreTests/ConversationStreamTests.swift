@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -9,7 +10,7 @@ import HappyWire
 final class ConversationStreamTests: XCTestCase {
     private func open(_ server: NumberedServer, partials: Bool) async -> (Conversation, SyncEngine, Shown, Task<Void, Never>) {
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         await engine.spaces.externalCapabilities(AgentWire.Health.Capabilities(messagePartials: partials))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let shown = Shown()

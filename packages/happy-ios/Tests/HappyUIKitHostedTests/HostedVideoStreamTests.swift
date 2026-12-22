@@ -21,7 +21,7 @@ final class HostedVideoStreamTests: XCTestCase {
     private var directory: URL!
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("HostedVideoStreamTests-\(UUID().uuidString)", isDirectory: true)
+        directory = TestScratch.directory.appendingPathComponent("HostedVideoStreamTests-\(UUID().uuidString)", isDirectory: true)
     }
 
     override func tearDown() async throws {
@@ -248,7 +248,7 @@ final class HostedVideoStreamTests: XCTestCase {
     /// from the start: a colour sweep and a moving box under a little
     /// noise, which keeps it a few megabytes.
     nonisolated static func video(seconds: Int) async throws -> Data {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        let url = TestScratch.directory.appendingPathComponent("\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let (width, height) = (640, 360)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)

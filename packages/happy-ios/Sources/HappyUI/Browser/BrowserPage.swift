@@ -9,6 +9,7 @@ import WebKit
 final class BrowserPage {
     let configuration: WKWebViewConfiguration
     let url: URL
+    private(set) var isSpace = false
     private let proxy: BrowserProxy
     /// Why the proxy refused tunnels, for the error page.
     var refusals: BrowserRefusals { proxy.refusals }
@@ -25,11 +26,28 @@ final class BrowserPage {
     }
 
     static func artifact(client: AgentClient, id: String, version: Int, entry: String) async throws -> BrowserPage {
+        try await html(client: client, entry: entry, source: id) { authority, workspaceID in
+            .artifact(id: id, version: version, authority: authority, workspaceID: workspaceID)
+        }
+    }
+
+    static func space(client: AgentClient, edition: SpaceApp.Edition, preview: Bool) async throws -> BrowserPage {
+        let page = try await html(client: client, entry: edition.version.entryPath, source: nil) { authority, workspaceID in
+            .space(id: edition.space.id, version: edition.version.number, preview: preview, authority: authority, workspaceID: workspaceID)
+        }
+        page.isSpace = true
+        return page
+    }
+
+    /// A Space has no source agent. Like a source-free HTML artifact it can
+    /// use only a confirmed host workspace, or its own files and API alone.
+    private static func html(client: AgentClient, entry: String, source: String?, scope: (BrowserPolicy.Authority, String?) -> BrowserProxy.Scope) async throws -> BrowserPage {
         let host = "a\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()).happy-artifact.invalid"
         let path = entry.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? String($0) }.joined(separator: "/")
         guard let url = URL(string: "http://\(host)/\(path)"), let authority = BrowserPolicy.Authority(url: url) else { throw BrowserError.malformed }
-        let workspaceID = try? await client.browserWorkspace(artifactID: id)
-        return try await start(url: url, proxy: BrowserProxy(client: client, scope: .artifact(id: id, version: version, authority: authority, workspaceID: workspaceID)))
+        let workspaceID = try? await client.browserWorkspace(artifactID: source)
+        try Task.checkCancellation()
+        return try await start(url: url, proxy: BrowserProxy(client: client, scope: scope(authority, workspaceID)))
     }
 
     /// A vault's artifact entry at one version, on an origin of its own

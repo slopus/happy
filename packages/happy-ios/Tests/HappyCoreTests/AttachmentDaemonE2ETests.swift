@@ -1,4 +1,5 @@
 #if canImport(ImageIO)
+import HappyTestSupport
 import Foundation
 import ImageIO
 import Security
@@ -172,7 +173,7 @@ final class AttachmentDaemonE2ETests: XCTestCase {
         let old = try await measure(inline, inlineTransport, picture: first, id: "inline\(stamp)")
 
         // After: uploaded once, named by the send.
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let media = MediaStore(directory: root)
         let transport = LoopbackTransport(base: url)
@@ -186,7 +187,7 @@ final class AttachmentDaemonE2ETests: XCTestCase {
           attachments: up \(new.up), down \(new.down), message.created \(new.event) (stream body on wire \(new.stream)), total \(new.up + new.down + new.stream)
         """
         print(report)
-        try report.write(toFile: (ProcessInfo.processInfo.environment["HAPPY_E2E_REPORT"] ?? NSTemporaryDirectory() + "attachments-e2e.txt"), atomically: true, encoding: .utf8)
+        try report.write(toFile: (ProcessInfo.processInfo.environment["HAPPY_E2E_REPORT"] ?? TestScratch.directory.appendingPathComponent("attachments-e2e.txt").path), atomically: true, encoding: .utf8)
         XCTAssertLessThan(new.down + new.stream, 100_000)
         XCTAssertLessThan(new.up, second.count + 50_000)
 

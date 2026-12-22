@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">表面</string>
+    <string name="model_viewer_lighting">ライティング</string>
+    <string name="model_viewer_background">背景</string>
+    <string name="model_surface_original">オリジナル</string>
+    <string name="model_surface_clay">クレイ</string>
+    <string name="model_surface_wireframe">ワイヤーフレーム</string>
+    <string name="model_surface_normals">法線</string>
+    <string name="model_lighting_studio">スタジオ</string>
+    <string name="model_lighting_soft">ソフト</string>
+    <string name="model_lighting_dramatic">ドラマチック</string>
+    <string name="model_lighting_rim">リム</string>
+    <string name="model_lighting_headlight">ヘッドライト</string>
+    <string name="model_backdrop_none">なし</string>
+    <string name="model_backdrop_studio">スタジオ</string>
+    <string name="model_backdrop_sky">空</string>
+    <string name="model_backdrop_sunset">夕焼け</string>
+    <string name="model_backdrop_dusk">夕暮れ</string>
+    <string name="model_backdrop_paper">ペーパー</string>
+    <string name="model_viewer_turn">モデルを回転</string>
+    <string name="model_viewer_lights">ライトを回転</string>
+    <string name="model_viewer_reset">表示をリセット</string>
+    <string name="model_viewer_opening">%1$s を開いています…</string>
+    <string name="model_viewer_failed">%1$s を開けませんでした</string>
+    <string name="model_viewer_unreadable">このモデルを読み込めませんでした。</string>
+    <string name="model_viewer_label">3D モデル %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="other">%1$s 個の三角形</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="other">%1$s 個の点</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="other">%1$s 本の線分</item>
+    </plurals>
+</resources>

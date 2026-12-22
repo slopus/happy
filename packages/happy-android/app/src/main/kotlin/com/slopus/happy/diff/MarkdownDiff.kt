@@ -133,6 +133,7 @@ data class MarkdownDiff(val blocks: List<Entry>) {
                 is MarkdownBlock.Table -> "table:" + (listOf(block.headers) + block.rows).joinToString("\n") { row -> row.joinToString("|") { styled(it) } }
                 is MarkdownBlock.Image -> "img:${block.alt}:${block.url}"
                 is MarkdownBlock.Buttons -> "buttons:" + styled(block.links)
+                is MarkdownBlock.Quote -> "quote:" + block.blocks.joinToString("\n", transform = ::key)
             }
         }
 

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_custom_add">Ajouter votre propre endpoint</string>
+    <string name="cloud_custom_name">Nom</string>
+    <string name="cloud_custom_id">ID</string>
+    <string name="cloud_custom_id_help">Sert uniquement à nommer ce fournisseur dans Happy. Jamais envoyé à l’endpoint.</string>
+    <string name="cloud_custom_base_url">URL de base</string>
+    <string name="cloud_custom_models">Nom du modèle, envoyé tel que saisi</string>
+    <string name="cloud_custom_models_help">Séparez-en plusieurs par des virgules, ou choisissez-les dans la liste de l’endpoint.</string>
+    <string name="cloud_custom_footer">L’endpoint doit prendre en charge l’API Responses d’OpenAI. Sa clé est conservée sur le serveur et ne sera plus jamais affichée.</string>
+    <string name="cloud_custom_name_error">Donnez-lui un nom de 80 caractères maximum.</string>
+    <string name="cloud_custom_id_error">Utilisez 2 à 32 caractères parmi a–z, 0–9 et -, en commençant par une lettre.</string>
+    <string name="cloud_custom_base_url_error">Saisissez une adresse commençant par https://.</string>
+    <string name="cloud_custom_models_error">Ajoutez au moins un nom de modèle.</string>
+    <string name="cloud_custom_key_error">Saisissez la clé API de l’endpoint.</string>
+    <string name="cloud_custom_done">Endpoint ajouté</string>
+    <string name="cloud_custom_failed">Impossible d’ajouter l’endpoint</string>
+    <string name="cloud_custom_exists">Un fournisseur avec cet ID existe déjà. Choisissez un autre ID.</string>
+    <string name="cloud_custom_load_models">Charger les modèles</string>
+    <string name="cloud_custom_loading_models">Chargement des modèles…</string>
+    <string name="cloud_custom_endpoint_models">Modèles de l’endpoint</string>
+    <string name="cloud_custom_pick_help">Choisissez-en un ou plusieurs. Chacun est envoyé à l’endpoint exactement tel qu’il apparaît ici.</string>
+    <string name="cloud_custom_no_models">L’endpoint ne liste aucun modèle. Saisissez le nom du modèle ci-dessus.</string>
+    <string name="cloud_custom_context">Tokens de contexte : %1$s</string>
+</resources>

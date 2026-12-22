@@ -392,7 +392,9 @@ final class TailcatClientsTests: XCTestCase {
         let clients = watched(made, checks)
         let stream = try await clients.lease(.realtime)
         let silence = stream.watch(quiet: .milliseconds(50), repeating: true)
-        try await Task.sleep(for: .milliseconds(300))
+        // Wake for the second callback. Under scheduler pressure the test can
+        // resume ahead of the watch task even after several quiet periods.
+        for _ in 0..<200 where checks.all.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         silence.cancel()
         XCTAssertGreaterThanOrEqual(checks.all.count, 2, "a stream silent on is checked again")
         let query = try await clients.lease(.query)
@@ -443,6 +445,10 @@ final class TailcatClientsTests: XCTestCase {
         func send(method: String, path: String, credential: String, body: Data, category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
             seen.append("\(method) \(path) \(category) progress")
             return HTTP1Response(status: 200, body: Data("{}".utf8))
+        }
+
+        func send(method: String, path: String, credential: String, body: Data, headers: [String: String], category: RequestCategory, sent: @escaping @Sendable (Int) -> Void) async throws -> HTTP1Response {
+            try await send(method: method, path: path, credential: credential, body: body, category: category, sent: sent)
         }
 
         func reset(_ category: RequestCategory) async { seen.append("reset \(category)") }

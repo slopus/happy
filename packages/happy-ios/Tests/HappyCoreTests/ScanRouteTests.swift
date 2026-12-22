@@ -13,6 +13,60 @@ final class ScanRouteTests: XCTestCase {
         ScanRoute.route(HappyCode(text), intent: intent, hasAccount: account)
     }
 
+    /// Happy Desktop's code for this phone goes to its own step from
+    /// every scan, signed in or not; a malformed one says so.
+    func testPhonePairingAlwaysGoesToItsOwnStep() throws {
+        let text = PhonePairingLink.prefix + keyText
+        let link = try XCTUnwrap(PhonePairingLink(text))
+        XCTAssertEqual(link.code, keyText)
+        XCTAssertEqual("\(link)", "PhonePairingLink(redacted)", "never logged")
+        for intent in [ScanIntent.addAccount, .migrate, .connect] {
+            for account in [true, false] {
+                XCTAssertEqual(route(text, intent, account: account), .phonePairing(link))
+                XCTAssertEqual(route("  " + text + "\n", intent, account: account), .phonePairing(link))
+                for broken in [text + "=", text + "A", String(text.dropLast()), PhonePairingLink.prefix + String(repeating: "+", count: 43),
+                               PhonePairingLink.prefix + keyText + "." + keyText] {
+                    XCTAssertEqual(route(broken, intent, account: account), .problem(.invalidPhonePairing), broken)
+                }
+            }
+        }
+        // The contract's sample.
+        XCTAssertNotNil(PhonePairingLink("https://link.happy.page/#1/phone?q2X8yR0pLkV3m9TfWc1nZb7Ha4Ue6sJdGo5iBtNwPxE"))
+    }
+
+    /// A computer's request to be signed in goes to its approval from
+    /// every scan, signed in or not (the approval says when no server is
+    /// open); a malformed one says so, and never becomes another code.
+    func testSignInRequestAlwaysGoesToItsApproval() throws {
+        let text = SignInRequestLink.prefix + keyText
+        let link = try XCTUnwrap(SignInRequestLink(text))
+        XCTAssertEqual(link.publicKey, key)
+        for intent in [ScanIntent.addAccount, .migrate, .connect] {
+            for account in [true, false] {
+                XCTAssertEqual(route(text, intent, account: account), .approveSignIn(link))
+                XCTAssertEqual(route("  " + text + "\n", intent, account: account), .approveSignIn(link))
+                for broken in [text + "=", text + "A", String(text.dropLast()), SignInRequestLink.prefix + String(repeating: "+", count: 43),
+                               SignInRequestLink.prefix + keyText + "." + keyText, SignInRequestLink.prefix] {
+                    XCTAssertEqual(route(broken, intent, account: account), .problem(.invalidSignInRequest), broken)
+                }
+            }
+        }
+        // Told apart from the retired code, which differs by its hyphen.
+        XCTAssertEqual(route(HappyCode.retiredDesktopSignInPrefix + keyText, .connect, account: true), .problem(.retiredDesktopSignIn))
+    }
+
+    /// Happy Desktop's retired code for approving its sign-in here is told
+    /// apart only to say it is no longer used; nothing reads it.
+    func testTheRetiredDesktopSignInCodeIsRefusedSafely() {
+        let text = HappyCode.retiredDesktopSignInPrefix + keyText + "." + keyText
+        for intent in [ScanIntent.addAccount, .migrate, .connect] {
+            for account in [true, false] {
+                XCTAssertEqual(route(text, intent, account: account), .problem(.retiredDesktopSignIn))
+                XCTAssertEqual(route(text + "=", intent, account: account), .problem(.retiredDesktopSignIn))
+            }
+        }
+    }
+
     private func direct() throws -> String {
         let bundle: [String: Any] = ["v": 1, "a": "tcAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)), "n": "Mac", "e": 2_000_000_000_000.0]
         return PairingLink.prefix + CanonicalBase64URL.encode(try JSONSerialization.data(withJSONObject: bundle))
@@ -81,10 +135,15 @@ final class ScanRouteTests: XCTestCase {
     }
 
     func testAnAgentPairingCodePairsFromAnywhere() throws {
-        let text = try direct()
-        for intent in [ScanIntent.connect, .addAccount] {
-            for account in [true, false] {
-                guard case .connectAgent = route(text, intent, account: account) else { return XCTFail("\(intent) \(account)") }
+        let code = try direct()
+        // Happy Desktop's app link carries the same code.
+        let link = "https://link.happy.page/#1/direct?" + code.dropFirst(PairingLink.prefix.count)
+        for text in [code, link] {
+            for intent in [ScanIntent.connect, .addAccount, .migrate] {
+                for account in [true, false] {
+                    XCTAssertEqual(route(text, intent, account: account), route(code, intent, account: account))
+                    guard case .connectAgent = route(text, intent, account: account) else { return XCTFail("\(intent) \(account)") }
+                }
             }
         }
     }

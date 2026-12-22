@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 import HappyWire
@@ -77,7 +78,7 @@ final class ConversationTests: XCTestCase {
     /// runs in memory too, and can page the rest in again.
     func testALeftConversationKeepsTheNewestRuns() async throws {
         let client = AgentClient(transport: LongHistoryServer(runs: 150), token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         let engine = SyncEngine(client: client, directory: root)
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "long")
         var updates = conversation.updates.makeAsyncIterator()
@@ -103,7 +104,7 @@ final class ConversationTests: XCTestCase {
     /// while its reader follows the newest message.
     func testAnOpenConversationPastTwiceTheWindowKeepsTheNewestRunsWhileFollowed() async throws {
         let client = AgentClient(transport: LongHistoryServer(runs: 250), token: "t")
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         let engine = SyncEngine(client: client, directory: root)
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "long")
         var updates = conversation.updates.makeAsyncIterator()
@@ -145,7 +146,7 @@ final class ConversationTests: XCTestCase {
                      "modelId": .string("anthropic/sonnet-5"), "providerId": .string("claude")])
         }
         let client = AgentClient(transport: LongHistoryServer(runs: 1, context: measured(84_000)), token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "long")
         var updates = conversation.updates.makeAsyncIterator()
         func context(_ check: (AgentWire.ContextUsage?) -> Bool) async -> AgentWire.ContextUsage?? {
@@ -270,7 +271,7 @@ final class ConversationGapTests: XCTestCase {
     func testAMissedWordIsReadAgainWhileTheAgentKeepsWriting() async throws {
         let server = StreamingServer()
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = Latest()
         let updates = conversation.updates
@@ -316,7 +317,7 @@ final class ConversationGapTests: XCTestCase {
         let server = StreamingServer()
         await server.leaveOutWriting()
         let client = AgentClient(transport: server, token: "t")
-        let engine = SyncEngine(client: client, directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let engine = SyncEngine(client: client, directory: TestScratch.directory.appendingPathComponent(UUID().uuidString))
         let conversation = Conversation(client: client, store: engine.spaces, agentId: "s")
         let latest = Latest()
         let updates = conversation.updates

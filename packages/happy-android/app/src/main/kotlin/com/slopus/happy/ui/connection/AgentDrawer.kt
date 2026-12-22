@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.spaces.openSpace
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.slopus.happy.ui.spaces.guardRemovedSpace
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -60,13 +67,17 @@ object AgentDrawerTags {
     const val SHEET = "agentDrawer"
     const val HEADER = "agentDrawer.header"
     const val SETTINGS = "agentDrawer.settings"
+    /** Onboarding's drawer: Logout in Settings' place. */
+    const val LOGOUT = "agentDrawer.logout"
+    /** Onboarding's drawer: what will be here once it is done. */
+    const val EMPTY = "agentDrawer.empty"
     fun item(key: String) = "agentDrawer.item.$key"
 }
 
 /**
- * What an agent connection's drawer lists (Steve, every phone): Home, then
- * home's places in a fixed order (Activity, Artifacts, Plugins,
- * Pipelines, each where the connection has it). Each is keyed as the
+ * What an agent connection's drawer lists (Steve, every phone): Home, then home's places
+ * in a fixed order (Activity, Artifacts, Automations, Plugins, Pipelines, Handbook, Memory, Files, each where
+ * the connection has it), then shortcuts to the opened Spaces. Each is keyed as the
  * stack names its root ([MainPanelKey]); Home is [HOME].
  */
 @Immutable
@@ -74,11 +85,12 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
     companion object {
         const val HOME = "home"
 
-        private val order = listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES)
+        private val order = listOf(MainPanelKey.INBOX, MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.AUTOMATIONS, MainPanelKey.WIDGETS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES, MainPanelKey.HANDBOOK, MainPanelKey.MEMORY, MainPanelKey.FILES)
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
-            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) })
+            val shortcuts = feed.rows.filterIsInstance<AgentFeedRow.OpenSpace>()
+            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) } + shortcuts)
         }
 
         /**
@@ -113,11 +125,11 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
     var section: AgentFeedSection? = null
     for (row in rows) {
         if (row is AgentFeedRow.Section) section = row.section
-        if (section == AgentFeedSection.Places) continue
+        if (section == AgentFeedSection.Places || section == AgentFeedSection.Spaces) continue
         out += row
     }
-    // A heading with nothing under it goes.
-    val kept = out.filterIndexed { i, row -> row !is AgentFeedRow.Section || out.getOrNull(i + 1).let { it != null && it !is AgentFeedRow.Section } }
+    // A heading with nothing under it goes, but for one whose + makes the first (Channels, Direct messages, Bots).
+    val kept = out.filterIndexed { i, row -> row !is AgentFeedRow.Section || row.section.actionable || out.getOrNull(i + 1).let { it != null && it !is AgentFeedRow.Section } }
     return copy(rows = kept)
 }
 
@@ -127,7 +139,11 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
  * the account menu ([AccountMenuDropdown]: switch, Add, Happy Cloud); Home
  * and the places ([AgentDrawerItems]), the [selected] one lit, Activity
  * with its unread count; then Settings at the foot. Home's bar has no
- * account button or Settings then: they are here.
+ * account button or Settings then: they are here. Over a Happy Cloud
+ * server's onboarding ([onLogout], Kirill) it has the header, a line
+ * saying what will be here once onboarding is done (15/20 secondary, at
+ * the header picture's start, centred in the room between header and
+ * foot) and Logout in Settings' place: the server is not set up yet.
  */
 @Composable
 fun AgentDrawer(
@@ -140,6 +156,8 @@ fun AgentDrawer(
     onHome: () -> Unit,
     onPlace: (AgentFeedRow) -> Unit,
     onSettings: () -> Unit,
+    /** Onboarding's: Logout in Settings' place, and no Home or places. */
+    onLogout: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     ModalDrawerSheet(
@@ -149,16 +167,44 @@ fun AgentDrawer(
     ) {
         Column(Modifier.fillMaxHeight()) {
             AgentDrawerHeader(name, accounts, onSwitchAccount, onConnect)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AgentDrawerSpec.inset)) {
+            val scroll = rememberScrollState()
+            val spaces = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
+            androidx.compose.runtime.LaunchedEffect(scroll.isScrollInProgress) {
+                if (scroll.isScrollInProgress) spaces?.revealed = null
+            }
+            if (onLogout != null) {
+                // Over onboarding: what will be here, said at the header's start and in the room's middle.
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = AgentDrawerSpec.inset + 12.dp).testTag(AgentDrawerTags.EMPTY),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(stringResource(R.string.onboarding_drawer_empty), style = AgentDrawerSpec.empty, color = colors.textSecondary)
+                }
+            } else Column(Modifier.weight(1f).guardRemovedSpace(spaces).verticalScroll(scroll).padding(horizontal = AgentDrawerSpec.inset)) {
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
+                    if (row is AgentFeedRow.OpenSpace) continue
                     val key = row.panelKey() ?: continue
-                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 })
+                    DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = ((row as? AgentFeedRow.Feed)?.unread ?: (row as? AgentFeedRow.Inbox)?.unread)?.takeIf { it > 0 })
+                }
+                val shortcuts = items.places.filterIsInstance<AgentFeedRow.OpenSpace>()
+                if (shortcuts.isNotEmpty()) {
+                    HomeSectionTitle(AgentFeedSection.Spaces, adds = null, modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).padding(top = AgentHomeSpec.cardGap))
+                }
+                for (row in shortcuts) androidx.compose.runtime.key(row.id) {
+                    val key = MainPanelKey.space(row.id)
+                    com.slopus.happy.ui.spaces.SpaceShortcut(row, { onPlace(row) }) { modifier, tap ->
+                        DrawerItem(row.title, { PlaceMark(row) }, selected == key, key, tap, modifier = modifier)
+                    }
                 }
             }
             HorizontalDivider(color = colors.divider)
             Box(Modifier.padding(horizontal = AgentDrawerSpec.inset, vertical = 8.dp)) {
-                DrawerItem(stringResource(R.string.settings_title), { TileMark(Ionicon.SettingsOutline, RowTile.Teal) }, selected == MainPanelKey.SETTINGS, MainPanelKey.SETTINGS, onSettings, tag = AgentDrawerTags.SETTINGS)
+                if (onLogout != null) {
+                    DrawerItem(stringResource(R.string.common_logout), { TileMark(Ionicon.LogOutOutline, RowTile.Red) }, false, AgentDrawerTags.LOGOUT, onLogout, tag = AgentDrawerTags.LOGOUT)
+                } else {
+                    DrawerItem(stringResource(R.string.settings_title), { TileMark(Ionicon.SettingsOutline, RowTile.Teal) }, selected == MainPanelKey.SETTINGS, MainPanelKey.SETTINGS, onSettings, tag = AgentDrawerTags.SETTINGS)
+                }
             }
         }
     }
@@ -173,6 +219,8 @@ object AgentDrawerSpec {
     val itemHeight = 56.dp
     /** Fully round at any height (Material's active indicator), never a card's 26 on a 56 pill. */
     val itemShape = CircleShape
+    /** Onboarding's drawer's words, left-aligned with the header's picture and centred in the room. */
+    val empty = com.slopus.happy.ui.theme.happyTextStyle(fontSize = 15, lineHeight = 20)
 }
 
 @Composable
@@ -222,6 +270,7 @@ private fun DrawerItem(
     onClick: () -> Unit,
     count: Int? = null,
     tag: String = AgentDrawerTags.item(key),
+    modifier: Modifier = Modifier,
 ) {
     val colors = HappyTheme.colors
     NavigationDrawerItem(
@@ -232,7 +281,7 @@ private fun DrawerItem(
         onClick = onClick,
         shape = AgentDrawerSpec.itemShape,
         colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = colors.surfaceSelected, unselectedContainerColor = colors.surface),
-        modifier = Modifier.testTag(tag),
+        modifier = modifier.testTag(tag),
     )
 }
 
@@ -242,7 +291,11 @@ private fun placeName(row: AgentFeedRow): String = when (row) {
     AgentFeedRow.Artifacts -> stringResource(R.string.artifacts_title)
     AgentFeedRow.Plugins -> stringResource(R.string.plugins_title)
     AgentFeedRow.Pipelines -> stringResource(R.string.pipelines_title)
+    AgentFeedRow.Automations -> stringResource(R.string.automations_title)
+    AgentFeedRow.Widgets -> stringResource(R.string.widgets_title)
+    AgentFeedRow.Handbook, AgentFeedRow.Memory, AgentFeedRow.Files -> teamPageTitle(row)
     is AgentFeedRow.Feed -> stringResource(R.string.feed_title)
+    is AgentFeedRow.Inbox -> stringResource(R.string.tabs_inbox)
     else -> ""
 }
 
@@ -270,12 +323,28 @@ fun AgentDrawerHost(
     val session = remember(id, ended) { graph.agentSessions.session(id) }
     val open = connection != null && !ended && connection.access == com.slopus.happy.connection.ServerAccess.Active
     val live = session?.feed?.collectAsStateWithLifecycle()?.value
-    val feed = live?.takeIf { open } ?: AgentFeed.Empty
+    val feed = com.slopus.happy.ui.spaces.withOpenedSpaces(live?.takeIf { open } ?: AgentFeed.Empty, id)
     val stack by nav.backStackEntries.collectAsState()
-    val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
+    val root = MainPanel.selected(stack.filter { it.destination !is NavGraph })
     val items = remember(feed) { AgentDrawerItems.of(feed) }
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)
+    // Over the server's onboarding: nothing of the server yet, only Logout (Settings' own confirm and removal).
+    val onboarding = stack.lastOrNull { it.destination !is NavGraph }?.destination?.hasRoute<com.slopus.happy.ui.gates.CloudOnboardingRoute>() == true
+    var loggingOut by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    if (loggingOut) {
+        com.slopus.happy.ui.settings.RemoveConfirm(
+            agent = true,
+            name = connection?.name,
+            onConfirm = {
+                loggingOut = false
+                close()
+                scope.launch { removeAgentConnection(graph, id) }
+            },
+            onDismiss = { loggingOut = false },
+        )
+    }
     AgentDrawer(
         name = connection?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
         accounts = rememberAccountMenu(graph),
@@ -286,9 +355,12 @@ fun AgentDrawerHost(
         onHome = { close(); panel.showHome() },
         onPlace = { row ->
             close()
-            panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
+            // A full-screen Space keeps the exact surface under it for Back.
+            if (row is AgentFeedRow.OpenSpace) nav.openSpace(com.slopus.happy.ui.spaces.SpaceRoute(id, row.id, row.preview))
+            else panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
+        onLogout = { loggingOut = true }.takeIf { onboarding },
     )
 }
 
@@ -307,7 +379,7 @@ fun HappyDrawerHost(
     onSettings: () -> Unit,
 ) {
     val stack by nav.backStackEntries.collectAsState()
-    val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
+    val root = MainPanel.selected(stack.filter { it.destination !is NavGraph })
     val accounts = rememberAccountMenu(graph)
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)

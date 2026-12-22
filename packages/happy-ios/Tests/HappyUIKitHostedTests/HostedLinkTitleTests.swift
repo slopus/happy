@@ -2,6 +2,7 @@
 import Foundation
 import HappyCore
 import HappyLayout
+import HappyWire
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -28,16 +29,51 @@ private struct NoComputer: AgentTransport {
     func close() async {}
 }
 
-/// A computer that never answers, telling which tunnels were let go of.
+/// A live stream until its tunnel is closed. Failing to open would trigger
+/// a lost-tunnel reset of its own, indistinguishable from a move here.
 private final class MovingComputer: AgentTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var heard: [RequestCategory] = []
+    private var cursors: [String?] = []
+    private var current: AsyncThrowingStream<Data, Error>.Continuation?
     var resets: [RequestCategory] { lock.withLock { heard } }
-    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response { throw URLError(.cannotConnectToHost) }
-    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw URLError(.cannotConnectToHost) }
-    func reset() async {}
-    func reset(_ category: RequestCategory) async { lock.withLock { heard.append(category) } }
-    func close() async {}
+    var openedAfter: [String?] { lock.withLock { cursors } }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        guard path == "/v0/bootstrap/desktop" else { return HTTP1Response(status: 404, body: Data()) }
+        let home = #"{"cursor":"c1","profile":{"userId":null},"health":{"ready":true},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}"#
+        return HTTP1Response(status: 200, body: Data(home.utf8))
+    }
+
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
+        let (body, stream) = AsyncThrowingStream<Data, Error>.makeStream()
+        let number = lock.withLock {
+            cursors.append(headers["Last-Event-ID"])
+            current = stream
+            return cursors.count
+        }
+        let hello = #"{"cursor":"c\#(number)","daemonId":"studio","resumed":\#(number > 1),"gap":false}"#
+        stream.yield(Data("event: hello\ndata: \(hello)\n\n".utf8))
+        // A different update on each new stream, never in the bootstrap.
+        if number > 1 {
+            let update = #"{"type":"user_settings.updated","payload":{"setting":{"key":"move","value":\#(number)}}}"#
+            stream.yield(Data("id: c\(number)\nevent: message\ndata: \(update)\n\n".utf8))
+        }
+        return HTTP1Stream(status: 200, body: body)
+    }
+
+    func reset(_ category: RequestCategory) async {
+        lock.withLock { heard.append(category) }
+        if category == .realtime { await close() }
+    }
+
+    func close() async {
+        let old = lock.withLock {
+            defer { current = nil }
+            return current
+        }
+        old?.finish()
+    }
 }
 
 /// Home's title through a link that goes and comes back, on both homes:
@@ -365,17 +401,23 @@ final class HostedLinkTitleTests: XCTestCase {
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
         await session.engine.start()
-        try await Task.sleep(for: .milliseconds(100))
+        try await until("the original stream is live") { session.home.live && !session.home.syncing }
+        XCTAssertEqual(transport.resets, [])
 
         NetworkPath.shared.forceMove()
-        try await until("the stream's tunnel let go of") { transport.resets == [.realtime] }
+        try await until("the first move resets the tunnel and delivers a new event") {
+            transport.resets == [.realtime] && session.home.live && session.home.settings["move"] == .number(2)
+        }
 
         // Gone, moved, and back before the main queue heard any of it: the
         // move is heard with the way back, not lost to the first.
         NetworkPath.shared.force(false)
         NetworkPath.shared.forceMove()
         NetworkPath.shared.force(true)
-        try await until("let go of again") { transport.resets == [.realtime, .realtime] }
+        try await until("the second move resets the tunnel and delivers a new event") {
+            transport.resets == [.realtime, .realtime] && session.home.live && session.home.settings["move"] == .number(3)
+        }
+        XCTAssertEqual(transport.openedAfter, [nil, "c1", "c2"])
         await session.engine.stop()
         try await account.agentConnections.remove(connection.id)
     }

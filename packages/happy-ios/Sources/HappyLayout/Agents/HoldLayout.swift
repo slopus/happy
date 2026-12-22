@@ -114,3 +114,29 @@ public struct HoldLayout: Equatable, Sendable {
         self.menu = CGRect(x: x, y: cardFrame.maxY + M.spacing, width: menu.width, height: menu.height)
     }
 }
+
+/// A held row's card opening into its conversation, as Telegram carries a
+/// previewed chat into the navigation: the conversation, drawn whole,
+/// starts shrunk into the card with its rows on the card's rows and grows
+/// to its own frame while the card fades over it.
+public struct HoldOpenLayout: Equatable, Sendable {
+    /// How much the conversation is shrunk at the start: the card's width
+    /// over its own.
+    public var scale: CGFloat
+    /// The conversation's frame at the start, inside the card's frame
+    /// (`card`'s origin at zero): its left edge on the card's, and its rows'
+    /// top (or foot) on the card's rows'.
+    public var start: CGRect
+
+    /// `card` is the card's frame and `cardRows` where its rows show, in
+    /// the card; `screen` the conversation's frame and `screenRows` where
+    /// its rows show, in it. `top`: the two show the same row at their
+    /// top; else both show the newest at their foot.
+    public init(card: CGRect, cardRows: CGRect, screen: CGSize, screenRows: CGRect, top: Bool) {
+        let scale = screen.width > 0 ? card.width / screen.width : 1
+        let cardAnchor = top ? cardRows.minY : cardRows.maxY
+        let screenAnchor = top ? screenRows.minY : screenRows.maxY
+        self.scale = scale
+        start = CGRect(x: 0, y: cardAnchor - screenAnchor * scale, width: screen.width * scale, height: screen.height * scale)
+    }
+}

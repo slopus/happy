@@ -36,7 +36,7 @@ private enum ToolSectionsScript {
     }
 
     static func search(_ id: String, _ query: String, status: String = "completed") -> JSONValue {
-        call(id, "exec_command", status: status, ["type": .string("exploration"), "operations": .array([.object(["kind": .string("search"), "query": .string(query), "path": .string("Sources")])])])
+        call(id, "exec_command", status: status, ["type": .string("exploration"), "operations": .array([.object(["kind": .string("search"), "command": .string("rg \(query) Sources"), "query": .string(query), "path": .string("Sources")])])])
     }
 
     static let question: JSONValue = .object([
@@ -59,6 +59,31 @@ private enum ToolSectionsScript {
 /// each replacing the last on the section's line, until the turn ends.
 private struct ToolSectionsComputer: AgentTransport {
     let started: Double
+    /// The agent is the Chief of Staff's (`-chief`), whose face is beside its bubbles.
+    var chief = false
+    /// The first turn's answer holds tables (`-tables`), one wider than the screen.
+    var tables = false
+    /// With `tables`, the answer streams in instead of being there (`-stream`).
+    var streams = false
+    fileprivate static let answer = """
+    The test races the eviction timer. Here is where each read lands:
+
+    | Module | Owner | What happens | Reads lost | Fix |
+    |---|---|---|---|---|
+    | `Store` | Platform | Reads land just after the cutoff was taken | 14 of 1,000 | Hold eviction until reads finish |
+    | `Clock` | Platform | Two clocks drift apart by a tick | 3 of 1,000 | One clock for both |
+    | `Eviction` | Storage | Runs while a read is open | 9 of 1,000 | Wait for the last read |
+
+    With the fix, ten runs in a row pass:
+
+    | Suite | Result |
+    |---|---|
+    | Cache | Passed |
+    | Clock | Passed |
+
+    I'd ship it today.
+    """
+    private static let health: JSONValue = .object(["ready": .bool(true), "version": .object(["protocol": .number(27)]), "capabilities": .object(["sidebarOperations": .bool(true)])])
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         typealias S = ToolSectionsScript
@@ -69,12 +94,13 @@ private struct ToolSectionsComputer: AgentTransport {
                 "messages": .array([
                     S.message("u0", at: started - 600_000, [S.text("Why is the cache test flaky?")], role: "user"),
                     S.message("m0a", at: started - 598_000, [S.text("Let me read the cache first."), S.read("h1", "Store.swift"), S.read("h2", "StoreTests.swift"), S.command("h3", "swift test --filter StoreTests")]),
-                    S.message("m0b", at: started - 500_000, [S.text("The test races the eviction timer: a read can land just after the cutoff was taken.")]),
+                    S.message("m0b", at: started - 500_000, [S.text(tables ? Self.answer : "The test races the eviction timer: a read can land just after the cutoff was taken.")]),
                 ]),
             ])
+            if tables, !streams { return HTTP1Response(status: 200, body: try JSONEncoder().encode(JSONValue.object(["hasMore": .bool(false), "runs": .array([earlier])]))) }
             let live: JSONValue = .object([
                 "id": .string("live"), "status": .string("running"), "startedAt": .number(started),
-                "messages": .array([
+                "messages": .array(streams ? [S.message("u1", at: started, [S.text("Where does each read land?")], role: "user")] : [
                     S.message("u1", at: started, [S.text("Fix it, and keep the test honest.")], role: "user"),
                     S.message("m1", at: started + 1_000, [S.text("I'll look at how reads and eviction meet."),
                                                          S.read("t1", "Sources/Cache/Store.swift"), S.read("t2", "Sources/Cache/Clock.swift")]),
@@ -85,9 +111,20 @@ private struct ToolSectionsComputer: AgentTransport {
                     S.message("m5", at: started + 236_000, [S.text("Now the suite, ten times over.")]),
                 ]),
             ])
-            value = .object(["hasMore": .bool(false), "runs": .array([earlier, live])])
+            value = .object(["hasMore": .bool(false), "runs": .array(streams ? [live] : [earlier, live])])
         } else if path.hasSuffix("/agents/sections/bootstrap") {
             value = .object(["agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "status": .string("working")]), "pending": .array([])])
+        } else if chief, path.hasPrefix("/v0/health") {
+            value = Self.health
+        } else if chief, path.hasPrefix("/v0/bootstrap/desktop") {
+            let bot: [String: JSONValue] = [
+                "id": .string("happy"), "name": .string("Happy"), "systemKey": .string("chief_of_staff"), "status": .string("active"),
+                "agent": .object(["id": .string("sections"), "workspaceId": .string("w"), "title": .string("Happy"), "status": .string("working"), "subtasks": .array([]), "lastActivityAt": .number(started.rounded())]),
+            ]
+            value = .object([
+                "cursor": .string("c1"), "health": Self.health, "profile": .object(["userId": .null]), "userSettings": .array([]),
+                "bots": .array([.object(bot)]), "tasks": .array([]), "taskMemberships": .array([]), "surfaces": .array([]), "projects": .array([]), "workspaces": .array([]),
+            ])
         } else {
             throw URLError(.cannotConnectToHost)
         }
@@ -95,6 +132,11 @@ private struct ToolSectionsComputer: AgentTransport {
     }
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
+        if chief {
+            let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+            continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true}\n\n".utf8))
+            return HTTP1Stream(status: 200, body: body)
+        }
         throw URLError(.cannotConnectToHost)
     }
 
@@ -106,7 +148,9 @@ private struct ToolSectionsComputer: AgentTransport {
 /// running turn with sections already ended, then a run of calls played
 /// in through the store's events, as the daemon sends them. `-ungrouped`
 /// turns Group tool calls off first; `-still` plays nothing; `-finish`
-/// ends the turn after the run, folding it; `-settings` opens Settings
+/// ends the turn after the run, folding it; `-chief` makes the agent the
+/// Chief of Staff; `-tables` opens on an answer with tables, with `-still`,
+/// or with `-stream` brings it in a few words at a time; `-settings` opens Settings
 /// at the toggle instead.
 @MainActor
 final class ToolSectionsHarness {
@@ -121,12 +165,12 @@ final class ToolSectionsHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/tool-sections",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief"), tables: arguments.contains("-tables"), streams: arguments.contains("-stream")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ToolSectionsHTTP(), connector: ToolSectionsSockets()
         )
         self.account = account
         do {
-            await account.agentConnections.setForeground(false)
+            await account.agentConnections.setForeground(arguments.contains("-chief"))
             let connection = try await account.agentConnections.add(.init(address: "tool-sections", port: 1, deviceID: UUID().uuidString, deviceToken: "fixture"), name: "Studio Mac")
             account.localSettings.groupsToolCalls = !arguments.contains("-ungrouped")
             let context = AppContext(account: account, variant: .development, version: "tool-sections")
@@ -147,9 +191,10 @@ final class ToolSectionsHarness {
                 }
                 return
             }
-            let chat = ChatViewController(session: session, agentId: "sections", title: "Cache", spaceId: nil, intro: nil)
+            let chat = ChatViewController(session: session, agentId: "sections", title: arguments.contains("-chief") ? "Happy" : "Cache", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             guard !arguments.contains("-still") else { return }
+            if arguments.contains("-stream") { return await stream(session.store) }
             try await Task.sleep(for: .seconds(4))
             await play(session.store, started: started, finish: arguments.contains("-finish"))
         } catch {
@@ -161,6 +206,22 @@ final class ToolSectionsHarness {
         var payload = payload
         payload["agentId"] = .string("sections")
         return .object(["type": .string(type), "payload": .object(payload)])
+    }
+
+    /// The answer with tables, a few characters at a time.
+    private func stream(_ store: Store) async {
+        typealias S = ToolSectionsScript
+        try? await Task.sleep(for: .seconds(3))
+        let at = Date().timeIntervalSince1970 * 1000
+        let words = ToolSectionsComputer.answer
+        for count in stride(from: 12, through: words.count + 12, by: 12) {
+            let done = count >= words.count
+            await store.externalEvent(event(count == 12 ? "message.created" : "message.updated", [
+                "runId": .string("live"), "message": S.message("ms", at: at, [S.text(String(words.prefix(count)))], status: done ? "completed" : "streaming"),
+            ]))
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        print("TOOL_SECTIONS streamed")
     }
 
     /// The run's calls, one message each, each running for a moment and

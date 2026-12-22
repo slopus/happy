@@ -53,14 +53,11 @@ final class AccountKindNamingUITests: XCTestCase {
         sleep(1)
         keep("kinds-switcher")
 
-        // Add, Self Hosted: the scanner, whose ⋯ names what only Happy CLI has.
+        // Add, then desktop setup: the scanner, whose ⋯ names what only Happy CLI has.
         app.buttons["account-add"].tap()
-        let local = app.descendants(matching: .any)["start-toggle-self-hosted"]
-        XCTAssertTrue(local.waitForExistence(timeout: 5))
-        // The screen is all the way up before its toggle takes a tap.
-        sleep(1)
-        local.tap()
-        app.buttons["start-button"].tap()
+        let start = app.buttons["start-button"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
         let scan = app.descendants(matching: .any)["install-desktop-scan"]
         XCTAssertTrue(scan.waitForExistence(timeout: 10))
         scan.tap()

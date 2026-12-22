@@ -1,144 +1,115 @@
 package com.slopus.happy.ui.home
 
+import android.app.Activity
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.model.HomeEmptyState
-import com.slopus.happy.model.SessionListGrouping
-import kotlinx.coroutines.test.runTest
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
+import com.google.android.play.core.review.ReviewInfo
+import com.google.android.play.core.review.ReviewManager
+import com.google.android.play.core.review.testing.FakeReviewManager
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.ConversationState
+import com.slopus.happy.model.HomeModelFixtures.session
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.TimeUnit
 
-/**
- * utils/requestReview.ts:
- * - Nothing without the Play Store.
- * - Never answered: "Enjoying the app?" (Yes, I love it! / Not really); the
- *   answer goes to the synced settings. Yes opens the store review and
- *   stamps it; Not really stamps the decline and opens nothing.
- * - Liked: the store review again once 7 days have passed since the last.
- * - Answered without liking it, here or on another device: never again.
- * - A local decline holds the ask back 30 days.
- * - SessionsList.tsx asks once its list has sessions; a phone grouped by
- *   project (ProjectHomeList) never does, the tablet sidebar always can.
- * - The stamps go with the account on logout (the default MMKV upstream).
- */
 @RunWith(AndroidJUnit4::class)
 class ReviewPromptTest {
-    private class Stamps(override var storeReviewShownAt: Long? = null, override var declinedAt: Long? = null) : ReviewStamps
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val prefs = context.getSharedPreferences("test-ratings", Context.MODE_PRIVATE)
+    private var now = TimeUnit.DAYS.toMillis(100)
+    private val stamps = PrefsReviewStamps(prefs) { now }
 
-    private val day = 24L * 60 * 60 * 1000
-    private var now = 100 * day
-    private var answered = false
-    private var liked: Boolean? = null
-    private val stamps = Stamps()
-    private val prompter = ReviewPrompter(
-        answered = { answered to liked },
-        answer = { answered = true; liked = it },
-        stamps = stamps,
-        now = { now },
-    )
-    private var asks = 0
-    private var reviews = 0
-
-    private suspend fun run(likes: Boolean = true, available: Boolean = true) = prompter.run(
-        isAvailable = { available },
-        ask = { asks++; likes },
-        review = { reviews++ },
-    )
-
-    @Test
-    fun nothingWithoutThePlayStore() = runTest {
-        run(available = false)
-        assertEquals(0, asks)
-        assertEquals(0, reviews)
+    @Test fun theFifthSendIsEnoughOnDayOneAndSurvivesARestart() {
+        repeat(4) {
+            stamps.messageSent()
+            assertFalse(stamps.eligible(now))
+        }
+        val restored = PrefsReviewStamps(prefs)
+        restored.messageSent()
+        assertTrue(restored.eligible(now))
+        repeat(10) { restored.messageSent() }
+        assertEquals(listOf(5), prefs.all.values.toList())
     }
 
-    @Test
-    fun aYesIsStoredAndOpensTheStoreReview() = runTest {
-        run(likes = true)
-        assertEquals(1, asks)
-        assertTrue(answered)
-        assertEquals(true, liked)
-        assertEquals(1, reviews)
-        assertEquals(now, stamps.storeReviewShownAt)
-
-        // Within the week: nothing, and no second ask.
-        now += 6 * day
-        run()
-        assertEquals(1, asks)
-        assertEquals(1, reviews)
-
-        // A week on: the store review alone.
-        now += day
-        run()
-        assertEquals(1, asks)
-        assertEquals(2, reviews)
+    @Test fun anotherAskNeedsFiveNewMessagesAndNinetyDays() {
+        repeat(5) { stamps.messageSent() }
+        stamps.shown()
+        val shown = prefs.getLong("review_boba_shown", 0)
+        val next = shown + TimeUnit.DAYS.toMillis(90)
+        now = next - 1
+        repeat(5) { stamps.messageSent() }
+        assertFalse(stamps.eligible(next))
+        now = next
+        repeat(4) { stamps.messageSent() }
+        assertFalse(stamps.eligible(next))
+        stamps.messageSent()
+        assertFalse(PrefsReviewStamps(prefs).eligible(next - 1))
+        assertTrue(stamps.eligible(next))
     }
 
-    @Test
-    fun aNoIsStoredAndNeverAskedAgain() = runTest {
-        run(likes = false)
-        assertEquals(1, asks)
-        assertEquals(false, liked)
-        assertEquals(0, reviews)
-        assertEquals(now, stamps.declinedAt)
-        assertNull(stamps.storeReviewShownAt)
-
-        now += 40 * day
-        run()
-        assertEquals("the answer, synced, wins over the 30 days", 1, asks)
+    @Test fun existingChatHistoryCannotQualifyAndIsRemoved() {
+        prefs.edit().putStringSet("sessions:agent:a", setOf("1", "2", "3")).putLong("day:agent:a", 123).apply()
+        val upgraded = PrefsReviewStamps(prefs)
+        assertFalse(upgraded.eligible(now))
+        assertTrue(prefs.all.isEmpty())
     }
 
-    @Test
-    fun aLocalDeclineHoldsTheAskBack30Days() {
-        val declined = Stamps(declinedAt = now)
-        assertEquals(ReviewStep.Nothing, resolveReviewStep(answered = false, liked = null, stamps = declined, now = now + 29 * day))
-        assertEquals(ReviewStep.Ask, resolveReviewStep(answered = false, liked = null, stamps = declined, now = now + 30 * day))
-        assertEquals(ReviewStep.Ask, resolveReviewStep(answered = false, liked = null, stamps = Stamps(), now = now))
-        assertEquals(ReviewStep.StoreReview, resolveReviewStep(answered = true, liked = true, stamps = Stamps(), now = now))
-        assertEquals(ReviewStep.Nothing, resolveReviewStep(answered = true, liked = null, stamps = Stamps(), now = now))
+    @Test fun preservesExistingStamps() {
+        repeat(5) { stamps.messageSent() }
+        assertTrue(stamps.eligible(now))
+        prefs.edit().putLong("review_declined_at", now).apply()
+        assertFalse(stamps.eligible(now))
+        prefs.edit().putLong("review_store_last_shown", now).apply()
+        assertFalse(stamps.eligible(now * 3))
     }
 
-    @Test
-    fun aFailedStoreReviewIsSwallowed() = runTest {
-        prompter.run(isAvailable = { true }, ask = { true }, review = { error("no Play services") })
-        assertTrue(answered)
-        assertNull("the stamp follows a shown review only", stamps.storeReviewShownAt)
+    @Test fun completedTurnsOnly() {
+        val end = ConversationRow.TurnEnd("key", "turn", "completed", 1000, 0, "done")
+        val state = ConversationState(loaded = true, rows = listOf(end))
+        assertTrue(state.finishedForReview())
+        assertFalse(state.copy(working = true).finishedForReview())
+        assertFalse(state.copy(rows = emptyList()).finishedForReview())
+        assertFalse(state.copy(rows = listOf(end, end.copy(reason = "error"))).finishedForReview())
+        assertFalse(state.copy(unsettledSends = true).finishedForReview())
+        assertFalse(state.copy(draft = "next").finishedForReview())
+        val cli = session("s", lastMessageSentAt = 100).copy(seq = 3)
+        assertTrue(cli.finishedForReview())
+        assertFalse(cli.copy(thinking = true).finishedForReview())
+        assertFalse(cli.copy(lastMessageSentAt = null).finishedForReview())
     }
 
-    @Test
-    fun theListAsksOnceItHasSessions() {
-        fun state(grouping: SessionListGrouping, rows: Boolean, empty: HomeEmptyState = HomeEmptyState.List) = HomeListState(
-            emptyState = empty,
-            grouping = grouping,
-            hasArchivedSessions = false,
-            archiveHidden = true,
-            rows = if (rows) listOf(HomeRow.ArchiveToggle(hidden = true, banded = false)) else emptyList(),
-            offlineBanner = null,
-        )
-        assertFalse(asksForReview(null, phone = true))
-        assertTrue(asksForReview(state(SessionListGrouping.Flat, rows = true), phone = true))
-        assertFalse(asksForReview(state(SessionListGrouping.Flat, rows = false), phone = true))
-        assertFalse(asksForReview(state(SessionListGrouping.Flat, rows = true, empty = HomeEmptyState.NoSessions), phone = true))
-        assertFalse("ProjectHomeList never asks", asksForReview(state(SessionListGrouping.Project, rows = true), phone = true))
-        assertTrue("the sidebar is SessionsList", asksForReview(state(SessionListGrouping.Project, rows = true), phone = false))
-    }
-
-    @Test
-    fun theStampsArePreferences() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = context.getSharedPreferences(PrefsReviewStamps.PREFS_NAME, Context.MODE_PRIVATE)
-        val stored = PrefsReviewStamps(prefs)
-        assertNull(stored.declinedAt)
-        stored.declinedAt = 42
-        stored.storeReviewShownAt = 7
-        assertEquals(42L, PrefsReviewStamps(prefs).declinedAt)
-        assertEquals(7L, PrefsReviewStamps(prefs).storeReviewShownAt)
-        stored.declinedAt = null
-        assertNull(PrefsReviewStamps(prefs).declinedAt)
+    @Test fun playLaunchesOnlyForSuccessfulRequestsOnTheSameHomeAndNeverRedirects() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val fake = FakeReviewManager(activity)
+            var launches = 0
+            val manager = object : ReviewManager by fake {
+                override fun launchReviewFlow(activity: Activity, info: ReviewInfo): Task<Void> {
+                    launches++
+                    return fake.launchReviewFlow(activity, info)
+                }
+            }
+            val unavailable = object : ReviewManager by manager {
+                override fun requestReviewFlow(): Task<ReviewInfo> = Tasks.forException(IllegalStateException())
+            }
+            requestPlayReview(activity, unavailable) { true }
+            requestPlayReview(activity, manager) { false }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, launches)
+            requestPlayReview(activity, manager) { true }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, launches)
+            assertEquals(null, shadowOf(activity).nextStartedActivity)
+        }
     }
 }

@@ -2,9 +2,11 @@ package com.slopus.happy.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
@@ -18,10 +20,11 @@ import com.slopus.happy.agent.AgentFamily
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
-import com.slopus.happy.agent.HappyShareLinks
-import com.slopus.happy.agent.HappyUrls
+import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.botEditable
 import com.slopus.happy.agent.string
+import com.slopus.happy.agent.isArchived
+import com.slopus.happy.agent.chiefOfStaffName
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.conversation.AgentDetail
 import com.slopus.happy.conversation.Conversation
@@ -157,6 +160,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val readCatalog by model.catalog.collectAsStateWithLifecycle()
     val feed by session.feed.collectAsStateWithLifecycle()
     val catalog by session.catalog.collectAsStateWithLifecycle()
+    val people by session.team.users.collectAsStateWithLifecycle()
     // What the chat in hand shows, read off the main thread as it changes.
     val rows = warm?.rows
     val inHand by produceState(Shared(), rows) { value = withContext(Dispatchers.Default) { Shared.of(rows.orEmpty()) } }
@@ -170,7 +174,20 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val projectId = workspace?.string("projectId") ?: agent?.workspaceId?.takeIf { it in catalog.projects }
     // The bot this is the conversation of, the person's own one with a personal bot included.
     val bot = remember(catalog, route.agentId) { catalog.bots.values.firstOrNull { (it["agent"] as? kotlinx.serialization.json.JsonObject)?.string("id") == route.agentId } }
-    val editableBot = bot?.takeIf(::botEditable)?.string("id")
+    val editableBot = bot?.takeIf { botEditable(it) || botCanRename(it) }?.string("id")
+    // The Chief of Staff's asks, where the person may write to it (iOS's allowsSending(toChiefOfStaff:)).
+    val permissions by session.permissions.collectAsStateWithLifecycle()
+    val hasChief = catalog.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
+    val askChief = com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief)
+    val chiefAsks = com.slopus.happy.ui.bots.rememberBotAsks(feed.chiefOfStaffName())
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    val receiptBoard = remember(session, route.agentId) { agentReceipts(session, route.agentId) }
+    if (features.readReceipts) LaunchedEffect(receiptBoard) { receiptBoard.askPolicy() }
+    val receiptPolicy by receiptBoard.policy.collectAsStateWithLifecycle()
+    val receiptScope = rememberCoroutineScope()
+    // A private task: only its owner ever reads it, so its card is theirs.
+    val task = remember(catalog, route.agentId) { catalog.taskOf(route.agentId) }
+    val privateTaskId = task?.takeIf { catalog.isPrivate(it) }?.string("id")
     val state = AgentPageState(
         agentId = route.agentId,
         name = row?.title ?: agent?.title?.takeIf { it.isNotBlank() } ?: warm?.title,
@@ -191,6 +208,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         project = projectId?.let(catalog.projects::get)?.string("name")?.takeIf { it.isNotBlank() },
         // A worktree of a project; a bot's or task's own folder is the bot or task.
         workspace = workspace?.takeIf { projectId != null && it.string("id") != projectId }?.string("name")?.takeIf { it.isNotBlank() },
+        creator = agent?.creatorUserId?.let(people::get)?.name?.takeIf { it.isNotBlank() },
         parent = agent?.parentAgentId?.let { id -> AgentPageParent(id, feed.title(id) ?: catalog.agent(id)?.title?.takeIf { it.isNotBlank() }) },
         // Happy Cloud has no folders: no Changes or Files.
         workspaceId = (agent?.workspaceId ?: row?.workspaceId)?.takeUnless { session.client.cloud },
@@ -198,12 +216,18 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
         // The chat beneath picks it, once it knows its mode or the catalog's default, as its header did.
         chatMode = held?.let { warm?.mode ?: warm?.catalog?.defaults },
         botSettings = editableBot != null,
+        chiefAsks = chiefAsks.takeIf { askChief && (bot != null || row?.kind == com.slopus.happy.agent.ConversationKind.Bot) },
+        receipts = receiptPolicy.takeIf { features.readReceipts },
+        privateTask = privateTaskId?.let { PrivateTaskInfo(catalog.selfDestructAt(task)) },
     )
     val kept = rememberKeptMedia(graph, session, route.agentId)
     val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
-    val instanceId = connections.firstOrNull { it.id == route.connectionId }?.instanceId?.takeIf(HappyUrls::isInstanceId)
+    val connection = connections.firstOrNull { it.id == route.connectionId }
     val kind = state.kind
-    val actions = remember(nav, model, session, route, kept, held, instanceId, kind, editableBot) {
+    val failedChange = stringResource(R.string.private_task_change_failed)
+    val failedDelete = stringResource(R.string.private_task_delete_failed)
+    val context0 = LocalContext.current
+    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot, privateTaskId) {
         AgentPageActions(
             onBack = { nav.popBackStack() },
             onOpenConversation = { id -> if (id == route.agentId) nav.popBackStack() else nav.openConversation(route.connectionId, id) },
@@ -221,8 +245,46 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             },
             kept = kept,
             onModeChange = { mode -> held?.setMode(mode) },
-            link = HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), instanceId, kind?.shareRole()),
+            link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
+            onAskChief = { draft -> nav.openChiefOfStaff(route.connectionId, draft) },
+            // Put back where the server refuses: the switch shows what holds.
+            onSelfDestruct = { timer ->
+                val id = privateTaskId
+                if (id != null) receiptScope.launch {
+                    try {
+                        session.setTaskSelfDestruct(id, timer.afterMs)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context0, failedChange, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onDeleteTask = {
+                val id = privateTaskId
+                if (id != null) receiptScope.launch {
+                    try {
+                        session.deleteTask(id)
+                        // Its chat closes as the task goes; this page goes with it.
+                        nav.popBackStack()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(context0, failedDelete, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onReceiptsChange = { on ->
+                receiptScope.launch {
+                    try {
+                        receiptBoard.setEnabled(on)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                }
+            },
         )
     }
     // A link opens as one in the chat does: through this agent's workspace.
@@ -230,8 +292,9 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val computer = computerName(graph, route.connectionId)
     // A Happy URL, or a share link carrying one, opens in the app.
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
-    val links = remember(nav, computer, route.agentId, happyLinks) {
-        LinkOpener.agent(context, computer, app = { url -> happyLinks?.open(url, route.connectionId) == true }) { url ->
+    val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
+    val links = remember(nav, computer, dark, route.agentId, happyLinks) {
+        LinkOpener.agent(context, computer, dark, app = { url -> happyLinks?.open(url, route.connectionId) == true }) { url ->
             nav.openBrowser(route.connectionId, url, route.agentId)
         }
     }

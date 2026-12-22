@@ -16,6 +16,7 @@ import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.assertBox
+import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -99,6 +100,40 @@ class AgentDrawerTest {
         rule.node(AgentDrawerTags.HEADER).performClick()
         rule.node(AccountMenuTags.entry("c2")).performClick()
         assertEquals(listOf("home", MainPanelKey.PLUGINS, "settings", "switch:c2"), picked)
+    }
+
+    /** Over a Happy Cloud server's onboarding (Kirill): the header and Logout in Settings' place, nothing else. */
+    @Test
+    fun overOnboardingItIsTheHeaderAndLogoutAlone() {
+        val picked = mutableListOf<String>()
+        val accounts = AccountMenu(listOf(AccountMenuEntry("c1", "Acme", agent = true, active = true), AccountMenuEntry("c2", "Orchard", agent = true, active = false)))
+        rule.setHappyContent {
+            AgentDrawer(
+                name = "Acme", accounts = accounts, items = AgentDrawerItems.of(feed), selected = AgentDrawerItems.HOME,
+                onSwitchAccount = { picked += "switch:$it" }, onConnect = {},
+                onHome = { picked += "home" }, onPlace = { picked += it.panelKey().orEmpty() }, onSettings = { picked += "settings" },
+                onLogout = { picked += "logout" },
+            )
+        }
+        rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).assertDoesNotExist()
+        rule.node(AgentDrawerTags.item(MainPanelKey.PLUGINS)).assertDoesNotExist()
+        rule.node(AgentDrawerTags.SETTINGS).assertDoesNotExist()
+        rule.onNodeWithText("Logout").assertExists()
+        // What will be here: left-aligned with the header's picture, centred between the header and the foot.
+        val header = rule.node(AgentDrawerTags.HEADER).bounds
+        val words = rule.onNodeWithText("Nothing here so far. Your activity, plugins and more will appear here once you finish onboarding.", useUnmergedTree = true).bounds
+        assertDp("at the header picture's start", header.left + 12.dp, words.left)
+        val room = rule.node(AgentDrawerTags.EMPTY).bounds
+        assertDp("centred in the room", (room.top + room.bottom) / 2, (words.top + words.bottom) / 2)
+        assertTrue("between the header and the foot", room.top >= header.bottom && room.bottom <= rule.node(AgentDrawerTags.LOGOUT).bounds.top)
+        // At the foot, where Settings is.
+        val sheet = rule.node(AgentDrawerTags.SHEET).bounds
+        val logout = rule.node(AgentDrawerTags.LOGOUT).bounds
+        assertDp("Logout at the foot", sheet.bottom - 8.dp, logout.bottom)
+        rule.node(AgentDrawerTags.LOGOUT).performClick()
+        rule.node(AgentDrawerTags.HEADER).performClick()
+        rule.node(AccountMenuTags.entry("c2")).performClick()
+        assertEquals(listOf("logout", "switch:c2"), picked)
     }
 
     @Test

@@ -21,9 +21,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+
+/**
+ * Whether a connection's live link runs: it is the [open] one, or its server's onboarding chat is on screen
+ * ([chatShown]), and the app is in [front]; never while its server still asks for the profile it kept ([keptProfile]).
+ */
+internal fun linkRuns(open: Boolean, chatShown: Boolean, front: Boolean, keptProfile: Boolean): Boolean = (open || chatShown) && front && !keptProfile
 
 /**
  * Every agent connection's [AgentSession], made on first use and kept while
@@ -42,6 +50,8 @@ class AgentSessions(
     private val foreground: StateFlow<Boolean>,
     /** The phone's default network ([com.slopus.happy.connection.defaultNetwork]). */
     private val network: Flow<Long?> = flowOf(0L),
+    /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
+    private val validated: Flow<Unit> = emptyFlow(),
     private val identityRefreshMillis: Long = 60_000,
     /** Desktop's completion chime, for a conversation that finished while its connection is open ([CompletionWatch]). */
     private val chime: () -> Unit = {},
@@ -61,8 +71,17 @@ class AgentSessions(
     private val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
     /** Each Happy Cloud server's last onboarding, which its session starts from. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
+    /** A connection's onboarding completed: the agent its server landed the person in, null for home. */
+    private val onboardingCompleted: (connectionId: String, landing: String?) -> Unit = { _, _ -> },
+    /** A Happy Cloud server's word of the person's notification consent, as its onboarding says it. */
+    private val notificationConsent: (connectionId: String, consent: com.slopus.happy.onboarding.NotificationConsent?) -> Unit = { _, _ -> },
     /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */
     private val clearPushes: (connectionId: String, agentId: String, notificationIds: List<String>) -> Unit = { _, _, _ -> },
+    private val onUserMessage: () -> Unit = {},
+    /** The phone's audio for Happy Calls ([AgentSession.calls]). */
+    private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
+    /** A session started ([AgentSession.calls] is followed from here) or, with null, closed. */
+    private val sessionChanged: (connectionId: String, AgentSession?) -> Unit = { _, _ -> },
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -99,6 +118,10 @@ class AgentSessions(
             }
         }
         scope.launch {
+            // Past a Wi-Fi's sign-in page: the same network, now reaching the internet, so what waits for the backoff tries now.
+            validated.collect { synchronized(sessions) { sessions.values.toList() }.forEach { it.networkReturned() } }
+        }
+        scope.launch {
             var known: Set<String>? = null
             var endedBefore = emptySet<String>()
             connections.accounts.collect { list ->
@@ -106,7 +129,7 @@ class AgentSessions(
                 // A team server whose session ended keeps its entry, for its Sign in, and nothing else: its session and caches go too.
                 val ended = list.filter { it.sessionEnded }.map { it.id }.toSet()
                 val gone = synchronized(sessions) { sessions.keys.filter { it !in ids || it in ended }.map { sessions.remove(it)!! } }
-                gone.forEach { it.close() }
+                gone.forEach { sessionChanged(it.connectionId, null); it.close() }
                 // Every connection that went, open or not (another member's replaced, one forgotten), every ended session,
                 // and at the start whatever a connection gone while the app wasn't running left behind.
                 val wiped = known?.let { it - ids }.orEmpty() + gone.map { it.connectionId } + ended
@@ -180,6 +203,22 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
     }
 
+    fun foregrounded() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.foregrounded() }
+    }
+
+    /** Connections whose server's onboarding chat is on screen ([chatShown]). */
+    private val chats = MutableStateFlow(emptySet<String>())
+
+    /**
+     * [connectionId]'s server has its onboarding chat on screen: its live link runs as the open connection's does,
+     * while the app is in front, so the chat's setup steps hear of their gates (`onboarding.updated`) as they turn.
+     * Until [chatHidden]; a connection that is the open one is as it was either way.
+     */
+    fun chatShown(connectionId: String) = chats.update { it + connectionId }
+
+    fun chatHidden(connectionId: String) = chats.update { it - connectionId }
+
     /** [connectionId]'s session if one is running, never starting one. */
     fun running(connectionId: String): AgentSession? = synchronized(sessions) { sessions[connectionId] }
 
@@ -189,11 +228,19 @@ class AgentSessions(
         return synchronized(sessions) {
             sessions.getOrPut(connectionId) {
                 AgentSession(
+                    onUserMessage = onUserMessage,
                     connectionId = connectionId,
                     connections = connections,
                     cacheFile = cacheFile(connectionId),
-                    active = combine(openId, foreground, connections.accounts) { open, front, accounts ->
-                        open == connectionId && front && accounts.none { it.id == connectionId && it.needsKeptCloudProfile }
+                    // The live link: the open connection's, and that of a server whose onboarding chat is on screen.
+                    active = combine(openId, foreground, connections.accounts, chats) { open, front, accounts, chats ->
+                        val account = accounts.firstOrNull { it.id == connectionId }
+                        // A chat's server the phone isn't in (waitlisted, or to sign in to again) has no link for its chat.
+                        val chat = connectionId in chats && account != null && !account.waitlisted && !account.signInRequired
+                        linkRuns(open == connectionId, chat, front, account?.needsKeptCloudProfile == true)
+                    },
+                    opened = combine(openId, foreground, connections.accounts) { open, front, accounts ->
+                        linkRuns(open == connectionId, chatShown = false, front, accounts.any { it.id == connectionId && it.needsKeptCloudProfile })
                     },
                     parent = scope,
                     makeTransport = makeTransport,
@@ -207,8 +254,11 @@ class AgentSessions(
                     toolCallsGrouped = toolCallsGrouped,
                     thinkingShown = thinkingShown,
                     onboardingCache = onboardingCache,
+                    onboardingCompleted = { onboardingCompleted(connectionId, it) },
+                    notificationConsent = { notificationConsent(connectionId, it) },
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
-                )
+                    callAudio = callAudio,
+                ).also { sessionChanged(connectionId, it) }
             }
         }
     }

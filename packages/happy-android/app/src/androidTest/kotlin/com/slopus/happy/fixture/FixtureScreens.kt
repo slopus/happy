@@ -1,6 +1,13 @@
 package com.slopus.happy.fixture
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import com.slopus.happy.ui.conversation.ConversationRowTags
+import com.slopus.happy.ui.conversation.ConversationScreenTags
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -110,4 +117,11 @@ private class FixtureAgent(private val transport: FixtureTransport) : Transport 
         transport.request(method, path, body?.let { Json.parseToJsonElement(it.decodeToString()) }, category)
 
     override suspend fun close() {}
+}
+
+/** The chat opens at the newest artifact. The lazy list creates older media rows only on scroll. */
+fun ComposeTestRule.showFixtureMedia() {
+    waitUntil(15_000) { onAllNodesWithText("Fixture document", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag(ConversationScreenTags.LIST, useUnmergedTree = true).performScrollToNode(hasTestTag(ConversationRowTags.MEDIA))
+    onNodeWithTag(ConversationRowTags.MEDIA, useUnmergedTree = true).assertExists()
 }

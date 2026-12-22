@@ -8,6 +8,12 @@ final class PaymentsTests: XCTestCase {
         private(set) var requests: [(method: String, path: String, body: JSONValue?)] = []
         var status = 200
         var code: String?
+        var setupURL = "https://checkout.stripe.com/c/pay/cs_1"
+        var topUpURL: String? = "https://checkout.stripe.com/c/pay/cs_2"
+
+        func answerTopUp(_ url: String?) { topUpURL = url }
+
+        func answerSetup(_ url: String) { setupURL = url }
 
         func refuse(_ status: Int, code: String? = nil) { self.status = status; self.code = code }
 
@@ -19,6 +25,15 @@ final class PaymentsTests: XCTestCase {
             switch (method, path) {
             case ("GET", "/v0/payments"):
                 return HTTP1Response(status: 200, body: Data(PaymentsTests.account.utf8))
+            case ("POST", "/v0/payments/setup"):
+                return HTTP1Response(status: 200, body: Data(#"{"url":"\#(setupURL)"}"#.utf8))
+            case ("POST", "/v0/payments/top-ups"):
+                let url = topUpURL.map { "\"\($0)\"" } ?? "null"
+                return HTTP1Response(status: 201, body: Data(#"{"topUp":{"id":"t1","amount":{"minor":1000,"currency":"usd"},"state":"open"},"url":\#(url)}"#.utf8))
+            case ("POST", "/v0/payments/sync"):
+                return HTTP1Response(status: 200, body: Data("{}".utf8))
+            case ("GET", "/v0/promotions/card-bonus"):
+                return HTTP1Response(status: 200, body: Data(PaymentsTests.promotion.utf8))
             default:
                 if path.hasPrefix("/v0/payments/ledger") { return HTTP1Response(status: 200, body: Data(PaymentsTests.ledger.utf8)) }
                 return HTTP1Response(status: 404)
@@ -92,6 +107,119 @@ final class PaymentsTests: XCTestCase {
         // Only reads go out.
         let methods = await server.requests.map(\.method)
         XCTAssertEqual(Set(methods), ["GET"])
+    }
+
+    static let promotion = #"""
+    {"id":"card-bonus","title":"Card bonus","description":"Credit for a card on file.","howTo":"Add a card.",
+     "headline":" $10 to try everything ",
+     "perks":[{"emoji":"🎨","title":"Image generation","detail":"Nano Banana Pro, Seedream and more"},
+              {"emoji":"📦","title":"Sandboxes"},{"emoji":"❓","detail":"no title"}],
+     "reward":{"credit":{"minor":1000,"currency":"usd"},"expiresInDays":30},"status":"available",
+     "claimedAt":null,"reason":null,"endsAt":1767225600000}
+    """#
+
+    // MARK: Add a card
+
+    func testAddingACardAsksForStripesPageToComeBackToTheAppThenSyncs() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        let url = try await client.paymentsSetup()
+        XCTAssertEqual(url.absoluteString, "https://checkout.stripe.com/c/pay/cs_1")
+        try await client.paymentsSync()
+        let requests = await server.requests
+        XCTAssertEqual(requests.map { "\($0.method) \($0.path)" }, ["POST /v0/payments/setup", "POST /v0/payments/sync"])
+        XCTAssertEqual(requests[0].body, .object(["returnTo": .string("mobile")]))
+        XCTAssertEqual(requests[1].body, .object([:]))
+
+        // Only Stripe's page over https is opened.
+        await server.answerSetup("http://checkout.stripe.com/c/pay/cs_1")
+        do { _ = try await client.paymentsSetup(); XCTFail("not https") } catch { XCTAssertEqual(error as? AgentClientError, .invalidResponse) }
+    }
+
+    // MARK: Add credit
+
+    func testAddingCreditAsksStripesPageForTheAmountToComeBackToTheApp() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        let url = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "visit-1000")
+        XCTAssertEqual(url?.absoluteString, "https://checkout.stripe.com/c/pay/cs_2")
+        let requests = await server.requests
+        XCTAssertEqual(requests.map { "\($0.method) \($0.path)" }, ["POST /v0/payments/top-ups"])
+        XCTAssertEqual(requests[0].body, .object([
+            "amount": .object(["minor": .number(1000), "currency": .string("usd")]),
+            "idempotencyKey": .string("visit-1000"),
+            "returnTo": .string("mobile"),
+        ]))
+
+        // Paid or ended already: no page, nothing to open.
+        await server.answerTopUp(nil)
+        let paid = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "visit-1000")
+        XCTAssertNil(paid)
+        // Only Stripe's page over https is opened.
+        await server.answerTopUp("http://checkout.stripe.com/c/pay/cs_2")
+        do { _ = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "k"); XCTFail("not https") }
+        catch { XCTAssertEqual(error as? AgentClientError, .invalidResponse) }
+        // A server that can't take payments now says so, as for a card.
+        await server.refuse(503, code: "payments_unavailable")
+        do { _ = try await client.paymentsTopUp(Money(minor: 1000, currency: "usd"), idempotencyKey: "k"); XCTFail() }
+        catch { XCTAssertTrue(Payments.unavailable(error)) }
+    }
+
+    func testPaymentsUnavailableIsOnlyThe503ThatSaysSo() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        await server.refuse(503, code: "payments_unavailable")
+        do { _ = try await client.paymentsSetup(); XCTFail() } catch {
+            XCTAssertTrue(Payments.unavailable(error))
+            XCTAssertFalse(PaymentsRefusal.hides(error))
+        }
+        await server.refuse(503, code: "overloaded")
+        do { _ = try await client.paymentsSetup(); XCTFail() } catch { XCTAssertFalse(Payments.unavailable(error)) }
+        await server.refuse(500, code: "payments_unavailable")
+        do { _ = try await client.paymentsSetup(); XCTFail() } catch { XCTAssertFalse(Payments.unavailable(error)) }
+    }
+
+    // MARK: Promotions
+
+    func testThePromotionIsReadWholeAndOffersItsRewardOnlyWhileAvailable() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        let promotion = try await client.promotion(Promotion.cardBonus)
+        let path = await server.requests.last?.path
+        XCTAssertEqual(path, "/v0/promotions/card-bonus")
+        XCTAssertEqual(promotion.id, "card-bonus")
+        XCTAssertEqual(promotion.title, "Card bonus")
+        XCTAssertEqual(promotion.howTo, "Add a card.")
+        XCTAssertEqual(promotion.headline, "$10 to try everything")
+        XCTAssertEqual(promotion.perks, [.init(emoji: "🎨", title: "Image generation", detail: "Nano Banana Pro, Seedream and more"),
+                                         .init(emoji: "📦", title: "Sandboxes")], "a perk without a title is left out")
+        let many = JSONValue.object(["id": .string("x"), "perks": .array((0..<12).map { .object(["title": .string("p\($0)")]) })])
+        XCTAssertEqual(Promotion.read(many)?.perks.count, Promotion.maxPerks)
+        XCTAssertEqual(Promotion.read(.object(["id": .string("x")]))?.perks, [])
+        XCTAssertEqual(Promotion.read(.object(["id": .string("x")]))?.headline, "")
+        XCTAssertEqual(promotion.status, .available)
+        XCTAssertEqual(promotion.reward, .init(credit: Money(minor: 1000, currency: "usd"), expiresInDays: 30))
+        XCTAssertEqual(promotion.offer, promotion.reward)
+        XCTAssertNil(promotion.claimedAt)
+        XCTAssertEqual(promotion.endsAt, Date(timeIntervalSince1970: 1_767_225_600))
+
+        for status in ["claimed", "notEligible", "paused"] {
+            let other = try XCTUnwrap(Promotion.read(try JSONValue.decode(Data(Self.promotion.replacingOccurrences(of: "available", with: status).utf8))))
+            XCTAssertNotNil(other.reward)
+            XCTAssertNil(other.offer, status)
+        }
+        XCTAssertEqual(Promotion.read(.object(["id": .string("x"), "status": .string("notEligible"), "reason": .string("Already claimed.")]))?.reason, "Already claimed.")
+        XCTAssertNil(Promotion.read(.object(["id": .string("x"), "status": .string("available")]))?.offer, "no reward, nothing offered")
+        XCTAssertNil(Promotion.read(.object(["status": .string("available")])), "no ID, no promotion")
+    }
+
+    func testAPromotionThatDoesNotExistIsRefused() async throws {
+        let server = PaymentsServer()
+        let client = AgentClient(transport: server, token: "test")
+        await server.refuse(404, code: "promotion_not_found")
+        do { _ = try await client.promotion(Promotion.cardBonus); XCTFail() } catch {
+            XCTAssertEqual(error as? AgentClientError, .status(404, code: "promotion_not_found", message: "No."))
+        }
     }
 
     func testMoneyReadsAsMoney() {

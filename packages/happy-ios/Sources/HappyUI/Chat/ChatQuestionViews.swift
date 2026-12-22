@@ -66,7 +66,7 @@ final class ChatQuestionBannerView: UIView {
         for view in [icon, title, subtitle, trailing, chevron] { addSubview(view) }
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
         isAccessibilityElement = true
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateBorder()
         }
         measure.onApply = { [weak self] in
@@ -362,7 +362,7 @@ final class AgentQuestionSheetController: UIViewController, UITextViewDelegate {
             keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
         ])
 
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.update()
         }
         update()

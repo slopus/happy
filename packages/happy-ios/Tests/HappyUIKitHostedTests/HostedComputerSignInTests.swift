@@ -1,0 +1,724 @@
+#if canImport(UIKit)
+import Foundation
+import HappyCrypto
+@testable import HappyCore
+@testable import HappyUI
+import HappyWire
+import UIKit
+import XCTest
+
+/// A computer's request, as Happy Desktop makes it.
+private struct Requester {
+    let keys = try! SigningKeyPair(seed: Data(repeating: 7, count: 32))
+    let document = Data(#"{"v":1,"encryptionKey":"\#(CanonicalBase64URL.encode(Data(repeating: 5, count: 32)))","name":"Alex’s MacBook","platform":"macos","appVersion":"2026.12.4"}"#.utf8)
+    var text: String { SignInRequestLink.prefix + CanonicalBase64URL.encode(keys.publicKey) }
+    var id: String { CanonicalBase64URL.encode(Hashing.sha256(keys.publicKey)) }
+    var emoji: [String] { ComputerSignIn.emoji(publicKey: keys.publicKey, document: document) }
+    var claimed: String {
+        let signature = try! keys.sign(Data("happy-sign-in-request:v1\n".utf8) + document)
+        return #"{"id":"\#(id)","publicKey":"\#(CanonicalBase64URL.encode(keys.publicKey))","document":"\#(CanonicalBase64URL.encode(document))","signature":"\#(CanonicalBase64URL.encode(signature))","expiresAt":4102444800000}"#
+    }
+}
+
+/// Happy Cloud's token endpoint, the relay and the cluster's device
+/// grants, as the contract says they answer. Every request is kept.
+private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [HTTPRequest] = []
+    var grant: (Int, String) = (200, #"{"sealed":"c2VhbGVk","expiresAt":4102444800000}"#)
+    var issuingGrant: (@MainActor @Sendable () async throws -> Void)?
+    var loseResult = false
+    let requester = Requester()
+    var requests: [HTTPRequest] { lock.withLock { _requests } }
+    /// The sign-in's own requests, in order.
+    func paths() -> [String] { requests.map(\.url.path).filter { $0.contains("sign-in-request") || $0.contains("device-grants") } }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let grant = lock.withLock { _requests.append(request); return self.grant }
+        switch "\(request.method) \(request.url.path)" {
+        case "POST /token":
+            let name = String(decoding: request.body ?? Data(), as: UTF8.self).contains("globex") ? "globex" : "acme"
+            return HTTPResponse(status: 200, body: Data(#"{"token_type":"Bearer","access_token":"\#(Self.token(for: name))","expires_in":3600}"#.utf8))
+        case "POST /v2/auth/sign-in-request/lookup":
+            return HTTPResponse(status: 200, body: try JSONEncoder().encode(["publicKey": CanonicalBase64URL.encode(requester.keys.publicKey)]))
+        case "POST /v2/auth/sign-in-request/claim": return HTTPResponse(status: 200, body: Data(requester.claimed.utf8))
+        case "POST /v1/device-grants":
+            try await issuingGrant?()
+            return HTTPResponse(status: grant.0, body: Data(grant.1.utf8))
+        case "POST /v2/auth/sign-in-request/result":
+            if loseResult {
+                if paths().filter({ $0.hasSuffix("/result") }).count == 1 { throw URLError(.networkConnectionLost) }
+                return HTTPResponse(status: 410, body: Data())
+            }
+            return HTTPResponse(status: 204, body: Data())
+        case "POST /v2/auth/sign-in-request/cancel": return HTTPResponse(status: 204, body: Data())
+        default: throw URLError(.notConnectedToInternet)
+        }
+    }
+
+    /// An access token for the Happy Cloud server `name`, as its member.
+    static func token(for name: String) -> String {
+        func encode(_ object: [String: Any]) -> String {
+            CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys))
+        }
+        return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": HappyCloud.server(named: name) + "/", "sub": "alex"]) + ".c2ln"
+    }
+}
+
+/// A Happy Cloud server answering `GET /v0/onboarding` with `onboarding`.
+private actor Server: AgentTransport {
+    var onboarding: String
+    var asked: [String] = []
+    private(set) var cancellations: [String] = []
+    private(set) var cancelledAsOriginalMember = false
+    private var offline = false
+    func setOffline(_ value: Bool) { offline = value }
+    private var delayNextRead = false
+    private(set) var delaying = false
+    func delayRead() { delayNextRead = true }
+
+    init(_ onboarding: String) { self.onboarding = onboarding }
+    func say(_ onboarding: String) { self.onboarding = onboarding }
+    var writes: [String] { asked.filter { !$0.hasPrefix("GET ") } }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        asked.append("\(method) \(path)")
+        switch path {
+        case "/v0/health": return HTTP1Response(status: 200, body: Data(#"{"ready":true}"#.utf8))
+        case "/v0/onboarding/desktop/cancel":
+            let json = try JSONDecoder().decode([String: String].self, from: body ?? Data())
+            guard let id = json["handoffId"], json.count == 1 else { throw URLError(.badServerResponse) }
+            cancellations.append(id)
+            cancelledAsOriginalMember = credential == CloudNetwork.token(for: "acme")
+            if cancelledAsOriginalMember, onboarding.contains(id) {
+                onboarding = #"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#
+            }
+            return HTTP1Response(status: 200, body: Data(#"{"cancelled":true}"#.utf8))
+        case "/v0/onboarding":
+            if offline { throw URLError(.notConnectedToInternet) }
+            if delayNextRead {
+                delayNextRead = false
+                delaying = true
+                let old = onboarding
+                try await Task.sleep(for: .milliseconds(600))
+                delaying = false
+                return HTTP1Response(status: 200, body: Data(old.utf8))
+            }
+            return HTTP1Response(status: 200, body: Data(onboarding.utf8))
+        default: return HTTP1Response(status: 200, body: Data("{}".utf8))
+        }
+    }
+    func browserConnection() async throws -> any BrowserStream { throw BrowserError.unavailable }
+    func close() {}
+}
+
+private struct NoSockets: WebSocketConnector {
+    func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
+}
+
+/// Continue on your computer, after Connect your AI: Scan QR code signs
+/// the computer in to the server just set up, and the walk goes on with no
+/// Done of its own. With nothing linked for AI it can't be skipped; with
+/// AI linked, Skip for now goes on. The same approval opens from any scan
+/// or link for the server on screen, and says so when there is none.
+@MainActor
+final class HostedComputerSignInTests: XCTestCase {
+    private static func gate(_ id: String, status: String = "open", requirement: String = "optional", data: String = "{}") -> String {
+        #"{"id":"\#(id)","scope":"member","requirement":"\#(requirement)","status":"\#(status)","blocking":\#(requirement == "required" && status == "open"),"canComplete":true,"data":\#(data)}"#
+    }
+    /// Connect your AI open, nothing linked.
+    private static let nothingLinked = #"{"finished":false,"completed":false,"blocking":["inference"],"gates":[\#(gate("inference", requirement: "required"))]}"#
+    /// Connect your AI skipped, nothing linked.
+    private static let skippedAI = #"{"finished":false,"completed":true,"blocking":[],"gates":[\#(gate("inference", status: "skipped"))]}"#
+    /// AI linked, Team still open.
+    private static let linked = #"{"finished":false,"completed":true,"blocking":[],"gates":[\#(gate("inference", status: "done", data: #"{"connected":["anthropic"]}"#)),\#(gate("teammates"))]}"#
+
+    override func setUp() {
+        super.setUp()
+        LegacyFonts.registerBundledFonts()
+        Self.forget()
+        addTeardownBlock { Self.forget() }
+    }
+
+    /// What one test's servers left on this phone opens another's walk elsewhere.
+    private nonisolated static func forget() {
+        UserDefaults.standard.removeObject(forKey: "happy.onboarding.computer-signed-in.v1")
+        UserDefaults.standard.removeObject(forKey: "happy.onboarding.cache.v1")
+    }
+
+    private struct App {
+        let account: AccountController
+        let context: AppContext
+        let navigation: UINavigationController
+        let window: UIWindow
+        let coordinator: AppCoordinator
+        @MainActor var connections: AgentConnections { account.agentConnections }
+    }
+
+    private func until(_ what: String, _ seconds: Double = 8, file: StaticString = #filePath, line: UInt = #line, _ condition: () async -> Bool) async throws {
+        let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
+        while ContinuousClock.now < deadline {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("never: \(what)", file: file, line: line)
+        throw CancellationError()
+    }
+
+    private func stack(in window: UIWindow) -> UINavigationController? {
+        var queue = [window.rootViewController].compactMap { $0 }
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            if let navigation = next as? UINavigationController { return navigation }
+            queue += next.children
+        }
+        return nil
+    }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        // The walk reads this on every refresh. The host has no notification
+        // registration, so asking the OS can stall the whole handoff.
+        let readPermission = OnboardingDriver.notificationPermission
+        OnboardingDriver.notificationPermission = { .denied }
+        addTeardownBlock { @MainActor in OnboardingDriver.notificationPermission = readPermission }
+    }
+
+    private func launch(_ server: Server, _ network: CloudNetwork, other: Server? = nil) async throws -> App {
+        let account = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { credential in
+                if let other, credential.signIn?.userId != "u1" || credential.publicUrl == HappyCloud.server(named: "globex") { return other }
+                return server
+            },
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: network, connector: NoSockets())
+        account.agentConnections.tokens = OAuthTokenClient(http: network)
+        await account.agentConnections.setForeground(false)
+        await account.restore()
+        let context = AppContext(account: account, variant: .preview, version: "test")
+        let scene = try await hostedActiveScene()
+        let hostWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        addTeardownBlock { @MainActor in
+            CloudScreens.account = nil
+            for connection in account.agentConnections.accounts {
+                OnboardingCache.forgetComputer(for: connection.id)
+                Session.forget(connection.id)
+            }
+            window.rootViewController?.presentedViewController?.dismiss(animated: false)
+            window.isHidden = true
+            hostWindow?.makeKey()
+        }
+        let navigation = try XCTUnwrap(stack(in: window))
+        try await until("a root") { !navigation.viewControllers.isEmpty }
+        try await Task.sleep(for: .milliseconds(400))
+        return App(account: account, context: context, navigation: navigation, window: window, coordinator: coordinator)
+    }
+
+    @discardableResult
+    private func signedIn(to name: String, _ app: App, user: String = "u1") async throws -> String {
+        let server = HappyCloud.server(named: name)
+        let method = HappyCloud.method(server: server)
+        let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
+        return try await app.connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: user),
+                                                   access: .init(token: CloudNetwork.token(for: name), expiresAt: .distantFuture), name: name.capitalized).id
+    }
+
+    private func home(_ app: App) -> AgentHomeViewController? { app.navigation.viewControllers.first as? AgentHomeViewController }
+
+    private func walk(over app: App) -> OnboardingNavigationController? {
+        guard let flow = home(app)?.presentedViewController as? OnboardingNavigationController, !flow.isBeingDismissed, !flow.isBeingPresented else { return nil }
+        return flow
+    }
+
+    private func step<T: UIViewController>(_ type: T.Type, over app: App) -> T? { walk(over: app)?.viewControllers.last as? T }
+
+    /// The approval, over whatever `root` shows.
+    private func approval(over root: UIViewController?) -> ComputerSignInViewController? {
+        var top = root
+        while let next = top?.presentedViewController {
+            if let navigation = next as? UINavigationController, let step = navigation.viewControllers.first as? ComputerSignInViewController, !navigation.isBeingPresented {
+                return step
+            }
+            top = next
+        }
+        return nil
+    }
+
+    /// For review, only where `HAPPY_SHOTS_DIR` is set. With
+    /// `HAPPY_SHOTS_SCREEN` set, the simulator's own picture instead, which
+    /// draws glass truly: the test leaves `<path>.ready` and waits for
+    /// whoever watches for it to take the picture
+    /// (`xcrun simctl io <udid> screenshot <path>`) and remove it.
+    private func shot(_ app: App, _ name: String) async throws {
+        guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { return }
+        try await Task.sleep(for: .milliseconds(700))
+        let window = app.window
+        let device = UIScreen.main.bounds.height < 700 ? "se" : "pro"
+        let path = "\(dir)/ios-\(name)-\(device).png"
+        if ProcessInfo.processInfo.environment["HAPPY_SHOTS_SCREEN"] != nil {
+            let ready = path + ".ready"
+            XCTAssertTrue(FileManager.default.createFile(atPath: ready, contents: nil))
+            try await until("the screenshot of \(name)", 30) { !FileManager.default.fileExists(atPath: ready) }
+            return
+        }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try XCTUnwrap(image.pngData()).write(to: URL(fileURLWithPath: path))
+    }
+
+    private func confirming(_ step: ComputerSignInViewController) -> Bool { if case .confirming = step.stage { true } else { false } }
+
+    func testOfflineLaunchPollingMissedHintsAndResyncAlwaysUseTheServerAnswer() async throws {
+        let interval = OnboardingDriver.setupInterval
+        OnboardingDriver.setupInterval = .milliseconds(120)
+        defer { OnboardingDriver.setupInterval = interval }
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true,"expiresAt":1}}"#)
+        await server.setOffline(true)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let session = try XCTUnwrap(Session.session(for: id, context: app.context))
+        let driver = session.onboarding
+        try await until("failed launch GET was retried") { await server.asked.filter { $0 == "GET /v0/onboarding" }.count >= 2 }
+        XCTAssertNil(driver.flow.onboarding)
+        await server.setOffline(false)
+        try await until("recovered without an SSE event") { driver.flow.pinned == Onboarding.setupGate }
+        XCTAssertEqual(driver.flow.onboarding?.desktopHandoff?.state, .pending, "the server owns expiry")
+
+        await server.say(#"{"gates":[],"finished":true}"#)
+        await session.store.externalEvent(.object(["type": .string("onboarding.updated"), "payload": .object(["state": .string("complete")])]))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(driver.flow.pinned, Onboarding.setupGate, "neither an event payload nor a missing field releases the wait")
+
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"unrecognized","required":false}}"#)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(driver.flow.pinned, Onboarding.setupGate)
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        try await until("missed the redemption event") { driver.flow.onboarding?.desktopHandoff?.state == .waiting }
+        OnboardingDriver.setupInterval = .seconds(60)
+        try await Task.sleep(for: .milliseconds(300))
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        await session.store.externalResync(loadSidebar: false)
+        try await until("a stream gap re-reads the server") { driver.flow.screen == .away }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        await session.store.externalEvent(.object(["type": .string("onboarding.updated")]))
+        try await until("hint rechecks fresh gates") { driver.flow.pinned == Onboarding.computerGate }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testOtherAccountOrServerCannotInheritAPendingHandoff() async throws {
+        let acme = Server(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true}}"#)
+        let other = Server(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        let app = try await launch(acme, CloudNetwork(), other: other)
+        let first = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: first)
+        try await until("the original account waits") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        let waiting = try XCTUnwrap(Session.session(for: first, context: app.context)?.onboarding)
+        for (name, user) in [("acme", "u2"), ("globex", "u1")] {
+            let otherID = try await signedIn(to: name, app, user: user)
+            XCTAssertNotEqual(otherID, first)
+            try await app.account.switchAccount(to: otherID)
+            let driver = try XCTUnwrap(Session.session(for: otherID, context: app.context)?.onboarding)
+            try await until("other login starts fresh") { driver.flow.onboarding?.desktopHandoff?.state == .complete }
+            XCTAssertEqual(driver.flow.screen, .away)
+            XCTAssertEqual(waiting.flow.onboarding?.desktopHandoff?.state, .pending)
+            try await app.account.switchAccount(to: first)
+            try await until("original wait restored") { self.step(OnboardingNoticeViewController.self, over: app) != nil }
+        }
+        await acme.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        try await waiting.read()
+        XCTAssertEqual(waiting.flow.screen, .away)
+        let originalWrites = await acme.writes, otherWrites = await other.writes
+        XCTAssertTrue(originalWrites.isEmpty && otherWrites.isEmpty)
+    }
+
+    func testSwitchAfterGrantBeforeResultCleansUpOnlyOriginalLoginAndAllowsRescan() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let other = Server(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        let network = CloudNetwork()
+        let app = try await launch(server, network, other: other)
+        let globex = try await signedIn(to: "globex", app)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let original = try XCTUnwrap(Session.session(for: acme, context: app.context)?.onboarding)
+        let bearer = try XCTUnwrap(app.connections.cloudBearer(for: acme))
+        let approval = app.connections.computerSignIn(try XCTUnwrap(SignInRequestLink(network.requester.text)))
+        let request = try await approval.claim()
+        let handoff = UUID().uuidString
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"inference","handoffId":"\#(handoff)"}"#)
+        network.issuingGrant = {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"pending","required":true,"handoffId":"\#(handoff)"}}"#)
+            try await original.read() // the grant's SSE hint beat its HTTP reply
+            XCTAssertEqual(original.flow.pinned, Onboarding.setupGate)
+            try await app.account.switchAccount(to: globex)
+        }
+        defer { network.issuingGrant = nil }
+        do { try await original.approve(approval, request: request, bearer: bearer); XCTFail("the phone switched servers") }
+        catch ComputerSignIn.Failure.cancelled {}
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
+        let cancelled = await server.cancellations, originalMember = await server.cancelledAsOriginalMember, otherWrites = await other.writes
+        XCTAssertEqual(cancelled, [handoff])
+        XCTAssertTrue(originalMember)
+        XCTAssertTrue(otherWrites.isEmpty)
+        try await until("the source rechecks after cancelling the grant") { original.flow.onboarding?.desktopHandoff?.state == .some(.none) }
+        try await app.account.switchAccount(to: acme)
+        try await until("the source offers a fresh scan") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+    }
+
+    func testLostResultReplyClearsOnlyAfterMatchingRedemptionAndThenOpensHome() async throws {
+        try await lostReply(required: true)
+    }
+
+    func testDesktopRedeemsWhilePhoneIsRetryingALostResult() async throws {
+        try await lostReply(required: true, early: true)
+    }
+
+    func testLostPairReplyFinishesOnceWhenServerConfirmsOptionalRedemption() async throws {
+        try await lostReply(required: false)
+    }
+
+    private func lostReply(required: Bool, early: Bool = false) async throws {
+        let handoff = UUID().uuidString
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":\#(required)}}"#)
+        let network = CloudNetwork()
+        network.loseResult = true
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"\#(required ? "inference" : "pair")","handoffId":"\#(handoff)"}"#)
+        let app = try await launch(server, network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        computer.open(network.requester.text)
+        try await until("approval") { self.approval(over: computer).map(self.confirming) == true }
+        let overlay = try XCTUnwrap(approval(over: computer))
+        overlay.primary.tapped()
+        if early {
+            try await until("first submission") { network.paths().contains("/v2/auth/sign-in-request/result") }
+            XCTAssertEqual(overlay.stage, .approving)
+        } else {
+            try await until("reply lost, no redemption yet") { if case .failed = overlay.stage { true } else { false } }
+        }
+        if required && !early {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(UUID().uuidString)"}}"#)
+            try await original.read()
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertNotNil(overlay.view.window, "an unrelated handoff cannot confirm this scan")
+        }
+        if required {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false,"handoffId":"\#(handoff)"}}"#)
+            try await original.read()
+            // A wait that may be left: Set up your computer, Skip in the bar (Steve, 2026-12-15).
+            try await until("stale error gone, ordinary wait visible", 3) {
+                self.step(OnboardingComputerViewController.self, over: app)?.titleLabel.string == "Set up your computer" && overlay.view.window == nil
+            }
+        } else {
+            await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
+            try await original.read()
+            try await until("pair completed") { await server.writes.contains("POST /v0/onboarding/complete") }
+        }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"complete","required":false}}"#)
+        try await original.read()
+        try await until("home without a stale overlay", 3) { self.home(app)?.presentedViewController == nil && overlay.view.window == nil }
+        let writes = await server.writes
+        XCTAssertEqual(writes, required ? [] : ["POST /v0/onboarding/complete"])
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/cancel"))
+        XCTAssertEqual(network.paths().filter { $0 == "/v1/device-grants" }.count, 1)
+    }
+
+    func testSameMemberSignsInAgainDuringGrantWithoutHandingOffTheNewSession() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("original QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let original = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        let bearer = try XCTUnwrap(app.connections.cloudBearer(for: id))
+        let link = try XCTUnwrap(SignInRequestLink(network.requester.text))
+        let approval = app.connections.computerSignIn(link)
+        let request = try await approval.claim()
+        OnboardingCache.keepComputerSignedIn(for: id)
+        network.grant = (200, #"{"sealed":"c2VhbGVk","onboarding":"inference","handoffId":"\#(UUID().uuidString)"}"#)
+        network.issuingGrant = { [weak self] in
+            guard let self else { throw CancellationError() }
+            await server.say(Self.nothingLinked)
+            let again = try await self.signedIn(to: "acme", app)
+            XCTAssertEqual(id, again)
+        }
+        defer { network.issuingGrant = nil }
+        do { try await original.approve(approval, request: request, bearer: bearer); XCTFail("approval was replaced") }
+        catch ComputerSignIn.Failure.cancelled {}
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: id))
+        let current = try XCTUnwrap(Session.session(for: id, context: app.context)?.onboarding)
+        XCTAssertFalse(original === current)
+        try await until("older server, same person, new login") { current.flow.pinned == "inference" }
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testDelayedReadFromPreviousLoginCannotFinishForTheNextOne() async throws {
+        let server = Server(#"{"gates":[],"desktopHandoff":{"state":"waiting","required":false}}"#)
+        let app = try await launch(server, CloudNetwork())
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        let session = try XCTUnwrap(Session.session(for: id, context: app.context))
+        try await until("original session waits") { session.onboarding.flow.pinned == Onboarding.setupGate }
+        let original = session.onboarding
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":false,"pairRedeemed":true}}"#)
+        await server.delayRead()
+        let read = Task { try? await original.read() }
+        try await until("old session GET in flight") { await server.delaying }
+        await server.say(#"{"gates":[],"desktopHandoff":{"state":"none","required":true}}"#)
+        let again = try await signedIn(to: "acme", app)
+        XCTAssertEqual(id, again)
+        try await until("a fresh QR for this login") { session.onboarding.flow.pinned == Onboarding.computerGate }
+        await read.value
+        XCTAssertEqual(session.onboarding.flow.pinned, Onboarding.computerGate)
+        XCTAssertFalse(original === session.onboarding)
+        let writes = await server.writes
+        XCTAssertTrue(writes.isEmpty)
+    }
+
+    func testConnectYourAIHasNoWayToTheComputer() async throws {
+        let server = Server(Self.nothingLinked)
+        let app = try await launch(server, CloudNetwork())
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("Connect your AI") { self.step(OnboardingInferenceViewController.self, over: app) != nil }
+        let inference = try XCTUnwrap(step(OnboardingInferenceViewController.self, over: app))
+        inference.view.layoutIfNeeded()
+        XCTAssertNil(inference.tertiary, "no Set up AI on your computer (Steve, 2026-12-14)")
+        XCTAssertFalse(inference.primary.isEnabled, "required: Continue waits for a provider")
+    }
+
+    func testSwitchingFromRequiredComputerSetupKeepsItsDriverAndAsksBeforeLeaving() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(Self.skippedAI), network)
+        let id = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: id)
+        try await until("QR step") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        let original = OnboardingScan.confirm
+        defer { OnboardingScan.confirm = original }
+        var choices: [OnboardingScan] = []
+        OnboardingScan.confirm = { destination, host in
+            XCTAssertTrue(host === computer)
+            choices.append(destination)
+            return false
+        }
+        let phone = PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 4, count: 32))
+        computer.open(phone)
+        try await until("phone sign-in choice") { choices == [.phone] }
+        let reading = Task { await computer.scan() }
+        try await until("scanner") { computer.presentedViewController is QRScannerViewController && computer.presentedViewController?.isBeingPresented == false }
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: phone))))
+        try await until("external link choice") { choices == [.phone, .phone] }
+        await reading.value
+        XCTAssertTrue(step(OnboardingComputerViewController.self, over: app) === computer)
+        XCTAssertNil(computer.presentedViewController)
+        XCTAssertTrue(network.paths().isEmpty)
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: id))
+        XCTAssertTrue(app.coordinator.open(try XCTUnwrap(URL(string: network.requester.text))))
+        try await until("approval on this step") { self.approval(over: computer).map(self.confirming) == true }
+        XCTAssertEqual(choices, [.phone, .phone])
+        approval(over: computer)?.primary.tapped()
+        try await until("original walk finished") { OnboardingCache.computerSignedIn(for: id) && self.home(app)?.presentedViewController == nil }
+    }
+
+    func testNothingLinkedSignsTheComputerInWithNoSkipThenOpensTheServer() async throws {
+        let server = Server(Self.skippedAI)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+
+        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        computer.view.layoutIfNeeded()
+        XCTAssertEqual(computer.titleLabel.string, "Continue on your computer")
+        XCTAssertTrue(computer.bodyLabel.string.hasPrefix("Sign in to "), computer.bodyLabel.string)
+        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone. You’ll set up AI on your computer."), computer.bodyLabel.string)
+        let steps = Strings.ComputerSignIn.steps
+        XCTAssertEqual(steps.count, 3)
+        for step in steps {
+            XCTAssertNotNil(computer.content.firstDescendant { ($0 as? StyledLabel)?.string == step }, "the numbered step: \(step)")
+        }
+        XCTAssertEqual(computer.primary.title, "Scan QR code")
+        XCTAssertTrue(computer.primary.rainbow, "desktop's rainbow pill")
+        XCTAssertEqual(computer.secondary?.isHidden, true, "nothing linked: no Skip for now")
+        XCTAssertNil(app.connections.accounts.first { $0.id == acme }?.setup, "nothing is handed to the computer to hold the phone")
+        try await shot(app, "continue-on-computer-required")
+
+        // Something else scanned: said, nothing sent.
+        computer.open("https://example.com/")
+        XCTAssertNil(approval(over: computer))
+
+        computer.open(network.requester.text)
+        try await until("the computer and its emoji") { self.approval(over: computer).map(self.confirming) == true }
+        let approval = try XCTUnwrap(approval(over: computer))
+        approval.view.layoutIfNeeded()
+        let shown = approval.view.firstDescendant { ($0 as? StyledLabel)?.string == "Alex’s MacBook · macOS" }
+        XCTAssertNotNil(shown, "the computer's name and platform")
+        XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
+                       network.requester.emoji.joined(separator: " "))
+        XCTAssertEqual(approval.primary.title, "They match")
+        XCTAssertEqual(approval.secondary?.title, "They don’t match")
+        try await shot(app, "computer-sign-in-confirm")
+
+        approval.primary.tapped()
+        try await until("home, with nothing over it, and no Done") { self.home(app)?.presentedViewController == nil }
+        XCTAssertEqual(network.paths(),
+                       ["/v2/auth/sign-in-request/claim", "/v1/device-grants", "/v2/auth/sign-in-request/result"])
+        let grant = try XCTUnwrap(network.requests.first { $0.url.path == "/v1/device-grants" })
+        XCTAssertEqual(grant.url.host, URL(string: HappyCloud.api)?.host)
+        XCTAssertEqual(grant.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"), "the open server's own session")
+        let result = try XCTUnwrap(network.requests.first { $0.url.path.hasSuffix("/result") })
+        XCTAssertEqual(result.url.host, URL(string: HappyCloud.accounts)?.host, "the relay, never the code's host")
+        XCTAssertTrue(OnboardingCache.computerSignedIn(for: acme))
+        try await Task.sleep(for: .milliseconds(300))
+        let writes = await server.writes
+        XCTAssertTrue(writes.contains("POST /v0/onboarding/complete"), "the walk ended there: \(writes)")
+        XCTAssertFalse(writes.contains { $0.contains("/skip") }, "nothing skipped: \(writes)")
+        XCTAssertNil(walk(over: app), "AI is the computer's now: not shown again")
+    }
+
+    func testAILinkedOffersSkipForNow() async throws {
+        let server = Server(Self.linked)
+        let app = try await launch(server, CloudNetwork())
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        computer.view.layoutIfNeeded()
+        XCTAssertEqual(computer.titleLabel.string, "Set up your computer", "optional: Steve, 2026-12-15")
+        XCTAssertTrue(computer.bodyLabel.string.hasSuffix(" on your computer with this phone."), computer.bodyLabel.string)
+        // Three numbered steps fit a current phone; on an iPhone SE the step
+        // scrolls, its anchors staying (full-screen-steps.md §2).
+        if UIScreen.main.bounds.height >= 700 { XCTAssertFalse(computer.scroll.alwaysBounceVertical, "everything fits: no rubber band") }
+        XCTAssertEqual(computer.secondary?.isHidden, false)
+        XCTAssertEqual(computer.secondary?.title, "Skip")
+        XCTAssertEqual(computer.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "onboarding-secondary", "Skip in ⋯'s place")
+        try await shot(app, "continue-on-computer-optional")
+        await computer.secondary?.action?()
+        try await until("on to Team") { self.step(OnboardingTeammatesViewController.self, over: app) != nil }
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
+    }
+
+    /// They don't match cancels; a phone signed in from another device is
+    /// told why it can't sign others in.
+    func testDontMatchCancelsAndIneligibleSaysWhy() async throws {
+        let server = Server(Self.linked)
+        let network = CloudNetwork()
+        let app = try await launch(server, network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+
+        computer.open(network.requester.text)
+        try await until("confirming") { self.approval(over: computer).map(self.confirming) == true }
+        approval(over: computer)?.secondary?.tapped()
+        XCTAssertEqual(approval(over: computer)?.stage, .rejected)
+        try await until("cancelled") { network.paths().contains("/v2/auth/sign-in-request/cancel") }
+        XCTAssertFalse(network.paths().contains("/v1/device-grants"))
+        approval(over: computer)?.secondary?.tapped()
+        try await until("gone") { self.approval(over: computer) == nil }
+
+        network.grant = (403, #"{"code":"ineligible","error":"x"}"#)
+        computer.open(network.requester.text)
+        try await until("confirming again") { self.approval(over: computer).map(self.confirming) == true }
+        approval(over: computer)?.primary.tapped()
+        try await until("refused") { if case .failed = self.approval(over: computer)?.stage { true } else { false } }
+        XCTAssertEqual(approval(over: computer)?.bodyLabel.string,
+                       "This phone’s sign-in came from another device, so it can’t sign in other devices. Sign in on your computer directly.")
+        try await shot(app, "computer-sign-in-ineligible")
+        XCTAssertFalse(network.paths().contains("/v2/auth/sign-in-request/result"))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme))
+    }
+
+    func testAnimatedHReachesSignedRequestAndWaitsForTheSameEmojiApproval() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        let home = try XCTUnwrap(home(app))
+        let original = CameraEnvironment.engine
+        defer { CameraEnvironment.engine = original }
+        let camera = FixtureCamera()
+        CameraEnvironment.engine = { camera }
+        let scan = Task { await HappyScan.scan(intent: .connect, context: app.context, on: home) }
+        try await until("the scanner") { camera.state.running && home.presentedViewController?.isBeingPresented == false }
+        let scanner = try XCTUnwrap(home.presentedViewController as? QRScannerViewController)
+        scanner.resolve = { await $0.resolve(http: network) }
+        for count in 1...3 { camera.onPrism?(.progress(count)) }
+        XCTAssertTrue(network.paths().isEmpty)
+        let digest = Hashing.sha256(Data("happy-prism:v1\n".utf8) + network.requester.keys.publicKey)
+        let prefix = try XCTUnwrap(PrismPrefix(String(CanonicalBase64URL.encode(digest).prefix(10))))
+        camera.onPrism?(.complete(prefix))
+        try await until("signed request") { self.approval(over: home).map(self.confirming) == true }
+        let result = await scan.value
+        XCTAssertEqual(result, .signingComputerIn)
+        let approval = try XCTUnwrap(approval(over: home))
+        XCTAssertEqual((approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-emoji" } as? PairingEmojiLabel)?.string,
+                       network.requester.emoji.joined(separator: " "))
+        XCTAssertEqual(network.paths(), ["/v2/auth/sign-in-request/lookup", "/v2/auth/sign-in-request/claim"])
+        approval.secondary?.tapped()
+        try await until("cancelled") { network.paths().last == "/v2/auth/sign-in-request/cancel" }
+        XCTAssertFalse(network.paths().contains("/v1/device-grants"))
+    }
+
+    /// Entered or scanned anywhere else, the code goes to the server on
+    /// screen; with none, it says so and claims nothing.
+    func testAnyScanApprovesForTheServerOnScreenOrSaysThereIsNone() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        let top = try XCTUnwrap(app.navigation.topViewController)
+        let original = OnboardingScan.confirm
+        defer { OnboardingScan.confirm = original }
+        OnboardingScan.confirm = { destination, _ in
+            XCTAssertEqual(destination, .computer)
+            return true
+        }
+        let none = await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: top, start: .pasteLink)
+        XCTAssertEqual(none, .signingComputerIn)
+        try await until("no server") { if case .failed = self.approval(over: top)?.stage { true } else { false } }
+        XCTAssertEqual(approval(over: top)?.bodyLabel.string, Strings.ComputerSignIn.noServer)
+        try await shot(app, "computer-sign-in-no-server")
+        XCTAssertTrue(network.paths().isEmpty, "nothing claimed")
+        approval(over: top)?.secondary?.tapped()
+        try await until("gone") { self.approval(over: top) == nil }
+
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        let home = try XCTUnwrap(home(app))
+        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: home, start: .scan)
+        try await until("confirming") { self.approval(over: home).map(self.confirming) == true }
+        approval(over: home)?.primary.tapped()
+        try await until("Finish on your computer") { self.approval(over: home)?.stage == .done }
+        let done = try XCTUnwrap(approval(over: home))
+        XCTAssertEqual(done.titleLabel.string, "Finish on your computer")
+        XCTAssertEqual(done.primary.title, "Done")
+        try await shot(app, "computer-sign-in-done")
+        XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
+        XCTAssertFalse(OnboardingCache.computerSignedIn(for: acme), "only onboarding's step is kept")
+    }
+}
+
+private extension UIView {
+    func firstDescendant(where matches: (UIView) -> Bool) -> UIView? {
+        if matches(self) { return self }
+        for view in subviews { if let found = view.firstDescendant(where: matches) { return found } }
+        return nil
+    }
+}
+#endif

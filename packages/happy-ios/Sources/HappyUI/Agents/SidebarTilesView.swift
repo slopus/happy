@@ -1,0 +1,354 @@
+#if canImport(UIKit)
+import HappyCore
+import HappyLayout
+import UIKit
+import UltraView
+
+/// The new sidebar's icons widget on home's list: one slot holding its
+/// items as tiles (`SidebarTilesLayout`, framed off the main thread with the
+/// rest of the list), each its item's mark on a quiet rounded square, with
+/// what the item's row says in its corner: a working signal, a question or
+/// a new item's dot. A tap opens the item; a hold shows its menu over its
+/// conversation and carries it once the finger moves, as a row's does.
+/// An avatars widget's tiles are drawn large: each bot's picture over its
+/// name (`SidebarTilesLayout.Grid.avatars`).
+@MainActor
+final class SidebarTilesItem: ListRow {
+    let identity: String
+    let revision: UInt64
+    let entry: SidebarList.Entry
+    weak var owner: SidebarList?
+    /// A slot is as tall as its lines of tiles, at any width.
+    var hasFixedHeight: Bool { true }
+
+    init(entry: SidebarList.Entry, owner: SidebarList) {
+        identity = entry.row.id
+        revision = entry.revision
+        self.entry = entry
+        self.owner = owner
+    }
+
+    func makeView() -> ListRowView { SidebarTilesView(item: self) }
+    func apply(to view: ListRowView, transition: ListTransition) { (view as? SidebarTilesView)?.apply(self) }
+}
+
+@MainActor
+final class SidebarTilesView: ListRowView {
+    private(set) var item: SidebarTilesItem
+    private var tiles: [SidebarTileView] = []
+    /// The tile under a finger, lit.
+    private var pressedIndex: Int?
+    /// The finger held still long enough to hold, and where, in the list.
+    private var heldAt: CGPoint?
+    private var stoppedGlide = false
+
+    var rows: [Row] { item.entry.row.tiles }
+    var frames: [CGRect] { item.entry.drawing.frame.tiles }
+    var grid: SidebarTilesLayout.Grid { item.entry.row.avatars ? .avatars : .icons }
+
+    /// The item whose tile a finger carries: its place stays empty.
+    var carried: String? {
+        didSet { if carried != oldValue { applyCarried() } }
+    }
+
+    init(item: SidebarTilesItem) {
+        self.item = item
+        super.init(frame: .zero)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        addGestureRecognizer(tap)
+        let press = PressRecognizer(target: self, action: #selector(pressChanged(_:)))
+        press.delegate = PressRecognizer.simultaneous
+        addGestureRecognizer(press)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        hold.minimumPressDuration = 0.5
+        hold.cancelsTouchesInView = false
+        hold.delegate = PressRecognizer.simultaneous
+        addGestureRecognizer(hold)
+        apply(item)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func apply(_ next: SidebarTilesItem) {
+        item = next
+        let rows = rows
+        while tiles.count < rows.count {
+            let tile = SidebarTileView()
+            addSubview(tile)
+            tiles.append(tile)
+        }
+        while tiles.count > rows.count { tiles.removeLast().removeFromSuperview() }
+        for (tile, row) in zip(tiles, rows) {
+            tile.apply(row, look: next.entry.row.avatars ? .avatar : .icon, selected: row.id == item.owner?.selectedRowId, images: item.owner?.images)
+            tile.accessibilityCustomActions = item.owner?.actions(forTile: row)
+        }
+        applyCarried()
+        setNeedsLayout()
+    }
+
+    func reselect() {
+        for (tile, row) in zip(tiles, rows) { tile.selected = row.id == item.owner?.selectedRowId }
+    }
+
+    private func applyCarried() {
+        for (tile, row) in zip(tiles, rows) { tile.alpha = row.arranged?.item == carried && carried != nil ? 0 : 1 }
+    }
+
+    override func update(width: Double, transition: ListTransition) -> Double { item.entry.size.height }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for (tile, frame) in zip(tiles, frames) { tile.frame = frame }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        for tile in tiles { tile.onScreen = window != nil }
+        if window == nil { setPressed(nil) }
+    }
+
+    /// Only the tiles take a touch.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        SidebarTilesLayout.index(at: point, frames: frames) != nil
+    }
+
+    /// The tile at `index`: its view and its frame in `view`'s coordinates.
+    func tile(at index: Int, in view: UIView) -> (view: SidebarTileView, frame: CGRect)? {
+        guard tiles.indices.contains(index) else { return nil }
+        return (tiles[index], convert(tiles[index].frame, to: view))
+    }
+
+    /// The tile showing `item`, if this widget has it.
+    func index(of item: String) -> Int? { rows.firstIndex { $0.arranged?.item == item } }
+
+    private func index(at point: CGPoint) -> Int? { SidebarTilesLayout.index(at: point, frames: frames) }
+
+    private func setPressed(_ index: Int?) {
+        pressedIndex = index
+        for (offset, tile) in tiles.enumerated() { tile.pressed = offset == index }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        stoppedGlide = item.owner?.isGliding ?? false
+        super.touchesBegan(touches, with: event)
+    }
+
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) {
+        guard !stoppedGlide, let index = index(at: gesture.location(in: self)), rows.indices.contains(index) else { return }
+        item.owner?.tapTile(rows[index])
+    }
+
+    @objc private func pressChanged(_ gesture: PressRecognizer) {
+        let down = gesture.state == .began || gesture.state == .changed
+        guard down, !stoppedGlide, item.owner?.lightsOnPress(rows.first ?? item.entry.row) == true else { return setPressed(nil) }
+        let index = index(at: gesture.location(in: self))
+        if gesture.state == .began, let index, rows.indices.contains(index) { item.owner?.pressedTile(rows[index]) }
+        setPressed(index)
+    }
+
+    @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+        guard let owner = item.owner else { return }
+        switch gesture.state {
+        case .began:
+            guard !stoppedGlide, let index = index(at: gesture.location(in: self)), rows.indices.contains(index) else { return }
+            setPressed(nil)
+            let point = gesture.location(in: owner)
+            heldAt = point
+            owner.openTileHold(self, index: index, at: point)
+        case .ended, .cancelled, .failed:
+            // The list follows the finger from here (`SidebarList.arrangeHeld`).
+            heldAt = nil
+        default:
+            break
+        }
+    }
+
+    // MARK: VoiceOver
+
+    override var accessibilityElements: [Any]? {
+        get { tiles }
+        set {}
+    }
+
+    override var isAccessibilityElement: Bool {
+        get { false }
+        set {}
+    }
+
+    // MARK: Tests
+
+    var tileViews: [SidebarTileView] { tiles }
+}
+
+/// One tile: its item's mark on a quiet rounded square, lit under a finger
+/// and while its screen is shown, and what the item's row says in its
+/// top corner. Large, an avatars widget's: the bot's picture over its name.
+/// Each half of a split's row in a card is one too, its mark first and its
+/// name drawn by the row (`SidebarItemView.halves`).
+@MainActor
+final class SidebarTileView: UIView {
+    enum Look: Equatable {
+        case icon, avatar
+        /// Half of a split's row, on the card's own ground until it is lit.
+        case half(leading: Bool)
+    }
+
+    private let fill = UIView()
+    private let glyphTile = UIView()
+    private let picture = UIImageView()
+    private let placeholder = AvatarPlaceholderSlot()
+    private let markPicture = MarkPicture()
+    private let signal = WorkingSignalView()
+    private let corner = UIImageView()
+    private let dot = UIView()
+    private let name = UILabel()
+    private var row: Row?
+    private var shownMark: Row.Mark?
+    private var look = Look.icon
+    private var large: Bool { look == .avatar }
+    private var isHalf: Bool { if case .half = look { true } else { false } }
+
+    var selected = false { didSet { if selected != oldValue { applyFill() } } }
+    var pressed = false { didSet { if pressed != oldValue { applyFill() } } }
+    var onScreen = true { didSet { signal.onScreen = onScreen } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        fill.layer.cornerRadius = SidebarTilesLayout.radius
+        fill.layer.cornerCurve = .continuous
+        glyphTile.layer.cornerRadius = GroupedSidebarMetrics.tileRadius
+        glyphTile.layer.cornerCurve = .continuous
+        picture.clipsToBounds = true
+        picture.layer.cornerCurve = .continuous
+        placeholder.liveHost = picture
+        corner.contentMode = .center
+        dot.layer.cornerRadius = Metrics.newDot / 2
+        name.font = .systemFont(ofSize: SidebarTilesLayout.Avatar.nameSize, weight: .medium)
+        name.textAlignment = .center
+        name.lineBreakMode = .byTruncatingTail
+        name.isHidden = true
+        for view in [fill, glyphTile, picture, signal, corner, dot, name] { addSubview(view) }
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Whether `row` says something in a half's status slot.
+    nonisolated static func hasBadge(_ row: Row) -> Bool {
+        row.status != .none || row.unread || row.isNew || row.badge != .none || row.formAlert != nil
+    }
+
+    func apply(_ row: Row, look: Look, selected: Bool, images: Images?) {
+        self.row = row
+        self.selected = selected
+        let resized = look != self.look
+        self.look = look
+        // A half's corners are its card's (`round`).
+        if !isHalf { fill.layer.cornerRadius = large ? SidebarTilesLayout.Avatar.radius : SidebarTilesLayout.radius }
+        name.isHidden = !large
+        name.text = row.label
+        name.textColor = UIColor(Palette.rowText)
+        if resized || shownMark != row.mark || glyphTile.isHidden == (RowView.tint(row) != nil) { applyMark(row, images: images) }
+        let tint = RowView.tint(row)
+        glyphTile.backgroundColor = tint.map { UIColor($0.fill) }
+        if picture.contentMode == .center { picture.tintColor = tint.map { UIColor($0.ink) } ?? UIColor(Palette.rowText) }
+        signal.apply(working: row.status == .working)
+        switch row.status {
+        case .awaitingInput: corner.image = Glyphs.image("question", size: Metrics.questionGlyph)
+        case .waiting: corner.image = Glyphs.image("clock", size: Metrics.clockGlyph)
+        default: corner.image = nil
+        }
+        corner.tintColor = UIColor(Palette.rowText)
+        dot.isHidden = row.status == .working || corner.image != nil || !(isHalf ? Self.hasBadge(row) : row.unread || row.isNew || row.badge != .none)
+        dot.backgroundColor = UIColor(row.badge == .none ? Palette.rowNewDot : Palette.badgeMentionFill)
+        accessibilityLabel = row.label
+        accessibilityIdentifier = isHalf ? "half:\(row.label)" : "tile:\(row.label)"
+        var value: [String] = []
+        if row.status == .working { value.append(Strings.workingRow) }
+        if row.unread || row.isNew { value.append(Strings.newRow) }
+        accessibilityValue = value.isEmpty ? nil : value.joined(separator: ", ")
+        accessibilityTraits = selected ? [.button, .selected] : .button
+        applyFill()
+        setNeedsLayout()
+    }
+
+    private func applyFill() {
+        fill.backgroundColor = selected || pressed ? UIColor(Palette.groupedCellHighlight) : isHalf ? .clear : UIColor(Palette.groupedCard)
+    }
+
+    /// A half's lit fill keeps the corners of the card it is in.
+    func round(_ radius: CGFloat, _ corners: CACornerMask) {
+        fill.layer.cornerRadius = radius
+        fill.layer.maskedCorners = corners
+    }
+
+    private func applyMark(_ row: Row, images: Images?) {
+        shownMark = row.mark
+        markPicture.cancel()
+        placeholder.cancel()
+        picture.image = nil
+        picture.isHidden = false
+        picture.contentMode = .scaleAspectFill
+        let side = switch look {
+        case .icon: SidebarTilesLayout.mark
+        case .avatar: SidebarTilesLayout.Avatar.picture
+        case .half: Metrics.mark
+        }
+        let radius = large ? SidebarTilesLayout.Avatar.pictureRadius : GroupedSidebarMetrics.tileRadius
+        picture.layer.cornerRadius = radius
+        glyphTile.layer.cornerRadius = radius
+        glyphTile.isHidden = true
+        switch row.mark {
+        case .none, .seedling:
+            placeholder.show(seed: row.targetId ?? row.id, side: side) { [weak self] in self?.picture.image = $0 }
+        case .happy:
+            picture.image = ClayIconImages.chiefOfStaff
+        case .clay(let slug):
+            picture.contentMode = .scaleAspectFit
+            picture.layer.cornerRadius = 0
+            picture.image = ClayIconImages.image(slug)
+        case .glyph(let name):
+            glyphTile.isHidden = RowView.tint(row) == nil
+            picture.contentMode = .center
+            picture.layer.cornerRadius = 0
+            picture.image = Glyphs.image(name, size: glyphTile.isHidden ? Metrics.glyph : GroupedSidebarMetrics.tileGlyph)
+        case .placeholder(let seed):
+            placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
+        case .image(let path, let thumbhash):
+            markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        fill.frame = bounds
+        let mark = switch look {
+        case .icon: SidebarTilesLayout.mark(in: bounds)
+        case .avatar: SidebarTilesLayout.avatar(in: bounds)
+        case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
+        }
+        picture.frame = mark
+        glyphTile.frame = mark
+        name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
+        // What the row says stands in the tile's top right, or at a half's end.
+        let badge = switch look {
+        case .icon, .avatar: SidebarTilesLayout.badge(in: bounds)
+        case .half(let leading): SidebarSplitLayout.badge(in: bounds, leading: leading)
+        }
+        corner.frame = badge
+        signal.frame = SidebarTilesLayout.centered(Metrics.workingSignal, in: badge)
+        dot.frame = SidebarTilesLayout.centered(CGSize(width: Metrics.newDot, height: Metrics.newDot), in: badge)
+    }
+
+    /// The tile as it rests, drawn once, for a carry's picture.
+    func picture(scale: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
+            drawHierarchy(in: bounds, afterScreenUpdates: true)
+        }
+    }
+}
+#endif

@@ -17,7 +17,9 @@ import com.slopus.happy.camera.cameraPresent
 
 /** What one scan came back with. */
 sealed interface ScanResult {
-    data class Scanned(val value: String) : ScanResult
+    data class Scanned(val value: String) : ScanResult {
+        override fun toString() = "Scanned(…)"
+    }
     data object Cancelled : ScanResult
 
     /** No camera on this device, or it failed: [reason] says which, the flows say it in words. */
@@ -57,9 +59,9 @@ enum class ScanFailure {
 }
 
 /**
- * Reads one QR code. Frames go in on the scanner's side; only the decoded
- * text comes out, so everything after the scan is tested on the JVM with a
- * fake.
+ * Reads one QR code or the colorful H. Only the decoded text (for the H,
+ * a verified computer sign-in link) comes out, so everything after the scan
+ * is tested on the JVM with a fake.
  */
 fun interface QrScanner {
     suspend fun scan(request: ScanRequest): ScanResult
@@ -67,7 +69,7 @@ fun interface QrScanner {
 
 /**
  * Our own scanner: [QrScannerActivity], a full-screen CameraX preview whose
- * frames ZXing decodes ([QrAnalyzer]), so it works without Google Play
+ * frames ZXing and Happy Prism decode ([QrAnalyzer]), so it works without Google Play
  * services. It asks for the camera itself; a phone without a camera fails at
  * once, and the flows then ask for the link.
  */

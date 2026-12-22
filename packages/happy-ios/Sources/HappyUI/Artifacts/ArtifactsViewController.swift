@@ -19,6 +19,9 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private let thumbnails: ArtifactThumbnails
     let list = CardListView()
     private lazy var searchController = UISearchController(searchResultsController: nil)
+    private let sections = UISegmentedControl(items: [Strings.Artifacts.title, Strings.Spaces.title])
+    private var spaceAccess: Watch?
+    private var spaces: SpacesViewController?
     private var pipeline: ApplyPipeline<ArtifactListInput, Applied, Output>?
     private var headerWatch: Watch?
     private var following: Task<Void, Never>?
@@ -26,6 +29,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private var accessWatch: Watch?
     /// What the rows on screen show, by ID.
     private(set) var artifacts: [String: ArtifactSummary] = [:]
+    /// Opened on Spaces where the server has them (the New Tab page's Go to).
+    private let opensOnSpaces: Bool
 
     struct Applied: Sendable {
         var items: [String: CardItem] = [:]
@@ -41,8 +46,9 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
-    init(session: Session) {
+    init(session: Session, opensOnSpaces: Bool = false) {
         self.session = session
+        self.opensOnSpaces = opensOnSpaces
         feed = session.engine.artifacts
         thumbnails = ArtifactThumbnails(session: session)
         super.init(nibName: nil, bundle: nil)
@@ -89,7 +95,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             // Read whenever the screen opens, connected or not.
             await feed.refresh()
         }
-        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
+        registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.updateInput()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
@@ -97,7 +103,53 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             self?.navigationItem.title = Strings.HeaderStatus.title(state) ?? Strings.Artifacts.title
         }
         accessWatch = session.watchAccess { [weak self] in self?.showNew() }
+        sections.accessibilityIdentifier = "artifacts-sections"
+        sections.selectedSegmentIndex = opensOnSpaces ? 1 : 0
+        sections.addAction(UIAction { [weak self] _ in self?.showSection() }, for: .valueChanged)
+        spaceAccess = session.watch { [weak self] snapshot in
+            guard let self else { return }
+            let available = snapshot.references.servesSpaces
+            guard (navigationItem.titleView === sections) != available else { return }
+            navigationItem.titleView = available ? sections : nil
+            if !available {
+                sections.selectedSegmentIndex = 0
+                showSection()
+            } else if sections.selectedSegmentIndex == 1 {
+                showSection()
+            }
+        }
         showNew()
+    }
+
+    /// Both catalogs share the bar, search field, and navigation stack. Only
+    /// keep a live Spaces subscription while that section is on screen.
+    private func showSection() {
+        let showSpaces = sections.selectedSegmentIndex == 1 && session.snapshot.references.servesSpaces
+        guard showSpaces != (spaces != nil) else { return }
+        list.isHidden = showSpaces
+        if showSpaces {
+            let panel = SpacesViewController(session: session)
+            spaces = panel
+            addChild(panel)
+            panel.view.frame = view.bounds
+            view.addSubview(panel.view)
+            panel.didMove(toParent: self)
+            HeaderBar.edge(panel.list.edge, in: self)
+            navigationItem.rightBarButtonItem = panel.reloadItem
+            searchController.searchBar.placeholder = Strings.Spaces.search
+            searchController.searchBar.searchTextField.accessibilityIdentifier = "spaces-search-field"
+            searchController.searchResultsUpdater = panel
+            panel.updateSearchResults(for: searchController)
+        } else {
+            spaces?.willMove(toParent: nil)
+            spaces?.view.removeFromSuperview()
+            spaces?.removeFromParent()
+            spaces = nil
+            navigationItem.rightBarButtonItem = nil
+            setUpBar()
+            updateInput()
+            showNew()
+        }
     }
 
     /// "New", where the computer makes todo lists and documents and the
@@ -106,6 +158,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         Task { [weak self] in
             guard let self else { return }
             let menu = await actions.newMenu { [weak self] artifact in self?.open(artifact) }
+            guard spaces == nil else { return }
             guard let menu else {
                 navigationItem.rightBarButtonItem = nil
                 return
@@ -144,6 +197,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        spaces?.view.frame = view.bounds
         list.maxWidth = ContentWidth.maxWidth
         list.frame = view.bounds
         let safe = view.safeAreaInsets
@@ -160,6 +214,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
         input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
         input.dark = traitCollection.userInterfaceStyle == .dark
+        input.theme = traitCollection.theme
         input.query = searchController.searchBar.text ?? ""
         input.now = Date()
         return input
@@ -174,6 +229,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
             input.scale = next.scale
             input.displayScale = next.displayScale
             input.dark = next.dark
+            input.theme = next.theme
             input.query = next.query
             input.now = next.now
             input.words = next.words
@@ -222,7 +278,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private func menu(_ id: String) -> UIMenu? {
         guard let artifact = artifacts[id] else { return nil }
         let title = artifact.title.isEmpty ? Strings.untitledArtifact : artifact.title
-        let link = CopyLinkItem.action(.reference(.init(kind: .artifact, id: id)), instanceId: session.instanceId, identifier: "artifact-copy-link")
+        let link = CopyLinkItem.action(.reference(.init(kind: .artifact, id: id)), in: session, identifier: "artifact-copy-link")
         return UIMenu(children: [
             UIAction(title: Strings.Artifacts.open, image: Glyphs.image("chevron-forward", size: 20)) { [weak self] _ in self?.open(id) },
             UIAction(title: Strings.Artifacts.copyTitle, image: Glyphs.image("copy-outline", size: 20)) { _ in UIPasteboard.general.string = title },

@@ -76,7 +76,7 @@ final class StartUITests: XCTestCase {
         let local = app.buttons["start-toggle-self-hosted"]
         XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
         XCTAssertEqual(local.label, "Self Hosted")
-        XCTAssertEqual(cloud.label, "Happy Cloud, Beta")
+        XCTAssertEqual(cloud.label, "Cloud, Beta")
         XCTAssertTrue(local.isSelected, "Self Hosted is chosen first")
         XCTAssertLessThan(local.frame.maxX, cloud.frame.minX + 1, "Self Hosted comes first")
         XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
@@ -90,8 +90,8 @@ final class StartUITests: XCTestCase {
 
         cloud.tap()
         XCTAssertTrue(cloud.isSelected)
-        XCTAssertEqual(start.label, "Sign in to Happy Cloud")
-        XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 4", "the toggle changed the slides")
+        XCTAssertEqual(start.label, "Continue")
+        XCTAssertTrue((app.pageIndicators["start-dots"].value as? String)?.hasSuffix(" of 4") == true, "the toggle changed the slides")
         assertOrAndScan(under: start)
         pause(1)
         capture("start-cloud")
@@ -101,7 +101,7 @@ final class StartUITests: XCTestCase {
             XCTAssertTrue(welcome.waitForExistence(timeout: 10))
             XCTAssertFalse(app.buttons["install-desktop-scan"].exists)
             XCTAssertTrue(app.staticTexts["Programmable permissions"].exists || app.staticTexts["Happy Cloud"].exists, "the sign-in has no Cloud slides")
-            XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 5", "the sign-in's own five slides")
+            XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 6", "the sign-in's own six slides")
             pause(1.5)
             capture("cloud-welcome")
             if round == 0 {
@@ -127,10 +127,28 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(local.isSelected)
         XCTAssertEqual(start.label, "Pair my computer")
         start.tap()
-        XCTAssertTrue(app.buttons["install-desktop-scan"].waitForExistence(timeout: 10))
+        let scan = app.buttons["install-desktop-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        XCTAssertEqual(scan.label, "Scan QR code")
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
-        capture("self-hosted-path")
+        XCTAssertTrue(app.descendants(matching: .any)["install-desktop-site"].label.hasSuffix("happy.engineering"))
+        XCTAssertTrue(app.staticTexts["Follow setup until you see a QR code."].exists)
+        XCTAssertFalse(app.buttons["install-desktop-paste"].exists, "no Paste a link")
+        let note = app.staticTexts["install-desktop-no-computer"]
+        let phone = app.buttons["install-desktop-phone"]
+        XCTAssertEqual(note.label, "No computer handy?")
+        XCTAssertEqual(phone.label, "Continue on this phone")
+        XCTAssertLessThanOrEqual(scan.frame.maxY, note.frame.minY)
+        XCTAssertLessThanOrEqual(note.frame.maxY, phone.frame.minY)
+        XCTAssertEqual(phone.frame.width, scan.frame.width, accuracy: 0.5)
+        pause(1)
+        capture("open-happy-on-your-computer")
+
+        phone.tap()
+        XCTAssertTrue(app.buttons["cloud-github"].waitForExistence(timeout: 10), "Continue on this phone opened no Cloud sign-in")
+        capture("cloud-welcome")
     }
+
 
     /// "or", faint, then Scan QR code, under Start, as wide as it.
     private func assertOrAndScan(under start: XCUIElement) {
@@ -167,10 +185,42 @@ final class StartUITests: XCTestCase {
         }
     }
 
+    /// Happy Desktop's Cloud code for this phone, from the scanner on the
+    /// first screen and typed in ⋯'s Enter link manually: straight to
+    /// Confirm on your computer, with Cancel. The retired approval code
+    /// says it is no longer used.
+    func testCloudCodeFromScannerAndManualEntry() {
+        let code = "https://link.happy.page/#1/phone?" + String(repeating: "A", count: 43)
+        app.launchEnvironment["HAPPY_SIMULATED_SCAN"] = code
+        app.launch()
+        let start = app.buttons["start-button"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        app.buttons["start-scan"].tap()
+        let cancel = app.buttons["phone-pairing-cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Confirm on your computer"].exists || app.staticTexts["Couldn’t sign in"].exists)
+        pause(1)
+        capture("phone-pairing")
+        cancel.tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+
+        start.tap()
+        app.buttons["install-desktop-more"].tap()
+        let enter = app.buttons["Enter link manually"]
+        XCTAssertTrue(enter.waitForExistence(timeout: 5), "manual entry is out of reach")
+        enter.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(code)
+        app.alerts.buttons["Continue"].tap()
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+    }
+
     func testStartItsMenuRestoreAndTheScanner() {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")
-        XCTAssertFalse(app.navigationBars.firstMatch.exists, "the first screen has no bar")
+        XCTAssertTrue(app.navigationBars.firstMatch.exists)
         pause(1)
         capture("1-start")
 
@@ -224,7 +274,8 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         let site = app.links["install-desktop-site"]
         XCTAssertTrue(site.exists, "happy.engineering is missing")
-        XCTAssertEqual(site.label, "Download from happy.engineering")
+        XCTAssertEqual(site.label, "Download Happy on your computer from happy.engineering")
+        XCTAssertTrue(app.staticTexts["Follow setup until you see a QR code."].exists)
         pause(3.5)
         capture("4-install-desktop")
         app.buttons["install-desktop-more"].tap()

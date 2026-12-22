@@ -5,24 +5,24 @@ import HappyCore
 extension Strings {
     enum PolicyDocuments {
         static func title(_ document: PolicyDocument) -> String {
-            document == .instructions ? "Instructions" : "Security Policy"
+            document == .instructions ? L.native_policyDocuments_title : L.native_policyDocuments_title_2
         }
         static func about(_ document: PolicyDocument) -> String {
             document == .instructions
-                ? "Every agent on this server follows these instructions (AGENTS.md)."
-                : "Every agent on this server must follow this security policy (SECURITY.md)."
+                ? L.native_policyDocuments_about
+                : L.native_policyDocuments_about_2
         }
-        static let ownersOnly = "Only owners can change this. Agents can’t."
-        static let empty = "Nothing here yet."
-        static let save = "Save"
-        static let loading = "Loading…"
-        static let loadFailed = "Couldn’t load this."
-        static let tryAgain = "Try Again"
-        static let saveFailed = "Couldn’t save. Try again."
-        static let notAllowed = "Only owners can change this."
-        static func tooLong(_ limit: Int) -> String { "Too long: the server keeps up to \(limit / 1024) KB." }
-        static let discardTitle = "Discard your changes?"
-        static let discard = "Discard"
-        static let keepEditing = "Keep Editing"
+        static var ownersOnly: String { L.native_policyDocuments_ownersOnly }
+        static var empty: String { L.native_policyDocuments_empty }
+        static var save: String { L.native_policyDocuments_save }
+        static var loading: String { L.native_policyDocuments_loading }
+        static var loadFailed: String { L.native_policyDocuments_loadFailed }
+        static var tryAgain: String { L.native_policyDocuments_tryAgain }
+        static var saveFailed: String { L.native_policyDocuments_saveFailed }
+        static var notAllowed: String { L.native_policyDocuments_notAllowed }
+        static func tooLong(_ limit: Int) -> String { L.native_policyDocuments_tooLong(limit: limit / 1024) }
+        static var discardTitle: String { L.native_policyDocuments_discardTitle }
+        static var discard: String { L.native_policyDocuments_discard }
+        static var keepEditing: String { L.native_policyDocuments_keepEditing }
     }
 }

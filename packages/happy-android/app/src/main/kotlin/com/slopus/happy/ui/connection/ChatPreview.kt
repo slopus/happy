@@ -298,7 +298,7 @@ fun BoxScope.ChatPreviewOverlay(
     if (screen == Size.Zero) return
     // The card grows from the row: its centre from the row's, its scale from nothing.
     val distance = card.center.y - held.source.center.y
-    val title = held.row.title ?: stringResource(R.string.session_new_chat)
+    val title = held.row.shownTitle()
     Box(
         Modifier
             .offset { IntOffset(card.left.toInt(), card.top.toInt()) }
@@ -376,14 +376,17 @@ fun BoxScope.ChatPreviewOverlay(
  * conversation's newest messages resting at the card's foot, the newest
  * read from its start, under the name in a glass capsule; older messages
  * go in under the card's own ground above the capsule's foot. Nothing in
- * it is touched, and nothing it shows is marked read.
+ * it is touched, and nothing it shows is marked read. [bubbles]: Always use
+ * bubbles, on the wallpaper's ground.
  */
 @Composable
-fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: BubblePalette, actions: ConversationRowActions) {
+fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: BubblePalette, actions: ConversationRowActions, bubbles: Boolean = false) {
     val colors = HappyTheme.colors
     val density = LocalDensity.current
     val listState = rememberLazyListState()
-    val glass = rememberGlassSource(colors.surface)
+    val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
+    val shown = remember(state.rows, state.times, bubbles) { if (bubbles) com.slopus.happy.ui.conversation.AgentBubbles.of(state.rows, state.times) else com.slopus.happy.ui.conversation.AgentBubbles(state.rows, emptyMap()) }
+    val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     val listTop = ChatPreviewSpec.pillTop + ChatPreviewSpec.pillHeight + ChatPreviewSpec.listGap
     // The card rests on the newest message, also once the computer's come after the kept ones (the list would
@@ -396,7 +399,7 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
         val room = info.viewportEndOffset - info.viewportStartOffset - info.beforeContentPadding - info.afterContentPadding
         if (newest.size > room) listState.requestScrollToItem(0, newest.size - room)
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(if (bubbles) Modifier.background(ground) else Modifier)) {
         if (!state.loaded && state.rows.isEmpty()) {
             CircularProgressIndicator(
                 Modifier.align(Alignment.Center).size(16.dp).testTag(ChatPreviewTags.LOADING),
@@ -411,8 +414,8 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
             contentPadding = PaddingValues(top = listTop, bottom = ChatPreviewSpec.listGap),
             modifier = Modifier.fillMaxSize().glassSource(glass).testTag(ChatPreviewTags.LIST),
         ) {
-            items(state.rows, key = ConversationRow::key, contentType = { it::class }) { row ->
-                ConversationRowView(row, bubble, actions)
+            items(shown.rows, key = ConversationRow::key, contentType = { it::class }) { row ->
+                ConversationRowView(row, bubble, actions, run = shown.runs[row.key])
             }
         }
         // The ground over what scrolled under the name: whole to the capsule's foot, gone 24 under it.
@@ -425,7 +428,7 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
                 Modifier
                     .fillMaxWidth()
                     .height(opaque)
-                    .background(Brush.verticalGradient(0f to colors.surface, stop to colors.surface, 1f to colors.surface.copy(alpha = 0f))),
+                    .background(Brush.verticalGradient(0f to ground, stop to ground, 1f to ground.copy(alpha = 0f))),
             )
         }
         Box(

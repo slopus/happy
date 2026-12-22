@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Esta mensagem não está disponível</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reação</item>
+        <item quantity="many">%2$s: %1$d reações</item>
+        <item quantity="other">%2$s: %1$d reações</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">e mais %d</item>
+        <item quantity="many">e mais %d</item>
+        <item quantity="other">e mais %d</item>
+    </plurals>
+    <string name="conversation_pinned">Fixado</string>
+    <string name="conversation_pinned_of">Fixado · %1$d de %2$d</string>
+    <string name="conversation_pins_title">Mensagens fixadas</string>
+    <string name="conversation_pins_too_many">Aqui podem ser fixadas até 50 mensagens</string>
+    <string name="conversation_typing_one">%1$s está escrevendo…</string>
+    <string name="conversation_typing_two">%1$s e %2$s estão escrevendo…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d pessoa está escrevendo…</item>
+        <item quantity="many">%d pessoas estão escrevendo…</item>
+        <item quantity="other">%d pessoas estão escrevendo…</item>
+    </plurals>
+    <string name="receipts_read">Lido</string>
+    <string name="receipts_info">Info</string>
+    <string name="receipts_read_by_agent">Lido pelo agente</string>
+    <string name="receipts_read_by_agent_at">Lido pelo agente · %1$s</string>
+    <string name="receipts_read_by">Lido por %1$s</string>
+    <string name="receipts_read_by_at">Lido por %1$s · %2$s</string>
+    <string name="receipts_none">Ainda não lido</string>
+    <string name="receipts_off">As confirmações de leitura estão desativadas nesta conversa</string>
+    <string name="receipts_failed">Não foi possível carregar quem leu esta mensagem</string>
+    <string name="receipts_conversation">Confirmações de leitura</string>
+    <string name="receipts_conversation_footer">Mostra quem leu cada mensagem. Se desativar, as confirmações de leitura ficam ocultas para todo mundo nesta conversa.</string>
+    <string name="receipts_send">Enviar confirmações de leitura</string>
+    <string name="receipts_send_footer">Se estiver desativado, as outras pessoas não verão quando você leu as mensagens delas.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">mais %d</item>
+        <item quantity="many">mais %d</item>
+        <item quantity="other">mais %d</item>
+    </plurals>
+    <string name="server_settings_title">Servidor</string>
+    <string name="server_settings_failed">Não foi possível carregar as configurações do servidor.</string>
+    <string name="server_settings_save_failed">Não foi possível salvar a alteração. Tente novamente.</string>
+    <string name="server_receipts_footer">Mostra quando as mensagens foram lidas, pelo agente ou por outras pessoas. Desativado, cada mensagem mostra um só tique.</string>
+    <string name="server_read_times">Manter horários de leitura</string>
+    <string name="server_read_times_footer">Por quanto tempo o horário em que alguém leu uma mensagem é mantido. Leituras mais antigas continuam contando; só o horário some.</string>
+    <string name="server_read_times_none">Não manter</string>
+    <string name="server_read_times_year">1 ano</string>
+    <string name="server_small_group">Horários de leitura em conversas de até</string>
+    <string name="server_small_group_footer">Em conversas maiores, aparece quem leu uma mensagem, mas não quando.</string>
+    <string name="server_default">%1$s (padrão)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d dia</item>
+        <item quantity="many">%d dias</item>
+        <item quantity="other">%d dias</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s membro</item>
+        <item quantity="many">%s membros</item>
+        <item quantity="other">%s membros</item>
+    </plurals>
+</resources>

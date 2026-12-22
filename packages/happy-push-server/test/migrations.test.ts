@@ -48,3 +48,32 @@ describe('0002_expo_provider', () => {
         expect(() => insert.run('d', 'd4', 'ios', 'expo')).toThrow(/UNIQUE constraint failed/);
     });
 });
+
+describe('0003_voip_kind', () => {
+    it('keeps every installation standard and lets a voip one live beside it', () => {
+        const db = new DatabaseSync(':memory:');
+        db.exec(migration('0001_init.sql'));
+        db.exec(migration('0002_expo_provider.sql'));
+        const insert = db.prepare(
+            `INSERT INTO devices (id, app_id, device_id, platform, provider, environment, push_token, created_at, updated_at)
+             VALUES (?, 'app', ?, ?, ?, 'production', ?, 0, 0)`
+        );
+        insert.run('a', 'd1', 'ios', 'apns', 'tok-a');
+        insert.run('b', 'd2', 'android', 'fcm', 'tok-b');
+
+        db.exec(migration('0003_voip_kind.sql'));
+
+        expect(db.prepare('SELECT id, kind FROM devices ORDER BY id').all().map((row) => ({ ...row }))).toEqual([
+            { id: 'a', kind: 'standard' },
+            { id: 'b', kind: 'standard' },
+        ]);
+        const voip = db.prepare(
+            `INSERT INTO devices (id, app_id, device_id, platform, provider, kind, environment, push_token, created_at, updated_at)
+             VALUES (?, 'app', ?, ?, ?, ?, 'production', ?, 0, 0)`
+        );
+        expect(() => voip.run('c', 'd1', 'ios', 'apns', 'voip', 'tok-c')).not.toThrow();
+        expect(() => voip.run('d', 'd1', 'ios', 'apns', 'voip', 'tok-d')).toThrow(/UNIQUE constraint failed/);
+        expect(() => voip.run('e', 'd2', 'android', 'fcm', 'voip', 'tok-e')).toThrow(/CHECK constraint failed/);
+        expect(() => voip.run('f', 'd3', 'ios', 'apns', 'alert', 'tok-f')).toThrow(/CHECK constraint failed/);
+    });
+});

@@ -55,10 +55,14 @@ class PairingLink private constructor(
 
     companion object {
         const val PREFIX = "happy://direct?"
+        const val WEB_PREFIX = "${com.slopus.happy.agent.HappyShareLinks.PREFIX}1/direct?"
+
+        /** The system camera, scanner and paste all feed the same bundle to the pairing verifier. */
+        fun canonical(text: String): String = if (text.startsWith(WEB_PREFIX)) PREFIX + text.removePrefix(WEB_PREFIX) else text
 
         /** Throws [AgentConnectionException]: InvalidCode, UpdateRequired or Expired. */
         fun parse(raw: String, nowMillis: Long = System.currentTimeMillis()): PairingLink {
-            val text = raw.trim()
+            val text = canonical(raw.trim())
             fun invalid(): Nothing = throw AgentConnectionException(AgentConnectionException.Reason.InvalidCode)
             if (!text.startsWith(PREFIX) || text.length > 16384) invalid()
             val bytes = CanonicalBase64Url.decode(text.removePrefix(PREFIX)) ?: invalid()

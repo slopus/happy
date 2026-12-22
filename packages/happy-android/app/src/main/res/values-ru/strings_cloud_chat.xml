@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">Сообщение</string>
+    <string name="cloud_chat_send">Отправить</string>
+    <string name="cloud_chat_complete">Готово</string>
+    <string name="cloud_chat_typing">Печатает…</string>
+    <string name="cloud_chat_read_failed">Не удалось загрузить разговор.</string>
+    <string name="cloud_chat_complete_failed">Не удалось завершить настройку сервера.</string>
+    <string name="cloud_chat_limited">Этот разговор достиг своего предела.</string>
+    <string name="cloud_chat_invalid">Этот ответ не принят.</string>
+    <string name="cloud_chat_gone">Разговор уже ушёл дальше этого вопроса.</string>
+    <string name="cloud_chat_too_long">Сообщение слишком длинное.</string>
+    <string name="cloud_chat_reconnecting">Переподключение…</string>
+    <!-- setup steps -->
+    <string name="cloud_chat_step_optional">Необязательно</string>
+    <string name="cloud_chat_step_required">Обязательно</string>
+    <string name="cloud_chat_step_done">Готово</string>
+    <string name="cloud_chat_step_skipped">Пропущено</string>
+    <string name="cloud_chat_step_skip">Пропустить</string>
+    <string name="cloud_chat_step_later">Позже</string>
+    <string name="cloud_chat_step_approved">Подтверждено на этом телефоне</string>
+    <string name="cloud_chat_step_continued">Продолжение ниже</string>
+    <string name="cloud_chat_step_working">Выполняется</string>
+    <string name="cloud_chat_step_connecting">Подключение</string>
+    <string name="cloud_chat_step_connect_later">Подключите позже в Настройках.</string>
+    <string name="cloud_chat_step_computer_title">Ваш компьютер</string>
+    <string name="cloud_chat_step_computer_busy">Сканирование</string>
+    <string name="cloud_chat_step_computer_waiting">Ждём ваш компьютер</string>
+    <string name="cloud_chat_step_inference_title">Аккаунт ИИ</string>
+    <string name="cloud_chat_step_inference_body">Войдите один раз в браузере. Агенты будут работать на вашем тарифе ChatGPT.</string>
+    <string name="cloud_chat_step_inference_primary">Войти через ChatGPT</string>
+    <string name="cloud_chat_step_inference_busy">Вход</string>
+    <string name="cloud_chat_step_inference_waiting">Ждём ChatGPT</string>
+    <string name="cloud_chat_step_inference_skipped">Подключите позже в Настройках.</string>
+    <string name="cloud_chat_step_github_body">Откроется GitHub, где вы выберете аккаунт и репозитории для агентов.</string>
+    <string name="cloud_chat_step_github_primary">Подключить GitHub</string>
+    <string name="cloud_chat_step_github_waiting">Ждём GitHub</string>
+    <string name="cloud_chat_step_gitlab_body">Откроется GitLab, где вы войдёте и разрешите доступ к проектам.</string>
+    <string name="cloud_chat_step_gitlab_primary">Подключить GitLab</string>
+    <string name="cloud_chat_step_gitlab_waiting">Ждём GitLab</string>
+    <string name="cloud_chat_step_plugins_title">Инструменты</string>
+    <string name="cloud_chat_step_plugins_body">Откроется каждый сервис для входа. Другие можно добавить позже в Настройках.</string>
+    <string name="cloud_chat_step_plugins_primary">Выбрать инструменты</string>
+    <string name="cloud_chat_step_plugins_skipped">Добавьте их позже в Настройках.</string>
+    <string name="cloud_chat_step_teammates_title">Коллеги</string>
+    <string name="cloud_chat_step_teammates_body">Создаст ссылку-приглашение. Каждый входит под своим аккаунтом.</string>
+    <string name="cloud_chat_step_teammates_primary">Поделиться ссылкой</string>
+    <string name="cloud_chat_step_teammates_busy">Отправка</string>
+    <string name="cloud_chat_step_teammates_waiting">Создаём ссылку</string>
+    <string name="cloud_chat_step_teammates_skipped">Пригласите людей позже в Настройках.</string>
+    <string name="cloud_chat_step_other_body">Этот шаг выполняется в Happy Desktop или в Настройках.</string>
+    <string name="cloud_chat_step_other_skipped">Это есть в Настройках.</string>
+    <string name="cloud_chat_theme_use">Выбрать: %1$s</string>
+    <string name="cloud_chat_step_offline">Не удалось подключиться</string>
+    <string name="cloud_chat_step_computer_waiting_named">Ждём %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Подключаем ваш компьютер</string>
+    <string name="cloud_chat_step_computer_linking_named">Подключаем %1$s</string>
+    <string name="cloud_chat_step_computer_linked">Подключён %1$s</string>
+    <string name="cloud_chat_found_on">%1$s на %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s на вашем компьютере</string>
+    <string name="cloud_chat_found_key">API-ключ %1$s</string>
+    <string name="cloud_chat_found_looking">Ищем входы на %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Ищем входы на вашем компьютере…</string>
+    <string name="cloud_chat_found_none">На %1$s входов не найдено</string>
+    <string name="cloud_chat_found_none_yours">На вашем компьютере входов не найдено</string>
+    <string name="cloud_chat_found_import">Импорт</string>
+    <string name="cloud_chat_found_importing">Импорт…</string>
+    <string name="cloud_chat_found_imported">Импортировано</string>
+    <string name="cloud_chat_found_failed">Не удалось импортировать.</string>
+    <string name="cloud_chat_step_profile_title">Ваше имя</string>
+    <string name="cloud_chat_step_profile_body">Так вас будут видеть здесь коллеги и агенты.</string>
+    <string name="cloud_chat_step_profile_primary">Добавить имя</string>
+    <string name="cloud_chat_step_card_primary">Добавить карту</string>
+    <string name="cloud_chat_step_credit_primary">Пополнить баланс</string>
+    <string name="cloud_chat_step_payment_waiting">Ждём Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy уже на этом телефоне</string>
+    <string name="cloud_chat_found_sign_in">Вход в %1$s</string>
+    <string name="cloud_chat_step_inference_body_claude">Подключите аккаунт Claude, и агенты будут работать на вашем тарифе Claude.</string>
+    <string name="cloud_chat_step_inference_primary_claude">Подключить Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Ждём Claude</string>
+    <string name="cloud_chat_found_import_named">Импортировать %1$s</string>
+    <string name="cloud_chat_found_where">На %1$s</string>
+    <string name="cloud_chat_found_where_yours">На вашем компьютере</string>
+    <string name="cloud_chat_step_notifications_primary">Включить мобильные уведомления</string>
+    <string name="cloud_chat_step_notifications_skipped">Включите их позже в Настройках.</string>
+    <string name="cloud_chat_handoff_card_title">Happy на вашем компьютере</string>
+    <string name="cloud_chat_handoff_card_body">Пусть агенты работают с вашими файлами и приложениями прямо на компьютере.</string>
+    <string name="cloud_chat_handoff_continue">Продолжить на компьютере</string>
+    <string name="cloud_chat_handoff_title">Продолжите на компьютере</string>
+    <string name="cloud_chat_handoff_waiting_title">Продолжение на компьютере</string>
+    <string name="cloud_chat_handoff_waiting_body">Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово.</string>
+</resources>

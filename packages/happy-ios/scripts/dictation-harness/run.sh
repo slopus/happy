@@ -17,7 +17,10 @@ engine="${1:-analyzer}"
 locale="${2:-en-US}"
 text="${3:-$here/speech.txt}"
 voice="${4:-}"
-out="$(mktemp -d)"
+mkdir -p "$here/../../.context"
+out=$(mktemp -d "$here/../../.context/dictation.XXXXXXXX")
+trap 'rm -rf -- "$out"' EXIT
+export TMPDIR="$out" TMP="$out" TEMP="$out"
 swiftc -O -swift-version 6 -D DICTATION_HARNESS -o "$out/harness" \
   "$sources/HappyCore/Composer/DictationTranscript.swift" \
   "$sources/HappyCore/Record/DictationLanguage.swift" \

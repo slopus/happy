@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">запускает инструменты</string>
     <string name="agent_page_status_working">работает</string>
     <string name="agent_page_terminal_running">запущен</string>
-    <string name="agent_page_tokens">%1$s токенов</string>
     <string name="agent_page_details">Подробности</string>
     <string name="agent_page_provider">Провайдер</string>
     <string name="agent_page_parent">Запущен из</string>

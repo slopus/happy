@@ -3,7 +3,7 @@ import XCTest
 /// The iPhone's drawer on a Happy Cloud server (`-screen cluster`): ☰ in
 /// home's bar and a swipe in from the leading edge open it over every
 /// screen it opens, a pushed screen keeps its back swipe at the edge and
-/// opens it from a swipe further in, and the account
+/// across the screen, and the account
 /// switcher, in home's bar and at the drawer's top, opens the accounts'
 /// menu, which switches. With `HAPPY_PREVIEW_DIR` set, it writes the
 /// screens.
@@ -67,8 +67,8 @@ final class DrawerUITests: XCTestCase {
             keep("drawer-swiped-\(place.lowercased())")
         }
 
-        // A screen pushed over a place keeps its back swipe at the edge,
-        // and a swipe from inside opens the drawer over it.
+        // Over a pushed screen both iOS 26 gestures belong to Back.
+        // A swipe from inside opens the drawer again at the root.
         app.descendants(matching: .any)["row:space:Settings"].tap()
         waitShut(app)
         let appearance = app.descendants(matching: .any)["settings:appearance"]
@@ -82,12 +82,29 @@ final class DrawerUITests: XCTestCase {
         wait(for: [back], timeout: 5)
         appearance.tap()
         sleep(1)
-        swipeIn(app, from: 0.3)
-        XCTAssertTrue(list(app).waitForExistence(timeout: 5), "a swipe from inside didn't open the drawer over a pushed screen")
-        keep("drawer-swiped-pushed")
+        // A complete content pop, as in SwipeBackUITests. The short drawer
+        // gesture travels less than half a screen from this starting point.
+        let window = app.windows.firstMatch
+        func swipeAcross() {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(
+                forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)),
+                withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        swipeAcross()
+        XCTAssertFalse(list(app).exists, "a swipe from inside over a pushed screen opened the drawer")
+        if #available(iOS 26, *) {
+            let popped = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: appearance)
+            wait(for: [popped], timeout: 5)
+        } else {
+            swipeIn(app)
+            XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        }
+        swipeAcross()
+        XCTAssertTrue(list(app).waitForExistence(timeout: 5), "a swipe from inside didn't open the drawer at the root")
+        keep("drawer-swiped-root")
         app.descendants(matching: .any)["row:space:Settings"].tap()
         waitShut(app)
-        XCTAssertTrue(appearance.waitForExistence(timeout: 5), "Settings picked over its pushed screen isn't Settings")
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5), "picking Settings didn't return to Settings")
     }
 
     func testTheDrawersAccountSwitcherOpensTheAccountsMenu() {
@@ -109,7 +126,11 @@ final class DrawerUITests: XCTestCase {
     func testTheSwitcherSwitchesFromHomeAndFromTheDrawer() {
         let app = launch(["-accounts"])
         let face = app.navigationBars.buttons["account-switcher"].firstMatch
-        XCTAssertEqual(face.value as? String, "Acme")
+        // The offline computer can still be connecting when its face appears.
+        func showing(_ name: String) -> NSPredicate {
+            NSPredicate(format: "value IN %@", [name, "Connecting…, \(name)"])
+        }
+        XCTAssertTrue(showing("Acme").evaluate(with: face), "\(String(describing: face.value))")
         keep("switch-home-acme")
         face.tap()
         let globex = menuRow(app, "Globex")
@@ -117,7 +138,7 @@ final class DrawerUITests: XCTestCase {
         XCTAssertFalse(list(app).exists, "the face opened the drawer")
         keep("switch-menu-from-home")
         globex.tap()
-        let switched = expectation(for: NSPredicate(format: "value == 'Globex'"), evaluatedWith: app.navigationBars.buttons["account-switcher"].firstMatch)
+        let switched = expectation(for: showing("Globex"), evaluatedWith: app.navigationBars.buttons["account-switcher"].firstMatch)
         wait(for: [switched], timeout: 10)
         sleep(1)
         keep("switch-home-globex")
@@ -134,7 +155,7 @@ final class DrawerUITests: XCTestCase {
         XCTAssertTrue(acme.waitForExistence(timeout: 5), "the drawer's switcher didn't open the menu")
         keep("switch-menu-from-drawer")
         acme.tap()
-        let back = expectation(for: NSPredicate(format: "value == 'Acme'"), evaluatedWith: app.navigationBars.buttons["account-switcher"].firstMatch)
+        let back = expectation(for: showing("Acme"), evaluatedWith: app.navigationBars.buttons["account-switcher"].firstMatch)
         wait(for: [back], timeout: 10)
         XCTAssertFalse(list(app).exists, "the drawer stayed over the new home")
         sleep(1)

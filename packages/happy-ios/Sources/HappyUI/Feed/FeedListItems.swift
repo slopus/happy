@@ -24,6 +24,8 @@ struct FeedListInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: FeedWords
     var dates: Strings.Artifacts.DateWords
     var now = Date()
@@ -67,6 +69,7 @@ enum FeedListItems {
             case "image_series": return (.ionicons("albums-outline"), Palette.tileOrange, Palette.tileOrangeFill)
             case "video": return (.ionicons("film-outline"), Palette.tileRed, Palette.tileRedFill)
             case "gen_ui": return (.ionicons("apps-outline"), Palette.tileGreen, Palette.tileGreenFill)
+            case "model": return (.ionicons("cube-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
             default: return (.ionicons("document-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
             }
         }
@@ -264,6 +267,8 @@ struct FeedClustersInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: FeedWords
     /// A switch's size, measured on the main thread.
     var switchSize = CGSize(width: 51, height: 31)

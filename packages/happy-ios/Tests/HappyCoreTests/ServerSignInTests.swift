@@ -440,6 +440,21 @@ final class SignInRequiredTests: XCTestCase {
         let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: bare.body ?? Data()) as? [String: String])
         XCTAssertNil(sent["email"])
         XCTAssertEqual(sent["name"], "Steve")
+        // The onboarding chat's sign-in: an email alone still makes a name, so its steps aren't left dead.
+        await daemon.answer("/v0/profile", HTTP1Response(status: 200, body: Data(#"{"profile":{"name":null,"email":"sam.rivera+x@example.com","updatedAt":0,"version":"v0"}}"#.utf8)))
+        let fromEmail = await flow.someName(for: signedIn)
+        XCTAssertEqual(fromEmail, "Sam Rivera")
+        await daemon.answer("/v0/profile", HTTP1Response(status: 200, body: Data(#"{"profile":{"name":"Steve K","email":"s@example.com","updatedAt":0,"version":"v0"}}"#.utf8)))
+        let named = await flow.someName(for: signedIn)
+        XCTAssertEqual(named, "Steve K")
+    }
+
+    func testAProfileNameIsMadeFromAnEmail() {
+        XCTAssertEqual(ProfileName.from(email: "sam.rivera@example.com"), "Sam Rivera")
+        XCTAssertEqual(ProfileName.from(email: "kirill2003de+test@gmail.com"), "Kirill2003de")
+        XCTAssertEqual(ProfileName.from(email: "j_doe-smith@x.io"), "J Doe Smith")
+        XCTAssertNil(ProfileName.from(email: "12345@x.io"))
+        XCTAssertNil(ProfileName.from(email: ""))
     }
 
     func testHappyCloudServersAreNamedUnderTheBase() throws {
@@ -1375,7 +1390,11 @@ final class CloudInviteTests: XCTestCase {
             "https://user:pass@happybases.com/join#\(token)",
             "https://@happybases.com/join#\(token)",
             "https://happybases.com./join#\(token)",
-            "https://acme.happybases.com/join#\(token)",
+            // A server's own host takes `/join` alone (`CloudWebLinksTests`).
+            "https://acme.happybases.com/join/#\(token)",
+            "https://acme.happybases.com/#\(token)",
+            "https://acme.happybases.com:443/join#\(token)",
+            "https://api.happybases.com/join#\(token)",
             "https://happybases.com.evil.example/join#\(token)",
             "https://evil.example/join#\(token)",
             "https://evil.example/?next=https://happybases.com/join#\(token)",

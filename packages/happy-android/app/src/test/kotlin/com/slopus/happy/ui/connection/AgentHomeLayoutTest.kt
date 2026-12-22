@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toArgb
@@ -175,6 +176,31 @@ class AgentHomeLayoutTest {
     private fun show(feed: AgentFeed, status: AgentLinkStatus = AgentLinkStatus.Connected, dark: Boolean = false) =
         rule.setHappyContent(dark) { AgentHomeScreen("Studio", feed, status, accounts, actions) }
 
+    /** Every bot hidden on the desktop: Bots keeps its title and + where the person may make one, and says nothing where they may not. */
+    @Test
+    fun withEveryBotHiddenBotsKeepsItsPlusOnlyWhereABotCanBeMade() {
+        fun hidden(bot: String) = Wire.setting(com.slopus.happy.agent.DesktopSettings.BOT_PREFIX + bot, kotlinx.serialization.json.buildJsonObject { put("hidden", true) }, "v1")
+        val feed = feed(Wire.bootstrap(
+            bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
+            tasks = listOf(Wire.task("t1", "Fix login redirect", Wire.agent("at1"))),
+            memberships = listOf(Wire.membership("t1", "1")),
+            userSettings = listOf(hidden("b1")),
+        ))
+        var asked = 0
+        var canMake by androidx.compose.runtime.mutableStateOf(true)
+        rule.setHappyContent {
+            val shown = if (canMake) AgentHomeActions(onOpenConversation = {}, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {}, onNewBot = { asked++ }) else actions
+            AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, shown)
+        }
+        rule.onAllNodesWithTag(AgentHomeTags.row("agent-ab1")).assertCountEquals(0)
+        rule.node(HomeSectionTags.add("bots")).performClick()
+        assertEquals(1, asked)
+        canMake = false
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(HomeSectionTags.title("bots")).assertCountEquals(0)
+        rule.node(HomeSectionTags.title("tasks")).assertExists()
+    }
+
     @Test
     fun aPolicyVaultKeepsTheNormalRowAndOpensItsDocuments() {
         val policy = AgentFeedRow.Surface("policy", "Policy", "vault", locked = true)
@@ -195,7 +221,9 @@ class AgentHomeLayoutTest {
         assertDp("room above the first card", 8, top.height)
         assertBox("artifacts row", rule.node(AgentHomeTags.row("artifacts")).bounds, 0.dp, top.bottom, 411.dp, 48.dp)
         val bots = rule.node(AgentHomeTags.row("section-bots")).bounds
-        assertDp("the bots' card 24 after", 24, bots.height)
+        val botsTitle = rule.node(HomeSectionTags.title("bots")).bounds
+        assertDp("the bots' title 24 after", bots.top + 24.dp, botsTitle.top)
+        assertDp("the bots' title over their card", botsTitle.bottom, bots.bottom)
         val bot = rule.node(AgentHomeTags.row("agent-ab1")).bounds
         assertBox("bot row", bot, 0.dp, bots.bottom, 411.dp, 48.dp)
         rule.node(AgentHomeTags.row("agent-at1")).assertExists()
@@ -235,8 +263,10 @@ class AgentHomeLayoutTest {
         assertDp("compose at the end", list.right - 16.dp, compose.right)
         assertDp("compose at the bottom", list.bottom - 16.dp, compose.bottom)
         assertDp("compose is a 56 FAB", 56, compose.width)
-        // New work is "New thread" (was "New task", happy-ios 7a605f6ce).
-        rule.onNodeWithContentDescription("New thread", useUnmergedTree = true).assertExists()
+        // New work is "New Tab" (was "New thread", before that "New task").
+        // The FAB, and Recent's + over its card.
+        rule.onAllNodesWithContentDescription("New Tab", useUnmergedTree = true).assertCountEquals(2)
+        rule.node(HomeSectionTags.add("tasks")).assertExists()
         rule.node(AgentHomeTags.COMPOSE).performClick()
         rule.node(AgentHomeTags.SETTINGS).performClick()
         assertEquals(1, composed)
@@ -364,17 +394,18 @@ class AgentHomeLayoutTest {
     }
 
     @Test
-    fun eachSectionIsOneUntitledCardOfSingleLineRows() {
+    fun eachSectionIsOneTitledCardOfSingleLineRows() {
         show(feed())
         val single = with(rule.density) { AgentHomeSpec.TITLE_LINE.sp.toDp() }
         val titles = rule.onAllNodesWithTag(AgentHomeTags.ROW_TITLE, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(titles.isNotEmpty())
         titles.forEach { assertDp("every title is one line", single, with(rule.density) { it.boundsInRoot.height.toDp() }) }
-        // No section titles, and nothing said under a row's title.
-        for (text in listOf("Bots", "Tasks", "Task", "Waiting for your answer")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
-        // The tasks' card: 24 after the bots', three rows back to back, a hairline between each and none under the last.
+        // Every section under its title (Steve), and nothing said under a row's title.
+        for (text in listOf("Bots", "Recent", "Projects")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(1)
+        for (text in listOf("Tasks", "Task", "Waiting for your answer")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
+        // The tasks' card: 24 and its title after the bots', three rows back to back, a hairline between each and none under the last.
         val gap = rule.node(AgentHomeTags.row("section-tasks")).bounds
-        assertDp("cards stand 24 apart", 24, gap.height)
+        assertDp("cards stand 24 and a title apart", 24.dp + rule.node(HomeSectionTags.title("tasks")).bounds.height, gap.height)
         assertDp("after the bots' last row", rule.node(AgentHomeTags.row("agent-ab2")).bounds.bottom, gap.top)
         val rows = listOf("agent-at1", "agent-at2", "agent-at3").map { rule.node(AgentHomeTags.row(it)).bounds }
         assertDp("the card starts after its gap", gap.bottom, rows[0].top)
@@ -571,16 +602,16 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("appear")
         rule.waitForIdle()
         rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.APPEARANCE}")).assertExists()
-        // happy-ios 7a605f6ce: "New thread", and "New thread with a picture" opening new work with "+"'s sheet up.
-        rule.node(AgentSearchTags.FIELD).performTextReplacement("new thread")
-        rule.onNodeWithText("New thread with a picture").assertExists()
+        // happy-ios 7a605f6ce: "New Tab", and "New Tab with a picture" opening new work with "+"'s sheet up.
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("new tab")
+        rule.onNodeWithText("New Tab with a picture").assertExists()
         rule.node(AgentSearchTags.result("entry-new-work-picture")).performClick()
         assertEquals(1, composedWithPicture)
         // New work takes the screen, so the search gives it back first.
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.node(AgentHomeTags.SEARCH).performClick()
-        rule.node(AgentSearchTags.FIELD).performTextInput("new thread")
+        rule.node(AgentSearchTags.FIELD).performTextInput("new tab")
         rule.node(AgentSearchTags.result("entry-new-work")).performClick()
         assertEquals(1, composed)
         rule.waitForIdle()
@@ -604,7 +635,7 @@ class AgentHomeLayoutTest {
     @Test
     fun searchFindsSurfacesAndArtifactsAfterHomesRows() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         var reads = 0
         val sources = AgentSearchSources(
             surfaces = listOf(AgentSearchSources.Surface(AgentFeedRow.Surface("v2", "Plan for Q3", "vault"), joined = false)),
@@ -643,7 +674,7 @@ class AgentHomeLayoutTest {
     @Test
     fun whatTheDaemonFindsJoinsTheCard() {
         // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
-        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        assumeTrue(SurfaceType.VAULTS_ENABLED)
         val asked = mutableListOf<String>()
         val vaultItems = mutableListOf<String>()
         val opening = AgentHomeActions(onOpenConversation = { opened += it }, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {}, onOpenVaultItem = { surfaceId, id, folder, name -> vaultItems += "$surfaceId/$id/$folder/$name" })

@@ -71,6 +71,7 @@ object QrScannerTags {
     const val CLOSE = "qrScanner.close"
     const val VIEWFINDER = "qrScanner.viewfinder"
     const val HINT = "qrScanner.hint"
+    const val PROGRESS = "qrScanner.progress"
     const val EXPLANATION = "qrScanner.explanation"
     const val TORCH = "qrScanner.torch"
     const val DENIED = "qrScanner.denied"
@@ -91,7 +92,7 @@ object QrScannerSpec {
     val closeSize = 44.dp
     val closeIcon = 24.dp
     val closeTop = 10.dp
-    val closeEnd = 16.dp
+    val buttonInset = 16.dp
     val hintGap = 24.dp
     /** The explanation's gap under the close button. */
     val explanationGap = 16.dp
@@ -115,11 +116,12 @@ object QrScannerSpec {
  * Spec: no header (Steve's call for the scanner: rule 5's exception). The
  * camera fills the window edge to edge, under the transparent status and
  * navigation bars, black until it shows. A 44 round close button (white
- * 20%, white 24 ✕) sits 10 below the status bar and 16 from the right; it
+ * 20%, white 24 ✕) sits 10 below the status bar and 16 from the left; it
  * does what back does. Over the camera a 50% black scrim with a square cut
  * out, centred in the window: side min(260, width − 96, height − 48 × 2 −
  * 144), at least 120, its 2 white border rounded 24. The hint (15/20, white
- * 80%) is centred 24 below the square, 32 in from the sides. With a flash,
+ * 80%) is centred 24 below the square, 32 in from the sides. While an H
+ * is in view [PrismProgress] replaces the hint 16 below the square. With a flash,
  * a 56 round torch button (white 20%, white 26 bolt, filled while on) sits
  * centred 32 above the navigation bar; in a window wider than tall, where
  * the hint takes the room below, it sits centred 32 in from the end (past
@@ -129,7 +131,7 @@ object QrScannerSpec {
  * flash.
  *
  * Opened by Add with other [ways] in (iOS's QRScannerViewController
- * `moreButton`): a ⋮ in the close button's style, mirrored at the top left,
+ * `moreButton`): a ⋮ in the close button's style, mirrored at the top right,
  * opens them in a drop-down (enter a link, restore a Happy CLI account, the
  * Happy CLI server with a custom [serverLabel] under it); picking one is
  * [onWay]. They show with the camera refused too, so there is a way in
@@ -149,6 +151,8 @@ fun QrScannerScreen(
     serverLabel: String? = null,
     onWay: (ScannerWay) -> Unit = {},
     explanation: String? = null,
+    prismPages: Int = 0,
+    prismFailed: Boolean = false,
     preview: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).testTag(QrScannerTags.CAMERA)) {
@@ -202,18 +206,22 @@ fun QrScannerScreen(
                         .testTag(QrScannerTags.VIEWFINDER)
                         .border(QrScannerSpec.viewfinderStroke, Color.White, RoundedCornerShape(QrScannerSpec.viewfinderRadius)),
                 )
-                Text(
-                    text = stringResource(R.string.scan_hint),
-                    style = QrScannerSpec.hint,
-                    color = Color.White.copy(alpha = 0.8f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = top + side + QrScannerSpec.hintGap)
-                        .fillMaxWidth()
-                        .testTag(QrScannerTags.HINT)
-                        .padding(horizontal = QrScannerSpec.hintPadding),
-                )
+                if (prismPages in 1..4) {
+                    PrismProgress(prismPages, Modifier.align(Alignment.TopCenter).offset(y = top + side + 16.dp))
+                } else {
+                    Text(
+                        text = stringResource(if (prismFailed) R.string.scan_h_failed else R.string.scan_hint),
+                        style = QrScannerSpec.hint,
+                        color = Color.White.copy(alpha = 0.8f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = top + side + QrScannerSpec.hintGap)
+                            .fillMaxWidth()
+                            .testTag(QrScannerTags.HINT)
+                            .padding(horizontal = QrScannerSpec.hintPadding),
+                    )
+                }
                 if (torchOn != null) {
                     RoundIconButton(
                         icon = if (torchOn) Ionicon.Flash else Ionicon.FlashOutline,
@@ -245,18 +253,18 @@ fun QrScannerScreen(
             role = Role.Button,
             onClick = onBack,
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = QrScannerSpec.closeTop, end = QrScannerSpec.closeEnd)
+                .padding(top = QrScannerSpec.closeTop, start = QrScannerSpec.buttonInset)
                 .size(QrScannerSpec.closeSize)
                 .testTag(QrScannerTags.CLOSE),
         )
         if (ways.isNotEmpty()) {
             Box(
                 Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopEnd)
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = QrScannerSpec.closeTop, start = QrScannerSpec.closeEnd),
+                    .padding(top = QrScannerSpec.closeTop, end = QrScannerSpec.buttonInset),
             ) {
                 var open by remember { mutableStateOf(false) }
                 RoundIconButton(

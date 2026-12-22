@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -128,6 +129,16 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     /** Whether the sidebar opened [entry] as the root (or it took such a root's place). */
     internal fun opened(entry: NavBackStackEntry): Boolean = entry.id in marked || entry.opened
 
+    /** The entries whose page takes every sideways drag ([HoldsSidewaysDrags]). */
+    private var holding by mutableStateOf(emptySet<String>())
+
+    /** Whether [entry]'s page takes every sideways drag, so the shell's swipe back leaves it alone. */
+    internal fun holdsDrags(entry: NavBackStackEntry): Boolean = entry.id in holding
+
+    internal fun holdDrags(id: String, holds: Boolean) {
+        holding = if (holds) holding + id else holding - id
+    }
+
     init {
         nav.addOnDestinationChangedListener { _, _, _ ->
             val stack = nav.screens()
@@ -172,7 +183,9 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
     }
 
     private fun showRoot(key: String?, navigate: () -> Unit) {
-        val from = nav.currentBackStackEntry?.id
+        val top = nav.currentBackStackEntry
+        if (top != null && top.destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() && MainPanelKey.of(top) == key) return
+        val from = top?.id
         val root = root(nav.screens())
         if (key != null && root != null && MainPanelKey.of(root) == key) {
             while (nav.currentBackStackEntry?.id != root.id) if (!nav.popBackStack()) break
@@ -195,6 +208,12 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
         /** Saved on a main panel root's entry: the sidebar opened it. */
         const val SIDEBAR_ROOT = "mainPanel.sidebarRoot"
 
+        /** An open Space has a row of its own, including when pushed from chat or Artifacts. */
+        fun selected(stack: List<NavBackStackEntry>): String? {
+            val space = stack.lastOrNull()?.takeIf { it.destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() }
+            return (space ?: root(stack))?.let(MainPanelKey::of)
+        }
+
         /** The panel's root in [stack]: the first screen over home, if any. */
         fun root(stack: List<NavBackStackEntry>): NavBackStackEntry? {
             val home = stack.indexOfFirst { it.destination.hasRoute<HomeRoute>() }
@@ -211,6 +230,22 @@ private val NavBackStackEntry.opened: Boolean get() = savedStateHandle.get<Boole
 val LocalMainPanel = compositionLocalOf<MainPanel?> { null }
 
 /**
+ * The page this is composed in takes every sideways drag itself: a web
+ * page, whose map, carousel or sheet pans under the finger. The shell's
+ * swipe back from inside ([swipeBack]) leaves it alone, as Safari's page
+ * does; toolbar back and the system's edge back still go back.
+ */
+@Composable
+fun HoldsSidewaysDrags() {
+    val panel = LocalMainPanel.current ?: return
+    val entry = LocalViewModelStoreOwner.current as? NavBackStackEntry ?: return
+    DisposableEffect(panel, entry.id) {
+        panel.holdDrags(entry.id, true)
+        onDispose { panel.holdDrags(entry.id, false) }
+    }
+}
+
+/**
  * What a main panel's root is, so the sidebar can say "this is open"
  * (iOS `MainPanelKey`: the route, the agent, the Surface): the row it
  * selects, and the open that goes back to the root instead of opening it
@@ -221,12 +256,19 @@ object MainPanelKey {
     const val ARTIFACTS = "artifacts"
     const val PLUGINS = "plugins"
     const val PIPELINES = "pipelines"
+    const val AUTOMATIONS = "automations"
+    const val WIDGETS = "widgets"
+    const val HANDBOOK = "handbook"
+    const val MEMORY = "memory"
+    const val FILES = "files"
     const val FEED = "feed"
+    const val INBOX = "inbox"
     const val NEW_SESSION = "newSession"
     const val CHANGELOG = "changelog"
     const val TROUBLESHOOT = "troubleshoot"
     fun session(id: String) = "session:$id"
     fun conversation(agentId: String) = "conversation:$agentId"
+    fun space(id: String) = "space:$id"
     fun surface(id: String) = "surface:$id"
     fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
@@ -245,9 +287,16 @@ object MainPanelKey {
             destination.hasRoute<ConversationRoute>() -> entry.toRoute<ConversationRoute>().agentId?.let(::conversation)
             destination.hasRoute<SurfaceRoute>() -> surface(entry.toRoute<SurfaceRoute>().surfaceId)
             destination.hasRoute<AgentArtifactsRoute>() -> ARTIFACTS
+            destination.hasRoute<com.slopus.happy.ui.spaces.SpaceRoute>() -> space(entry.toRoute<com.slopus.happy.ui.spaces.SpaceRoute>().id)
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
+            destination.hasRoute<com.slopus.happy.ui.automations.AutomationsRoute>() -> AUTOMATIONS
+            destination.hasRoute<com.slopus.happy.ui.widgets.WidgetsRoute>() -> WIDGETS
+            destination.hasRoute<com.slopus.happy.ui.knowledge.HandbookRoute>() -> HANDBOOK
+            destination.hasRoute<com.slopus.happy.ui.knowledge.MemoryRoute>() -> MEMORY
+            destination.hasRoute<com.slopus.happy.ui.vaults.FilesRoute>() -> FILES
             destination.hasRoute<AgentFeedRoute>() -> FEED
+            destination.hasRoute<com.slopus.happy.ui.inbox.InboxRoute>() -> INBOX
             destination.hasRoute<com.slopus.happy.ui.messaging.ChannelRoute>() -> channel(entry.toRoute<com.slopus.happy.ui.messaging.ChannelRoute>().channelId)
             destination.hasRoute<SettingsRoute>() -> SETTINGS
             destination.hasRoute<MachineRoute>() -> machine(entry.toRoute<MachineRoute>().id)

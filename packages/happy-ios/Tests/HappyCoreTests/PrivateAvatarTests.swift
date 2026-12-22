@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyCrypto
 import HappyStore
@@ -251,7 +252,7 @@ final class PrivateAvatarTests: XCTestCase {
         let source = AvatarImageSource(scope: .session, id: "session", descriptor: .init(ref: "ref", preview: preview, version: 1), dataKeyCipher: wrapped)
         let plaintext = Data("actual-image-bytes".utf8)
         let encrypted = try BlobCipher.seal(plaintext, key: BlobCipher.sessionKey(dataKey: dataKey))
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("private-avatar-\(UUID())")
+        let directory = TestScratch.directory.appendingPathComponent("private-avatar-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let http = FakeHTTP()

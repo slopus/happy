@@ -25,7 +25,7 @@ final class HostedComposerVideoTests: XCTestCase {
     func testPlusAttachesVideoFromTheMenusGrid() async throws {
         try XCTSkipUnless(PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized,
             "Grant full Photos access to the test host on a throwaway simulator")
-        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+        let source = TestScratch.directory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
         defer { try? FileManager.default.removeItem(at: source) }
         try await makeVideo(at: source)
         let created = Date()

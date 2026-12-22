@@ -47,6 +47,7 @@ import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.genui.ClusterSecretKind
 import com.slopus.happy.genui.GenUiActionResult
+import com.slopus.happy.genui.GenUiCard
 import com.slopus.happy.genui.GenUiActionSubmit
 import com.slopus.happy.genui.SubmitAnswer
 import com.slopus.happy.ui.components.HappySwitch
@@ -83,9 +84,14 @@ object GenUiClusterTags {
     const val ADD_HEADER = "genui.cluster.add.header"
 }
 
-/** A `cluster_secret` button tapped: which version and element, the secret type, and the action's prefill. */
+/**
+ * A `cluster_secret` button tapped: which card and element, the secret type,
+ * and the action's prefill. [ownerOnly] is whether the card asks only to move
+ * the secret, where the card's call said so (an inline card's `changeOwner`);
+ * null reads it from an artifact version's terms.
+ */
 @Immutable
-data class ClusterAsk(val artifactId: String, val version: Int, val element: String, val kind: ClusterSecretKind, val prefill: JsonObject)
+data class ClusterAsk(val card: GenUiCard, val element: String, val kind: ClusterSecretKind, val prefill: JsonObject, val ownerOnly: Boolean? = null)
 
 /** What the person is told after a failed save; the cluster's own words where it gave some. */
 private sealed interface ClusterTrouble {
@@ -161,13 +167,14 @@ fun GenUiClusterSecretSheet(
             if (named != null) {
                 val stored = api.clusterSecret(named)
                 // A card that asks only for a new owner says so in its version's terms; unread, it is the ordinary change.
-                val moving = ask.prefill.containsKey("owner") && try {
-                    api.ownerChangeOnly(ask.artifactId, ask.version)
+                val card = ask.card
+                val moving = ask.prefill.containsKey("owner") && (ask.ownerOnly ?: (card is GenUiCard.Version && try {
+                    api.ownerChangeOnly(card.artifactId, card.version)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     false
-                }
+                }))
                 when {
                     stored == null || stored.kind != ask.kind -> unopened = R.string.genui_cluster_missing
                     moving -> draft.move(stored)
@@ -217,7 +224,7 @@ fun GenUiClusterSecretSheet(
         scope.launch {
             try {
                 val form = draft.form()
-                val done = saveClusterAction(told != null) { api.saveCluster(ask.artifactId, ask.version, ask.element, id, form, told) }
+                val done = saveClusterAction(told != null) { api.saveCluster(ask.card, ask.element, id, form, told) }
                 optimistic?.let { results?.settle(it, SubmitAnswer.Taken(done.action)) }
                 shown = null
                 draft.forget()
@@ -336,7 +343,7 @@ fun GenUiClusterSecretSheet(
             }
             SheetActions(
                 trouble?.words(),
-                canSave = !loading && unopened == null && api.served && draft.problems.isEmpty(),
+                canSave = !loading && unopened == null && api.serves(ask.card) && draft.problems.isEmpty(),
                 saving = saving,
                 saveText = if (draft.ownerOnly) stringResource(draft.owner.move) else null,
                 onCancel = ::close,

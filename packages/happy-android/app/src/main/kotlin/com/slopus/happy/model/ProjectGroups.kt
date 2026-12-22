@@ -78,6 +78,8 @@ fun buildPathProjectGroups(
     toRow: (Session) -> SessionRowData,
     isActive: (Session) -> Boolean,
     idPrefix: String,
+    /** The name of the machine's home folder's group, in the person's language. */
+    homeName: String = "Home",
 ): List<ProjectGroupData> {
     val projects = LinkedHashMap<String, GroupBuilder>()
     val workspaces = HashMap<String, WorkspaceBuilder>()
@@ -91,7 +93,7 @@ fun buildPathProjectGroups(
         // JSON.stringify([machineId, projectPath])
         val key = JsonArray(listOf(machineId?.let(::JsonPrimitive) ?: JsonNull, JsonPrimitive(projectPath))).toString()
         val group = projects.getOrPut(key) {
-            GroupBuilder("$idPrefix:$key", pathProjectName(projectPath, session.metadata?.homeDir), machineId)
+            GroupBuilder("$idPrefix:$key", pathProjectName(projectPath, session.metadata?.homeDir, homeName), machineId)
         }
         val workspace = workspaces.getOrPut("$key\u0000$workspaceId") {
             WorkspaceBuilder(workspaceId, workspaceName).also { group.workspaces.add(it) }
@@ -103,11 +105,11 @@ fun buildPathProjectGroups(
     return projects.values.map { it.build() }
 }
 
-private fun pathProjectName(path: String, homeDir: String?): String {
+private fun pathProjectName(path: String, homeDir: String?, homeName: String): String {
     val trailing = Regex("[\\\\/]+$")
     val normalizedPath = path.replace(trailing, "")
     val normalizedHome = homeDir?.replace(trailing, "")
-    if (normalizedPath.isEmpty() || normalizedPath == "~" || normalizedPath == normalizedHome) return "Home"
+    if (normalizedPath.isEmpty() || normalizedPath == "~" || normalizedPath == normalizedHome) return homeName
     return normalizedPath.split(Regex("[\\\\/]")).lastOrNull { it.isNotEmpty() } ?: normalizedPath
 }
 

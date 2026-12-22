@@ -114,11 +114,14 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
 
     private func startAgent(orientation: UIDeviceOrientation = .portrait) throws -> [String: Any] {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["COMPOSER_PANEL_QA"] == "1", let socket = environment["AGENT_SOCKET"],
-              let token = environment["AGENT_TOKEN"], let row = environment["COMPOSER_PANEL_ROW"] else {
-            throw XCTSkip("Opt-in synthetic fixture: set TEST_RUNNER_COMPOSER_PANEL_QA, AGENT_SOCKET, AGENT_TOKEN and COMPOSER_PANEL_ROW")
+        guard environment["COMPOSER_PANEL_QA"] == "1" else {
+            throw XCTSkip("Opt-in synthetic fixture: set TEST_RUNNER_COMPOSER_PANEL_QA, AGENT_PORT, AGENT_TOKEN and COMPOSER_PANEL_ROW")
         }
-        return try start(arguments: ["-screen", "agent", "-agentSocket", socket], orientation: orientation,
+        let port = try XCTUnwrap(environment["AGENT_PORT"].flatMap { UInt16($0) }.flatMap { $0 > 0 ? $0 : nil },
+                                 "Set TEST_RUNNER_AGENT_PORT to the fixture's assigned TCP port")
+        let token = try XCTUnwrap(environment["AGENT_TOKEN"], "Set TEST_RUNNER_AGENT_TOKEN")
+        let row = try XCTUnwrap(environment["COMPOSER_PANEL_ROW"], "Set TEST_RUNNER_COMPOSER_PANEL_ROW")
+        return try start(arguments: ["-screen", "agent", "-agentPort", String(port)], orientation: orientation,
                          environment: ["HAPPY_AGENT_FIXTURE_TOKEN": token], row: row)
     }
 
@@ -138,6 +141,30 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let frame = try rectangle(panel["visibleFrame"])
         let safe = try XCTUnwrap(state["safeArea"] as? [Double])
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
+    }
+
+    func testTapAfterModelControlsFocusesDraft() throws {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+        app.launchArguments = ["-screen", "agentChat", "-composerKeyboardProbe", "-draft", draft]
+        app.launch()
+        let ready = try waitForState { $0["draft"] as? String == self.draft && $0["compact"] as? Bool == false }
+        XCTAssertEqual(ready["firstResponder"] as? Bool, false)
+        // The offline chat has no model catalog. The chip should still take its own tap.
+        try tapChip("model", state: ready)
+        XCTAssertEqual(try read()["firstResponder"] as? Bool, false)
+        let chips = try XCTUnwrap(ready["chips"] as? [[String: Any]])
+        let end = try XCTUnwrap(chips.map { try rectangle($0["frame"]).maxX }.max())
+        let send = try rectangle(ready["primaryFrame"])
+        XCTAssertGreaterThan(send.minX, end)
+        let gap = CGVector(dx: (end + send.minX) / 2, dy: send.midY)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Gap tap left the keyboard closed")
+        let focused = try read()
+        XCTAssertEqual(focused["firstResponder"] as? Bool, true)
+        XCTAssertEqual(focused["draft"] as? String, draft)
     }
 
     func testMainModelPanelPreservesKeyboardDraftAndSelection() throws {
@@ -173,8 +200,14 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment close")
         add.tap()
-        _ = try waitForState { self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == false }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        let reopened = try waitForState { self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == false }
+        // The top six percent is inside the status bar on newer phones.
+        // Tap the dim between the safe area and the sheet itself.
+        let sheet = try XCTUnwrap((reopened["panels"] as? [[String: Any]])?.first { $0["id"] as? String == "attach-sheet" })
+        let frame = try rectangle(sheet["visibleFrame"])
+        let top = try XCTUnwrap((reopened["safeArea"] as? [Double])?.first)
+        XCTAssertGreaterThan(frame.minY, top)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment outside dismissal")
     }
@@ -196,13 +229,12 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
 
     func testTheDetailsPermissionModeKeepsTheDraft() throws {
         let baseline = try startAgent()
-        let compose = app.buttons["compose"]
-        XCTAssertTrue(compose.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["chat-more"].exists, "Back, the name, and Compose alone")
-        let composeFrame = compose.frame
+        // Back and the name alone: compose is home's.
+        XCTAssertFalse(app.navigationBars.firstMatch.buttons["compose"].exists, "a conversation has Compose")
+        XCTAssertFalse(app.buttons["chat-more"].exists, "Back and the name alone")
         let titleFrame = try rectangle(baseline["headerTitleFrame"])
-        XCTAssertLessThanOrEqual(titleFrame.maxX, composeFrame.minX + 1, "title must fit before Compose")
-        let headerFrames = XCTAttachment(string: "title=\(titleFrame) compose=\(composeFrame)")
+        XCTAssertLessThanOrEqual(titleFrame.maxX, app.windows.firstMatch.frame.maxX, "title must fit on screen")
+        let headerFrames = XCTAttachment(string: "title=\(titleFrame)")
         headerFrames.name = "actual portrait header frames"
         headerFrames.lifetime = .keepAlways
         add(headerFrames)

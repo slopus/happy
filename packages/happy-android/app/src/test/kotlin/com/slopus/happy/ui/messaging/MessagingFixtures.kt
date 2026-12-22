@@ -14,6 +14,7 @@ import com.slopus.happy.messaging.MessagingList
 import com.slopus.happy.messaging.NotifyLevel
 import com.slopus.happy.messaging.OutgoingMessage
 import com.slopus.happy.messaging.ReadState
+import com.slopus.happy.messaging.ServiceMessage
 
 /** Happy Messaging as the contract sends it, for the layout tests and shots: Ada reads, Grace and Linus write. */
 object MessagingFixtures {
@@ -80,6 +81,36 @@ object MessagingFixtures {
         loaded = true,
         hasOlder = false,
         dividerSeq = 6,
+    )
+
+    /** The server's own lines in `humans` ([ServiceMessage]), as each phone says them. */
+    private fun service(seq: Long, type: String?, userId: String?, text: String, minutes: Long) = ChannelMessage(
+        id = "s$seq", channelId = "c-humans", seq = seq, authorUserId = userId ?: ServiceMessage.SYSTEM, text = text,
+        createdAt = NOW - minutes * 60_000, version = "1", service = ServiceMessage(type, userId),
+    )
+
+    /**
+     * `humans` with service messages between people's: Margaret joined
+     * (said with her name now), Linus left, a generic line about nobody,
+     * someone this phone doesn't know joined and a type it doesn't know
+     * (both in the server's words), each standing alone between runs.
+     */
+    val humans = ChannelView(
+        joined = joined(channel("c-humans", "humans", "Everyone on the server", lastSeq = 9), admin = true),
+        messages = listOf(
+            service(1, ServiceMessage.JOINED, "u-margaret", "Maggie H. joined the server.", 120),
+            message(2, "u-grace", "Welcome, Margaret!", 118).copy(channelId = "c-humans"),
+            message(3, "u-grace", "The notes are in #general.", 117).copy(channelId = "c-humans"),
+            service(4, ServiceMessage.LEFT, "u-linus", "Linus T. left the server.", 90),
+            service(5, null, null, "The server moved to a new region.", 60),
+            message(6, ME, "Thanks for the heads-up.", 58).copy(channelId = "c-humans"),
+            service(7, ServiceMessage.JOINED, "u-unknown", "Ann Lee joined the server.", 30),
+            service(8, "server.renamed", "u-grace", "Grace Hopper renamed the server to Acme.", 20),
+            message(9, "u-margaret", "Hi everyone!", 5).copy(channelId = "c-humans"),
+        ),
+        members = people.keys.map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+        hasOlder = false,
     )
 
     val groupDm = ChannelView(

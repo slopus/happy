@@ -34,6 +34,12 @@ final class LegacyLink {
     private(set) var catchingUp = false
     /// Whether the phone has a way out at all (`NetworkPath`).
     private(set) var network = NetworkPath.shared.isSatisfied
+    /// What the network check found while the socket is down
+    /// (`Connectivity`); nil while it is up or nothing was found.
+    private(set) var problem: ConnectivityProblem?
+    private var diagnosing: Task<Void, Never>?
+    /// When the socket last went down; nil while it is connected.
+    private var awaySince: Date?
 
     private init(session: AccountSession) {
         self.session = session
@@ -56,17 +62,50 @@ final class LegacyLink {
 
     deinit {
         for task in following { task.cancel() }
+        diagnosing?.cancel()
     }
 
     /// The socket retries for as long as the account is signed in, so a
     /// socket that is down is one on its way back: "connecting…".
-    static func headerState(status: RealtimeStatus, catchingUp: Bool, network: Bool) -> LinkState {
+    static func headerState(status: RealtimeStatus, catchingUp: Bool, network: Bool, problem: ConnectivityProblem? = nil) -> LinkState {
         if !network { return .waitingForNetwork }
-        guard status == .connected else { return .connecting }
+        guard status == .connected else { return .away(problem) }
         return catchingUp ? .syncing : .online
     }
 
-    var headerState: LinkState { Self.headerState(status: status, catchingUp: catchingUp, network: network) }
+    var headerState: LinkState { Self.headerState(status: status, catchingUp: catchingUp, network: network, problem: problem) }
+
+    /// The socket failed: once it has stayed down `Connectivity.checkAfter`,
+    /// the network is checked, again on each failed try once the last check
+    /// has aged (`Connectivity.freshFor`). An ordinary reconnect is back
+    /// before then and says only "connecting…". What a check found stands
+    /// through the next try, until the socket connects.
+    private func diagnose() {
+        switch status {
+        case .connected:
+            diagnosing?.cancel(); diagnosing = nil
+            if problem != nil { problem = nil }
+            awaySince = nil
+            HappyCore.Connectivity.shared.connected()
+        case .error, .disconnected:
+            let since = awaySince ?? .now
+            awaySince = since
+            guard network, diagnosing == nil else { return }
+            diagnosing = Task { [weak self] in
+                let delay = HappyCore.Connectivity.checkDelay(awaySince: since, now: .now)
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled, let status = self?.status, status != .connected else { return }
+                let found = await HappyCore.Connectivity.shared.diagnose()
+                guard let self, !Task.isCancelled else { return }
+                diagnosing = nil
+                guard status != .connected, found != problem else { return }
+                problem = found
+                indicator.want(headerState)
+            }
+        case .connecting:
+            break
+        }
+    }
 
     /// The socket down, or no network at all, is the relay out of reach.
     private func report() {
@@ -83,6 +122,7 @@ final class LegacyLink {
 
     func receive(status: RealtimeStatus) {
         self.status = status
+        diagnose()
         indicator.want(headerState)
         report()
     }
@@ -94,6 +134,9 @@ final class LegacyLink {
 
     func receive(network: Bool) {
         self.network = network
+        // Another way out is checked afresh on the next failed try.
+        problem = nil
+        diagnosing?.cancel(); diagnosing = nil
         indicator.want(headerState)
         report()
     }

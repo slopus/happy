@@ -50,8 +50,45 @@ final class GenUIBillingUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.otherElements["billing"].waitForExistence(timeout: 10), "no Billing page")
         XCTAssertTrue(app.navigationBars["Billing"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["settings:subscriptions-retry"].exists)
         sleep(2)
         shoot("billing-page")
+    }
+
+    func testSettingsCanStopRenewalWithStripeOffAfterConfirmationOnly() {
+        app.launchArguments = ["-screen", "members", "-open", "settings-billing", "-subscriptions"]
+        app.launch()
+        func row(_ id: String) -> XCUIElement { app.descendants(matching: .any)["settings:\(id)"].firstMatch }
+        let billing = row("billing")
+        reach(billing)
+        billing.tap()
+        let plan = row("subscription-3")
+        reach(plan)
+        if !plan.isHittable { app.swipeUp() }
+        XCTAssertTrue(plan.label.contains("+14155550101"))
+        plan.tap()
+        let stop = row("subscription-cancel")
+        reach(stop)
+        stop.tap()
+        let alert = app.alerts.firstMatch
+        reach(alert)
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "number permanently")).firstMatch.exists)
+        shoot("billing-stop-renewal")
+        alert.buttons["Keep service"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        reach(stop)
+        XCTAssertFalse(row("subscription-enable").exists)
+        stop.tap()
+        let confirm = alert.buttons["Turn off auto-renewal"]
+        reach(confirm)
+        confirm.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row("subscription-enable").waitForExistence(timeout: 10))
+        XCTAssertFalse(stop.exists)
+        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        XCTAssertTrue(plan.label.contains("Canceled"))
+        shoot("billing-canceled")
     }
 
     func testATapWhileItReadsOpensOneBilling() {

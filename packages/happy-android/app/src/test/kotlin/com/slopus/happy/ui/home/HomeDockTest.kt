@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.home
 
+import android.content.Context
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.slopus.happy.attachments.AttachmentPreview
@@ -118,7 +120,10 @@ class HomeDockTest {
         machineId: String = "m1",
     ) = HomeDockState(
         prompt = prompt,
-        options = resolveNewSessionOptions(NewSessionDraft(selectedMachineId = machineId), machines, sessions, AgentDefaultOverrides()),
+        options = resolveNewSessionOptions(
+            NewSessionDraft(selectedMachineId = machineId), machines, sessions, AgentDefaultOverrides(),
+            translate = ApplicationProvider.getApplicationContext<Context>()::getString,
+        ),
         labels = NewSessionLabels(),
         phase = phase,
         focused = focused,

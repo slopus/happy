@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">Справочник</string>
+    <string name="handbook_search">Поиск по справочнику</string>
+    <string name="handbook_search_clear">Очистить поиск</string>
+    <string name="handbook_private">Личное</string>
+    <string name="handbook_untitled">Страница без названия</string>
+    <string name="handbook_untitled_folder">Папка без названия</string>
+    <string name="handbook_always_in_context">Всегда в контексте</string>
+    <string name="handbook_security">Документ безопасности</string>
+    <string name="handbook_unapplied">Непримененные изменения</string>
+    <string name="handbook_unapplied_note">На этой странице есть ещё не примененные изменения. Здесь показано то, что уже применено.</string>
+    <string name="handbook_draft_only">Эта страница ещё не применена. Это её черновик.</string>
+    <string name="handbook_empty_title">Справочник пуст</string>
+    <string name="handbook_empty_body">Здесь появятся страницы, которые пишут ваша команда и её агенты.</string>
+    <string name="handbook_no_results">Нет страниц по запросу «%1$s»</string>
+    <string name="handbook_unavailable_title">Здесь нет справочника</string>
+    <string name="handbook_unavailable_body">Этот сервер не ведёт справочник.</string>
+    <string name="handbook_load_failed">Не удалось загрузить справочник</string>
+    <string name="handbook_load_failed_body">Happy не удалось подключиться, чтобы загрузить справочник. Проверьте подключение и попробуйте снова.</string>
+    <string name="handbook_page_gone">Этой страницы больше нет</string>
+</resources>

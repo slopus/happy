@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_profile_title">Profil erstellen</string>
+    <string name="cloud_profile_detail">So sieht dein Team dich auf %1$s.</string>
+    <string name="cloud_profile_change_later">Du kannst das jederzeit ändern.</string>
+    <string name="cloud_profile_add_photo">Foto hinzufügen</string>
+    <string name="cloud_profile_change_photo">Foto ändern</string>
+    <string name="cloud_profile_name_failed">Dein Name konnte nicht gespeichert werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="cloud_profile_photo_failed">Dein Foto wurde nicht hochgeladen. Du kannst es später unter Einstellungen › Profil hinzufügen.</string>
+</resources>

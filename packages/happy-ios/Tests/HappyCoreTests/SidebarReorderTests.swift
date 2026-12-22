@@ -39,9 +39,9 @@ final class SidebarReorderTests: XCTestCase {
         let last = SidebarReorder.moved(rows, SidebarReorder.Move(kind: "bot", id: "happy", afterId: "release"))
         XCTAssertEqual(labels(last), [
             "Artifacts",
-            "—", "Research", "Release", "Happy", "Sub one", "Sub two",
-            "—", "Three", "One", "Two",
-            "—", "App", "Root chat", "Feature", "Fix", "Docs",
+            "Bots", "Research", "Release", "Happy", "Sub one", "Sub two",
+            "Tasks", "Three", "One", "Two",
+            "Projects", "App", "Root chat", "Feature", "Fix", "Docs",
         ])
         let first = SidebarReorder.moved(rows, SidebarReorder.Move(kind: "task", id: "t2", afterId: nil))
         XCTAssertEqual(Array(labels(first)[8...10]), ["Two", "Three", "One"])

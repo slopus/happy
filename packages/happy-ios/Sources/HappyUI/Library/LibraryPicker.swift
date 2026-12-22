@@ -51,7 +51,7 @@ enum LibraryPicker {
         /// Videos are shown as well as photos.
         var videos: Bool = true
         /// The button's word: "Add 2", "Send 2".
-        var action: String = "Add"
+        var action: String = L.native_library_add
     }
 
     @discardableResult
@@ -909,7 +909,7 @@ final class LibrarySelectedButton: UIControl {
         addSubview(number)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsLayout() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.setNeedsLayout() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

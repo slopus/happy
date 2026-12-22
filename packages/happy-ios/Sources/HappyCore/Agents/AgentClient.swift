@@ -5,6 +5,7 @@ import HappyWire
 public enum AgentClientError: Error, Equatable, Sendable {
     /// The daemon answered with an error status; `code` is its error code.
     case status(Int, code: String?, message: String?)
+    case retryAfter(Int, until: Date)
     /// The device was unpaired.
     case revoked
     /// An answer that could not be read.
@@ -12,6 +13,7 @@ public enum AgentClientError: Error, Equatable, Sendable {
 
     public var status: Int? {
         if case .status(let status, _, _) = self { return status }
+        if case .retryAfter(let status, _) = self { return status }
         return nil
     }
 
@@ -46,8 +48,10 @@ public final class AgentClient: Sendable {
     public let chatReads = ChatReads()
     /// Routes of a feature the person turned off for their account.
     public let featureRefusals = FeatureRefusals()
-    /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
-    public let pluginSubmissions = GenUIPluginSubmissions()
+    /// Gen UI `plugin` and `handbook_apply` elements' submissions: one each, under the same IDs.
+    public let actionSubmissions = GenUIActionSubmissions()
+    /// Gen UI forms' answers: one each, under the same ID on every try.
+    public let formSubmissions = GenUIFormSubmissions()
     /// The agents whose delivered notifications go: the person wrote there.
     public let pushClears = CloudPushClears()
 
@@ -70,6 +74,17 @@ public final class AgentClient: Sendable {
     private static let slowWrites = ProcessInfo.processInfo.environment["HAPPY_SLOW_WRITES"].flatMap(Double.init)
     #endif
 
+    /// Opt in only where Cluster may return messages. Older servers keep sending inline data.
+    private static func messageHeaders(_ path: String, _ headers: [String: String]) -> [String: String] {
+        let route = path.prefix { $0 != "?" }
+        let agent = route.hasPrefix("/v0/agents/") && (route.hasSuffix("/bootstrap") || route.hasSuffix("/send") ||
+            route.hasSuffix("/messages") || route.contains("/messages/"))
+        guard agent || route.hasPrefix("/v0/bootstrap/") || route == "/v0/events" || route.hasPrefix("/v0/events/") else { return headers }
+        var result = headers
+        result["X-Happy-Image-Refs"] = "1"
+        return result
+    }
+
     /// `raw` is sent as is, in place of `json` (an upload's bytes).
     /// `sent` hears the body's bytes as they are written.
     func send(_ method: String, _ path: String, json: JSONValue? = nil, raw: Data? = nil, headers: [String: String] = [:], category: RequestCategory = .query,
@@ -80,6 +95,7 @@ public final class AgentClient: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         let body = try raw ?? json.map { try encoder.encode($0) }
+        let headers = Self.messageHeaders(path, headers)
         let response: HTTP1Response
         if let sent, let body, headers.isEmpty {
             // An upload whose progress is heard.
@@ -98,8 +114,24 @@ public final class AgentClient: Sendable {
         return try Self.checked(response)
     }
 
+    static func retryDeadline(_ header: String, now: Date = Date()) -> Date? {
+        let value = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let seconds = UInt(value) { return now.addingTimeInterval(Double(min(seconds, 86_400))) }
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.timeZone = TimeZone(secondsFromGMT: 0)
+        date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        guard let deadline = date.date(from: value), deadline > now else { return nil }
+        return min(deadline, now.addingTimeInterval(86_400))
+    }
+
     static func checked(_ response: HTTP1Response) throws -> HTTP1Response {
         guard (200..<300).contains(response.status) || response.status == 304 || response.status == 206 else {
+            if response.status == 408 || response.status == 429,
+               let value = response.headers.first(where: { $0.key.lowercased() == "retry-after" })?.value,
+               let deadline = retryDeadline(value) {
+                throw AgentClientError.retryAfter(response.status, until: deadline)
+            }
             // Flat (`{error, code}`) or nested (`{error: {code, message}}`).
             let failure = try? JSONValue.decode(response.body)
             let nested = failure?["error"]?.objectValue
@@ -204,10 +236,17 @@ public final class AgentClient: Sendable {
     /// name does. Its conversation's ID, as the computer gives it.
     /// `draft` makes it private to the person and leaves its agent unstarted
     /// until its first message (`capabilities.taskDrafts`).
-    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false) async throws -> String {
+    /// `isPrivate` makes it the person's alone for good, and
+    /// `selfDestructAfterMs` deletes it that long after it is made
+    /// (`capabilities.privateTasks`).
+    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false, isPrivate: Bool = false, selfDestructAfterMs: Double? = nil) async throws -> String {
         var body = creation(identity, mutationId: mutationId, name: name)
-        if draft, case .object(var fields) = body {
-            fields["draft"] = .bool(true)
+        if case .object(var fields) = body {
+            if draft { fields["draft"] = .bool(true) }
+            if isPrivate {
+                fields["private"] = .bool(true)
+                if let selfDestructAfterMs { fields["selfDestructAfterMs"] = .number(selfDestructAfterMs) }
+            }
             body = .object(fields)
         }
         let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: body)
@@ -288,8 +327,54 @@ public final class AgentClient: Sendable {
         _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/leave", json: .object(["mutationId": .string(mutationId)]))
     }
 
+    /// Makes the task private (`PATCH /v0/tasks/:id`), the owner's alone for
+    /// good. Back to shared only while it is an unpublished draft: a
+    /// published one answers `409 private_is_final`.
+    public func setTaskPrivate(_ taskId: String, _ isPrivate: Bool) async throws {
+        _ = try await send("PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["private": .bool(isPrivate)]))
+    }
+
+    /// Sets a private task's self-destruct timer to `afterMs` from now, or
+    /// clears it with nil; the time it now goes, as the computer answers.
+    public func setTaskSelfDestruct(_ taskId: String, afterMs: Double?) async throws -> Double? {
+        let answer = try await decode(JSONValue.self, "PATCH", "/v0/tasks/\(Self.escape(taskId))", json: .object(["selfDestructAfterMs": afterMs.map(JSONValue.number) ?? .null]))
+        return answer["task"]?["selfDestructAt"]?.numberValue ?? answer["selfDestructAt"]?.numberValue
+    }
+
+    /// Deletes a private task for good, and everything of it
+    /// (`DELETE /v0/tasks/:id`). Safe to ask again: one already gone is gone.
+    public func deleteTask(_ taskId: String) async throws {
+        do {
+            _ = try await send("DELETE", "/v0/tasks/\(Self.escape(taskId))")
+        } catch AgentClientError.status(404, _, _) {
+            return
+        }
+    }
+
+    /// Puts the task back in the person's list (`POST /v0/tasks/:id/join`);
+    /// joining one they are in changes nothing.
+    public func joinTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
+        _ = try await send("POST", "/v0/tasks/\(Self.escape(taskId))/join", json: .object(["mutationId": .string(mutationId)]))
+    }
+
     public func archiveTask(_ taskId: String) async throws {
         try await archive("/v0/tasks/\(Self.escape(taskId))", key: "task")
+    }
+
+    /// Brings an archived task back, naming the version it restores
+    /// (`If-Match`); one that lost a race reads the newer version and
+    /// restores that. One still being archived changes nothing until that ends.
+    public func unarchiveTask(_ taskId: String, mutationId: String = ClientID.make()) async throws {
+        let path = "/v0/tasks/\(Self.escape(taskId))"
+        for attempt in 0..<2 {
+            guard let version = try await decode(JSONValue.self, "GET", path)["task"]?["version"]?.stringValue else { throw AgentClientError.invalidResponse }
+            do {
+                _ = try await send("POST", path + "/unarchive", json: .object(["mutationId": .string(mutationId)]), headers: ["If-Match": version])
+                return
+            } catch AgentClientError.status(409, _, _) where attempt == 0 {
+                continue
+            }
+        }
     }
 
     public func archiveBot(_ botId: String) async throws {
@@ -379,14 +464,31 @@ public final class AgentClient: Sendable {
     }
 
     /// Newest runs first page, or the runs before `before`, or the messages after `after`.
-    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`). Tool data is left
-    /// out: the phone shows none of a tool's input or output, only its pictures,
-    /// which come on their own (`media`).
+    /// `limit` is desktop's page (`DEFAULT_HISTORY_LIMIT`). Cloud omits redundant
+    /// tool data for calls with presentations. `open_preview` keeps its result.
     public func messages(_ agentId: String, before: String? = nil, after: String? = nil, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
         var query = "limit=\(limit)&omitToolData=true"
         if let before { query += "&before=\(Self.escape(before))" }
         if let after { query += "&after=\(Self.escape(after))" }
         return try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
+    }
+
+    /// The reader's own `emoji` on message `messageId`, added or taken back.
+    public func react(_ agentId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer {
+        try await decode(ReactionsAnswer.self, on ? "PUT" : "DELETE",
+                         "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/reactions/\(Self.escape(emoji))")
+    }
+
+    /// A message's reactions read again (an event was missed).
+    public func reactions(_ agentId: String, messageId: String) async throws -> ReactionsAnswer {
+        try await decode(ReactionsAnswer.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(messageId))/reactions")
+    }
+
+    /// The runs around one message, whole, about `limit / 2` messages
+    /// either side (a link to it, a mention); 404 when it isn't there.
+    public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
+        try await decode(AgentWire.MessagesResponse.self, "GET",
+                         "/v0/agents/\(Self.escape(agentId))/messages?limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))")
     }
 
     /// One tool call's whole block, raw data included: the run `before`
@@ -400,6 +502,10 @@ public final class AgentClient: Sendable {
         for run in page["runs"]?.arrayValue ?? [] {
             for message in run["messages"]?.arrayValue ?? [] {
                 for block in message["content"]?.arrayValue ?? [] where block["type"]?.stringValue == "tool_call" && block["id"]?.stringValue == id {
+                    if block["name"]?.stringValue == ServerPreview.toolName, var fields = block.objectValue {
+                        fields["result"] = ServerPreview.keptResult(block["result"])
+                        return .object(fields)
+                    }
                     return block
                 }
             }
@@ -443,6 +549,18 @@ public final class AgentClient: Sendable {
         (try? await served())?["capabilities"]?["taskDrafts"]?.boolValue == true
     }
 
+    /// Whether the server makes private tasks (`capabilities.privateTasks`):
+    /// new work offers Private.
+    public func servesPrivateTasks() async -> Bool {
+        (try? await served())?["capabilities"]?["privateTasks"]?.boolValue == true
+    }
+
+    /// Whether the server makes private tasks, from the health already had;
+    /// nil before it is (`servesPrivateTasks` asks).
+    public var knownToServePrivateTasks: Bool? {
+        servedHealth.known.map { $0["capabilities"]?["privateTasks"]?.boolValue == true }
+    }
+
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).
     public func servesDailyUsage() async throws -> Bool {
         try await served()["capabilities"]?["dailyUsage"]?.boolValue == true
@@ -469,14 +587,16 @@ public final class AgentClient: Sendable {
     /// Always steering, as desktop sends: mid-turn it is taken at the next
     /// boundary rather than waiting behind the run; idle, it starts one.
     /// `progress` hears each image's share written, in order, as the body goes out.
-    /// `files` are `file` blocks naming attachments already uploaded.
+    /// `files` are `file` blocks naming attachments already uploaded;
+    /// `forward` a channel message sent on with it, of which `text`, which
+    /// may then be empty, is the comment.
     public func sendMessage(_ agentId: String, id: String, text: String, images: [(mimeType: String, data: Data)], files: [JSONValue] = [], toolRequest: AgentWire.ToolCallRequest? = nil,
-        mode: AgentWire.Mode, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
+        forward: MessagingWire.ForwardSource? = nil,        mode: AgentWire.Mode, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
         guard images.allSatisfy({ $0.data.count <= AttachmentRules.maxInlineImageBytes }),
               images.reduce(0, { $0 + $1.data.count }) <= AttachmentRules.maxInlineImageTotalBytes else {
             throw AttachmentRules.invalid("Inline images exceed the model's image limit.")
         }
-        let caption = text.isEmpty && !images.isEmpty ? (images.count == 1 ? "Attached image." : "Attached images.") : text
+        let caption = text.isEmpty && !images.isEmpty && forward == nil ? (images.count == 1 ? "Attached image." : "Attached images.") : text
         var object: [String: JSONValue] = [
             "id": .string(id), "text": .string(caption), "delivery": .string("steer"),
             "clientMetadata": .object(["composer": .string("mobile")]),
@@ -488,6 +608,7 @@ public final class AgentClient: Sendable {
                 .object(["type": .string("image"), "mimeType": .string($0.0.mimeType), "data": .string($0.1)])
             } + files + (toolRequest.map { [$0.json] } ?? []))
         }
+        if let forward { object["forward"] = .object(["channelId": .string(forward.channelId), "messageId": .string(forward.messageId)]) }
         object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode))
         // Only to a computer that takes it: an older one refuses the whole send.
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
@@ -606,6 +727,15 @@ public final class AgentClient: Sendable {
         _ = try await send("POST", "/v0/agents/\(Self.escape(agentId))/read", json: .object([:]))
     }
 
+    /// Message images are returned whole. Attachments and tool media also support ranges.
+    public func media(_ agentId: String, item: Media, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
+        if let blob = item.imageBlob {
+            return try await send("GET", "/v0/agents/\(Self.escape(agentId))/messages/\(Self.escape(item.toolCallId))/images/\(Self.escape(blob))", category: .file)
+        }
+        if let id = item.attachment { return try await attachment(agentId, id: id, range: range) }
+        return try await media(agentId, toolCallId: item.toolCallId, index: item.index, range: range)
+    }
+
     /// A media item's bytes, whole or one range of them.
     public func media(_ agentId: String, toolCallId: String, index: Int, range: ClosedRange<Int>? = nil) async throws -> HTTP1Response {
         let headers = range.map { ["Range": "bytes=\($0.lowerBound)-\($0.upperBound)"] } ?? [:]
@@ -629,6 +759,14 @@ public final class AgentClient: Sendable {
     public func declineSidebarProposal(_ artifactId: String, mutationId: String) async throws -> AgentWire.SidebarProposal {
         struct Answer: Decodable { let proposal: AgentWire.SidebarProposal }
         return try await decode(Answer.self, "POST", "/v0/spaces/sidebar/proposals/\(Self.escape(artifactId))/decline", json: .object(["mutationId": .string(mutationId)])).proposal
+    }
+
+    // MARK: Link previews
+
+    /// What a Happy Cloud server read about a web link
+    /// (`GET /v0/link-previews?url=`); `LinkPreview.read` takes it.
+    public func linkPreview(_ url: String) async throws -> JSONValue {
+        try await decode(JSONValue.self, "GET", "/v0/link-previews?url=\(Self.escape(url))")
     }
 
     // MARK: Artifacts
@@ -736,18 +874,20 @@ public final class AgentClient: Sendable {
     /// `hello`; the stream ends when the connection does, or when nothing,
     /// not even a heartbeat, has come for `silence`.
     public func events(after cursor: String?, resetOnSilence: Bool = true) async throws -> AsyncThrowingStream<ServerSentEvent, Error> {
-        var headers: [String: String] = [:]
+        let path = "/v0/events/stream"
+        var headers = Self.messageHeaders(path, [:])
         if let cursor { headers["Last-Event-ID"] = cursor }
-        let response = try await transport.stream(path: "/v0/events/stream", credential: token, headers: headers)
+        let response = try await transport.stream(path: path, credential: token, headers: headers)
         if response.status == 401 { throw AgentClientError.revoked }
         guard response.status == 200 else { throw AgentClientError.status(response.status, code: nil, message: nil) }
         let body = response.body
         let transport = transport
+        let silence = (transport as? SignedInTransport)?.cloud == true ? Self.cloudSilence : Self.silence
         return AsyncThrowingStream { continuation in
             let reader = Task {
                 var parser = ServerSentEventParser()
                 let heard = Heard()
-                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence)
+                let watchdog = Self.watch(continuation, transport: transport, heard: heard, resetOnSilence: resetOnSilence, silence: silence)
                 defer { watchdog.cancel() }
                 do {
                     for try await bytes in body {
@@ -766,6 +906,8 @@ public final class AgentClient: Sendable {
     /// daemon restarted or went to sleep never closes the tunnel's stream,
     /// so this long without a byte means it is gone, and so is the tunnel.
     static let silence: Duration = .seconds(40)
+    // Cloud sends a comment every 15s. Allow two beats plus scheduling jitter.
+    static let cloudSilence: Duration = .seconds(32)
 
     /// When the stream last brought bytes.
     private final class Heard: @unchecked Sendable {
@@ -778,7 +920,7 @@ public final class AgentClient: Sendable {
     /// One sleeper for the stream's life, woken at the silence deadline and
     /// put back to sleep if bytes came meanwhile: not a task made and
     /// cancelled for every chunk.
-    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool) -> Task<Void, Never> {
+    private static func watch(_ continuation: AsyncThrowingStream<ServerSentEvent, Error>.Continuation, transport: any AgentTransport, heard: Heard, resetOnSilence: Bool, silence: Duration) -> Task<Void, Never> {
         Task {
             while true {
                 let due = heard.lastHeard + silence
@@ -796,7 +938,7 @@ public final class AgentClient: Sendable {
 }
 
 /// The task, workspace and conversation a client names for a new task.
-public struct Identity: Equatable, Sendable {
+public struct Identity: Codable, Equatable, Sendable {
     public let taskId: String
     public let workspaceId: String
     public let agentId: String
@@ -831,6 +973,9 @@ final class ServedHealth: @unchecked Sendable {
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
 
     func follow() { lock.withLock { followed = true } }
+
+    /// The health already had, without asking.
+    var known: JSONValue? { lock.withLock { health } }
 
     func take(_ health: JSONValue?) {
         let health = health ?? .object([:])

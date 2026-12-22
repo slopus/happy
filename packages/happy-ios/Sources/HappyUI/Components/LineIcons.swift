@@ -3,10 +3,12 @@ import HappyLayout
 import UIKit
 
 /// Lucide's line icons that happy-app's fonts don't have, drawn as strokes
-/// on Lucide's 24 grid: `zap` (a direct connection) and `monitor`.
+/// on Lucide's 24 grid: `zap` (a direct connection), `monitor`, and
+/// `expand`, two thin corner arrows (Lucide's `maximize-2`, slimmed).
 enum LineIcon {
     case zap
     case monitor
+    case expand
 
     /// The outline on the 24 grid.
     var path: UIBezierPath {
@@ -26,6 +28,11 @@ enum LineIcon {
             rect(2, 3, 20, 14, radius: 2)
             line([(8, 21), (16, 21)])
             line([(12, 17), (12, 21)])
+        case .expand:
+            line([(14.5, 5), (19, 5), (19, 9.5)])
+            line([(19, 5), (13.75, 10.25)])
+            line([(9.5, 19), (5, 19), (5, 14.5)])
+            line([(5, 19), (10.25, 13.75)])
         }
         return path
     }
@@ -59,7 +66,7 @@ final class LineIconView: UIView {
         shape.lineJoin = .round
         layer.addSublayer(shape)
         applyColor()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColor() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColor() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

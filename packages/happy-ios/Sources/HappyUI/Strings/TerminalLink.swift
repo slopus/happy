@@ -8,7 +8,7 @@ extension Strings {
     enum TerminalLink {
         /// Under Authenticate Terminal: which Happy account the computer gets.
         static func connectTo(_ name: String) -> String {
-            localized("native.terminalLink.connectTo", ["name": .text(name)], "Connect this terminal to \(name)?")
+            L.native_terminalLink_connectTo(name: name)
         }
     }
 }

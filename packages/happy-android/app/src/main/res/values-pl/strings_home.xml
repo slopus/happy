@@ -13,7 +13,7 @@
     <string name="machine_not_found">Nie znaleziono maszyny</string>
     <string name="machine_unknown">nieznana maszyna</string>
     <string name="machine_stop_daemon_confirm_title">Zatrzymać demona?</string>
-    <string name="machine_stop_daemon_confirm_message">Nie będziesz mógł uruchamiać nowych sesji na tej maszynie, dopóki ponownie nie uruchomisz demona na komputerze. Bieżące sesje będą działać dalej.</string>
+    <string name="machine_stop_daemon_confirm_message">Uruchamianie nowych sesji na tej maszynie nie będzie możliwe, dopóki ponownie nie uruchomisz demona na komputerze. Bieżące sesje będą działać dalej.</string>
     <string name="machine_daemon_stopped">Demon zatrzymany</string>
     <string name="machine_stop_daemon_failed">Nie udało się zatrzymać demona. Może nie być uruchomiony.</string>
     <string name="machine_rename_title">Zmień nazwę maszyny</string>
@@ -91,9 +91,15 @@
     <string name="home_first_message_failed">Nie udało się wysłać pierwszej wiadomości</string>
     <string name="home_not_signed_in">Nie zalogowano</string>
     <string name="home_bot_name_empty">Nadaj botowi nazwę</string>
-    <string name="home_bot_name_too_long">Nazwa bota może mieć najwyżej %1$d znaków</string>
     <string name="home_bot_name_control">Nazwa bota nie może zawierać podziałów wierszy ani znaków sterujących</string>
     <string name="home_worktree_unreachable">Nie udało się połączyć z maszyną</string>
     <string name="home_worktree_not_git">To nie jest repozytorium Git</string>
     <string name="home_worktree_failed">Nie udało się utworzyć worktree</string>
+    <plurals name="home_bot_name_too_long">
+        <item quantity="one">Nazwa bota może mieć najwyżej %1$d znak</item>
+        <item quantity="few">Nazwa bota może mieć najwyżej %1$d znaki</item>
+        <item quantity="many">Nazwa bota może mieć najwyżej %1$d znaków</item>
+        <item quantity="other">Nazwa bota może mieć najwyżej %1$d znaku</item>
+    </plurals>
+    <string name="machine_unknown_name">Nieznany komputer</string>
 </resources>

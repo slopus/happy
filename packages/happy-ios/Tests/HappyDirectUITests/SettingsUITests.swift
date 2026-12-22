@@ -12,7 +12,7 @@ import XCTest
 final class SettingsUITests: XCTestCase {
     private let app = XCUIApplication()
     /// Where the driver writes the link to paste (`.context/steps/pair-link.sh`).
-    private static let pairLink = "/Users/kirilldubovitskiy/Happy/Workspaces/happy/ios-settings-rework/.context/pair-link.txt"
+    private static let pairLink = TestScratch.driver.appendingPathComponent("pair-link.txt").path
 
     private static let skipsQuiescence: Bool = {
         guard let process = NSClassFromString("XCUIApplicationProcess") else { return false }

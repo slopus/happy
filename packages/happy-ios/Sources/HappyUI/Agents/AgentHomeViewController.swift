@@ -10,8 +10,10 @@ import UIKit
 /// account's picture and name, the name giving way to the link's status
 /// while the computer isn't live; a tap opens the accounts' menu, which
 /// switches. Settings (but on an iPhone) and the call are at the right.
-/// Search, compose and the microphone are in UIKit's bottom toolbar; what
-/// search finds shows over home, which stays where it was.
+/// Search, compose and the microphone are in UIKit's bottom toolbar, or
+/// search and compose with the header at the top of the vertical bar
+/// where there is one (an iPhone Duo); what search finds shows over home,
+/// which stays where it was.
 ///
 /// On an iPhone the face is the bar's title, centred, ☰ is at the left and
 /// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
@@ -35,8 +37,39 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         onSettings: { [weak self] in self?.openSettings() },
         onCompose: { [weak self] in self?.compose() }
     )
+    /// Prominent in the round button's fill, black in light and white in
+    /// dark, as the iPad sidebar's New Tab is; at the end of the
+    /// toolbar.
     private lazy var composeItem: UIBarButtonItem = {
         let item = HeaderBar.composeItem { [weak self] in self?.compose() }
+        item.sharesBackground = false
+        item.style = .prominent
+        item.tintColor = UIColor(Palette.roundButtonFill)
+        return item
+    }()
+    /// Compose beside a vertical bar: home's own button at the foot of the
+    /// bar's column, under search (`RailComposeLayout`), in compose's
+    /// prominent glass. Up the bar, UIKit moved it to the top after a push
+    /// and back. It stands in the navigation's view, over the bar and under
+    /// the drawer, so a push doesn't carry it off with home: it fades where
+    /// it is as the bar's own buttons do (`fadeRailCompose`), and while
+    /// search is open, whose close takes its place.
+    private lazy var railCompose: UIButton = {
+        let button = UIButton(configuration: .prominentGlass())
+        button.configuration?.image = .newWorkIcon()
+        button.configuration?.cornerStyle = .capsule
+        button.configuration?.baseForegroundColor = UIColor(Palette.roundButtonText)
+        button.tintColor = UIColor(Palette.roundButtonFill)
+        button.accessibilityLabel = Strings.newWork
+        button.accessibilityIdentifier = "compose"
+        button.addAction(UIAction { [weak self] _ in self?.compose() }, for: .primaryActionTriggered)
+        button.isHidden = true
+        return button
+    }()
+    /// Search up a vertical bar, under the call.
+    /// Its own glass, not the call's.
+    private lazy var railSearchItem: UIBarButtonItem = {
+        let item = HeaderBar.searchItem { [weak self] in self?.beginRailSearch() }
         item.sharesBackground = false
         return item
     }()
@@ -101,8 +134,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var switcher: AccountSwitcher?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
-    /// A cloud server's onboarding, over home while it isn't complete.
-    private var onboardingFlow: OnboardingFlow?
+    /// A cloud server's onboarding, over home while it isn't complete; or a
+    /// pairing's wait for its computer's setup (`SetupWait`).
+    private var onboardingFlow: OnboardingPresenter?
     /// What home announces at its top (`HomeAnnouncements`).
     private var announcement: HomeAnnouncementSlot?
     private var accountsWatch: AccountsObservation?
@@ -143,6 +177,14 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             self.applyGround()
             self.applyChrome()
         }
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, previous: UITraitCollection) in
+                guard self.traitCollection.verticalBarEdge != previous.verticalBarEdge else { return }
+                self.applyChrome()
+            }
+        }
+        #endif
         addChild(v2)
         v2.view.frame = view.bounds
         v2.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -153,7 +195,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
         HeaderBar.edge(v2.list, in: self)
-        search.onBegin = { [weak self] in self?.v2.beginSearch() }
+        search.onBegin = { [weak self] in
+            self?.v2.beginSearch()
+            self?.fadeRailCompose(in: false)
+        }
         search.onChange = { [weak self] query in self?.searched(query) }
         search.onEnd = { [weak self] in self?.searchEnded() }
         sidebarSearch.onBegin = { [weak self] in
@@ -168,15 +213,16 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             self?.sidebarSearch.end()
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
+        v2.onArrangement = { [weak self] in self?.arrangementChanged() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.placesInDrawer = true }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
             applyChrome()
         }
-        if let session = Session.session(for: id, context: context), session.isCloud {
-            onboardingFlow = OnboardingFlow(session: session, context: context, id: id, home: self)
+        Session.session(for: id, context: context)?.readHomeCards()
+        if let session = Session.session(for: id, context: context), session.isCloud || session.onboarding.awaitsSetup {
+            onboardingFlow = OnboardingPresenter(session: session, context: context, id: id, home: self)
         }
         updateTitle()
         applyChrome()
@@ -212,7 +258,6 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func signIn() {
         guard let server = context.account.agentConnections.server(for: id) else { return }
-        if HappyCloud.isCloud(server) { return AccountAdding.connectToCloud(context: context, from: self) }
         let instanceId = context.account.agentConnections.accounts.first { $0.id == id }?.instanceId
         AccountAdding.signInToServer(context: context, from: self, server: server, instanceId: instanceId)
     }
@@ -232,7 +277,24 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func searchEnded() {
         v2.endSearch()
+        fadeRailCompose(in: true)
         updateEdge()
+        // Beside a vertical bar the field goes with the search, and the
+        // rail's button stays.
+        if hasVerticalBar, !traitCollection.isSidebarColumn {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !search.isActive, hasVerticalBar else { return }
+                navigationItem.searchController = nil
+            }
+        }
+    }
+
+    /// The rail's search: the field opens in the bar at the top, while
+    /// search is open.
+    private func beginRailSearch() {
+        search.install()
+        navigationController?.navigationBar.layoutIfNeeded()
+        search.begin()
     }
 
     /// Where search, settings and compose are: the phone's toolbar and
@@ -260,6 +322,11 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             navigationItem.searchController = nil
             toolbarItems = nil
             bottomBar.follow(v2.list)
+        } else if hasVerticalBar {
+            // Search is a button until it's tapped (`beginRailSearch`).
+            navigationItem.searchController = nil
+            toolbarItems = nil
+            bottomBar.follow(nil)
         } else {
             search.install()
             toolbarItems = recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems
@@ -281,13 +348,21 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// The bar's room, the microphone, and compose's room.
     private var recordingToolbarItems: [UIBarButtonItem] { Self.atTheFoot([recordBarItem, .flexibleSpace(), recordItem, composeRoom]) }
 
-    /// iOS 27.1 runs a toolbar down the side, under the status bar, on a
-    /// device that has one (an iPhone Duo, folded or open).
-    /// Home's stays at the foot, as on every other phone: the microphone's
-    /// recording bar grows along it from search's field, and the
-    /// microphone, a view of its own, can't go into a vertical bar, so
-    /// UIKit split the toolbar, search and compose up the side and the
-    /// microphone alone at the foot over the list.
+    /// iOS 27.1 stands the status bar up the window's side on a device
+    /// that has one (an iPhone Duo, folded or open), and runs a toolbar
+    /// down that side under it.
+    private var hasVerticalBar: Bool {
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { return traitCollection.verticalBarEdge != .unspecified }
+        #endif
+        return false
+    }
+
+    /// Home's toolbar keeps to the foot: the microphone's recording bar
+    /// grows along it from search's field, and the microphone, a view of
+    /// its own, can't go into a vertical bar. Beside one, home has no
+    /// toolbar: search and compose are the header's, up the side
+    /// (`updateBar`), and the microphone is off.
     private static func atTheFoot(_ items: [UIBarButtonItem]) -> [UIBarButtonItem] {
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
@@ -343,10 +418,22 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         guard let switcher else { return }
         let sidebar = traitCollection.isSidebarColumn
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
-        navigationItem.rightBarButtonItems = HeaderBar.trailing([
-            .call: mayWrite ? callItem : nil,
-            .settings: usesDrawer || sidebar ? nil : settingsItem,
-        ].compactMapValues { $0 })
+        let upTheSide = hasVerticalBar && !sidebar && !showsSignedOut
+        switcher.buttonsAside = upTheSide
+        shownSpaces = Self.spacesShown && v2.arrangement != nil && !showsSignedOut
+        let spaces = shownSpaces ? spacesItem : nil
+        railCompose.isHidden = !(upTheSide && mayWrite)
+        if upTheSide {
+            // Down the vertical bar under ☰: the call, spaces, search.
+            // Compose is home's own, at the bar's foot (`railCompose`).
+            navigationItem.rightBarButtonItems = [railSearchItem] + [spaces].compactMap { $0 } + (mayWrite ? [callItem] : [])
+        } else {
+            navigationItem.rightBarButtonItems = HeaderBar.trailing([
+                .spaces: spaces,
+                .call: mayWrite ? callItem : nil,
+                .settings: usesDrawer || sidebar ? nil : settingsItem,
+            ].compactMapValues { $0 })
+        }
         switcher.isTitle = usesDrawer
         navigationItem.titleView = usesDrawer ? switcher.view : nil
     }
@@ -367,6 +454,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     /// The screen a place's row opens, the drawer's.
     func place(_ row: Row) -> UIViewController? { v2.place(row) }
+    func spaceRemoval(_ row: Row) -> MenuItem? { v2.spaceRemoval(row) }
 
     /// The screen a Surface's row opens, the drawer's; nil for one that
     /// opens a conversation.
@@ -376,12 +464,42 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     func open(_ row: Row) { v2.open(row) }
 
     private lazy var settingsItem = HeaderBar.settingsItem { [weak self] in self?.openSettings() }
+
+    /// The new sidebar's spaces (`HomeViewController.spacesMenu`), while
+    /// the server keeps a layout.
+    private lazy var spacesItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: .icon(.ionicons("layers-outline"), size: 22), menu: nil)
+        item.accessibilityLabel = Strings.SidebarArrangement.spaces
+        item.accessibilityIdentifier = "spaces"
+        return item
+    }()
+
+    /// The spaces menu, and switching between spaces, are put away for
+    /// now, as on desktop (Steve, 2026-12-19): home shows the current
+    /// space alone.
+    private static let spacesShown = false
+
+    /// The spaces menu shown in the bar, and whether there is one.
+    private func arrangementChanged() {
+        let menu = Self.spacesShown ? v2.spacesMenu() : nil
+        spacesItem.menu = menu
+        if (menu != nil) != shownSpaces { updateBar() }
+    }
+
+    /// Whether the bar shows the spaces menu.
+    private var shownSpaces = false
     /// Alone at the left, on the bar's glass, which morphs into Back.
     private lazy var menuItem = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         HomeToolbar.show(for: self, animated: animated)
+        if let navigation = navigationController, railCompose.superview !== navigation.view {
+            navigation.view.insertSubview(railCompose, aboveSubview: navigation.navigationBar)
+            railCompose.alpha = 0
+            placeRailCompose()
+        }
+        fadeRailCompose(in: !isSearching)
         attachDrawer()
         onboardingFlow?.homeWillAppear()
     }
@@ -452,7 +570,57 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         standing = false
+        fadeRailCompose(in: false)
+        onboardingFlow?.homeDisappearing()
         HomeToolbar.leave(self, animated: animated)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if navigationController?.topViewController !== self { railCompose.removeFromSuperview() }
+    }
+
+    /// Compose's "+" at the foot of the bar, in the navigation's view.
+    private func placeRailCompose() {
+        guard !railCompose.isHidden, let host = railCompose.superview else { return }
+        railCompose.setLayoutFrame(RailComposeLayout(size: host.bounds.size, safeArea: LayoutInsets(host.safeAreaInsets), side: railSide).button)
+    }
+
+    /// The side the vertical bar stands on: the right upright, the left
+    /// turned sideways (its leading or trailing edge, as the trait says).
+    private var railSide: RailComposeLayout.Side {
+        var leading = false
+        #if compiler(>=6.4.1)
+        if #available(iOS 27.1, *) { leading = traitCollection.verticalBarEdge == .leading }
+        #endif
+        let rightToLeft = traitCollection.layoutDirection == .rightToLeft
+        return leading != rightToLeft ? .left : .right
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        // Turning, the bar changes sides: the "+" goes with it.
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            self?.railCompose.superview?.layoutIfNeeded()
+            self?.placeRailCompose()
+        })
+    }
+
+    /// The "+" comes and goes in place, with a push or pop (interactive
+    /// too: a cancelled swipe puts it back) or with search.
+    private func fadeRailCompose(in shown: Bool) {
+        let alpha: CGFloat = shown ? 1 : 0
+        if let coordinator = transitionCoordinator, coordinator.isAnimated {
+            coordinator.animate(alongsideTransition: { [weak self] _ in
+                self?.railCompose.alpha = alpha
+            }, completion: { [weak self] context in
+                if context.isCancelled { self?.railCompose.alpha = 1 - alpha }
+            })
+        } else if railCompose.window != nil {
+            UIView.animate(withDuration: 0.2) { self.railCompose.alpha = alpha }
+        } else {
+            railCompose.alpha = alpha
+        }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -478,6 +646,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         self.room = room
         announcement?.place(in: view)
         var insets = room.insets
+        placeRailCompose()
         // Its announcement over the list's top: the rows start under it.
         insets.contentTop += announcement?.card.room ?? 0
         var searchInsets = room.insets

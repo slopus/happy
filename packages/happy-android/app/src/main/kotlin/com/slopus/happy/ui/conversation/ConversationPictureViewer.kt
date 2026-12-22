@@ -2,8 +2,6 @@ package com.slopus.happy.ui.conversation
 
 import com.slopus.happy.conversation.pictureSize
 import com.slopus.happy.ui.components.WindowDialog
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.media.MediaDataSource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -97,14 +95,12 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.ui.components.PageDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import com.slopus.happy.R
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.PictureDismissal
 import com.slopus.happy.conversation.PictureViewing
 import com.slopus.happy.conversation.ViewerItem
-import com.slopus.happy.conversation.MediaFiles
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.TrackOverlay
@@ -427,13 +423,22 @@ private const val LANDING_FRAMES = 2
 /** The most frames the viewer waits for the thumbnail to draw again: gone meanwhile, it doesn't. */
 private const val LANDING_WAIT_FRAMES = 30
 
-/** One picture held in memory, alone in the viewer. */
+/** One picture held in memory, alone in the viewer; one with a [name] (a computer's file) shares as that file. */
 @Composable
 fun PictureViewer(bytes: ByteArray, cacheKey: String, name: String?, onClose: () -> Unit) {
-    val source = remember(bytes, cacheKey) {
+    val source = remember(bytes, cacheKey, name) {
         object : ViewerSource {
             override fun cached(key: String) = bytes
             override suspend fun bytes(key: String) = bytes
+            override val shares: Boolean get() = name != null
+            override suspend fun shareable(key: String, directory: File): File? {
+                val cache = directory.parentFile ?: return null
+                val leaf = name ?: return null
+                val type = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(leaf.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+                return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.slopus.happy.conversation.MediaFiles.stage(cache, key, com.slopus.happy.conversation.MediaItem("image", leaf, type), bytes)
+                }
+            }
         }
     }
     PictureViewer(listOf(ViewerItem(cacheKey, name)), 0, source, onClose = onClose)
@@ -709,40 +714,26 @@ private fun PicturePage(
     }
 }
 
-/** Share, top left: the item in view as a file in the share sheet; a spinner while its bytes come. */
+/**
+ * Share, top left: the item in view's actions as a whole file
+ * ([MediaExportButton], every header's), white over the black.
+ */
 @Composable
 private fun ShareButton(source: ViewerSource, item: ViewerItem, modifier: Modifier) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var sharing by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = {
-            if (sharing) return@IconButton
-            sharing = true
-            scope.launch {
-                try {
-                    val file = source.shareable(item.key, File(context.cacheDir, MediaFiles.DIRECTORY)) ?: return@launch
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.conversation.media", file)
-                    val type = context.contentResolver.getType(uri) ?: if (item.isVideo) "video/*" else "image/*"
-                    val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                } catch (_: ActivityNotFoundException) {
-                } catch (_: IllegalArgumentException) {
-                } finally {
-                    sharing = false
-                }
-            }
-        },
-        colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-        modifier = modifier
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(PictureViewing.CLOSE_INSET.dp)
-            .size(PictureViewing.CLOSE_SIZE.dp)
-            .testTag(PictureViewerTags.SHARE),
-    ) {
-        if (sharing) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-        else Icon(MaterialSymbols.Share, stringResource(R.string.artifact_share))
+    val export = remember(source, item) {
+        FileExport(item.key, item.label.orEmpty(), if (item.isVideo) "video/*" else "image/*", video = item.isVideo) {
+            source.shareable(item.key, mediaDirectory(context))
+        }
     }
+    MediaExportButton(
+        export,
+        modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .padding(PictureViewing.CLOSE_INSET.dp - 2.dp),
+        tint = Color.White,
+        tag = PictureViewerTags.SHARE,
+    )
 }
 
 /** What a conversation's viewer shows, if anything: every page, and the one it opened on. */

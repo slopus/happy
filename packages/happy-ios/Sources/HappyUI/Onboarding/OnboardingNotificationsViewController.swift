@@ -1,26 +1,33 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
 
-/// The mobileApp gate, on the phone: the app is here already, so what the
-/// server waits for is this phone's push registration. Turn On
-/// Notifications asks iOS, then registers (`CloudPush`), and the server
-/// says the gate is done. Turned off for Happy, it opens Settings, and
-/// coming back registers quietly (`Session.renewPush`). A build the relay
-/// doesn't take offers the App Store's. Skip for Now while optional.
+/// The notifications gate, on the phone, where it holds the person (the
+/// walk otherwise leaves it to the chat's card, `Onboarding.notificationsInChat`).
+/// Turn On Notifications records the person's consent, which completes the
+/// gate; iOS is asked as the consent is followed (`NotificationConsentFollow`). Turned off for Happy, it opens Settings. A build the
+/// relay doesn't take offers the App Store's. Skip for Now while optional.
+/// Shown turned off, it opens with Open Settings, so its action never
+/// changes untapped.
 final class OnboardingNotificationsViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let appStore: URL
     private enum Action { case register, settings, appStore }
     private var action = Action.register
 
-    init(context: AppContext, session: Session, appStore: URL, optional: Bool) {
+    private let off: Bool
+
+    init(context: AppContext, session: Session, appStore: URL, optional: Bool, off: Bool = false) {
         self.session = session
         self.appStore = appStore
-        super.init(context: context, scene: .owl, title: Strings.CloudOnboarding.notificationsTitle, body: Strings.CloudOnboarding.notificationsBody,
-                   primary: Strings.CloudOnboarding.turnOnNotifications, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+        self.off = off
+        typealias Text = Strings.CloudOnboarding
+        super.init(context: context, scene: .owl, title: Text.notificationsTitle, body: Text.notificationsBody,
+                   primary: off ? Text.openSettings : Text.turnOnNotifications, secondary: optional ? Text.skipAction : nil)
         raisesHeader = true
+        secondaryInBar = true
     }
 
     override func viewDidLoad() {
@@ -29,10 +36,17 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.primaryTapped() }
+        if off { show(.settings, note: Strings.CloudOnboarding.notificationsOff) }
     }
 
     private func primaryTapped() async {
         warn(nil)
+        let control: AnalyticsEvent.Control = switch action {
+        case .register: .gateMobileAppNotifications
+        case .settings: .notificationsSystemSettings
+        case .appStore: .gateMobileAppDownload
+        }
+        Analytics.shared.controlUsed(control, on: .gate(.mobileApp))
         switch action {
         case .register: await turnOn()
         case .settings: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
@@ -40,18 +54,18 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         }
     }
 
+    /// The person's consent, recorded: the gate done, as the chat's card
+    /// does it. iOS is asked as consent is followed while the app shows
+    /// (`NotificationConsentFollow`), never from here.
     func turnOn() async {
         typealias Text = Strings.CloudOnboarding
         say(nil)
         secondary?.isEnabled = false
         defer { secondary?.isEnabled = true }
-        guard let push = SettingsHooks.cloudPush else { return show(.appStore, note: Text.notificationsUnsupported) }
         do {
-            switch try await push.register(connection: session.accountID, client: session.client, ask: true, cloud: session.isCloud) {
-            case .registered, .current, .unserved, .leaving: _ = try? await session.readOnboarding()
-            case .denied: show(.settings, note: Text.notificationsOff)
-            case .unsupported: show(.appStore, note: Text.notificationsUnsupported)
-            }
+            try await session.client.setNotificationConsent(.granted)
+            NotificationConsentFollow.follow(connection: session.accountID, client: session.client, consent: .granted)
+            try? await session.onboarding.read()
         } catch {
             say(Text.notificationsFailed)
         }

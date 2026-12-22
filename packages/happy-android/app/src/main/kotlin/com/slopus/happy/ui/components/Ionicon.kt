@@ -26,10 +26,14 @@ enum class Ionicon(val codepoint: Int) {
     CloudUploadOutline(0xf260), // cloud-upload-outline
     Pin(0xf4ba), // pin
     PinOutline(0xf4bb), // pin-outline
+    AtOutline(0xf14f), // at-outline
+    FileTrayOutline(0xf2f9), // file-tray-outline
+    HappyOutline(0xf362), // happy-outline
     ShareOutline(0xf572), // share-outline
     OpenOutline(0xf488), // open-outline
     MoveOutline(0xf464), // move-outline
     ArrowUndoOutline(0xf143), // arrow-undo-outline
+    ArrowRedoOutline(0xf13d), // arrow-redo-outline
     SwapVerticalOutline(0xf5b4), // swap-vertical-outline
     ArrowDown(0xf12d), // arrow-down
     BrowsersOutline(0xf1b5), // browsers-outline
@@ -39,10 +43,16 @@ enum class Ionicon(val codepoint: Int) {
     AlertCircleOutline(0xf114), // alert-circle-outline
     AnalyticsOutline(0xf11c), // analytics-outline
     AppsOutline(0xf122), // apps-outline
+    GridOutline(0xf356), // grid-outline
+    BookOutline(0xf1a6), // book-outline
+    ShareSocialOutline(0xf575), // share-social-outline
+    ArrowForward(0xf133), // arrow-forward
+    AddCircleOutline(0xf105), // add-circle-outline
     Archive(0xf124), // archive
     ArchiveOutline(0xf125), // archive-outline
     ArrowBack(0xf127), // arrow-back
     ArrowDownOutline(0xf131), // arrow-down-outline
+    ArrowDownCircleOutline(0xf12f), // arrow-down-circle-outline
     ArrowUp(0xf145), // arrow-up
     BugOutline(0xf1bb), // bug-outline
     BulbOutline(0xf1c1), // bulb-outline
@@ -75,6 +85,8 @@ enum class Ionicon(val codepoint: Int) {
     CopyOutline(0xf290), // copy-outline
     CreateOutline(0xf293), // create-outline
     CubeOutline(0xf299), // cube-outline
+    SyncOutline(0xf5ba), // sync-outline
+    SunnyOutline(0xf5ae), // sunny-outline
     DesktopOutline(0xf29f), // desktop-outline
     DiceOutline(0xf2a5), // dice-outline
     DocumentOutline(0xf2b1), // document-outline
@@ -102,6 +114,7 @@ enum class Ionicon(val codepoint: Int) {
     GitCommitOutline(0xf33e), // git-commit-outline
     GitCompareOutline(0xf341), // git-compare-outline
     GitNetworkOutline(0xf347), // git-network-outline
+    GitPullRequestOutline(0xf34a), // git-pull-request-outline
     GlobeOutline(0xf350), // globe-outline
     HardwareChipOutline(0xf365), // hardware-chip-outline
     Heart(0xf36a), // heart
@@ -132,6 +145,12 @@ enum class Ionicon(val codepoint: Int) {
     Mic(0xf454), // mic
     MicOutline(0xf45e), // mic-outline
     MicOff(0xf458), // mic-off
+    Call(0xf1d8), // call
+    CallOutline(0xf1d9), // call-outline
+    Ellipse(0xf2cb), // ellipse
+    Pause(0xf493), // pause
+    Play(0xf4c6), // play
+    VolumeHigh(0xf613), // volume-high
     HeartOutline(0xf377), // heart-outline
     SearchOutline(0xf563), // search-outline
     MoonOutline(0xf461), // moon-outline
@@ -167,6 +186,7 @@ enum class Ionicon(val codepoint: Int) {
     SquareOutline(0xf593), // square-outline
     Stop(0xf59e), // stop
     StopCircle(0xf59f), // stop-circle
+    TabletPortraitOutline(0xf5c0), // tablet-portrait-outline
     TerminalOutline(0xf5c9), // terminal-outline
     TextOutline(0xf5cc), // text-outline
     TimeOutline(0xf5de), // time-outline

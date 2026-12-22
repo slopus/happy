@@ -11,6 +11,10 @@
     <string name="messaging_mark_unread">Отметить как непрочитанное</string>
     <string name="messaging_mark_unread_here">Непрочитано отсюда</string>
     <string name="messaging_leave">Покинуть канал</string>
+    <string name="messaging_hide">Скрыть с боковой панели</string>
+    <string name="messaging_channel_default">Уведомления канала по умолчанию</string>
+    <string name="messaging_my_notifications">Мои уведомления</string>
+    <string name="messaging_follow_default">Как в настройках канала</string>
     <string name="messaging_notifications">Уведомления</string>
     <string name="messaging_notify_all">Все сообщения</string>
     <string name="messaging_notify_mentions">Только упоминания</string>
@@ -34,6 +38,8 @@
     <string name="messaging_send">Отправить</string>
     <string name="messaging_start_channel">Это самое начало #%1$s.</string>
     <string name="messaging_start_dm">Это самое начало вашего разговора.</string>
+    <string name="messaging_service_joined">%1$s присоединяется к серверу.</string>
+    <string name="messaging_service_left">%1$s покидает сервер.</string>
     <string name="messaging_missing">Этот разговор недоступен.</string>
     <string name="messaging_load_failed">Не удалось загрузить сообщения</string>
     <string name="messaging_tap_to_retry">Нажмите, чтобы повторить.</string>
@@ -64,7 +70,7 @@
     <string name="messaging_leave_public_body">Вступить снова можно в разделе «Все каналы».</string>
     <string name="messaging_leave_private_body">Вернуться можно, только если вас снова добавят.</string>
     <string name="messaging_channel_name_taken">Канал с таким названием уже есть.</string>
-    <string name="messaging_error_offline">Не удалось связаться с сервером. Попробуйте ещё раз.</string>
+    <string name="messaging_error_offline">Happy не удалось подключиться. Проверьте соединение и попробуйте ещё раз.</string>
     <string name="messaging_error_failed">Не получилось. Попробуйте ещё раз.</string>
     <string name="messaging_error_poster">У этого видео пока нет обложки. Отправьте ещё раз.</string>
     <string name="messaging_error_missing">Этого больше нет.</string>
@@ -86,5 +92,19 @@
         <item quantity="few">%1$d участника</item>
         <item quantity="many">%1$d участников</item>
         <item quantity="other">%1$d участника</item>
+    </plurals>
+    <string name="messaging_agent_for">для %1$s</string>
+    <string name="messaging_your_agent">Ваш агент</string>
+    <string name="messaging_mention_channel">Уведомить всех в этом канале</string>
+    <string name="messaging_replying_to">Ответ %1$s</string>
+    <string name="messaging_replying_to_message">Ответ на сообщение</string>
+    <string name="messaging_open_my_agent">Открыть мой разговор с Happy</string>
+    <string name="messaging_open_my_agent_short">Мой Happy</string>
+    <string name="messaging_agent_thinking">Happy (для %1$s) думает…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="one">%1$d агент Happy думает…</item>
+        <item quantity="few">%1$d агента Happy думают…</item>
+        <item quantity="many">%1$d агентов Happy думают…</item>
+        <item quantity="other">%1$d агента Happy думают…</item>
     </plurals>
 </resources>

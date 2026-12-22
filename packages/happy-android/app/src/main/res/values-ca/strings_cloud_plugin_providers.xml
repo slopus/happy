@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">Tria models per a tothom en aquest servidor. El connector %1$s gestiona l\'accés. L\'ús es carrega als crèdits de Happy del servidor.</string>
+    <string name="cloud_plugin_add">Afegeix un proveïdor</string>
+    <string name="cloud_plugin_remove">Elimina el proveïdor</string>
+    <string name="cloud_plugin_remove_title">Vols eliminar %1$s?</string>
+    <string name="cloud_plugin_remove_body">Els seus models deixaran el selector de models per a tothom. El connector %1$s continuarà instal·lat.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d model</item>
+        <item quantity="many">%1$d models</item>
+        <item quantity="other">%1$d models</item>
+    </plurals>
+</resources>

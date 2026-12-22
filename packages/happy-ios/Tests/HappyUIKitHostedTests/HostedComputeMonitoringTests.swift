@@ -185,13 +185,13 @@ final class HostedComputeMonitoringTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController === settings)
     }
 
-    func testProductionKeepsCloudComputeOff() async throws {
+    func testProductionOffersCloudComputeWhenGranted() async throws {
         let (context, session, _) = try await rig(variant: .production)
         let settings = SettingsViewController(context: context, computer: session.accountID)
         let navigation = try await host(settings)
-        XCTAssertNil(settings.shownRow("computes"))
+        XCTAssertNotNil(settings.shownRow("computes"))
         SettingsLinks.open(.computes, session: session, from: settings)
-        XCTAssertTrue(navigation.topViewController === settings)
+        try await until { navigation.topViewController is ComputeViewController && navigation.transitionCoordinator == nil }
     }
 
     /// One flat list, online first: each computer's access, whose it is,
@@ -361,7 +361,7 @@ final class HostedComputeMonitoringTests: XCTestCase {
         let (_, session, server) = try await rig(granted: Self.member)
         let page = ComputeViewController(session: session, page: .computer("gpu-01"))
         _ = try await host(page)
-        try await until { page.shownRow("compute-agent-agent-1") != nil }
+        try await until { page.shownRow("compute-agent-agent-1") != nil && !page.shownHeaders.isEmpty }
         XCTAssertNil(page.shownRow("compute-concurrency")?.action)
         XCTAssertEqual(page.shownRow("compute-agent-agent-1")?.menu.map(\.title), [])
         XCTAssertNil(page.shownRow("compute-agent-agent-1")?.action)

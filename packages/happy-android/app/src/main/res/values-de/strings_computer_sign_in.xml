@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computer_sign_in_title">Computer anmelden</string>
+    <string name="computer_sign_in_compare">Prüfe, ob dein Computer dieselben vier Emojis in derselben Reihenfolge zeigt.</string>
+    <string name="computer_sign_in_server">Er wird mit deinem Konto bei %1$s angemeldet.</string>
+    <string name="computer_sign_in_finish_title">Auf deinem Computer abschließen</string>
+    <string name="computer_sign_in_finish_body">Bestätige dein Konto auf deinem Computer, um die Anmeldung abzuschließen.</string>
+    <string name="computer_sign_in_failed">Computer konnte nicht angemeldet werden</string>
+    <string name="computer_sign_in_error_invalid">Dieser Code ist ungültig. Hol dir auf deinem Computer einen neuen Code.</string>
+    <string name="computer_sign_in_error_unverified">Dieser Code konnte nicht überprüft werden, daher wurde nichts angemeldet. Hol dir auf deinem Computer einen neuen Code.</string>
+    <string name="computer_sign_in_error_already_approved">Dieser Computer wurde bereits von einem anderen Gerät angemeldet.</string>
+    <string name="computer_sign_in_error_claimed">Ein anderes Gerät hat diesen Code bereits verwendet. Hol dir auf deinem Computer einen neuen Code.</string>
+    <string name="computer_sign_in_error_expired">Dieser Code ist abgelaufen. Hol dir auf deinem Computer einen neuen Code.</string>
+    <string name="computer_sign_in_error_cancelled">Die Anmeldung wurde auf deinem Computer abgebrochen.</string>
+    <string name="computer_sign_in_error_not_found">Dieser Code wurde nicht gefunden. Hol dir auf deinem Computer einen neuen Code.</string>
+    <string name="computer_sign_in_error_rate_limited">Zu viele Versuche. Warte einen Moment und versuche es dann erneut.</string>
+    <string name="computer_sign_in_error_unauthorized">Deine Anmeldung bei diesem Server ist abgelaufen. Melde dich auf diesem Smartphone erneut an und scanne dann einen neuen Code.</string>
+    <string name="computer_sign_in_error_forbidden">Du kannst bei diesem Server keine Computer anmelden.</string>
+    <string name="computer_sign_in_error_ineligible">Dieses Smartphone wurde von einem anderen Gerät aus angemeldet und kann daher keine anderen Geräte anmelden.</string>
+    <string name="computer_sign_in_error_no_server">Melde dich auf diesem Smartphone zuerst bei einem Happy-Cloud-Server an und scanne den Code dann erneut.</string>
+    <string name="computer_step_title">Auf deinem Computer weitermachen</string>
+    <string name="computer_step_title_optional">Richte deinen Desktop ein</string>
+    <string name="computer_step_body">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an.</string>
+    <string name="computer_step_body_ai">Melde dich mit diesem Smartphone auf deinem Computer bei %1$s an. Die KI richtest du auf deinem Computer ein.</string>
+    <string name="computer_step_download">Lade Happy auf deinem Computer von %1$s herunter und öffne es.</string>
+    <string name="computer_step_scan">Tippe unten auf die Regenbogen-Schaltfläche %1$s und scanne den Code, den dein Computer zeigt.</string>
+    <string name="computer_step_not_code">Das ist kein Anmeldecode. Scanne den QR-Code, den Happy auf deinem Computer zeigt.</string>
+</resources>

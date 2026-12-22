@@ -29,6 +29,8 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Zamknij</string>
     <string name="scan_hint">Skieruj aparat na kod QR</string>
+    <string name="scan_hold_steady">Trzymaj telefon nieruchomo</string>
+    <string name="scan_h_failed">Nie udało się zweryfikować litery H. Spróbuj użyć nowego kodu lub zeskanuj kod QR.</string>
     <string name="scan_open_settings">Otwórz ustawienia</string>
     <string name="scan_torch_on">Włącz latarkę</string>
     <string name="scan_torch_off">Wyłącz latarkę</string>
@@ -36,4 +38,6 @@
     <string name="scan_no_camera">To urządzenie nie ma aparatu. Wklej link.</string>
     <string name="scan_camera_failed">Nie udało się uruchomić aparatu. Spróbuj ponownie albo wklej link.</string>
     <string name="scan_explanation">Sparuj ten telefon podczas konfigurowania Local Happy na komputerze albo później w Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Jak dotąd podoba Ci się Happy?</string>
+    <string name="review_yeah">Tak!</string>
 </resources>

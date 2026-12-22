@@ -14,9 +14,21 @@ public final class FeatureFlag {
     /// The Happy CLI home's migration card (`DesktopMigrationCard`).
     public nonisolated static let migrationNoteKey = "direct-connection-migration-note"
 
+    /// Happy Desktop's Local onboarding shows one universal QR
+    /// (`https://link.happy.page/#1/direct?…`) in place of its store
+    /// download and in-app code. The phone reads both always; nothing here
+    /// gates reading them.
+    public nonisolated static let desktopLocalOneQRKey = "desktop-local-one-qr"
+    /// Happy Desktop's Happy Cloud onboarding offers its sign-in QR
+    /// (`https://link.happy.page/#1/signin?…`), approved on a phone. The
+    /// phone approves one whenever it reads it; nothing here gates that.
+    public nonisolated static let desktopCloudQRSignInKey = "desktop-cloud-qr-signin"
+
     public static let migrationNote = FeatureFlag(key: migrationNoteKey)
+    public static let desktopLocalOneQR = FeatureFlag(key: desktopLocalOneQRKey)
+    public static let desktopCloudQRSignIn = FeatureFlag(key: desktopCloudQRSignInKey)
     /// Every flag the app asks PostHog for, in one request.
-    public static var all: [FeatureFlag] { [migrationNote] }
+    public static var all: [FeatureFlag] { [migrationNote, desktopLocalOneQR, desktopCloudQRSignIn] }
 
     public nonisolated let key: String
     /// Harnesses: the answer, and nothing asked.

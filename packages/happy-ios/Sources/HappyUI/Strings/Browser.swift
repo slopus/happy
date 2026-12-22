@@ -8,52 +8,52 @@ import HappyCore
 // in Safari's words where Safari says the same thing.
 extension Strings {
     enum Browser {
-        static let back = "Back"
-        static let forward = "Forward"
-        static let reload = "Reload"
-        static let stop = "Stop"
-        static let share = "Share"
-        static let shareLink = "Share…"
-        static let copyLink = "Copy Link"
-        static let openInSafari = "Open in Safari (outside proxy)"
-        static let tryAgain = "Try Again"
-        static let cantOpenLink = "Can’t Open This Link"
+        static var back: String { L.native_browser_back }
+        static var forward: String { L.native_browser_forward }
+        static var reload: String { L.native_browser_reload }
+        static var stop: String { L.native_browser_stop }
+        static var share: String { L.native_browser_share }
+        static var shareLink: String { L.native_browser_shareLink }
+        static var copyLink: String { L.native_browser_copyLink }
+        static var openInSafari: String { L.native_browser_openInSafari }
+        static var tryAgain: String { L.native_browser_tryAgain }
+        static var cantOpenLink: String { L.native_browser_cantOpenLink }
 
         /// The error page's title and the sentence under it. `computer` is
         /// the agent connection's name; `host` the page's host.
         static func failure(_ problem: BrowserProblem, computer: String, host: String?) -> (title: String, message: String) {
-            let site = host.map { "“\($0)”" } ?? "the server"
+            let site = host.map { "“\($0)”" } ?? L.native_browser_site
             switch problem {
             case .noNetwork:
-                return ("You’re Offline", "This iPhone isn’t connected to the internet. Pages open once it is.")
+                return (L.native_browser_failure, L.native_browser_failure_2)
             case .computerUnreachable:
-                return ("Can’t Reach \(computer)", "Pages open through \(computer), and it isn’t answering. Make sure it’s awake and Happy is running there.")
+                return (L.native_browser_failure_3(computer: computer), L.native_browser_failure_4(computer: computer))
             case .unavailable:
-                return ("Can’t Open This Page", "Pages open through a computer running Happy Agent, and there’s no connection to open this one through.")
+                return (L.native_browser_failure_5, L.native_browser_failure_6)
             case .liveUnavailable:
-                return ("This Page’s Computer Isn’t Available", "This page runs on the computer where the agent that shared it works. That computer isn’t available right now, or the page is no longer shared.")
+                return (L.native_browser_failure_7, L.native_browser_failure_8)
             case .computeDisconnected:
-                return ("Compute Disconnected", "The computer this agent works on was disconnected. The page opens again when it’s back.")
+                return (L.native_browser_failure_9, L.native_browser_failure_10)
             case .hostNotFound:
-                return ("Can’t Find the Server", "\(computer) couldn’t find \(site). Check the address.")
+                return (L.native_browser_failure_11, L.native_browser_failure_12(computer: computer, site: "\(site)"))
             case .serverNotResponding:
-                return ("Server Isn’t Responding", "The server on your computer at \(site) isn’t responding. Make sure it’s running, then try again.")
+                return (L.native_browser_failure_13, L.native_browser_failure_14(site: "\(site)"))
             case .timedOut:
-                return ("Page Took Too Long", "\(site.prefix(1).uppercased() + site.dropFirst()) didn’t answer in time.")
+                return (L.native_browser_failure_15, L.native_browser_failure_16(prefix: "\(site.prefix(1).uppercased() + site.dropFirst())"))
             case .insecure:
-                return ("Can’t Open Securely", "A secure connection to \(site) couldn’t be made.")
+                return (L.native_browser_failure_17, L.native_browser_failure_18(site: "\(site)"))
             case .http(let status):
-                return ("Page Error \(status)", "The server answered “\(HTTPURLResponse.localizedString(forStatusCode: status).capitalized)” with nothing to show.")
+                return (L.native_browser_failure_19(status: "\(status)"), L.native_browser_failure_20(localizedString: "\(HTTPURLResponse.localizedString(forStatusCode: status).capitalized)"))
             case .crashed:
-                return ("This Page Stopped Working", "A problem kept happening while it loaded. Try opening it again.")
+                return (L.native_browser_failure_21, L.native_browser_failure_22)
             case .unsupported(let scheme):
-                return (cantOpenLink, scheme.isEmpty ? "No app on this iPhone opens this link." : "No app on this iPhone opens “\(scheme):” links.")
+                return (cantOpenLink, scheme.isEmpty ? L.native_browser_failure_23 : L.native_browser_failure_24(scheme: "\(scheme)"))
             case .tunnelsBlocked:
-                return ("Previews Aren’t Available", "This server’s network doesn’t allow previews. Ask your administrator to allow WebSocket connections to Happy.")
+                return (L.native_browser_failure_25, L.native_browser_failure_26)
             case .signInRequired:
-                return ("Sign In Again", "Your sign-in to \(computer) has ended. Sign in again from Settings to open pages through it.")
+                return (L.native_browser_failure_27, L.native_browser_failure_28(computer: computer))
             case .other(let description):
-                return ("Can’t Open This Page", description)
+                return (L.native_browser_failure_29, description)
             }
         }
     }

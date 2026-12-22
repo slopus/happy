@@ -47,63 +47,80 @@ public struct RGBA: Equatable, Hashable, Sendable {
 }
 
 /// A colour that differs between light and dark appearance.
+///
+/// A token painted from a Happy Theme role names it (`role`): a custom
+/// theme that overrides the role repaints it (`resolve(dark:theme:)`).
+/// Tokens with no role (the photo viewer's black, iOS's system tiles) stay
+/// as they are under every theme.
 public struct ColorToken: Equatable, Hashable, Sendable {
     public var light: RGBA
     public var dark: RGBA
+    public var role: ThemeRole?
 
-    public init(light: RGBA, dark: RGBA) {
+    public init(light: RGBA, dark: RGBA, role: ThemeRole? = nil) {
         self.light = light
         self.dark = dark
+        self.role = role
     }
 
     /// Token tables are literals. A typo turns into `RGBA.invalid`, which
     /// `DesignTokenTests` looks for, rather than a plausible black.
-    init(_ light: String, _ dark: String) {
-        self.init(light: RGBA(hex: light) ?? .invalid, dark: RGBA(hex: dark) ?? .invalid)
+    init(_ light: String, _ dark: String, role: ThemeRole? = nil) {
+        self.init(light: RGBA(hex: light) ?? .invalid, dark: RGBA(hex: dark) ?? .invalid, role: role)
     }
 
-    init(_ both: String) {
-        self.init(both, both)
+    init(_ both: String, role: ThemeRole? = nil) {
+        self.init(both, both, role: role)
+    }
+
+    /// The same colours, painted from `role`.
+    public func painted(from role: ThemeRole) -> ColorToken {
+        ColorToken(light: light, dark: dark, role: role)
     }
 
     public static let clear = ColorToken(light: .clear, dark: .clear)
 }
 
 public enum Palette {
-    public static let text = ColorToken("#000000", "#ffffff")
-    public static let textSecondary = ColorToken("#8E8E93", "#8E8E93")
-    public static let textDestructive = ColorToken("#FF3B30", "#FF453A")
-    public static let textLink = ColorToken("#2BACCC")
-    public static let surface = ColorToken("#ffffff", "#161616")
-    public static let surfaceHigh = ColorToken("#F8F8F8", "#1E1E1E")
-    public static let surfacePressedOverlay = ColorToken("#D1D1D6", "#242424")
-    public static let legacyDivider = ColorToken("#eaeaea", "#2A2A2A")
+    public static let text = ColorToken("#000000", "#ffffff", role: .text)
+    public static let textSecondary = ColorToken("#8E8E93", "#8E8E93", role: .textSecondary)
+    public static let textDestructive = ColorToken("#FF3B30", "#FF453A", role: .textDestructive)
+    public static let textLink = ColorToken("#2BACCC", role: .textLink)
+    public static let surface = ColorToken("#ffffff", "#161616", role: .surface)
+    public static let surfaceHigh = ColorToken("#F8F8F8", "#1E1E1E", role: .surfaceHigh)
+    public static let surfacePressedOverlay = ColorToken("#D1D1D6", "#242424", role: .surfacePressed)
+    public static let legacyDivider = ColorToken("#eaeaea", "#2A2A2A", role: .divider)
     /// Item separators. theme.colors.glass.divider: rgba(60,60,67,0.12) and
     /// rgba(255,255,255,0.08).
     public static let itemDivider = ColorToken(
         light: RGBA(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: 0.12),
-        dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.08)
+        dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.08),
+        role: .divider
     )
-    public static let groupedBackground = ColorToken("#F2F2F7", "#000000")
-    public static let groupedChevron = ColorToken("#C7C7CC", "#505050")
-    public static let groupedSectionTitle = ColorToken("#8E8E93", "#8E8E93")
-    public static let headerBackground = ColorToken("#ffffff", "#000000")
-    public static let headerTint = ColorToken("#18171C", "#ffffff")
-    public static let inputBackground = ColorToken("#F5F5F5", "#1E1E1E")
-    public static let inputText = ColorToken("#000000", "#FFFFFF")
-    public static let inputPlaceholder = ColorToken("#999999", "#8E8E93")
-    public static let statusConnected = ColorToken("#34C759", "#34C759")
-    public static let statusConnecting = ColorToken("#007AFF", "#FFFFFF")
-    public static let statusDisconnected = ColorToken("#999999", "#8E8E93")
-    public static let statusError = ColorToken("#FF3B30", "#FF453A")
-    public static let success = ColorToken("#34C759", "#32D74B")
-    public static let warningCritical = ColorToken("#FF3B30", "#FF453A")
+    public static let groupedBackground = ColorToken("#F2F2F7", "#000000", role: .grouppedBackground)
+    public static let groupedChevron = ColorToken("#C7C7CC", "#505050", role: .grouppedChevron)
+    public static let groupedSectionTitle = ColorToken("#8E8E93", "#8E8E93", role: .grouppedSectionTitle)
+    public static let headerBackground = ColorToken("#ffffff", "#000000", role: .headerBackground)
+    public static let headerTint = ColorToken("#18171C", "#ffffff", role: .headerTint)
+    public static let inputBackground = ColorToken("#F5F5F5", "#1E1E1E", role: .inputBackground)
+    public static let inputText = ColorToken("#000000", "#FFFFFF", role: .inputText)
+    public static let inputPlaceholder = ColorToken("#999999", "#8E8E93", role: .inputPlaceholder)
+    public static let statusConnected = ColorToken("#34C759", "#34C759", role: .statusConnected)
+    public static let statusConnecting = ColorToken("#007AFF", "#FFFFFF", role: .statusConnecting)
+    public static let statusDisconnected = ColorToken("#999999", "#8E8E93", role: .statusDisconnected)
+    public static let statusError = ColorToken("#FF3B30", "#FF453A", role: .statusError)
+    public static let success = ColorToken("#34C759", "#32D74B", role: .success)
+    public static let warningCritical = ColorToken("#FF3B30", "#FF453A", role: .warningCritical)
 
     /// RoundButton's filled pill: black in light, a light pill with dark text
     /// in dark, mirroring the dock's send button.
-    public static let roundButtonFill = ColorToken("#000000", "#F5F5F5")
+    public static let roundButtonFill = ColorToken("#000000", "#F5F5F5", role: .buttonPrimaryBackground)
     public static let roundButtonFillPressed = ColorToken("#333333", "#D9D9D9")
-    public static let roundButtonText = ColorToken("#FFFFFF", "#111111")
+    public static let roundButtonText = ColorToken("#FFFFFF", "#111111", role: .buttonPrimaryTint)
+    /// A disabled filled pill: the grey Android's half-faded pill shows over
+    /// a white row, but opaque, so nothing scrolling under it shows through.
+    public static let roundButtonFillDisabled = ColorToken("#808080", "#7B7B7B", role: .buttonPrimaryDisabled)
+    public static let roundButtonTextDisabled = ColorToken("#FFFFFF", "#111111")
 
     /// Ionicons tints the settings rows use.
     public static let iconBlue = ColorToken("#007AFF")
@@ -135,20 +152,20 @@ public enum Palette {
     /// The flat session list paints rows and page alike: white in light,
     /// the page's own black in dark (FlatSessionRow.tsx
     /// `flatListBackgroundColor`).
-    public static let flatListBackground = ColorToken("#FFFFFF", "#000000")
-    public static let surfaceSelected = ColorToken("#C6C6C8", "#242424")
-    public static let surfaceHighest = ColorToken("#f0f0f0", "#282828")
+    public static let flatListBackground = ColorToken("#FFFFFF", "#000000", role: .surface)
+    public static let surfaceSelected = ColorToken("#C6C6C8", "#242424", role: .surfaceSelected)
+    public static let surfaceHighest = ColorToken("#f0f0f0", "#282828", role: .surfaceHighest)
     /// flatSessionRowPresentation.ts: the agent waits on the person.
     public static let sessionBlockedDot = ColorToken("#FF9500")
     /// flatSessionRowPresentation.ts: a finished turn nobody has seen.
     public static let sessionReadyDot = ColorToken("#007AFF")
     /// theme.colors.radio.active: selected segments and checkmarks.
-    public static let radioActive = ColorToken("#007AFF", "#0A84FF")
+    public static let radioActive = ColorToken("#007AFF", "#0A84FF", role: .radioActive)
     /// theme.colors.box.warning.text: the offline plaque's glyph.
     public static let warningText = ColorToken("#FF9500", "#FFAB00")
     public static let iconTeal = ColorToken("#5AC8FA")
     public static let iconViolet = ColorToken("#AF52DE")
-    public static let switchOn = ColorToken("#34C759")
+    public static let switchOn = ColorToken("#34C759", role: .switchTrackActive)
     /// theme.colors.glass.backgroundSubtle: the chosen option under an
     /// open dropdown.
     public static let optionSelected = ColorToken(
@@ -176,8 +193,8 @@ public enum Palette {
         divider, itemDivider, groupedBackground, groupedChevron, groupedSectionTitle, headerBackground,
         headerTint, inputBackground, inputText, inputPlaceholder, statusConnected, statusConnecting,
         statusDisconnected, statusError, success, warningCritical, roundButtonFill, roundButtonFillPressed,
-        roundButtonText, iconBlue, iconOrange, iconRed, iconPurple, iconGreen, wordmarkHappy,
-        wordmarkEngineering, qrBackground, scannerDimming, terminalBackground, terminalBorder, terminalText,
+        roundButtonText, roundButtonFillDisabled, roundButtonTextDisabled, iconBlue, iconOrange, iconRed, iconPurple,
+        iconGreen, wordmarkHappy, wordmarkEngineering, qrBackground, scannerDimming, terminalBackground, terminalBorder, terminalText,
         terminalPrompt, terminalComment, flatListBackground, surfaceSelected, surfaceHighest, sessionBlockedDot,
         sessionReadyDot, radioActive, warningText, iconTeal, iconViolet, switchOn, optionSelected, glassBorder,
         commandPrompt, commandText, avatarBrutalistMonoTint, avatarBrutalistMonoBackground, usageTokens, usageCost,
@@ -191,7 +208,7 @@ public struct BubblePalette: Equatable, Sendable {
     public var border: ColorToken
     public var indicator: ColorToken
 
-    public static let gray = BubblePalette(background: ColorToken("#f0eee6", "#2C2C2E"), border: ColorToken("#f0eee6", "#2C2C2E"), indicator: ColorToken("#8E8E93", "#8E8E93"))
+    public static let gray = BubblePalette(background: ColorToken("#f0eee6", "#2C2C2E", role: .userMessageBackground), border: ColorToken("#f0eee6", "#2C2C2E", role: .userMessageBackground), indicator: ColorToken("#8E8E93", "#8E8E93"))
     public static let blue = BubblePalette(background: ColorToken("#E8F2FF", "#17324D"), border: ColorToken("#9CC9FF", "#2F6EA8"), indicator: ColorToken("#0A84FF", "#64B5FF"))
     public static let green = BubblePalette(background: ColorToken("#E9F7EF", "#173A27"), border: ColorToken("#96D6AE", "#3D8B58"), indicator: ColorToken("#34C759", "#65D385"))
     public static let purple = BubblePalette(background: ColorToken("#F0EBFF", "#2B214A"), border: ColorToken("#B7A2FF", "#7D68CF"), indicator: ColorToken("#7D68CF", "#B8A8FF"))

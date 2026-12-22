@@ -22,16 +22,28 @@
     <string name="compose_ago_minutes">%1$d min</string>
     <string name="compose_ago_hours">%1$d h</string>
     <string name="compose_ago_days">%1$d g</string>
-    <string name="compose_ago_weeks">%1$d sett</string>
-    <string name="compose_ago_months">%1$d mesi</string>
-    <string name="compose_ago_years">%1$d a</string>
+    <plurals name="compose_ago_weeks">
+        <item quantity="one">%1$d sett</item>
+        <item quantity="many">%1$d sett</item>
+        <item quantity="other">%1$d sett</item>
+    </plurals>
+    <plurals name="compose_ago_months">
+        <item quantity="one">%1$d mese</item>
+        <item quantity="many">%1$d mesi</item>
+        <item quantity="other">%1$d mesi</item>
+    </plurals>
+    <plurals name="compose_ago_years">
+        <item quantity="one">%1$d a</item>
+        <item quantity="many">%1$d a</item>
+        <item quantity="other">%1$d a</item>
+    </plurals>
     <string name="task_leave">Abbandona attività</string>
     <string name="task_archive">Archivia attività</string>
     <string name="task_failed_to_leave">Impossibile abbandonare l\'attività</string>
     <string name="task_archive_needs_machine">Collegati al computer dell\'attività per archiviarla.</string>
     <string name="task_leave_needs_machine">Collegati al computer dell\'attività per abbandonarla.</string>
     <string name="task_cannot_leave">Happy Agent su questo computer non può ancora abbandonare attività. Aggiornalo e riprova.</string>
-    <string name="agent_search_new_task">Nuova discussione</string>
-    <string name="agent_search_new_task_picture">Nuova discussione con un\'immagine</string>
+    <string name="agent_search_new_task">Nuova scheda</string>
+    <string name="agent_search_new_task_picture">Nuova scheda con un\'immagine</string>
     <string name="agent_search_connect_agent">Connetti Happy Agent</string>
 </resources>

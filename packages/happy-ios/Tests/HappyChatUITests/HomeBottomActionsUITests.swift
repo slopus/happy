@@ -55,10 +55,16 @@ final class HomeBottomActionsUITests: XCTestCase {
         let selector = app.buttons["account-switcher"]
         XCTAssertTrue(selector.exists)
         selector.tap()
-        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Personal MacBook Pro")).firstMatch
+        let choice = app.buttons["Personal MacBook Pro, Happy Agent"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
-        XCTAssertLessThanOrEqual(choice.frame.height, 52, "the native account menu row must stay on one line")
-        capture("home-account-single-line")
+        // AccountSwitcher lets long names wrap once. The neighbouring Add
+        // action is the single-line reference at the current text size.
+        let add = app.buttons["account-add"]
+        XCTAssertTrue(add.exists)
+        XCTAssertLessThanOrEqual(add.frame.height, 52, "the short action must stay on one line")
+        XCTAssertLessThanOrEqual(choice.frame.height, add.frame.height + ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight),
+                                 "the full account name must fit in two lines")
+        capture("home-account-menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)).tap()
 
         let last = app.buttons["Conversation 119"]

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_cards_greeting">Hola de nou 👋</string>
+    <string name="home_cards_prompt">En què et puc ajudar?</string>
+    <string name="home_cards_expand">Mostra tots els suggeriments</string>
+    <string name="home_cards_close">Tanca els suggeriments</string>
+    <string name="home_cards_start_failed">No s’ha pogut iniciar aquest suggeriment</string>
+</resources>

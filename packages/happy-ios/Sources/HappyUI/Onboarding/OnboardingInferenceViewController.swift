@@ -7,87 +7,141 @@ import UIKit
 
 /// The inference gate, as desktop's AI step: the providers on the page
 /// under the llama (`ProviderRow`), in desktop's order, those the server
-/// offers and the role allows. A row with no accounts gives its offer and
+/// offers. A row with no accounts gives its offer and
 /// a chevron; one with accounts says how many, the team's and the
 /// person's own as the server lists them, and offers Add another. A row or
 /// its Add another opens that provider's sheet
-/// (`OnboardingProviderSheetViewController`). Continue is off until an
-/// account is connected or the gate is done; Skip for now while optional
-/// and open. After a connection the step stays for more until Continue.
-/// The rows scroll under the line while the actions stay put
-/// (`pinsActions`). The list is read again on `config.updated`.
+/// (`OnboardingProviderSheetViewController`). Continue waits for a
+/// connection or the gate done; Skip is the bar's, in ⋯'s place, while
+/// the gate is optional and nothing is connected (Steve, 2026-12-15).
+/// After a connection the step stays for more until Continue.
+/// The whole step scrolls, its art, title and line with the rows, while
+/// the action stays put (`pinsActions`, `scrollsHeader`). The list is read
+/// again on `config.updated`.
 final class OnboardingInferenceViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let handle: String
-    private let refresh: @MainActor () async -> Void
     private let spinner = UIActivityIndicatorView(style: .medium)
     private(set) var providerRows: [ProviderRow] = []
     private var rows: [ProviderRow.Provider: CloudServerRow] = [:]
     private var order: [ProviderRow.Provider] = []
     /// Sign-ins the server turned out not to run: offered no more.
     private var unavailable: Set<CloudSignIn.CLI> = []
+    /// A provider's sheet is being readied: a second tap waits for it.
+    private var opening = false
     private var loading: Task<Void, Never>?
     private var loadAgain = false
     private var watch: Task<Void, Never>?
     private var accessWatch: Watch?
+    private var listing: Listing?
+    typealias Listing = (offer: CloudAddOffer, providers: [CloudProvider], custom: Int)
+    /// The last listing each account read, the step's own or a prefetch's:
+    /// a step that comes shows it at once, and reads it again under it.
+    private static var lastListing: [String: Listing] = [:]
+    private static var prefetching: Set<String> = []
+    private var destinations: [CloudProvider.Destination] { Self.destinations(session) }
+    /// Failed reads in a row, for the next retry's wait.
+    private var failures = 0
+    private var retry: Task<Void, Never>?
     /// The gate was done when the step came, or turned done on it.
     private var gateDone = false
-    /// Lets the flow go on to the next step (Continue).
-    var released: (() -> Void)?
 
-    init(context: AppContext, session: Session, handle: String, optional: Bool, refresh: @escaping @MainActor () async -> Void) {
+    init(context: AppContext, session: Session, handle: String, optional: Bool) {
         self.session = session
         self.handle = handle
-        self.refresh = refresh
         super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
-                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+                   primary: Strings.CloudOnboarding.continueAction, secondary: optional ? Strings.CloudOnboarding.skipAction : nil)
+        secondaryInBar = true
         pinsActions = true
         raisesHeader = true
+        scrollsHeader = true
     }
 
     deinit {
         watch?.cancel()
         loading?.cancel()
+        retry?.cancel()
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "onboarding-inference"
+        // Blurred rows over the gradient: it moves slowly, so 30 frames do.
+        gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.continueTapped() }
         spinner.color = StartViewController.Colors.text
         content.addSubview(spinner)
-        accessWatch = session.watchAccess { [weak self] in self?.load() }
+        accessWatch = session.watchAccess { [weak self] in
+            guard let self else { return }
+            (presentedViewController as? OnboardingProviderSheetViewController)?.updateDestinations(destinations)
+            showProviders()
+            if destinations.contains(.team) { load() }
+        }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }
             for await _ in await store.events(matching: ["config.updated"]) { self?.load() }
         }
+        // The last list read, or every provider: the rows draw at once, and
+        // the server's word replaces them when it comes.
+        listing = Self.lastListing[session.accountID] ?? (.everything, [], 0)
+        showProviders()
         update()
         load()
+    }
+
+    /// Where the person may add: as their permissions say once read, and
+    /// both until then. The server refuses what they may not, in its words.
+    private static func destinations(_ session: Session) -> [CloudProvider.Destination] {
+        session.isCloud && session.permissions == nil ? CloudProvider.Destination.allCases : CloudProvider.destinations(session.gate)
+    }
+
+    /// Reads the list as onboarding starts (`OnboardingPresenter`, while
+    /// an earlier step shows), so the step opens with the server's rows.
+    static func prefetch(_ session: Session) {
+        let account = session.accountID
+        guard lastListing[account] == nil, prefetching.insert(account).inserted else { return }
+        Task { @MainActor in
+            defer { prefetching.remove(account) }
+            if let read = try? await read(session.client, team: destinations(session).contains(.team)) { lastListing[account] = read }
+        }
+    }
+
+    /// What the server offers (its `capabilities` alone: `/v0/provider-clis`
+    /// is asked only when ChatGPT's plan is tapped), its connections and
+    /// the team's own endpoints, read together.
+    private static func read(_ client: AgentClient, team: Bool) async throws -> Listing {
+        async let listed = client.cloudProviderListing()
+        // The team's own endpoints, as `/v0/config` lists them.
+        async let custom = team ? try? client.customProviderIDs() : nil
+        let listing = try await listed
+        return (listing.offer ?? .everything, listing.providers, await custom?.count ?? 0)
     }
 
     /// Continue once the gate is done; more can still be connected.
     func showDone(_ leave: @escaping @MainActor () -> Void) {
         gateDone = true
-        if released == nil { released = leave }
         update()
     }
 
     private var connected: Bool { providerRows.contains { $0.accounts > 0 } }
-
     private func continueTapped() async {
+        Analytics.shared.controlUsed(.gateContinue, on: .gate(.inference))
         // Connected here before the server's word: read it, then go on.
-        if !gateDone { await refresh() }
-        released?()
+        if !gateDone { try? await session.onboarding.read() }
+        session.onboarding.send(.leave("inference"))
     }
 
     // MARK: Reading
 
     /// Reads what the server offers and the connections it lists; one read
-    /// at a time, and one more if asked meanwhile.
+    /// at a time, and one more if asked meanwhile. A failed read keeps the
+    /// rows shown and is tried again, waiting longer each time.
     func load() {
         guard loading == nil else { loadAgain = true; return }
+        retry?.cancel()
+        retry = nil
         if providerRows.isEmpty { spinner.startAnimating() }
         let client = session.client
         loading = Task { @MainActor [weak self] in
@@ -96,24 +150,34 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
                 if self?.loadAgain == true { self?.loadAgain = false; self?.load() }
             }
             do {
-                let listing = try await client.cloudProviderListing()
-                var offer = await ProvidersViewController.offer(listing.offer, client)
-                // The team's own endpoints, as `/v0/config` lists them.
-                let custom = (try? await client.customProviderIDs()) ?? []
+                let team = self?.destinations.contains(.team) == true
+                var read = try await Self.read(client, team: team)
                 guard let self else { return }
-                offer.signIns.subtract(unavailable)
-                apply(ProviderRow.rows(offer: offer, destinations: CloudProvider.destinations(session.gate), listed: listing.providers, custom: custom.count))
-                say(providerRows.isEmpty ? Strings.CloudOnboarding.inferenceNotAllowed : nil)
+                Self.lastListing[session.accountID] = read
+                read.offer.signIns.subtract(unavailable)
+                self.listing = read
+                failures = 0
+                showProviders()
+                say(nil)
             } catch {
-                guard let self else { return }
-                if providerRows.isEmpty { say(Strings.CloudOnboarding.inferenceFailed) }
+                guard let self, !Task.isCancelled else { return }
+                failures += 1
+                let wait = min(30.0, pow(2.0, Double(failures - 1)))
+                retry = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(wait))
+                    guard !Task.isCancelled else { return }
+                    self?.load()
+                }
             }
             self?.spinner.stopAnimating()
             self?.relayout()
         }
     }
 
-    private func apply(_ next: [ProviderRow]) {
+    private func showProviders() {
+        guard let listing else { return }
+        let next = ProviderRow.rows(offer: listing.offer, destinations: destinations, listed: listing.providers, custom: listing.custom)
+        guard next != providerRows else { return }
         typealias Text = Strings.CloudOnboarding.Provider
         providerRows = next
         if next.map(\.provider) != order {
@@ -155,15 +219,30 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         open(provider)
     }
 
-    /// That provider's sheet, alone: no chooser first.
+    /// That provider's sheet, alone: no chooser first. ChatGPT's plan is
+    /// asked of the server first, so the sheet opens as it stays.
     func open(_ provider: ProviderRow.Provider) {
-        guard let row = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil else { return }
-        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: CloudProvider.destinations(session.gate), server: handle) { [weak self] vendor in
+        guard let listed = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil, !opening else { return }
+        Analytics.shared.controlUsed(.gateInferenceConnect, on: .gate(.inference), provider: OnboardingProviderSheetViewController.kind(provider))
+        opening = true
+        let client = session.client
+        Task { @MainActor [weak self] in
+            let row = await ChatGPTSignIn.offered(listed, client: client)
+            guard let self else { return }
+            opening = false
+            guard presentedViewController == nil, !row.ways.isEmpty else { return }
+            presentSheet(row)
+        }
+    }
+
+    private func presentSheet(_ row: ProviderRow) {
+        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: destinations, server: handle) { [weak self] vendor in
             guard let self else { return }
             Analytics.shared.inferenceConnected(vendor: vendor, connection: session.accountID)
             load()
-            Task { @MainActor in await self.refresh() }
+            Task { @MainActor in try? await self.session.onboarding.read() }
         }
+        sheet.gate = .inference
         sheet.unavailable = { [weak self] cli in
             self?.unavailable.insert(cli)
             self?.load()
@@ -173,7 +252,8 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     private func update() {
         primary.isEnabled = connected || gateDone
-        if gateDone { secondary?.isHidden = true }
+        // Skip only while nothing is connected: the flow wires its action.
+        if connected || gateDone { secondary?.isHidden = true }
         relayout()
     }
 
@@ -200,8 +280,11 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 }
 
 /// A provider's mark on a white tile, as desktop's rows and dialog draw
-/// it: the vendor's own where the app has one (ChatGPT's, Claude's), else
-/// the glyph the chooser uses (Grok's flash, Custom's code), Bedrock's a cloud.
+/// it (CloudOnboardingProviderMark): the vendor's own where there is one
+/// (`AssistantMark`: OpenAI's for ChatGPT, Claude's, Grok's for xAI), else
+/// desktop's glyph, Bedrock's a cloud and Custom's code. The tile is white
+/// in both themes, so every ink is fixed, never the theme's: the vendors'
+/// marks fill the same square, edge to edge, and look one size.
 @MainActor
 enum OnboardingProviderMark {
     private static var cache: [String: UIImage] = [:]
@@ -210,24 +293,34 @@ enum OnboardingProviderMark {
         let key = "\(provider.rawValue)-\(side)"
         if let cached = cache[key] { return cached }
         let glyph = side * 0.5
-        let mark: UIImage? = switch provider {
-        case .chatGPT: UIImage.happy("icon-gpt")?.withTintColor(.black, renderingMode: .alwaysOriginal)
-        case .claude: UIImage.happy("icon-claude")?.withTintColor(UIColor(red: 0.851, green: 0.467, blue: 0.341, alpha: 1), renderingMode: .alwaysOriginal)
-        case .xai: UIImage.icon(.ionicons("flash-outline"), size: glyph).withTintColor(.black, renderingMode: .alwaysOriginal)
-        case .bedrock: UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: glyph * 0.8, weight: .medium))?
-            .withTintColor(UIColor(Palette.startText), renderingMode: .alwaysOriginal)
-        case .custom: UIImage.icon(.ionicons("code-slash-outline"), size: glyph).withTintColor(UIColor(Palette.startText), renderingMode: .alwaysOriginal)
-        }
-        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+        let square = CGRect(x: (side - glyph) / 2, y: (side - glyph) / 2, width: glyph, height: glyph)
+        let ink = UIColor(Palette.assistantInk).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { renderer in
             UIColor.white.setFill()
             UIRectFill(CGRect(x: 0, y: 0, width: side, height: side))
-            guard let mark else { return }
-            let fit = min(glyph / mark.size.width, glyph / mark.size.height)
-            let drawn = CGSize(width: mark.size.width * fit, height: mark.size.height * fit)
-            mark.draw(in: CGRect(x: (side - drawn.width) / 2, y: (side - drawn.height) / 2, width: drawn.width, height: drawn.height))
+            switch provider {
+            case .chatGPT: draw(.openai, in: square, renderer.cgContext)
+            case .claude: draw(.claude, in: square, renderer.cgContext)
+            case .xai: draw(.grok, in: square, renderer.cgContext)
+            case .bedrock: draw(.ionicons("cloud-outline"), ink, centredIn: square)
+            case .custom: draw(.ionicons("code-slash-outline"), ink, centredIn: square)
+            }
         }
         cache[key] = image
         return image
+    }
+
+    /// A glyph at the square's size, in the box RN gives it, centred on the square.
+    private static func draw(_ icon: Icon, _ ink: UIColor, centredIn square: CGRect) {
+        let image = UIImage.icon(icon, size: square.width).withTintColor(ink, renderingMode: .alwaysOriginal)
+        image.draw(at: CGPoint(x: square.midX - image.size.width / 2, y: square.midY - image.size.height / 2))
+    }
+
+    private static func draw(_ mark: AssistantMark, in square: CGRect, _ context: CGContext) {
+        let scale = square.width / AssistantMark.viewBox.width
+        context.addPath(mark.path.applying(scale: scale, offset: square.origin).cgPath)
+        context.setFillColor(UIColor(mark.color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).cgColor)
+        context.fillPath(using: .evenOdd)
     }
 }
 #endif

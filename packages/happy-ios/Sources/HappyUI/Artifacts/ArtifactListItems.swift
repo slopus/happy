@@ -19,6 +19,8 @@ struct ArtifactListInput: Sendable {
     var scale: CGFloat = 1
     var displayScale: CGFloat = 2
     var dark = false
+    /// The custom theme, so a change of it lays the list out again.
+    var theme: CustomTheme? = nil
     var words: Strings.Artifacts.DateWords
     var now = Date()
     var calendar = Calendar.current
@@ -33,8 +35,13 @@ enum ArtifactListItems {
 
     /// The glyph and tint a kind's tile shows when the row has no picture.
     nonisolated static func tile(_ artifact: ArtifactSummary) -> (icon: Icon, ink: ColorToken, fill: ColorToken) {
-        if artifact.live { return (.ionicons("globe-outline"), Palette.tileTeal, Palette.tileTealFill) }
-        switch artifact.type {
+        tile(type: artifact.type, live: artifact.live)
+    }
+
+    /// A kind's glyph, its ink and its tile's fill.
+    nonisolated static func tile(type: String, live: Bool = false) -> (icon: Icon, ink: ColorToken, fill: ColorToken) {
+        if live { return (.ionicons("globe-outline"), Palette.tileTeal, Palette.tileTealFill) }
+        switch type {
         case "markdown": return (.ionicons("document-text-outline"), Palette.tilePurple, Palette.tilePurpleFill)
         case "html": return (.ionicons("code-slash-outline"), Palette.tileBlue, Palette.tileBlueFill)
         case "image": return (.ionicons("image-outline"), Palette.tileOrange, Palette.tileOrangeFill)
@@ -44,6 +51,7 @@ enum ArtifactListItems {
         case "rich_document": return (.ionicons("document-text-outline"), Palette.tileBlue, Palette.tileBlueFill)
         case "todo": return (.ionicons("checkbox-outline"), Palette.tileGreen, Palette.tileGreenFill)
         case "calendar": return (.ionicons("calendar-outline"), Palette.tileRed, Palette.tileRedFill)
+        case "model": return (.ionicons("cube-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
         default: return (.ionicons("document-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
         }
     }
@@ -65,7 +73,11 @@ enum ArtifactListItems {
 
     /// What a cover sits on: the artifact's background, else a neutral fill.
     nonisolated static func coverGround(_ artifact: ArtifactSummary) -> ColorToken {
-        guard let hex = artifact.background, let color = RGBA(hex: FeedListItems.expanded(hex)) else { return Palette.surfaceHighest }
+        coverGround(background: artifact.background)
+    }
+
+    nonisolated static func coverGround(background: String?) -> ColorToken {
+        guard let hex = background, let color = RGBA(hex: FeedListItems.expanded(hex)) else { return Palette.surfaceHighest }
         return ColorToken(light: color, dark: color)
     }
 

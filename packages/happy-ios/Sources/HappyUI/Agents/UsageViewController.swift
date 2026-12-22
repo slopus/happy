@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyWire
@@ -13,7 +14,19 @@ import UIKit
 /// reading that fails keeps what was shown, and a server with no daily
 /// history has no grid at all and is not asked again. Read when it shows,
 /// again on usage and configuration events, and every minute while it does.
-final class UsageViewController: UIViewController, UIGestureRecognizerDelegate {
+final class UsageViewController: UIViewController, UIGestureRecognizerDelegate, AnalyticsPlaced {
+    var analyticsScreen: AnalyticsEvent.Screen? { .settingsUsage }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        placeAppeared(analyticsScreen)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        placeWillDisappear()
+    }
+
     private let reader: any UsageReader
     private let daily: any DailyUsageSource
     private let store: Store?
@@ -113,7 +126,7 @@ final class UsageViewController: UIViewController, UIGestureRecognizerDelegate {
         scroll.addGestureRecognizer(tap)
         activityGrid.onScroll = { [weak self] in self?.select(nil) }
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         show()
     }
 
@@ -138,6 +151,7 @@ final class UsageViewController: UIViewController, UIGestureRecognizerDelegate {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        placeDisappeared(analyticsScreen)
         following?.cancel(); following = nil
         polling?.cancel(); polling = nil
         select(nil)

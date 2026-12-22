@@ -7,7 +7,12 @@
     <string name="agent_voice_support_manage">Zarządzaj subskrypcją</string>
     <string name="agent_voice_support_thanks_spoken">Dziękujemy za wspieranie Happy. Zarządzaj subskrypcją</string>
     <string name="agent_voice_title">Głos</string>
-    <string name="agent_voice_minutes_left">Zostało %1$d min</string>
+    <plurals name="agent_voice_minutes_left">
+        <item quantity="one">Została %1$d min</item>
+        <item quantity="few">Zostały %1$d min</item>
+        <item quantity="many">Zostało %1$d min</item>
+        <item quantity="other">Zostało %1$d min</item>
+    </plurals>
     <string name="agent_voice_used_up">Wykorzystano</string>
     <string name="agent_voice_plan">Plan</string>
     <string name="agent_voice_free">Darmowy</string>

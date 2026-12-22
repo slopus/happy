@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
  * Whether [connection]'s home asks for the notification permission
  * unprompted, where nothing else would: a paired Happy Agent, or a server
  * of the person's own, that this phone registers with ([cloudPushAccount]).
- * A Happy Cloud server asks in its onboarding (the mobileApp gate), and a
+ * A Happy Cloud server asks in its onboarding (the notifications gate), and a
  * Happy account at every foreground ([PushRegistrationEffect]); neither is
  * asked a second way. The same rule as iOS's.
  */
@@ -50,7 +50,9 @@ fun PushPermissionPromptEffect(graph: AppGraph, nav: NavHostController, connecti
     val home = entry?.destination?.hasRoute<HomeRoute>() == true
     val services = remember(context) { PushServices.get(context) }
     PushPermissionPromptEffect(
-        asks = home && asksForPushPermission(accounts.firstOrNull { it.id == connectionId }, happyAccount = auth is AuthState.SignedIn),
+        // Not over the page a freshly paired computer's setup is waited on: its home asks, once it is on screen.
+        asks = home && accounts.none { it.id == connectionId && it.awaitsSetup } &&
+            asksForPushPermission(accounts.firstOrNull { it.id == connectionId }, happyAccount = auth is AuthState.SignedIn),
         supported = { services.fcm.supported },
         permission = rememberNotificationPermission(),
         onGranted = graph.cloudPush::refresh,

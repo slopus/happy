@@ -216,8 +216,20 @@ final class SessionListTests: XCTestCase {
         let formatter = SessionTimestampFormatter(clock: clock)
         XCTAssertEqual(formatter.timestamp(ago(hours: 0.5)), "11:30")
         XCTAssertEqual(formatter.timestamp(ago(hours: 30)), "Mon")
-        XCTAssertEqual(formatter.timestamp(ago(hours: 24 * 20)), "09/23")
-        XCTAssertEqual(formatter.timestamp(ago(hours: 24 * 300)), "12/17/25")
+        XCTAssertEqual(formatter.timestamp(ago(hours: 24 * 20)), "23/09")
+        XCTAssertEqual(formatter.timestamp(ago(hours: 24 * 300)), "17/12/25")
+    }
+
+    /// The month and day go in the locale's order: MM/DD in American
+    /// English, as happy-app writes them, the day first in Russian.
+    func testDatesFollowTheLocalesOrder() {
+        func stamp(_ locale: String, hours: Double) -> String {
+            SessionTimestampFormatter(clock: SessionList.Clock(now: now, calendar: calendar, locale: Locale(identifier: locale))).timestamp(ago(hours: hours))
+        }
+        XCTAssertEqual(stamp("en_US", hours: 24 * 20), "09/23")
+        XCTAssertEqual(stamp("en_US", hours: 24 * 300), "12/17/25")
+        XCTAssertEqual(stamp("ru", hours: 24 * 20), "23.09")
+        XCTAssertEqual(stamp("ru", hours: 24 * 300), "17.12.25")
     }
 
     func testDayAgeCountsCalendarDays() {

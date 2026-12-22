@@ -234,12 +234,9 @@ class ComposeJourneyTest {
         rule.waitForIdle()
         rule.onAllNodes(hasTestTag(ChatScreenTags.SCREEN), useUnmergedTree = true).assertCountEquals(1)
 
-        rule.node(ChatScreenTags.COMPOSE).assertDoesNotExist()
         rule.node(ComposerTags.INPUT).performTextInput("Tidy the docs")
         rule.node(ComposerTags.PRIMARY).performClick()
         rule.waitFor(MessageTags.USER, 15_000)
-        // The header's name and compose came with the send.
-        rule.waitFor(ChatScreenTags.COMPOSE)
         rule.waitUntilDoesNotExist(hasTestTag(ComposeChatTags.TARGET), 5_000)
         rule.onAllNodes(hasTestTag(ChatScreenTags.SCREEN), useUnmergedTree = true).assertCountEquals(1)
         assertEquals("/h/repo", spawns.single()["directory"]!!.jsonPrimitive.content)

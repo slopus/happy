@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import Foundation
 import HappyCore
+import HappyIcons
 import HappyLayout
 import HappyStore
 import HappyWire
@@ -22,11 +23,13 @@ private struct TurnsNoSocket: WebSocketConnector {
 private actor TurnsComputer: AgentTransport {
     var runs: [JSONValue]
     var pendingQuestion: String?
+    let multiSelect: Bool
     private(set) var answers: [JSONValue] = []
 
-    init(runs: [JSONValue], pendingQuestion: String? = nil) {
+    init(runs: [JSONValue], pendingQuestion: String? = nil, multiSelect: Bool = false) {
         self.runs = runs
         self.pendingQuestion = pendingQuestion
+        self.multiSelect = multiSelect
     }
 
     func set(runs: [JSONValue], pendingQuestion: String?) {
@@ -38,9 +41,11 @@ private actor TurnsComputer: AgentTransport {
         .object(["label": .string("Postgres"), "description": .string("Relational, on the server")]),
         .object(["label": .string("SQLite"), "description": .string("One local file")]),
     ])
-    static let questionArguments: JSONValue = .object(["context": .string("c"), "questions": .array([
-        .object(["header": .string("Database"), "question": .string("Which database should the cache use?"), "options": options]),
-    ])])
+    static func questionArguments(multiSelect: Bool) -> JSONValue {
+        .object(["context": .string("c"), "questions": .array([
+            .object(["multiSelect": .bool(multiSelect), "header": .string("Database"), "question": .string("Which database should the cache use?"), "options": options]),
+        ])])
+    }
 
     static func text(_ text: String) -> JSONValue { .object(["type": .string("text"), "text": .string(text)]) }
 
@@ -95,7 +100,7 @@ private actor TurnsComputer: AgentTransport {
             value = .object(["question": pendingQuestion.map { id in
                 .object(["id": .string(id), "agentId": .string("a"), "runId": .string("q-run"), "status": .string("pending"), "questions": .array([
                     .object(["id": .string("question_1"), "header": .string("Database"), "question": .string("Which database should the cache use?"),
-                             "multiSelect": .bool(false), "options": Self.options]),
+                             "multiSelect": .bool(multiSelect), "options": Self.options]),
                 ])])
             } ?? .null])
         } else if path.contains("/agents/a/question/"), method == "POST" {
@@ -201,7 +206,7 @@ final class HostedAgentTurnsTests: XCTestCase {
 
     /// Ungrouped and running, each tool call is its own line; ended, they
     /// fold behind the answer, "View traces" over it and "Completed in 12s"
-    /// under it.
+    /// at the foot of its bubble.
     func testALiveTurnShowsItsToolCallsThenFoldsThemWhenItEnds() async throws {
         let computer = TurnsComputer(runs: [TurnsComputer.work("live", took: nil, answer: nil)])
         let session = try await session(computer)
@@ -222,14 +227,11 @@ final class HostedAgentTurnsTests: XCTestCase {
         await store.externalEvent(.object(["type": .string("run.finished"), "payload": .object([
             "agentId": .string("a"), "run": .object(["id": .string("live"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(13_400)]),
         ])]))
-        try await until("the turn folds") { plan(chat, "live:status") != nil }
-        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live-3", "live:trace", "m-live/4", "live:status"])
-        XCTAssertEqual(plan(chat, "live:status")?.accessibilityLabel, "Completed in\u{00a0}12s")
+        try await until("the turn folds") { plan(chat, "live:trace") != nil }
+        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live-3", "live:trace", "m-live/4"])
+        XCTAssertEqual(plan(chat, "m-live/4")?.accessibilityLabel, "The cache test passes now.\n\nCompleted in\u{00a0}12s")
         XCTAssertEqual(plan(chat, "live:trace")?.accessibilityLabel, "View traces, 3 tools")
         XCTAssertEqual(plan(chat, "live-3")?.accessibilityLabel, "Edit Cache.swift", "a file edit stays when the turn folds")
-        // The status copies the answer.
-        let copy = try XCTUnwrap(plan(chat, "live:status")?.hits.first)
-        XCTAssertEqual(copy.action, .copyMessage(id: "live:status", text: "The cache test passes now."))
     }
 
     /// Grouped, the run of calls is one line on the lead call's row: the
@@ -257,8 +259,8 @@ final class HostedAgentTurnsTests: XCTestCase {
         await session.store.externalEvent(.object(["type": .string("run.finished"), "payload": .object([
             "agentId": .string("a"), "run": .object(["id": .string("live"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(13_400)]),
         ])]))
-        try await until("the turn folds") { plan(chat, "live:status") != nil }
-        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live:trace", "m-live/4", "live:status"])
+        try await until("the turn folds") { plan(chat, "live:trace") != nil }
+        XCTAssertEqual(chat.plans.map(\.id), ["u-live", "live:trace", "m-live/4"])
         XCTAssertEqual(plan(chat, "live:trace")?.accessibilityLabel, "View traces, 3 tools")
 
         chat.act(.toggleTurn("live"))
@@ -272,13 +274,15 @@ final class HostedAgentTurnsTests: XCTestCase {
     /// at stay where they are, the keyboard up or down; "Hide traces"
     /// folds it again.
     func testOpeningAndFoldingATurnKeepsTheReadersPlace() async throws {
-        let runs = (0..<4).map { TurnsComputer.work("r\($0)", took: Double(60_000 + $0 * 1_000), answer: "Turn \($0) is done.") }
+        // Give the reader room to scroll on a tall phone. A transcript that fits
+        // moves as one, bottom-aligned, until the expanded rows fill the screen.
+        let runs = (-4..<4).map { TurnsComputer.work("r\($0)", took: Double(60_000 + $0 * 1_000), answer: "Turn \($0) is done.") }
         let computer = TurnsComputer(runs: runs)
         let session = try await session(computer)
         let (chat, window) = try await open(session)
-        try await until("every turn folded") { plan(chat, "r3:status") != nil }
+        try await until("every turn folded") { plan(chat, "r3:trace") != nil }
         XCTAssertNil(plan(chat, "r0-1"), "older turns open folded")
-        XCTAssertEqual(plan(chat, "r3:status")?.accessibilityLabel, "Completed in\u{00a0}1m\u{00a0}3s")
+        XCTAssertTrue(plan(chat, "m-r3/4")?.accessibilityLabel?.hasSuffix("Completed in\u{00a0}1m\u{00a0}3s") == true)
 
         for keyboard in [false, true] {
             if keyboard {
@@ -330,13 +334,14 @@ final class HostedAgentTurnsTests: XCTestCase {
     // MARK: Questions
 
     /// A question waiting is pinned to the end, ticked, sent once with
-    /// Submit, and read again later stands answered in its turn, one line.
+    /// Submit, and read again later keeps the checked answer in its turn.
     func testAQuestionIsAnsweredOnceAndStandsAnsweredWhenReadAgain() async throws {
         let asking = TurnsComputer.run("q-run", asked: "Add a cache", took: nil, [
             TurnsComputer.text("Before I start:"),
-            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments),
+            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments(multiSelect: true)),
         ])
-        let computer = TurnsComputer(runs: [asking], pendingQuestion: "q")
+        // Multiple selection requires explicit submission in the transcript.
+        let computer = TurnsComputer(runs: [asking], pendingQuestion: "q", multiSelect: true)
         let session = try await session(computer)
         let (chat, _) = try await open(session)
         try await until("the question") { chat.plans.last?.id == "q" }
@@ -348,10 +353,26 @@ final class HostedAgentTurnsTests: XCTestCase {
         question = try XCTUnwrap(plan(chat, "q"))
         chat.act(.questionSubmit(toolId: "q"))
         chat.act(.questionSubmit(toolId: "q"))
-        try await until("the answer settles") {
-            guard let row = plan(chat, "q") else { return false }
-            return row.accessibilityLabel?.contains("Answered") == true
+        // Answered cards keep their words, choices and checkmark, and stop
+        // accepting taps. Neither the label nor the card's height changes.
+        // Its bubble's: the row's own margins say only what is next to it.
+        func bubble(_ row: ChatRowPlan) -> CGRect {
+            row.items.lazy.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame } else { nil } }.first ?? .zero
         }
+        func checkmarks(_ row: ChatRowPlan) -> [CGRect] {
+            row.items.compactMap { item in
+                guard case .icon(let icon, _, let frame, _) = item, icon == .ionicons("checkmark-outline") else { return nil }
+                return frame.offsetBy(dx: -bubble(row).minX, dy: -bubble(row).minY)
+            }
+        }
+        let selected = checkmarks(question)
+        XCTAssertEqual(selected.count, 1)
+        func isAnswered(_ row: ChatRowPlan?) -> Bool {
+            guard let row, row.hits.isEmpty, bubble(row).size == bubble(question).size,
+                  row.accessibilityLabel == question.accessibilityLabel else { return false }
+            return checkmarks(row) == selected
+        }
+        try await until("the answer settles") { isAnswered(plan(chat, "q")) }
         let answers = await computer.answers
         XCTAssertEqual(answers.count, 1, "answered once")
         XCTAssertEqual(answers.first?["answers"], .object(["question_1": .array([.string("Postgres")])]))
@@ -361,11 +382,11 @@ final class HostedAgentTurnsTests: XCTestCase {
         let resent = await computer.answers
         XCTAssertEqual(resent.count, 1, "answered, it doesn't go again")
 
-        // The turn goes on: the question settles in it, folded with it.
+        // The turn goes on: the completed question remains in it.
         let output = "Request q:\n[Database] Which database should the cache use?\nStatus: Answered\nAnswer:\nquestion_1: Selected: Postgres"
         let ended = TurnsComputer.run("q-run", asked: "Add a cache", took: 30_000, [
             TurnsComputer.text("Before I start:"),
-            TurnsComputer.call("q", AgentWire.Question.toolName, arguments: TurnsComputer.questionArguments, output: output),
+            TurnsComputer.call("q", AgentWire.Question.toolName, arguments: TurnsComputer.questionArguments(multiSelect: true), output: output),
             TurnsComputer.text("Postgres it is."),
         ])
         await computer.set(runs: [ended], pendingQuestion: nil)
@@ -376,31 +397,31 @@ final class HostedAgentTurnsTests: XCTestCase {
             "agentId": .string("a"), "run": .object(["id": .string("q-run"), "status": .string("completed"), "reason": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(31_000)]),
         ])]))
         try await until("the turn folds over its question") { plan(chat, "q-run:trace") != nil }
-        XCTAssertNil(plan(chat, "q"), "answered, it folds with its turn")
+        XCTAssertTrue(isAnswered(plan(chat, "q")), "the filled form stays visible when the turn folds")
 
-        // Read again on another launch: folded with its turn, and answered
-        // when the turn is opened, from what the call returned.
+        // Read again on another launch, from what the call returned.
         let (again, _) = try await open(try await self.session(TurnsComputer(runs: [ended])))
         try await until("the folded turn") { plan(again, "q-run:trace") != nil }
-        XCTAssertNil(plan(again, "q"))
+        XCTAssertTrue(isAnswered(plan(again, "q")))
+        let folded = again.plans.count
         again.act(.toggleTurn("q-run"))
-        try await until("the answered question") { plan(again, "q") != nil }
-        // Grouped, as by default, it is a line: its header, then the answer.
-        let settled = try XCTUnwrap(plan(again, "q")?.accessibilityLabel)
-        XCTAssertEqual(settled, "Database Postgres")
-        XCTAssertFalse(plan(again, "q")?.hits.contains { if case .questionOption = $0.action { true } else { false } } ?? true, "an answered question takes no ticks")
+        try await until("the turn opens") { again.plans.count > folded }
+        XCTAssertTrue(isAnswered(plan(again, "q")), "the answered form cannot be submitted again")
     }
 
     /// Typed in the composer, words answer the waiting question, as on
     /// desktop: the prompt with nothing ticked takes them.
     func testTheComposerAnswersTheWaitingQuestion() async throws {
         let asking = TurnsComputer.run("q-run", asked: "Add a cache", took: nil, [
-            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments),
+            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments(multiSelect: false)),
         ])
         let computer = TurnsComputer(runs: [asking], pendingQuestion: "q")
         let session = try await session(computer)
         let (chat, _) = try await open(session)
-        try await until("the question") { chat.plans.last?.id == "q" }
+        try await until("the single-choice question above the composer") {
+            find(QuestionDockView.self, in: chat.view)?.isHidden == false
+        }
+        XCTAssertNil(plan(chat, "q"), "the docked question appears only once")
         chat.card.setText("Redis, please", selection: NSRange(location: 0, length: 0))
         chat.agentInputCardDidPressSend(chat.card)
         try await until("the typed answer") { await computer.answers.count == 1 }
@@ -418,21 +439,22 @@ final class HostedAgentTurnsTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let asking = TurnsComputer.run("q-run", asked: "Now add a cache in front of it", took: nil, [
             TurnsComputer.text("Before I start:"),
-            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: .object(["context": .string("c"), "questions": .array([
-                .object(["header": .string("Database"), "question": .string("Which database should the cache use?"), "options": TurnsComputer.options]),
-            ])])),
+            TurnsComputer.call("q", AgentWire.Question.toolName, status: "running", arguments: TurnsComputer.questionArguments(multiSelect: true)),
         ])
         for style: UIUserInterfaceStyle in [.light, .dark] {
-            let computer = TurnsComputer(runs: [TurnsComputer.work("r1", took: 64_000, answer: "The cache test passes now: the key included the build number."), asking], pendingQuestion: "q")
+            // A single-choice prompt lives above the composer. Capture the
+            // in-transcript question and its unsubmitted selection here.
+            let computer = TurnsComputer(runs: [TurnsComputer.work("r1", took: 64_000, answer: "The cache test passes now: the key included the build number."), asking], pendingQuestion: "q", multiSelect: true)
             let session = try await session(computer)
             let (chat, window) = try await open(session, style: style)
             let name = style == .dark ? "dark" : "light"
-            try await until("the transcript") { chat.plans.last?.id == "q" && plan(chat, "r1:status") != nil }
+            try await until("the transcript") { chat.plans.last?.id == "q" && plan(chat, "r1:trace") != nil }
             try await Task.sleep(for: .milliseconds(600))
             try shoot(window, to: "\(directory)/ios-turn-folded-question-\(name).png")
             chat.act(.toggleTurn("r1"))
             try await until("opened") { plan(chat, "r1-1") != nil }
             chat.act(.questionOption(toolId: "q", questionId: "question_1", option: 0))
+            try await until("the tick") { plan(chat, "q")?.hits.contains { if case .questionSubmit = $0.action { true } else { false } } == true }
             try await Task.sleep(for: .milliseconds(700))
             if let row = onScreen("r1-1", in: chat), let transcript = find(AgentChatUltraList.self, in: chat.view),
                let index = transcript.list.items.firstIndex(where: { $0.identity == "chat:row:u-r1" }) {

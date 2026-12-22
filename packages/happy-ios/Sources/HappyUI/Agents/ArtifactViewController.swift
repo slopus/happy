@@ -17,7 +17,7 @@ import UIKit
 /// which is presented full screen (`AppPageViewController`) in its place.
 /// A vault entry's version shows the same way (`Vault`), its files read
 /// through the vault's routes and its page on an origin with no bridge.
-final class ArtifactViewController: UIViewController, ChatMediaProviding {
+final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAccessSaying {
     /// A vault entry's version, as a version of an artifact: a file is
     /// its one file, an app its manifest.
     struct Vault {
@@ -54,10 +54,12 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
     /// planned at.
     private var genUI: (block: GenUIBlockView, document: GenUIRenderDocument, files: GenUIArtifactFiles, runs: GenUIRuns)?
     private var genUIPlanned: (width: CGFloat, text: TextEnvironment?)?
+    private var handbookRead: Task<Void, Never>?
     private var servedRead: Task<Void, Never>?
     private var isFirstAppearance = true
     private var documentTap: UITapGestureRecognizer?
     private var browser: BrowserViewController?
+    private var model: ModelViewController?
     /// An app's version and file, and the button that opens it again.
     private var app: (version: Int, entry: String, close: ArtifactAppClose)?
     private var openButton: UIButton?
@@ -142,7 +144,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         // opened inside it has no link of its own.
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
-            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, instanceId: session.instanceId, identifier: "artifact-copy-link")
+            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
+            offerIcon()
         }
         loading = Task { [weak self] in await self?.load() }
     }
@@ -199,6 +202,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             let listed = version.files.first { $0.path == GenUIRenderDocument.path }
             var isGenUI = file == entry && listed != nil
             if file == entry, listed == nil, vault == nil { isGenUI = await type() == "gen_ui" }
+            // Every file it holds can be saved, whatever shows it (desktop's file list).
+            offerFiles(file, version: version, media: media)
             if isGenUI {
                 try await showGenUI(listed, version: version, media: media)
             } else if Self.isMarkdown(file) {
@@ -207,6 +212,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
                 // An image series is all of its pictures, in path order.
                 let shown = file == entry ? version.files.filter(ArtifactMedia.isVisual) : [file]
                 await showGallery(shown.isEmpty ? [file] : shown, media: media)
+            } else if let format = ModelFormat(path: file.path) {
+                showModel(file, format: format, media: media)
             } else if vault?.app == false {
                 show(message: Strings.artifactUnavailable)
             } else {
@@ -258,6 +265,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         rows = snapshot.allRows
         known = snapshot.references
         known.instanceId = session.instanceId
+        known.server = HappyCloud.serverName(session.server)
         referencesChanged()
     }
 
@@ -287,8 +295,10 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         let store = session.store
         let artifacts = references.unread(in: text)
         let users = references.unknownUsers(in: text)
+        let agents = references.unreadAgents(in: text)
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
+        if !agents.isEmpty { Task { await store.readAgents(agents) } }
     }
 
     /// The Markdown with each picture it shows registered with the media
@@ -331,6 +341,82 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         await firstOf(sizes, within: Self.sizeWait)
         try Task.checkCancellation()
         await plan()
+    }
+
+    /// The shown file's Share, Save and Copy in the bar, beside its link,
+    /// as every file's bar has them, and under All Files each other file
+    /// of the version, saved the same way: desktop's artifact viewer lists
+    /// its files with a download each. A page's browser carries them in
+    /// its own share menu, after the link.
+    private func offerFiles(_ file: AgentWire.ArtifactVersion.File, version: AgentWire.ArtifactVersion, media: ArtifactMedia) {
+        filesMenu = { [weak self] in
+            guard let self else { return [] }
+            return fileActions(file, version: version, media: media)
+        }
+        let export = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+            done(self?.filesMenu?() ?? [])
+        }]))
+        export.accessibilityLabel = Strings.MediaExport.actions
+        export.accessibilityIdentifier = "artifact-export"
+        navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
+    }
+
+    /// Change Icon… and Remove Icon in the bar, desktop's viewer menu's,
+    /// where the person may write and the computer keeps pictures.
+    private func offerIcon() {
+        guard session.gate.allows(.contentWrite) else { return }
+        let actions = ArtifactActions(session: session, controller: self)
+        iconActions = actions
+        let artifactId = artifact.id
+        Task { [weak self] in
+            guard await actions.iconsOffered(), let self else { return }
+            let icon = UIBarButtonItem(image: .icon(.ionicons("image-outline"), size: 22), menu: UIMenu(children: [actions.iconMenu(artifactId)]))
+            icon.accessibilityLabel = Strings.EntityIcons.change
+            icon.accessibilityIdentifier = "artifact-icon"
+            navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
+        }
+    }
+
+    private var iconActions: ArtifactActions?
+
+    /// What the files menu holds now.
+    private var filesMenu: (() -> [UIMenuElement])?
+
+    private func fileActions(_ file: AgentWire.ArtifactVersion.File, version: AgentWire.ArtifactVersion, media: ArtifactMedia) -> [UIMenuElement] {
+        let bar: UIView = navigationController?.navigationBar ?? view
+        let rect = CGRect(x: bar.bounds.maxX - 44, y: 0, width: 44, height: bar.bounds.height)
+        func actions(_ file: AgentWire.ArtifactVersion.File) -> [UIAction] {
+            let key = media.media(file).key
+            return MediaExport.actions(MediaExportAction.offered(mimeType: file.mimeType, video: ArtifactMedia.isVideo(file), name: file.path),
+                                       host: self, source: bar, rect: rect) { await media.shareable(key) }
+        }
+        var elements: [UIMenuElement] = [UIMenu(title: (file.path as NSString).lastPathComponent, options: .displayInline, children: actions(file))]
+        let others = version.files.filter { $0.path != file.path && $0.path != GenUIRenderDocument.path }
+        if !others.isEmpty {
+            let files = ([file] + others).map { each in
+                let menu = UIMenu(title: each.path, image: .icon(.ionicons(ModelFormat(path: each.path) == nil ? "document-outline" : "cube-outline"), size: 20), children: actions(each))
+                menu.subtitle = each.size > 0 ? MediaSizeText.size(Int(each.size)) : nil
+                return menu as UIMenuElement
+            }
+            elements.append(UIMenu(title: Strings.ArtifactFiles.allFiles, image: .icon(.ionicons("folder-outline"), size: 20), children: files))
+        }
+        return elements
+    }
+
+    // MARK: Models
+
+    /// A 3D model in the viewer (desktop's `ModelViewer`), read whole as
+    /// it is shared, its Share and Save in this screen's bar.
+    private func showModel(_ file: AgentWire.ArtifactVersion.File, format: ModelFormat, media: ArtifactMedia) {
+        spinner.stopAnimating()
+        scrollView.isHidden = true
+        let key = media.media(file).key
+        let viewer = ModelViewController(name: (file.path as NSString).lastPathComponent, format: format) { await media.shareable(key) }
+        addChild(viewer)
+        view.addSubview(viewer.view)
+        viewer.didMove(toParent: self)
+        model = viewer
+        view.setNeedsLayout()
     }
 
     /// Waits for `task`, no longer than `limit`.
@@ -381,7 +467,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         let plan = await Task.detached(priority: .userInitiated) {
             // Its Happy links read as a message's, but keep the words they
             // were written with: only an empty `[]` reads as the live name.
-            let resolved = HappyReferences.markdown(text, instanceId: references.instanceId, keepingLabels: true, view: references.view)
+            let resolved = HappyReferences.markdown(text, instanceId: references.instanceId, server: references.server, keepingLabels: true, view: references.view)
             return Self.plan(resolved, id: id, key: key, syntax: syntax, document: MarkdownDocument(pictures: shown), references: references)
         }.value
         // Only the newest plan is drawn.
@@ -467,6 +553,9 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         }
     }
 
+    /// A document's link to a conversation the reader may not see.
+    func sayNoAccess() { show(alert: Strings.Chat.conversationNoAccess) }
+
     private func show(alert text: String) {
         let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
@@ -515,22 +604,53 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         let fromVault = vault != nil
         block.interaction.onAction = { [weak self, weak block] key, action in
             guard let self, let block else { return }
+            if case .handbookApply(let pages) = action, !fromVault {
+                return GenUIActionRunner.applyHandbook(pages, key: key, card: .version(artifactId: artifactId, version: version.number), in: block,
+                                                       session: self.session, from: self)
+            }
             if case .plugin(let pluginId) = action, !fromVault {
-                return GenUIActionRunner.openPlugin(pluginId, key: key, artifactId: artifactId, version: version.number, in: block, session: self.session,
+                return GenUIActionRunner.openPlugin(pluginId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
             }
             if GenUIActionRunner.run(action, session: self.session, from: self) { return }
+            if case .open(let link) = action { return self.open(link: link) }
             guard !fromVault else { return }
             let tracker = GenUIActionTracker.make(session: self.session, block: block, key: key, origin: version.origin)
-            GenUIActionRunner.openForm(action, key: key, artifactId: artifactId, version: version.number, in: block, client: self.session.client, tracker: tracker, from: self)
+            GenUIActionRunner.openForm(action, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, client: self.session.client, tracker: tracker, from: self)
         }
         scrollView.addSubview(block)
         // No conversation to send a `message` into here; a vault's version
         // names no agent.
         let host = GenUIHost(server: session.isCloud ? .cluster : .happyAgent, origin: version.origin != nil, served: session.snapshot.references.genUIServed)
+        // Everyone sees what a review proposes; the button waits for the reader's rights.
+        let approval = vault == nil ? document.handbookApproval : nil
         genUI = (block, document, GenUIArtifactFiles(media: media, files: version.files), GenUIRuns(host: host, sends: false, forms: vault == nil))
         view.setNeedsLayout()
         readServed()
+        if let approval { readHandbookRights(approval, document: document) }
+    }
+
+    /// What the reader may do in the team's handbook, read once for a
+    /// review card: its button runs for one who may apply every page, and
+    /// is taken off the card for one who may not, unless it was applied.
+    /// Until the rights are read it is drawn disabled.
+    private func readHandbookRights(_ approval: (key: String, pages: [GenUIHandbookPage]), document: GenUIRenderDocument) {
+        handbookRead?.cancel()
+        handbookRead = Task { [weak self, session] in
+            let rights = GenUIHandbookRights.mayApply(approval.pages, rights: nil) == true ? nil : try? await session.client.handbookRights()
+            guard !Task.isCancelled, let self, var genUI = self.genUI else { return }
+            let may = GenUIHandbookRights.mayApply(approval.pages, rights: rights)
+            // Unread (a server that doesn't say, or a failed read): it stays disabled; the server decides on a press anyway.
+            guard let may else { return }
+            if may {
+                genUI.runs.handbook = rights ?? GenUIHandbookRights(apply: false, security: false)
+            } else if genUI.block.interaction.answers.state(approval.key) != .done {
+                genUI.document = document.removing(approval.key)
+            }
+            self.genUI = genUI
+            self.genUIPlanned = nil
+            self.view.setNeedsLayout()
+        }
     }
 
     /// What the server runs, as its newest bootstrap says, each time the
@@ -685,6 +805,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
 
     private func showBrowser(_ browser: BrowserViewController) {
         spinner.stopAnimating()
+        browser.fileActions = filesMenu
         addChild(browser)
         view.addSubview(browser.view)
         browser.didMove(toParent: self)
@@ -697,6 +818,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
         scrollView.frame = view.bounds
         gallery?.frame = view.bounds
         browser?.view.frame = view.bounds
+        model?.view.frame = view.bounds
         if let openButton {
             let size = openButton.sizeThatFits(view.bounds.size)
             openButton.frame = CGRect(x: (view.bounds.width - size.width) / 2, y: (view.bounds.height - size.height) / 2, width: size.width, height: size.height)

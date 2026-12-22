@@ -134,13 +134,11 @@ public final class AppCoordinator {
         guard accountRestored, !language.isDeciding, let target = notificationChannel else { return }
         let account = context.account
         let connections = account.agentConnections
-        guard let destination = connections.accounts.first(where: {
-            $0.instanceId == target.instanceId && !$0.revoked && connections.userId(for: $0.id) == target.userId
-        }) else {
+        guard let destination = target.connection(in: connections.accounts, userId: { connections.userId(for: $0) }, open: connections.activeID) else {
             notificationChannel = nil
             return
         }
-        if case .agentConnection(let active) = account.state, active.id == destination.id {
+        if case .agentConnection(let active) = account.state, active.id == destination {
             guard let home = shell.agentHome, home.connectionID == active.id,
                   let session = Session.session(for: active.id, context: context) else { return }
             notificationChannel = nil
@@ -156,7 +154,7 @@ public final class AppCoordinator {
                 }
                 do {
                     if !account.showsAgentConnections { await account.setShowsAgentConnections(true) }
-                    try await account.switchAccount(to: destination.id)
+                    try await account.switchAccount(to: destination)
                 } catch {
                     if self?.notificationChannel == target { self?.notificationChannel = nil }
                 }
@@ -290,25 +288,77 @@ public final class AppCoordinator {
         // sign-in, which usually takes it in its own session first.
         if CloudGoogle.handle(url) { return true }
         // A Happy Cloud link: an invite, in either form
-        // (`https://<web>/join#…`, `happy://cloud/join#…`), opens on its
+        // (`https://<name>.<web>/join#…`, `https://<join>/#…`, `https://<web>/join#…`, `happy://cloud/join#…`), opens on its
         // invite; `happy://cloud/servers` on the account's servers. Both
         // stay in the app, Settings' Happy Cloud switch on or off; a newer
         // one takes the place of one still waiting or on screen.
         if let link = CloudLink(url: url) {
-            open(link)
+            routeExternal(link.invite == nil ? .cloud : .invite) { [weak self] in self?.open(link) }
             return true
         }
         let text = url.absoluteString
         guard HappyCode(text) != .notHappy else {
             // An entity or file link: opened only on the installation it names.
             guard InstanceLinkRoute.route(text, connections: [], active: nil) != .notALink else { return false }
-            pendingInstanceLink = text
-            openPendingInstanceLink()
+            routeExternal(.sharedLink) { [weak self] in
+                self?.pendingInstanceLink = text
+                self?.openPendingInstanceLink()
+            }
             return true
         }
-        pendingLink = text
-        openPendingLink()
+        let route = HappyScan.route(text, intent: .connect, context: context)
+        routeExternal(OnboardingScan.destination(route, start: .openedLink)) { [weak self] in
+            self?.pendingLink = text
+            self?.openPendingLink()
+        }
         return true
+    }
+
+    /// A cold launch has no chosen flow yet. On a warm launch, ask over
+    /// the actual step, including a walk presented over an existing home.
+    private func routeExternal(_ destination: OnboardingScan?, perform: @escaping @MainActor () -> Void) {
+        if let scanner = HappyScan.topmost(in: window) as? QRScannerViewController {
+            scanner.closeForLink { [weak self] in self?.routeExternal(destination, perform: perform) }
+            return
+        }
+        guard accountRestored, let destination, let screen = onboardingHost,
+              let source = OnboardingScan.source(screen, context: context), source.requiresSwitch(to: destination) else { return perform() }
+        // Clear a menu over this step without dismissing the step itself.
+        if let overlay = screen.presentedViewController, !overlay.isBeingDismissed {
+            screen.dismiss(animated: true) { [weak self] in self?.routeExternal(destination, perform: perform) }
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self, await OnboardingScan.allows(destination, from: screen, context: context), self.onboardingHost === screen else { return }
+            perform()
+        }
+    }
+
+    private var onboardingHost: UIViewController? {
+        var host = shell.topViewController
+        var presented = shell.presentedViewController
+        while let next = presented, !next.isBeingDismissed {
+            if let stack = next as? UINavigationController { host = stack.topViewController }
+            presented = next.presentedViewController
+        }
+        return host
+    }
+
+    /// Keep a presented walk or Add Account in place. In particular, a
+    /// computer request needs that walk's own driver. A new code replaces
+    /// a pending approval sheet just as it does outside onboarding.
+    private func hostForCode(then retry: @escaping @MainActor () -> Void) -> UIViewController? {
+        if let navigation = shell.presentedViewController as? UINavigationController,
+           !navigation.isBeingDismissed, let host = navigation.topViewController,
+           !(host is PhonePairingViewController), !(host is ComputerSignInViewController),
+           OnboardingScan.source(host, context: context) != nil {
+            if navigation.presentedViewController != nil {
+                navigation.dismiss(animated: true, completion: retry)
+                return nil
+            }
+            return host
+        }
+        return clearedForLink(then: retry) ? linkHost : nil
     }
 
     /// A Happy Cloud link, from outside the app or (an invite) met inside
@@ -373,7 +423,17 @@ public final class AppCoordinator {
             Alerts.show(Strings.InstanceLinks.notOpenedTitle, Strings.InstanceLinks.notOpened, on: top)
         case .unknownInstance:
             Alerts.show(Strings.InstanceLinks.unknownTitle, Strings.InstanceLinks.unknown, on: top)
+        case .unknownServer(let name):
+            // Never on another server: Happy Cloud's flow, to sign in or join.
+            let context = context
+            Task { @MainActor in
+                guard await Alerts.confirm(Strings.InstanceLinks.unknownTitle, Strings.InstanceLinks.unknownServer(HappyCloud.handle(name)),
+                                           confirmTitle: Strings.InstanceLinks.signIn, on: top) else { return }
+                AccountAdding.connectToCloud(context: context, from: top)
+            }
         case .open(let id, let link):
+            // A waitlisted server opens nothing yet: its waitlist, or once let in, its next step.
+            if let name = link.server, connections.isWaitlisted(id) { return openCloudServer(name, from: top) }
             open(link, onConnection: id)
         }
     }
@@ -414,8 +474,13 @@ public final class AppCoordinator {
         if case .settings(let page) = target.link.target, let top = shell.topViewController {
             return SettingsLinks.open(page, options: target.link.providerOptions, session: session, from: top)
         }
+        if case .message(let message) = target.link.target, let top = shell.topViewController {
+            return top.openMessage(message, rows: session.snapshot.allRows, session: session)
+        }
         guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
+        case .space:
+            navigation.present(SpaceViewController(session: session, id: reference.id, preview: reference.preview), animated: true)
         case .artifact:
             var artifact = Artifact(id: reference.id, version: reference.version ?? 1, type: "", title: "", followsLatest: reference.version == nil)
             artifact.pinned = reference.version != nil
@@ -430,8 +495,7 @@ public final class AppCoordinator {
 
     private func openPendingLink() {
         guard accountRestored, pendingLink != nil, shell.topViewController != nil else { return }
-        guard clearedForLink(then: { [weak self] in self?.openPendingLink() }),
-              let text = pendingLink, let top = linkHost else { return }
+        guard let top = hostForCode(then: { [weak self] in self?.openPendingLink() }), let text = pendingLink else { return }
         pendingLink = nil
         let route = HappyScan.route(text, intent: .connect, context: context)
         Task { @MainActor in
@@ -445,7 +509,7 @@ public final class AppCoordinator {
                     confirmTitle: Strings.Common.continueAction,
                     on: top
                 ) else { return }
-            case .connectAgent, .signInToServer, .problem:
+            case .connectAgent, .phonePairing, .approveSignIn, .signInToServer, .problem:
                 break
             }
             await HappyScan.open(text, intent: .connect, context: context, on: top, start: .openedLink)
@@ -457,7 +521,9 @@ public final class AppCoordinator {
     /// stay put when a computer arrives.
     private func show(_ state: AccountController.State) {
         // Each account keeps its own theme; logout clears it to adaptive.
+        // The open server's settings decide from there on.
         ThemeController.apply(from: context, to: window)
+        ThemeController.follow(context)
         let session: AccountSession?
         if case .signedIn(let value) = state { session = value } else { session = nil }
         let identity = session.map(ObjectIdentifier.init)
@@ -519,9 +585,10 @@ public final class AppCoordinator {
     private func requestRoot(session: AccountSession?, pending: AccountSummary?, animated: Bool) {
         // Read here, on main; the account's settings are read off it.
         let deviceLanguages = Locale.preferredLanguages
+        let deviceChoice = AppLanguage.deviceChoice()
         language.request(
             for: session,
-            resolve: { await Self.resolvedLanguage(for: session, deviceLanguages: deviceLanguages) },
+            resolve: { await Self.resolvedLanguage(for: session, deviceChoice: deviceChoice, deviceLanguages: deviceLanguages) },
             install: { [weak self] in self?.install(session: session, pending: pending, animated: animated) }
         )
     }
@@ -540,10 +607,12 @@ public final class AppCoordinator {
         install(session: context.account.session, pending: context.account.pendingServerConfirmation, animated: false)
     }
 
-    /// The account's `preferredLanguage` and the device's languages, as
+    /// This phone's choice of language (`AppLanguage.deviceChoice`), else
+    /// the account's `preferredLanguage`, else the device's languages, as
     /// text/index.ts resolves them; the device's alone while signed out, or
     /// when the account's settings don't answer within a second.
-    private nonisolated static func resolvedLanguage(for session: AccountSession?, deviceLanguages: [String]) async -> String {
+    private nonisolated static func resolvedLanguage(for session: AccountSession?, deviceChoice: String?, deviceLanguages: [String]) async -> String {
+        if let deviceChoice { return AppLanguage.resolve(preferred: AppLanguage.selection(deviceChoice), deviceLanguages: deviceLanguages) }
         var preferred: String?
         if let settings = session?.settingsFeed {
             preferred = await withTaskGroup(of: String??.self) { group in

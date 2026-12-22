@@ -1,8 +1,8 @@
 import XCTest
 
 /// The legacy home's bar with its seeded sessions, driven by a finger: the
-/// account switcher's native menu opens and lists the account, Add and
-/// Manage Accounts. With `HAPPY_PREVIEW_DIR` set, it writes the screens.
+/// account switcher's native menu lists the account and opens Add Account.
+/// With `HAPPY_PREVIEW_DIR` set, it writes the screens.
 final class HeaderUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
@@ -33,21 +33,19 @@ final class HeaderUITests: XCTestCase {
         keep("legacy-home-scrolled-\(style)")
         switcher.tap()
         XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Manage Accounts"].exists)
+        let account = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Happy CLI' OR label == 'Happy CLI'")).firstMatch
+        XCTAssertTrue(account.exists)
+        XCTAssertLessThanOrEqual(account.frame.height, 52, "the short account name stays on one line")
         sleep(1)
         keep("account-menu-\(style)")
-        app.buttons["Manage Accounts"].tap()
-        XCTAssertTrue(app.staticTexts["Accounts"].waitForExistence(timeout: 5))
+        app.buttons["account-add"].tap()
+        XCTAssertTrue(app.buttons["start-button"].waitForExistence(timeout: 5))
         sleep(1)
-        keep("manage-accounts-\(style)")
+        keep("add-account-\(style)")
     }
 
-    /// The same screen in the real tablet shell: `ShellViewController`
-    /// with its sidebar, the persistent header, and home as the stack's
-    /// root, which is what `-screen home` mounts. Beside the sidebar home
-    /// itself draws nothing, so this is the one test that the accounts are
-    /// still reachable there — at the blank root, and with a session open in
-    /// the detail, where a tablet has no back button in the bar.
+    /// Home stays in the tablet sidebar. Its accounts remain reachable
+    /// both beside the empty main panel and beside an open session.
     func testTheSwitcherOpensItsMenuBesideTheSidebar() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "home", "-sessionCount", "40"]
@@ -59,32 +57,38 @@ final class HeaderUITests: XCTestCase {
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))
-        // Beside the sidebar home draws nothing and has no dock, so the
-        // chat's composer is what tells a session open from the blank root.
+        // The sidebar toggle belongs to the main panel's root. A Back
+        // button only appears when something is pushed on top of it.
+        let toggle = app.buttons["sidebar-toggle"]
         let composer = app.textViews.firstMatch
         sleep(2)
-        XCTAssertTrue(app.buttons["Back"].exists, "the shell's persistent header is up")
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertFalse(app.buttons["Back"].exists)
         XCTAssertFalse(composer.exists, "nothing is open in the detail yet")
         keep("shell-root-\(style)")
 
         switcher.tap()
         XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Manage Accounts"].exists)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Happy CLI' OR label == 'Happy CLI'")).firstMatch.exists)
         sleep(1)
         keep("shell-root-menu-\(style)")
         // Away from the menu, which leaves the shell as it was.
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         sleep(1)
 
-        // A session from the sidebar, which is the only way in beside it.
-        let row = app.staticTexts["Session 35"]
-        if row.waitForExistence(timeout: 5) {
-            row.tap()
-        } else {
-            window.coordinate(withNormalizedOffset: CGVector(dx: 0.14, dy: 0.2)).tap()
+        // A row speaks its title and metadata together.
+        func sessionRow(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name + ",")).firstMatch
         }
+        let row = sessionRow("Session 35")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 20), "no session opened in the detail")
         sleep(2)
+        let title = app.descendants(matching: .any)["chat-title"]
+        XCTAssertEqual(title.label, "Session 35")
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertFalse(app.buttons["Back"].exists)
         keep("shell-detail-\(style)")
 
         XCTAssertTrue(switcher.exists, "with a session open the accounts are still reachable")
@@ -95,22 +99,16 @@ final class HeaderUITests: XCTestCase {
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         sleep(1)
 
-        // Back to the blank root, where there is no composer again, so the
-        // same signal can tell the next session open.
-        app.buttons["Back"].tap()
-        let closed = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: composer)
-        wait(for: [closed], timeout: 15)
-
-        // The whole row opens its session, not only the words in it: a
-        // point inside the cell but past the end of the title, taken from
-        // the title's own frame, so it is the cell being tested and not a
-        // guess at where the rows are.
-        let other = app.staticTexts["Session 33"]
+        // A sidebar selection replaces the main panel's root. Tap the
+        // trailing part of the row, away from its title, then check the
+        // session actually changed even though both have a composer.
+        let other = sessionRow("Session 33")
         XCTAssertTrue(other.waitForExistence(timeout: 5))
-        let body = other.frame
-        window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: body.maxX + 40, dy: body.midY))
-            .tap()
+        other.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        let replaced = expectation(for: NSPredicate(format: "label == 'Session 33'"), evaluatedWith: title)
+        wait(for: [replaced], timeout: 15)
         XCTAssertTrue(composer.waitForExistence(timeout: 15), "a tap in the row's body, off its title, did not open the session")
+        XCTAssertTrue(toggle.isHittable)
+        XCTAssertFalse(app.buttons["Back"].exists)
     }
 }

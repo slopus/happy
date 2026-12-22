@@ -42,6 +42,29 @@ public struct ChatScreenLayout: Equatable, Sendable {
         public static let listGap: CGFloat = 8
     }
 
+    /// Where the card stands: `sides` in from the column's edges, `gap`
+    /// above the keyboard and, with the keyboard down, `rest` above the
+    /// safe area's foot, or `fromBottom` above the screen's (the glass
+    /// card, down into the home indicator's band as the system's bars
+    /// are). A tab bar or a meter under the card keeps the safe area.
+    public struct CardPlacement: Equatable, Sendable {
+        public var sides: CGFloat
+        public var gap: CGFloat
+        public var fromBottom: CGFloat?
+
+        public init(sides: CGFloat, gap: CGFloat, fromBottom: CGFloat? = nil) {
+            self.sides = sides
+            self.gap = gap
+            self.fromBottom = fromBottom
+        }
+
+        public static let standard = CardPlacement(sides: Metrics.paddingH, gap: Metrics.paddingBottom)
+        /// The agent chat's glass card: its sides on the bubbles' line
+        /// (`MessageLayout.Metrics.faceInset`, where the person's own end),
+        /// 12 over the keyboard, 24 over the screen's foot.
+        public static let glass = CardPlacement(sides: MessageLayout.Metrics.faceInset, gap: 12, fromBottom: 24)
+    }
+
     public var card: CGRect
     /// The context meter's row under the card, its bar under send
     /// (`ContextMeterLayout`); nil without one.
@@ -49,6 +72,9 @@ public struct ChatScreenLayout: Equatable, Sendable {
     public var headerScrim: CGRect
     /// The transcript: the screen top to bottom, less the sides' safe
     /// area, so a phone held sideways keeps its messages off the camera.
+    /// Both sides give up the deeper one's inset (`LayoutInsets.evenSides`),
+    /// so the transcript and the card stay centred on the screen beside an
+    /// iPhone Duo's vertical bar.
     public var list: CGRect
     /// The transcript's insets inside the whole screen.
     public var listTop: CGFloat
@@ -67,15 +93,25 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// The card keeps to the transcript's column, `maxContentWidth` wide
     /// and centred (`ChatColumn`), so on a wide iPad window the two line up.
     /// Both keep inside the safe area's sides; the scrims run edge to edge.
-    public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, cardHeight: (CGFloat) -> CGFloat) {
+    ///
+    /// With a `tabBar` (the pages' tab bar, its height from the screen's
+    /// foot), the card stands on it while the keyboard is down; the
+    /// keyboard, up, covers it and the card rides the keyboard as before.
+    public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, placement: CardPlacement = .standard, cardHeight: (CGFloat) -> CGFloat) {
         typealias M = Metrics
-        list = safeArea.sides(of: size)
-        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: safeArea)
-        let width = max(0, column.width - 2 * M.paddingH)
+        list = Self.transcript(size: size, safeArea: safeArea)
+        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxContentWidth, sides: Self.sides(size: size, safeArea: safeArea))
+        let width = max(0, column.width - 2 * placement.sides)
         let height = cardHeight(width)
-        let foot = min(keyboardTop, size.height - safeArea.bottom)
-        let below = meter ? ContextMeterLayout.Metrics.height : M.paddingBottom
-        card = CGRect(x: column.x + M.paddingH, y: foot - below - height, width: width, height: height)
+        let below = meter ? ContextMeterLayout.Metrics.height : placement.gap
+        var rest = size.height - max(safeArea.bottom, tabBar) - below
+        if let fromBottom = placement.fromBottom, !meter, tabBar == 0 { rest = size.height - fromBottom }
+        // A keyboard guide at the safe area's foot is no keyboard (as a swipe
+        // back starts, the guide is read there): the card keeps its rest,
+        // which the glass's stands lower than the guide.
+        let keyboardUp = keyboardTop < size.height - safeArea.bottom - 0.5
+        let bottom = keyboardUp ? min(keyboardTop - below, rest) : rest
+        card = CGRect(x: column.x + placement.sides, y: bottom - height, width: width, height: height)
         self.meter = meter ? CGRect(
             x: card.maxX - ContextMeterLayout.Metrics.trailingInset - ContextMeterLayout.Metrics.width,
             y: card.maxY,
@@ -88,6 +124,24 @@ public struct ChatScreenLayout: Equatable, Sendable {
         viewport = max(0, size.height - listTop - listBottom)
     }
 
+    /// Where the transcript stands in a screen `size` with `safeArea`
+    /// (`list`): what its rows are planned at.
+    public static func transcript(size: CGSize, safeArea: LayoutInsets) -> CGRect {
+        sides(size: size, safeArea: safeArea).sides(of: size)
+    }
+
+    /// Below this width (a phone, an iPhone Duo folded) the transcript and
+    /// the card fill what the safe area leaves; at or above it (the Duo
+    /// open, an iPad) both sides give up the deeper one's inset, so they
+    /// stay centred on the screen.
+    public static let evenSidesFrom: CGFloat = 700
+
+    /// The sides the transcript and the card keep inside, the same for both
+    /// so the card lines up with the messages.
+    public static func sides(size: CGSize, safeArea: LayoutInsets) -> LayoutInsets {
+        size.width >= evenSidesFrom ? safeArea.evenSides : safeArea
+    }
+
     /// The least transcript the full card may leave; under it the card is
     /// compact (`AgentInputCardLayout.Input.compact`). A threshold, not
     /// what compact gives: on a phone held sideways with the keyboard up,
@@ -97,8 +151,30 @@ public struct ChatScreenLayout: Equatable, Sendable {
     /// Whether the card goes compact, decided from `restingCardHeight`: the
     /// full card's height with one line of text at a width. Never from the
     /// card as it is, so going compact (or typing) can't undo itself.
-    public static func compacts(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, restingCardHeight: (CGFloat) -> CGFloat) -> Bool {
-        ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: keyboardTop, meter: meter, maxContentWidth: maxContentWidth, cardHeight: restingCardHeight).viewport < compactBelow
+    public static func compacts(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat, meter: Bool = false, maxContentWidth: CGFloat = .greatestFiniteMagnitude, tabBar: CGFloat = 0, placement: CardPlacement = .standard, restingCardHeight: (CGFloat) -> CGFloat) -> Bool {
+        ChatScreenLayout(size: size, safeArea: safeArea, keyboardTop: keyboardTop, meter: meter, maxContentWidth: maxContentWidth, tabBar: tabBar, placement: placement, cardHeight: restingCardHeight).viewport < compactBelow
+    }
+
+    /// A screen whose shorter side is at least this (an iPad, an iPhone
+    /// Duo open, either way up) keeps the full card at rest.
+    public static let largeFrom: CGFloat = 600
+
+    public static func isLarge(_ size: CGSize) -> Bool {
+        min(size.width, size.height) >= largeFrom
+    }
+
+    /// How far past the newest row the person must scroll for the card to
+    /// fold back to one row; more than the card grows by opening.
+    public static let scrolledAway: CGFloat = 160
+
+    /// Whether the card is the one-row card: on a phone, while it is left
+    /// alone (not focused, no text, no pictures) and the transcript hasn't
+    /// been scrolled back to its newest row since it was left; and on any
+    /// screen whenever the room calls for it (`short`, from `compacts`).
+    /// A `large` screen (an iPad) keeps the full card otherwise. There is
+    /// no button between the two.
+    public static func compactCard(short: Bool, large: Bool = false, focused: Bool, hasContent: Bool, scrolledBack: Bool = false) -> Bool {
+        short || !large && !focused && !hasContent && !scrolledBack
     }
 
     /// Whether the meter's row shows: whenever there is a meter, except
@@ -257,7 +333,7 @@ public struct MessageLayout: Equatable, Sendable {
         public static let marginV: CGFloat = 8
         public static let blockGap: CGFloat = 8
         /// The least room left of a person's bubble, and of their pictures.
-        public static let bubbleLeading: CGFloat = 36
+        public static let bubbleLeading: CGFloat = 16
         public static let bubblePaddingH: CGFloat = 12
         public static let bubblePaddingV: CGFloat = 10
         public static let bubbleRadius: CGFloat = 10
@@ -266,7 +342,7 @@ public struct MessageLayout: Equatable, Sendable {
         public static let messagingPaddingV: CGFloat = 5.5
         public static let messagingRadius: CGFloat = 16
         public static let messagingTightRadius: CGFloat = 6
-        public static let messagingMaxShare: CGFloat = 0.76
+        public static let messagingMaxShare: CGFloat = 0.88
         public static let messagingMaxWidth: CGFloat = 480
         /// A channel's bubble as desktop's reference sets it, by its ink at
         /// 3x: a one-line bubble 35 tall, its last baseline 12 over its foot.
@@ -342,8 +418,10 @@ public struct MessageLayout: Equatable, Sendable {
         /// How far in from the column's end the reader's own bubbles end,
         /// every one on that line; nil: the agent chat's `marginH`.
         public var ownEdge: CGFloat?
-        /// The widest a bubble gets: this share of the column, never past
-        /// `maxWidth`; nil: as far as `bubbleLeading` from the far side.
+        /// The widest another person's bubble gets: this share of the
+        /// column, never past `maxWidth` (the reader's own: as far as
+        /// `bubbleLeading` from the far side, never past `maxWidth`); nil:
+        /// every bubble as far as `bubbleLeading` from the far side.
         public var maxShare: CGFloat?
         public var maxWidth: CGFloat
         /// Between the bubble, the pictures and the files of one message.
@@ -376,8 +454,9 @@ public struct MessageLayout: Equatable, Sendable {
                                          maxWidth: .greatestFiniteMagnitude, blockGap: Metrics.blockGap)
 
         /// Desktop's: 11/3 over the words and 22/3 under (its 6 and 5, by
-        /// the ink: `messagingLift`) and 11 beside them, a
-        /// bubble at most 76% of the column and 480 wide. Others' start 48
+        /// the ink: `messagingLift`) and 11 beside them, another's
+        /// bubble at most 88% of the column, the reader's own as far as 16
+        /// from its start, and either at most 480 wide. Others' start 48
         /// in where faces show (12, the face's 28 and 8), 20 in a DM with
         /// one other person; the reader's own all end on one line 12 from
         /// the column's end, as the faces are 12 from its start.
@@ -441,8 +520,9 @@ public struct MessageLayout: Equatable, Sendable {
         case tree([MediaTreeLayout.Box])
         /// A document, file or artifact: one card across the column.
         case card
-
-        /// An HTML artifact shown inline, across the column at the height its page measured.
+        /// An artifact's card (`ArtifactCardLayout`), as tall as the column's width makes it.
+        case artifactCard
+        /// A Gen UI tool call's document, across the column at its planned height.
         case page(height: CGFloat)
         /// A sidebar Prioritizing proposed, at the column's left.
         case proposal(SidebarProposalLayout.Input)
@@ -478,6 +558,13 @@ public struct MessageLayout: Equatable, Sendable {
     /// The files the person attached that are no picture or video, one
     /// card each under the pictures, at the right.
     public var cards: [CGRect] = []
+    /// The card of the artifact the message links to, under everything
+    /// else it shows (`ArtifactCardLayout`).
+    public var artifactCard: CGRect? = nil
+    /// The card of the first web link the message holds, where it links
+    /// no artifact (`LinkPreviewCardLayout`): inside the bubble, under the
+    /// words, the time under it.
+    public var linkCard: LinkPreviewCardLayout? = nil
     /// Another person's message (`Author`): their name inside the bubble
     /// on the first of a run, and their face beside the last.
     public var name: CGRect? = nil
@@ -486,6 +573,10 @@ public struct MessageLayout: Equatable, Sendable {
     /// bubble that holds the name's bar and what is under it. The pictures
     /// under the bar have no round corners at their top.
     public var mediaBubble: CGRect? = nil
+    /// Where a forwarded message came from, and the quote of the message
+    /// it answers (`MessageLead`), under the name.
+    public var forwarded: CGRect? = nil
+    public var quote: ReplyQuoteLayout? = nil
 
     /// The first Markdown run, for an agent message that is only text.
     public var markdown: MarkdownLayout? {
@@ -538,7 +629,10 @@ public struct MessageLayout: Equatable, Sendable {
             case .card:
                 placed.append(.card(CGRect(x: left, y: y, width: inner, height: ResultCardLayout.height)))
                 y += ResultCardLayout.height
-
+            case .artifactCard:
+                let height = ArtifactCardLayout.height(width: inner)
+                placed.append(.card(CGRect(x: left, y: y, width: inner, height: height)))
+                y += height
             case .page(let height):
                 placed.append(.page(CGRect(x: left, y: y, width: inner, height: height)))
                 y += height
@@ -595,11 +689,13 @@ public struct MessageLayout: Equatable, Sendable {
     /// `trailing` measuring the text's last line (its width, at a width);
     /// with no text, it goes on the last picture.
     /// `author` lays out another person's message, against the left.
+    /// `lead` is what a channel's message opens with, over its words, or in
+    /// a bar over pictures or a file sent alone, as another's name is.
     /// `top` and `bottom` are the room over and under the message
     /// (`runMargins` in a channel).
     public static func user(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, text: Measurable?, fold: Fold? = nil, pictures: [MediaFlow.Image] = [], cards: Int = 0,
-                            showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
-                            author: Author? = nil, bubbles: Bubbles = .chat, top: CGFloat = Metrics.marginV, bottom margin: CGFloat = Metrics.marginV) -> MessageLayout {
+                            artifactCard: Bool = false, linkCard: LinkPreviewCardLayout.Content? = nil, showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
+                            author: Author? = nil, lead: MessageLead? = nil, bubbles: Bubbles = .chat, top: CGFloat = Metrics.marginV, bottom margin: CGFloat = Metrics.marginV) -> MessageLayout {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let inner = max(0, column.width - 2 * M.marginH)
@@ -609,19 +705,25 @@ public struct MessageLayout: Equatable, Sendable {
         let left = column.x + (bubbles.edge ?? M.marginH + lane)
         // The room the message's own side leaves: from its edge to the far side's.
         let room = author == nil ? right - column.x - (bubbles.edge ?? M.marginH) : column.x + column.width - (bubbles.ownEdge ?? M.marginH) - left
-        let maxBubble = bubbles.maxShare.map { min(column.width * $0, bubbles.maxWidth, max(0, room)).rounded(.down) }
+        // The reader's own reaches `bubbleLeading` from the far side, as in
+        // the agent chat: a share of a phone's column wasted a third of it.
+        let maxBubble = bubbles.maxShare.map { share in
+            let reach = author == nil ? right - column.x - M.bubbleLeading : min(column.width * share, room)
+            return max(0, min(reach, bubbles.maxWidth)).rounded(.down)
+        }
             ?? max(0, column.width - M.marginH - M.bubbleLeading - lane)
         let (padH, padV) = (bubbles.paddingH, bubbles.paddingV)
         let (padTop, padBottom) = (padV - bubbles.lift, padV + bubbles.lift)
         func place(_ width: CGFloat) -> CGFloat { author == nil ? right - width : left }
         var bottom = top
-        var nameFrame: CGRect?
+        var head: MessageLead.Head?
         var bubble: CGRect?
         var textFrame: CGRect?
         var cut = false
         var foldControl: CGRect?
         var deliveryFrame: CGRect?
         var deliveryPill: CGRect?
+        var linkFrame: LinkPreviewCardLayout?
         if let text {
             let measure = max(0, maxBubble - 2 * padH)
             var textSize = text.size(fitting: measure)
@@ -641,11 +743,20 @@ public struct MessageLayout: Equatable, Sendable {
                 }
             }
             var content = CGSize(width: contentWidth, height: textSize.height + (controlSize.map { M.foldGap + $0.height } ?? 0))
+            // A web link's card closes the words inside the bubble, across
+            // its column (a picture link's no wider than its picture); the
+            // bubble is as wide as it, and the time goes under it.
+            let card = artifactCard ? nil : linkCard.map { LinkPreviewCardLayout(content: $0, width: measure) }
+            let cardTop = content.height + LinkPreviewCardLayout.above
+            if let card {
+                content.width = max(content.width, card.frame.width)
+                content.height = cardTop + card.frame.height + LinkPreviewCardLayout.below
+            }
             var placedDelivery: CGRect?
             if let delivery, let rule = bubbles.time {
                 // Desktop's: the words wrap alone; the time shares their last
                 // line when it fits after it, else has its own under them.
-                let last = controlSize?.width ?? trailing?.size(fitting: measure).width ?? textSize.width
+                let last = card != nil ? measure : controlSize?.width ?? trailing?.size(fitting: measure).width ?? textSize.width
                 let extra = max(0, rule.gap - MessageStatusLayout.Metrics.gap)
                 let time = delivery.size.width + extra
                 let inline = last + time <= measure
@@ -654,17 +765,18 @@ public struct MessageLayout: Equatable, Sendable {
                 placedDelivery = CGRect(x: 0, y: content.height + padBottom - rule.bottom - delivery.size.height, width: delivery.size.width, height: delivery.size.height)
             } else if let delivery {
                 // The last line is Show full's when the text folds.
-                let last = controlSize?.width ?? trailing?.size(fitting: textSize.width).width
+                let last = card != nil ? content.width : controlSize?.width ?? trailing?.size(fitting: textSize.width).width
                 let placement = delivery.place(text: content, trailing: last, available: measure)
                 content = placement.content
                 placedDelivery = placement.frame
             }
-            // Their name heads the bubble, which is never narrower than
-            // it; the time still ends at the bubble's far edge.
-            let nameSize = author?.name?.size(fitting: measure)
-            if let nameSize, nameSize.width > content.width {
-                placedDelivery = placedDelivery?.offsetBy(dx: nameSize.width - content.width, dy: 0)
-                content.width = nameSize.width
+            // Their name and the lead head the bubble, which is never
+            // narrower than they are; the time still ends at the bubble's
+            // far edge.
+            let headWidth = MessageLead.Head.width(name: author?.name, lead: lead, available: measure)
+            if headWidth > content.width {
+                placedDelivery = placedDelivery?.offsetBy(dx: headWidth - content.width, dy: 0)
+                content.width = headWidth
             }
             if bubbles.time != nil {
                 // Rounded up and a point over, so the words never wrap anew
@@ -675,29 +787,30 @@ public struct MessageLayout: Equatable, Sendable {
                     placedDelivery = CGRect(x: content.width - box.width + (bubbles.time?.overhang ?? 0), y: box.minY, width: box.width, height: box.height)
                 }
             }
-            let head = nameSize.map { bubbles.nameTop + $0.height + bubbles.nameGap } ?? padTop
+            var over = MessageLead.Head(name: author?.name, lead: lead, width: content.width, padTop: padTop, nameTop: bubbles.nameTop, nameGap: bubbles.nameGap)
             let bubbleWidth = content.width + 2 * padH
-            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: head + content.height + padBottom)
+            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: over.next + content.height + padBottom)
             bubble = frame
-            if let nameSize {
-                nameFrame = CGRect(x: frame.minX + padH, y: frame.minY + bubbles.nameTop, width: nameSize.width, height: nameSize.height)
-            }
-            let placed = CGRect(x: frame.minX + padH, y: frame.minY + head, width: textSize.width, height: textSize.height)
+            let placed = CGRect(x: frame.minX + padH, y: frame.minY + over.next, width: textSize.width, height: textSize.height)
             textFrame = placed
+            linkFrame = card?.offsetBy(dx: placed.minX, dy: placed.minY + cardTop)
             deliveryFrame = placedDelivery?.offsetBy(dx: placed.minX, dy: placed.minY)
             if let controlSize {
                 foldControl = CGRect(x: placed.minX, y: placed.maxY + M.foldGap, width: controlSize.width, height: controlSize.height)
             }
+            over.offset(dx: frame.minX + padH, dy: frame.minY)
+            head = over
             bottom = frame.maxY
         }
-        // Sent with no words, their name is a bar over the first of what
-        // was sent, the two one bubble.
-        let barName = bubble == nil ? author?.name : nil
+        // Sent with no words, their name and the lead are a bar over the
+        // first of what was sent, the two one bubble.
+        let hasBar = bubble == nil && (author?.name != nil || lead != nil)
         var mediaBubble: CGRect?
-        func bar(over block: CGRect, name: Measurable) -> CGFloat {
-            let size = name.size(fitting: max(0, block.width - 2 * padH))
-            let height = bubbles.nameTop + size.height + M.nameBarBottom
-            nameFrame = CGRect(x: block.minX + padH, y: block.minY + bubbles.nameTop, width: size.width, height: size.height)
+        func bar(over block: CGRect) -> CGFloat {
+            var over = MessageLead.Head(name: author?.name, lead: lead, width: max(0, block.width - 2 * padH), padTop: padTop, nameTop: bubbles.nameTop, nameGap: bubbles.nameGap)
+            let height = over.foot + M.nameBarBottom
+            over.offset(dx: block.minX + padH, dy: block.minY)
+            head = over
             mediaBubble = CGRect(x: block.minX, y: block.minY, width: block.width, height: height + block.height)
             return height
         }
@@ -709,8 +822,8 @@ public struct MessageLayout: Equatable, Sendable {
             let media = MediaLayout(width: measure, items: items, columns: 0, limits: MediaFlow.message, alignEnd: author == nil)
             // The photos hug the bubble's edge as the bubble does.
             pictureFrames = media.frames.map { $0.offsetBy(dx: author == nil ? right - measure : left, dy: bottom) }
-            if let barName, !pictureFrames.isEmpty {
-                let height = bar(over: pictureFrames.reduce(CGRect.null) { $0.union($1) }, name: barName)
+            if hasBar, !pictureFrames.isEmpty {
+                let height = bar(over: pictureFrames.reduce(CGRect.null) { $0.union($1) })
                 pictureFrames = pictureFrames.map { $0.offsetBy(dx: 0, dy: height) }
                 bottom += height
             }
@@ -727,12 +840,25 @@ public struct MessageLayout: Equatable, Sendable {
             for _ in 0..<cards {
                 if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
                 var frame = CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ResultCardLayout.height)
-                if let barName, pictureFrames.isEmpty, cardFrames.isEmpty {
-                    frame = frame.offsetBy(dx: 0, dy: bar(over: frame, name: barName))
+                if hasBar, pictureFrames.isEmpty, cardFrames.isEmpty {
+                    frame = frame.offsetBy(dx: 0, dy: bar(over: frame))
                 }
                 cardFrames.append(frame)
                 bottom = frame.maxY
             }
+        }
+        // An artifact it links to closes it with its card, as wide as a
+        // file's and as tall as its width makes it.
+        var artifactFrame: CGRect?
+        if artifactCard {
+            let measure = min(maxBubble, MediaFlow.messageMaxWidth)
+            if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
+            var frame = CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ArtifactCardLayout.height(width: measure))
+            if hasBar, pictureFrames.isEmpty, cardFrames.isEmpty {
+                frame = frame.offsetBy(dx: 0, dy: bar(over: frame))
+            }
+            artifactFrame = frame
+            bottom = frame.maxY
         }
         // Their face, beside the last of what the message shows.
         var faceFrame: CGRect?
@@ -748,7 +874,8 @@ public struct MessageLayout: Equatable, Sendable {
         return MessageLayout(
             size: CGSize(width: max(0, width), height: bottom + margin),
             parts: [], bubble: bubble, text: textFrame, cut: cut, foldControl: foldControl, pictures: pictureFrames, status: status,
-            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, name: nameFrame, face: faceFrame, mediaBubble: mediaBubble
+            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, artifactCard: artifactFrame, linkCard: linkFrame, name: head?.name, face: faceFrame, mediaBubble: mediaBubble,
+            forwarded: head?.forwarded, quote: head?.quote
         )
     }
 }
@@ -800,5 +927,44 @@ public struct ResultCardLayout: Equatable, Sendable {
         let top = frame.minY + (frame.height - C.titleHeight - C.detailHeight) / 2
         title = CGRect(x: textX, y: top, width: max(0, right - textX), height: C.titleHeight)
         detail = CGRect(x: textX, y: top + C.titleHeight, width: max(0, right - textX), height: C.detailHeight)
+    }
+}
+
+/// An artifact's card in a conversation, the Artifacts list's look made
+/// big: a 16:9 slot across its top, inside its border (its picture, else
+/// its kind's tile and glyph), and its title over its kind under it. Its
+/// height follows from its width alone, so it never moves as the artifact
+/// is read or its picture comes in.
+public struct ArtifactCardLayout: Equatable, Sendable {
+    public static let radius: CGFloat = 12
+    public static let border: CGFloat = 1
+    /// The slot's height over its width.
+    public static let slotRatio: CGFloat = 9.0 / 16.0
+    public static let glyph: CGFloat = 36
+    public static let padding: CGFloat = 12
+    public static let titleHeight: CGFloat = 22
+    public static let lineGap: CGFloat = 2
+    public static let detailHeight: CGFloat = 18
+
+    public var slot: CGRect
+    public var glyph: CGRect
+    public var title: CGRect
+    public var detail: CGRect
+
+    static func slotHeight(width: CGFloat) -> CGFloat {
+        (max(0, width - 2 * border) * slotRatio).rounded()
+    }
+
+    public static func height(width: CGFloat) -> CGFloat {
+        border + slotHeight(width: width) + padding + titleHeight + lineGap + detailHeight + padding
+    }
+
+    public init(frame: CGRect) {
+        typealias C = ArtifactCardLayout
+        slot = CGRect(x: frame.minX + C.border, y: frame.minY + C.border, width: max(0, frame.width - 2 * C.border), height: C.slotHeight(width: frame.width))
+        glyph = CGRect(x: slot.midX - C.glyph / 2, y: slot.midY - C.glyph / 2, width: C.glyph, height: C.glyph)
+        let textWidth = max(0, frame.width - 2 * C.padding)
+        title = CGRect(x: frame.minX + C.padding, y: slot.maxY + C.padding, width: textWidth, height: C.titleHeight)
+        detail = CGRect(x: title.minX, y: title.maxY + C.lineGap, width: textWidth, height: C.detailHeight)
     }
 }

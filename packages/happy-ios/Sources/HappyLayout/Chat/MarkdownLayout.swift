@@ -13,10 +13,11 @@ import CoreGraphics
 ///     code      8 ┬ [8 language] 16 code 16 ┬ 8     (scrolls sideways)
 ///     options   8 ┬ buttons, 8 apart ┬ 8
 ///     buttons   8 ┬ full-width RoundButtons, 8 apart ┬ 8
-///     table     8 ┬ bordered grid ┬ 8                (scrolls sideways)
+///     table     8 ┬ bordered grid ┬ 8                (scrolls sideways; a card of its own in the agents' chat: `tableCard`)
 ///     image     8 ┬ 240 picture, 8, caption ┬ 8
 ///     picture   8 ┬ picture in its own shape, 8, caption ┬ 8
 ///     mermaid   8 ┬ diagram, 200 to 600 ┬ 8        (scrolls inside)
+///     quote     8 ┬ 3 bar, 13, its blocks ┬ 8
 ///
 /// Frames are relative to the markdown view's origin.
 public struct MarkdownLayout: Equatable, Sendable {
@@ -61,6 +62,9 @@ public struct MarkdownLayout: Equatable, Sendable {
         public static let mermaidRadius: CGFloat = 8
         /// The page's own padding around the diagram (its body's).
         public static let mermaidPadding: CGFloat = 16
+        /// A quote's bar, and how far in its blocks start (the document's).
+        public static let quoteBar: CGFloat = 3
+        public static let quoteLead: CGFloat = 16
 
         public static func headerMargins(_ level: Int) -> (top: CGFloat, bottom: CGFloat) {
             switch level {
@@ -114,6 +118,8 @@ public struct MarkdownLayout: Equatable, Sendable {
         case picture(caption: Measurable?, size: CGSize?)
         /// A diagram, and the height its page reported, if it has yet.
         case mermaid(reported: CGFloat?)
+        /// Blocks quoted, beside a bar.
+        case quote([Block])
     }
 
     public struct PlacedListItem: Equatable, Sendable {
@@ -131,6 +137,15 @@ public struct MarkdownLayout: Equatable, Sendable {
         public var text: CGRect
     }
 
+    public struct PlacedQuote: Equatable, Sendable {
+        public var frame: CGRect
+        /// The bar down its left, in the block's frame.
+        public var bar: CGRect
+        /// Its blocks, laid out from `origin` in the block's frame.
+        public var content: MarkdownLayout
+        public var origin: CGPoint
+    }
+
     public struct PlacedTable: Equatable, Sendable {
         public var frame: CGRect
         /// Inside the border.
@@ -142,6 +157,10 @@ public struct MarkdownLayout: Equatable, Sendable {
         public var rows: [CGRect]
         /// Hairlines between rows and between columns, in the scroll content.
         public var separators: [CGRect]
+        /// A card of its own (`tableCard`): the card, in the scroll content,
+        /// which moves whole across the screen. Nil: a bordered grid that
+        /// stays put, its cells scrolling inside it.
+        public var card: CGRect? = nil
     }
 
     public enum Placed: Equatable, Sendable {
@@ -155,6 +174,7 @@ public struct MarkdownLayout: Equatable, Sendable {
         case table(PlacedTable)
         case image(frame: CGRect, picture: CGRect, caption: CGRect?)
         case mermaid(CGRect)
+        case quote(PlacedQuote)
 
         public var frame: CGRect {
             switch self {
@@ -165,6 +185,32 @@ public struct MarkdownLayout: Equatable, Sendable {
             case .table(let table): table.frame
             case .image(let frame, _, _): frame
             case .mermaid(let frame): frame
+            case .quote(let quote): quote.frame
+            }
+        }
+
+        /// The same block, `dx` and `dy` further on. What is placed in its
+        /// frame (a code block's strip, a quote's blocks) goes with it.
+        func moved(dx: CGFloat, dy: CGFloat) -> Placed {
+            func at(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: dx, dy: dy) }
+            switch self {
+            case .text(let frame): return .text(at(frame))
+            case .header(let frame): return .header(at(frame))
+            case .rule(let frame): return .rule(at(frame))
+            case .list(let frame, let items): return .list(frame: at(frame), items: items.map { PlacedListItem(marker: at($0.marker), text: at($0.text)) })
+            case .code(var code):
+                code.frame = at(code.frame)
+                return .code(code)
+            case .options(let frame, let buttons, let labels): return .options(frame: at(frame), buttons: buttons.map(at), labels: labels.map(at))
+            case .buttons(let frame, let buttons, let labels): return .buttons(frame: at(frame), buttons: buttons.map(at), labels: labels.map(at))
+            case .table(var table):
+                table.frame = at(table.frame)
+                return .table(table)
+            case .image(let frame, let picture, let caption): return .image(frame: at(frame), picture: picture, caption: caption)
+            case .mermaid(let frame): return .mermaid(at(frame))
+            case .quote(var quote):
+                quote.frame = at(quote.frame)
+                return .quote(quote)
             }
         }
     }
@@ -339,11 +385,51 @@ public struct MarkdownLayout: Equatable, Sendable {
                 placed.append(.mermaid(CGRect(x: 0, y: y, width: width, height: height)))
                 y += height
                 close(M.blockMargin)
+
+            case .quote(let blocks):
+                // Its blocks stand as far apart as these, with nothing
+                // above the first or below the last.
+                open(M.blockMargin)
+                let content = MarkdownLayout(width: max(0, width - M.quoteLead), blocks: blocks, gap: gap ?? M.blockMargin)
+                let height = content.size.height
+                placed.append(.quote(PlacedQuote(
+                    frame: CGRect(x: 0, y: y, width: width, height: height),
+                    bar: CGRect(x: 0, y: 0, width: M.quoteBar, height: height),
+                    content: content,
+                    origin: CGPoint(x: M.quoteLead, y: 0)
+                )))
+                y += height
+                close(M.blockMargin)
             }
         }
 
         blocks = placed
         size = CGSize(width: width, height: y)
+    }
+
+    /// Blocks placed already.
+    init(size: CGSize, blocks: [Placed]) {
+        self.size = size
+        self.blocks = blocks
+    }
+
+    /// A table as a card of its own in a row `width` wide, its top at `y`:
+    /// the card starts at `left`; one that reaches past the row's far side
+    /// scrolls across the whole row, from edge to edge, and stops `far`
+    /// short of that side. `depth`: room under it for its shadow.
+    public static func tableCard(_ table: Table, left: CGFloat, y: CGFloat, width: CGFloat, far: CGFloat, depth: CGFloat = 1) -> PlacedTable {
+        let grid = tableGrid(table)
+        let scrolls = left + grid.contentSize.width + far > width
+        let lead = scrolls ? left : 0
+        func at(_ frame: CGRect) -> CGRect { frame.offsetBy(dx: lead, dy: 0) }
+        let height = grid.contentSize.height + depth
+        let frame = scrolls ? CGRect(x: 0, y: y, width: width, height: height) : CGRect(x: left, y: y, width: grid.contentSize.width, height: height)
+        return PlacedTable(
+            frame: frame, scroll: CGRect(origin: .zero, size: frame.size),
+            contentSize: CGSize(width: scrolls ? left + grid.contentSize.width + far : grid.contentSize.width, height: height),
+            cells: grid.cells.map { $0.map(at) }, rows: grid.rows.map(at), separators: grid.separators.map(at),
+            card: CGRect(origin: CGPoint(x: lead, y: 0), size: grid.contentSize)
+        )
     }
 
     /// The narrowest width the blocks fit at, for a bubble that hugs its
@@ -380,6 +466,8 @@ public struct MarkdownLayout: Equatable, Sendable {
             case .mermaid:
                 // `width: '100%'`.
                 width = available
+            case .quote(let blocks):
+                width = M.quoteLead + naturalWidth(of: blocks, available: max(0, available - M.quoteLead))
             }
             widest = max(widest, width)
         }
@@ -427,6 +515,11 @@ public struct MarkdownLayout: Equatable, Sendable {
         guard size.width > 0, size.height > 0 else { return size }
         let scale = min(1, 3 * M.imageMaxWidth / size.width, 3 * M.imageHeight / size.height)
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
+    /// How many characters a cell's run of `count` counts for: code's are wider.
+    public static func cellLength(_ count: Int, code: Bool) -> Int {
+        code ? Int((Double(count) * 1.2).rounded(.up)) : count
     }
 
     /// RenderTableBlock's column widths: the longest cell's character count

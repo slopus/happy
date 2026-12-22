@@ -22,7 +22,6 @@
     <string name="agent_page_status_running_tools">執行工具中</string>
     <string name="agent_page_status_working">工作中</string>
     <string name="agent_page_terminal_running">執行中</string>
-    <string name="agent_page_tokens">%1$s 個 token</string>
     <string name="agent_page_details">詳細資料</string>
     <string name="agent_page_provider">提供者</string>
     <string name="agent_page_parent">啟動者</string>

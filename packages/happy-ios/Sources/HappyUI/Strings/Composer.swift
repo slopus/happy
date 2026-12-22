@@ -9,95 +9,100 @@ import HappyCore
 extension Strings {
     public enum Composer {
         /// SessionView.tsx `placeholder={t('session.inputPlaceholder')}`.
-        public static var inputPlaceholder: String { localized("session.inputPlaceholder", "Type a message ...") }
+        public static var inputPlaceholder: String { L.session_inputPlaceholder }
         /// An agent's chat (iOS only): the placeholder names who reads it.
-        public static func reply(to name: String) -> String { "Reply to \(name)" }
+        public static func reply(to name: String) -> String { L.native_composer_reply(name: name) }
 
         /// The full-screen editor (iOS only, as Telegram's input expands):
         /// the button at the text's top right once it is past the lines the
         /// card shows, and the one that puts the text back in the card.
-        public static let expandEditor = "Expand"
-        public static let collapseEditor = "Collapse"
+        public static var expandEditor: String { L.native_composer_expandEditor }
+        public static var collapseEditor: String { L.native_composer_collapseEditor }
         /// The compact card's button for the chips (iOS only, for a phone
         /// held sideways with the keyboard up).
-        public static let options = "Options"
+        public static var options: String { L.native_composer_options }
+        /// The switch between the full card and the one-row card, where the
+        /// person picks (iOS only, an iPad or an iPhone Duo): the full
+        /// card's button, and the options menu's row back.
+        public static var oneRow: String { L.native_composer_oneRow }
+        public static var fullComposer: String { L.native_composer_fullComposer }
 
         /// AgentInput.tsx `t('agentInput.permissionMode.title')`: the chip's
         /// label and its menu's heading.
-        public static var permissionModeTitle: String { localized("agentInput.permissionMode.title", "PERMISSION MODE") }
+        public static var permissionModeTitle: String { L.agentInput_permissionMode_title }
         /// AgentInput.tsx `t('agentInput.codexPermissionMode.title')`.
-        public static var codexPermissionModeTitle: String { localized("agentInput.codexPermissionMode.title", "CODEX PERMISSION MODE") }
+        public static var codexPermissionModeTitle: String { L.agentInput_codexPermissionMode_title }
         /// AgentInput.tsx `t('agentInput.geminiPermissionMode.title')`.
-        public static var geminiPermissionModeTitle: String { localized("agentInput.geminiPermissionMode.title", "GEMINI PERMISSION MODE") }
+        public static var geminiPermissionModeTitle: String { L.agentInput_geminiPermissionMode_title }
         /// AgentInput.tsx `t('agentInput.model.title')`.
-        public static var modelTitle: String { localized("agentInput.model.title", "MODEL") }
+        public static var modelTitle: String { L.agentInput_model_title }
         /// AgentInput.tsx `{t('agentInput.model.configureInCli')}`.
-        public static var configureModelsInCli: String { localized("agentInput.model.configureInCli", "Configure models in CLI settings") }
+        public static var configureModelsInCli: String { L.agentInput_model_configureInCli }
         /// AgentInput.tsx `t('agentInput.effort.title')`.
-        public static var effortTitle: String { localized("agentInput.effort.title", "EFFORT") }
+        public static var effortTitle: String { L.agentInput_effort_title }
 
         /// AgentInput.tsx `t('agentInput.context.detailContext', { used, total })`.
-        public static func detailContext(used: String, total: String) -> String { localized("agentInput.context.detailContext", ["used": .text(used), "total": .text(total)], "\(used) / \(total) context") }
+        public static func detailContext(used: String, total: String) -> String { L.agentInput_context_detailContext(used: used, total: total) }
         /// AgentInput.tsx `t('agentInput.context.percentContext', { percent })`.
-        public static func percentContext(_ percent: Int) -> String { localized("agentInput.context.percentContext", ["percent": .number(percent)], "\(percent)% context") }
+        public static func percentContext(_ percent: Int) -> String { L.agentInput_context_percentContext(percent: percent) }
         /// AgentInput.tsx `t('agentInput.context.percentWeek', { percent })`.
-        public static func percentWeek(_ percent: Int) -> String { localized("agentInput.context.percentWeek", ["percent": .number(percent)], "\(percent)% week") }
+        public static func percentWeek(_ percent: Int) -> String { L.agentInput_context_percentWeek(percent: percent) }
         /// AgentInput.tsx `t('agentInput.usagePopup.session')`.
-        public static var usageSession: String { localized("agentInput.usagePopup.session", "Session") }
+        public static var usageSession: String { L.agentInput_usagePopup_session }
         /// AgentInput.tsx `t('agentInput.usagePopup.week')`.
-        public static var usageWeek: String { localized("agentInput.usagePopup.week", "Week") }
+        public static var usageWeek: String { L.agentInput_usagePopup_week }
         /// AgentInput.tsx `t('agentInput.usagePopup.resets', { time })`.
-        public static func usageResets(_ time: String) -> String { localized("agentInput.usagePopup.resets", ["time": .text(time)], "Resets \(time)") }
+        public static func usageResets(_ time: String) -> String { L.agentInput_usagePopup_resets(time: time) }
 
         /// AgentInputSuggestionView.tsx `t('agentInput.suggestion.fileLabel')`.
-        public static var fileLabel: String { localized("agentInput.suggestion.fileLabel", "FILE") }
+        public static var fileLabel: String { L.agentInput_suggestion_fileLabel }
         /// AgentInputSuggestionView.tsx `t('agentInput.suggestion.folderLabel')`.
-        public static var folderLabel: String { localized("agentInput.suggestion.folderLabel", "FOLDER") }
+        public static var folderLabel: String { L.agentInput_suggestion_folderLabel }
 
         /// sessionUtils.ts `t('status.permissionRequired')`.
-        public static var permissionRequired: String { localized("status.permissionRequired", "permission required") }
+        public static var permissionRequired: String { L.status_permissionRequired }
         /// sessionUtils.ts `t('status.inputRequired')`.
-        public static var inputRequired: String { localized("status.inputRequired", "waiting for your answer") }
+        public static var inputRequired: String { L.status_inputRequired }
         /// sessionUtils.ts `t('status.online')`.
-        public static var online: String { localized("status.online", "online") }
+        public static var online: String { L.status_online }
         /// sessionUtils.ts `t('status.lastSeen', { time })`.
-        public static func lastSeen(_ time: String) -> String { localized("status.lastSeen", ["time": .text(time)], "last seen \(time)") }
+        public static func lastSeen(_ time: String) -> String { L.status_lastSeen(time: time) }
         /// sessionUtils.ts `formatLastSeen`: `t('time.justNow')`.
-        public static var justNow: String { localized("time.justNow", "just now") }
+        public static var justNow: String { L.time_justNow }
         /// sessionUtils.ts `formatLastSeen`: `t('time.minutesAgo', { count })`.
-        public static func minutesAgo(_ count: Int) -> String { localized("time.minutesAgo", ["count": .number(count)], "\(count) minute\(count != 1 ? "s" : "") ago") }
+        public static func minutesAgo(_ count: Int) -> String { L.time_minutesAgo(count: count) }
         /// sessionUtils.ts `formatLastSeen`: `t('time.hoursAgo', { count })`.
-        public static func hoursAgo(_ count: Int) -> String { localized("time.hoursAgo", ["count": .number(count)], "\(count) hour\(count != 1 ? "s" : "") ago") }
+        public static func hoursAgo(_ count: Int) -> String { L.time_hoursAgo(count: count) }
         /// sessionUtils.ts `formatLastSeen`: `t('sessionHistory.daysAgo', { count })`.
-        public static func daysAgo(_ count: Int) -> String { localized("sessionHistory.daysAgo", ["count": .number(count)], "\(count) \(count == 1 ? "day" : "days") ago") }
+        public static func daysAgo(_ count: Int) -> String { L.sessionHistory_daysAgo(count: count) }
 
         /// AgentInput.tsx `accessibilityLabel={t('settings.title')}`: the
         /// wide composer's gear.
-        public static var settingsTitle: String { localized("settings.title", "Settings") }
+        public static var settingsTitle: String { L.settings_title }
 
         /// AgentInput.tsx `accessibilityLabel="Add photo"`, a literal.
-        public static let addPhoto = "Add photo"
+        public static var addPhoto: String { L.native_composer_addPhoto }
         /// AgentInput.tsx `accessibilityLabel={shouldShowStopButton ? 'Stop' … : 'Send'}`, literals.
-        public static let stop = "Stop"
-        public static let send = "Send"
+        public static var stop: String { L.native_composer_stop }
+        public static var send: String { L.native_composer_send }
     }
 
     /// en.ts `imageUpload`: useImagePicker.ts's alerts, and sync.ts's
     /// "Images Not Supported" and "Upload Failed".
     public enum ImageUpload {
-        public static var permissionTitle: String { localized("imageUpload.permissionTitle", "Photo Library Access") }
-        public static var permissionMessage: String { localized("imageUpload.permissionMessage", "Allow access to your photo library to attach images to messages.") }
-        public static var limitTitle: String { localized("imageUpload.limitTitle", "Image Limit Reached") }
-        public static func limitMessage(_ max: Int) -> String { localized("imageUpload.limitMessage", ["max": .number(max)], "You can attach up to \(max) images per message.") }
-        public static var fileTooLargeTitle: String { localized("imageUpload.fileTooLargeTitle", "File Too Large") }
-        public static func fileTooLargeMessage(name: String, maxMb: Int) -> String { localized("imageUpload.fileTooLargeMessage", ["name": .text(name), "maxMb": .number(maxMb)], "\"\(name)\" exceeds the \(maxMb)MB limit and was not added.") }
-        public static func filesAtMost(maxMb: Int) -> String { localized("imageUpload.filesAtMost", ["maxMb": .number(maxMb)], "Files can be at most \(maxMb) MB.") }
-        public static func photosAtMost(maxMb: Int) -> String { localized("imageUpload.photosAtMost", ["maxMb": .number(maxMb)], "Photos can be at most \(maxMb) MB.") }
-        public static var uploadFailedTitle: String { localized("imageUpload.uploadFailedTitle", "Upload Failed") }
-        public static func uploadFailedMessage(_ count: Int) -> String { localized("imageUpload.uploadFailedMessage", ["count": .number(count)], count == 1 ? "One image could not be uploaded and was not sent." : "\(count) images could not be uploaded and were not sent.") }
-        public static var notSupportedTitle: String { localized("imageUpload.notSupportedTitle", "Images Not Supported") }
-        public static var notSupportedMessage: String { localized("imageUpload.notSupportedMessage", "This agent does not support image attachments. Images were not sent.") }
-        public static var nothingToPasteTitle: String { localized("imageUpload.nothingToPasteTitle", "Nothing to Paste") }
-        public static var nothingToPasteMessage: String { localized("imageUpload.nothingToPasteMessage", "Copy an image first, then try again.") }
+        public static var permissionTitle: String { L.imageUpload_permissionTitle }
+        public static var permissionMessage: String { L.imageUpload_permissionMessage }
+        public static var limitTitle: String { L.imageUpload_limitTitle }
+        public static func limitMessage(_ max: Int) -> String { L.imageUpload_limitMessage(max: max) }
+        public static var fileTooLargeTitle: String { L.imageUpload_fileTooLargeTitle }
+        public static func fileTooLargeMessage(name: String, maxMb: Int) -> String { L.imageUpload_fileTooLargeMessage(name: name, maxMb: maxMb) }
+        public static func filesAtMost(maxMb: Int) -> String { L.imageUpload_filesAtMost(maxMb: maxMb) }
+        public static func photosAtMost(maxMb: Int) -> String { L.imageUpload_photosAtMost(maxMb: maxMb) }
+        public static var uploadFailedTitle: String { L.imageUpload_uploadFailedTitle }
+        public static func uploadFailedMessage(_ count: Int) -> String { L.imageUpload_uploadFailedMessage(count: count) }
+        public static var notSupportedTitle: String { L.imageUpload_notSupportedTitle }
+        public static var notSupportedMessage: String { L.imageUpload_notSupportedMessage }
+        public static var nothingToPasteTitle: String { L.imageUpload_nothingToPasteTitle }
+        public static var nothingToPasteMessage: String { L.imageUpload_nothingToPasteMessage }
     }
 }

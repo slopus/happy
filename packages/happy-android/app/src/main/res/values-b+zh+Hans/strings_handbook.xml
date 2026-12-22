@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">手册</string>
+    <string name="handbook_search">搜索手册</string>
+    <string name="handbook_search_clear">清除搜索</string>
+    <string name="handbook_private">私人</string>
+    <string name="handbook_untitled">无标题页面</string>
+    <string name="handbook_untitled_folder">无标题文件夹</string>
+    <string name="handbook_always_in_context">始终在上下文中</string>
+    <string name="handbook_security">安全文档</string>
+    <string name="handbook_unapplied">未应用的更改</string>
+    <string name="handbook_unapplied_note">此页面有尚未应用的更改。这里显示的是已应用的内容。</string>
+    <string name="handbook_draft_only">此页面尚未应用。这是它的草稿。</string>
+    <string name="handbook_empty_title">手册为空</string>
+    <string name="handbook_empty_body">你的团队及其智能体编写的页面会显示在这里。</string>
+    <string name="handbook_no_results">没有与“%1$s”匹配的页面</string>
+    <string name="handbook_unavailable_title">这里没有手册</string>
+    <string name="handbook_unavailable_body">此服务器没有手册。</string>
+    <string name="handbook_load_failed">无法加载手册</string>
+    <string name="handbook_load_failed_body">Happy 无法连接以加载手册。请检查网络连接后重试。</string>
+    <string name="handbook_page_gone">此页面已不存在</string>
+</resources>

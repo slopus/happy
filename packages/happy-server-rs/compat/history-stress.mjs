@@ -25,7 +25,8 @@ import { connected, login } from './phase2.mjs';
 
 const COMPAT = path.dirname(fileURLToPath(import.meta.url));
 const WORK = process.env.WORK;
-const PORT = 3202;
+const PORT = Number(process.env.RS_PORT);
+const TS_BASE = `http://127.0.0.1:${process.env.TS_PORT}`;
 const BASE = `http://127.0.0.1:${PORT}`;
 const S3 = process.env.HISTORY_S3 === '1';
 const BUCKET = 'happy-rs'; // rsserver.sh: S3_BUCKET=happy plus -rs
@@ -44,7 +45,7 @@ function check(cond, what) {
     return cond;
 }
 
-const psql = (db, q) => execFileSync('psql', ['-U', 'postgres', '-d', db, '-At', '-q', '-v', 'ON_ERROR_STOP=1'], { input: q + ';', encoding: 'utf8', maxBuffer: 1 << 28 });
+const psql = (db, q) => execFileSync('psql', ['-X', '-h', '127.0.0.1', '-p', process.env.PGPORT, '-U', 'postgres', '-d', db, '-At', '-q', '-v', 'ON_ERROR_STOP=1'], { input: q + ';', encoding: 'utf8', maxBuffer: 1 << 28 });
 const json = (db, q) => JSON.parse(psql(db, `SELECT COALESCE(json_agg(x), '[]') FROM (${q}) x`).trim() || '[]');
 
 let minioClient;
@@ -52,7 +53,7 @@ async function minio() {
     if (!minioClient) {
         const require = createRequire(fileURLToPath(new URL('../../happy-server/package.json', import.meta.url)));
         const { Client } = require('minio');
-        minioClient = new Client({ endPoint: '127.0.0.1', port: Number(process.env.MINIO_PORT || 9187), useSSL: false, accessKey: 'compatadmin', secretKey: 'compatsecret', region: 'us-east-1' });
+        minioClient = new Client({ endPoint: '127.0.0.1', port: Number(process.env.MINIO_PORT), useSSL: false, accessKey: 'compatadmin', secretKey: 'compatsecret', region: 'us-east-1' });
     }
     return minioClient;
 }
@@ -128,20 +129,21 @@ function start(db, env = {}) {
     };
     const log = fs.openSync(path.join(WORK, `hist-${db}.log`), 'a');
     const p = spawn(path.join(COMPAT, 'rsserver.sh'), [db, String(PORT)], { env: e, stdio: ['ignore', log, log] });
+    fs.closeSync(log);
     server = { p, exited: new Promise((r) => p.on('exit', (code) => r(code))) };
     return server;
 }
 
-async function ready() {
-    for (let i = 0; i < 120; i++) {
+async function ready(child = server.p, url = BASE) {
+    for (let i = 0; i < 240; i++) {
+        if (child.exitCode !== null || child.signalCode !== null) break;
         try {
-            await fetch(BASE + '/');
-            return;
-        } catch {
-            await sleep(250);
-        }
+            const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+            if (response.ok) return;
+        } catch {}
+        await sleep(250);
     }
-    throw new Error('server did not start');
+    throw new Error(`server did not start at ${url}`);
 }
 
 async function stop() {
@@ -152,7 +154,7 @@ async function stop() {
 }
 
 async function metrics() {
-    const text = await (await fetch(`http://127.0.0.1:${PORT + 6000}/metrics`)).text();
+    const text = await (await fetch(`http://127.0.0.1:${process.env.RS_METRICS_PORT}/metrics`)).text();
     const m = {};
     for (const line of text.split('\n')) {
         const x = line.match(/^(history_\w+?)(?:\{(.*)\})? (\S+)$/);
@@ -789,23 +791,18 @@ async function retain() {
     const copy = 'd_hist_retain_copy';
     psql('postgres', `DROP DATABASE IF EXISTS "${copy}"`);
     psql('postgres', `CREATE DATABASE "${copy}" TEMPLATE "${db}"`);
-    const ts = spawn(path.join(COMPAT, 'tsserver.sh'), [db, '3201'], { env: process.env, stdio: ['ignore', fs.openSync(path.join(WORK, 'hist-ts.log'), 'w'), fs.openSync(path.join(WORK, 'hist-ts.log'), 'a')] });
+    const log = fs.openSync(path.join(WORK, 'hist-ts.log'), 'w');
+    const ts = spawn(path.join(COMPAT, 'tsserver.sh'), [db, process.env.TS_PORT], { stdio: ['ignore', log, log] });
+    fs.closeSync(log);
     const tsExit = new Promise((r) => ts.on('exit', r));
     try {
-        for (let i = 0; i < 240; i++) {
-            try {
-                await fetch('http://127.0.0.1:3201/');
-                break;
-            } catch {
-                await sleep(250);
-            }
-        }
-        const t = new Recorder('http://127.0.0.1:3201');
+        await ready(ts, TS_BASE);
+        const t = new Recorder(TS_BASE);
         const token = await login(t, 7);
-        compareRecords('TS server on the rehydrated database vs off', baseline, await record('http://127.0.0.1:3201', { authorization: 'Bearer ' + token }, sids));
+        compareRecords('TS server on the rehydrated database vs off', baseline, await record(TS_BASE, { authorization: 'Bearer ' + token }, sids));
         start(copy, { HISTORY_OFFLOAD: 'off' });
         await ready();
-        const r = spawnSync('node', [path.join(COMPAT, 'run.mjs'), 'phase1', 'http://127.0.0.1:3201', db, BASE, copy], { env: process.env, encoding: 'utf8' });
+        const r = spawnSync('node', [path.join(COMPAT, 'run.mjs'), 'phase1', TS_BASE, db, BASE, copy], { env: process.env, encoding: 'utf8' });
         const lines = (r.stdout || '').split('\n');
         const at = lines.findIndex((l) => l.startsWith('phase1:'));
         console.log(`  phase1, TS on the rehydrated database vs Rust on a copy: ${at < 0 ? r.stderr : lines.slice(at, at + 6).join('\n    ')}`);

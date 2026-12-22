@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Usage on Happy Cloud: each person's activity (ui/connection/TeamActivity.kt), desktop's team activity. -->
+    <string name="team_activity_this_week">本周</string>
+    <string name="team_activity_active_days">活跃天数</string>
+    <string name="team_activity_active_this_week">本周活跃</string>
+    <string name="team_activity_of">%1$s / %2$s</string>
+    <string name="team_activity_everyone">所有人</string>
+    <string name="team_activity_messages">消息</string>
+    <string name="team_activity_empty_title">还没有活动</string>
+    <string name="team_activity_empty_detail">团队中有人与智能体对话的每一天都会显示在这里。</string>
+    <string name="team_activity_failed">无法读取团队的活动。</string>
+    <string name="team_activity_day">%1$s · %2$s：%3$s</string>
+</resources>

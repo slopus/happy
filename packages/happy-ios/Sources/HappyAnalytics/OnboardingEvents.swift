@@ -27,13 +27,19 @@ extension Analytics {
     /// offered, on the Happy Cloud account, or on `connection` where the
     /// step is a kept server's (a waitlisted one's). A server's sign-in is
     /// `serverSignInViewed`'s.
-    public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil, connection: String? = nil) {
+    public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil, connection: String? = nil, avatar: InterviewAvatar? = nil) {
         switch step {
         case .welcome, .installDesktop, .pair:
             stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
-        case .signIn, .email, .emailCode, .servers, .createServer, .waitlist:
+        // Happy Desktop's code: a Happy Cloud sign-in outside the flow.
+        case .qrSignIn:
+            stepViewed(step, surface: { $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
+        case .signIn, .email, .emailCode, .servers, .interview, .createServer, .waitlist, .invite, .profile:
             let account = connection.map(EventAccount.connection) ?? .cloudAccount
-            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen)
+            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen, avatar: avatar)
+        // A Happy CLI account restored, or its server's address: no account yet.
+        case .restoreAccount, .customServer:
+            stepViewed(step, surface: { $0.surface(.none) }, in: .flow(.happyRelay), on: screen)
         // A server's sign-in names its server; the rest aren't a phone's.
         case .serverSignIn, .setup, .sandbox, .subscriptions, .getApp, .connectPhone, .notifications, .done:
             break
@@ -49,7 +55,7 @@ extension Analytics {
     }
 
     private func stepViewed(_ step: AnalyticsEvent.OnboardingStep, surface: @escaping (Analytics) -> AnalyticsEvent.OnboardingSurface,
-                            in account: EventAccount, on screen: AnyObject?) {
+                            in account: EventAccount, on screen: AnyObject?, avatar: InterviewAvatar? = nil) {
         guard isRecording else { return }
         stepsShown.removeAll { $0.screen == nil }
         if let screen {
@@ -60,11 +66,15 @@ extension Analytics {
                 stepArrivals += 1
                 stepsShown.append(ShownStep(screen: screen, step: step, arrival: stepArrivals, resume: { [weak self, weak screen] in
                     guard let screen else { return }
-                    self?.stepViewed(step, surface: surface, in: account, on: screen)
+                    self?.stepViewed(step, surface: surface, in: account, on: screen, avatar: avatar)
                 }))
             }
         }
-        log(.onboardingStepViewed(step: step, surface: surface(self)), in: account)
+        let surface = surface(self)
+        stepArrivedAt[step] = now()
+        stepSurfaces[step] = surface
+        stepAccounts[step] = account
+        log(.onboardingStepViewed(step: step, surface: surface, previous: arrive(.step(step)), avatar: avatar), in: account)
     }
 
     /// `screen`'s arrival on its step now, for `onboardingStepResumed`;
@@ -124,6 +134,26 @@ extension Analytics {
             in: .cloudAccount)
     }
 
+    /// A Happy Cloud sign-in by `provider` (nil for a test account's) was
+    /// asked for: its surface read as its end's will be.
+    public func cloudSignInStarted(provider: CloudLastSignIn.Method?) {
+        log(.signInStarted(method: .happyCloud, surface: cloudSurface ?? surface(.cloudAccount), provider: provider.map(AnalyticsEvent.SignInProvider.init)),
+            in: .cloudAccount)
+    }
+
+    /// The person left a Happy Cloud sign-in by `provider` in its sheet.
+    public func cloudSignInCancelled(provider: CloudLastSignIn.Method?) {
+        log(.signInCancelled(method: .happyCloud, surface: cloudSurface ?? surface(.cloudAccount), provider: provider.map(AnalyticsEvent.SignInProvider.init)),
+            in: .cloudAccount)
+    }
+
+    /// Happy Desktop's code for this phone was read: its surface is read
+    /// now, before the server it brings is added; the result reports how
+    /// it ended.
+    public func qrSignIn() -> QRSignInReport {
+        QRSignInReport(analytics: self, surface: surface(.cloudAccount))
+    }
+
     /// A Happy Cloud sign-in by `provider` that failed; leaving it is not one.
     public func cloudSignInFailed(_ error: Error, provider: CloudLastSignIn.Method?) {
         log(.signInFailed(method: .happyCloud, errorCode: .init(cloud: error), provider: provider.map(AnalyticsEvent.SignInProvider.init)), in: .cloudAccount)
@@ -150,6 +180,12 @@ extension Analytics {
         let duration = AnalyticsEvent.DurationBucket(seconds: now().timeIntervalSince(started))
         let code = error.map { AnalyticsEvent.CreateErrorCode(cloud: $0) }
         log(.cloudServerCreated(result: error == nil ? .ok : .failed, errorCode: code, duration: duration), in: .cloudAccount)
+    }
+
+    /// Joining a Happy Cloud server failed: an invite refused or the join
+    /// itself, by `via`.
+    public func cloudServerJoinFailed(_ error: Error, invite: Bool) {
+        log(.cloudServerJoinFailed(via: invite ? .inviteLink : .signIn, errorCode: .init(join: error)), in: .cloudAccount)
     }
 
     /// A server added here as `connection`: from an invite link, or one
@@ -183,6 +219,7 @@ extension Analytics {
         let word = AnalyticsEvent.OnboardingGate(gate)
         let part = AnalyticsEvent.OnboardingPart(gate.scope)
         var walk = walks[connection] ?? OnboardingWalk()
+        walk.words[gate.id] = .init(gate: word, part: part)
         let open = gate.status != .done && gate.status != .skipped
         let arrived = walk.shown(gate.id, organization: part == .organization, open: open, at: now())
         let reason: AnalyticsEvent.GateBlockReason? = switch stance {
@@ -195,7 +232,8 @@ extension Analytics {
         walk.blocked = reason != nil
         walks[connection] = walk
         if arrived {
-            log(.onboardingGateViewed(gate: word, part: part, requirement: gate.requirement == .required ? .required : .optional), in: .connection(connection))
+            log(.onboardingGateViewed(gate: word, part: part, requirement: gate.requirement == .required ? .required : .optional,
+                                      previous: arrive(.gate(word))), in: .connection(connection))
         }
         if blocked, let reason { log(.onboardingGateBlocked(gate: word, reason: reason), in: .connection(connection)) }
     }
@@ -204,6 +242,15 @@ extension Analytics {
     /// on this walk that is done now is completed, once.
     public func onboardingRead(_ onboarding: Onboarding, connection: String) {
         for gate in onboarding.gates where gate.status == .done { gateEnded(gate, outcome: .done, connection: connection) }
+    }
+
+    /// The server took what the person entered on `gate` (Create your
+    /// profile's name): it is done, whatever a read after says. A walk
+    /// passes the profile on its own record once it is saved, so a read
+    /// that lags, or never shows it done, would otherwise leave it
+    /// uncompleted.
+    public func gateDone(_ gate: HappyCore.OnboardingGate, connection: String) {
+        gateEnded(gate, outcome: .done, connection: connection)
     }
 
     /// The person skipped `gate`, and the server took it.
@@ -229,10 +276,10 @@ extension Analytics {
     /// `POST /v0/onboarding/complete` answered 200 on `connection`, naming
     /// `landing` (`landingAgentId`, the person's own Chief of Staff) or no
     /// conversation, which is home.
-    public func onboardingCompleted(connection: String, landing: String?) {
+    public func onboardingCompleted(connection: String, landing: String?, avatar: InterviewAvatar? = nil) {
         let walk = walks.removeValue(forKey: connection)
         log(.onboardingCompleted(part: walk?.organization == true ? .organization : .person, landsOn: landing == nil ? .home : .chiefOfStaff,
-                                 duration: walk?.started.map { .init(seconds: now().timeIntervalSince($0)) }),
+                                 duration: walk?.started.map { .init(seconds: now().timeIntervalSince($0)) }, avatar: avatar),
             in: .connection(connection))
     }
 
@@ -255,6 +302,18 @@ public struct ServerSignInReport {
     let cloud: Bool
     let surface: AnalyticsEvent.OnboardingSurface
 
+    /// The person asked to sign in.
+    @MainActor public func started() {
+        analytics?.log(.signInStarted(method: cloud ? .happyCloud : .teamServer, surface: surface), in: account)
+    }
+
+    /// The person left the sign-in in the browser or the name prompt.
+    @MainActor public func cancelled() {
+        analytics?.log(.signInCancelled(method: cloud ? .happyCloud : .teamServer, surface: surface), in: account)
+    }
+
+    private var account: EventAccount { cloud ? .cloudAccount : .flow(.teamServer) }
+
     /// Kept here; `newMember` when the person had no profile there yet.
     @MainActor public func completed(newMember: Bool) {
         guard let analytics else { return }
@@ -268,6 +327,29 @@ public struct ServerSignInReport {
 
     @MainActor public func failed(_ error: Error) {
         analytics?.log(.signInFailed(method: cloud ? .happyCloud : .teamServer, errorCode: .init(error)), in: cloud ? .cloudAccount : .flow(.teamServer))
+    }
+}
+
+/// How a Happy Cloud sign-in with Happy Desktop's code ended
+/// (`Analytics.qrSignIn`): on the Happy Cloud account, `qr_code`.
+public struct QRSignInReport {
+    weak var analytics: Analytics?
+    let surface: AnalyticsEvent.OnboardingSurface
+
+    /// The server is kept here as `connection`, `added` when it is new.
+    @MainActor public func completed(connection: String, added: Bool) {
+        guard let analytics else { return }
+        analytics.log(.signInCompleted(method: .happyCloud, isNewAccount: nil, surface: surface, provider: .qrCode), in: .cloudAccount)
+        if added { analytics.cloudServerJoined(connection: connection, invite: false) }
+    }
+
+    @MainActor public func failed(_ error: Error) {
+        analytics?.log(.signInFailed(method: .happyCloud, errorCode: .init(qr: error), provider: .qrCode), in: .cloudAccount)
+    }
+
+    /// The person cancelled it on this phone.
+    @MainActor public func cancelled() {
+        analytics?.log(.signInCancelled(method: .happyCloud, surface: surface, provider: .qrCode), in: .cloudAccount)
     }
 }
 
@@ -295,6 +377,14 @@ struct OnboardingWalk: Equatable, Sendable {
     /// A gate of the server's own (an owner's) was shown.
     var organization = false
     var provider: AnalyticsEvent.ProviderKind?
+    /// When the gate on screen last arrived, open or not.
+    var arrivedAt: Date?
+    /// Each gate shown, as the catalog names it.
+    var words: [String: Word] = [:]
+    struct Word: Equatable, Sendable {
+        var gate: AnalyticsEvent.OnboardingGate
+        var part: AnalyticsEvent.OnboardingPart
+    }
 
     /// `gate` is on screen, still to do (`open`) or not; true when it has
     /// just arrived there. A gate done before it was shown never completes.
@@ -303,9 +393,22 @@ struct OnboardingWalk: Equatable, Sendable {
         guard current != gate else { return false }
         if started == nil { started = now }
         current = gate
+        arrivedAt = now
         blocked = false
         if open { shownAt[gate] = now }
         return true
+    }
+
+    /// The gate on screen was left unfinished: which, and when it arrived;
+    /// nil with none on screen, or one already done. Its next showing is a
+    /// new arrival.
+    mutating func left() -> (gate: AnalyticsEvent.OnboardingGate, part: AnalyticsEvent.OnboardingPart, at: Date)? {
+        guard let gate = current, let at = arrivedAt else { return nil }
+        current = nil
+        arrivedAt = nil
+        blocked = false
+        guard !ended.contains(gate), let word = words[gate] else { return nil }
+        return (word.gate, word.part, at)
     }
 
     /// When `gate` was last shown, the first time it ends; else nil.
@@ -318,10 +421,11 @@ struct OnboardingWalk: Equatable, Sendable {
 
 extension AnalyticsEvent.OnboardingGate {
     /// A gate by the id the server gives it; one this app doesn't know is `unknown`.
-    init(_ gate: HappyCore.OnboardingGate) {
+    public init(_ gate: HappyCore.OnboardingGate) {
         self = switch gate.id {
         case "mobileApp": .mobileApp
         case "paymentMethod": .paymentMethod
+        case Onboarding.computerGate, Onboarding.setupGate: .computer
         default: Self(rawValue: gate.id) ?? .unknown
         }
     }
@@ -345,6 +449,40 @@ extension AnalyticsEvent.SignInErrorCode {
             case .invalidResponse: .invalidResponse
             }
         case is OAuthError: self = .init(error)
+        case is URLError: self = .unreachable
+        default: self = .unknown
+        }
+    }
+}
+
+extension AnalyticsEvent.SignInErrorCode {
+    /// Happy Desktop's code that didn't sign this phone in: cancelled on
+    /// the computer, used or unknown, expired, or Happy Cloud unreachable.
+    init(qr error: Error) {
+        self = switch error as? PhonePairing.Failure {
+        case .expired?: .expired
+        case .cancelled?, .forbidden?: .denied
+        case .claimed?, .notFound?, .invalid?: .invalidToken
+        case .retry?: .rateLimited
+        case .offline?: .unreachable
+        case nil: error is URLError ? .unreachable : .unknown
+        }
+    }
+}
+
+extension AnalyticsEvent.JoinErrorCode {
+    /// An invite refused, by its reason; any other failure by its type alone.
+    init(join error: Error) {
+        switch error {
+        case let refusal as CloudInviteRefusal:
+            self = switch refusal.reason {
+            case .invalid: .invalid
+            case .expired: .expired
+            case .revoked: .revoked
+            case .exhausted: .usedUp
+            case .accepted: .alreadyAccepted
+            case .emailMismatch: .emailMismatch
+            }
         case is URLError: self = .unreachable
         default: self = .unknown
         }

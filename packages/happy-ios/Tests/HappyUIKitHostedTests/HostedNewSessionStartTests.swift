@@ -317,7 +317,7 @@ final class HostedNewSessionStartTests: XCTestCase {
         let page = try XCTUnwrap(navigation.topViewController as? SettingsPageViewController)
         try await wait { page.shownRow("agents-model")?.value == "GPT Sol" }
         XCTAssertEqual(page.title, "Agents")
-        XCTAssertEqual(page.shownRowIDs, [["agents-start"], ["agents-model", "agents-effort"], ["agents-access"], ["dictation-opens-task"], ["multilingual-dictation"]])
+        XCTAssertEqual(page.shownRowIDs, [["agents-start"], ["agents-model", "agents-effort"], ["agents-access"], ["dictation-opens-task"], ["multilingual-dictation"], ["chat-pages"], ["context-ring"], ["subtle-send"]])
         XCTAssertEqual(page.shownRow("agents-start")?.title, "New Sessions Start On")
         XCTAssertEqual(page.shownRow("agents-start")?.value, "Last Session")
         XCTAssertEqual(page.shownRow("agents-effort")?.value, "Extra High")
@@ -332,6 +332,9 @@ final class HostedNewSessionStartTests: XCTestCase {
             "What a new session may do without asking. Saved to your account, so they follow you across devices.",
             "Hold the microphone on home and let go to start a task with what you said. When this is off, you stay on home and the task starts in the background.",
             "Detect which of your two languages you’re speaking. When this is off, dictation uses your most likely language.",
+            "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next.",
+            "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field.",
+            "With chat pages, the send and microphone button is a shade off the message field, or white.",
         ])
         XCTAssertEqual(page.shownRow("dictation-opens-task")?.isOn, true)
         XCTAssertEqual(page.shownRow("multilingual-dictation")?.isOn, true)

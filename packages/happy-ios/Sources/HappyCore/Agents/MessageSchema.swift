@@ -150,6 +150,7 @@ public enum MessageSchema {
         case "image":
             _ = try block.string("mimeType")
             _ = try block.optionalString("data")
+            _ = try block.optionalString("blob")
         case "file":
             _ = try block.string("attachment")
             _ = try block.string("name")
@@ -287,7 +288,8 @@ public enum MessageSchema {
         case "artifact":
             _ = try presentation.string("artifactId")
             _ = try presentation.integer("version")
-            _ = try presentation.oneOf("artifactType", ["markdown", "html", "image", "image_series", "video", "document", "gen_ui"])
+            // A type this app doesn't know (a newer daemon's) is shown as an artifact all the same.
+            _ = try presentation.string("artifactType")
             _ = try presentation.string("title")
             // A `shows` this app doesn't know means "version".
             _ = try presentation.optionalString("shows")
@@ -548,7 +550,7 @@ public enum MessageSchema {
         "trigger", "tokensBefore", "tokensAfter", "startedAt", "completedAt", "failureReason", "operations", "target", "path", "query", "command",
         "output", "terminalId", "input", "files", "added", "deleted", "hunks", "newStart", "oldStart", "lines", "language", "omittedLines", "omittedFiles",
         "sources", "title", "url", "model", "agentId", "items", "layout", "columns", "root", "document", "artifactId", "version", "artifactType", "shows",
-        "display", "questions", "header", "question", "multiSelect", "options", "label", "description", "answers", "source", "absolutePath",
+        "display", "form", "questions", "header", "question", "multiSelect", "options", "label", "description", "answers", "source", "absolutePath",
     ]
 
     /// `id` if a report may carry it: one the server gave (never

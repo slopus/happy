@@ -107,6 +107,16 @@ public final class Analytics {
     var stepArrivals = 0
     /// When each screen last sent `screen_viewed`.
     var screensShown: [AnalyticsEvent.Screen: Date] = [:]
+    /// The place that last arrived on top: the next one's `previous_screen`.
+    var shownPlace: AnalyticsEvent.Place?
+    /// Each getting-in step's latest arrival, the surface it said and the
+    /// account it was for: what leaving it and its controls say.
+    var stepArrivedAt: [AnalyticsEvent.OnboardingStep: Date] = [:]
+    var stepSurfaces: [AnalyticsEvent.OnboardingStep: AnalyticsEvent.OnboardingSurface] = [:]
+    var stepAccounts: [AnalyticsEvent.OnboardingStep: EventAccount] = [:]
+    /// The server being set up in the onboarding chat, which isn't open yet,
+    /// while its cards' `owner` lives: the sheets they open are its own.
+    var chatSheets: (owner: () -> AnyObject?, connection: String)?
 
     public init() {}
 
@@ -262,8 +272,12 @@ public final class Analytics {
         }
         guard consent.isSettled else { return }
         chain(engine) { await $0.resume() }
+        let generation = generation
         Happenings.observe { [weak self] happening in
-            Task { @MainActor in self?.receive(happening) }
+            Task { @MainActor in
+                guard let self, self.isCurrent(generation) else { return }
+                self.receive(happening)
+            }
         }
         if let cold = waitingOpen {
             waitingOpen = nil
@@ -290,6 +304,11 @@ public final class Analytics {
         cloudFlowSurface = nil
         stepsShown = []
         screensShown = [:]
+        shownPlace = nil
+        stepArrivedAt = [:]
+        stepSurfaces = [:]
+        stepAccounts = [:]
+        chatSheets = nil
         flagAsking?.cancel()
         flagAsking = nil
         for flag in flags { flag.store(nil) }

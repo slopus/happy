@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Happy (dev)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2026.12.4</string>
+	<string>2026.12.6</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -51,9 +51,17 @@
 		<true/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>captive.apple.com</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Allow Happy to use your microphone to talk with your coding agents and to dictate messages.</string>
+	<string>Allow Happy to use your microphone for calls, to talk with your coding agents and to dictate messages.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Happy to turn what you say into text on this iPhone, so you can dictate messages to your agents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -73,7 +81,9 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
+		<string>voip</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

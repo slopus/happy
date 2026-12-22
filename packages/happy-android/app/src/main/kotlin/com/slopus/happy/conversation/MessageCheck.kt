@@ -227,6 +227,7 @@ object MessageCheck {
             "image" -> {
                 o.required("mimeType", path, ::string)
                 o.optional("data", path, ::string)
+                o.optional("blob", path, ::string)
             }
             "file" -> fileBlock(o, path)
             "tool_call_request" -> {
@@ -370,7 +371,8 @@ object MessageCheck {
             "artifact" -> {
                 o.required("artifactId", path, ::string)
                 o.required("version", path) { v, p -> integer(v, p, minimum = 1) }
-                o.required("artifactType", path) { v, p -> oneOf(v, p, "markdown", "html", "image", "image_series", "video", "document", "gen_ui") }
+                // A type this build doesn't know (a newer daemon's) is shown as an artifact all the same.
+                o.required("artifactType", path, ::string)
                 o.required("title", path, ::string)
                 // A `shows` this build doesn't know means "version".
                 o.optional("shows", path, ::string)

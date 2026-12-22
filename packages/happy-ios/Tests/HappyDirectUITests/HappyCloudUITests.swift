@@ -56,7 +56,7 @@ final class HappyCloudUITests: XCTestCase {
         signInFromStart()
     }
 
-    /// The first screen's toggle on Happy Cloud, then Sign in to Happy Cloud.
+    /// The first screen's toggle on Happy Cloud, then Sign up.
     private func signInFromStart() {
         let cloud = element("start-toggle-cloud")
         require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on the first screen's toggle")
@@ -280,10 +280,8 @@ final class HappyCloudUITests: XCTestCase {
         XCTAssertTrue(app.buttons["settings:provider-family-grok"].exists, "no Grok in the chooser")
         Thread.sleep(forTimeInterval: 1)
         capture("42-chooser")
-        chatGPT.tap()
-        let key = app.buttons["settings:provider-method-api-key-openai"]
-        require(key.waitForExistence(timeout: 10), "no OpenAI key in ChatGPT's ways")
-        key.tap()
+        // A key goes in through Grok's one way: ChatGPT's sheet is below.
+        app.buttons["settings:provider-family-grok"].tap()
         let mine = app.buttons["My account"]
         if mine.waitForExistence(timeout: 5) {
             capture("43-save-to")
@@ -301,25 +299,20 @@ final class HappyCloudUITests: XCTestCase {
         capture("45-refused")
         refused.buttons["Cancel"].tap()
 
-        // ChatGPT's device sign-in, on the server: a code to enter at
-        // OpenAI, then cancelled. No token ever reaches the phone.
+        // ChatGPT's sign-in: its sheet, with one button that opens OpenAI's
+        // page over the app (not tapped here). No token reaches the phone.
         let add = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Add a provider'")).firstMatch
         require(add.waitForExistence(timeout: 10), "no Add after the refusal")
         add.tap()
         require(chatGPT.waitForExistence(timeout: 10), "no chooser after the refusal")
         chatGPT.tap()
-        let signIn = app.buttons["settings:provider-method-sign-in"]
-        require(signIn.waitForExistence(timeout: 10), "the server's ChatGPT sign-in isn't offered")
-        signIn.tap()
         if mine.waitForExistence(timeout: 5) { mine.tap() }
-        let code = app.staticTexts["provider-device-code"]
-        require(code.waitForExistence(timeout: 20), "no device screen")
-        let shown = NSPredicate(format: "label MATCHES '[A-Z0-9]{3,}-[A-Z0-9]{3,}'")
-        require(XCTWaiter.wait(for: [expectation(for: shown, evaluatedWith: code)], timeout: 120) == .completed, "no code from OpenAI: \(code.label)")
-        XCTAssertTrue(app.buttons["provider-device-open"].isEnabled, "Open OpenAI is off")
-        capture("46-device-code")
-        app.buttons["provider-device-cancel"].tap()
-        require(add.waitForExistence(timeout: 10), "cancel didn't come back to the list")
+        let button = app.buttons["provider-chatgpt-sign-in"]
+        require(button.waitForExistence(timeout: 20), "no ChatGPT sheet")
+        XCTAssertTrue(button.isEnabled)
+        capture("46-chatgpt-sign-in")
+        app.buttons["provider-sheet-close"].tap()
+        require(add.waitForExistence(timeout: 10), "closing didn't come back to the list")
 
         // Claude's: a setup token only, with no page to open and no code to paste.
         add.tap()
@@ -1055,8 +1048,8 @@ final class HappyCloudUITests: XCTestCase {
                 capture(shot + "-chatgpt")
                 close.tap()
                 Thread.sleep(forTimeInterval: 1.5)
-                require(secondary.exists, "the inference step is required here: no provider was connected")
-                secondary.tap()
+                require(primary.label == "Skip", "the inference step is required here: no provider was connected")
+                primary.tap()
             case "onboarding-plugins":
                 let github = element("onboarding-plugin-github")
                 if github.exists, seen.filter({ $0 == screen }).count == 1 {
@@ -1176,8 +1169,8 @@ final class HappyCloudUITests: XCTestCase {
         print("LIVE_GENUI button: \(label)")
     }
 
-    /// Notifications on a real deployment whose tenant asks for the
-    /// mobile app (`onboarding.gates.mobileApp` optional), on an install
+    /// Notifications on a real deployment whose tenant asks for them
+    /// (`onboarding.gates.notifications` optional), on an install
     /// already signed in and past the rest: the step shows, Allow answers
     /// iOS's prompt, and the registration completes the step.
     func testHDNotificationsStepOnARealDeployment() throws {

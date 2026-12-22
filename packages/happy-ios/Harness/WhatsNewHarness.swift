@@ -16,7 +16,7 @@ import UIKit
 ///   the top. Each frame times `layoutIfNeeded` alone and then the commit.
 ///
 /// Once done it prints one line, `WHATSNEW_REPORT {json}`, and writes the
-/// same JSON to `tmp/whatsnew-report.json` in the app's container. The
+/// same JSON to `whatsnew-report.json` in the run folder. The
 /// accessibility element `whatsnew-probe` reads `done` once it is.
 @MainActor
 final class WhatsNewProbe: NSObject {
@@ -243,7 +243,7 @@ final class WhatsNewProbe: NSObject {
         let data = (try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])) ?? Data()
         let json = String(decoding: data, as: UTF8.self)
         print("WHATSNEW_REPORT \(json)")
-        try? data.write(to: FileManager.default.temporaryDirectory.appendingPathComponent("whatsnew-report.json"))
+        try? data.write(to: TestScratch.driver.appendingPathComponent("whatsnew-report.json"))
         element.accessibilityValue = "done"
     }
 

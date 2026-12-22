@@ -18,11 +18,17 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         public var label: String?
         public var enabled: Bool
         public var state: String?
+        /// Until when a `cooling` one is set aside, where the server says.
+        public var coolingUntil: Date?
+        /// A sign-in copied from one of the person's computers (`type: imported_oauth`).
+        public var imported: Bool
 
-        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state }
+        enum CodingKeys: String, CodingKey { case id, credentialId, vendor, kind, label, enabled, state, coolingUntil, type }
 
-        public init(id: String, vendor: String? = nil, kind: String? = nil, label: String? = nil, enabled: Bool = true, state: String? = nil) {
+        public init(id: String, vendor: String? = nil, kind: String? = nil, label: String? = nil, enabled: Bool = true, state: String? = nil,
+                    coolingUntil: Date? = nil, imported: Bool = false) {
             self.id = id; self.vendor = vendor; self.kind = kind; self.label = label; self.enabled = enabled; self.state = state
+            self.coolingUntil = coolingUntil; self.imported = imported
         }
 
         public init(from decoder: Decoder) throws {
@@ -33,6 +39,8 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             label = try? c.decodeIfPresent(String.self, forKey: .label)
             enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
             state = try? c.decodeIfPresent(String.self, forKey: .state)
+            coolingUntil = ((try? c.decodeIfPresent(Double.self, forKey: .coolingUntil)) ?? nil).map { Date(timeIntervalSince1970: $0 / 1000) }
+            imported = ((try? c.decodeIfPresent(String.self, forKey: .type)) ?? nil) == "imported_oauth"
         }
 
         /// Refused by its vendor, or turned off: it serves nothing.
@@ -45,10 +53,10 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
             case ("codex", _): return "ChatGPT"
             case ("claude-code", "oauth_token"): return "Claude (setup token)"
             case ("claude-code", _): return "Claude"
-            case ("openai", _): return "OpenAI API key"
-            case ("anthropic", _): return "Anthropic API key"
+            case ("openai", _): return L.native_cloudProviders_openaiApiKey
+            case ("anthropic", _): return L.native_cloudProviders_anthropicApiKey
             case ("grok", _): return "Grok API key"
-            default: return vendor ?? "Credential"
+            default: return vendor ?? L.native_cloudProviders_credential
             }
         }
     }
@@ -65,13 +73,23 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     public var enabled: Bool
     /// Listed only for the person's own and, with `providers.manage`, the team's.
     public var credentials: [Credential]?
+    /// The tiers beyond Regular each model runs at here for the person now
+    /// (`serviceTiers`, API.md "Speed: Fast and Ultrafast"): a model left
+    /// out runs at Regular only. Nil from a server that predates it, whose
+    /// models keep their own speed menus.
+    public var serviceTiers: [String: [String]]?
+    /// The pickers' section it is in (`group`); nil from an older server.
+    public var group: ModelCatalog.Group?
 
-    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials }
+    enum CodingKeys: String, CodingKey { case id, name, scope, source, vendors, models, credentialCount, enabled, credentials, serviceTiers, group }
 
-    public init(id: String, name: String, scope: Scope, source: Source, vendors: [String] = [], models: [String] = [], credentialCount: Int = 0, enabled: Bool? = nil, credentials: [Credential]? = nil) {
+    public init(id: String, name: String, scope: Scope, source: Source, vendors: [String] = [], models: [String] = [], credentialCount: Int = 0, enabled: Bool? = nil, credentials: [Credential]? = nil,
+                serviceTiers: [String: [String]]? = nil, group: ModelCatalog.Group? = nil) {
         self.id = id; self.name = name; self.scope = scope; self.source = source
         self.vendors = vendors; self.models = models; self.credentialCount = credentialCount; self.credentials = credentials
         self.enabled = enabled ?? !vendors.isEmpty
+        self.serviceTiers = serviceTiers
+        self.group = group
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,10 +103,20 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
         credentialCount = (try? c.decodeIfPresent(Int.self, forKey: .credentialCount)) ?? 0
         credentials = try? c.decodeIfPresent([Credential].self, forKey: .credentials)
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? !vendors.isEmpty
+        serviceTiers = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .serviceTiers))?.flatMap { tiers in
+            tiers.mapValues { $0.arrayValue?.compactMap(\.stringValue) ?? [] }
+        }
+        group = ModelCatalog.Group(try? c.decodeIfPresent(JSONValue.self, forKey: .group))
     }
 
     /// The person's own default connection.
     public static let personal = "private"
+
+    /// The connections in a `GET /v0/cloud/providers` answer; nil when it isn't one.
+    public static func listed(_ data: Data) -> [CloudProvider]? {
+        struct Response: Decodable { let providers: [CloudProvider] }
+        return (try? JSONDecoder().decode(Response.self, from: data))?.providers
+    }
 
     /// Which of the list's sections it is in.
     public enum Section: Int, CaseIterable, Sendable { case included, team, mine }
@@ -117,35 +145,92 @@ public struct CloudProvider: Decodable, Equatable, Sendable {
     }
 }
 
-extension CloudProvider {
-    /// What a picker calls it: the operator's is "Happy (free)", the
-    /// person's own "My account", the rest their own names.
-    public var displayName: String {
-        if source == .operator { return name.isEmpty ? "Happy (free)" : name }
-        if id == CloudProvider.personal { return "My account" }
-        return name
+/// A provider an installed plugin offers (`pluginProviders[]`), such as
+/// Happy Inference: someone who manages the team's providers picks which of
+/// its models everyone may use (`PUT /v0/cloud/providers/plugins/{id}`).
+/// Once some are picked, `/v0/config` lists it as a provider, in its group.
+public struct PluginProvider: Decodable, Equatable, Sendable {
+    public struct Model: Decodable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var contextWindow: Int?
+
+        public init(id: String, name: String, contextWindow: Int? = nil) { self.id = id; self.name = name; self.contextWindow = contextWindow }
+
+        enum CodingKeys: String, CodingKey { case id, name, contextWindow }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 } ?? id
+            contextWindow = try? c.decodeIfPresent(Int.self, forKey: .contextWindow)
+        }
     }
+
+    public var id: String
+    public var name: String
+    public var pluginId: String
+    public var pluginName: String
+    public var models: [Model]
+    /// The models picked for everyone; none: it is not in the pickers.
+    public var modelIds: [String]
+    public var canManage: Bool
+    public var image: PluginImage?
+
+    public init(id: String, name: String, pluginId: String = "", pluginName: String = "", models: [Model] = [], modelIds: [String] = [], canManage: Bool = false, image: PluginImage? = nil) {
+        self.id = id; self.name = name; self.pluginId = pluginId; self.pluginName = pluginName
+        self.models = models; self.modelIds = modelIds; self.canManage = canManage; self.image = image
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, pluginId, pluginName, models, modelIds, canManage, image }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 } ?? id
+        pluginId = (try? c.decodeIfPresent(String.self, forKey: .pluginId)) ?? ""
+        pluginName = (try? c.decodeIfPresent(String.self, forKey: .pluginName)).flatMap { $0.isEmpty ? nil : $0 } ?? name
+        models = (try? c.decodeIfPresent([Model].self, forKey: .models)) ?? []
+        modelIds = (try? c.decodeIfPresent([String].self, forKey: .modelIds)) ?? []
+        canManage = (try? c.decodeIfPresent(Bool.self, forKey: .canManage)) ?? false
+        image = try? c.decodeIfPresent(PluginImage.self, forKey: .image)
+    }
+
+    /// Some of its models are picked: it is in the pickers.
+    public var added: Bool { !modelIds.isEmpty }
 }
 
 extension ModelCatalog {
     /// On Happy Cloud a chat runs on a named connection (ONBOARDING-API §1):
-    /// the pickers offer the connections, each with the models it serves,
-    /// and send its exact ID as `Mode.providerId`. A model the
-    /// configuration doesn't define is left out. A list with no connection
-    /// keeps the configuration's own accounts. The team's own endpoints are
-    /// not connections: the configuration's entries for them follow, under
-    /// their own IDs.
+    /// the pickers offer the connections, each under the name the server
+    /// gives it with the models it serves, and send its exact ID as
+    /// `Mode.providerId`. A model the
+    /// configuration doesn't define is left out. Each model's speeds are
+    /// the connection's own (`serviceTiers`), as eligibility is per account;
+    /// a server that doesn't send them leaves the model's own menu. A list
+    /// with no connection keeps the configuration's own accounts. The
+    /// team's own endpoints are not connections: the configuration's entries
+    /// for them follow, under their own IDs.
     public func connections(_ listed: [CloudProvider]) -> ModelCatalog {
         guard !listed.isEmpty else { return self }
         var catalog = self
-        catalog.providers = CloudProvider.sorted(listed).map { connection in
-            let offered = connection.models.compactMap { id in models.first { $0.id == id } }
+        // The words the configuration gives each tier, wherever it names one.
+        var labels: [String: String] = [:]
+        for speed in (models + providers.flatMap(\.models)).flatMap(\.speeds) {
+            if let id = speed.id { labels[id] = speed.label }
+        }
+        // In the server's order: the pickers keep it within each kind of group.
+        catalog.providers = listed.map { connection in
+            let offered = connection.models.compactMap { id in
+                models.first { $0.id == id }.map { model in
+                    connection.serviceTiers.map { model.served(at: $0[id] ?? [], labels: labels) } ?? model
+                }
+            }
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
-            return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered)
+            return Provider(id: connection.id, name: connection.name, type: vendor, enabled: connection.enabled, hidden: false, models: offered, group: connection.group)
         }
         let ids = Set(catalog.providers.map(\.id))
+        // A plugin's provider is the server's too, not a connection.
         catalog.providers += providers.filter {
-            Self.endpointTypes.contains($0.type) && !ids.contains($0.id) && !$0.id.hasPrefix("operator:")
+            (Self.endpointTypes.contains($0.type) || $0.group?.kind == .plugin) && !ids.contains($0.id) && !$0.id.hasPrefix("operator:")
         }
         return catalog
     }
@@ -155,9 +240,10 @@ extension ModelCatalog {
 }
 
 /// A sign-in the server runs for a subscription (`/v0/provider-clis`,
-/// ONBOARDING-API §4–5): ChatGPT's device code (`codex`), or Claude's page
-/// whose code is pasted back (`claude`). The server keeps every token; the
-/// phone shows the code and the page, and polls until it ends.
+/// ONBOARDING-API §4–5): ChatGPT's browser sign-in that comes back to the
+/// phone's loopback listener, or its device code (`codex`); or Claude's
+/// page whose code is pasted back (`claude`). The server keeps every token;
+/// the phone shows the code and the page, and polls until it ends.
 public struct CloudSignIn: Equatable, Sendable {
     public enum CLI: String, Sendable {
         case codex, claude
@@ -168,6 +254,8 @@ public struct CloudSignIn: Equatable, Sendable {
     public var cli: CLI
     public var id: String
     public var status: Status
+    /// `device` or `browser`, once the server gave its page.
+    public var method: String?
     public var url: URL?
     public var userCode: String?
     public var acceptsCode: Bool
@@ -176,9 +264,9 @@ public struct CloudSignIn: Equatable, Sendable {
     public var errorMessage: String?
     public var providerId: String?
 
-    public init(cli: CLI, id: String, status: Status, url: URL? = nil, userCode: String? = nil, acceptsCode: Bool = false, expiresAt: Date? = nil,
+    public init(cli: CLI, id: String, status: Status, method: String? = nil, url: URL? = nil, userCode: String? = nil, acceptsCode: Bool = false, expiresAt: Date? = nil,
                 errorCode: String? = nil, errorMessage: String? = nil, providerId: String? = nil) {
-        self.cli = cli; self.id = id; self.status = status; self.url = url; self.userCode = userCode; self.acceptsCode = acceptsCode
+        self.cli = cli; self.id = id; self.status = status; self.method = method; self.url = url; self.userCode = userCode; self.acceptsCode = acceptsCode
         self.expiresAt = expiresAt; self.errorCode = errorCode; self.errorMessage = errorMessage; self.providerId = providerId
     }
 
@@ -192,6 +280,7 @@ public struct CloudSignIn: Equatable, Sendable {
             cli: cli, id: id,
             // A status this build doesn't know yet is still going.
             status: operation?["status"]?.stringValue.flatMap(Status.init(rawValue:)) ?? .running,
+            method: authorization?["method"]?.stringValue,
             url: authorization?["url"]?.stringValue.flatMap(Self.web),
             userCode: authorization?["userCode"]?.stringValue,
             acceptsCode: authorization?["acceptsCode"]?.boolValue ?? false,
@@ -216,12 +305,12 @@ public struct CloudSignIn: Equatable, Sendable {
         if let errorMessage, !errorMessage.isEmpty { return errorMessage }
         let vendor = cli == .codex ? "ChatGPT" : "Claude"
         switch errorCode {
-        case "expired": return "The sign-in code expired. Start again."
-        case "denied": return "The sign-in was declined on the vendor’s page."
-        case "not_authorized": return "You no longer have permission to add this provider."
-        case "interrupted": return "The server restarted during the sign-in. Start again."
-        case "unavailable": return "\(vendor) couldn’t be reached. Try again."
-        default: return "\(vendor) didn’t accept the sign-in. Try again."
+        case "expired": return L.native_cloudProviders_theSignInCode
+        case "denied": return L.native_cloudProviders_theSignInWas
+        case "not_authorized": return L.native_cloudProviders_youNoLongerHave
+        case "interrupted": return L.native_cloudProviders_theServerRestartedDuring
+        case "unavailable": return L.native_cloudProviders_unreachable(vendor: vendor)
+        default: return L.native_cloudProviders_refused(vendor: vendor)
         }
     }
 }
@@ -240,6 +329,11 @@ public struct CloudAddOffer: Equatable, Sendable {
         self.setupToken = setupToken
         self.signIns = signIns
     }
+
+    /// Every way the app knows: onboarding's AI step until the server's
+    /// `capabilities` are read, or where they can't be. The server refuses
+    /// what it doesn't run, in its own words.
+    public static let everything = CloudAddOffer(apiKeys: true, setupToken: true, signIns: [.codex])
 
     /// From the server's `capabilities`; nil when it sent none.
     public init?(capabilities: JSONValue?) {
@@ -279,7 +373,7 @@ public struct CloudCredentialRefusal: Error, Equatable, Sendable {
 
 public struct CloudSignInDestinationConflict: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
-        "The sign-in is for a different connection. Finish or cancel it before choosing another connection."
+        L.native_cloudProviders_theSignInIs
     }
 }
 
@@ -288,14 +382,30 @@ extension AgentClient {
         try await cloudProviderListing().providers
     }
 
+    /// The connections with the response they were read from, to keep offline.
+    public func cloudProvidersResponse() async throws -> (providers: [CloudProvider], text: String) {
+        let body = try await send("GET", "/v0/cloud/providers").body
+        guard let providers = CloudProvider.listed(body) else { throw AgentClientError.invalidResponse }
+        return (providers, String(decoding: body, as: UTF8.self))
+    }
+
     /// The connections, and what the server lets people add when it says.
-    public func cloudProviderListing() async throws -> (providers: [CloudProvider], offer: CloudAddOffer?) {
+    public func cloudProviderListing() async throws -> (providers: [CloudProvider], offer: CloudAddOffer?, plugins: [PluginProvider]) {
         struct Response: Decodable {
             let providers: [CloudProvider]
             let capabilities: JSONValue?
+            let pluginProviders: [Lossy<PluginProvider>]?
         }
         let response = try await decode(Response.self, "GET", "/v0/cloud/providers")
-        return (response.providers, CloudAddOffer(capabilities: response.capabilities))
+        return (response.providers, CloudAddOffer(capabilities: response.capabilities), (response.pluginProviders ?? []).compactMap(\.value))
+    }
+
+    /// Picks the models of a plugin's provider everyone may use; none takes
+    /// it out of the pickers, the plugin staying installed.
+    public func setPluginProviderModels(_ id: String, modelIds: [String]) async throws -> PluginProvider {
+        struct Response: Decodable { let provider: PluginProvider }
+        let body: JSONValue = .object(["modelIds": .array(modelIds.map(JSONValue.string))])
+        return try await decode(Response.self, "PUT", "/v0/cloud/providers/plugins/\(Self.escape(id))", json: body).provider
     }
 
     /// Checks and stores a secret the person typed (an API key, Claude's
@@ -314,7 +424,7 @@ extension AgentClient {
         container == CloudProvider.personal ? .object(["scope": .string("private")]) : .object(["providerId": .string(container)])
     }
 
-    private static func mutation() -> JSONValue { .string("ios-" + UUID().uuidString.lowercased()) }
+    private static func mutation() -> JSONValue { .string(mutationId()) }
 
     private func signIn(_ cli: CloudSignIn.CLI, _ method: String, _ path: String, json: JSONValue? = nil) async throws -> CloudSignIn {
         let value = try await decode(JSONValue.self, method, path, json: json)
@@ -323,11 +433,16 @@ extension AgentClient {
     }
 
     /// Starts (or joins the person's running) sign-in for `cli` into
-    /// `container`. A server without it answers 404 or 501.
-    public func startCloudSignIn(_ cli: CloudSignIn.CLI, container: String) async throws -> CloudSignIn {
-        let started = try await signIn(cli, "POST", "/v0/provider-clis/\(cli.rawValue)/sign-in", json: .object([
-            "method": .string(cli.method), "target": Self.target(container), "mutationId": Self.mutation(),
-        ]))
+    /// `container`: in the browser when `loopbackPort` is the port the
+    /// phone's listener bound, else the CLI's own way. A server without it
+    /// answers 404 or 501.
+    public func startCloudSignIn(_ cli: CloudSignIn.CLI, container: String, loopbackPort: Int? = nil) async throws -> CloudSignIn {
+        var body: [String: JSONValue] = ["method": .string(cli.method), "target": Self.target(container), "mutationId": Self.mutation()]
+        if let loopbackPort {
+            body["method"] = .string("browser")
+            body["loopbackPort"] = .number(Double(loopbackPort))
+        }
+        let started = try await signIn(cli, "POST", "/v0/provider-clis/\(cli.rawValue)/sign-in", json: .object(body))
         guard started.providerId == container else { throw CloudSignInDestinationConflict() }
         return started
     }

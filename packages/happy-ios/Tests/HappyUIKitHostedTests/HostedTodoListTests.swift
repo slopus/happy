@@ -305,7 +305,7 @@ class HostedTodoCase: XCTestCase {
     }
 
     func open(_ computer: TodoComputer) async throws -> Opened {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("todo-test-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("todo-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let account = AccountController(

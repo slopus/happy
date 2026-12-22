@@ -191,9 +191,9 @@ fun AgentsScreen(
             for (agent in configurableAgents) {
                 val code = AgentDefaults.codeDefaults(agent.wire, cliVersion)
                 val effective = AgentDefaults.resolve(overrides, agent.wire, cliVersion)
-                val models = ModeOptions.includeConfiguredModel(agent.wire, ModeOptions.modelModes(agent.wire), effective.modelMode)
+                val models = ModeOptions.includeConfiguredModel(agent.wire, ModeOptions.modelModes(agent.wire, resources::getString), effective.modelMode, resources::getString)
                     .filter { it.key != "default" }
-                val efforts = ModeOptions.effortLevelsForModel(agent.wire, effective.modelMode)
+                val efforts = ModeOptions.effortLevelsForModel(agent.wire, effective.modelMode, resources::getString)
                 val fields = buildList {
                     add(FieldConfig(AgentDefaultField.PermissionMode, stringResource(R.string.settings_agents_permission), Ionicon.ShieldCheckmarkOutline, ModeOptions.permissionModes(agent.wire, resources::getString), code.permissionMode))
                     if (models.isNotEmpty()) add(FieldConfig(AgentDefaultField.ModelMode, stringResource(R.string.settings_agents_model), Ionicon.HardwareChipOutline, models, code.modelMode))

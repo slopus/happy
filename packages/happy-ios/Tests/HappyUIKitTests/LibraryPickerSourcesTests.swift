@@ -1,4 +1,7 @@
 #if canImport(UIKit)
+#if SWIFT_PACKAGE
+import HappyTestSupport
+#endif
 @testable import HappyUI
 import UIKit
 import UniformTypeIdentifiers
@@ -9,7 +12,7 @@ import XCTest
 @MainActor
 final class LibraryPickerSourcesTests: XCTestCase {
     private func copy(_ data: Data, named name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(name)
         try data.write(to: url)

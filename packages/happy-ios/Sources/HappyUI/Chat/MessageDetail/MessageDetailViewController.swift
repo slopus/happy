@@ -134,11 +134,13 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scrollView.frame = view.bounds
+        canvas.frame.origin.x = contentFrame.minX
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
         let safe = view.safeAreaLayoutGuide.layoutFrame
         spinner.center = CGPoint(x: safe.midX, y: safe.midY)
         let text = view.traitCollection.textEnvironment
-        if view.bounds.width != lastLayoutWidth || text != lastLayoutText {
-            lastLayoutWidth = view.bounds.width
+        if contentFrame.width != lastLayoutWidth || text != lastLayoutText {
+            lastLayoutWidth = contentFrame.width
             lastLayoutText = text
             scheduleMeasure()
         }
@@ -263,8 +265,14 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
         #endif
     }
 
+    /// The screen less the safe area's sides, such as an iPhone Duo's
+    /// vertical bar: the content is planned at its width and placed in it.
+    private var contentFrame: CGRect {
+        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size)
+    }
+
     private func scheduleMeasure() {
-        guard isViewLoaded, view.bounds.width > 0, let message else { return }
+        guard isViewLoaded, contentFrame.width > 0, let message else { return }
         guard !measuring else {
             needsMeasure = true
             return
@@ -281,7 +289,7 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
             text: ChatRowText(environment: view.traitCollection.textEnvironment, words: words),
             render: render
         )
-        let width = view.bounds.width
+        let width = contentFrame.width
         let measurer = self.measurer
         Task { [weak self] in
             let plan = await measurer.plan(input, width: width)
@@ -296,7 +304,7 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
             // meanwhile. One planned while the account stopped is plain or
             // empty, and one in a language the screens no longer speak is
             // another screen's: never shown.
-            guard plan.id == self.message?.id, width == self.view.bounds.width,
+            guard plan.id == self.message?.id, width == self.contentFrame.width,
                   input.text.environment == self.view.traitCollection.textEnvironment, !input.render.isClosed,
                   self.words.language == AppLocalization.language else { return }
             self.show(plan, text: input.text.environment)
@@ -309,7 +317,7 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
         let inset = scrollView.adjustedContentInset.top
         let place = text != shownText ? MessageDetailReadingPlace(top: scrollView.contentOffset.y + inset, pieces: canvas.textFrames) : nil
         shownText = text
-        canvas.frame = CGRect(origin: .zero, size: plan.size)
+        canvas.frame = CGRect(origin: CGPoint(x: contentFrame.minX, y: 0), size: plan.size)
         canvas.apply(plan)
         scrollView.contentSize = plan.size
         if let top = place?.top(in: canvas.textFrames) {
@@ -317,12 +325,12 @@ final class MessageDetailViewController: UIViewController, UIScrollViewDelegate,
             let maxY = max(-inset, plan.size.height + bottom - scrollView.bounds.height)
             scrollView.contentOffset.y = min(max(-inset, top - inset), maxY)
         }
-        canvas.visibleRect = scrollView.bounds
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
         updateState()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        canvas.visibleRect = scrollView.bounds
+        canvas.visibleRect = scrollView.convert(scrollView.bounds, to: canvas)
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +88,19 @@ enum class StateArt(@RawRes val raw: Int, val restsOnFirstFrame: Boolean = false
      * It rests on its first frame, so a tap plays its whole spell (happy-ios `StateScene.restsOnFirstFrame`).
      */
     Action(R.raw.state_magic_wand, restsOnFirstFrame = true),
+
+    /**
+     * An offer worth taking: onboarding's Add a card (mirror ball, `58f32f20…`). Desktop's
+     * `mirror-ball.json` byte for byte, as happy-ios ships it (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-15.
+     */
+    MirrorBall(R.raw.state_mirror_ball),
+
+    /**
+     * Nobody outside can listen to this: over new work made private, in [Action]'s place (hear-no-evil
+     * monkey, `f5a35691…`). Desktop's `monkey-hear-no-evil.json` with its hands' matte made the same
+     * clip as a mask, the same bytes happy-ios ships (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-18.
+     */
+    Private(R.raw.state_monkey_hear_no_evil),
 }
 
 object StateAnimationTags {
@@ -170,6 +185,15 @@ fun SceneAnimation(
     var played by rememberSaveable(raw) { mutableIntStateOf(0) }
     val rest = if (restsOnFirstFrame) 0f else 1f
     val idle = reduceMotion || played >= requested
+    // The mirror ball has 179 frames over ~3 seconds. On 90/120 Hz displays don't
+    // redraw its paths for interpolated poses between those authored at 60 fps.
+    val frameProgress = remember(raw, animatable, composition) {
+        val frames = composition?.let { it.endFrame - it.startFrame } ?: 0f
+        if (raw == StateArt.MirrorBall.raw && frames > 0f) derivedStateOf(structuralEqualityPolicy()) {
+            val progress = animatable.progress
+            if (progress >= 1f) 1f else (progress * frames).toInt() / frames
+        } else null
+    }
     LaunchedEffect(composition, reduceMotion, active, requested) {
         val loaded = composition ?: return@LaunchedEffect
         if (reduceMotion || played >= requested) {
@@ -199,7 +223,9 @@ fun SceneAnimation(
             ),
     ) {
         // Until the effect has set it, the frame it is about to: at rest, or the start of its play.
-        if (composition != null) LottieAnimation(composition, { if (animatable.composition == null) (if (idle) rest else 0f) else animatable.progress }, Modifier.fillMaxSize())
+        if (composition != null) LottieAnimation(composition, {
+            if (animatable.composition == null) (if (idle) rest else 0f) else frameProgress?.value ?: animatable.progress
+        }, Modifier.fillMaxSize())
     }
 }
 

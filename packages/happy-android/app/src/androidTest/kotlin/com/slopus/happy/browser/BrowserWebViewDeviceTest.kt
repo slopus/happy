@@ -12,6 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.spaces.Space
+import com.slopus.happy.spaces.SpacePage
+import com.slopus.happy.ui.browser.BrowserAppMode.Sides
+import com.slopus.happy.ui.browser.SpaceInsets
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -90,6 +94,54 @@ class BrowserWebViewDeviceTest {
                 val api = Regex("^/v0/artifacts/([a-z0-9]+)/api/echo$").find(target)
                 when {
                     method == "CONNECT" -> output.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray()).also { output.flush() }
+                    target.startsWith("/v0/spaces/") && target.endsWith("/files/index.html") -> answer(
+                        "text/html",
+                        """<html><meta charset="UTF-8"><title>loading</title><script>
+                        (async () => {
+                            const edge = side => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--happy-inset-' + side));
+                            // A provider without document-start support applies the same insets on commit.
+                            while (!Number.isFinite(edge('top'))) await new Promise(resolve => setTimeout(resolve, 20));
+                            if (edge('top') !== 72 || edge('left') !== 4) throw Error('initial layout');
+                            localStorage.setItem('page', self.origin);
+                            window.addEventListener('happy:insetschange', event => {
+                                const {top, right, bottom, left} = event.detail;
+                                document.title = [top, right, bottom, left, edge('top'), edge('bottom')].join(':');
+                            });
+                            const put = await fetch('/api/v1/kv/entry?key=ballot', {method:'PUT',
+                                headers:{'Content-Type':'application/json','If-None-Match':'*'},
+                                body:JSON.stringify({value:'🍜',writeId:'test'})});
+                            const post = await fetch('/api/v1/memory/assert', {method:'POST',
+                                headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({entityId:'lunch',predicate:'core/note',value:'café'})});
+                            const stream = await fetch('/api/v1/kv/events?since=7',{headers:{accept:'text/event-stream'}});
+                            const reader = stream.body.getReader();
+                            const decoder = new TextDecoder();
+                            let events = '';
+                            while (!events.includes('\n\n')) {
+                                const {value,done} = await reader.read();
+                                if (done) throw Error('incomplete event');
+                                events += decoder.decode(value,{stream:true});
+                            }
+                            reader.cancel();
+                            document.title = [localStorage.getItem('page'),await put.text(),await post.text(),events.trim()].join(':');
+                        })().catch(()=>document.title='failed');
+                        </script></html>""",
+                    )
+                    target.endsWith("/api/v1/kv/entry?key=ballot") && method == "PUT" -> {
+                        val valid = body.decodeToString() == """{"value":"🍜","writeId":"test"}""" && text.contains("If-None-Match: *", true)
+                        answer("text/plain", if (!valid) "wrong body" else if ("/preview/" in target) "draft" else "published")
+                    }
+                    target.endsWith("/api/v1/memory/assert") && method == "POST" -> {
+                        val valid = body.decodeToString() == """{"entityId":"lunch","predicate":"core/note","value":"café"}"""
+                        answer("text/plain", if (valid) "saved" else "wrong body")
+                    }
+                    target.endsWith("/api/v1/kv/events?since=7") -> {
+                        // Keep the stream open until the page has consumed the first event and cancels.
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: 8\n\n".toByteArray())
+                        output.flush()
+                        input.read()
+                        return
+                    }
                     file != null -> answer(
                         "text/html",
                         "<html><head><title>loading</title></head><body><script>" +
@@ -143,17 +195,21 @@ class BrowserWebViewDeviceTest {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page) {
+    private fun show(name: String, page: BrowserPage, session: BrowserProxy.Page, insets: SpaceInsets? = null) {
         activity.onActivity { host ->
             val web = WebView(host)
             if (session.isolated) WebViewProfiles.assign(web)
             web.settings.javaScriptEnabled = true
+            web.settings.domStorageEnabled = true
             web.webChromeClient = object : WebChromeClient() {
                 override fun onReceivedTitle(view: WebView, title: String?) {
                     if (title != null) titles[name] = title
                 }
             }
             web.webViewClient = object : WebViewClient() {
+                override fun onPageCommitVisible(view: WebView, url: String?) { insets?.loaded(view) }
+                override fun onPageFinished(view: WebView, url: String?) { insets?.loaded(view) }
+
                 override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
                     if (session.isolated) handler.proceed(session.username, session.password) else handler.proceed(proxy.webUsername, proxy.webPassword)
                 }
@@ -163,6 +219,7 @@ class BrowserWebViewDeviceTest {
                 }
             }
             (host.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as LinearLayout).addView(web, LinearLayout.LayoutParams(-1, 600))
+            insets?.prepare(web, page.url)
             web.loadUrl(page.url)
         }
     }
@@ -171,6 +228,34 @@ class BrowserWebViewDeviceTest {
         val deadline = System.currentTimeMillis() + 30_000
         while (titles[name] != expected && errors[name] == null && System.currentTimeMillis() < deadline) Thread.sleep(100)
         assertEquals("$name (error: ${errors[name]})", expected, titles[name])
+    }
+
+    /** Real WebView storage and SDK requests from two independent synthetic origins. */
+    @Test fun aSpaceAndItsPreviewCanOnlyWriteTheirOwnStore() {
+        assumeTrue("WebView has profiles", WebViewProfiles.supported)
+        val space = Space("lunchballot0000000000001", "html", "Ballot", "user", "revision", 1, 2)
+        val opened = listOf(false, true).map { preview ->
+            val bundle = SpacePage(space, preview, if (preview) 2 else 1, space.title, setOf("index.html"))
+            val page = BrowserPage.artifact({ BrowserProxy.Scope.Space(client, it, bundle) }, space.id, "index.html")
+            page to proxy.open(page.scope, isolated = true)
+        }
+        assertTrue(runBlocking(Dispatchers.Main) { WebViewProxyOverride.acquire(proxy.port) })
+        val insets = opened.map { SpaceInsets(Sides(72f, 0f, 16f, 4f)) }
+        opened.forEachIndexed { index, (page, session) -> show(index.toString(), page, session, insets[index]) }
+        val live = opened[0].first.url.removeSuffix("/index.html")
+        val draft = opened[1].first.url.removeSuffix("/index.html")
+        assertTrue(live != draft)
+        await("0", "$live:published:saved:data: 8")
+        await("1", "$draft:draft:saved:data: 8")
+        activity.onActivity { insets[0].layout(Sides(64f, 23f, 5f, 0f)) }
+        await("0", "64:23:5:0:64:5")
+        await("1", "$draft:draft:saved:data: 8")
+        assertEquals(2, daemon.heads.count { it.contains("/files/index.html ") })
+        assertEquals(2, daemon.heads.count { it.startsWith("PUT ") })
+        assertEquals(2, daemon.heads.count { it.startsWith("POST ") })
+        assertEquals(2, daemon.heads.count { it.contains("/kv/events?since=7 ") })
+        assertTrue(daemon.heads.all { it.contains("Authorization: Bearer device-token") && !it.startsWith("OPTIONS ") })
+        opened.forEach { it.second.close() }
     }
 
     @Test fun twoArtifactPagesInTheirOwnProfilesLoadTheirOwnFilesAndApi() {

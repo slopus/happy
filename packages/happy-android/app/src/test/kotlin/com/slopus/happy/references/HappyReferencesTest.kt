@@ -197,10 +197,11 @@ class HappyReferencesTest {
         assertEquals("Started [Guest list (draft) now](happy://agents/a1) to draft the [guest] list, not `<happy-agent id=\"a1\"/>`.", markdown(text, references))
         assertEquals("Started Guest *list* [draft]\nnow to draft the [guest] list, not `<happy-agent id=\"a1\"/>`.", HappyReferences.plain(text, references))
         // What a link names is read from its own address: a Happy URL, internal or locked to an installation, or a share link carrying one.
-        assertEquals(HappyReferences.Reference("agent", "a1") to null, HappyReferences.reference("happy://agents/a1"))
-        assertEquals(HappyReferences.Reference("artifact", "r", version = 3) to null, HappyReferences.reference("happy://artifacts/r?version=3"))
-        assertEquals(HappyReferences.Reference("agent", "a1") to "abcdefghijklmnopqrstuvwx", HappyReferences.reference("happy://abcdefghijklmnopqrstuvwx/agents/a1"))
-        assertEquals(HappyReferences.Reference("agent", "a1") to "abcdefghijklmnopqrstuvwx", HappyReferences.reference("https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/agents/a1?as=task"))
+        fun locked(url: String) = HappyReferences.reference(url)?.let { (reference, target) -> reference to target.instanceId }
+        assertEquals(HappyReferences.Reference("agent", "a1") to null, locked("happy://agents/a1"))
+        assertEquals(HappyReferences.Reference("artifact", "r", version = 3) to null, locked("happy://artifacts/r?version=3"))
+        assertEquals(HappyReferences.Reference("agent", "a1") to "abcdefghijklmnopqrstuvwx", locked("happy://abcdefghijklmnopqrstuvwx/agents/a1"))
+        assertEquals(HappyReferences.Reference("agent", "a1") to "abcdefghijklmnopqrstuvwx", locked("https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/agents/a1?as=task"))
         assertNull(HappyReferences.reference("happy://artifacts/r?version=0"))
         assertNull(HappyReferences.reference("happy://settings/providers"))
         assertNull(HappyReferences.reference("https://example.com"))
@@ -217,7 +218,7 @@ class HappyReferencesTest {
             artifacts = mapOf("r1" to References.Artifact.Active("Q3 report", "markdown", 2)),
             users = mapOf("u1" to "Steve"),
         )
-        val here = { instanceId: String -> instanceId == "abcdefghijklmnopqrstuvwx" }
+        val here = { url: com.slopus.happy.agent.HappyUrl -> url.instanceId == "abcdefghijklmnopqrstuvwx" }
         val share = "https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/agents/ab?as=bot"
         val bold = "https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/artifacts/r1"
         val theirs = "happy://zyxwvutsrqponmlkjihgfedc/agents/ab"
@@ -256,7 +257,7 @@ class HappyReferencesTest {
     @Test
     fun aDocumentKeepsTheLabelsItGaveItsLinks() {
         val references = owners()
-        val here = { instanceId: String -> instanceId == "abcdefghijklmnopqrstuvwx" }
+        val here = { url: com.slopus.happy.agent.HappyUrl -> url.instanceId == "abcdefghijklmnopqrstuvwx" }
         val share = "https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/agents/ab?as=bot"
         val gone = "https://link.happy.page/#1/abcdefghijklmnopqrstuvwx/agents/zz"
         val text = "Ask [the chef]($share), [old](happy://agents/zz), [last week]($gone), []($share), []($gone), " +
@@ -276,6 +277,27 @@ class HappyReferencesTest {
         // The labelled links still resolve and shimmer by their address.
         assertEquals(HappyReferences.Reference("agent", "ab"), references.resolve(share, here))
         assertEquals(true, references.busy(share, here, setOf("ab")))
+    }
+
+    /** A Happy Cloud server's web app link reads as a Happy link on that server, and as another server's anywhere else. */
+    @Test
+    fun aServersWebLinkReadsAsItsHappyLink() {
+        val references = owners()
+        val web = com.slopus.happy.connection.HappyCloud.webHost ?: return
+        val here = { url: com.slopus.happy.agent.HappyUrl -> url.server == "acme" }
+        val ours = "https://acme.$web/agents/ab"
+        val theirs = "https://other.$web/agents/ab"
+        val page = "https://acme.$web/"
+        assertEquals(
+            "Ask [Chef]($ours), [an unavailable agent]($theirs) or [the app]($page).",
+            HappyReferences.markdown("Ask [the chef]($ours), [](${theirs}) or [the app]($page).", references, here = here),
+        )
+        assertEquals("<happy-agent id=\"ab\"/> [x]($theirs)", HappyReferences.linkTags("[]($ours) [x]($theirs)", here))
+        assertEquals(HappyReferences.Reference("agent", "ab"), references.resolve(ours, here))
+        assertNull(references.resolve(theirs, here))
+        assertTrue(HappyReferences.opensInApp(theirs))
+        assertTrue(!HappyReferences.opensInApp(page))
+        assertTrue(References.mayHold("see $ours"))
     }
 
     @Test

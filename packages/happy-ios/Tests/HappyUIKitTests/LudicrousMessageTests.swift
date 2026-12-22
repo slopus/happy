@@ -1,4 +1,7 @@
 #if canImport(UIKit)
+#if SWIFT_PACKAGE
+import HappyTestSupport
+#endif
 import HappyCore
 import HappyLayout
 import UIKit
@@ -24,7 +27,7 @@ final class LudicrousMessageTests: XCTestCase {
         return await Task.detached {
             let clock = ContinuousClock()
             var plan: ChatRowPlan?
-            let took = clock.measure { plan = ChatPlanner.plan(item, key: key, copied: false, opened: opened, syntax: CodeSyntaxService()) }
+            let took = clock.measure { plan = ChatPlanner.plan(item, key: key, copied: nil, opened: opened, syntax: CodeSyntaxService()) }
             return (plan!, took)
         }.value
     }
@@ -52,12 +55,22 @@ final class LudicrousMessageTests: XCTestCase {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.isHidden = false
         defer { window.isHidden = true }
-        var worst: [String: Duration] = [:]
-        for (name, plan) in [("closed", closed), ("open", open)] {
+        // Each state is applied to a fresh view five times, the two in turn.
+        // The first apply in a process also pays for loading and first use
+        // (several milliseconds, tens on a loaded Mac) and a busy machine
+        // stretches any one wall-clock reading, so neither stands for what a
+        // message costs. The median of the main thread's own CPU time is its
+        // work; the fastest wall time is its work plus any wait it can't
+        // avoid, and load only ever makes that longer. Both catch a slowdown
+        // every apply pays.
+        var cpu: [String: [Duration]] = [:]
+        var wall: [String: [Duration]] = [:]
+        for (name, plan) in Array(repeating: [("closed", closed), ("open", open)], count: 5).joined() {
             let view = ChatPlanView(frame: CGRect(origin: .zero, size: plan.size))
             view.cutsTallPlans = true
             view.drawsTextOffMain = true
             view.band = CGRect(x: 0, y: 0, width: 390, height: 844)
+            let start = threadCPUNanoseconds()
             let took = ContinuousClock().measure {
                 window.addSubview(view)
                 view.apply(plan)
@@ -67,7 +80,8 @@ final class LudicrousMessageTests: XCTestCase {
                 CATransaction.flush()
                 window.layer.displayIfNeeded()
             }
-            worst[name] = took
+            cpu[name, default: []].append(.nanoseconds(threadCPUNanoseconds() - start))
+            wall[name, default: []].append(took)
             let tall = texts(view).filter { $0.bounds.height > ChatTextTiling.threshold }
             XCTAssertFalse(tall.isEmpty, "\(name): no tall text")
             for text in tall {
@@ -82,10 +96,15 @@ final class LudicrousMessageTests: XCTestCase {
             }
             view.removeFromSuperview()
         }
-        print("LudicrousMessageTests: planned off main \(closedTook) closed, \(openTook) open; main thread \(worst["closed"]!) closed, \(worst["open"]!) open")
+        func ms(_ durations: [Duration]) -> String {
+            durations.map { String(format: "%.2f", Double($0.components.attoseconds) / 1e15 + Double($0.components.seconds) * 1e3) }.joined(separator: " ") + " ms"
+        }
+        print("LudicrousMessageTests: planned off main \(closedTook) closed, \(openTook) open; main thread CPU \(ms(cpu["closed"]!)) closed, \(ms(cpu["open"]!)) open; wall \(ms(wall["closed"]!)) closed, \(ms(wall["open"]!)) open")
         // Half a 60 Hz frame for either, measured and drawn.
-        XCTAssertLessThan(worst["closed"]!, .milliseconds(TestTime.budget(8)))
-        XCTAssertLessThan(worst["open"]!, .milliseconds(TestTime.budget(8)))
+        for name in ["closed", "open"] {
+            XCTAssertLessThan(cpu[name]!.sorted()[2], .milliseconds(TestTime.budget(8)), "\(name): main-thread CPU, median")
+            XCTAssertLessThan(wall[name]!.min()!, .milliseconds(TestTime.budget(8)), "\(name): main thread, fastest")
+        }
     }
 }
 #endif

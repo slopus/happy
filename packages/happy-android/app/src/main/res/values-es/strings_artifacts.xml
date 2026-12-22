@@ -55,6 +55,7 @@
     <string name="artifact_kind_video">Vídeo</string>
     <string name="artifact_kind_document">Archivo</string>
     <string name="artifact_kind_unknown">Artefacto</string>
+    <string name="artifact_kind_model">Modelo 3D</string>
     <string name="artifact_kind_app">Aplicación</string>
 
     <string name="artifact_card_kind_image_series">Serie de imágenes</string>
@@ -69,9 +70,11 @@
     <string name="reference_unavailable_workspace">un espacio de trabajo no disponible</string>
     <string name="reference_unavailable_project">un proyecto no disponible</string>
     <string name="reference_unavailable_service">un servicio no disponible</string>
-    <string name="reference_unavailable_user">un usuario no disponible</string>
+    <string name="reference_unavailable_user">una cuenta no disponible</string>
     <string name="reference_unavailable_surface">un espacio no disponible</string>
     <string name="reference_unavailable">una referencia no disponible</string>
+    <string name="reference_no_access_agent">un agente al que no tienes acceso</string>
+    <string name="reference_no_access_agent_note">No tienes acceso a esta conversación.</string>
 
     <string name="artifact_history">Historial</string>
     <string name="artifact_history_version">Versión %1$s</string>
@@ -83,7 +86,7 @@
     <string name="artifact_diff_since">Cambios desde la versión %1$s</string>
 
     <string name="artifact_delete_title">¿Eliminar «%1$s»?</string>
-    <string name="artifact_delete_message">Se elimina para todos en este ordenador. Los chats que lo mostraban dirán que se eliminó.</string>
+    <string name="artifact_delete_message">Se elimina para todo el mundo en este ordenador. Los chats que lo mostraban dirán que se eliminó.</string>
     <string name="artifact_delete_failed">No se pudo eliminar este artefacto.</string>
 
     <string name="feed_activity">Actividad</string>
@@ -154,9 +157,6 @@
     <string name="artifact_name">Nombre</string>
     <string name="artifact_create_failed">No se pudo crear.</string>
     <string name="artifact_rename_failed">No se pudo cambiar el nombre.</string>
-    <string name="artifact_picture_choose">Elegir imagen…</string>
-    <string name="artifact_picture_change">Cambiar imagen…</string>
-    <string name="artifact_picture_remove">Quitar imagen</string>
     <string name="artifact_picture_failed">No se pudo cambiar la imagen.</string>
     <string name="feed_team_view">Equipo</string>
     <string name="feed_team_empty_title">Aún no hay nada del equipo</string>

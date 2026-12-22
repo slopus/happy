@@ -67,6 +67,11 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
     /// pick, asked of the chat under this screen each layout; nil opened
     /// from anywhere else. Its modes open as a pull-down from the row.
     var permissionChoice: (() -> PermissionModeChoice?)?
+    /// The conversation's read receipts, as its chat follows them: their
+    /// switch, where the reader may change it.
+    var receipts: ReceiptsFollower? {
+        didSet { receipts?.policyChanged = { [weak self] in self?.view.setNeedsLayout() } }
+    }
     /// The cards under the tiles: the chat's controls.
     private lazy var sections = ProfileSections(in: scroll)
     private let mediaHeading = DetailTileView.heading()
@@ -171,6 +176,8 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             self?.homeRows = home.allRows
             self?.follow()
         }
+        // Who started it is named once the team's people say.
+        session.viewerPeople.watch(self) { [weak self] in self?.applyName() }
         session.warm.watch(warm.chat, token: warm.token) { [weak self] snapshot in
             guard let self else { return }
             let items = chat.items
@@ -263,7 +270,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
     private func applyName() {
         name.text = heldName ?? row?.label ?? detail?.title ?? fallbackTitle ?? Strings.untitledSession
         header.avatar = .mark(SidebarRows.profileMark(row, agentId: agentId))
-        header.subtitle.text = row.map { Self.subtitle($0) } ?? Self.subtitle(subtask: detail?.subtask == true, working: detail?.working == true)
+        header.subtitle.text = row.map { Self.subtitle($0, creator: creator) } ?? Self.subtitle(subtask: detail?.subtask == true, creator: creator, working: detail?.working == true)
         // The name is as wide as its text, its pencil just after it.
         view.setNeedsLayout()
         applyLink()
@@ -277,7 +284,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         let role = row.flatMap { HappyShareLink.Role($0) } ?? detail.map { $0.subtask ? .subtask : .subagent }
         guard role != linkRole || navigationItem.rightBarButtonItem == nil else { return }
         linkRole = role
-        navigationItem.rightBarButtonItem = CopyLinkItem.make(.reference(.init(kind: .agent, id: agentId)), as: role, instanceId: session.instanceId, identifier: "detail-copy-link")
+        navigationItem.rightBarButtonItem = CopyLinkItem.make(.reference(.init(kind: .agent, id: agentId)), as: role, in: session, identifier: "detail-copy-link")
     }
 
     /// A task or a bot is renamed; Happy only on a Happy Cloud server, whose
@@ -290,11 +297,20 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         return (!row.isHappy || session.isCloud) && (row.targetKind == "task" || row.targetKind == "bot")
     }
 
-    private static func subtitle(subtask: Bool, working: Bool) -> String {
-        [subtask ? Strings.subtask : Strings.subagent, working ? Strings.phaseWorking : nil].compactMap { $0 }.joined(separator: " · ")
+    /// The name of the member who started it, once the team's people say it.
+    private var creator: String? {
+        guard let id = detail?.creatorUserId else { return nil }
+        let people = session.viewerPeople
+        people.want([id])
+        guard let name = people.user(id)?.name, !name.isEmpty else { return nil }
+        return name
     }
 
-    private static func subtitle(_ row: Row) -> String {
+    private static func subtitle(subtask: Bool, creator: String?, working: Bool) -> String {
+        [subtask ? Strings.subtask : Strings.subagent, creator.map(Strings.createdBy), working ? Strings.phaseWorking : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private static func subtitle(_ row: Row, creator: String?) -> String {
         let kind = row.kind == .session ? Strings.subtask
             : row.targetKind == "bot" ? Strings.bot
             : row.targetKind == "task" ? Strings.task
@@ -304,7 +320,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         case .awaitingInput: Strings.phaseAwaitingAnswer
         case .none: nil
         }
-        return [kind, status].compactMap { $0 }.joined(separator: " · ")
+        return [kind, creator.map(Strings.createdBy), status].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The tiles: model, effort, and when it started.
@@ -434,8 +450,22 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         var shownSections = permissionChoice?().map { [ProfileSection(id: "controls", rows: [Self.permissionRow($0) { [weak self] in self?.permissionChoice?() } relaid: { [weak self] in self?.view.setNeedsLayout() }])] } ?? []
         if let workspaceId = row?.workspaceId { shownSections.append(ProfileSection(id: "workspace", rows: [changesRow(workspaceId)])) }
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
-        if let row, row.targetKind == "bot", row.editable, let botId = row.targetId {
-            shownSections.append(ProfileSection(id: "bot", rows: [editBotRow(botId, mark: row.mark)]))
+        if let row, row.targetKind == "bot" {
+            var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
+            rows += botAskRows(row)
+            if !rows.isEmpty { shownSections.append(ProfileSection(id: "bot", rows: rows)) }
+        }
+        if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
+            shownSections.append(ProfileSection(id: "receipts", rows: [row]))
+        }
+        // A private task's: when it deletes itself, and Delete.
+        if let row, row.isPrivate, row.targetKind == "task", let taskId = row.targetId {
+            shownSections.append(ProfileSection(id: "private", rows: [
+                PrivateTaskControls.timerRow(taskId: taskId, at: row.selfDestructAt, session: session, host: self),
+                PrivateTaskControls.deleteRow(taskId: taskId, session: session, host: self) { [weak self] in
+                    self?.navigationController?.popToRootViewController(animated: true)
+                },
+            ]))
         }
         sections.show(shownSections)
         let layout = SessionDetailLayout(
@@ -508,6 +538,17 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             guard let self else { return }
             navigationController?.pushViewController(BotSettingsViewController(session: session, botId: botId, mark: mark), animated: true)
         })
+    }
+
+    /// A bot's asks of the Chief of Staff, under its settings: its
+    /// conversation opens with the ask typed in (`ChiefOfStaffAsk.botAsks`).
+    private func botAskRows(_ row: Row) -> [SettingsRow] {
+        ChiefOfStaffAsk.botAsks(row, session: session).map { each in
+            SettingsRow(id: each.id, title: each.title, icon: (each.glyph, .blue), accessory: .chevron, action: { [weak self] in
+                guard let self else { return }
+                ChiefOfStaffAsk.open(each.ask, session: session, from: self)
+            })
+        }
     }
 
     /// The Chief of Staff's, on a Happy Cloud server: where its greeting
@@ -595,7 +636,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             let end = max(first, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
             let atTop = y < (first + end) / 2
             if atTop ? y > last + 0.5 : y < last - 0.5 { backwards += 1 }
-            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"
+            scroll.accessibilityValue = "stretched=\(stretchedFrames) backwards=\(backwards)"  // localization: ignore (test probe)
         }
     }
 
@@ -603,7 +644,7 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
 
     private func startProbe(relayout: Bool) {
         scroll.accessibilityIdentifier = "detail-scroll"
-        scroll.accessibilityValue = "stretched=0 backwards=0"
+        scroll.accessibilityValue = "stretched=0 backwards=0"  // localization: ignore (test probe)
         probe = Probe(self, relayout: relayout)
     }
     #endif

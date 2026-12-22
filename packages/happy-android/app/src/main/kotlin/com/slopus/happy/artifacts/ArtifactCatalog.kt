@@ -24,7 +24,7 @@ import java.time.ZoneId
 @Immutable
 data class ArtifactSummary(
     val id: String,
-    /** `markdown`, `html`, `image`, `image_series`, `video` or `document`; a newer daemon's type is kept as it came. */
+    /** `markdown`, `html`, `image`, `image_series`, `video`, `document`, `gen_ui`, `model` or a collaborative type ([CollaborativeType]); a newer daemon's type is kept as it came. */
     val type: String,
     val title: String,
     val latestVersion: Int,

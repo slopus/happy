@@ -26,6 +26,10 @@ public final class AgentConnections {
     private var endpoints: [String: AgentEndpoint] = [:]
     /// Each signed-in server's bearer, shared by every transport to it.
     private var authorizations: [String: ServerAuthorization] = [:]
+    /// New sign-ins can replace the authorization under the same account
+    /// ID. Token rotation leaves this process-local revision alone.
+    private var signIns: [String: UUID] = [:]
+    public func signInRevision(for id: String) -> UUID? { signIns[id] }
     /// What the token endpoint, and a Happy Cloud server's access, is
     /// reached through; tests and the harness replace it.
     public var tokens = OAuthTokenClient()
@@ -34,10 +38,19 @@ public final class AgentConnections {
     private var foreground = true
     private var loaded = false
     private var engines: [String: SyncEngine] = [:]
+    /// Every engine made, as it is made; a test stops them all to stand for
+    /// the app killed, which closes their databases.
+    var engineMade: (SyncEngine) -> Void = { _ in }
     /// Engines kept through the last suspension whose tunnels haven't
     /// looked for the computer again since (`resume`).
     private var suspended: Set<String> = []
     private var selecting: Task<Void, Never>?
+    /// Servers switched away from, still live until their time is up
+    /// (`lingerDuration`): one switched back to in time is there at once.
+    private var lingering: [String: Task<Void, Never>] = [:]
+    /// How long a server switched away from stays live before it pauses.
+    /// Each counts from its own leaving, so several wind down one by one.
+    var lingerDuration: Duration = .seconds(300)
     /// Agents disconnected whose cleanup a kill interrupted: never listed
     /// again, while `finishRemoval` forgets them.
     var hidden: Set<String> = []
@@ -82,7 +95,62 @@ public final class AgentConnections {
         Task { try? await storage.update(account) }
     }
 
-    /// Each computer's traffic recorder, in memory while it is paired.
+    /// Takes what `id`'s computer said of its setup (`SetupWait`) and keeps
+    /// what that makes of its mark; nil once it has none. A revoked
+    /// pairing has none: only its own notice shows.
+    @discardableResult
+    public func heardSetup(_ answer: SetupWait.Answer, for id: String) -> SetupWait? {
+        guard let index = accounts.firstIndex(where: { $0.id == id }), let wait = accounts[index].setup else { return nil }
+        let next = accounts[index].revoked ? nil : wait.heard(answer)
+        guard next != wait else { return wait }
+        accounts[index].setup = next
+        let account = accounts[index]
+        Task { try? await storage.update(account) }
+        return next
+    }
+
+    /// Happy Desktop's code for this phone, claimed and redeemed at Happy
+    /// Cloud's API over the token client's transport.
+    public func phonePairing(_ link: PhonePairingLink) -> PhonePairing { PhonePairing(link, http: tokens.http) }
+
+    /// A computer's request to be signed in from this phone, claimed at the
+    /// relay and granted at the cluster over the token client's transport.
+    public func computerSignIn(_ link: SignInRequestLink) -> ComputerSignIn { ComputerSignIn(link, http: tokens.http) }
+
+    /// The Happy Cloud server `id`'s access token, for the cluster to seal
+    /// a computer's grant with; nil for anything else (a pairing, a team
+    /// server) and for a server whose session ended or that is waitlisted.
+    /// It ends once another server is opened, unless `whileActive` is false:
+    /// the onboarding chat's server is signed in without being opened.
+    public func cloudBearer(for id: String, whileActive: Bool = true) -> ComputerSignIn.Bearer? {
+        guard let credential = credentials[id], credential.signIn != nil, HappyCloud.isCloud(server(for: id)),
+              !signedOut(id), !isWaitlisted(id) else { return nil }
+        let authorization = authorization(credential, for: id)
+        let revision = signIns[id]
+        let original: @MainActor @Sendable () -> Bool = { [weak self] in
+            guard let self else { return false }
+            return signIns[id] == revision && credentials[id] != nil && !signedOut(id) && !isWaitlisted(id)
+        }
+        let current: @MainActor @Sendable () -> Bool = { [weak self] in (!whileActive || self?.activeID == id) && original() }
+        var bearer = ComputerSignIn.Bearer(current: { try await authorization.bearer() }, renew: { refused in
+            if case .token(let next) = await authorization.renew(after: refused) { return next }
+            return nil
+        }, isCurrent: { await current() })
+        // Switching away leaves the original login available for cleanup.
+        // Pin the credential that issued the grant, even if the shared
+        // authorization is replaced while the cancellation is in flight.
+        bearer.cancelHandoff = { [makeTransport] handoff, token in
+            guard await original() else { return }
+            let transport = makeTransport(credential)
+            try? await AgentClient(transport: transport, token: token).cancelDesktopHandoff(handoff)
+            await transport.close()
+        }
+        return bearer
+    }
+
+    /// Open anyway: `id` is no longer held for its computer's setup.
+    public func endSetupWait(_ id: String) { heardSetup(.unsaid, for: id) }
+
     private var meters: [String: ConnectionMetrics] = [:]
 
     /// The computer `id`'s recorder, nil once it is no longer paired.
@@ -212,6 +280,7 @@ public final class AgentConnections {
         // Told by its authorization: unless a sign-in came since.
         if told { guard let current = authorizations[id], await current.state == .needsSignIn else { return } }
         guard var value = credentials[id], value.signIn != nil, !hidden.contains(id) else { return }
+        OnboardingCache.forgetComputer(for: id)
         // Shown at once; what ran on it is stopped after.
         value.signIn?.grant.refreshToken = nil
         credentials[id] = value
@@ -305,9 +374,10 @@ public final class AgentConnections {
         if signedOut(id) { return nil }
         if let engine = engines[id] { return engine }
         guard let client = agentClient(for: id, startup: activeID == id ? startup : nil) else { return nil }
-        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), streamHold: streamHold,
+        let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, streamHold: streamHold,
                                 heard: { [weak self] news in await self?.heard(news, from: id) })
         engines[id] = engine
+        engineMade(engine)
         if foreground && activeID == id {
             Task { await engine.start() }
             reportEnvironment(to: engine.client)
@@ -393,7 +463,10 @@ public final class AgentConnections {
         startup?.keep(foreground ? accounts.first { $0.id == activeID && !$0.revoked }?.id : nil)
     }
 
-    public func add(_ value: AgentConnectionCredentials, name: String) async throws -> AgentConnection {
+    /// `awaitsSetup`: paired just now, so the computer is asked whether its
+    /// setup is over before the connection opens (`SetupWait`), and it
+    /// opens on what it said; not said in time, it is asked again once open.
+    public func add(_ value: AgentConnectionCredentials, name: String, awaitsSetup: Bool = false) async throws -> AgentConnection {
         if !loaded { try await restore() }
         // Re-reading the same completed handshake updates its entry. A fresh
         // pairing has a new device ID and account, even on the same phone.
@@ -405,6 +478,10 @@ public final class AgentConnections {
         do { account = try await AgentIdentity.refresh(account, transport: transport, token: value.deviceToken) }
         catch PairingError.revoked { await transport.close(); throw PairingError.revoked }
         catch { }
+        if awaitsSetup {
+            let token = value.deviceToken
+            account.setup = SetupWait.checking.heard(await SetupWait.Answer.ask { try await transport.request("/v0/onboarding", credential: token) })
+        }
         await transport.close()
         try Task.checkCancellation()
         // Re-reading the same completed handshake must not roll back a newer
@@ -416,7 +493,7 @@ public final class AgentConnections {
         catch { startConnections(); throw error }
         credentials[id] = savedCredentials
         accounts.removeAll { $0.id == id }; accounts.append(account); activeID = id
-        for (otherID, engine) in engines where otherID != id { await engine.pause() }
+        for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         onChange?(); startConnections()
         return account
     }
@@ -448,6 +525,10 @@ public final class AgentConnections {
         await stop(id)
         try await storage.add(account, credentials: value, select: select)
         credentials[id] = value
+        if HappyCloud.isCloud(origin.value) {
+            signIns[id] = UUID()
+            OnboardingCache.forgetComputer(for: id)
+        }
         // Signed in again: a refusal comes back with the server's next 403.
         refusals[id] = waitlisted ? .waitlisted : nil
         if let existing = authorizations[id] { await existing.replace(access: access, grant: signIn.grant) }
@@ -455,9 +536,12 @@ public final class AgentConnections {
         accounts.removeAll { $0.id == id }; accounts.append(account)
         if select {
             activeID = id; left = false
-            // Every engine pauses; `select` starts this one again, an engine
-            // that gave up when the old sign-in ended included.
-            for engine in engines.values { await engine.pause() }
+            // This one's engine pauses, and `select` starts it again, one
+            // that gave up when the old sign-in ended included; the others
+            // linger, as after a switch.
+            stopLingering(id)
+            if let engine = engines[id] { await engine.pauseSoon() }
+            for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         }
         onChange?(); startConnections()
         return account
@@ -469,10 +553,44 @@ public final class AgentConnections {
         if let id, !usable.contains(where: { $0.id == id }) { throw AccountSwitchError.unknownAccount }
         try await storage.select(id, leaving: leaving)
         activeID = id; left = id == nil && (leaving || left); keepStartup(); onChange?()
+        settleEngines(for: id)
+    }
+
+    /// The open connection's engine starts and the others linger, behind
+    /// the switch: an engine slow to wind down or to come back, as one
+    /// waiting on a network that's gone, never holds a switch, nor the
+    /// next one.
+    private func settleEngines(for id: String?) {
         for (accountID, engine) in engines {
-            if foreground && accountID == id { await resume(accountID, engine) }
-            else { await engine.pause() }
+            if foreground && accountID == id {
+                lingering.removeValue(forKey: accountID)?.cancel()
+                // It looks again when it runs: a later switch may have come first.
+                Task { guard self.foreground, self.activeID == accountID else { return }; await self.resume(accountID, engine) }
+            } else {
+                linger(accountID, engine)
+            }
         }
+    }
+
+    /// `engine`'s server was left: it stays live for `lingerDuration`,
+    /// then pauses, unless it is open again by then. In the background
+    /// nothing lingers.
+    private func linger(_ id: String, _ engine: SyncEngine) {
+        guard foreground else { Task { await engine.pauseSoon() }; return }
+        guard lingering[id] == nil else { return }
+        let duration = lingerDuration
+        lingering[id] = Task { [weak self] in
+            guard (try? await Task.sleep(for: duration)) != nil, let self else { return }
+            self.lingering[id] = nil
+            guard !self.foreground || self.activeID != id else { return }
+            await engine.pauseSoon()
+        }
+    }
+
+    private func stopLingering(_ id: String? = nil) {
+        if let id { lingering.removeValue(forKey: id)?.cancel(); return }
+        lingering.values.forEach { $0.cancel() }
+        lingering.removeAll()
     }
 
     /// Renames the computer (`PATCH /v0/config` `node.name`). The name shows
@@ -515,6 +633,8 @@ public final class AgentConnections {
         }
         do { try await storage.remove(id) }
         catch { startConnections(); throw error }
+        signIns[id] = nil
+        OnboardingCache.forgetComputer(for: id)
         revokeIfCloud(credentials.removeValue(forKey: id)); accounts.removeAll { $0.id == id }; meters.removeValue(forKey: id); refusals[id] = nil
         // What V2 kept to open on it offline goes with it.
         OfflineFile.remove(id)
@@ -556,6 +676,8 @@ public final class AgentConnections {
         let job = jobs.removeValue(forKey: id)
         job?.cancel()
         let engine = engines.removeValue(forKey: id)
+        signIns[id] = nil
+        OnboardingCache.forgetComputer(for: id)
         revokeIfCloud(credentials.removeValue(forKey: id), after: farewell)
         refusals[id] = nil
         if let endpoint = endpoints.removeValue(forKey: id) { Task { await farewell?.value; await endpoint.retire() } }
@@ -599,15 +721,14 @@ public final class AgentConnections {
             await previous?.value
             try? await self.storage.select(id)
             guard self.activeID == id else { return }
-            for (accountID, engine) in self.engines {
-                if self.foreground && accountID == id { await self.resume(accountID, engine) }
-                else { await engine.pause() }
-            }
+            self.settleEngines(for: id)
         }
     }
 
     public func setForeground(_ active: Bool) async {
         foreground = active; generation &+= 1
+        // Away, every engine pauses now; back, none of them lingers on.
+        stopLingering()
         keepStartup()
         if !active { suspended = Set(engines.keys) }
         let pending = jobs; jobs.removeAll()
@@ -633,6 +754,8 @@ public final class AgentConnections {
         for (id, engine) in engines where id != open?.0 {
             guard foreground == active else { return }
             if !active && id == activeID { await engine.background() }
+            // Back on screen, the others never hold it up winding down.
+            else if active { await engine.pauseSoon() }
             else { await engine.pause() }
         }
         guard foreground == active else { return }
@@ -658,7 +781,10 @@ public final class AgentConnections {
 
     /// Tells `client`'s computer this device's environment, if it changed
     /// since it was last told. A failed report goes again at the next start.
-    private func reportEnvironment(to client: AgentClient) {
+    /// Public for the onboarding chat, whose server counts a phone that
+    /// reported itself as having the app (its mobileApp step) before it is
+    /// the open connection.
+    public func reportEnvironment(to client: AgentClient) {
         guard let source = environment else { return }
         Task.detached(priority: .utility) {
             guard let deviceId = source.deviceId() else { return }
@@ -691,6 +817,7 @@ public final class AgentConnections {
     }
 
     private func stop(_ id: String) async {
+        stopLingering(id)
         let job = jobs.removeValue(forKey: id)
         job?.cancel(); await job?.value
     }
@@ -769,6 +896,8 @@ public final class AgentConnections {
         // Whether it waits on the waitlist is this list's own, never a
         // check's that began before it changed.
         account.waitlisted = previous.waitlisted
+        // So is a pairing's wait for its computer's setup, which ends with it.
+        account.setup = account.revoked ? nil : previous.setup
         guard previous != account else { return }
         accounts[index] = account
         if account.revoked { keepStartup() }
@@ -777,7 +906,8 @@ public final class AgentConnections {
         // The installation and the member are what a tapped push that
         // launches the app is matched against, before anything is read.
         if previous.name != account.name || previous.avatar != account.avatar || previous.avatarETag != account.avatarETag || previous.thumbhash != account.thumbhash || previous.revoked != account.revoked
-            || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown {
+            || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown
+            || previous.setup != account.setup {
             try? await storage.update(account)
         }
     }

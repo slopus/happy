@@ -6,7 +6,7 @@
 <resources>
     <string name="cloud_connect_row">Connetti a Happy Cloud</string>
     <string name="cloud_title">Happy Cloud</string>
-    <string name="cloud_role_owner">Proprietario</string>
+    <string name="cloud_role_owner">Titolare</string>
     <string name="cloud_role_member">Membro</string>
     <string name="cloud_create">Crea il tuo server</string>
     <string name="cloud_create_detail">Dai un nome al nuovo server del tuo team. Puoi sempre cambiarlo più tardi.</string>
@@ -21,23 +21,23 @@
     <string name="cloud_name_taken">%1$s è già in uso.</string>
     <string name="cloud_name_reserved">%1$s è riservato.</string>
     <string name="cloud_failed">Qualcosa è andato storto. Riprova.</string>
-    <string name="cloud_unreachable">Impossibile raggiungere Happy Cloud. Controlla la connessione e riprova.</string>
+    <string name="cloud_unreachable">Happy non è riuscito a connettersi a Happy Cloud. Controlla la connessione e riprova.</string>
     <string name="cloud_connecting">Connessione a %1$s…</string>
-    <string name="cloud_connect_timed_out">%1$s non ha risposto in tempo. Riprova o torna ai tuoi server.</string>
+    <string name="cloud_connect_timed_out">Happy non è riuscito a connettersi a %1$s in tempo. Controlla la connessione e riprova, oppure torna ai tuoi server.</string>
     <string name="cloud_back_to_servers">Torna ai tuoi server</string>
     <string name="cloud_session_expired">L\'accesso a Happy Cloud è terminato. Accedi di nuovo per aprire, creare o unirti a un server. I server già su questo telefono restano connessi.</string>
     <string name="cloud_members">Membri</string>
     <string name="cloud_leave">Lascia il server</string>
     <string name="cloud_leave_confirm_title">Lasciare %1$s?</string>
     <string name="cloud_leave_confirm_message">Perderai i suoi agenti e le sue attività su tutti i dispositivi. Puoi tornare con un nuovo link di invito.</string>
-    <string name="cloud_leave_last_owner">Ne sei l\'unico proprietario, quindi non puoi lasciarlo.</string>
+    <string name="cloud_leave_last_owner">Sei l\'unica persona titolare, quindi non puoi lasciarlo.</string>
     <string name="cloud_test_title">Accedi con un account di prova.</string>
     <string name="cloud_test_login">Nome utente</string>
     <string name="cloud_test_password">Password</string>
     <string name="cloud_test_sign_in">Accedi</string>
     <string name="cloud_test_wrong">Nome utente o password errati.</string>
     <string name="cloud_test_locked">Troppi tentativi. Riprova tra %1$d min.</string>
-    <string name="cloud_role_admin">Amministratore</string>
+    <string name="cloud_role_admin">Admin</string>
     <string name="cloud_role_viewer">Lettore</string>
     <string name="cloud_slide_cloud_body">Un piano di controllo robusto e ad alte prestazioni per i tuoi agenti, ospitato da Happy.</string>
     <string name="cloud_slide_teams_title">Pensato per i team</string>
@@ -47,7 +47,7 @@
     <string name="cloud_slide_permissions_title">Permessi programmabili</string>
     <string name="cloud_slide_permissions_body">Decidi cosa può vedere e fare ogni agente, e tieni ognuno isolato.</string>
     <string name="cloud_slide_yours_title">Nessun vincolo</string>
-    <string name="cloud_slide_yours_body">Mai vincolato al calcolo di qualcun altro. Usa il nostro o il tuo, e prendi token e RAM ovunque.</string>
+    <string name="cloud_slide_yours_body">Mai dipendente dal calcolo di qualcun altro. Usa il nostro o il tuo, e prendi token e RAM ovunque.</string>
     <string name="cloud_slide_source_title">Open source privato</string>
     <string name="cloud_slide_source_body">Condividiamo ogni riga di Happy Cloud con clienti selezionati e aziende di sicurezza perché la esaminino.</string>
     <string name="cloud_servers_detail">Apri qualsiasi server su cui si trova il tuo account.</string>
@@ -87,13 +87,13 @@
     <string name="cloud_invite_expired">Questo invito è scaduto. Chiedi a chi te l\'ha inviato un nuovo link.</string>
     <string name="cloud_invite_revoked">Questo invito è stato ritirato. Chiedi a chi te l\'ha inviato un nuovo link.</string>
     <string name="cloud_invite_used_up">Questo invito è già stato usato. Chiedi a chi te l\'ha inviato un nuovo link.</string>
-    <string name="cloud_invite_accepted">Questo invito è già stato accettato. Se sei stato tu, il server è nel tuo elenco.</string>
+    <string name="cloud_invite_accepted">Questo invito è già stato accettato. Se l\'hai accettato tu, il server è nel tuo elenco.</string>
     <string name="cloud_invite_unknown">Questo link di invito non è valido. Controlla di aver aperto il link completo.</string>
     <string name="cloud_invite_email_mismatch">Questo invito è stato inviato a %1$s. Accedi con quell\'email per unirti.</string>
     <string name="cloud_invite_email_mismatch_unknown">Questo invito è stato inviato a un\'altra email. Accedi con quell\'email per unirti.</string>
     <string name="cloud_invite_other_email">Accedi con un\'altra email</string>
     <string name="cloud_invite_not_now">Non ora</string>
-    <string name="cloud_invite_inviter">%1$s ti ha invitato</string>
+    <string name="cloud_invite_inviter">Invito da %1$s</string>
     <string name="cloud_invite_loading_title">Apertura dell\'invito</string>
     <string name="cloud_invite_loading">Richiesta a Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Impossibile connettersi</string>
@@ -131,4 +131,9 @@
     <string name="cloud_account_waitlist_handle_rules">Usa da 3 a 32 lettere minuscole, cifre o trattini.</string>
     <string name="cloud_account_waitlist_handle_check_failed">Impossibile verificare %1$s. Controlla la connessione.</string>
     <string name="cloud_account_waitlist_join_failed">Impossibile unirsi alla lista, quindi %1$s non è ancora prenotato. Riprova.</string>
+    <string name="cloud_server_private_title">Personale</string>
+    <string name="cloud_server_private_subtitle">Privato · solo tu</string>
+    <string name="cloud_server_onboarding_title">Nuovo server</string>
+    <string name="cloud_server_onboarding_subtitle">Da configurare</string>
+    <string name="cloud_server_continue_label">Continua a configurare %1$s</string>
 </resources>

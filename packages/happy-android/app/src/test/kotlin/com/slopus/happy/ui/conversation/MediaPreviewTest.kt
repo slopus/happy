@@ -53,7 +53,7 @@ class MediaPreviewTest {
         assertTrue(opener.preview!!.load is FileLoad.Loaded)
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Plan", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, rule.onAllNodesWithTag(FileTags.RENDERED, useUnmergedTree = true).fetchSemanticsNodes().size)
-        assertEquals("every presented file saves too", 1, rule.onAllNodesWithTag(FileTags.SAVE, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("every presented file saves too", 1, rule.onAllNodesWithTag(MediaExportTags.BUTTON, useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back"))[0].performClick()
         rule.waitForIdle()
         assertNull(opener.preview)

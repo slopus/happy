@@ -1,4 +1,5 @@
 @testable import HappyCore
+import HappyTestSupport
 import HappyWire
 import XCTest
 
@@ -45,7 +46,7 @@ final class SyncStorageTests: XCTestCase {
     }
 
     func testCheckpointAndPendingSettingsSurviveRelaunch() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("direct.sqlite")
         let storage = try SyncStorage(url: url)

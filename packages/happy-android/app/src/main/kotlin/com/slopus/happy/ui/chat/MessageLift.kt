@@ -6,13 +6,19 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -20,6 +26,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +43,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -64,8 +73,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -76,6 +89,7 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PageBackHandler
 import com.slopus.happy.ui.components.glassBlurs
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -131,6 +145,13 @@ object MessageLiftSpec {
     /** An answer lifts on a card, 8 in from the row's sides. */
     val cardInset = 8.dp
     val cardRadius = 18.dp
+
+    /** The emoji row over the menu: a 44 high pill, 4 in, each emoji 22 on a 36 cell, the reader's own on a filled circle; 8 over the menu. */
+    val reactionsHeight = 44.dp
+    val reactionsInset = 4.dp
+    val reactionCell = 36.dp
+    val reactionEmoji = happyTextStyle(fontSize = 22, lineHeight = 28)
+    val reactionsGap = 8.dp
 }
 
 object MessageLiftTags {
@@ -139,6 +160,8 @@ object MessageLiftTags {
     const val MENU = "messageLift.menu"
     const val COPY = "messageLift.copy"
     const val SELECT = "messageLift.select"
+    const val REACTIONS = "messageLift.reactions"
+    fun reaction(emoji: String) = "messageLift.reaction.$emoji"
 }
 
 /**
@@ -192,6 +215,8 @@ class MessageLift {
         internal val card: Boolean,
         internal val selectable: @Composable () -> Unit,
         internal val select: LiftSelection? = null,
+        /** The emoji row over the menu; null where the message takes no reactions. */
+        val reactions: LiftReactions? = null,
     )
 
     var lifted by mutableStateOf<Lifted?>(null)
@@ -235,10 +260,25 @@ class MessageLift {
 
 val LocalMessageLift = staticCompositionLocalOf<MessageLift?> { null }
 
+/**
+ * What a held message offers besides Copy and Select, provided around its row ([LocalLiftExtras]):
+ * the row's message's own [actions] (Copy link, Pin) after the row's, and its [reactions].
+ */
+class LiftExtras(val actions: List<CopyMenuAction> = emptyList(), val reactions: LiftReactions? = null)
+
+/** The emoji a held message offers ([LiftExtras.reactions]): [mine] are the reader's own as it is held, a tap on one toggles it. */
+class LiftReactions(val emoji: List<String>, val mine: () -> Set<String>, val onToggle: (String) -> Unit)
+
+/** Holds the message something tappable is part of (a reply's quote): its own tap would keep the hold from the bubble. Null outside a bubble that lifts. */
+internal val LocalMessageHold = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
+val LocalLiftExtras = androidx.compose.runtime.compositionLocalOf<LiftExtras?> { null }
+
 /** A row that can lift: where it is, and its drawing ([liftSource]). */
 @Stable
 class LiftSource internal constructor(private val key: String, private val lift: MessageLift, internal val layer: GraphicsLayer) {
     internal var coordinates: LayoutCoordinates? = null
+    internal var extras: LiftExtras? = null
 
     internal fun hides(): Boolean = lift.hides(key)
 
@@ -248,7 +288,8 @@ class LiftSource internal constructor(private val key: String, private val lift:
      */
     fun lift(text: String, actions: List<CopyMenuAction> = emptyList(), card: Boolean = false, select: LiftSelection? = null, selectable: @Composable () -> Unit) {
         val at = coordinates?.takeIf { it.isAttached } ?: return
-        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions, card, selectable, select))
+        val extras = extras
+        lift.open(MessageLift.Lifted(key, layer, Rect(at.positionInRoot(), at.size.toSize()), text, actions + extras?.actions.orEmpty(), card, selectable, select, extras?.reactions))
     }
 }
 
@@ -263,7 +304,8 @@ class LiftSelection(val text: String, val occurrence: Int, val range: TextRange)
 fun rememberLiftSource(key: String): LiftSource? {
     val lift = LocalMessageLift.current ?: return null
     val layer = rememberGraphicsLayer()
-    return remember(key, lift, layer) { LiftSource(key, lift, layer) }
+    val extras = LocalLiftExtras.current
+    return remember(key, lift, layer) { LiftSource(key, lift, layer) }.also { it.extras = extras }
 }
 
 /**
@@ -371,7 +413,25 @@ fun BoxScope.MessageLiftOverlay(lift: MessageLift) {
                 }
             },
             {
-                if (!selecting) LiftMenu(
+                if (!selecting) Column(
+                    horizontalAlignment = if (lifted.source.center.x <= LocalWindowInfo.current.containerSize.width / 2f) Alignment.Start else Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(MessageLiftSpec.reactionsGap),
+                    modifier = Modifier.graphicsLayer {
+                        // Telegram's menu fades in over 0.05 s and grows out of the message's edge from 0.01.
+                        alpha = menuIn.value.coerceIn(0f, 1f)
+                        val s = lerp(0.01f, 1f, menuIn.value.coerceAtLeast(0f))
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(if (placed[0].menu.left <= placed[0].viewport.left + 1f) 0f else 1f, 0f)
+                    },
+                ) {
+                    lifted.reactions?.let { reactions ->
+                        LiftReactionRow(reactions) { emoji ->
+                            lift.close()
+                            reactions.onToggle(emoji)
+                        }
+                    }
+                    LiftMenu(
                     lifted,
                     onCopy = {
                         copy(lifted.text)
@@ -382,15 +442,8 @@ fun BoxScope.MessageLiftOverlay(lift: MessageLift) {
                         lift.close()
                         action.onClick()
                     },
-                    modifier = Modifier.graphicsLayer {
-                        // Telegram's menu fades in over 0.05 s and grows out of the message's edge from 0.01.
-                        alpha = menuIn.value.coerceIn(0f, 1f)
-                        val s = lerp(0.01f, 1f, menuIn.value.coerceAtLeast(0f))
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(if (placed[0].menu.left <= placed[0].viewport.left + 1f) 0f else 1f, 0f)
-                    },
-                )
+                    )
+                }
             },
         ),
         modifier = Modifier.matchParentSize(),
@@ -490,6 +543,40 @@ private fun within(texts: List<androidx.compose.ui.text.AnnotatedString>, select
         base += text.length
     }
     return null
+}
+
+/**
+ * The held message's emoji ([LiftReactions]) in a pill over its menu ([MessageLiftSpec]): a tap
+ * on one toggles it and puts the message back.
+ */
+@Composable
+private fun LiftReactionRow(reactions: LiftReactions, onToggle: (String) -> Unit) {
+    val colors = HappyTheme.colors
+    val mine = remember(reactions) { reactions.mine() }
+    val shape = RoundedCornerShape(MessageLiftSpec.reactionsHeight / 2)
+    Row(
+        modifier = Modifier
+            .testTag(MessageLiftTags.REACTIONS)
+            .height(MessageLiftSpec.reactionsHeight)
+            .shadow(MessageLiftSpec.menuElevation, shape)
+            .clip(shape)
+            .background(colors.surface)
+            .padding(horizontal = MessageLiftSpec.reactionsInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (emoji in reactions.emoji) {
+            Box(
+                Modifier
+                    .size(MessageLiftSpec.reactionCell)
+                    .clip(CircleShape)
+                    .then(if (emoji in mine) Modifier.background(colors.surfaceSelected) else Modifier)
+                    .clickable(role = Role.Button) { onToggle(emoji) }
+                    .semantics { selected = emoji in mine }
+                    .testTag(MessageLiftTags.reaction(emoji)),
+                contentAlignment = Alignment.Center,
+            ) { Text(emoji, style = MessageLiftSpec.reactionEmoji) }
+        }
+    }
 }
 
 /** The lifted message's menu: Copy, Select, then the row's own (a refused send's Retry and Discard). */

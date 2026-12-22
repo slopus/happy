@@ -67,6 +67,48 @@ final class HostedCloudEntryTests: XCTestCase {
         return condition()
     }
 
+    /// Happy Desktop's code for this phone opened from the Camera, cold
+    /// (before the account is restored) and warm (with the first still up,
+    /// which the new one replaces): straight to its confirmation, nothing
+    /// in between.
+    func testPhonePairingLinkOpensOnItsConfirmationColdAndWarm() async throws {
+        let account = controller()
+        await account.agentConnections.setForeground(false)
+        let context = AppContext(account: account, variant: .production, version: "test")
+        let scene = try await hostedActiveScene()
+        let hostWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let coordinator = AppCoordinator(window: window, context: context)
+        CloudScreens.account = nil
+        addTeardownBlock { @MainActor in
+            window.rootViewController?.presentedViewController?.dismiss(animated: false)
+            window.isHidden = true
+            hostWindow?.makeKey()
+        }
+        let url = try XCUnwrapURL(PhonePairingLink.prefix + CanonicalBase64URL.encode(Data(repeating: 3, count: 32)))
+        func steps() -> [PhonePairingViewController] {
+            var found: [PhonePairingViewController] = []
+            var top = window.rootViewController
+            while let next = top?.presentedViewController {
+                if !next.isBeingDismissed, let step = (next as? CloudNavigationController)?.topViewController as? PhonePairingViewController { found.append(step) }
+                top = next
+            }
+            return found
+        }
+        coordinator.start()
+        XCTAssertTrue(coordinator.open(url))
+        let cold = try await until { steps().count == 1 }
+        XCTAssertTrue(cold)
+        let first = try XCTUnwrap(steps().first)
+        XCTAssertEqual(first.titleLabel.string, "Confirm on your computer")
+        // Warm, with the first still up: the new code's step in its place.
+        XCTAssertTrue(coordinator.open(url))
+        let warm = try await until { steps().count == 1 && steps().first !== first }
+        XCTAssertTrue(warm)
+        XCTAssertEqual(steps().first?.titleLabel.string, "Confirm on your computer")
+        withExtendedLifetime(coordinator) {}
+    }
+
     func testASignedOutCloudServerSignsInAgain() async throws {
         let controller = controller()
         await controller.agentConnections.setForeground(false)
@@ -140,7 +182,8 @@ final class HostedCloudEntryTests: XCTestCase {
         let first = try XCTUnwrap(shown())
         let asked = try await until { first.phase != .loading }
         XCTAssertTrue(asked, "the invite never asked what it offers")
-        XCTAssertEqual(first.phase, .failed(Strings.HappyCloud.unreachable), "shown at once, signed out, from the API (out of reach here)")
+        guard case .failed(let words) = first.phase else { return XCTFail("shown at once, signed out, from the API (out of reach here): \(first.phase)") }
+        XCTAssertTrue(ConnectivityProblem.allCases.map(Strings.Connectivity.message).contains(words), "the network blamed, never the server: \(words)")
         XCTAssertNil(CloudScreens.account)
         XCTAssertNil(CloudScreens.pendingJoin, "opening a link joins nothing and keeps nothing to join later")
 
@@ -170,8 +213,10 @@ final class HostedCloudEntryTests: XCTestCase {
         XCTAssertFalse(screen.navigationController?.viewControllers.contains { $0 is BrowserViewController } ?? true, "no browser was pushed for it")
         XCTAssertNil(CloudScreens.pendingJoin)
 
-        // Another page of the web host, and its servers' web apps, aren't invites.
-        for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/join#\(token)"] {
+        // A server's join page is also an invite. Its other pages aren't.
+        let serverJoin = try XCUnwrapURL("https://acme.\(HappyCloud.web)/join#\(token)")
+        XCTAssertTrue(coordinator.open(serverJoin))
+        for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/#\(token)"] {
             XCTAssertFalse(coordinator.open(try XCUnwrapURL(other)), other)
         }
         withExtendedLifetime(coordinator) {}

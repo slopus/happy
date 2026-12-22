@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.slopus.happy.text.pluralResource
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -218,20 +219,22 @@ fun RigActivityBar(indicators: List<RigActivityIndicator>, modifier: Modifier = 
         verticalArrangement = Arrangement.Center,
     ) {
         indicators.forEach { indicator ->
-            val (icon, label) = when (indicator.key) {
-                "subagents" -> Ionicon.PeopleOutline to "agents"
-                "workflows" -> Ionicon.GitNetworkOutline to "workflows"
-                "processes" -> Ionicon.TerminalOutline to "processes"
-                else -> Ionicon.CheckboxOutline to "tasks"
+            val (icon, words) = when (indicator.key) {
+                "subagents" -> Ionicon.PeopleOutline to R.plurals.session_bar_agents
+                "workflows" -> Ionicon.GitNetworkOutline to R.plurals.session_bar_workflows
+                "processes" -> Ionicon.TerminalOutline to R.plurals.session_bar_processes
+                else -> Ionicon.CheckboxOutline to R.plurals.session_bar_tasks
             }
-            val queued = indicator.queued?.takeIf { it != 0L }?.let { " +$it queued" }.orEmpty()
+            val count = pluralResource(words, indicator.count.toInt(), indicator.count.toInt())
+            val queued = indicator.queued?.takeIf { it != 0L }?.toInt()
+            val text = if (queued == null) count else stringResource(R.string.session_bar_activity, count, pluralResource(R.plurals.session_bar_queued, queued, queued))
             Row(
                 modifier = Modifier.testTag(SessionBarTags.activity(indicator.key)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(SessionBarSpec.activityIconGap),
             ) {
                 Icon(icon, SessionBarSpec.activityIcon, colors.textSecondary)
-                Text("${indicator.count}$queued $label", style = SessionBarSpec.activityText, color = colors.textSecondary)
+                Text(text, style = SessionBarSpec.activityText, color = colors.textSecondary)
             }
         }
     }

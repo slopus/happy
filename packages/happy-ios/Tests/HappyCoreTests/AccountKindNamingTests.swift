@@ -34,6 +34,9 @@ final class AccountKindNamingTests: XCTestCase {
         "zh-Hans": #"(?i)legacy|旧版账户|传统账户|遗留"#,
         "zh-Hant": #"(?i)legacy|舊版帳戶|傳統帳戶|遺留"#,
         "ja": #"(?i)legacy|レガシー|旧アカウント|従来のアカウント"#,
+        "de": #"(?i)legacy|(altes|veraltetes) konto|alt-konto"#,
+        "ko": #"(?i)legacy|레거시|구형 계정|구식 계정"#,
+        "fr": #"(?i)legacy|compte (hérité|ancien)|ancien compte"#,
     ]
 
     override func setUp() async throws {
@@ -44,11 +47,11 @@ final class AccountKindNamingTests: XCTestCase {
 
     func testEveryLanguageHasTheKindsWords() {
         let languages = AppLanguage.supported.map(\.code)
-        XCTAssertEqual(Set(TranslationCatalog.nativeSources.keys), Set(languages))
-        let english = TranslationCatalog.nativeSources["en"] ?? [:]
+        XCTAssertEqual(Set(LocalizationSources.native.keys), Set(languages))
+        let english = LocalizationSources.native["en"] ?? [:]
         XCTAssertEqual(Set(english.keys.filter { $0.hasPrefix("native.accountKind.") }), Set(Self.kindKeys))
         for language in languages {
-            let words = TranslationCatalog.nativeSources[language] ?? [:]
+            let words = LocalizationSources.native[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)
             XCTAssertEqual(Set(words.keys), Set(english.keys), language)
             for key in Self.kindKeys {
@@ -70,9 +73,9 @@ final class AccountKindNamingTests: XCTestCase {
 
     /// happy-app's catalogs and this app's own words, in every language.
     func testNoLanguageCallsAKindLegacy() throws {
-        for (code, json) in TranslationCatalog.sources {
+        for (code, json) in LocalizationSources.shared {
             let pattern = try NSRegularExpression(pattern: try XCTUnwrap(Self.legacyWords[code], code))
-            let texts = [json] + (TranslationCatalog.nativeSources[code] ?? [:]).values
+            let texts = [json] + (LocalizationSources.native[code] ?? [:]).values
             for text in texts {
                 let found = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
                 XCTAssertNil(found, "\(code): \(found.flatMap { Range($0.range, in: text) }.map { String(text[$0]) } ?? "")")
@@ -89,7 +92,9 @@ final class AccountKindNamingTests: XCTestCase {
         let storageNames: Set<String> = [#"legacy/\(accountID)"#]
         let walk = try XCTUnwrap(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var checked = 0
-        for case let file as URL in walk where file.pathExtension == "swift" && file.lastPathComponent != "TranslationCatalogs.swift" {
+        // ThemeTokens.swift names tokens as the code spells them, for the
+        // theme preview harness's map; nothing there is shown.
+        for case let file as URL in walk where file.pathExtension == "swift" && !file.path.contains("/Localization/Generated/") && file.lastPathComponent != "ThemeTokens.swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
             for (offset, line) in source.components(separatedBy: "\n").enumerated() {
                 for literal in Self.literals(in: line) {

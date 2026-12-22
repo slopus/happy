@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Privée</string>
+    <string name="private_task_title">Créer une discussion privée</string>
+    <string name="private_task_lede">Elle n’est lisible que par vous. Elle n’entre pas dans la mémoire, et vous pouvez la programmer pour qu’elle se supprime d’elle-même.</string>
+    <string name="private_task_self_destruct">Autodestruction</string>
+    <string name="private_task_off">Désactivée</string>
+    <string name="private_task_hour">1 heure</string>
+    <string name="private_task_day">1 jour</string>
+    <string name="private_task_week">7 jours</string>
+    <string name="private_task_month">30 jours</string>
+    <string name="private_task_deletes_at">Suppression : %1$s</string>
+    <string name="private_task_delete">Supprimer</string>
+    <string name="private_task_delete_title">Supprimer cette discussion ?</string>
+    <string name="private_task_delete_message">Elle sera supprimée définitivement, avec tout son contenu. Cette action est irréversible.</string>
+    <string name="private_task_delete_failed">Impossible de supprimer cette discussion</string>
+    <string name="private_task_change_failed">Impossible de modifier cette discussion</string>
+    <string name="private_task_shared">Partagée</string>
+</resources>

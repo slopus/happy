@@ -56,7 +56,7 @@ final class LiquidGlassView: UIView {
         clip.layer.addSublayer(sheen)
         clip.addSubview(contentView)
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.applyColors()
             self.applyGlass()
         }
@@ -369,7 +369,7 @@ final class NewSessionSendButton: ComposerPressableButton {
         accessibilityTraits = .button
         accessibilityLabel = Strings.Composer.send
         apply()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.rim.layer.borderColor = UIColor(Palette.glassHighlight).resolvedColor(with: self.traitCollection).cgColor
         }
     }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">Comparteix…</string>
+    <string name="media_export_save_gallery">Desa a la galeria</string>
+    <string name="media_export_save_downloads">Desa a Baixades</string>
+    <string name="media_export_copy_image">Copia la imatge</string>
+    <string name="media_export_saved_gallery">Desat a la galeria</string>
+    <string name="media_export_saved_downloads">Desat a Baixades</string>
+    <string name="media_export_copied">Imatge copiada</string>
+    <string name="media_export_failed">No s’ha pogut desar. Torna-ho a provar.</string>
+    <string name="media_export_denied">Permet l’accés a l’emmagatzematge per desar fitxers.</string>
+    <string name="media_export_copy_text">Copia el text</string>
+    <string name="media_export_copied_text">Text copiat</string>
+    <string name="media_export_actions">Comparteix i desa</string>
+</resources>

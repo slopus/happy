@@ -1,10 +1,24 @@
 import XCTest
 
-/// A Gen UI's buttons in a conversation, tapped as a finger taps them
-/// (`-screen genuiChat` with the action conformance document, made by the
-/// conversation's own agent on a computer that reports plugins and secret
-/// actions): a `message` goes as the person's next message, a `plugin`
-/// opens the plugin's page, and what can't run here takes no tap.
+extension XCUIApplication {
+    /// Each fixture has one reply, either a direct Gen UI call or an
+    /// artifact whose preview opens its native page.
+    func launchGenUIChat(_ example: String, arguments: [String] = []) {
+        launchArguments = ["-screen", "genuiChat", "-genuiCount", "1", "-genuiExamples", example] + arguments
+        launch()
+    }
+
+    func openGenUIArtifact(_ example: String) {
+        let preview = buttons["card"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 20), "missing artifact preview")
+        XCTAssertTrue(preview.label.contains(example), preview.label)
+        preview.tap()
+        XCTAssertTrue(otherElements["artifact"].waitForExistence(timeout: 10), "no artifact page")
+    }
+}
+
+/// A direct card sends messages and opens plugins. The artifact's secret
+/// actions belong to its page, reached through the conversation's preview.
 @MainActor
 final class GenUIActionsUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -14,8 +28,10 @@ final class GenUIActionsUITests: XCTestCase {
         continueAfterFailure = false
         _ = skipsQuiescence
         app = XCUIApplication()
-        app.launchArguments = ["-screen", "genuiChat", "-genuiCount", "1", "-genuiExamples", "actions"]
-        app.launch()
+    }
+
+    private func launchDirectActions() {
+        app.launchGenUIChat("actions", arguments: ["-genuiDirect"])
     }
 
     /// The screen, kept in the result as `name`, and with `GENUI_SHOTS`
@@ -34,16 +50,17 @@ final class GenUIActionsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
-    /// Scrolled to, as the transcript opens at its end.
+    /// The transcript opens at its end. On the artifact page the same
+    /// button may already be visible.
     private func reach(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
         for _ in 0..<6 where !element.isHittable { app.swipeDown() }
         XCTAssertTrue(element.isHittable)
-        // The transcript settles before a press, as a finger waits for it.
         sleep(2)
     }
 
     func testAMessageGoesAsThePersonsNextMessage() {
+        launchDirectActions()
         let ask = button("Ask for a summary")
         reach(ask)
         shoot("actions")
@@ -55,6 +72,7 @@ final class GenUIActionsUITests: XCTestCase {
     }
 
     func testAPluginOpensItsPage() {
+        launchDirectActions()
         let plugin = button("Get the Linear plugin")
         reach(plugin)
         plugin.tap()
@@ -64,59 +82,46 @@ final class GenUIActionsUITests: XCTestCase {
     }
 
     func testWhatCannotRunTakesNoTap() {
-        // A cluster's secret on a Happy Agent computer.
-        let add = button("Add Stripe key")
-        reach(add)
-        add.tap()
-        sleep(1)
-        XCTAssertFalse(app.navigationBars["Plugins"].exists)
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Summarise")).count, 0)
-        XCTAssertTrue(add.isHittable, "still on the conversation")
+        launchDirectActions()
+        // An ordinary direct card cannot run either secret action, even
+        // when the server supports secret forms on artifact pages.
+        for label in ["Add Stripe key", "Add Stripe keys"] {
+            let add = button(label)
+            reach(add)
+            add.tap()
+            sleep(1)
+            XCTAssertFalse(app.navigationBars["New Secret"].exists)
+            XCTAssertFalse(app.navigationBars["Plugins"].exists)
+            XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Summarise")).count, 0)
+            XCTAssertTrue(add.isHittable, "still on the conversation")
+        }
     }
 
-    /// A store that never heard the server serves secret actions draws
-    /// them disabled; the artifact's page reads health as it shows and
-    /// enables them.
+    /// The store starts without the server's capabilities. Opening the
+    /// artifact reads health again and enables the page's secret action.
     func testTheArtifactPageReadsWhatTheServerRunsAgain() {
-        app.terminate()
-        app.launchArguments += ["-genuiUntold"]
-        app.launch()
-        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Open", "actions")).firstMatch
-        reach(card)
-        // Untold, the conversation's secret button takes no tap.
-        let add = button("Add Stripe keys")
-        reach(add)
-        add.tap()
-        sleep(1)
-        XCTAssertFalse(app.navigationBars["New Secret"].exists, "enabled before health was read")
-        reach(card)
-        card.tap()
-        XCTAssertTrue(app.otherElements["artifact"].waitForExistence(timeout: 10), "no artifact page")
+        app.launchGenUIChat("actions", arguments: ["-genuiUntold"])
+        app.openGenUIArtifact("actions")
         let pageAdd = button("Add Stripe keys")
         XCTAssertTrue(pageAdd.waitForExistence(timeout: 20), "the page never drew its Gen UI")
+        // Give the page its health refresh before tapping the action.
         sleep(2)
         shoot("page-served")
         pageAdd.tap()
-        XCTAssertTrue(app.navigationBars["New Secret"].waitForExistence(timeout: 10), "the page never enabled its secret action")
+        XCTAssertTrue(app.navigationBars["New Secret"].waitForExistence(timeout: 10), "the page never opened its secret form")
         app.buttons["genui-secret-cancel"].tap()
     }
 
-    /// Happy Cloud's manifest leaves the render document out of a version's
-    /// files and serves it all the same (`-genuiUnlisted`, at a second
-    /// version): the card and the page it opens draw it, never the entry's
-    /// JSON as a page.
-    func testARenderDocumentTheFilesDontListDrawsOnTheCardAndItsPage() {
-        app.terminate()
-        app.launchArguments += ["-genuiUnlisted"]
-        app.launch()
-        let add = button("Add Stripe keys")
-        reach(add)
+    /// The second version serves a render document omitted from the file
+    /// list. Chat shows its preview and the native page draws the document.
+    func testAnUnlistedRenderDocumentOpensFromItsPreview() {
+        app.launchGenUIChat("actions", arguments: ["-genuiUnlisted"])
+        let preview = app.buttons["card"]
+        reach(preview)
+        XCTAssertFalse(button("Add Stripe keys").exists, "the preview exposed a secret action")
         shoot("unlisted-card")
-        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Open", "actions")).firstMatch
-        reach(card)
-        card.tap()
+        app.openGenUIArtifact("actions")
         let page = app.otherElements["artifact"]
-        XCTAssertTrue(page.waitForExistence(timeout: 10), "no artifact page")
         let pageAdd = page.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add Stripe keys")).firstMatch
         XCTAssertTrue(pageAdd.waitForExistence(timeout: 20), "the page never drew its Gen UI")
         XCTAssertEqual(app.webViews.count, 0, "the entry opened as a page")
@@ -127,10 +132,7 @@ final class GenUIActionsUITests: XCTestCase {
     /// For the eye: a secret card at the largest text size, where its
     /// variable names are wider than their column and break at `_`.
     func testVariableNamesBreakAtUnderscoresWhenNarrow() {
-        app.terminate()
-        app.launchArguments = ["-screen", "genuiChat", "-genuiCount", "1", "-genuiExamples", "13-secret",
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
+        app.launchGenUIChat("13-secret", arguments: ["-genuiDirect", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         let name = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "STRIPE_WEBHOOK_SECRET")).firstMatch
         reach(name)
         shoot("underscore-breaks")
@@ -140,9 +142,8 @@ final class GenUIActionsUITests: XCTestCase {
     /// and dark: the same label and colours, its lock turned to a check.
     func testASavedSecretButtonShowsACheck() {
         for mode in ["light", "dark"] {
-            app.terminate()
-            app.launchArguments = ["-screen", "genuiChat", "-genuiCount", "1", "-genuiExamples", "13-secret"] + (mode == "dark" ? ["-chatDark"] : [])
-            app.launch()
+            app.launchGenUIChat("13-secret", arguments: mode == "dark" ? ["-chatDark"] : [])
+            app.openGenUIArtifact("13-secret")
             let add = button("Add Stripe keys")
             reach(add)
             shoot("secret-unsaved-\(mode)")
@@ -151,7 +152,6 @@ final class GenUIActionsUITests: XCTestCase {
             let first = app.secureTextFields["genui-secret-value-0"]
             XCTAssertTrue(first.waitForExistence(timeout: 5))
             first.tap()
-            // Return goes on to the next value.
             // Return goes on: past the next variable's name to its value.
             first.typeText("sk_test_123\n")
             app.typeText("\n")
@@ -167,41 +167,24 @@ final class GenUIActionsUITests: XCTestCase {
         }
     }
 
-    /// A version's answers are one wherever it shows: a secret saved from
-    /// the chat's card opens Change Secret on its artifact page (light), and
-    /// one saved on the page does on the card (dark).
-    func testASecretSavedOnTheCardOrThePageIsSavedOnTheOther() {
+    /// Reopening the same version from the conversation keeps its saved
+    /// answer in both appearances.
+    func testASecretStaysSavedWhenTheArtifactIsReopened() {
         for mode in ["light", "dark"] {
-            app.terminate()
-            app.launchArguments = ["-screen", "genuiChat", "-genuiCount", "1", "-genuiExamples", "actions"] + (mode == "dark" ? ["-chatDark"] : [])
-            app.launch()
+            app.launchGenUIChat("actions", arguments: mode == "dark" ? ["-chatDark"] : [])
+            app.openGenUIArtifact("actions")
             let add = button("Add Stripe keys")
-            let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Open", "actions")).firstMatch
-            let page = app.otherElements["artifact"]
-            let pageAdd = page.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Add Stripe keys")).firstMatch
-            if mode == "light" {
-                reach(add)
-                add.tap()
-                saveSecret()
-                reach(card)
-                card.tap()
-                XCTAssertTrue(pageAdd.waitForExistence(timeout: 20), "the page never drew its Gen UI")
-                sleep(1)
-                shoot("shared-page-\(mode)")
-                pageAdd.tap()
-            } else {
-                reach(card)
-                card.tap()
-                XCTAssertTrue(pageAdd.waitForExistence(timeout: 20), "the page never drew its Gen UI")
-                sleep(1)
-                pageAdd.tap()
-                saveSecret()
-                app.navigationBars.buttons.firstMatch.tap()
-                reach(add)
-                shoot("shared-card-\(mode)")
-                add.tap()
-            }
-            XCTAssertTrue(app.navigationBars["Change Secret"].waitForExistence(timeout: 10), "\(mode): not opened on the secret the other view saved")
+            reach(add)
+            add.tap()
+            saveSecret()
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.otherElements["artifact"].waitForNonExistence(timeout: 5))
+            app.openGenUIArtifact("actions")
+            reach(add)
+            shoot("reopened-page-\(mode)")
+            add.tap()
+            XCTAssertTrue(app.navigationBars["Change Secret"].waitForExistence(timeout: 10), "\(mode): the artifact lost the saved secret")
+            XCTAssertEqual(app.secureTextFields["genui-secret-value-0"].placeholderValue, "Keep the stored value")
             app.buttons["genui-secret-cancel"].tap()
         }
     }
@@ -221,6 +204,8 @@ final class GenUIActionsUITests: XCTestCase {
     /// The secret form: prefilled, a value typed, saved, said so; tapped
     /// again it opens on the secret it made, to change it.
     func testASecretIsAddedThenChanged() {
+        app.launchGenUIChat("actions")
+        app.openGenUIArtifact("actions")
         let add = button("Add Stripe keys")
         reach(add)
         add.tap()

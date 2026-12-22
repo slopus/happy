@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -31,8 +32,13 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     /// left without saving. Continue spins until it returns.
     var finished: ((Bool?) async -> Void)?
     private var done = false
+    /// Asked on the way into a server (a getting-in step), not as its
+    /// onboarding's profile gate, which says itself.
+    private let gettingIn: Bool
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { gettingIn ? .profile : nil }
 
-    init(context: AppContext, handle: String, prefill: String?, seed: String, save: @escaping Save) {
+    init(context: AppContext, handle: String, prefill: String?, seed: String, gettingIn: Bool = false, save: @escaping Save) {
+        self.gettingIn = gettingIn
         let offered = prefill?.trimmingCharacters(in: .whitespacesAndNewlines)
         let named = offered?.isEmpty == false ? offered : nil
         self.save = save
@@ -50,8 +56,16 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-profile"
         primary.accessibilityIdentifier = "cloud-profile-continue"
-        primary.action = { [weak self] in await self?.submit() }
+        primary.action = { [weak self] in
+            guard let self else { return }
+            if let place = analyticsPlace { Analytics.shared.controlUsed(gettingIn ? .profileSave : .gateProfileSave, on: place) }
+            await submit()
+        }
         picture.install(on: self)
+        picture.onPick = { [weak self] in
+            guard let self, let place = analyticsPlace else { return }
+            Analytics.shared.controlUsed(gettingIn ? .profilePhoto : .gateProfilePhoto, on: place)
+        }
 
         let field = nameField.text
         field.autocapitalizationType = .words
@@ -191,6 +205,9 @@ final class CloudPictureSlot: NSObject {
     static var side: CGFloat { CloudProfileLayout.Metrics.avatar }
     var radius: CGFloat { round ? Self.side / 2 : Self.side / 4 }
 
+    /// The picture is being picked: the screen says so for analytics.
+    var onPick: (() -> Void)?
+
     init(seed: String, round: Bool, add: String, change: String, id: String) {
         self.seed = seed
         self.round = round
@@ -222,7 +239,7 @@ final class CloudPictureSlot: NSObject {
         button.addTarget(self, action: #selector(pick), for: .touchUpInside)
         for subview in [avatar, badge, button] { screen.scroll.addSubview(subview) }
         applyColors()
-        screen.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: UIViewController, _) in self?.applyColors() }
+        screen.registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { [weak self] (_: UIViewController, _) in self?.applyColors() }
         show()
     }
 
@@ -261,6 +278,7 @@ final class CloudPictureSlot: NSObject {
 
     @objc private func pick() {
         guard let screen else { return }
+        onPick?()
         picker.present(from: screen)
     }
 
@@ -270,12 +288,12 @@ final class CloudPictureSlot: NSObject {
         show()
     }
 
-    /// What is shown, as a JPEG for the server: the picture picked, else
-    /// the placeholder still.
+    /// The picture picked, as a JPEG for the server; nil when none was.
+    /// The placeholder is never sent (Steve, 2026-12-15): a server without
+    /// a picture has none, and each app draws its own placeholder for it.
     func jpeg() async -> Data? {
-        if let photo { return await ProfilePhotoPicker.jpeg(photo) }
-        guard let still = await AvatarPlaceholderImages.image(seed: seed, side: 512) else { return nil }
-        return await ProfilePhotoPicker.jpeg(still)
+        guard let photo else { return nil }
+        return await ProfilePhotoPicker.jpeg(photo)
     }
 
     private func show() {

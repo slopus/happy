@@ -12,9 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,14 +26,18 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.BillingAccess
 import com.slopus.happy.agent.BillingState
+import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.ClusterPayments
 import com.slopus.happy.agent.LedgerEntry
 import com.slopus.happy.agent.PaymentsSource
+import com.slopus.happy.agent.SubscriptionChange
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.ui.SettingsRoute
 import com.slopus.happy.ui.components.Ionicon
@@ -52,8 +54,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** A Happy Cluster server's Billing: its prepaid credit and what was spent and added, read only. */
+/** A server’s credit, subscriptions and ledger. Only an existing service’s renewal can be changed. */
 @Serializable data class AgentBillingRoute(val connectionId: String)
+
+/** Only opaque keys travel on the stack. Identity, price and consent are never saved in it. */
+@Serializable internal data class BillingSubscriptionRoute(val connectionId: String, val subscriptionId: String)
 
 /**
  * Gen UI's `billing`: [connectionId]'s Billing, as Settings offers it, once
@@ -65,9 +70,14 @@ import java.util.Locale
  */
 fun NavHostController.openBilling(graph: AppGraph, connectionId: String, scope: CoroutineScope) {
     val session = graph.agentSessions.session(connectionId) ?: return
+    if (graph.openAgentId.value != connectionId) return
+    if (!session.permissions.value.allows(Permission.PAYMENTS_MANAGE)) return navigate(SettingsRoute())
     if (session.billingAvailable.value) return navigate(AgentBillingRoute(connectionId))
     scope.launch {
-        if (ClusterPayments.readable(session.client) == false) navigate(SettingsRoute()) else navigate(AgentBillingRoute(connectionId))
+        val readable = ClusterPayments.readable(session.client)
+        if (graph.openAgentId.value != connectionId) return@launch
+        if (readable == false || !session.permissions.value.allows(Permission.PAYMENTS_MANAGE)) navigate(SettingsRoute())
+        else navigate(AgentBillingRoute(connectionId))
     }
 }
 
@@ -106,36 +116,47 @@ class BillingActions(
     val onRetry: () -> Unit = {},
     /** The next older page of the ledger. */
     val onMore: () -> Unit = {},
+    val onSubscription: (String) -> Unit = {},
+    val onChange: (SubscriptionChange) -> Unit = {},
 )
 
 /** One page's view of the connection's payments, for as long as the page is on the stack. */
-internal class BillingHolder(session: AgentSession) : ViewModel() {
-    val source = PaymentsSource(ClusterPayments(session.client), session.events, viewModelScope)
+internal class BillingHolder(graph: AppGraph, session: AgentSession) : ViewModel() {
+    val source = PaymentsSource(
+        ClusterPayments(session.client), session.events, viewModelScope,
+        BillingAccess(session.connectionId, graph.openAgentId, session.permissions),
+    )
 }
 
 @Composable
-internal fun AgentBillingPage(graph: AppGraph, nav: NavHostController, connectionId: String) {
+internal fun AgentBillingPage(graph: AppGraph, nav: NavHostController, owner: NavBackStackEntry, connectionId: String, subscriptionId: String? = null) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
-    val source = viewModel { BillingHolder(session) }.source
+    val source = viewModel(owner) { BillingHolder(graph, session) }.source
     val state by source.state.collectAsStateWithLifecycle()
     val users by session.team.users.collectAsStateWithLifecycle()
-    // Read again on each resume after the first; the first read is the source's own.
-    var resumed by remember { mutableStateOf(false) }
+    // A popped detail can recompose the list from scratch while the holder stays alive.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (resumed) source.refresh()
-        resumed = true
+        if (source.state.value != BillingState.Loading) source.refresh()
     }
     AgentBillingScreen(
         state = state,
         names = users,
-        actions = BillingActions(onBack = { nav.popBackStack() }, onRetry = source::refresh, onMore = source::more),
+        subscriptionId = subscriptionId,
+        actions = BillingActions(
+            onBack = { nav.popBackStack() },
+            onRetry = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Retry); source.refresh() },
+            onMore = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.More); source.more() },
+            onSubscription = { id ->
+                if (graph.openAgentId.value == connectionId) nav.navigate(BillingSubscriptionRoute(connectionId, id)) { launchSingleTop = true }
+            },
+            onChange = source::change,
+        ),
     )
 }
 
 /**
- * Settings › Billing, desktop's Payments (HappyAgentPaymentsSettings) read
- * only, in Settings' cards. The phone buys nothing and manages nothing, and
- * says nothing of where that is done.
+ * Settings › Billing. The phone buys no credit and edits no card or cap.
+ * Server subscriptions renew only from credit the team already has.
  *
  * - Credit: the balance (its value as the detail), what is available and
  *   held under it, and what Stripe hasn't reported yet with a spinner.
@@ -150,8 +171,10 @@ fun AgentBillingScreen(
     actions: BillingActions,
     names: Map<String, TeamUser> = emptyMap(),
     locale: Locale = Locale.getDefault(),
+    subscriptionId: String? = null,
 ) {
-    AgentPage(stringResource(R.string.billing_title), actions.onBack) {
+    val title = if (subscriptionId == null) R.string.billing_title else R.string.billing_subscription
+    AgentPage(stringResource(title), actions.onBack) {
         when (state) {
             BillingState.Loading -> ItemGroup {
                 Item(title = stringResource(R.string.billing_reading), loading = true, showChevron = false, modifier = Modifier.testTag(AgentBillingTags.LOADING))
@@ -168,7 +191,8 @@ fun AgentBillingScreen(
             BillingState.Refused -> ItemGroup {
                 Item(title = stringResource(R.string.billing_refused), titleLines = 0, modifier = Modifier.testTag(AgentBillingTags.REFUSED))
             }
-            is BillingState.Ready -> BillingReady(state, actions, names, locale)
+            is BillingState.Ready -> if (subscriptionId == null) BillingReady(state, actions, names, locale)
+            else SubscriptionDetail(state, subscriptionId, actions, locale)
         }
     }
 }
@@ -209,6 +233,7 @@ private fun BillingReady(state: BillingState.Ready, actions: BillingActions, nam
         )
         if (cap != null) CapMeter((account.spentThisPeriod.minor + account.held.minor).toFloat() / cap.limit.minor.coerceAtLeast(1))
     }
+    SubscriptionGroups(state, actions, locale)
     ItemGroup(title = stringResource(R.string.billing_activity)) {
         if (state.ledger.isEmpty()) {
             Item(
@@ -223,6 +248,7 @@ private fun BillingReady(state: BillingState.Ready, actions: BillingActions, nam
                 title = stringResource(R.string.billing_show_older),
                 onClick = actions.onMore,
                 loading = state.loadingMore,
+                enabled = !state.busy,
                 showChevron = false,
                 titleColor = HappyTheme.colors.textLink,
                 modifier = Modifier.testTag(AgentBillingTags.MORE),

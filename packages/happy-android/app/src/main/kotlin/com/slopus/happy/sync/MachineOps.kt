@@ -38,7 +38,7 @@ class MachineOps internal constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        SpawnSessionResult.Error(e.message ?: "Failed to spawn session")
+        SpawnSessionResult.Error(e.message.orEmpty())
     }
 
     /**
@@ -62,14 +62,14 @@ class MachineOps internal constructor(
         })
         val error = (result as? JsonObject)?.get("error")
         if (error != null) {
-            SpawnSessionResult.Error((error as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "Failed to resume session")
+            SpawnSessionResult.Error((error as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty())
         } else {
             SpawnSessionResult.normalize(result)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        SpawnSessionResult.Error(e.message ?: "Failed to resume session")
+        SpawnSessionResult.Error(e.message.orEmpty())
     }
 
     /**
@@ -104,7 +104,7 @@ class MachineOps internal constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        OpResult(false, e.message ?: "Failed to stop session")
+        OpResult(false, e.message)
     }
 
     /** ops.ts `machineStopDaemon`: throws if the daemon could not be asked. */
@@ -120,7 +120,7 @@ class MachineOps internal constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        BashResult(success = false, stdout = "", stderr = e.message ?: "Unknown error", exitCode = -1)
+        BashResult(success = false, stdout = "", stderr = e.message.orEmpty(), exitCode = -1)
     }
 
     /** ops.ts `machineDelete`: the machine row goes; its sessions stay. */
@@ -128,11 +128,11 @@ class MachineOps internal constructor(
         api.deleteMachine(machineId)
         OpResult(true)
     } catch (e: HttpStatusException) {
-        OpResult(false, e.body.ifEmpty { "Failed to delete machine" })
+        OpResult(false, e.body.ifEmpty { null })
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        OpResult(false, e.message ?: "Unknown error")
+        OpResult(false, e.message)
     }
 
     /**
@@ -183,14 +183,14 @@ class MachineOps internal constructor(
 
     /** ops.ts `claudeForkSession`: copies the Claude conversation on the machine. */
     suspend fun claudeFork(machineId: String, directory: String, claudeSessionId: String): ForkResult =
-        fork(machineId, "claude-fork-session", "newClaudeSessionId", "Failed to fork session", buildJsonObject {
+        fork(machineId, "claude-fork-session", "newClaudeSessionId", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
         })
 
     /** ops.ts `claudeDuplicateSession`: a copy cut right after [cutAfterUuid]. */
     suspend fun claudeDuplicate(machineId: String, directory: String, claudeSessionId: String, cutAfterUuid: String): ForkResult =
-        fork(machineId, "claude-duplicate-session", "newClaudeSessionId", "Failed to duplicate session", buildJsonObject {
+        fork(machineId, "claude-duplicate-session", "newClaudeSessionId", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
             put("cutAfterUuid", cutAfterUuid)
@@ -198,21 +198,21 @@ class MachineOps internal constructor(
 
     /** ops.ts `claudeListRewindPoints`: read from the Claude transcript on disk. */
     suspend fun claudeRewindPoints(machineId: String, directory: String, claudeSessionId: String): RewindPointsResult =
-        rewindPoints(machineId, "claude-list-rewind-points", "uuid", "Failed to list rewind points", buildJsonObject {
+        rewindPoints(machineId, "claude-list-rewind-points", "uuid", buildJsonObject {
             put("directory", directory)
             put("claudeSessionId", claudeSessionId)
         })
 
     /** ops.ts `codexForkThread`. */
     suspend fun codexFork(machineId: String, directory: String, codexThreadId: String): ForkResult =
-        fork(machineId, "codex-fork-thread", "newCodexThreadId", "Failed to fork Codex thread", buildJsonObject {
+        fork(machineId, "codex-fork-thread", "newCodexThreadId", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
         })
 
     /** ops.ts `codexDuplicateThread`. */
     suspend fun codexDuplicate(machineId: String, directory: String, codexThreadId: String, cutAfterItemId: String): ForkResult =
-        fork(machineId, "codex-duplicate-thread", "newCodexThreadId", "Failed to duplicate Codex thread", buildJsonObject {
+        fork(machineId, "codex-duplicate-thread", "newCodexThreadId", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
             put("cutAfterItemId", cutAfterItemId)
@@ -220,7 +220,7 @@ class MachineOps internal constructor(
 
     /** ops.ts `codexListRewindPoints`. */
     suspend fun codexRewindPoints(machineId: String, directory: String, codexThreadId: String): RewindPointsResult =
-        rewindPoints(machineId, "codex-list-rewind-points", "itemId", "Failed to list Codex rewind points", buildJsonObject {
+        rewindPoints(machineId, "codex-list-rewind-points", "itemId", buildJsonObject {
             put("directory", directory)
             put("codexThreadId", codexThreadId)
         })
@@ -270,24 +270,23 @@ class MachineOps internal constructor(
     /** ops.ts `spawnSideChat`: a fork kept out of the session list, shown only beside its parent. */
     suspend fun spawnSideChat(source: ForkSource): SpawnSessionResult = forkAndSpawn(source, ForkOptions(isSideChat = true))
 
-    private suspend fun fork(machineId: String, method: String, idField: String, fallback: String, params: JsonObject): ForkResult = try {
+    private suspend fun fork(machineId: String, method: String, idField: String, params: JsonObject): ForkResult = try {
         val answer = rpc.machineRpc(machineId, method, params) as? JsonObject
         when (answer?.string("type")) {
             "success" -> answer.string(idField)?.let { ForkResult.Success(it) } ?: ForkResult.Error(SpawnSessionResult.UNREADABLE)
-            "error" -> ForkResult.Error(answer.string("errorMessage") ?: fallback)
+            "error" -> ForkResult.Error(answer.string("errorMessage").orEmpty())
             else -> ForkResult.Error(SpawnSessionResult.UNREADABLE)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        ForkResult.Error(e.message ?: fallback)
+        ForkResult.Error(e.message.orEmpty())
     }
 
     private suspend fun rewindPoints(
         machineId: String,
         method: String,
         idField: String,
-        fallback: String,
         params: JsonObject,
     ): RewindPointsResult = try {
         val answer = rpc.machineRpc(machineId, method, params) as? JsonObject
@@ -300,13 +299,13 @@ class MachineOps internal constructor(
                     timestamp = (o["timestamp"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                 )
             })
-            "error" -> RewindPointsResult.Error(answer.string("errorMessage") ?: fallback)
+            "error" -> RewindPointsResult.Error(answer.string("errorMessage").orEmpty())
             else -> RewindPointsResult.Error(SpawnSessionResult.UNREADABLE)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        RewindPointsResult.Error(e.message ?: fallback)
+        RewindPointsResult.Error(e.message.orEmpty())
     }
 
     companion object {

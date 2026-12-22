@@ -48,6 +48,40 @@ final class BotEditTests: XCTestCase {
         XCTAssertNil(photo.changes(mutationId: "m"))
     }
 
+    /// A bot the reader may only rename: its instructions aren't theirs,
+    /// so they are never sent, however long.
+    func testARenameOnlyBotSendsItsNameAlone() {
+        var bot = Self.bot()
+        bot.editable = false
+        bot.canRename = true
+        var edit = BotEdit(bot)
+        XCTAssertFalse(edit.instructionsEditable)
+        edit.name = "Chief"
+        edit.instructions = String(repeating: "x", count: BotEdit.instructionsLimit + 1)
+        XCTAssertNil(edit.problem)
+        XCTAssertEqual(edit.changes(mutationId: "m"), .object(["name": .string("Chief"), "mutationId": .string("m")]))
+    }
+
+    /// Taking the picture away is a change only where there is one, and a
+    /// picture picked after it puts it back.
+    func testRemovingThePicture() {
+        var bot = Self.bot()
+        var none = BotEdit(bot)
+        none.removesPhoto = true
+        XCTAssertFalse(none.isDirty)
+        XCTAssertFalse(none.hasPhoto)
+        bot.avatar = AgentWire.Avatar(thumbhash: "th")
+        var edit = BotEdit(bot)
+        XCTAssertTrue(edit.hasPhoto)
+        edit.removesPhoto = true
+        XCTAssertTrue(edit.isDirty)
+        XCTAssertFalse(edit.hasPhoto)
+        XCTAssertNil(edit.changes(mutationId: "m"))
+        edit.photo = Data([1])
+        XCTAssertFalse(edit.removesPhoto)
+        XCTAssertTrue(edit.hasPhoto)
+    }
+
     func testWhatStopsASave() {
         var edit = BotEdit(Self.bot())
         edit.name = "   "
@@ -122,6 +156,11 @@ final class BotEditTests: XCTestCase {
                 thumbhash = "th"
                 version = "v\(sent.count)"
                 return answer()
+            case ("DELETE", "/v0/bots/helper/avatar"):
+                guard headers["If-Match"] == version else { return Self.stale }
+                thumbhash = nil
+                version = "v\(sent.count)"
+                return answer()
             default:
                 return HTTP1Response(status: 404)
             }
@@ -162,6 +201,22 @@ final class BotEditTests: XCTestCase {
         XCTAssertEqual(sent[2].headers["If-Match"], "v2", "the picture named the version before the PATCH")
         XCTAssertEqual(sent[2].headers["Content-Type"], "image/jpeg")
         XCTAssertEqual(sent[2].body, Data([0xFF, 0xD8]))
+    }
+
+    /// A removal goes on the picture's own route, over the version read.
+    func testASaveRemovesThePicture() async throws {
+        let server = BotServer()
+        let client = AgentClient(transport: server, token: "t")
+        var edit = BotEdit(try await client.bot("helper"))
+        _ = try await { var withPhoto = edit; withPhoto.photo = Data([1]); return try await withPhoto.save(with: client) }()
+        edit = BotEdit(try await client.bot("helper"))
+        XCTAssertTrue(edit.hasPhoto)
+        edit.removesPhoto = true
+        let saved = try await edit.save(with: client, mutationId: "m2")
+        XCTAssertNil(saved.avatar)
+        let sent = await server.sent
+        XCTAssertEqual(sent.last.map { "\($0.method) \($0.path)" }, "DELETE /v0/bots/helper/avatar")
+        XCTAssertEqual(sent.last?.headers["If-Match"], "v2")
     }
 
     /// Changed elsewhere in a field not touched here: read again, saved

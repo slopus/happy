@@ -25,7 +25,7 @@ extension Palette {
     /// The loading bar, Safari's blue.
     public static let browserProgress = ColorToken("#007AFF", "#0A84FF")
     /// The error page's glyph.
-    public static let browserFailureIcon = ColorToken("#8E8E93", "#8E8E93")
+    public static let browserFailureIcon = ColorToken("#8E8E93", "#8E8E93", role: .textSecondary)
 }
 
 extension TextStyles {

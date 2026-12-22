@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import android.icu.text.CompactDecimalFormat
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +70,7 @@ import com.slopus.happy.agent.ActivityDay
 import com.slopus.happy.agent.DailyUsage
 import com.slopus.happy.agent.DailyUsageSource
 import com.slopus.happy.agent.LiveDailyUsageSource
+import com.slopus.happy.agent.MemberActivitySource
 import com.slopus.happy.agent.ModelTokens
 import com.slopus.happy.agent.UsageAccount
 import com.slopus.happy.agent.activityLevels
@@ -75,6 +78,7 @@ import com.slopus.happy.agent.decode
 import com.slopus.happy.conversation.AccountUsage
 import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.conversation.ModeCatalog
+import com.slopus.happy.text.compactTokenCount
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
 import com.slopus.happy.ui.components.ItemGroupSpec
@@ -191,29 +195,39 @@ fun usageVendors(accounts: List<UsageAccount>, history: DailyUsage?): List<Usage
 }
 
 /**
- * Tokens as desktop's compact numbers read them: 950, 1.2K, 736.2M, 1.4B,
- * one decimal at most and none when it is .0, in the locale's separator.
+ * Tokens as desktop's compact numbers read them, in [locale]'s compact
+ * notation: 950, 1.2K, 736.2M, 1.4B in English (1,2 тыс. in Russian, 1.2万
+ * in Japanese), one decimal at most and none when it is .0.
  */
-fun usageTokens(count: Long, locale: Locale = Locale.getDefault()): String {
-    val n = count.coerceAtLeast(0)
-    if (n < 1_000) return n.toString()
-    val units = listOf("K" to 1_000L, "M" to 1_000_000L, "B" to 1_000_000_000L, "T" to 1_000_000_000_000L)
-    var at = units.indexOfLast { n >= it.second }
-    var tenths = (n * 10.0 / units[at].second).roundToLong()
-    // 999.96K is 1M, not 1000K.
-    if (tenths >= 10_000 && at < units.lastIndex) {
-        at += 1
-        tenths = (n * 10.0 / units[at].second).roundToLong()
-    }
-    val whole = tenths / 10
-    val decimal = if (tenths % 10 == 0L) "" else "${DecimalFormatSymbols.getInstance(locale).decimalSeparator}${tenths % 10}"
-    return "$whole$decimal${units[at].first}"
-}
+fun usageTokens(count: Long, locale: Locale = Locale.getDefault()): String =
+    CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).apply {
+        maximumFractionDigits = 1
+        minimumFractionDigits = 0
+    }.format(count.coerceAtLeast(0))
 
-/** Agent connection [connectionId]'s Usage, read now and every minute it stays open. */
+/**
+ * Agent connection [connectionId]'s Usage: on a Happy Cloud server whose
+ * health says `memberActivity`, each person's activity ([TeamActivityPage],
+ * desktop a33049c); anywhere else, or where health can't be read, what the
+ * provider accounts spent ([ProviderUsagePage]), which reads nothing while
+ * the team's stands in for it.
+ */
 @Composable
 internal fun AgentUsagePage(graph: AppGraph, nav: NavHostController, connectionId: String) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
+    val members = remember(session) { session?.client?.takeIf { it.cloud }?.let(::MemberActivitySource) }
+    var team by remember { mutableStateOf(if (members == null) false else null) }
+    LaunchedEffect(members) { if (members != null) team = members.offered() == true }
+    when (team) {
+        null -> AgentUsageScreen(AgentUsageState.Loading, onBack = { nav.popBackStack() })
+        true -> TeamActivityPage(session!!, members!!, nav)
+        false -> ProviderUsagePage(session, nav)
+    }
+}
+
+/** What the connection's provider accounts spent, read now and every minute it stays open. */
+@Composable
+private fun ProviderUsagePage(session: com.slopus.happy.agent.AgentSession?, nav: NavHostController) {
     val daily: DailyUsageSource? = remember(session) { session?.client?.let(::LiveDailyUsageSource) }
     var state by remember { mutableStateOf<AgentUsageState>(AgentUsageState.Loading) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -289,7 +303,7 @@ private fun UsageContent(state: AgentUsageState.Ready, now: Long, today: LocalDa
     val yearTokens = year.sumOf { it.tokens }
     val locale = LocalConfiguration.current.locales[0]
     if (history != null && yearTokens > 0) {
-        val amount = usageTokens(yearTokens, locale)
+        val amount = LocalResources.current.compactTokenCount(yearTokens, usageTokens(yearTokens, locale))
         // A history shorter than the year says where it starts.
         val summary = if (year.first().date == history.since) {
             stringResource(R.string.usage_tokens_since, amount, history.since.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMd"), locale)))
@@ -629,11 +643,8 @@ private fun UsageCallout(day: ActivityDay, locale: Locale) {
     ) {
         Text(date, style = UsageGridSpec.callout.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
         Text(
-            when {
-                day.tokens <= 0 -> stringResource(R.string.usage_no_usage)
-                day.tokens == 1L -> stringResource(R.string.usage_one_token)
-                else -> stringResource(R.string.usage_tokens_count, usageTokens(day.tokens, locale))
-            },
+            if (day.tokens <= 0) stringResource(R.string.usage_no_usage)
+            else LocalResources.current.compactTokenCount(day.tokens, usageTokens(day.tokens, locale)),
             style = UsageGridSpec.callout,
             color = colors.text,
         )

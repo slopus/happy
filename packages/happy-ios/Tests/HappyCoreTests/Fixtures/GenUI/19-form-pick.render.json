@@ -1,0 +1,81 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Which cover for the March issue: the coast or the forest? Picking one sends it.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "select"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.title"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Pick the March cover"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "select": {
+      "type": "input",
+      "props": {
+        "name": "cover",
+        "kind": "select",
+        "label": "Which one goes to print?",
+        "required": false,
+        "options": [
+          {
+            "value": "coast",
+            "label": "Coast",
+            "description": "Morning light",
+            "image": {
+              "file": "assets/coast.jpg",
+              "width": 1600,
+              "height": 1067,
+              "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+              "alt": "Waves under a cliff at sunrise"
+            }
+          },
+          {
+            "value": "forest",
+            "label": "Forest",
+            "description": "Fog",
+            "image": {
+              "file": "assets/forest.jpg",
+              "width": 1600,
+              "height": 1067,
+              "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+              "alt": "Redwoods in fog"
+            }
+          }
+        ],
+        "multiple": false,
+        "layout": "cards",
+        "submitOnPick": true
+      }
+    }
+  }
+}

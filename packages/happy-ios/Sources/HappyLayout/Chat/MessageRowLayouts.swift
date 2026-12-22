@@ -81,17 +81,21 @@ public struct UserMessageLayout: Equatable, Sendable {
         public var content: Content
         /// The time and delivery mark at the foot of the bubble (a person's
         /// own message), with `trailing` measuring the last block's last
-        /// line, nil when that block is no paragraph.
+        /// line, nil when that block is no paragraph, and `trailingLift`
+        /// how far that line's glyphs sit up off its foot.
         public var delivery: MessageStatusLayout?
         public var trailing: Measurable?
+        public var trailingLift: CGFloat
 
-        public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, author: Measurable? = nil, content: Content, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil) {
+        public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, author: Measurable? = nil, content: Content, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
+                    trailingLift: CGFloat = 0) {
             self.width = width
             self.maxContentWidth = maxContentWidth
             self.author = author
             self.content = content
             self.delivery = delivery
             self.trailing = trailing
+            self.trailingLift = trailingLift
         }
     }
 
@@ -146,7 +150,8 @@ public struct UserMessageLayout: Equatable, Sendable {
                 // The text keeps its lines; the bubble grows around the box,
                 // which stands on the last block's foot, in the margin under it.
                 let foot = markdown.blocks.last?.frame.maxY ?? content.height
-                let placement = status.place(text: CGSize(width: content.width, height: foot), trailing: input.trailing?.size(fitting: natural).width, available: available)
+                let placement = status.place(text: CGSize(width: content.width, height: foot), trailing: input.trailing?.size(fitting: natural).width, available: available,
+                                             lift: input.trailingLift)
                 content = CGSize(width: placement.content.width, height: max(content.height, placement.content.height))
                 delivery = placement.frame
             }
@@ -198,23 +203,16 @@ public struct UserMessageLayout: Equatable, Sendable {
     }
 }
 
-/// AgentTextBlock: markdown 16 in from each side, 10 above and below, and
-/// the copy glyph on a 20 pt line under it, flush with the text.
+/// AgentTextBlock: markdown 16 in from each side, 10 above and below.
 public struct AgentTextLayout: Equatable, Sendable {
     public enum Metrics {
         public static let marginH: CGFloat = 16
         public static let marginV: CGFloat = 10
-        public static let copyHeight: CGFloat = 20
-        public static let copyIconSize: CGFloat = 16
-        /// COPY_HIT_SLOP: the glyph is small, its touch target is not.
-        public static let copyHitSlop = LayoutInsets(top: 14, left: 14, bottom: 14, right: 20)
     }
 
     public var size: CGSize
     public var markdown: MarkdownLayout
     public var markdownOrigin: CGPoint
-    public var copyButton: CGRect
-    public var copyIcon: CGRect
 
     public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, blocks: [MarkdownLayout.Block]) {
         typealias M = Metrics
@@ -222,10 +220,7 @@ public struct AgentTextLayout: Equatable, Sendable {
         let x = column.x + M.marginH
         markdown = MarkdownLayout(width: max(0, column.width - 2 * M.marginH), blocks: blocks)
         markdownOrigin = CGPoint(x: x, y: M.marginV)
-        let copyY = M.marginV + markdown.size.height
-        copyButton = CGRect(x: x, y: copyY, width: M.copyIconSize, height: M.copyHeight)
-        copyIcon = CGRect(x: x, y: copyY + (M.copyHeight - M.copyIconSize) / 2, width: M.copyIconSize, height: M.copyIconSize)
-        size = CGSize(width: max(0, width), height: copyY + M.copyHeight + M.marginV)
+        size = CGSize(width: max(0, width), height: M.marginV + markdown.size.height + M.marginV)
     }
 }
 

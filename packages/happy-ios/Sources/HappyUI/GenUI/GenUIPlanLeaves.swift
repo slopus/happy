@@ -518,7 +518,13 @@ final class GenUICodeElement: GenUIElement {
             key: "\(key).scroll", frame: CGRect(x: 0, y: h, width: frame.width, height: frame.height - h),
             mark: .scroll(GenUIScrollMark(contentSize: CGSize(width: textSize.width + 2 * p, height: max(frame.height - h, textSize.height + p)), stops: []))
         )
-        scroll.children.append(GenUIPlaced(key: "\(key).text", frame: CGRect(x: p, y: 0, width: textSize.width, height: textSize.height), mark: .text(GenUITextMark(layout: body, links: [], plain: code.text))))
+        // Drawn in pieces: one bitmap as wide as a long line would be past what a layer holds, and draw nothing.
+        for (index, tile) in GenUIMetrics.codeTiles(textSize).enumerated() {
+            scroll.children.append(GenUIPlaced(
+                key: index == 0 ? "\(key).text" : "\(key).text.\(index)", frame: tile.offsetBy(dx: p, dy: 0),
+                mark: .text(GenUITextMark(layout: body, links: [], plain: code.text, part: tile))
+            ))
+        }
         placed.children.append(scroll)
         return placed
     }

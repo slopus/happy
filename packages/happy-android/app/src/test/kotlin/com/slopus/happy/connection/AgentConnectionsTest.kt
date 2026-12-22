@@ -259,8 +259,15 @@ class AgentConnectionsTest {
 
     private val recorded = Collections.synchronizedList(ArrayList<AnalyticsEvent>())
 
-    private fun flow(daemon: FakeDaemon, accounts: AgentConnections = accounts(), start: PairingStart = PairingStart.Scan) =
-        PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { event, _ -> recorded += event })
+    /** The connections a pairing opened by itself, in order. */
+    private val opened = Collections.synchronizedList(ArrayList<String>())
+
+    /** What opening a kept connection answers: whether it is now the open account. */
+    private var opens: suspend () -> Boolean = { true }
+
+    private fun flow(
+        daemon: Transport, accounts: AgentConnections = accounts(), start: PairingStart = PairingStart.Scan, scope: CoroutineScope = this.scope,
+    ) = PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { event, _ -> recorded += event }, open = { opened += it.id; opens() })
 
     private suspend inline fun <reified S : PairingState> PairingFlow.await(): S =
         withTimeout(10_000) { state.first { it is S } as S }
@@ -282,6 +289,160 @@ class AgentConnectionsTest {
         // Leaving the finished pairing rejects nothing.
         flow.close()
         assertFalse(pairing.rejected)
+    }
+
+    /**
+     * One "They match" on the phone, and once the computer has confirmed too
+     * (not before) the kept connection opens by itself, once: nothing more is
+     * pressed. It is kept as freshly paired, so its home can wait for the
+     * computer's own setup, and stays so across a restart.
+     */
+    @Test
+    fun aPairingOpensByItselfOnlyOnceBothSidesConfirm() = runBlocking {
+        val pairing = FakeDaemon(desktopConfirmsAfterPolls = 3)
+        transport = { pairing }
+        val accounts = accounts()
+        val flow = flow(pairing, accounts)
+        flow.start(pairingCode())
+        flow.await<PairingState.Compare>()
+        assertTrue("nothing opens before the person says they match", opened.isEmpty())
+        // A second tap while the first is on its way is nothing.
+        flow.confirm()
+        flow.confirm()
+        val paired = flow.await<PairingState.Paired>()
+        withTimeout(10_000) { while (opened.isEmpty()) kotlinx.coroutines.delay(10) }
+        assertEquals(listOf(paired.account.id), opened.toList())
+        // The computer was asked until it had confirmed too, before anything opened.
+        assertTrue(pairing.calls.count { it.startsWith("GET ${PairingService.ROUTE}") } >= 2)
+        assertEquals(1, pairing.calls.count { it == "POST ${PairingService.ROUTE}/confirm" })
+        assertTrue(paired.account.awaitsSetup)
+        assertTrue(accounts().accounts.value.single().awaitsSetup)
+        flow.close()
+        assertEquals(1, opened.size)
+    }
+
+    /**
+     * A kept connection that doesn't open (refused, too long, or the open
+     * itself failing) doesn't spin on: the page says it is connected and
+     * offers Done, which tries again; nothing is pressed while it opens.
+     */
+    @Test
+    fun aKeptConnectionThatDoesNotOpenOffersDoneInsteadOfSpinning() = runBlocking {
+        val pairing = FakeDaemon()
+        transport = { pairing }
+        val accounts = accounts()
+        opens = { false }
+        val flow = flow(pairing, accounts)
+        flow.start(pairingCode())
+        flow.await<PairingState.Compare>()
+        flow.confirm()
+        val stalled = withTimeout(10_000) { flow.state.first { it is PairingState.Paired && !it.opening } as PairingState.Paired }
+        assertEquals(listOf(stalled.account.id), opened.toList())
+        // Kept all the same: nothing of the pairing is undone.
+        assertEquals(listOf(stalled.account), accounts.accounts.value)
+        assertFalse(pairing.rejected)
+
+        // Done tries again; an open that throws is one that didn't happen.
+        opens = { throw IllegalStateException("can't switch") }
+        flow.reopen()
+        withTimeout(10_000) { while (opened.size < 2) kotlinx.coroutines.delay(10) }
+        withTimeout(10_000) { flow.state.first { it is PairingState.Paired && !it.opening } }
+
+        // And once it opens, the page is the opening one again: one open under way at a time.
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        opens = { gate.await(); true }
+        flow.reopen()
+        withTimeout(10_000) { flow.state.first { it is PairingState.Paired && it.opening } }
+        flow.reopen()
+        gate.complete(Unit)
+        kotlinx.coroutines.delay(100)
+        assertEquals(3, opened.size)
+        assertEquals(PairingState.Paired(stalled.account), flow.state.value)
+    }
+
+    /**
+     * Only the pairing on screen opens anything. One closed while its
+     * connection was being kept (the screen left, or another code took its
+     * place) keeps what the computer confirmed but never opens it, and
+     * shows nothing more; nor does its Done, once it is closed.
+     */
+    @Test
+    fun aPairingClosedOrReplacedNeverOpensLate() = runBlocking {
+        val pairing = FakeDaemon()
+        lateinit var flow: PairingFlow
+        // The computer has confirmed and the connection is being kept (its name is read) when the pairing is closed.
+        transport = {
+            object : Transport by pairing {
+                override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                    if (path == "/v0/health") flow.close()
+                    return pairing.request(method, path, credential, body, headers, category)
+                }
+            }
+        }
+        val accounts = accounts()
+        // On the dispatcher the connection is kept on, so nothing but the flow's own guard stands between keeping and opening.
+        flow = flow(pairing, accounts, scope = CoroutineScope(scope.coroutineContext + Dispatchers.IO))
+        flow.start(pairingCode())
+        flow.await<PairingState.Compare>()
+        flow.confirm()
+        withTimeout(10_000) { while (accounts.accounts.value.isEmpty()) kotlinx.coroutines.delay(10) }
+        kotlinx.coroutines.delay(300)
+        assertTrue("a closed pairing opens nothing", opened.isEmpty())
+        assertFalse("and shows nothing more", flow.state.value is PairingState.Paired)
+
+        // A kept one that didn't open, then closed: its Done opens nothing either.
+        opens = { false }
+        val second = FakeDaemon(deviceId = "dv9")
+        transport = { second }
+        val stalled = flow(second, accounts)
+        stalled.start(pairingCode())
+        stalled.await<PairingState.Compare>()
+        stalled.confirm()
+        withTimeout(10_000) { stalled.state.first { it is PairingState.Paired && !it.opening } }
+        val before = opened.size
+        stalled.close()
+        opens = { true }
+        stalled.reopen()
+        kotlinx.coroutines.delay(200)
+        assertEquals(before, opened.size)
+        assertEquals(false, (stalled.state.value as PairingState.Paired).opening)
+    }
+
+    /** A pairing that didn't finish opens nothing and keeps nothing: a mismatch, leaving, an expired code, a computer that can't prove itself. */
+    @Test
+    fun aPairingThatDidNotFinishOpensNothing() = runBlocking {
+        val mismatched = flow(FakeDaemon())
+        mismatched.start(pairingCode())
+        mismatched.await<PairingState.Compare>()
+        mismatched.reject()
+        mismatched.confirm()
+        val left = flow(FakeDaemon(desktopConfirmsAfterPolls = 1_000))
+        left.start(pairingCode())
+        left.await<PairingState.Compare>()
+        left.confirm()
+        left.close()
+        val expired = flow(FakeDaemon())
+        expired.start(pairingCode(e = PAIRING_NOW - 1))
+        expired.confirm()
+        val forged = flow(FakeDaemon(badDaemonMac = true))
+        forged.start(pairingCode())
+        forged.await<PairingState.Compare>()
+        forged.confirm()
+        assertEquals(AgentConnectionException.Reason.InvalidProof, forged.await<PairingState.Failed>().reason)
+        kotlinx.coroutines.delay(200)
+        assertTrue(opened.isEmpty())
+        assertTrue(accounts().accounts.value.isEmpty())
+    }
+
+    /** Only a pairing made here is kept as freshly paired: a connection kept any other way, or one this phone already had, never waits. */
+    @Test
+    fun onlyAFreshPairingAwaitsSetup() = runBlocking {
+        val accounts = accounts()
+        val kept = accounts.add(credentials(), "Paired agent")
+        assertFalse(kept.awaitsSetup)
+        // The same handshake read again changes nothing of it.
+        assertFalse(accounts.add(credentials(), "Paired agent", fresh = true).awaitsSetup)
+        assertFalse(accounts().accounts.value.single().awaitsSetup)
     }
 
     @Test

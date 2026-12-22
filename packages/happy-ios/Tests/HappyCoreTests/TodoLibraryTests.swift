@@ -292,11 +292,18 @@ final class TodoLibraryTests: XCTestCase {
         let account = await launch(server, storage: MemoryIntentStorage(), keep: MemoryTodoKeep())
         let watcher = await watch(account.library)
         try await eventually { watcher.state.active.count == 3 && !watcher.state.kept }
+        // The watcher runs on its own task. Hold delivery until it sees each
+        // optimistic update, so a server reply cannot mask a missing update.
+        await account.outbox.setOnline(false)
         await account.library.delete(artifactId, "t000000000000000000000a2")
-        XCTAssertEqual(watcher.state.active.map(\.text), ["Milk", "Bread"])
+        try await eventually { watcher.state.active.map(\.text) == ["Milk", "Bread"] }
+        await account.outbox.setOnline(true)
         try await eventually { await server.todos["t000000000000000000000a2"]?.status == .deleted }
+        try await eventually { await account.outbox.pending().isEmpty }
+        await account.outbox.setOnline(false)
         await account.library.restore(artifactId, "t000000000000000000000a2", to: .after("t000000000000000000000a1"))
-        XCTAssertEqual(watcher.state.active.map(\.text), ["Milk", "Eggs", "Bread"], "back at once, in its place")
+        try await eventually { watcher.state.active.map(\.text) == ["Milk", "Eggs", "Bread"] }
+        await account.outbox.setOnline(true)
         try await eventually { await account.outbox.pending().isEmpty }
         let order = await server.todos.values.filter { $0.status == .active }.sorted(by: TodoOrder.active).map(\.text)
         XCTAssertEqual(order, ["Milk", "Eggs", "Bread"], "the computer has it in its place too")

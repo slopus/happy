@@ -71,22 +71,20 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(catalog.select(providerId: nil, modelId: "anthropic/sonnet-5", from: current).providerId, "claude")
     }
 
-    func testServicesGroupAccountsAndListTheSelectedOnesModels() {
+    func testEachProviderIsAHeadingNamedAsTheServerNamesIt() {
         let menus = ModelMenus(catalog: catalog, selection: mode("claude-work", "anthropic/opus-5"))
-        XCTAssertEqual(menus.services.map(\.label), ["Codex", "Claude", "Grok"])
-        let claude = menus.services[1]
-        // The hidden account is not offered.
-        XCTAssertEqual(claude.accounts.map(\.label), ["Current CLI", "Work"])
-        XCTAssertEqual(claude.account, "claude-work")
-        XCTAssertEqual(claude.shown?.models.map(\.label), ["Opus 5 (Work)"])
-        // A service without the selection lists its first account; a switched-off one greys its models.
-        XCTAssertEqual(menus.services[0].account, "codex")
-        XCTAssertEqual(menus.services[2].shown?.models.map(\.disabled), [true])
+        // The hidden account is not offered; one the server names nothing goes by its ID.
+        XCTAssertEqual(menus.services.map(\.label), ["codex", "Current CLI", "Work", "grok"])
+        XCTAssertEqual(menus.services.map { $0.accounts.map(\.id) }, [["codex"], ["claude"], ["claude-work"], ["grok"]])
+        XCTAssertEqual(menus.selectedService?.id, "claude-work")
+        XCTAssertEqual(menus.services[2].shown?.models.map(\.label), ["Opus 5 (Work)"])
+        // A switched-off one greys its models.
+        XCTAssertEqual(menus.services[3].shown?.models.map(\.disabled), [true])
         XCTAssertNil(menus.notice)
         XCTAssertEqual(menus.current?.label, "Opus 5 (Work)")
         XCTAssertEqual(menus.effort, "medium")
         // Another account keeps the model when it has it, else its first.
-        XCTAssertEqual(menus.model(on: claude.accounts[0])?.id, "anthropic/opus-5")
+        XCTAssertEqual(menus.model(on: menus.services[1].accounts[0])?.id, "anthropic/opus-5")
         XCTAssertEqual(menus.model(on: menus.services[0].accounts[0])?.id, "openai/sol")
     }
 

@@ -199,7 +199,7 @@ final class HostedLegacyCallTargetsTests: XCTestCase {
 
     /// Signed in offline, `s1` on home, the call's tools over it with `fake` as the relay.
     private func start(_ fake: FakeRelay, machines: [MachineRecord] = []) async throws -> LegacyCallTargets {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-call-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("legacy-call-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         self.directory = directory
         NetworkPath.shared.force(false)

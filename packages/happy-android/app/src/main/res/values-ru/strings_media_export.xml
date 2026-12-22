@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">Поделиться…</string>
+    <string name="media_export_save_gallery">Сохранить в галерею</string>
+    <string name="media_export_save_downloads">Сохранить в «Загрузки»</string>
+    <string name="media_export_copy_image">Копировать изображение</string>
+    <string name="media_export_saved_gallery">Сохранено в галерею</string>
+    <string name="media_export_saved_downloads">Сохранено в «Загрузки»</string>
+    <string name="media_export_copied">Изображение скопировано</string>
+    <string name="media_export_failed">Не удалось сохранить. Попробуйте ещё раз.</string>
+    <string name="media_export_denied">Разрешите доступ к хранилищу, чтобы сохранять файлы.</string>
+    <string name="media_export_copy_text">Копировать текст</string>
+    <string name="media_export_copied_text">Текст скопирован</string>
+    <string name="media_export_actions">Поделиться и сохранить</string>
+</resources>

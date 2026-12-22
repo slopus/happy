@@ -1,3 +1,4 @@
+require('./test-scratch.mjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -25,10 +26,10 @@ test('only the platform\'s CalVer release tags count', () => {
   assert.deepEqual(taggedVersions('android', tags), ['2026.11.5']);
 });
 
-test('the first release of a month is C = 1; legacy tags and other platforms do not count', () => {
+test('the first release of a month is C = 1; legacy tags do not count', () => {
   // Uploads leave no tag: until a version is released, next keeps naming it.
   assert.equal(nextVersion('ios', [], november), '2026.11.1');
-  assert.equal(nextVersion('ios', ['native-ios-2.0.0-build155', 'native-android-2026.11.4-build170'], november), '2026.11.1');
+  assert.equal(nextVersion('ios', ['native-ios-2.0.0-build155', 'native-web-2026.11.4-build170'], november), '2026.11.1');
   assert.equal(nextVersion('android', ['native-android-2.0.0-build150'], new Date('2027-01-01T00:00:00Z')), '2027.1.1');
 });
 
@@ -39,6 +40,26 @@ test('the counter follows the highest release tag this month and resets the next
   // Two tags of one version count once.
   assert.equal(nextVersion('ios', ['native-ios-2026.11.2-build160', 'native-ios-2026.11.2-build161'], november), '2026.11.3');
   assert.equal(nextVersion('ios', tags, new Date('2026-12-01T00:00:00Z')), '2026.12.1');
+});
+
+test('the untagged App Store release counts from publication until the UTC month ends', () => {
+  const tags = ['native-ios-2026.12.3-build176', 'native-android-2026.12.3-build180'];
+  const published = new Date('2026-12-12T10:50:55Z');
+  assert.equal(nextVersion('ios', tags, new Date('2026-12-12T10:50:54Z')), '2026.12.4');
+  assert.equal(nextVersion('ios', tags, published), '2026.12.5');
+  assert.equal(nextVersion('ios', [], published), '2026.12.5');
+  assert.equal(nextVersion('android', tags, published), '2026.12.5');
+  assert.equal(nextVersion('ios', [...tags, 'native-ios-2026.12.5-build180'], new Date('2026-12-31T23:59:59Z')), '2026.12.6');
+  assert.equal(nextVersion('ios', tags, new Date('2027-01-01T00:00:00Z')), '2027.1.1');
+});
+
+test('the highest public counter on either store determines both versions', () => {
+  for (const platform of ['ios', 'android']) {
+    const tags = ['native-ios-2026.11.2-build160', 'native-android-2026.11.5-build170'];
+    assert.equal(nextVersion(platform, tags, november), '2026.11.6');
+    tags.push('native-ios-2026.11.6-build161');
+    assert.equal(nextVersion(platform, tags, november), '2026.11.7');
+  }
 });
 
 test('the month is UTC', () => {
@@ -101,6 +122,7 @@ test('set refuses a bad version and a file it cannot find the version in', () =>
 test('the checked-in versions are CalVer and every iOS copy agrees', () => {
   const root = path.resolve(__dirname, '..');
   for (const platform of ['ios', 'android']) checkVersion(currentVersion(platform, root));
+  assert.equal(currentVersion('ios', root), currentVersion('android', root));
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'native-version-'));
   // Writing the current version over itself changes nothing only if every copy already says it.
   const files = ['project.yml', 'AppClip/project.yml', 'App/Info-Development.plist', 'App/Info-Preview.plist', 'App/Info-Production.plist']

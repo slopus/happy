@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">プライベート</string>
+    <string name="private_task_title">プライベートスレッドを作成</string>
+    <string name="private_task_lede">読めるのはあなただけです。メモリーには残らず、自動で削除されるよう設定できます。</string>
+    <string name="private_task_self_destruct">自動削除</string>
+    <string name="private_task_off">オフ</string>
+    <string name="private_task_hour">1時間</string>
+    <string name="private_task_day">1日</string>
+    <string name="private_task_week">7日</string>
+    <string name="private_task_month">30日</string>
+    <string name="private_task_deletes_at">%1$sに削除</string>
+    <string name="private_task_delete">削除</string>
+    <string name="private_task_delete_title">このスレッドを削除しますか？</string>
+    <string name="private_task_delete_message">中身ごと完全に削除されます。元に戻すことはできません。</string>
+    <string name="private_task_delete_failed">スレッドを削除できませんでした</string>
+    <string name="private_task_change_failed">スレッドを変更できませんでした</string>
+    <string name="private_task_shared">共有</string>
+</resources>

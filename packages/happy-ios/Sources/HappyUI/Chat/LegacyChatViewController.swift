@@ -112,8 +112,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     private var graceEnd: Int64?
     private let graceTask = TaskHolder()
     /// The agent message whose copy button shows its tick.
-    private var copiedMessageId: String?
-    private let copiedTask = TaskHolder()
     private var observation: ApplyObservation?
     /// Moves each time the screen leaves a chat, so nothing worked out for
     /// that chat is applied after.
@@ -208,7 +206,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     private var expandedTools: Set<String> = []
     /// The tool just opened or closed, held still by the next update, and
     /// how many have been.
-    private var pin: String?
+    private var pin: ChatListPin?
     private var pins = 0
     /// Moves when the grace timer fires.
     private var graceTick = 0
@@ -760,8 +758,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         checkoutSessionId = nil
         graceTask.task?.cancel()
         graceEnd = nil
-        copiedTask.task?.cancel()
-        copiedMessageId = nil
         facts = nil
         sentRowsView = ChatRowsView()
         windowRequests = ChatWindowRequests()
@@ -781,6 +777,10 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if isMovingFromParent, let facts, let home = account.homeFeed.latest,
+           ReviewRequests.isComplete(facts, session: session, settings: AccountSettings(home.settings)) {
+            ReviewRequests.shared.leaving(self)
+        }
         MessageLiftOverlay.putBack(from: self)
         if contentInstalled { keepStripOffset() }
         if ultraKeyboard?.isDriving == true { ultraKeyboard?.dismissImmediately() }
@@ -1045,12 +1045,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         applyHeaderBranch()
     }
 
-    /// At the right only Compose, a glass circle as Back is: the session's
-    /// permission mode and details are on its profile, which the title opens.
-    private var composeItems: [UIBarButtonItem] {
-        [HeaderBar.composeItem { [weak self] in self?.compose() }]
-    }
-
     /// The name as the header says it (`updateHeader`).
     private var headerTitle = ""
     /// The session's status as the header says it: the composer's
@@ -1095,8 +1089,9 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     }
 
     /// ChatHeaderView's glass capsule over the scrim, with the back button
-    /// at the left; the iPad's main panel keeps it (docs/IPAD.md). At the
-    /// right only Compose (`composeItems`), set with the title in `init`.
+    /// at the left; the iPad's main panel keeps it (docs/IPAD.md). Nothing
+    /// at the right: compose is home's alone (Steve), and the session's
+    /// permission mode and details are on its profile, which the title opens.
     private func applyHeaderBranch() {
         navigationItem.titleView = header
         applyTitleAndStatus()
@@ -1597,7 +1592,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         let shown = !isComposing || composing?.isStarting == true
         guard shown != headerShown else { return }
         headerShown = shown
-        ConversationHeader.show(shown, title: header, items: composeItems, on: navigationItem, animated: animated)
+        ConversationHeader.show(shown, title: header, items: [], on: navigationItem, animated: animated)
     }
 
     /// What the first send makes and where it goes; while it starts the
@@ -2077,7 +2072,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
             permissionBusy: permissionBusy,
             expandedTools: expandedTools,
             diffExpanded: diffExpanded,
-            copiedMessageId: copiedMessageId,
             questionDrafts: questionDrafts,
             requests: windowRequests,
             pin: pin,
@@ -2142,24 +2136,14 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
 
     func chatList(_ list: ChatListView, perform action: ChatRowAction) {
         switch action {
-        case .copyMessage(let id, let text):
+        case .copyMessage(_, let text):
             UIPasteboard.general.string = text
-            // MessageCopyButton: a tick for 1.5 s.
-            copiedMessageId = id
-            copiedTask.task?.cancel()
-            copiedTask.task = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled, let self else { return }
-                self.copiedMessageId = nil
-                self.scheduleMeasure()
-            }
-            scheduleMeasure()
         case .toggleGroup(let id):
             windowRequests.toggles.append(id)
             scheduleMeasure()
         case .toggleTool(let id):
             if expandedTools.remove(id) == nil { expandedTools.insert(id) }
-            pin = id
+            pin = .row(id)
             pins += 1
             scheduleMeasure()
         case .openMessage(let messageId):
@@ -2188,7 +2172,10 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
             scheduleMeasure()
         case .diffShowMore(let toolId, let chunk, let file):
             diffExpanded[toolId, default: [:]][chunk, default: []].insert(file)
-            pin = toolId
+            // The tool is already open. Loading more lines at the newest
+            // edge should reveal them above the composer. In history, hold
+            // the reader's position just as when opening a tool.
+            pin = list.distanceFromNewest <= 0.5 ? .newest : .row(toolId)
             pins += 1
             scheduleMeasure()
         case .option(let title):
@@ -2205,7 +2192,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         case .copyMenu, .selectable, .markdownSelectable:
             // Long presses; see `chatList(_:hold:frame:at:)`.
             break
-        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton:
+        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton, .openPerson, .openCall, .react, .openSpace, .openReply, .openForwarded:
             // Only V2 conversations show media, artifacts, turns and tool screens.
             break
         case .toggleDownload(let ref):
@@ -2464,7 +2451,7 @@ final class ChatScrimView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         update()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.update()
         }
     }
@@ -2503,10 +2490,10 @@ final class ChatScrollButton: UIControl {
         icon.tintColor = UIColor(Palette.text)
         icon.contentMode = .center
         addSubview(icon)
-        accessibilityLabel = "Scroll to bottom"
+        accessibilityLabel = L.native_chat_scrollToBottom
         accessibilityTraits = .button
         updateColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.updateColors()
         }
     }

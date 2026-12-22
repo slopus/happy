@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_home_cards.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="home_cards_greeting">Bon retour 👋</string>
+    <string name="home_cards_prompt">Comment puis-je vous aider ?</string>
+    <string name="home_cards_expand">Afficher toutes les suggestions</string>
+    <string name="home_cards_close">Fermer les suggestions</string>
+    <string name="home_cards_start_failed">Impossible de lancer cette suggestion</string>
+</resources>

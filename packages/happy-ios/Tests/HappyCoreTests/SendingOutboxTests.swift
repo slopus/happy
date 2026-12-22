@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -54,7 +55,7 @@ final class SendingOutboxTests: XCTestCase, @unchecked Sendable {
 
     func testAttachmentsUploadBeforeTextWithEncryptedSizeAndBlobKey() async throws {
         let (store, engine, http, fixture) = try setup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("picked")
@@ -96,7 +97,7 @@ final class SendingOutboxTests: XCTestCase, @unchecked Sendable {
 
     func testFailedUploadReleasesTextAndDiscardRemovesDependencyChain() async throws {
         let (store, engine, http, _) = try setup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         await engine.configureSending(filesDirectory: directory)
@@ -118,7 +119,7 @@ final class SendingOutboxTests: XCTestCase, @unchecked Sendable {
 
     func testBackgroundAcceptanceDraftModesAndRefusal() async throws {
         let (store, engine, http, _) = try setup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let sender = OutboxSender(store: store, sync: engine, filesDirectory: directory)
         await engine.setBackgrounded(true)
@@ -148,7 +149,7 @@ final class SendingOutboxTests: XCTestCase, @unchecked Sendable {
     /// start that made it, so changing the new-session draft can't stop it.
     func testAcceptedSendReleasesASpawnedSession() async throws {
         let (store, engine, _, _) = try setup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let requests = SpawnRequests()
         let otherAccount = SpawnRequests()
@@ -175,7 +176,7 @@ final class SendingOutboxTests: XCTestCase, @unchecked Sendable {
 
     func testAcceptedSendReleasesPendingChatChildThroughAccountRoot() async throws {
         let (store, engine, _, _) = try setup()
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let requests = SpawnRequests()
         let sender = OutboxSender(store: store, sync: engine, filesDirectory: directory, spawnRequests: requests)

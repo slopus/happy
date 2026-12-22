@@ -6,8 +6,8 @@ import { Recorder, compare } from './lib.mjs';
 
 const [scenarioName, aBase, aDb, bBase, bDb] = process.argv.slice(2);
 const { scenario, normalize } = await import(`./${scenarioName}.mjs`);
-const PG = { host: process.env.PGHOST || '127.0.0.1', port: process.env.PGPORT || '55487' };
-const sqlFor = (db) => async (q) => execFileSync('psql', ['-h', PG.host, '-p', PG.port, '-U', 'postgres', '-d', db, '-At', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
+if (!process.env.PGPORT) throw new Error('Run with withpg.sh');
+const sqlFor = (db) => async (q) => execFileSync('psql', ['-X', '-h', '127.0.0.1', '-p', process.env.PGPORT, '-U', 'postgres', '-d', db, '-At', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' });
 
 const a = new Recorder(aBase);
 await scenario(a, { sql: sqlFor(aDb), side: 'ts', other: bBase });

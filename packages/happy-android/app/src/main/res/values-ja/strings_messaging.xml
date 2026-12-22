@@ -11,6 +11,10 @@
     <string name="messaging_mark_unread">未読にする</string>
     <string name="messaging_mark_unread_here">ここから未読にする</string>
     <string name="messaging_leave">チャンネルから退出</string>
+    <string name="messaging_hide">サイドバーから非表示</string>
+    <string name="messaging_channel_default">チャンネルのデフォルト通知</string>
+    <string name="messaging_my_notifications">自分の通知</string>
+    <string name="messaging_follow_default">チャンネルのデフォルトを使用</string>
     <string name="messaging_notifications">通知</string>
     <string name="messaging_notify_all">すべてのメッセージ</string>
     <string name="messaging_notify_mentions">メンションのみ</string>
@@ -34,6 +38,8 @@
     <string name="messaging_send">送信</string>
     <string name="messaging_start_channel">#%1$s はここから始まります。</string>
     <string name="messaging_start_dm">会話はここから始まります。</string>
+    <string name="messaging_service_joined">%1$s がサーバーに参加しました。</string>
+    <string name="messaging_service_left">%1$s がサーバーから退出しました。</string>
     <string name="messaging_missing">この会話は利用できません。</string>
     <string name="messaging_load_failed">メッセージを読み込めませんでした</string>
     <string name="messaging_tap_to_retry">タップして再試行</string>
@@ -64,7 +70,7 @@
     <string name="messaging_leave_public_body">「チャンネルを探す」からもう一度参加できます。</string>
     <string name="messaging_leave_private_body">戻るには、メンバーに再度追加してもらう必要があります。</string>
     <string name="messaging_channel_name_taken">同じ名前のチャンネルがすでにあります。</string>
-    <string name="messaging_error_offline">サーバーに接続できませんでした。もう一度お試しください。</string>
+    <string name="messaging_error_offline">Happy が接続できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="messaging_error_failed">うまくいきませんでした。もう一度お試しください。</string>
     <string name="messaging_error_poster">この動画にはまだプレビュー画像がありません。もう一度送信してください。</string>
     <string name="messaging_error_missing">すでに存在しません。</string>
@@ -77,5 +83,16 @@
     </plurals>
     <plurals name="messaging_member_count">
         <item quantity="other">メンバー %1$d 人</item>
+    </plurals>
+    <string name="messaging_agent_for">%1$s さん用</string>
+    <string name="messaging_your_agent">あなたのエージェント</string>
+    <string name="messaging_mention_channel">このチャンネルの全員に通知</string>
+    <string name="messaging_replying_to">%1$s への返信</string>
+    <string name="messaging_replying_to_message">メッセージへの返信</string>
+    <string name="messaging_open_my_agent">自分の Happy との会話を開く</string>
+    <string name="messaging_open_my_agent_short">自分の Happy</string>
+    <string name="messaging_agent_thinking">Happy（%1$s さん用）が考え中…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="other">%1$d 件の Happy エージェントが考え中…</item>
     </plurals>
 </resources>

@@ -7,22 +7,26 @@ extension Strings {
     /// `TranslationCatalog.nativeSources` (`genUISources`).
     enum GenUI {
         /// A choice that was made.
-        static var selected: String { localized("native.genui.selected", "Selected") }
+        static var selected: String { L.native_genui_selected }
         /// A button whose action can't run where it is shown.
-        static var unavailable: String { localized("native.genui.unavailable", "Unavailable here") }
+        static var unavailable: String { L.native_genui_unavailable }
         /// A secret action whose form saved.
-        static var saved: String { localized("native.genui.saved", "Saved") }
+        static var saved: String { L.native_genui_saved }
         /// A plugin action whose plugin was set up, and its agent told.
-        static var setUp: String { localized("native.genui.setUp", "Set up") }
+        static var setUp: String { L.native_genui_setUp }
+        /// A handbook review whose pages were applied.
+        static var applied: String { L.native_genui_applied }
         /// An element whose action failed.
-        static var failed: String { localized("native.genui.failed", "Failed") }
+        static var failed: String { L.native_genui_failed }
         /// The outcome row a Gen UI action's message is drawn as, by what it
-        /// came to; `title` is the plugin's or the secret's name.
+        /// came to; `title` is the plugin's or the secret's name, or the
+        /// handbook pages'.
         static func result(_ result: GenUIActionResult) -> String {
             let title = result.title.flatMap { $0.isEmpty ? nil : $0 } ?? result.element
-            if result.isFailure { return localized("native.genui.result.failed", ["title": .text(title)], "\(title) failed") }
-            if result.isPlugin { return localized("native.genui.result.setUp", ["title": .text(title)], "\(title) set up") }
-            return localized("native.genui.result.saved", ["title": .text(title)], "\(title) saved")
+            if result.isFailure { return L.native_genui_result_failed(title: title) }
+            if result.isPlugin { return L.native_genui_result_setUp(title: title) }
+            if result.isHandbookApply { return L.native_genui_result_applied(title: title) }
+            return L.native_genui_result_saved(title: title)
         }
     }
 }
@@ -32,50 +36,49 @@ extension Strings {
     /// (`GenUISecretFormViewController`). Not in happy-app's catalogs: every
     /// language's are in `TranslationCatalog.nativeSources` (`genUISecretSources`).
     enum GenUISecret {
-        static var newTitle: String { localized("native.genuiSecret.newTitle", "New Secret") }
-        static var changeTitle: String { localized("native.genuiSecret.changeTitle", "Change Secret") }
-        static var addedTitle: String { localized("native.genuiSecret.addedTitle", "Secret Added") }
-        static var updatedTitle: String { localized("native.genuiSecret.updatedTitle", "Secret Updated") }
-        static var done: String { localized("native.genuiSecret.done", "Done") }
-        static var name: String { localized("native.genuiSecret.name", "Name") }
-        static let namePlaceholder = "stripe"
-        static var nameProblem: String { localized("native.genuiSecret.nameProblem", "2–32 characters: a lowercase letter, then lowercase letters, digits, _ or -.") }
-        static var checking: String { localized("native.genuiSecret.checking", "Checking for a secret with this name…") }
-        static var changes: String { localized("native.genuiSecret.changes", "A secret with this name exists. Saving changes it; a value left empty keeps what is stored.") }
-        static var managed: String { localized("native.genuiSecret.managed", "This secret is managed by Happy Agent and can’t be changed here.") }
-        static var description: String { localized("native.genuiSecret.description", "Description") }
-        static var descriptionPlaceholder: String { localized("native.genuiSecret.descriptionPlaceholder", "What these values are for") }
-        static var descriptionProblem: String { localized("native.genuiSecret.descriptionProblem", "Say what the secret is for, in at most 2,000 characters.") }
-        static var variables: String { localized("native.genuiSecret.variables", "Variables") }
-        static var variableName: String { localized("native.genuiSecret.variableName", "Variable name") }
-        static let variablePlaceholder = "API_KEY"
-        static var value: String { localized("native.genuiSecret.value", "Value") }
-        static var keepPlaceholder: String { localized("native.genuiSecret.keepPlaceholder", "Keep the stored value") }
-        static var valueMissing: String { localized("native.genuiSecret.valueMissing", "Needs a value") }
-        static var remove: String { localized("native.genuiSecret.remove", "Remove Variable") }
+        static var newTitle: String { L.native_genuiSecret_newTitle }
+        static var changeTitle: String { L.native_genuiSecret_changeTitle }
+        static var addedTitle: String { L.native_genuiSecret_addedTitle }
+        static var updatedTitle: String { L.native_genuiSecret_updatedTitle }
+        static var done: String { L.native_genuiSecret_done }
+        static var name: String { L.native_genuiSecret_name }
+        static var namePlaceholder: String { L.native_genUISecret_namePlaceholder }
+        static var nameProblem: String { L.native_genuiSecret_nameProblem }
+        static var checking: String { L.native_genuiSecret_checking }
+        static var changes: String { L.native_genuiSecret_changes }
+        static var managed: String { L.native_genuiSecret_managed }
+        static var description: String { L.native_genuiSecret_description }
+        static var descriptionPlaceholder: String { L.native_genuiSecret_descriptionPlaceholder }
+        static var descriptionProblem: String { L.native_genuiSecret_descriptionProblem }
+        static var variables: String { L.native_genuiSecret_variables }
+        static var variableName: String { L.native_genuiSecret_variableName }
+        static var variablePlaceholder: String { L.native_genUISecret_variablePlaceholder }
+        static var value: String { L.native_genuiSecret_value }
+        static var keepPlaceholder: String { L.native_genuiSecret_keepPlaceholder }
+        static var valueMissing: String { L.native_genuiSecret_valueMissing }
+        static var remove: String { L.native_genuiSecret_remove }
         static func removeNamed(_ name: String) -> String {
-            name.isEmpty ? remove : localized("native.genuiSecret.removeNamed", ["name": .text(name)], "Remove \(name)")
+            name.isEmpty ? remove : L.native_genuiSecret_removeNamed(name: name)
         }
-        static var add: String { localized("native.genuiSecret.add", "Add Variable") }
-        static var noVariables: String { localized("native.genuiSecret.noVariables", "Add at least one variable.") }
-        static var variableNameProblem: String { localized("native.genuiSecret.variableNameProblem", "Variable names are letters, digits and _, not starting with a digit.") }
-        static var variableTwice: String { localized("native.genuiSecret.variableTwice", "Each variable needs its own name.") }
-        static var valueProblem: String { localized("native.genuiSecret.valueProblem", "Type a value for every variable.") }
-        static var about: String { localized("native.genuiSecret.about", "Values go straight to your computer and are never shown to the agent. It is told the secret’s name and its variables.") }
-        static func added(_ name: String) -> String { localized("native.genuiSecret.added", ["name": .text(name)], "Added \(name)") }
-        static func updated(_ name: String) -> String { localized("native.genuiSecret.updated", ["name": .text(name)], "Updated \(name)") }
+        static var add: String { L.native_genuiSecret_add }
+        static var noVariables: String { L.native_genuiSecret_noVariables }
+        static var variableNameProblem: String { L.native_genuiSecret_variableNameProblem }
+        static var variableTwice: String { L.native_genuiSecret_variableTwice }
+        static var valueProblem: String { L.native_genuiSecret_valueProblem }
+        static var about: String { L.native_genuiSecret_about }
+        static func added(_ name: String) -> String { L.native_genuiSecret_added(name: name) }
+        static func updated(_ name: String) -> String { L.native_genuiSecret_updated(name: name) }
         static func told(_ names: [String]) -> String {
             let names = names.joined(separator: ", ")
-            return localized("native.genuiSecret.told", ["names": .text(names)],
-                             "The agent can now use \(names). It was told in its conversation; the values stay on your computer.")
+            return L.native_genuiSecret_told(names: names)
         }
-        static var failedTitle: String { localized("native.genuiSecret.failedTitle", "Couldn’t Save") }
-        static var stale: String { localized("native.genuiSecret.stale", "The secret changed since this form opened. It shows the secret as it is now; check it and save again.") }
-        static var exists: String { localized("native.genuiSecret.exists", "A secret with this name already exists. The form now changes it; check it and save again.") }
-        static var conflict: String { localized("native.genuiSecret.conflict", "The computer can’t save this here. The agent that asked may be gone, or the secret is managed elsewhere.") }
-        static var refused: String { localized("native.genuiSecret.refused", "The computer refused this form. Check the name, description and variables.") }
-        static var unavailable: String { localized("native.genuiSecret.unavailable", "This computer can’t save secrets from here.") }
-        static var failed: String { localized("native.genuiSecret.failed", "Couldn’t reach the computer. Your values are still in the form; try again.") }
+        static var failedTitle: String { L.native_genuiSecret_failedTitle }
+        static var stale: String { L.native_genuiSecret_stale }
+        static var exists: String { L.native_genuiSecret_exists }
+        static var conflict: String { L.native_genuiSecret_conflict }
+        static var refused: String { L.native_genuiSecret_refused }
+        static var unavailable: String { L.native_genuiSecret_unavailable }
+        static var failed: String { L.native_genuiSecret_failed }
     }
 }
 
@@ -104,127 +107,127 @@ extension Strings {
         static var failedTitle: String { Shared.failedTitle }
         static func added(_ name: String) -> String { Shared.added(name) }
         static func updated(_ name: String) -> String { Shared.updated(name) }
-        static let namePlaceholder = "Stripe API"
-        static let variablePlaceholder = "API_KEY"
+        static var namePlaceholder: String { L.native_genUIClusterSecret_namePlaceholder }
+        static var variablePlaceholder: String { L.native_genUIClusterSecret_variablePlaceholder }
         static let hostPlaceholder = "api.example.com"
         static let portsPlaceholder = "443"
         static let pathsPlaceholder = "/v1/"
-        static let methodsPlaceholder = "GET, POST"
-        static let headerPlaceholder = "Authorization"
-        static let prefixPlaceholder = "Bearer "
-        static let hostsPlaceholder = "github.com, *.example.com"
+        static var methodsPlaceholder: String { L.native_genUIClusterSecret_methodsPlaceholder }
+        static var headerPlaceholder: String { L.native_genUIClusterSecret_headerPlaceholder }
+        static var prefixPlaceholder: String { L.native_genUIClusterSecret_prefixPlaceholder }
+        static var hostsPlaceholder: String { L.native_genUIClusterSecret_hostsPlaceholder }
         static let sshPortsPlaceholder = "22"
         static let serverPlaceholder = "github.com"
-        static let knownHostPlaceholder = "github.com ssh-ed25519 AAAA…"
-        static let keyPlaceholder = "-----BEGIN OPENSSH PRIVATE KEY-----"
+        static var knownHostPlaceholder: String { L.native_genUIClusterSecret_knownHostPlaceholder }
+        static var keyPlaceholder: String { L.native_genUIClusterSecret_keyPlaceholder }
 
-        static var loading: String { localized("native.genuiClusterSecret.loading", "Loading the secret…") }
-        static var remove: String { localized("native.genuiClusterSecret.remove", "Remove") }
-        static var nameProblem: String { localized("native.genuiClusterSecret.nameProblem", "Give the secret a name of at most 100 characters, without spaces around it.") }
-        static var owner: String { localized("native.genuiClusterSecret.owner", "Owner") }
-        static var me: String { localized("native.genuiClusterSecret.me", "Personal") }
-        static var team: String { localized("native.genuiClusterSecret.team", "Team") }
-        static var ownerNote: String { localized("native.genuiClusterSecret.ownerNote", "A server secret can be granted to the server’s agents; yours only to your own.") }
-        static var ownerNoServer: String { localized("native.genuiClusterSecret.ownerNoServer", "Only people who manage the team’s secrets can add one for the team.") }
-        static var ownerNoMine: String { localized("native.genuiClusterSecret.ownerNoMine", "Your role can’t add secrets of your own here.") }
-        static var ownerProblem: String { localized("native.genuiClusterSecret.ownerProblem", "You don’t have permission to add these secrets.") }
-        static var loadFailed: String { localized("native.genuiClusterSecret.loadFailed", "Couldn’t open this form. Close it and try again.") }
+        static var loading: String { L.native_genuiClusterSecret_loading }
+        static var remove: String { L.native_genuiClusterSecret_remove }
+        static var nameProblem: String { L.native_genuiClusterSecret_nameProblem }
+        static var owner: String { L.native_genuiClusterSecret_owner }
+        static var me: String { L.native_genuiClusterSecret_me }
+        static var team: String { L.native_genuiClusterSecret_team }
+        static var ownerNote: String { L.native_genuiClusterSecret_ownerNote }
+        static var ownerNoServer: String { L.native_genuiClusterSecret_ownerNoServer }
+        static var ownerNoMine: String { L.native_genuiClusterSecret_ownerNoMine }
+        static var ownerProblem: String { L.native_genuiClusterSecret_ownerProblem }
+        static var loadFailed: String { L.native_genuiClusterSecret_loadFailed }
         /// Moving a stored secret to `owner`: the action's words and what it means.
         static func move(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
-            owner == .team ? localized("native.genuiClusterSecret.moveTeam", "Move to Team") : localized("native.genuiClusterSecret.moveMe", "Make personal")
+            owner == .team ? L.native_genuiClusterSecret_moveTeam : L.native_genuiClusterSecret_moveMe
         }
         static func moveAbout(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
             owner == .team
-                ? localized("native.genuiClusterSecret.moveTeamAbout", "The server’s agents can be granted it, and people who manage the server’s secrets can change it. Its values stay as they are.")
-                : localized("native.genuiClusterSecret.moveMeAbout", "It becomes yours: only your own agents can be granted it. Its values stay as they are.")
+                ? L.native_genuiClusterSecret_moveTeamAbout
+                : L.native_genuiClusterSecret_moveMeAbout
         }
-        static var moveFailed: String { localized("native.genuiClusterSecret.moveFailed", "Couldn’t move this secret") }
-        static func moved(_ name: String) -> String { localized("native.genuiClusterSecret.moved", ["name": .text(name)], "Moved \(name)") }
-        static var movedTold: String { localized("native.genuiClusterSecret.movedTold", "Its values are unchanged. The agent that asked has been told.") }
-        static var missing: String { localized("native.genuiClusterSecret.missing", "This secret is gone, or you can’t see it.") }
-        static var alreadyOwned: String { localized("native.genuiClusterSecret.alreadyOwned", "It already belongs there.") }
-        static var uses: String { localized("native.genuiClusterSecret.uses", "Used for") }
+        static var moveFailed: String { L.native_genuiClusterSecret_moveFailed }
+        static func moved(_ name: String) -> String { L.native_genuiClusterSecret_moved(name: name) }
+        static var movedTold: String { L.native_genuiClusterSecret_movedTold }
+        static var missing: String { L.native_genuiClusterSecret_missing }
+        static var alreadyOwned: String { L.native_genuiClusterSecret_alreadyOwned }
+        static var uses: String { L.native_genuiClusterSecret_uses }
         static func use(_ use: String) -> String {
             switch use {
-            case "egress": localized("native.genuiClusterSecret.use.egress", "Web requests")
-            case "mcp": localized("native.genuiClusterSecret.use.mcp", "MCP servers")
-            case "ssh": localized("native.genuiClusterSecret.use.ssh", "SSH")
-            case "git": localized("native.genuiClusterSecret.use.git", "Git")
-            case "environment": localized("native.genuiClusterSecret.use.environment", "Environment variables")
+            case "egress": L.native_genuiClusterSecret_use_egress
+            case "mcp": L.native_genuiClusterSecret_use_mcp
+            case "ssh": L.native_genuiClusterSecret_use_ssh
+            case "git": L.native_genuiClusterSecret_use_git
+            case "environment": L.native_genuiClusterSecret_use_environment
             default: use
             }
         }
-        static var usesProblem: String { localized("native.genuiClusterSecret.usesProblem", "Choose at least one use.") }
-        static var targets: String { localized("native.genuiClusterSecret.targets", "Where it is sent") }
-        static var addTarget: String { localized("native.genuiClusterSecret.addTarget", "Add Host") }
-        static var targetsProblem: String { localized("native.genuiClusterSecret.targetsProblem", "Every host needs a name, and ports are numbers from 1 to 65535.") }
-        static var targetsNote: String { localized("native.genuiClusterSecret.targetsNote", "Only requests to these hosts get the headers. Ports, paths and methods are optional and comma-separated.") }
-        static var headers: String { localized("native.genuiClusterSecret.headers", "Headers") }
-        static var addHeader: String { localized("native.genuiClusterSecret.addHeader", "Add Header") }
-        static var headersProblem: String { localized("native.genuiClusterSecret.headersProblem", "Every header needs a name.") }
-        static var headersNote: String { localized("native.genuiClusterSecret.headersNote", "The proxy adds each header with its value to the request; the agent never sees the value.") }
-        static var portsLabel: String { localized("native.genuiClusterSecret.portsLabel", "Ports") }
-        static var pathsLabel: String { localized("native.genuiClusterSecret.pathsLabel", "Paths") }
-        static var methodsLabel: String { localized("native.genuiClusterSecret.methodsLabel", "Methods") }
-        static var prefixLabel: String { localized("native.genuiClusterSecret.prefixLabel", "Prefix") }
+        static var usesProblem: String { L.native_genuiClusterSecret_usesProblem }
+        static var targets: String { L.native_genuiClusterSecret_targets }
+        static var addTarget: String { L.native_genuiClusterSecret_addTarget }
+        static var targetsProblem: String { L.native_genuiClusterSecret_targetsProblem }
+        static var targetsNote: String { L.native_genuiClusterSecret_targetsNote }
+        static var headers: String { L.native_genuiClusterSecret_headers }
+        static var addHeader: String { L.native_genuiClusterSecret_addHeader }
+        static var headersProblem: String { L.native_genuiClusterSecret_headersProblem }
+        static var headersNote: String { L.native_genuiClusterSecret_headersNote }
+        static var portsLabel: String { L.native_genuiClusterSecret_portsLabel }
+        static var pathsLabel: String { L.native_genuiClusterSecret_pathsLabel }
+        static var methodsLabel: String { L.native_genuiClusterSecret_methodsLabel }
+        static var prefixLabel: String { L.native_genuiClusterSecret_prefixLabel }
         static func valueOf(_ name: String) -> String {
-            name.isEmpty ? Shared.value : localized("native.genuiClusterSecret.valueOf", ["name": .text(name)], "Value of \(name)")
+            name.isEmpty ? Shared.value : L.native_genuiClusterSecret_valueOf(name: name)
         }
-        static var sshHosts: String { localized("native.genuiClusterSecret.sshHosts", "Hosts") }
-        static var hostsProblem: String { localized("native.genuiClusterSecret.hostsProblem", "Name at least one host.") }
-        static var portProblem: String { localized("native.genuiClusterSecret.portProblem", "Ports are numbers from 1 to 65535.") }
-        static var server: String { localized("native.genuiClusterSecret.server", "Server") }
-        static var serverProblem: String { localized("native.genuiClusterSecret.serverProblem", "Name the Git server.") }
-        static var method: String { localized("native.genuiClusterSecret.method", "Sign in with") }
+        static var sshHosts: String { L.native_genuiClusterSecret_sshHosts }
+        static var hostsProblem: String { L.native_genuiClusterSecret_hostsProblem }
+        static var portProblem: String { L.native_genuiClusterSecret_portProblem }
+        static var server: String { L.native_genuiClusterSecret_server }
+        static var serverProblem: String { L.native_genuiClusterSecret_serverProblem }
+        static var method: String { L.native_genuiClusterSecret_method }
         static func method(_ method: Method) -> String {
             switch method {
-            case .sshKey: localized("native.genuiClusterSecret.method.sshKey", "SSH Key")
-            case .password: localized("native.genuiClusterSecret.method.password", "Password")
-            case .token: localized("native.genuiClusterSecret.method.token", "Token")
+            case .sshKey: L.native_genuiClusterSecret_method_sshKey
+            case .password: L.native_genuiClusterSecret_method_password
+            case .token: L.native_genuiClusterSecret_method_token
             }
         }
         static func methodNote(_ method: Method) -> String {
             switch method {
-            case .sshKey: localized("native.genuiClusterSecret.methodNote.sshKey", "Git connects over SSH with the key below.")
-            case .password: localized("native.genuiClusterSecret.methodNote.password", "Git signs in over HTTPS with this username and a password.")
-            case .token: localized("native.genuiClusterSecret.methodNote.token", "Git signs in over HTTPS with a token; the username is optional.")
+            case .sshKey: L.native_genuiClusterSecret_methodNote_sshKey
+            case .password: L.native_genuiClusterSecret_methodNote_password
+            case .token: L.native_genuiClusterSecret_methodNote_token
             }
         }
-        static var access: String { localized("native.genuiClusterSecret.access", "Access") }
+        static var access: String { L.native_genuiClusterSecret_access }
         static func operation(_ operation: String) -> String {
             switch operation {
-            case "read": localized("native.genuiClusterSecret.operation.read", "Read")
-            case "write": localized("native.genuiClusterSecret.operation.write", "Write")
-            case "sign": localized("native.genuiClusterSecret.operation.sign", "Sign commits")
+            case "read": L.native_genuiClusterSecret_operation_read
+            case "write": L.native_genuiClusterSecret_operation_write
+            case "sign": L.native_genuiClusterSecret_operation_sign
             default: operation
             }
         }
-        static var valuesNote: String { localized("native.genuiClusterSecret.valuesNote", "Typed once and sent straight to Happy Cloud. The agent never sees it.") }
-        static var knownHosts: String { localized("native.genuiClusterSecret.knownHosts", "Known hosts") }
-        static var addKnownHost: String { localized("native.genuiClusterSecret.addKnownHost", "Add Known Host") }
-        static var knownHostsNote: String { localized("native.genuiClusterSecret.knownHostsNote", "Optional known_hosts lines to pin the server’s key.") }
-        static var keyNote: String { localized("native.genuiClusterSecret.keyNote", "Paste the private key; a passphrase is optional. Happy Cloud keeps it and derives the public key.") }
-        static var portLabel: String { localized("native.genuiClusterSecret.portLabel", "Port") }
-        static var usernameLabel: String { localized("native.genuiClusterSecret.usernameLabel", "Username") }
-        static var reposLabel: String { localized("native.genuiClusterSecret.reposLabel", "Repos") }
-        static var passphraseLabel: String { localized("native.genuiClusterSecret.passphraseLabel", "Passphrase") }
-        static var optional: String { localized("native.genuiClusterSecret.optional", "Optional") }
-        static var portPlaceholder: String { localized("native.genuiClusterSecret.portPlaceholder", "Default") }
-        static func usernamePlaceholder(_ method: Method) -> String { method == .token ? optional : "git" }
-        static var reposPlaceholder: String { localized("native.genuiClusterSecret.reposPlaceholder", "owner/repo, all when empty") }
+        static var valuesNote: String { L.native_genuiClusterSecret_valuesNote }
+        static var knownHosts: String { L.native_genuiClusterSecret_knownHosts }
+        static var addKnownHost: String { L.native_genuiClusterSecret_addKnownHost }
+        static var knownHostsNote: String { L.native_genuiClusterSecret_knownHostsNote }
+        static var keyNote: String { L.native_genuiClusterSecret_keyNote }
+        static var portLabel: String { L.native_genuiClusterSecret_portLabel }
+        static var usernameLabel: String { L.native_genuiClusterSecret_usernameLabel }
+        static var reposLabel: String { L.native_genuiClusterSecret_reposLabel }
+        static var passphraseLabel: String { L.native_genuiClusterSecret_passphraseLabel }
+        static var optional: String { L.native_genuiClusterSecret_optional }
+        static var portPlaceholder: String { L.native_genuiClusterSecret_portPlaceholder }
+        static func usernamePlaceholder(_ method: Method) -> String { method == .token ? optional : L.native_genUIClusterSecret_usernamePlaceholder }
+        static var reposPlaceholder: String { L.native_genuiClusterSecret_reposPlaceholder }
         static var passwordPlaceholder: String { method(.password) }
         static var tokenPlaceholder: String { method(.token) }
         static var passphrasePlaceholder: String { optional }
-        static var variablesProblem: String { localized("native.genuiClusterSecret.variablesProblem", "Variable names are letters, digits and _, not starting with a digit, each its own.") }
-        static var about: String { localized("native.genuiClusterSecret.about", "Values go straight to Happy Cloud and are never shown to the agent. It is granted the secret and told its name.") }
-        static var moves: String { localized("native.genuiClusterSecret.moves", "This changes where the values go, so type each one again.") }
-        static var changes: String { localized("native.genuiClusterSecret.changes", "Saving changes this stored secret; a value left empty keeps what is stored.") }
-        static var resaving: String { localized("native.genuiClusterSecret.resaving", "This form saved this secret before. Saving changes it again, with every value typed again.") }
-        static var told: String { localized("native.genuiClusterSecret.told", "The agent can now use it. It was told in its conversation; the values stay in Happy Cloud.") }
-        static var toldUngranted: String { localized("native.genuiClusterSecret.toldUngranted", "The secret is saved. The agent was told, but couldn’t be granted it; grant it from the secret’s page.") }
-        static var failed: String { localized("native.genuiClusterSecret.failed", "Couldn’t reach Happy Cloud. Your values are still in the form; try again.") }
-        static var noOrigin: String { localized("native.genuiClusterSecret.noOrigin", "The agent that asked for this secret is gone, so it can’t be granted. Ask again from its conversation.") }
-        static var forbidden: String { localized("native.genuiClusterSecret.forbidden", "You can’t save this secret here.") }
-        static var unavailable: String { localized("native.genuiClusterSecret.unavailable", "This artifact can’t save secrets anymore.") }
+        static var variablesProblem: String { L.native_genuiClusterSecret_variablesProblem }
+        static var about: String { L.native_genuiClusterSecret_about }
+        static var moves: String { L.native_genuiClusterSecret_moves }
+        static var changes: String { L.native_genuiClusterSecret_changes }
+        static var resaving: String { L.native_genuiClusterSecret_resaving }
+        static var told: String { L.native_genuiClusterSecret_told }
+        static var toldUngranted: String { L.native_genuiClusterSecret_toldUngranted }
+        static var failed: String { L.native_genuiClusterSecret_failed }
+        static var noOrigin: String { L.native_genuiClusterSecret_noOrigin }
+        static var forbidden: String { L.native_genuiClusterSecret_forbidden }
+        static var unavailable: String { L.native_genuiClusterSecret_unavailable }
     }
 }

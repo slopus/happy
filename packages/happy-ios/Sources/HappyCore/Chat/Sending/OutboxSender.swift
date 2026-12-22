@@ -30,9 +30,11 @@ public struct OutboxSender: ChatSending {
     public let sync: LegacySyncEngine
     public let filesDirectory: URL
     public let spawnRequests: SpawnRequests
+    private let reviewProgress: ReviewProgress?
 
     /// Uses this account's store, active sync engine and private files directory.
-    public init(store: LocalStore, sync: LegacySyncEngine, filesDirectory: URL, spawnRequests: SpawnRequests = SpawnRequests()) {
+    public init(store: LocalStore, sync: LegacySyncEngine, filesDirectory: URL, spawnRequests: SpawnRequests = SpawnRequests(), reviewProgress: ReviewProgress? = ReviewProgress.device) {
+        self.reviewProgress = reviewProgress
         self.store = store
         self.sync = sync
         self.filesDirectory = filesDirectory
@@ -111,6 +113,7 @@ public struct OutboxSender: ChatSending {
     public func send(_ message: OutgoingMessage, sessionId: String, admitting: (@Sendable (SessionRecord?) -> String?)?) async throws -> String {
         let draftStamp = try store.composerState(sessionId: sessionId).values["draftUpdatedAt"]
         let id = try await sync.accept(message, sessionId: sessionId, filesDirectory: filesDirectory, admitting: admitting)
+        reviewProgress?.acceptedSend()
         // sync.ts `releaseSpawnedSession`: a session written to is no longer
         // an abandoned start.
         await spawnRequests.release(sessionId: sessionId)

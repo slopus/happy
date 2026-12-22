@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import HappyWire
 import XCTest
@@ -49,7 +50,7 @@ final class PluginsTests: XCTestCase {
     /// gone once the server stops saying so. A server that doesn't say, as
     /// deployed before plugins, never shows it; nor does a computer.
     func testThePluginsRowFollowsTheServersCapability() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("plugins-row-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("plugins-row-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         @Sendable func lists(_ snapshot: HomeSnapshot) -> Bool { snapshot.allRows.contains { $0.targetKind == "plugins" } }
         let transport = TeamFixture()

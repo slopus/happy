@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">Выберите модели для всех на этом сервере. Доступом управляет плагин %1$s. Использование оплачивается из кредитов Happy сервера.</string>
+    <string name="cloud_plugin_add">Добавить провайдера</string>
+    <string name="cloud_plugin_remove">Удалить провайдера</string>
+    <string name="cloud_plugin_remove_title">Удалить %1$s?</string>
+    <string name="cloud_plugin_remove_body">Его модели исчезнут из выбора моделей у всех. Плагин %1$s останется установленным.</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="one">%1$d модель</item>
+        <item quantity="few">%1$d модели</item>
+        <item quantity="many">%1$d моделей</item>
+        <item quantity="other">%1$d модели</item>
+    </plurals>
+</resources>

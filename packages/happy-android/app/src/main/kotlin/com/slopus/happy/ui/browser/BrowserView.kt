@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,18 +49,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.ProfileStore
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.slopus.happy.R
+import com.slopus.happy.ui.components.StartedEffect
+import com.slopus.happy.ui.tablet.HoldsSidewaysDrags
+import com.slopus.happy.spaces.visibleRetryDelay
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.browser.Browser
 import com.slopus.happy.browser.BrowserCompute
@@ -217,11 +219,20 @@ internal object WebViewProxyOverride {
  * The in-app browser's page (iOS's `BrowserViewController`, 34aa464e1): a
  * page that reaches everything through the computer, never the phone's
  * network. It fills its place, the loading bar ([BrowserProgressBar]) on
- * its top edge, and pulling it down reloads. A page that doesn't open is
+ * its top edge. Nothing of the app's sits between the page and its
+ * touches or its frames: no pull to reload (a page that never scrolls, a
+ * map, a sheet, would lose every downward drag to it), no glass over it
+ * ([com.slopus.happy.ui.artifacts.PlaceScaffold]'s `solid`) and no swipe
+ * back from inside ([HoldsSidewaysDrags]): a map's pan stays the map's. A page that doesn't open is
  * covered by the error page ([BrowserFailurePage]), whose Try Again loads
  * the address that failed; with no way to route it (no connection, a
  * WebView without proxy support) no page is made at all. Its buttons are
  * [BrowserControls] over the same [state], in whichever bar holds them.
+ *
+ * Not built yet: Telegram's minimised mini
+ * app. Swiped down, the page would fold to a strip over the conversation's
+ * composer, its WebView alive, and open again as it was; until then a page
+ * closed is gone, its profile with it.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -248,7 +259,13 @@ fun BrowserView(
     app: BrowserAppMode? = null,
     /** An agent's page: closed while its compute is gone, opened again when it is back. */
     compute: BrowserComputeWatch? = null,
+    /** A Space fills its own window with only its host's Back button. */
+    spaceInsets: SpaceInsets? = null,
 ) {
+    val embedded = app == null && spaceInsets == null
+    // A page's sideways drags are its own: the shell's swipe back never takes them.
+    HoldsSidewaysDrags()
+    val recoveringSpace = spaceInsets != null && SpaceLoadRecovery(state, spaceInsets)
     state.artifactLink = artifactLink
     val colors = HappyTheme.colors
     var pageSession by remember { mutableStateOf<BrowserProxy.Page?>(null) }
@@ -318,6 +335,13 @@ fun BrowserView(
     LaunchedEffect(shown) {
         shown ?: return@LaunchedEffect
         // A profile of its own where WebView has them: its own cookies, storage and proxy credential.
+        // Keep viewer credentials and storage separate between live and preview. Insets can also
+        // be applied on commit and finish when document-start scripting is unavailable.
+        if (shown.scope is BrowserProxy.Scope.Space && (!WebViewProfiles.supported || spaceInsets == null)) {
+            unsupported = true
+            state.fail(BrowserProblem.Other(unsupportedText), null)
+            return@LaunchedEffect
+        }
         val opened = Browser.proxy.open(shown.scope, isolated = WebViewProfiles.supported)
         var acquired = false
         try {
@@ -364,7 +388,7 @@ fun BrowserView(
         onDispose { view?.onPause() }
     }
 
-    PageBackHandler(enabled = app == null && state.takesBack && started) { state.goBack() }
+    PageBackHandler(enabled = embedded && state.takesBack && started) { state.goBack() }
 
     // The WebView is see-through: WebView takes its background only once, so what is under the page is drawn here.
     Box(modifier.fillMaxSize().background(if (state.bare) Color.White else colors.surface).testTag(BrowserTags.BROWSER)) {
@@ -388,36 +412,27 @@ fun BrowserView(
                                 credentials = if (session.isolated) session.username to session.password else Browser.proxy.webUsername to Browser.proxy.webPassword,
                                 onElsewhere = { elsewhere(it) },
                                 app = app,
+                                spaceInsets = spaceInsets,
                             )
                             app?.prepare(this, shown.url)
+                            if (shown.scope is BrowserProxy.Scope.Space) spaceInsets?.prepare(this, shown.url)
                         }
-                        SwipeRefreshLayout(ctx).apply {
-                            setColorSchemeColors(colors.text.toArgb())
-                            setProgressBackgroundColorSchemeColor(colors.surfaceHigh.toArgb())
-                            isEnabled = app == null
-                            setOnRefreshListener {
-                                state.refreshing = true
-                                state.pulled()
-                            }
-                            // Matching its parent, never wrapping its content: WebView gives a page whose height wraps no viewport, so vh, svh and dvh are 0.
-                            addView(web, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                            state.web = web
-                            state.load(state.opening() ?: shown.url, web)
-                        }
+                        // Matching its parent, never wrapping its content: WebView gives a page whose height wraps no viewport, so vh, svh and dvh are 0.
+                        web.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        state.web = web
+                        state.load(state.opening() ?: shown.url, web)
+                        web
                     },
-                    update = { layout -> if (layout.isRefreshing != state.refreshing) layout.isRefreshing = state.refreshing },
-                    onRelease = { layout ->
-                        val view = layout.getChildAt(1) as? WebView ?: layout.getChildAt(0) as? WebView
-                        if (view != null) {
-                            view.stopLoading()
-                            val profile = WebViewProfiles.of(view)
-                            if (state.web === view) state.web = null
-                            app?.released(view)
-                            view.destroy()
-                            profile?.let(WebViewProfiles::delete)
-                        }
+                    onRelease = { view ->
+                        view.stopLoading()
+                        val profile = WebViewProfiles.of(view)
+                        if (state.web === view) state.web = null
+                        app?.released(view)
+                        spaceInsets?.released(view)
+                        view.destroy()
+                        profile?.let(WebViewProfiles::delete)
                     },
-                    modifier = Modifier.fillMaxSize().then(if (app == null) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier).testTag(BrowserTags.WEB),
+                    modifier = Modifier.fillMaxSize().then(if (embedded) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier).testTag(BrowserTags.WEB),
                 )
             }
         }
@@ -430,7 +445,11 @@ fun BrowserView(
             exit = ExitTransition.None,
         ) {
             failure[0]?.let {
-                BrowserFailurePage(
+                if (spaceInsets != null) {
+                    Box(Modifier.fillMaxSize().background(colors.surface), contentAlignment = Alignment.Center) {
+                        com.slopus.happy.ui.artifacts.PlaceMessage(stringResource(if (recoveringSpace) R.string.spaces_retrying else R.string.spaces_unavailable))
+                    }
+                } else BrowserFailurePage(
                     problem = it,
                     computer = computer,
                     host = BrowserState.address(state.failedUrl),
@@ -439,12 +458,78 @@ fun BrowserView(
                 )
             }
         }
-        BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
+        if (spaceInsets == null) BrowserProgressBar(state.progress, onFaded = state::faded, modifier = Modifier.align(Alignment.TopStart))
         state.cantOpen?.let { refused ->
             val (title, message) = browserProblemWords(refused, computer, null)
             HappyAlert(Alert(title, message, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { state.cantOpen = null })
         }
     }
+}
+
+/** An entry that immediately navigates away is not proof that the broken secondary page recovered. */
+internal class SpaceRecoveryBudget {
+    private var entryFailures by mutableIntStateOf(0)
+    private var secondaryFailures by mutableIntStateOf(0)
+
+    // An identical failure may arrive again before Compose draws the intervening load.
+    val attempts get() = entryFailures + secondaryFailures
+
+    fun nextDelay(secondary: Boolean): Long? = when {
+        !secondary -> visibleRetryDelay(entryFailures)
+        secondaryFailures < 2 -> visibleRetryDelay(secondaryFailures)
+        else -> null
+    }
+
+    fun retried(secondary: Boolean) {
+        if (secondary) secondaryFailures++ else entryFailures++
+    }
+
+    /** The caller cancels this wait on navigation, another failure, or leaving the foreground. */
+    suspend fun loaded() {
+        entryFailures = 0
+        if (secondaryFailures == 0) return
+        delay(10_000)
+        secondaryFailures = 0
+    }
+}
+
+/** Retry only while the exact failed document is current. Never replay an SDK request. */
+@Composable
+private fun SpaceLoadRecovery(state: BrowserState, insets: SpaceInsets): Boolean {
+    val budget = remember(state) { SpaceRecoveryBudget() }
+    val problem = state.problem
+    val address = state.failedUrl
+    val generation = state.generation
+    val view = state.web
+    val entry = state.page?.url
+    val secondary = address != null && entry != null && address != entry
+    val wait = if (problem?.recoverSpaceDocument(address, entry) == true) budget.nextDelay(secondary) else null
+    StartedEffect(state, problem, address, generation, view, state.loading, entry, state.currentUrl, budget.attempts) {
+        if (problem == null && !state.loading && view != null) budget.loaded()
+        if (problem is BrowserProblem.Http && problem.status in setOf(401, 403, 404, 410) && address == entry) {
+            insets.documentRefused(problem.status)
+            return@StartedEffect
+        }
+        if (wait == null) return@StartedEffect
+        delay(wait)
+        if (state.web === view && state.problem == problem && state.failedUrl == address && state.generation == generation &&
+            state.page?.url == entry && !state.loading) {
+            budget.retried(secondary)
+            state.retry()
+        }
+    }
+    return wait != null
+}
+
+/** A missing secondary page is recoverable via the known entry. An unavailable entry is terminal. */
+internal fun BrowserProblem.recoverSpaceDocument(address: String?, entry: String?): Boolean =
+    retrySpaceDocument() || (this is BrowserProblem.Http && entry != null && address != null && address != entry)
+
+internal fun BrowserProblem.retrySpaceDocument() = when (this) {
+    is BrowserProblem.Http -> status in 500..599 || status == 408 || status == 429
+    BrowserProblem.NoNetwork, BrowserProblem.ComputerUnreachable, BrowserProblem.ServerNotResponding,
+    BrowserProblem.TimedOut, BrowserProblem.HostNotFound -> true
+    else -> false
 }
 
 /** Whether the phone has a network at all (iOS's `LinkState.waitingForNetwork`, inverted), following changes. */
@@ -508,6 +593,7 @@ private class BrowserClient(
     private val credentials: Pair<String, String>,
     private val onElsewhere: (String) -> Unit,
     private val app: BrowserAppMode? = null,
+    private val spaceInsets: SpaceInsets? = null,
 ) : WebViewClient() {
     private var answered = 0
 
@@ -529,6 +615,13 @@ private class BrowserClient(
         if (cloudInviteNavigation(url) { request.isForMainFrame && (request.hasGesture() || request.isRedirect || view.copyBackForwardList().size == 0) }) return true
         // A share link tapped on any page opens in the app as the Happy URL it carries (desktop 5a4c075c).
         if (request.isForMainFrame && com.slopus.happy.agent.HappyShareLinks.parse(url) != null) {
+            if (request.hasGesture()) onElsewhere(url)
+            return true
+        }
+        // So does a Happy Cloud server's web app link to what it holds, from any page but that web app's own.
+        if (request.isForMainFrame && com.slopus.happy.agent.CloudWebLinks.parse(url) != null &&
+            BrowserPolicy.Authority.of(url) != BrowserPolicy.Authority.of(page.url)
+        ) {
             if (request.hasGesture()) onElsewhere(url)
             return true
         }
@@ -561,6 +654,7 @@ private class BrowserClient(
     /** Once the page's first frame is up: what shows under it ([ground]). */
     override fun onPageCommitVisible(view: WebView, url: String?) {
         app?.loaded(view)
+        spaceInsets?.loaded(view)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
             WebViewCompat.postVisualStateCallback(view, 0) { ground(view) }
         } else {
@@ -572,6 +666,7 @@ private class BrowserClient(
 
     override fun onPageFinished(view: WebView, url: String?) {
         app?.loaded(view)
+        spaceInsets?.loaded(view)
         state.finished()
         ground(view)
     }
@@ -590,7 +685,7 @@ private class BrowserClient(
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        if (request.isForMainFrame) state.failed(error.errorCode, error.description?.toString().orEmpty(), request.url.toString())
+        if (request.isForMainFrame && (spaceInsets == null || state.web === view)) state.failed(error.errorCode, error.description?.toString().orEmpty(), request.url.toString())
     }
 
     /**
@@ -602,6 +697,11 @@ private class BrowserClient(
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
         if (!request.isForMainFrame) return
         val headers = response.responseHeaders.orEmpty().mapKeys { it.key.lowercase() }
+        if (spaceInsets != null) {
+            // Do not treat a daemon's JSON or HTML error as a successfully loaded Space.
+            if (state.web === view) state.fail(BrowserProblem.Http(response.statusCode), request.url.toString())
+            return
+        }
         val hasBody = !response.mimeType.isNullOrEmpty() && headers["content-length"]?.trim() != "0"
         state.answered(response.statusCode, headers["x-happy-proxy-error"], hasBody, response.reasonPhrase, request.url.toString())
     }

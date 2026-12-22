@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <style>
+        html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+        /* Desktop's stage: the canvas fills it, and every touch turns, moves or brings the model closer. */
+        #stage { position: fixed; inset: 0; display: flex; touch-action: none; }
+        /* Desktop's model-viewer.css. */
+        .happy-model-viewer__canvas { display: block; flex: 1 1 0%; width: 100%; height: 100%; outline: none; }
+    </style>
+</head>
+<body>
+    <div id="stage" role="group"></div>
+    <script type="module" src="js/viewer.js"></script>
+</body>
+</html>

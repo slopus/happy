@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 
 /**
  * What a request to the agent is for. JSON and the stream share the main
@@ -68,6 +69,10 @@ internal class TailcatClients<C : Any>(
     /** Blocking: the relay pinged and replaced only if it doesn't answer, direct paths probed. */
     private val check: (C) -> Unit = {},
     private val checkEveryMillis: Long = CHECK_EVERY_MILLIS,
+    /** Where watches wait and checks run; a test passes its own dispatcher with [now] on the same clock. */
+    private val watchContext: CoroutineContext = Dispatchers.IO,
+    /** Milliseconds on a monotonic clock, the one [watchContext]'s delays keep. */
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     /** One client's place: connected, reset and connected again on its own. */
     inner class Slot internal constructor(val category: RequestCategory, val index: Int) {
@@ -107,7 +112,7 @@ internal class TailcatClients<C : Any>(
     private val slots = mutableListOf<Slot>()
     private var closed = false
     /** Watches and their checks; cancelled by [close]. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + watchContext)
 
     /** A client for [category], connected; waits while its slot connects. */
     suspend fun lease(category: RequestCategory): Lease {
@@ -232,7 +237,5 @@ internal class TailcatClients<C : Any>(
 
         /** The event stream's silence before its client is checked: the agent's heartbeat comes every 15 s. */
         const val STREAM_QUIET_MILLIS = 20_000L
-
-        private fun now(): Long = System.nanoTime() / 1_000_000
     }
 }

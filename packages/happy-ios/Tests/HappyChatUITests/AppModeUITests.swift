@@ -14,6 +14,7 @@ final class AppModeUITests: XCTestCase {
         _ = skipsQuiescence
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
     }
 
     private func keep(_ name: String) {
@@ -66,6 +67,15 @@ final class AppModeUITests: XCTestCase {
     private var hud: XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'mode='")).firstMatch }
 
     private func hudText() -> String { hud.exists ? hud.label : "" }
+
+    /// The page reports its own CSS safe-area insets in top/right/bottom/left order.
+    private func safeFrame(in window: CGRect) throws -> CGRect {
+        let line = try XCTUnwrap(hudText().split(separator: "\n").first { $0.hasPrefix("safe=") })
+        let insets = try line.dropFirst("safe=".count).split(separator: ",").map { try XCTUnwrap(Double($0)) }
+        XCTAssertEqual(insets.count, 4)
+        guard insets.count == 4 else { return .zero }
+        return window.inset(by: UIEdgeInsets(top: insets[0], left: insets[3], bottom: insets[2], right: insets[1]))
+    }
 
     private func swipe(from: CGVector, to: CGVector) {
         let window = app.windows.firstMatch
@@ -176,6 +186,14 @@ final class AppModeUITests: XCTestCase {
         let before = window.frame
         resize(window: before, to: CGPoint(x: screen.width * 0.72, y: screen.height * 0.78))
         print("APP_MODE window \(before) -> \(window.frame) on \(screen)")
+        XCTAssertLessThan(window.frame.width, before.width, "the app is still full screen")
+        // The chat stays at the latest message on resize. In a short
+        // window the notes can push the game's card above the visible chat.
+        let card = app.buttons["Open Dot Chase"]
+        if !card.isHittable {
+            swipe(from: CGVector(dx: 0.5, dy: 0.25), to: CGVector(dx: 0.5, dy: 0.75))
+        }
+        XCTAssertTrue(card.isHittable, "the game's card is out of reach after resizing")
         openFromCard(shot: "windowed-card-landscape")
         XCTAssertTrue(appScreen.waitForExistence(timeout: 15))
         // Before the page paints: black, never white.
@@ -218,11 +236,12 @@ final class AppModeUITests: XCTestCase {
 
         openGame("top-end")
         var window = app.windows.firstMatch.frame
+        var safe = try safeFrame(in: window)
         print("APP_MODE top-end: \(closeLine) | \(hudText()) | button \(close.frame) in \(window)")
-        XCTAssertTrue(closeLine.hasPrefix("close=top-end rect=\(Int(window.width) - 48),0,48,48"), closeLine)
+        XCTAssertTrue(closeLine.hasPrefix("close=top-end rect=\(Int(safe.maxX - window.minX) - 48),\(Int(safe.minY - window.minY)),48,48"), closeLine)
         XCTAssertTrue(closeLine.contains("happyApp=object"), closeLine)
-        XCTAssertEqual(close.frame.maxX, window.maxX - 8, accuracy: 1)
-        XCTAssertEqual(close.frame.minY, window.minY + 8, accuracy: 1)
+        XCTAssertEqual(close.frame.maxX, safe.maxX - 8, accuracy: 1)
+        XCTAssertEqual(close.frame.minY, safe.minY + 8, accuracy: 1)
         keep("close-top-end-\(landscape)")
         // The page's own exit: `happyApp.close()`.
         app.buttons["Exit game"].tap()
@@ -230,10 +249,11 @@ final class AppModeUITests: XCTestCase {
 
         openGame("bottom-start")
         window = app.windows.firstMatch.frame
+        safe = try safeFrame(in: window)
         print("APP_MODE bottom-start: \(closeLine) | \(hudText()) | button \(close.frame) in \(window)")
-        XCTAssertTrue(closeLine.hasPrefix("close=bottom-start rect=0,"), closeLine)
-        XCTAssertEqual(close.frame.minX, window.minX + 8, accuracy: 1)
-        XCTAssertGreaterThan(close.frame.minY, window.midY)
+        XCTAssertTrue(closeLine.hasPrefix("close=bottom-start rect=\(Int(safe.minX - window.minX)),\(Int(safe.maxY - window.minY) - 48),48,48"), closeLine)
+        XCTAssertEqual(close.frame.minX, safe.minX + 8, accuracy: 1)
+        XCTAssertEqual(close.frame.maxY, safe.maxY - 8, accuracy: 1)
         keep("close-bottom-start-\(landscape)")
         close.tap()
         XCTAssertTrue(appScreen.waitForNonExistence(timeout: 5))

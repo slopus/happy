@@ -55,6 +55,7 @@
     <string name="artifact_kind_video">Vídeo</string>
     <string name="artifact_kind_document">Fitxer</string>
     <string name="artifact_kind_unknown">Artefacte</string>
+    <string name="artifact_kind_model">Model 3D</string>
     <string name="artifact_kind_app">Aplicació</string>
 
     <string name="artifact_card_kind_image_series">Sèrie d\'imatges</string>
@@ -69,9 +70,11 @@
     <string name="reference_unavailable_workspace">un espai de treball no disponible</string>
     <string name="reference_unavailable_project">un projecte no disponible</string>
     <string name="reference_unavailable_service">un servei no disponible</string>
-    <string name="reference_unavailable_user">un usuari no disponible</string>
+    <string name="reference_unavailable_user">una persona no disponible</string>
     <string name="reference_unavailable_surface">un espai no disponible</string>
     <string name="reference_unavailable">una referència no disponible</string>
+    <string name="reference_no_access_agent">un agent al qual no tens accés</string>
+    <string name="reference_no_access_agent_note">No tens accés a aquesta conversa.</string>
 
     <string name="artifact_history">Historial</string>
     <string name="artifact_history_version">Versió %1$s</string>
@@ -154,9 +157,6 @@
     <string name="artifact_name">Nom</string>
     <string name="artifact_create_failed">No s’ha pogut crear.</string>
     <string name="artifact_rename_failed">No s’ha pogut canviar el nom.</string>
-    <string name="artifact_picture_choose">Tria una imatge…</string>
-    <string name="artifact_picture_change">Canvia la imatge…</string>
-    <string name="artifact_picture_remove">Treu la imatge</string>
     <string name="artifact_picture_failed">No s’ha pogut canviar la imatge.</string>
     <string name="feed_team_view">Equip</string>
     <string name="feed_team_empty_title">Encara res de l’equip</string>

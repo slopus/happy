@@ -6,6 +6,7 @@ import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
+import com.slopus.happy.references.HappyReferences
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -37,6 +38,7 @@ typealias AgentFileRequest = suspend (method: String, path: String, body: ByteAr
  * The client-chosen ids of new work made on first send (`POST /v0/tasks` or
  * `/v0/bots`); the same ids again are the same task or bot.
  */
+@kotlinx.serialization.Serializable
 data class NewTask(val taskId: String, val workspaceId: String, val agentId: String, val mutationId: String) {
     companion object {
         fun make() = NewTask(ConversationApi.clientId(), ConversationApi.clientId(), ConversationApi.clientId(), ConversationApi.clientId())
@@ -44,6 +46,7 @@ data class NewTask(val taskId: String, val workspaceId: String, val agentId: Str
 }
 
 /** A tool the agent runs before it reads the message that asks for it (`tool_call_request`). */
+@kotlinx.serialization.Serializable
 data class ToolRequest(val name: String, val arguments: Map<String, String>)
 
 /** What a slash command's invocation answered: the agent, and its commands as they now are. */
@@ -55,9 +58,24 @@ enum class WorkKind { Task, Bot }
 /**
  * New work as chosen before its first send (iOS's `NewTask.Choice`): a task
  * unless a bot was picked, and the name given, blank for the computer to
- * name it from its first message.
+ * name it from its first message. A task may be [private] (health's
+ * `capabilities.privateTasks`): its owner's alone for good, deleted
+ * [selfDestructAfterMs] after it is made when that is set.
  */
-data class WorkChoice(val kind: WorkKind = WorkKind.Task, val name: String = "")
+@kotlinx.serialization.Serializable
+data class WorkChoice(
+    val kind: WorkKind = WorkKind.Task,
+    val name: String = "",
+    val private: Boolean = false,
+    val selfDestructAfterMs: Long? = null,
+) {
+    /** Private and its timer as the computer is to have them: a timer only on a private task. */
+    val privacy: TaskPrivacy
+        get() = if (kind == WorkKind.Task && private) TaskPrivacy(true, selfDestructAfterMs) else TaskPrivacy(false, null)
+}
+
+/** A task's Private and its self-destruct timer (ms after it is set; null for none). */
+data class TaskPrivacy(val private: Boolean, val selfDestructAfterMs: Long?)
 
 /**
  * New work left before its first message, as it was left: compose again
@@ -84,7 +102,9 @@ open class ConversationApi(
      * device's environment ([com.slopus.happy.agent.UserEnvironmentReports.sendingDeviceId]):
      * an older one refuses the whole send.
      */
-    private val sendingDevice: () -> String? = { null },
+    internal val sendingDevice: () -> String? = { null },
+    /** Whether a send names whom it mentions (`mentions`, health's `conversationMentions`). */
+    private val mentions: () -> Boolean = { false },
 ) {
     constructor(request: AgentRequest) : this(null, request)
 
@@ -104,6 +124,10 @@ open class ConversationApi(
         val body = buildJsonObject {
             put("id", task.taskId)
             if (draft && owner == "task") put("draft", true)
+            if (owner == "task" && choice.privacy.private) {
+                put("private", true)
+                choice.privacy.selfDestructAfterMs?.let { put("selfDestructAfterMs", it) }
+            }
             // Happy Cloud has no workspaces: the bot or task is keyed by its own id.
             if (!cloud) put("workspaceId", task.workspaceId)
             put("agentId", task.agentId)
@@ -111,6 +135,31 @@ open class ConversationApi(
             choice.name.trim().takeIf { it.isNotEmpty() }?.let { put("name", it) }
         }
         return call("POST", "/v0/${owner}s", body).takeIf { it[owner].obj != null } ?: throw invalid()
+    }
+
+    /**
+     * Makes [taskId] private (`PATCH /v0/tasks/:id`), its owner's alone for
+     * good. Back to shared only while it is an unpublished draft: a
+     * published one answers `409 private_is_final`.
+     */
+    open suspend fun setTaskPrivate(taskId: String, private: Boolean) {
+        call("PATCH", "/v0/tasks/${escape(taskId)}", buildJsonObject { put("private", private) })
+    }
+
+    /** Sets a private task's self-destruct timer to [afterMs] from now, or clears it with null; when it now goes (ms), as the computer answers. */
+    open suspend fun setTaskSelfDestruct(taskId: String, afterMs: Long?): Long? {
+        val answer = call("PATCH", "/v0/tasks/${escape(taskId)}", buildJsonObject { put("selfDestructAfterMs", afterMs?.let { JsonPrimitive(it) } ?: JsonNull) })
+        val at = (answer["task"].obj ?: answer)["selfDestructAt"] as? JsonPrimitive
+        return at?.content?.toDoubleOrNull()?.toLong()
+    }
+
+    /** Deletes a private task for good, and everything of it (`DELETE /v0/tasks/:id`); one already gone is gone. */
+    open suspend fun deleteTask(taskId: String) {
+        try {
+            call("DELETE", "/v0/tasks/${escape(taskId)}")
+        } catch (e: ConversationApiException) {
+            if (e.status != 404) throw e
+        }
     }
 
     /**
@@ -140,6 +189,14 @@ open class ConversationApi(
         return MessagesPage.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?$query")) ?: throw invalid()
     }
 
+    /** The runs around [messageId] ([MessageWindow]); 404 where it is no message of this conversation. */
+    open suspend fun messagesAround(agentId: String, messageId: String, limit: Int = 60): MessageWindow =
+        MessageWindow.parse(call("GET", "/v0/agents/${escape(agentId)}/messages?around=${escape(messageId)}&limit=$limit&omitToolData=true")) ?: throw invalid()
+
+    /** Adds ([on]) or takes back the caller's [emoji] on [messageId]: the message's reactions after, `{reactions, myReactions}`. */
+    open suspend fun react(agentId: String, messageId: String, emoji: String, on: Boolean): JsonObject =
+        call(if (on) "PUT" else "DELETE", "/v0/agents/${escape(agentId)}/messages/${escape(messageId)}/reactions/${escape(emoji)}", if (on) JsonObject(emptyMap()) else null)
+
     /** The models a message can run with, and the mode new work is sent with when nothing was picked. */
     open suspend fun catalog(): ModeCatalog {
         val catalog = ModeCatalog.parse(call("GET", "/v0/config"))
@@ -151,7 +208,8 @@ open class ConversationApi(
     /**
      * Sends [text] (and pictures) under the client's [id]: the same id again
      * is the same message. Always steering, as desktop sends: mid-turn it is
-     * taken at the next boundary; idle, it starts a run.
+     * taken at the next boundary; idle, it starts a run. [forward] goes in
+     * the same message, [text] its comment, which may be empty.
      */
     open suspend fun send(
         agentId: String,
@@ -161,6 +219,7 @@ open class ConversationApi(
         mode: Mode,
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
+        forward: com.slopus.happy.messaging.PendingForward? = null,
     ): Message? {
         val body = buildJsonObject {
             put("id", id)
@@ -170,12 +229,13 @@ open class ConversationApi(
             put(
                 "text",
                 when {
-                    text.isNotEmpty() -> text
-                    pictures > 0 && files == 0 -> if (pictures == 1) "Attached image." else "Attached images."
-                    files > 0 -> if (pictures + files == 1) "Attached file." else "Attached files."
+                    text.isNotEmpty() || forward != null -> text
+                    pictures > 0 && files == 0 -> if (pictures == 1) "Attached image." else "Attached images." // i18n-ignore: message text the agent reads
+                    files > 0 -> if (pictures + files == 1) "Attached file." else "Attached files." // i18n-ignore: message text the agent reads
                     else -> text
                 },
             )
+            forward?.let { put("forward", buildJsonObject { put("channelId", it.message.channelId); put("messageId", it.message.id) }) }
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
@@ -194,6 +254,7 @@ open class ConversationApi(
                 }
             })
             put("mode", mode.json())
+            if (mentions()) HappyReferences.mentioned(text).takeIf { it.isNotEmpty() }?.let { ids -> put("mentions", JsonArray(ids.map(::JsonPrimitive))) }
         }
         // Pictures make it a file's size: a file's client and deadline.
         val category = if (images.isEmpty()) RequestCategory.Query else RequestCategory.File
@@ -321,8 +382,9 @@ open class ConversationApi(
         call("POST", "/v0/agents/${escape(agentId)}/abort", JsonObject(emptyMap()))
     }
 
-    open suspend fun markRead(agentId: String) {
-        call("POST", "/v0/agents/${escape(agentId)}/read", JsonObject(emptyMap()))
+    /** Reads the chat, as far as [messageId] where given (happy-cluster's §5). */
+    open suspend fun markRead(agentId: String, messageId: String? = null) {
+        call("POST", "/v0/agents/${escape(agentId)}/read", buildJsonObject { messageId?.let { put("messageId", it) } })
     }
 
     /** A failed turn run again: the failure's message, now carrying its resolution. */
@@ -395,9 +457,13 @@ open class ConversationApi(
         fun mediaPath(agentId: String, toolCallId: String, index: Int): String =
             "/v0/agents/${escape(agentId)}/tool-calls/${escape(toolCallId)}/media/$index"
 
-        /** Where [ref]'s bytes are: its attachment's, else its tool call's media item; both answer a `Range`. */
-        fun mediaPath(agentId: String, ref: MediaRef): String =
-            ref.attachment?.let { AttachmentUploads.path(agentId, it) } ?: mediaPath(agentId, ref.toolCallId, ref.index)
+        /** A message image is read whole. Attachments and tool media also support ranges. */
+        fun mediaPath(agentId: String, ref: MediaRef): String = when {
+            ref.channelFile != null -> "/v0/messaging/channels/${escape(ref.channelFile.channelId)}/files/${escape(ref.channelFile.digest)}"
+            ref.imageBlob != null -> "/v0/agents/${escape(agentId)}/messages/${escape(ref.toolCallId)}/images/${escape(ref.imageBlob)}"
+            ref.attachment != null -> AttachmentUploads.path(agentId, ref.attachment)
+            else -> mediaPath(agentId, ref.toolCallId, ref.index)
+        }
 
         /** A CUID2-shaped id the daemon accepts from a client (`^[a-z][a-z0-9]+$`, 24 long). */
         fun clientId(): String = buildString {

@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +63,9 @@ class AccountSync(
     fileCacheDirectory: java.io.File? = null,
     /** Whether the phone has a way out at all ([com.slopus.happy.connection.networkPath]). */
     private val network: Flow<Boolean> = flowOf(true),
+    /** Each time the network comes to reach the internet, a Wi-Fi's sign-in done ([com.slopus.happy.connection.validations]). */
+    private val validated: Flow<Unit> = emptyFlow(),
+    onUserMessage: () -> Unit = {},
 ) {
     private val job = SupervisorJob(parent)
     private val scope = CoroutineScope(job + io)
@@ -122,6 +127,7 @@ class AccountSync(
         isThinking = { presence.sessions.value[it]?.thinking == true },
         scope = scope,
         refreshSessions = ::syncNow,
+        onUserMessage = onUserMessage,
         io = io,
         clock = clock,
     )
@@ -193,8 +199,8 @@ class AccountSync(
             }
         }
         scope.launch {
-            // Back from airplane mode: connect now, and what waited goes, rather than at the end of the backoff.
-            network.returns().collect { socket.redial() }
+            // Back from airplane mode, or past a Wi-Fi's sign-in page: connect now, and what waited goes, rather than at the end of the backoff.
+            merge(network.returns(), validated).collect { socket.redial() }
         }
         composer.start()
         sender.setForeground(initial)

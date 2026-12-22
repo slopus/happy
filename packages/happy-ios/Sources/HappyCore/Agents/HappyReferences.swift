@@ -67,7 +67,7 @@ public enum HappyReferences {
 
     /// Words for a reference nobody can resolve, such as "an unavailable artifact".
     public static func placeholder(_ reference: Reference) -> String {
-        knownKinds.contains(reference.kind) ? "an unavailable \(reference.kind)" : "an unavailable reference"
+        knownKinds.contains(reference.kind) ? L.native_happyReferences_unavailableKind(kind: reference.kind) : L.native_happyReferences_anUnavailableReference
     }
 
     /// Streaming text without a trailing tag still arriving, held back
@@ -118,11 +118,11 @@ public enum HappyReferences {
     /// conversation's installation. An artifact's document keeps the words
     /// a link was written with (`keepingLabels`): only an empty `[]` reads
     /// as the name or the placeholder.
-    public static func markdown(_ text: String, instanceId: String? = nil, keepingLabels: Bool = false, view: (Reference) -> References.View) -> String {
-        let linked = HappyMarkdownLinks.replace(text) { match in
+    public static func markdown(_ text: String, instanceId: String? = nil, server: String? = nil, keepingLabels: Bool = false, view: (Reference) -> References.View) -> String {
+        let linked = HappyMarkdownLinks.replace(HappyShareLink.spaceLinks(text)) { match in
             guard !match.source.hasPrefix("!") else { return nil }
             let title = match.button ? " \"button\"" : ""
-            return "[\(label(words(match, instanceId: instanceId, keepingLabels: keepingLabels, view: view)))](\(match.url)\(title))"
+            return "[\(label(words(match, instanceId: instanceId, server: server, keepingLabels: keepingLabels, view: view)))](\(match.url)\(title))"
         }
         return replace(linked) { reference in
             let shown = knownKinds.contains(reference.kind) ? view(reference) : .text(placeholder(reference))
@@ -136,8 +136,8 @@ public enum HappyReferences {
 
     /// The same words as plain text, for what is read aloud
     /// (`messageReferencesPlainText`).
-    public static func plain(_ text: String, instanceId: String? = nil, view: (Reference) -> References.View) -> String {
-        let linked = HappyMarkdownLinks.replace(text) { words($0, instanceId: instanceId, view: view) }
+    public static func plain(_ text: String, instanceId: String? = nil, server: String? = nil, view: (Reference) -> References.View) -> String {
+        let linked = HappyMarkdownLinks.replace(text) { words($0, instanceId: instanceId, server: server, view: view) }
         return replace(linked) { reference in
             knownKinds.contains(reference.kind) ? view(reference).label : placeholder(reference)
         }
@@ -155,7 +155,8 @@ public enum HappyReferences {
     /// (`markdown`), a share link written out bare as its address, and a
     /// tag that opens, or names a person, under its live name; any other
     /// tag its words. Joined, the runs read exactly as `plain` does.
-    public static func segments(_ text: String, instanceId: String? = nil, view: (Reference) -> References.View) -> [PlainSegment] {
+    public static func segments(_ text: String, instanceId: String? = nil, server: String? = nil, view: (Reference) -> References.View) -> [PlainSegment] {
+        let text = HappyShareLink.spaceLinks(text)
         var out: [PlainSegment] = []
         func add(_ words: String) {
             guard !words.isEmpty else { return }
@@ -164,7 +165,7 @@ public enum HappyReferences {
         func shared(_ words: String) {
             let units = Array(words.utf16)
             var position = 0
-            for found in HappyShareLink.bare(in: words) {
+            for found in ChatLinks.bare(in: words) {
                 add(String(decoding: units[position..<found.range.location], as: UTF16.self))
                 out.append(.link(found.url, link: found.url))
                 position = found.range.location + found.range.length
@@ -191,7 +192,7 @@ public enum HappyReferences {
         for match in HappyMarkdownLinks.matches(text) {
             tags(String(decoding: units[position..<match.start], as: UTF16.self))
             position = match.end
-            let words = words(match, instanceId: instanceId, view: view)
+            let words = words(match, instanceId: instanceId, server: server, view: view)
             if match.link != nil { out.append(.link(words, link: match.url)) } else { add(words) }
         }
         tags(String(decoding: units[position...], as: UTF16.self))
@@ -202,18 +203,21 @@ public enum HappyReferences {
     /// it names now, or the placeholder; a file or settings link its own
     /// words, else its path or "Settings"; a malformed one the
     /// placeholder. With `keepingLabels`, any words it was written with.
-    static func words(_ match: HappyMarkdownLinks.Match, instanceId: String?, keepingLabels: Bool = false, view: (Reference) -> References.View) -> String {
+    static func words(_ match: HappyMarkdownLinks.Match, instanceId: String?, server: String? = nil, keepingLabels: Bool = false, view: (Reference) -> References.View) -> String {
         let written = label(match.label)
         if keepingLabels, !written.trimmingCharacters(in: .whitespaces).isEmpty { return written }
         // A malformed one names nothing, whatever its words (desktop's rule).
-        guard let link = match.link else { return "an unavailable reference" }
+        guard let link = match.link else { return L.native_happyReferences_anUnavailableReference }
         switch link.target {
         case .file(let file): return written.isEmpty ? file.path : written
-        case .settings: return written.isEmpty ? "Settings" : written
+        case .settings: return written.isEmpty ? L.native_happyReferences_settings : written
+        case .message: return written.isEmpty ? "a message" : written
         case .reference(let named):
             let reference = Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             // Another installation's isn't looked up here.
             if let other = link.instanceId, other != instanceId { return placeholder(reference) }
+            if let other = link.server, other != server { return placeholder(reference) }
+            if named.kind == .space { return written.isEmpty ? (named.preview ? L.native_happyReferences_spacePreview : L.native_happyReferences_space) : written }
             let name = view(reference).label.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? placeholder(reference) : name
         }

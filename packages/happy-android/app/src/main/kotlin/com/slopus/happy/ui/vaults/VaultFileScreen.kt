@@ -142,7 +142,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
     private suspend fun read(entry: VaultItem, number: Int?): Body = try {
         val routes = session.vaults.routes
         when (VaultPreview.kind(entry, if (version == null) entry.size else 0L)) {
-            VaultPreviewKind.Text, VaultPreviewKind.Picture -> {
+            VaultPreviewKind.Text, VaultPreviewKind.Picture, VaultPreviewKind.Model -> {
                 val bytes = routes.content(surfaceId, itemId, number).body
                 Body.Text(withContext(Dispatchers.Default) { fileLoadOf(entry.name, bytes) }, bytes)
             }
@@ -176,7 +176,7 @@ internal class VaultFileModel(val session: AgentSession, val surfaceId: String, 
  * (an HTML one through the in-app browser on an
  * origin of its own, fed from the vault's routes; a Markdown one
  * rendered), text and source with their syntax and Markdown rendered
- * (the file viewer), a picture, a PDF's pages, a recording in the viewer,
+ * (the file viewer), a picture, a 3D model, a PDF's pages, a recording in the viewer,
  * and anything else as its name and size with Open in, Share and Save to
  * device. The latest version follows the vault live; [version] shows an
  * earlier one, titled so, with Restore. The bar's Share sends it on; More
@@ -200,9 +200,13 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
                     Icon(Ionicon.ArrowUndoOutline, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.vaults_restore_version))
                 }
             }
-            IconButton(onClick = { actions.share(entry, version) }, modifier = Modifier.testTag(VaultFileTags.SHARE)) {
-                Icon(Ionicon.ShareOutline, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.vaults_share))
+            // Share, Save and Copy, as every file's bar has them; a folder or an app goes as its zip.
+            val export = remember(entry, version) {
+                com.slopus.happy.ui.conversation.FileExport("vault-${entry.id}-${version ?: entry.latestVersion ?: 0}", VaultDownloads.name(entry), VaultDownloads.mediaType(entry)) {
+                    actions.stage(entry, version)
+                }
             }
+            com.slopus.happy.ui.conversation.MediaExportButton(export, tag = VaultFileTags.SHARE)
             MoreMenu { close -> VaultItemMenuItems(entry, actions, close, inTrash = state.location?.inTrash == true) }
         }
     }
@@ -217,7 +221,7 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
             title = title,
             actions = bar,
         )
-        else -> PlaceScaffold(title, onBack, VaultFileTags.SCREEN, subtitle = subtitle, actions = bar) {
+        else -> PlaceScaffold(title, onBack, VaultFileTags.SCREEN, subtitle = subtitle, actions = bar, solid = entry?.isArtifact == true) {
             when {
                 entry == null || body == VaultFileModel.Body.Reading -> when (body) {
                     is VaultFileModel.Body.Failed -> Failure(problemText(body.problem), model::retry)

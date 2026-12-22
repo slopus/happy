@@ -30,6 +30,41 @@ final class MessagingRulesTests: XCTestCase {
         XCTAssertEqual(MessagingRules.sorted(list).map(\.id), ["humans", "alpha", "design", "dm"])
     }
 
+    func testAHiddenMembershipDecodes() throws {
+        let hidden = try JSONDecoder().decode(MessagingWire.Membership.self, from: Data(#"{"notify":"all","hidden":true}"#.utf8))
+        XCTAssertTrue(hidden.hidden)
+        let older = try JSONDecoder().decode(MessagingWire.Membership.self, from: Data(#"{"notify":"all"}"#.utf8))
+        XCTAssertFalse(older.hidden)
+        let kept = try JSONDecoder().decode(MessagingWire.Membership.self, from: JSONEncoder().encode(hidden))
+        XCTAssertTrue(kept.hidden)
+    }
+
+    /// The server's layout never places a channel or DM the person hid, so
+    /// a row for it would stand on top of the recents for good.
+    func testWhatThePersonHidHasNoRow() {
+        func joined(_ id: String, _ kind: MessagingWire.Channel.Kind, hidden: Bool) -> MessagingWire.JoinedChannel {
+            .init(channel: .init(id: id, kind: kind, name: kind == .channel ? id : nil, visibility: kind == .dm ? .private : .public,
+                                 dmUserIds: kind == .dm ? ["ann", "bob", "steve"] : nil, createdBy: "steve"),
+                  membership: .init(notify: .all, hidden: hidden), read: .init(readSeq: 0, lastSeq: 0))
+        }
+        let rows = MessagingRows.make([joined("shown", .dm, hidden: false), joined("gone", .dm, hidden: true),
+                                       joined("general", .channel, hidden: false), joined("quiet", .channel, hidden: true)],
+                                      me: "steve", names: [:], photos: [:])
+        XCTAssertEqual(rows.compactMap(\.targetId), ["general", "shown"])
+    }
+
+    /// A new message shows a hidden channel again, as the server does.
+    func testANewMessageShowsAHiddenChannelAgain() throws {
+        let list: [MessagingWire.JoinedChannel] = [.init(channel: .init(id: "c", kind: .dm, name: nil, visibility: .private, dmUserIds: ["ann", "steve"], createdBy: "steve", lastSeq: 4),
+                                                         membership: .init(notify: .all, hidden: true), read: .init(readSeq: 4, lastSeq: 4))]
+        let message = MessagingWire.Message(id: "m5", channelId: "c", seq: 5, authorUserId: "ann", text: "hi", createdAt: 0)
+        let event = JSONValue.object(["type": .string("messaging.message.created"),
+                                      "payload": .object(["message": try JSONValue.decode(JSONEncoder().encode(message))])])
+        guard case .changed(let next) = MessagingRules.apply(event, to: list, me: "steve") else { return XCTFail("not applied") }
+        XCTAssertFalse(next[0].membership.hidden)
+        XCTAssertEqual(MessagingRows.make(next, me: "steve", names: [:], photos: [:]).compactMap(\.targetId), ["c"])
+    }
+
     /// Desktop's and Android's rule to the letter, so a person is one
     /// colour on every client: FNV-1a, 32 bits, over the user ID's UTF-8
     /// bytes, modulo seven. The first three are the hash's published vectors.

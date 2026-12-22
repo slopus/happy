@@ -13,8 +13,6 @@
     <string name="cloud_providers_add_setup_token">Użyj tokenu konfiguracji Claude</string>
     <string name="cloud_providers_add_key">Dodaj klucz API</string>
     <string name="cloud_providers_save_to">Zapisz w</string>
-    <string name="cloud_providers_device_enter">Wpisz ten kod na stronie OpenAI</string>
-    <string name="cloud_providers_open_openai">Otwórz OpenAI</string>
     <string name="cloud_providers_waiting">Czekamy, aż skończysz…</string>
     <string name="cloud_providers_setup_token">Token konfiguracji</string>
     <string name="cloud_providers_setup_token_hint">Z `claude setup-token` na Twoim komputerze.</string>
@@ -23,7 +21,6 @@
     <string name="cloud_providers_chatgpt_done">Połączono z ChatGPT</string>
     <string name="cloud_providers_claude_done">Połączono z Claude</string>
     <string name="cloud_providers_key_done">Dodano klucz API</string>
-    <string name="cloud_providers_expired">Kod wygasł</string>
     <string name="cloud_providers_failed">Nie udało się zalogować</string>
     <string name="cloud_providers_key_failed">Nie udało się dodać klucza</string>
     <string name="cloud_providers_try_again">Spróbuj ponownie</string>
@@ -34,4 +31,15 @@
         <item quantity="many">%1$d danych logowania</item>
         <item quantity="other">%1$d danych logowania</item>
     </plurals>
+    <string name="cloud_loopback_signed_in">Zalogowano</string>
+    <string name="cloud_loopback_signed_in_body">Wróć do Happy, aby dokończyć.</string>
+    <string name="cloud_loopback_failed">Logowanie nie zostało dokończone</string>
+    <string name="cloud_loopback_failed_body">Wróć do Happy, aby spróbować ponownie.</string>
+    <string name="cloud_loopback_return">Wróć do Happy</string>
+    <string name="cloud_loopback_channel">Logowanie</string>
+    <string name="cloud_loopback_notification">Czekamy na logowanie do ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">Nie udało się rozpocząć logowania. Spróbuj ponownie.</string>
+    <string name="cloud_providers_chatgpt_expired">Logowanie wygasło. Spróbuj ponownie.</string>
+    <string name="cloud_providers_chatgpt_failed_title">Nie udało się zalogować</string>
+    <string name="cloud_loopback_wrong_sign_in">To nie jest logowanie, na które czeka Happy.</string>
 </resources>

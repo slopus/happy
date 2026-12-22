@@ -64,11 +64,20 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
     public struct Home: Equatable, Sendable {
         public var waitlist: Bool
         public var servers: [Server]
+        /// A server this account creates now starts with the onboarding chat
+        /// in place of the name form (`onboarding_chat`): the operator's
+        /// setting, for an account with servers only where it says accounts
+        /// that have servers get the chat too.
+        public var chat: Bool
+        /// The servers whose onboarding chat is still open (`onboarding_chat_open`).
+        public var chats: [Server]
         public var account: Account?
 
-        public init(waitlist: Bool, servers: [Server], account: Account? = nil) {
+        public init(waitlist: Bool, servers: [Server], chat: Bool = false, chats: [Server] = [], account: Account? = nil) {
             self.waitlist = waitlist
             self.servers = servers
+            self.chat = chat
+            self.chats = chats
             self.account = account
         }
 
@@ -79,6 +88,26 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             h.servers = servers + [s]
             return h
         }
+
+        /// The list with `s` in it and its chat open: a temporary server just made.
+        public func chatting(_ s: Server) -> Home {
+            var h = having(s)
+            if !chats.contains(s) { h.chats = chats + [s] }
+            return h
+        }
+
+        /// The list once the chat of `s` completed and named it `t`: the
+        /// server under its real name, its chat no longer open.
+        public func renamed(_ s: Server, _ t: Server) -> Home {
+            var h = self
+            h.servers = servers.filter { $0 != s } + [t]
+            h.chats = chats.filter { $0 != s }
+            return h
+        }
+
+        /// Every server of the list is one whose chat is open: the list
+        /// itself has nothing to show.
+        public var onlyChats: Bool { servers.allSatisfy { chats.contains($0) } }
     }
 
     /// What is on screen. `home` is nil only for a kept waitlisted server
@@ -99,6 +128,12 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case naming(Home, problem: Problem?)
         /// The name sent.
         case creating(Home, name: Name, Ticket)
+        /// No server and the chat on: a temporary server being made.
+        case creatingChat(Home, Ticket)
+        /// The onboarding chat of the server, full screen. Its transcript
+        /// and input are the chat's own, read and sent outside the flow;
+        /// the flow hears only that it completed.
+        case chatting(Home, Server)
         /// Connecting: the server asked whether the account may use it.
         case connecting(Home?, Server, Ticket)
         /// Connecting: let in, the device signing in (the member's profile, if asked for).
@@ -117,7 +152,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket a screen waits for.
         public var waits: Ticket? {
             switch self {
-            case .loading(let t), .creating(_, _, let t), .connecting(_, _, let t), .entering(_, _, let t), .keeping(_, _, let t): t
+            case .loading(let t), .creating(_, _, let t), .creatingChat(_, let t), .connecting(_, _, let t), .entering(_, _, let t), .keeping(_, _, let t): t
             case .list(_, let r): r
             case .reserved(_, _, let a): a
             default: nil
@@ -164,6 +199,9 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The list's +.
         case createTapped
         case submitted(Name)
+        /// The chat's Complete answered: the server, under the real name
+        /// the chat gave it.
+        case chatCompleted(Server)
         /// Use another account.
         case anotherAccount
         /// The account's session was found ended by something outside the
@@ -179,6 +217,9 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case load(Ticket)
         /// `POST /v1/servers`; repeating it for a server the account made answers that server.
         case create(Name, Ticket)
+        /// `POST /v1/servers {onboarding_chat: true}`: a temporary server,
+        /// or the account's own one whose chat is open.
+        case createChat(Ticket)
         /// A token for the server, then its answer: `admitted`, with the pass.
         case ask(Server, Ticket)
         /// Sign the device in with the pass and save the connection: `ready`.
@@ -196,7 +237,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         /// The ticket an effect waits on.
         public var ticket: Ticket? {
             switch self {
-            case .load(let t), .create(_, let t), .ask(_, let t), .enter(_, _, let t), .keep(_, _, let t): t
+            case .load(let t), .create(_, let t), .createChat(let t), .ask(_, let t), .enter(_, _, let t), .keep(_, _, let t): t
             default: nil
             }
         }
@@ -235,9 +276,21 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         return issue(f, { t in .list(h, reload: t) }, { .load($0) })
     }
 
-    /// A list read: never an empty list, the name form in its place.
+    /// Back from a chat: the sign-in when the list has nothing but chats,
+    /// which would only open the chat again; else the list, read again.
+    static func leaveChat(_ f: Flow, _ h: Home) -> Out {
+        if h.onlyChats { return go(f, .signedOut, [.signOut]) }
+        return issue(f, { t in .list(h, reload: t) }, { .load($0) })
+    }
+
+    /// A list read: never an empty list. With no server, the chat's
+    /// temporary server where the chat is on, the name form otherwise; a
+    /// list of nothing but open chats is the first one's chat.
     static func listed(_ f: Flow, _ h: Home) -> Out {
-        if h.servers.isEmpty { go(f, .naming(h, problem: nil)) } else { go(f, .list(h, reload: nil)) }
+        guard let s = h.servers.first else {
+            return h.chat ? issue(f, { .creatingChat(h, $0) }, { .createChat($0) }) : go(f, .naming(h, problem: nil))
+        }
+        return h.onlyChats ? go(f, .chatting(h, s)) : go(f, .list(h, reload: nil))
     }
 
     /// The answer the screen waits for.
@@ -252,6 +305,10 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
         case (.creating(let h, _, _), .created(let s)): return issue(f, { .connecting(h.having(s), s, $0) }, { .ask(s, $0) })
         case (.creating(let h, _, _), .rejected(let p)): return go(f, .naming(h, problem: p))
         case (.creating(let h, _, _), _): return go(f, .naming(h, problem: .failed))
+        case (.creatingChat(let h, _), .created(let s)): return go(f, .chatting(h.chatting(s), s))
+        // No chat: the name form, with why.
+        case (.creatingChat(let h, _), .rejected(let p)): return go(f, .naming(h, problem: p))
+        case (.creatingChat(let h, _), _): return go(f, .naming(h, problem: .failed))
         case (.connecting(let home, let s, _), .admitted(.active, let p)): return issue(f, { .entering(home, s, $0) }, { .enter(s, p, $0) })
         case (.connecting(let home, let s, _), .admitted(.waitlisted, let p)): return issue(f, { .keeping(home, s, $0) }, { .keep(s, p, $0) })
         case (.connecting(let home, let s, _), .admitted(.banned, _)): return go(f, .banned(home, s))
@@ -297,6 +354,8 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             case .naming(let h, _): return leave(f, h)
             // The name is the person's again; what the create answers now changes nothing.
             case .creating(let h, _, _): return go(f, .naming(h, problem: nil))
+            case .creatingChat(let h, _): return leave(f, h)
+            case .chatting(let h, _): return leaveChat(f, h)
             case .connecting(let home, _, _), .entering(let home, _, _), .keeping(let home, _, _), .failed(let home, _),
                  .reserved(let home, _, _), .banned(let home, _):
                 return leave(f, home)
@@ -309,17 +368,25 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .serverTapped(let s):
             switch f.screen {
-            case .list(let h, _): return h.servers.contains(s) ? issue(f, { .connecting(h, s, $0) }, { .ask(s, $0) }) : (f, [])
+            case .list(let h, _):
+                if h.chats.contains(s), h.servers.contains(s) { return go(f, .chatting(h, s)) }
+                return h.servers.contains(s) ? issue(f, { .connecting(h, s, $0) }, { .ask(s, $0) }) : (f, [])
             default: return (f, [])
             }
         case .createTapped:
             switch f.screen {
-            case .list(let h, _): return go(f, .naming(h, problem: nil))
+            // With the chat on for this account, + makes a temporary server and opens its chat.
+            case .list(let h, _): return h.chat ? issue(f, { .creatingChat(h, $0) }, { .createChat($0) }) : go(f, .naming(h, problem: nil))
             default: return (f, [])
             }
         case .submitted(let n):
             switch f.screen {
             case .naming(let h, _): return issue(f, { .creating(h, name: n, $0) }, { .create(n, $0) })
+            default: return (f, [])
+            }
+        case .chatCompleted(let t):
+            switch f.screen {
+            case .chatting(let h, let s): return issue(f, { .connecting(h.renamed(s, t), t, $0) }, { .ask(t, $0) })
             default: return (f, [])
             }
         case .anotherAccount:
@@ -329,7 +396,7 @@ public enum CloudFlow<Server: Equatable & Sendable, Name: Equatable & Sendable, 
             }
         case .sessionEnded:
             switch f.screen {
-            case .loading, .loadFailed, .list, .naming, .creating:
+            case .loading, .loadFailed, .list, .naming, .creating, .creatingChat, .chatting:
                 return go(f, .signedOut, [.signOut])
             // A kept server's own screen has no account under it.
             case .connecting(.some, _, _), .entering(.some, _, _), .keeping(.some, _, _),

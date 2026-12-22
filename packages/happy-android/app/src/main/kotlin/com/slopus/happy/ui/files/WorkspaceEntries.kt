@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -124,13 +125,15 @@ internal fun WorkspaceFileEntry(graph: AppGraph, route: WorkspaceFileRoute, onBa
         }
     }
     val name = route.path.substringAfterLast('/').ifEmpty { route.path }
-    val save = rememberFileSave(name) { bytes ?: throw IllegalStateException() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val read by rememberUpdatedState(bytes)
+    val export = remember(route) { com.slopus.happy.ui.conversation.FileExport.ofBytes(context, "workspace-${route.path.hashCode()}", name) { read } }
     FileScreen(
         load,
         route.path,
         onBack,
         route.line,
-        save = save.takeIf { bytes != null },
+        export = export.takeIf { bytes != null },
         onRetry = { attempt += 1 }.takeIf { session != null },
     )
 }

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">이 메시지를 볼 수 없습니다</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="other">%2$s: 반응 %1$d개</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="other">외 %d개</item>
+    </plurals>
+    <string name="conversation_pinned">고정됨</string>
+    <string name="conversation_pinned_of">고정됨 · %2$d개 중 %1$d번째</string>
+    <string name="conversation_pins_title">고정된 메시지</string>
+    <string name="conversation_pins_too_many">여기에는 최대 50개의 메시지를 고정할 수 있습니다</string>
+    <string name="conversation_typing_one">%1$s 님이 입력 중…</string>
+    <string name="conversation_typing_two">%1$s 님과 %2$s 님이 입력 중…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="other">%d명이 입력 중…</item>
+    </plurals>
+    <string name="receipts_read">읽음</string>
+    <string name="receipts_info">정보</string>
+    <string name="receipts_read_by_agent">에이전트가 읽음</string>
+    <string name="receipts_read_by_agent_at">에이전트가 읽음 · %1$s</string>
+    <string name="receipts_read_by">%1$s 님이 읽음</string>
+    <string name="receipts_read_by_at">%1$s 님이 읽음 · %2$s</string>
+    <string name="receipts_none">아직 읽지 않음</string>
+    <string name="receipts_off">이 대화에서는 읽음 확인이 꺼져 있습니다</string>
+    <string name="receipts_failed">이 메시지를 읽은 사람을 불러오지 못했습니다</string>
+    <string name="receipts_conversation">읽음 확인</string>
+    <string name="receipts_conversation_footer">각 메시지를 누가 읽었는지 표시합니다. 끄면 이 대화의 모든 사람에게 읽음 확인이 숨겨집니다.</string>
+    <string name="receipts_send">읽음 확인 보내기</string>
+    <string name="receipts_send_footer">끄면 다른 사람은 내가 메시지를 읽었는지 알 수 없습니다.</string>
+    <plurals name="receipts_more">
+        <item quantity="other">+%d명</item>
+    </plurals>
+    <string name="server_settings_title">서버</string>
+    <string name="server_settings_failed">서버 설정을 불러오지 못했습니다.</string>
+    <string name="server_settings_save_failed">변경 사항을 저장하지 못했습니다. 다시 시도하세요.</string>
+    <string name="server_receipts_footer">에이전트나 다른 사람이 메시지를 읽은 시점을 표시합니다. 끄면 모든 메시지에 체크 표시가 하나만 나타납니다.</string>
+    <string name="server_read_times">읽은 시간 보관</string>
+    <string name="server_read_times_footer">메시지를 읽은 시간을 보관하는 기간입니다. 기간이 지나도 읽음 여부는 유지되고 시간만 삭제됩니다.</string>
+    <string name="server_read_times_none">보관 안 함</string>
+    <string name="server_read_times_year">1년</string>
+    <string name="server_small_group">읽은 시간을 표시할 대화 최대 인원</string>
+    <string name="server_small_group_footer">더 큰 대화에서는 누가 읽었는지만 표시되고 언제 읽었는지는 표시되지 않습니다.</string>
+    <string name="server_default">%1$s(기본값)</string>
+    <plurals name="server_days">
+        <item quantity="other">%d일</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="other">멤버 %s명</item>
+    </plurals>
+</resources>

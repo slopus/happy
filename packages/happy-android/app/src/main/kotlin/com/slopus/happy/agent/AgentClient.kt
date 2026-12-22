@@ -7,6 +7,7 @@ import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.SignInRule
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.connection.UpgradeRefused
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +15,7 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportStream
+import com.slopus.happy.conversation.ConversationFeatures
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -97,6 +99,15 @@ class AgentClient private constructor(
         fun escape(component: String): String = URLEncoder.encode(component, "UTF-8").replace("+", "%20")
     }
 
+    /** Opt in only where Cluster may return messages. Older servers keep sending inline data. */
+    private fun messageHeaders(path: String, headers: Map<String, String>): Map<String, String> {
+        val route = path.substringBefore('?')
+        val agent = route.startsWith("/v0/agents/") && (route.endsWith("/bootstrap") || route.endsWith("/send") ||
+            route.endsWith("/messages") || "/messages/" in route)
+        if (!agent && !route.startsWith("/v0/bootstrap/") && route != "/v0/events" && !route.startsWith("/v0/events/")) return headers
+        return headers + ("X-Happy-Image-Refs" to "1")
+    }
+
     /**
      * Sends a request as [category]. A 401 is [AgentConnectionException.Reason.Revoked];
      * an unreachable agent [AgentConnectionException.Reason.Unavailable];
@@ -116,14 +127,17 @@ class AgentClient private constructor(
         return check(link, authorized(link) { token ->
             observeAsk?.invoke(method, path)
             onAsked()
-            link.transport.request(method, path, token, bytes, headers, category)
+            suspend fun request() = link.transport.request(method, path, token, bytes, messageHeaders(path, headers), category)
+            if (cloud && category == RequestCategory.Query && (method == "GET" || path.endsWith("/send"))) {
+                withTimeoutOrNull(20_000) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+            } else request()
         }, method)
     }
 
     /** Sends [bytes] as they are (an image), with their Content-Type in [headers]: a [RequestCategory.File]. */
     suspend fun sendBytes(method: String, path: String, bytes: ByteArray, headers: Map<String, String>): TransportResponse {
         val link = link()
-        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, headers, RequestCategory.File) }, method)
+        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, messageHeaders(path, headers), RequestCategory.File) }, method)
     }
 
     /**
@@ -201,12 +215,34 @@ class AgentClient private constructor(
     @Volatile internal var observeAsk: ((method: String, path: String) -> Unit)? = null
 
     /** `GET /v0/events/stream` from [after]; the stream's status is checked. */
-    suspend fun events(after: String?, onAsked: () -> Unit = {}): TransportStream {
+    suspend fun events(after: String?, onAsked: () -> Unit = {}): TransportStream =
+        eventsWithDeadline(after, 15_000, onAsked)
+
+    internal suspend fun eventsWithDeadline(after: String?, deadlineMillis: Long, onAsked: () -> Unit = {}): TransportStream {
+        if (!cloud) return openEvents(after, onAsked)
+        // One deadline through DNS, TLS and response headers. Per-read timeouts alone let a
+        // trickle of incomplete headers keep the session waiting forever. Close even if the
+        // deadline wins the race to hand a fully opened stream back to the session.
+        var opened: TransportStream? = null
+        return try {
+            withTimeoutOrNull(deadlineMillis) { openEvents(after, onAsked).also { opened = it } }
+                ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+        } catch (e: Throwable) {
+            opened?.close()
+            throw e
+        }
+    }
+
+    private suspend fun openEvents(after: String?, onAsked: () -> Unit): TransportStream {
         val link = link()
-        val headers = after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap()
-        observeAsk?.invoke("STREAM", "/v0/events/stream")
+        val path = "/v0/events/stream"
+        val headers = messageHeaders(path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
+        observeAsk?.invoke("STREAM", path)
         onAsked()
-        var stream = link.transport.stream("/v0/events/stream", link.token, headers)
+        // Cloud sends a comment every 15 seconds. Leave ten seconds of jitter.
+        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = 25_000)
+            else link.transport.stream(path, token, headers)
+        var stream = open(link.token)
         if (stream.status == 401 && link.renew != null) {
             val refused = try {
                 TransportResponse(stream.status, stream.headers, stream.readAll())
@@ -216,7 +252,7 @@ class AgentClient private constructor(
                 stream.close()
             }
             val retry = recover(link, refused) ?: signInRequired(link)
-            stream = link.transport.stream("/v0/events/stream", retry, headers)
+            stream = open(retry)
         }
         if (stream.status != 200) {
             val body = try {
@@ -265,6 +301,7 @@ class AgentClient private constructor(
         webSocketTunnels = capabilities?.get("webSocketTunnels") == JsonPrimitive(true)
         search = capabilities?.get("search") == JsonPrimitive(true)
         messagePartials = capabilities?.get("messagePartials") == JsonPrimitive(true)
+        features.value = ConversationFeatures.of(health)
     }
     private val blocked = MutableStateFlow(false)
 
@@ -281,6 +318,11 @@ class AgentClient private constructor(
     /** Health's `capabilities.messagePartials`: a streaming message's whole copy comes every 5 s. False until health is read. */
     @Volatile var messagePartials: Boolean = false
         private set
+
+    private val features = MutableStateFlow(ConversationFeatures())
+
+    /** What health says the server keeps of conversations' people side: reactions, pins, typing, reads; none until health is read. */
+    val conversationFeatures: StateFlow<ConversationFeatures> = features.asStateFlow()
 
     /** Health's `capabilities.search`, false until health is read. */
     @Volatile var search: Boolean = false

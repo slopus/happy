@@ -96,13 +96,13 @@ class GenUiClusterSecretFormTest {
         cloud,
     ).also { it.noteHealth(Json.parseToJsonElement("""{"capabilities":$capabilities}""").jsonObject) }
 
-    private fun open(cloud: Boolean = true): GenUiInline {
-        val inline = GenUiInline(server(cloud), null, "a1", onMessage = {}, onOpenWeb = {})
-        rule.setHappyContent { GenUiInlineBlock("s1", 3, inline, label = { it }) }
-        rule.waitUntil(5_000) { inline.block("s1", 3) != null }
-        if (cloud && "\"artifactSecretActions\":true" in capabilities) rule.waitUntil(5_000) { inline.secrets.served }
+    private fun open(cloud: Boolean = true): GenUiArtifactFixture {
+        val fixture = GenUiArtifactFixture(server(cloud), "s1", 3)
+        rule.setHappyContent { GenUiArtifactBlock(fixture) }
+        rule.waitUntil(5_000) { fixture.ui != null }
+        if (cloud && "\"artifactSecretActions\":true" in capabilities) rule.waitUntil(5_000) { fixture.secrets.served }
         rule.waitForIdle()
-        return inline
+        return fixture
     }
 
     private fun tap() {

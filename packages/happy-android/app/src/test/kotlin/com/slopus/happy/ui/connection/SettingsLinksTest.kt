@@ -35,7 +35,7 @@ class SettingsLinksTest {
         val web = HappyUrls.SETTINGS_PAGES - setOf("general", "account", "sharing", "voice", "servers", "members", "instructions", "mobile-access", "computes", "secrets") - PROVIDERS
         for (page in web) {
             assertEquals(page, SettingsPlace.Web(HappyCloud.webSettings(cloud, page)!!), SettingsLinks.place(page, cloud, cloud = true))
-            assertEquals("https://acme.${BuildConfig.HAPPY_CLOUD_WEB}/#/settings/$page", HappyCloud.webSettings(cloud, page))
+            assertEquals("https://acme.${BuildConfig.HAPPY_CLOUD_WEB}/settings/$page", HappyCloud.webSettings(cloud, page))
             assertNull(page, SettingsLinks.place(page, desktop, cloud = false))
         }
         assertNull(SettingsLinks.place("members", desktop, cloud = false))

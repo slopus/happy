@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.settings
 
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.analytics.Place
+import com.slopus.happy.analytics.Screen
 import com.slopus.happy.ui.components.PageBackHandler as BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -76,10 +80,36 @@ class SettingsEntry(
     val page: Boolean = false,
     /** Found by search, it closes the search before it runs (an account, the picture's asks). */
     val closesSearch: Boolean = page,
+    /**
+     * `control_used`'s name for a press or the switch ([SettingsRow]); null
+     * is [Control.Open], toward [target] where it names one. A switch
+     * without a name records nothing.
+     */
+    val control: Control? = null,
+    /** Where a row that opens a page leads. */
+    val target: Screen? = null,
 ) {
     fun copy(onClick: (() -> Unit)? = this.onClick, chevron: Boolean = this.chevron, toggle: Boolean? = this.toggle) = SettingsEntry(
         id, title, icon, subtitle, subtitleLines, detail, titleColor, chevron, checked, toggle, onToggle, toggleTag, loading, enabled, destructive, onClick, onLongClick, page, closesSearch,
+        control, target,
     )
+
+    /** [onClick], recording the press. */
+    internal val pressed: (() -> Unit)? get() = onClick?.let { click ->
+        {
+            // A row with no name of its own that leads somewhere is an open; one that only acts here has no catalog name.
+            if (control != null || target != null || chevron) Analytics.control(control ?: Control.Open, target = target?.let(Place::of))
+            click()
+        }
+    }
+
+    /** [onToggle], recording the switch's new state under its name. */
+    internal val toggled: ((Boolean) -> Unit)? get() = onToggle?.let { toggle ->
+        { on: Boolean ->
+            control?.let { Analytics.control(it, isOn = on) }
+            toggle(on)
+        }
+    }
 }
 
 /** A card of entries and the line under it. */
@@ -102,7 +132,7 @@ fun SettingsRow(entry: SettingsEntry) {
                 {
                     HappySwitch(
                         checked = entry.toggle,
-                        onCheckedChange = entry.onToggle,
+                        onCheckedChange = entry.toggled,
                         modifier = if (entry.toggleTag != null) Modifier.testTag(entry.toggleTag) else Modifier,
                         label = entry.title,
                     )
@@ -111,7 +141,7 @@ fun SettingsRow(entry: SettingsEntry) {
             entry.checked -> { { Icon(Ionicon.Checkmark, SettingsPageSpec.check, colors.textLink) } }
             else -> null
         },
-        onClick = entry.onClick,
+        onClick = entry.pressed,
         onLongClick = entry.onLongClick,
         enabled = entry.enabled,
         loading = entry.loading,
@@ -171,16 +201,19 @@ fun rememberSettingsSearch(): SettingsSearchState {
     val state = remember { SettingsSearchState(searching, query) }
     val focus = LocalFocusManager.current
     BackHandler(enabled = state.searching) {
+        Analytics.control(Control.Back)
         focus.clearFocus()
         state.close()
     }
+    // Searching is a place of its own: the page under it arrives again as it closes.
+    if (state.searching) com.slopus.happy.analytics.OverlayShown(Screen.SettingsSearch)
     return state
 }
 
 /** The bar's search button, beside nothing else: iOS's integrated search button. */
 @Composable
 fun SettingsSearchButton(search: SettingsSearchState) {
-    BarIconButton(Ionicon.SearchOutline, stringResource(R.string.settings_search_placeholder), search::open, Modifier.testTag(SettingsSearchTags.OPEN))
+    BarIconButton(Ionicon.SearchOutline, stringResource(R.string.settings_search_placeholder), { Analytics.control(Control.Search); search.open() }, Modifier.testTag(SettingsSearchTags.OPEN))
 }
 
 /**
@@ -196,6 +229,7 @@ fun SettingsSearchBar(search: SettingsSearchState, tag: String) {
         container = HappyTheme.colors.grouped.background,
         navigationIcon = {
             BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), {
+                Analytics.control(Control.Back)
                 focus.clearFocus()
                 search.close()
             })
@@ -239,6 +273,7 @@ fun settingsProfileEntries(accounts: AccountMenu, onSwitch: (String) -> Unit): L
             detail = if (entry.agent) agentKind else cliKind,
             onClick = { if (!entry.active) onSwitch(entry.id) },
             closesSearch = true,
+            control = Control.AccountSwitch,
         )
     }
 }

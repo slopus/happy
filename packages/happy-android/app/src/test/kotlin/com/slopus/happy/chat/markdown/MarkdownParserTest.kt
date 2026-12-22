@@ -294,4 +294,22 @@ class MarkdownParserTest {
             parseMarkdownDocument("---\n# comment\nlist:\n  - a\n```\n| x | y |\n---\nBody"),
         )
     }
+
+    @Test fun `a message's quote is its own blocks, copied without its markers`() {
+        val quote = parseMessageMarkdown("Draft:\n\n> Hi Logan,\n>\n> Thanks for **the call**.\n\nSend it?")[1] as MarkdownBlock.Quote
+        assertEquals(listOf(text("Hi Logan,"), MarkdownBlock.Text(listOf(plain("Thanks for "), MarkdownSpan(setOf(SpanStyle.Bold), "the call"), plain(".")))), quote.blocks)
+        assertEquals("Hi Logan,\n\nThanks for **the call**.", quote.text)
+    }
+
+    @Test fun `a nested quote is a block of the outer one, and keeps its markers in the outer one's copy`() {
+        val outer = parseMessageMarkdown("> Above\n> > Inner\n>> Deeper").single() as MarkdownBlock.Quote
+        assertEquals(text("Above"), outer.blocks[0])
+        assertEquals(MarkdownBlock.Quote(listOf(text("Inner"), text("Deeper")), "Inner\nDeeper"), outer.blocks[1])
+        assertEquals("Above\n> Inner\n> Deeper", outer.text)
+    }
+
+    @Test fun `quotes are a message's, a document and a code block keep their markers`() {
+        assertEquals(listOf(text("> as written")), parseMarkdown("> as written"))
+        assertEquals(listOf(MarkdownBlock.CodeBlock(null, "> kept")), parseMessageMarkdown("```\n> kept\n```"))
+    }
 }

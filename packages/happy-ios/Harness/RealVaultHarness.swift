@@ -221,7 +221,7 @@ private final class RealVaultScript {
     }
 
     private func temporary(_ name: String, _ data: Data) -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("real-vault-\(UUID().uuidString)").appendingPathComponent(name)
+        let url = TestScratch.directory.appendingPathComponent("real-vault-\(UUID().uuidString)").appendingPathComponent(name)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url)
         return url
@@ -566,7 +566,7 @@ private final class RealVaultScript {
         // An .artifact downloaded and uploaded back is the same app.
         await tap("Sites")
         if let site = entry("launch.artifact")?.entry, let sites = browser {
-            let target = FileManager.default.temporaryDirectory.appendingPathComponent("real-vault-\(UUID().uuidString)/launch copy.artifact")
+            let target = TestScratch.directory.appendingPathComponent("real-vault-\(UUID().uuidString)/launch copy.artifact")
             do {
                 try await session.client.download(AgentClient.vaultArtifactZipPath(surfaceId, site.id, version: site.latestVersion ?? 1), to: target)
                 check("an artifact downloads as a .artifact file", (try? Data(contentsOf: target).prefix(2)) == Data("PK".utf8))

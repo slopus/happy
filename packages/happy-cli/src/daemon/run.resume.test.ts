@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   persisted: {} as Record<string, any>,
   get: vi.fn(),
   spawn: vi.fn(),
+  isTmuxAvailable: vi.fn(async () => false),
   access: vi.fn(),
   persistSession: vi.fn(),
   logger: { debug: vi.fn(), debugLargeJson: vi.fn(), warn: vi.fn() },
@@ -29,7 +30,7 @@ vi.mock('@/ui/doctor', () => ({ getEnvironmentInfo: () => ({}) }));
 vi.mock('@/utils/caffeinate', () => ({ startCaffeinate: () => false, stopCaffeinate: vi.fn() }));
 vi.mock('@/utils/detectCLI', () => ({ detectCLIAvailability: () => ({}) }));
 vi.mock('@/utils/spawnHappyCLI', () => ({ spawnHappyCLI: mocks.spawn }));
-vi.mock('@/utils/tmux', () => ({ isTmuxAvailable: async () => false }));
+vi.mock('@/utils/tmux', () => ({ isTmuxAvailable: mocks.isTmuxAvailable }));
 vi.mock('@/resume/localHappyAgentAuth', () => ({ detectResumeSupport: () => ({}), hasLocalHappyAgentAuth: () => false }));
 vi.mock('./happyTerminalBoot', () => ({ startHappyTerminalDaemon: vi.fn() }));
 vi.mock('@/persistence', () => ({
@@ -97,6 +98,7 @@ describe('daemon resume fallback', () => {
       expect(await mocks.handlers.resumeSession('old-session', { fallback })).toEqual({ type: 'success', sessionId: 'old-session' });
     }
     expect(mocks.get).not.toHaveBeenCalled();
+    expect(mocks.isTmuxAvailable).not.toHaveBeenCalled();
     expect(mocks.spawn).toHaveBeenCalledWith(
       ['claude', '--happy-starting-mode', 'remote', '--started-by', 'daemon', '--resume', 'claude-old'],
       expect.objectContaining({ cwd: '/project', env: expect.objectContaining({

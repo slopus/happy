@@ -49,6 +49,14 @@ data class ChatColors(
     val glassBorder: Color,
     val gitAdded: Color,
     val gitRemoved: Color,
+    val userMessageBackground: Color,
+    val diffAddedBorder: Color,
+    val diffRemovedBorder: Color,
+    val diffHunkHeaderBg: Color,
+    val diffHunkHeaderText: Color,
+    val terminalCommand: Color,
+    val terminalError: Color,
+    val terminalEmptyOutput: Color,
 )
 
 private fun c(hex: Long) = Color(hex or 0xFF000000)
@@ -68,6 +76,9 @@ val LightChatColors = ChatColors(
     radioActive = c(0x007AFF), radioInactive = c(0xC0C0C0),
     glassBorder = Color(0xD1FFFFFF),
     gitAdded = c(0x22c55e), gitRemoved = c(0xef4444),
+    userMessageBackground = c(0xf0eee6), diffAddedBorder = c(0x34D058), diffRemovedBorder = c(0xD73A49),
+    diffHunkHeaderBg = c(0xF1F8FF), diffHunkHeaderText = c(0x005CC5),
+    terminalCommand = c(0xE0E0E0), terminalError = c(0xFF5555), terminalEmptyOutput = c(0x6272A4),
 )
 
 val DarkChatColors = ChatColors(
@@ -86,12 +97,16 @@ val DarkChatColors = ChatColors(
     // glass.border, rgba(255, 255, 255, 0.14).
     glassBorder = Color(0x24FFFFFF),
     gitAdded = c(0x34C759), gitRemoved = c(0xFF453A),
+    userMessageBackground = c(0x2C2C2E), diffAddedBorder = c(0x3FB950), diffRemovedBorder = c(0xF85149),
+    diffHunkHeaderBg = c(0x161B22), diffHunkHeaderText = c(0x58A6FF),
+    terminalCommand = c(0xE0E0E0), terminalError = c(0xFF6B6B), terminalEmptyOutput = c(0x7B7B93),
 )
 
+/** The theme's chat colours: the base's, with the active library theme's roles ([HappyColors.chat]). */
 object ChatTheme {
     val colors: ChatColors
         @Composable @ReadOnlyComposable
-        get() = if (HappyTheme.colors.dark) DarkChatColors else LightChatColors
+        get() = HappyTheme.colors.chat
 }
 
 /** utils/userMessageBubbleColor.ts: the six bubble presets, `gray` by default. */
@@ -121,6 +136,18 @@ val OwnPeerBubble = BubblePalette(c(0x006EE6), c(0x006EE6), c(0x64B5FF), filled 
  */
 fun peerBubblePalette(colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette =
     if (colors.dark) userMessageBubblePalette("gray", dark = true) else BubblePalette(c(0xFFFFFF), c(0xFFFFFF), c(0x8E8E93))
+
+/**
+ * [userMessageBubblePalette] in [colors]: the `gray` preset (the default)
+ * takes the theme's `user-message-background`, which is the preset's own
+ * fill unless a library theme names it.
+ */
+fun userMessageBubblePalette(name: String?, colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette {
+    val palette = userMessageBubblePalette(name, colors.dark)
+    val gray = userMessageBubblePalette("gray", colors.dark)
+    val background = colors.chat.userMessageBackground
+    return if (palette == gray && background != gray.background) palette.copy(background = background, border = background) else palette
+}
 
 fun userMessageBubblePalette(name: String?, dark: Boolean): BubblePalette {
     val light = mapOf(

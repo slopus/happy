@@ -85,7 +85,8 @@ Preserve credential and push compatibility on upgrades.
   connection**, an account of its own beside relay Happy accounts, shown by
   the agent's own name and avatar (see "Happy Protocol V2" below). It is
   added with the same **"Add"** as a Happy account (scan, routed by the
-  code); the pairing screen is titled "Connect Agent". Never
+  code); the pairing screen is titled "Link your computer", the agent's
+  name under it. Never
   call these "computer" (relay "machine" wording is a separate, legacy
   concept and stays). Call the protocol Happy Protocol V2 in strings, docs
   and prose; never "direct" or "direct mode", except where the wire itself
@@ -172,7 +173,7 @@ Preserve credential and push compatibility on upgrades.
    itself under `LocalSidebarHome`, which gives it the sidebar's chrome: the
    bar holds the account and its name alone, agent home's search is a 36
    field at the top of the list with Cancel while open, and the foot has a
-   48 settings circle and a 48 "New thread" / "New session" pill
+   48 settings circle and a 48 "New Tab" / "New session" pill
    (`SidebarFootBar`; settings alone with nothing to start). The sidebar
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
@@ -232,7 +233,7 @@ Preserve credential and push compatibility on upgrades.
    crashed a retained page shown again (b/549552303), so don't use it. Steve made two exceptions: the
    first screen (`ui/start`): no bar, only a floating ⋮ over the
    full-window gradient; and the QR scanner: no bar, the camera full
-   window with a floating close (✕) top right.
+   window with a floating close (✕) top left.
 6. **System back works on every screen, predictive back included**
    (`enableOnBackInvokedCallback`). A `BackHandler` may close something open
    on the screen (a sheet, the focused dock) and then let back through; it
@@ -264,7 +265,8 @@ win:
   and swapped with a 6 slide and fade over 250 ms; offline keeps the
   name, since home's list says why. No logo, filter menu
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
-  bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
+  bottom right of both homes (`ComposeFab`, a plus, as the tablet foot's
+  pill is), and nowhere else: no chat or channel bar has one (Steve); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
   its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
   nothing of Happy Cloud's beside it (Steve), and
@@ -288,18 +290,44 @@ win:
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
-  what Happy is) whichever way is chosen; a toggle (`ConnectToggle`, iOS
-  StartLayout) between Self Hosted, chosen first, and Happy Cloud, its
-  violet Beta pill on the track's top edge, 16 over one centred Start that
-  goes the way chosen: Pair my computer opens the next screen, which
-  scans; Sign up opens Happy Cloud's welcome. Under Start a
-  faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
-  secondary pill of Start's size (the surface under the ink, as Happy
-  Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
-  isn't important), the Add flow's scanner either way. Happy Cloud is
+  what Happy is). First run and Add are the same screen, as on iOS (Steve,
+  2026-12-14): the Self Hosted / Happy Cloud toggle (its Beta tag, or
+  Waitlist while a server keeps the phone waiting), Start (Pair my computer,
+  which opens the desktop instructions, or Sign up) and a faint "or" over
+  Scan QR code (Add's scanner, which reads a Local pairing code or a
+  computer's phone sign-in alike; `StartActions`, `SecondaryWay`). Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
-  so its Scan falls where Start is. The code is routed
+  so its Scan falls where Start is. Under "Open Happy on your computer" it
+  has two numbered steps and nothing else (`InstallSteps`): "1." and "2." in
+  one column, each step's words starting on one line and wrapping under
+  themselves, the block centred. "Download Happy on your computer from
+  happy.engineering" (the row opens the site; it says which device, and
+  breaks after "computer") and "Follow setup until you see a QR code." (for
+  Local and Happy Cloud alike); under Scan QR code, where the first screen's
+  "or" and Scan are, a quiet "No computer handy?" over Continue on this
+  phone, the secondary pill, which opens Happy Cloud's sign-in directly
+  (none in a build without Happy Cloud). No Paste link here: entering a
+  link stays in the ⋮ and the scanner's ⋮. Its TV is still, never played on arrival or on a tap. Two more of
+  Happy's scenes stand in the room the words leave, still and smaller than
+  the TV (`InstallFillers`): the robot over the TV to the left, tilted 12
+  back (beside the TV, a little higher, where there is no room over it), and
+  the sparkles under the steps to the right, tilted 11 on. They take no
+  room (nothing else moves for them), shrink to the room they have
+  (62, or 48 on a short window, down to 44) and are left out below that;
+  they never play, can't be tapped and say nothing to a screen reader.
+  The steps after it stand in its frame (`HeroStep`, Kirill's visual
+  continuity): the pairing ("Link your computer" in its title type, the
+  computer's name right under it, the guidance, the four emoji, They match
+  where Scan QR code is and They don't match under it, the same neutral
+  pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
+  Cloud (the same still TV, not a monitor glyph; home's bar clear over it
+  for the account menu; Open anyway or Continue on this phone where Scan
+  QR code is). `HeroStep` keeps this screen's words and actions' room,
+  unseen (`InstallWordsRoom`, `InstallActionsRoom`), so the TV, the title's
+  top and the first action fall at the same place on each of them; only
+  words that need more (the emoji) move it up, and past the window it
+  scrolls. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
@@ -319,7 +347,10 @@ win:
   (`Screen(avoidKeyboard = true)`); the first screen never does. Palette: blue and violet
   over near-black (dark) or their tints over lavender white (light), no
   green or orange, text AA or better. The shader runs on Android 13+
-  (`RuntimeShader`), at the display's rate (120 on the Fold) while resumed.
+  (`RuntimeShader`), at the display's rate (120 on the Fold) while resumed,
+  in a layer of its own; onboarding's AI and Tools steps cap it at 30
+  (`CloudSpec.LIST_SKY_RATE`, iOS's), and every `CloudFrame` holds it still
+  while its scroll moves (`GrainClock`), as iOS's do.
   The sky and the Happy Cloud mark (`LiquidMetalMark`) are always the
   shaders' own pictures, grain and metal included, never a flat stand-in,
   and nothing fades in: a screen opens straight onto the live shader or
@@ -398,6 +429,28 @@ win:
   `AgentCatalog.emptyDraftAgent`) rather than making another. Its first
   message publishes it (`task.updated` with `draft: false`).
   `unsentWork` is then only a draft not yet made (offline).
+- **Home suggestion cards** (Steve, Desktop and iOS the same): a server's
+  cards, set in Desktop's server settings, where health says
+  `capabilities.homeCards` (`AgentSession.homeCards`, `HomeCardsStore`):
+  `GET /v0/home-cards` on every connect (an app start, a server switch, a
+  reconnect) and on `home_cards.updated`, in memory only; a failed read is
+  logged and shows none. A card is id, title, text, an icon and its
+  action's label; its context and prompt never reach the phone. The icon
+  is the card's `image` if it has one, else its `emoji`, else none: an
+  image is one the agent uploaded, kept by the server at a path of its own
+  (`/v0/home-cards/images/<digest>`, never an address elsewhere), read with
+  the member's bearer through `AgentPicture` (kept by path and ThumbHash)
+  over its ThumbHash, transparency kept, with no tile behind it. They stand on a task's new work (not a
+  bot's choice or a private task) in the wand's and note's place
+  (`HomeCardsRoom`): collapsed, "Hello again 👋" over the first card's pill
+  (radius 28, one line each) with up to two narrower ones peeking 8 under
+  it; tapped, every card as a list with its action as a full-width outlined
+  pill, scrolling under the composer, a ✕ at its top closing it. An action
+  is `POST /v0/home-cards/:id/start` under the composer's mode (the same
+  task id on a retry) and the new task's chat opens in new work's place
+  (`openConversationInPlace`); the server sends the card's context and
+  prompt as hidden input, so the chat opens on the agent's reply. A refusal
+  is an alert; new work stays. No cards: new work as it was.
 - **Home cards:** the legacy home's rows sit in the agent home's inset
   cards (`HomeCardRow`: 16 in, radius 26, 24 between cards, hairlines
   inside). Day and section headings become gaps; a computer heads its
@@ -479,6 +532,67 @@ win:
   put into words: no error text, and an account with no windows, no
   model tokens and no history is left out (`usageVendors`).
   `UsageFixtures` is the test and shot data (`UsageShots`).
+  On a Happy Cloud server whose health says `capabilities.memberActivity`
+  (desktop a33049c), Usage is the team's activity instead
+  (`ui/connection/TeamActivity.kt`, `agent/MemberActivity.kt`), and the
+  provider reads above don't start: `GET
+  /v0/usage/members?days=70&tz=<zone>` now and every 10 s while open,
+  each person named from `/v0/members`. People chips (Everyone first) for
+  a reader with `usage.view_server`, Messages or Tokens, four numbers
+  (today, this week, active days this month, last active or active this
+  week), then last month and this one as calendars from Monday, shaded by
+  the quartiles of the days shown; a tapped day says its amount under its
+  month. Kept simple on purpose: no provider filter or shade key.
+- **Settings › Inference on Happy Cloud** (`ui/connection/CloudProviders.kt`,
+  `agent/CloudAccountUsage.kt`) is desktop's cloud accounts, **read only**:
+  Team and Personal groups (Happy (free) is none), each a table per vendor
+  with its pool's tightest window left, and every account by its own name
+  (`CloudAccountUsage.accountName`, desktop's: "Claude Code Steve" is
+  "Steve"), its plan and how it signs in, then each window's share left
+  and when it resets, or Signed out / Paused. `GET
+  /v0/account-usage/{connectionId}` for each connection whose credentials
+  are listed, as the list loads and every minute. No reordering, moving,
+  renaming or members' groups on the phone. Add stays.
+  - **A plugin's providers** (`pluginProviders[]`, `PluginProvider`,
+    `ui/connection/CloudPluginProviders.kt`), only for those with its
+    `canManage`: one not added yet (no `modelIds`) is a row in Add's sheet
+    after the families, by its name with the plugin's picture, opening its
+    model checklist in the sheet (the plugin's note, Add provider once one
+    is checked: `PUT /v0/cloud/providers/plugins/{id}` `{modelIds}`). Added
+    ones are listed under Plugins with "N models"; a tap is Manage models
+    in a sheet (Save, and Remove provider, which asks, then PUTs `[]`).
+    `config.updated` and `plugins.changed` read the list again.
+    `PluginProviderFixtures` (debug) is the shared fixture: the picker's
+    groups and both plugins with their drawn pictures
+    (`ModelPickerTest`'s `model-picker-groups`, `ProviderMarksShots`'
+    `android-plugin-*`, `CloudProvidersFixturesActivity`).
+  - **ChatGPT's plan is one button** (Steve), the app's own large
+    `RoundButton`, inline where ChatGPT is chosen: in Settings it is
+    ChatGPT's family page in Add's sheet (`ChatGptSignIn`, no pushed page of
+    its own; `providers/add/openai` opens the sheet there), in onboarding the
+    AI sheet's action. No device code, waiting page or pasted address on a
+    phone, so the plan is offered only where codex's entry in `GET
+    /v0/provider-clis` lists `browser` with a `loopback`
+    (`CloudProviders.phoneSignIns`, `CloudCapabilities.withSignIns`); the
+    sheet's choices are published only once that is read, and without it
+    ChatGPT is its API key alone (Settings opens the key form, onboarding's
+    sheet is the key form), with no button, gap or alert. Its tap binds a loopback on 127.0.0.1 at the first free port of
+    codex's `signIn.loopback` in `GET /v0/provider-clis` (`CloudLoopback`,
+    `LoopbackServer`), starts `{method: "browser", loopbackPort}` and opens
+    the authorize URL in a Custom Tab (`FollowBrowserSignIn`). The listener
+    answers only `GET <path>` with the URL's `state` (else 404 or 400),
+    serves its own small page whose button is `happy://provider-sign-in/return`
+    (MainActivity only comes to the front), closes, and forwards the address
+    once to `POST /v0/provider-clis/codex/sign-in/callback`. `LoopbackService`,
+    a short foreground service, keeps the app from being frozen while the
+    browser has the screen. The button spins meanwhile, and nothing else is
+    said on the page: a cancel (the app back in front without a callback,
+    cancelled on the server) just puts the button back; a real failure (no
+    loopback or free port, a refusal, failure, expiry) is the app's
+    `HappyAlert` with OK (`ChatGptFailureAlert`). The callback address
+    carries OpenAI's code: never logged or kept.
+    `CloudProvidersFixturesActivity --ez cloudProviders.chatgpt true` runs
+    it for real over an in-memory server.
 - **Settings › Billing** (`ui/connection/AgentBilling.kt`, `agent/Payments.kt`,
   `agent/PaymentsSource.kt`) is desktop's Payments
   (HappyAgentPaymentsSettings) over happy-cluster's `/v0/payments`, **read
@@ -492,6 +606,21 @@ win:
   Settings shows, never on connect; any refusal, 403 included, hides it
   silently). The page reads again on `payments.updated`, `hello` and each
   resume after the first.
+- **Cloud onboarding's card step** (`CardStep`, `agent/Promotion.kt`) is
+  the one place the phone touches a card (Steve, 2026-12-15: every country,
+  Play's billing-policy risk accepted): the owner's `paymentMethod` gate is
+  required after skipping Connect AI, optional after connecting AI. The
+  server supplies the requirement. Add card is `POST /v0/payments/setup` `{returnTo: "app"}` in
+  a Custom Tab; a resume or `payments.updated` runs `POST /v0/payments/sync`
+  and reads onboarding again, and the done gate moves on by itself. The
+  bonus words come from `GET /v0/promotions/card-bonus` only while it is
+  `available` (any error is no promotion); `503 payments_unavailable`
+  offers retry, and Skip only on an optional card step. With the bonus available the step sells it (Steve): the 🪩
+  (`StateArt.MirrorBall`, desktop's `mirror-ball.json` byte for byte), the
+  promotion's `headline` as the title, the reward line, its `perks` (emoji,
+  title, detail; up to 8) as a list, and a strong Add card; without one it
+  is the calm Add a card. Skip for now is in the bar (`CloudFrame`'s
+  `barAction`), as iOS's. Buying credit (`payment`) is still passed over.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
   desktop ce24ec454) is the machine the agent runs on, live, in Server after
   Members (`SystemMonitorTags.ROW`), listed where health says
@@ -589,6 +718,17 @@ win:
     (`AgentHomeActions.onOpenPerson`); each wears their face from the team
     directory (`TeamDirectory`, `GET /v0/users?ids=`, never a profile read
     per row) and opens their profile.
+  - Where health says `capabilities.searchV2` (happy-cluster's §4,
+    `ConversationFeatures.searchV2`), the ask names every `types` the phone
+    reads (`SearchHit.TYPES + V2_TYPES`, never `page`), so tasks come as
+    `task`. A task, a bot or an automaton fuses under its conversation
+    (`SearchHit.fusionKey`, `agent:<agentId>`), one row with home's; one
+    with no conversation, and an archived channel the reader isn't in, are
+    left out. Each opens where it lives: a task, bot or automaton its
+    conversation; a channel or DM its page (one not joined to read, with
+    Join); a message its
+    conversation on the message, lit, where `messageWindow` reads a window
+    around one (`AgentHomeActions.onOpenMessage`).
   - Every found row is a title and desktop's meta under it (66 high): a
     conversation's kind (Bot, Task, Subtask) or, for a project's chat, its
     project and worktree; a Surface's kind; an artifact's type; a todo's
@@ -662,9 +802,9 @@ tools/translations/  generates string resources from shared JSON catalogs
 
 ## Localization
 
-Shared UI text comes from the ten JSON catalogs in
+Shared UI text comes from the thirteen JSON catalogs in
 `packages/happy-i18n/translations`, generated into
-`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant}/strings.xml`.
+`res/values/strings.xml` and `res/values-{ru,pl,es,it,pt,ca,ja,b+zh+Hans,b+zh+Hant,de,ko,fr}/strings.xml`.
 After the JSON catalogs change, regenerate and commit the output:
 
 ```
@@ -673,6 +813,62 @@ node tools/translations/generate.mjs
 
 `TranslationResourcesTest` fails until you do.
 
+**Every build checks the translations** (app/build.gradle.kts):
+
+- `generate.mjs` refuses catalogs where a language misses or adds a key, a
+  plural uses another language's rule (`plural-ru`, `plural-pl`,
+  `plural-fr`, else `plural`) or misses one of its CLDR categories, or a template's
+  placeholders differ from English's. It lists every problem and writes
+  nothing.
+- `checkTranslations` runs before `preBuild`. It fails on `Text("…")` or
+  `contentDescription = "…"` with words in the literal (string templates
+  don't count), hand-written plurals (`if (n == 1) "file" else "files"`,
+  `== 1) stringResource(…)`, `else "s"`), and `Locale.US`/`ENGLISH`/`UK` in
+  ui/. It also fails on languages that disagree between
+  `res/xml/locales_config.xml` and the values-* folders, and on strings.xml
+  generated from older catalogs. A line that must keep English (a brand,
+  code, sample input, text for a model or a machine) ends with
+  `// i18n-ignore: <reason>`.
+- `assemble<Variant>` and `bundle<Variant>` depend on `lint<Variant>`. That
+  lint checks only MissingTranslation, ExtraTranslation, MissingQuantity,
+  ImpliedQuantity, PluralsCandidate, StringFormatMatches, StringFormatInvalid,
+  StringFormatCount, SetTextI18n and HardcodedText, as errors;
+  `-Phappy.lint=all` runs every check. It is up to date when nothing changed,
+  else it takes a few minutes (4 on happy-arm under load). For a quick local
+  loop `-x lintDebug` skips it; never for a build anyone else gets. A count
+  followed by a noun is a `<plurals>`. Where a number isn't a count
+  ("between 1 and 5"), reword the string so no word follows the number;
+  for a shared catalog key, add it to `notPlurals` in generate.mjs.
+- `androidResources.localeFilters` keeps only the thirteen languages, so
+  dependencies' other translations don't ship.
+
+**The app's language** is Android's per-app language
+(`model/settings/LanguageController.kt`): System, the device's locales
+resolved to one of the thirteen (`Languages.resolve`), unless the person picks
+one in Settings > Language, which applies at once. On Android 13+ it is the
+platform's `LocaleManager` setting, the same one as App info > Language
+(fed by `locales_config.xml`). Before 13 it is kept in prefs. The activity
+reads it again on create. It belongs to the device, not the account: a
+sign-out keeps it, and an agent connection's Settings has the Language row
+too (after Appearance and Server; iOS shows it on a Happy CLI account's
+page alone). The device's own locales come from
+`LocaleManager.systemLocales` on 13+, since the platform puts the per-app
+language into `Resources.getSystem()` as well. The account's `preferredLanguage` is still written for
+other clients, but it is never read back. `LanguageController.locale` (the
+language with the device's region where the device speaks it) drives
+`LocalizedContent` and is the process's default locale. Format dates,
+numbers, currency and lists for people in it: `DateFormat.getBestDateTimePattern`,
+`ofLocalizedTime`, `NumberFormat`, `CompactDecimalFormat`, `MeasureFormat`,
+`Resources.list`/`listResource` (text/Translations.kt). Keep `Locale.ROOT`
+for machine formats and comparisons.
+
+**Wording for people is gender-neutral in every language**, for the person
+using the app and for anyone else (teammates, invitees, `%1$s`): no
+participles, past tenses, adjectives or pronouns that agree with a person's
+gender. Rephrase with a noun, an impersonal or passive form, the name
+instead of a pronoun, or (Russian) the polite plural. Never use slash or
+parenthesis forms.
+
 A string happy-app's catalogs don't have (iOS's words, Android's own) first
 reuses a catalog key whose English and meaning match exactly
 (`session_new_chat`, `common_back`, `settings_account_status`…). Otherwise it
@@ -680,8 +876,8 @@ goes in `res/values/strings_<area>.xml` (`strings_settings.xml`,
 `strings_conversation.xml`, `strings_android.xml`…) **and** in every
 language, `values-<locale>/strings_<area>.xml` under the same name, with the
 same placeholders and each plural with that language's categories (one/few/
-many/other in Russian and Polish, one/many/other in the Romance languages,
-other alone in Japanese and Chinese). `AndroidStringsTranslatedTest` fails
+many/other in Russian and Polish, one/many/other in the Romance languages and
+French, one/other in German, other alone in Japanese, Chinese and Korean). `AndroidStringsTranslatedTest` fails
 while one is missing, stale or mismatched. Brand and product names and
 literal examples (`Happy`, `Happy Cloud`, `Chief of Staff`, `deploy-api`) are
 `translatable="false"`.
@@ -701,12 +897,30 @@ alerts are a `Problem`, an agent turn's failure a `FailureReason`
 a start refusal carries `StartRefusal.text`, and spawn, worktree, bot name
 and changes errors are `Words` (`text/Words.kt`): `Words.Ours` for our
 sentence, `Words.Said` for what the server, daemon or git said, shown as it
-came. Raw agent, daemon and server messages are never translated, but our
-wrapper around them is. What stays a Kotlin literal: tool titles
-(`chat/tools`), slash-command descriptions (`autocomplete`), reducer events,
-the developer-only voice diagnostics, and brand and product names ("Claude
-Code", "OpenAI Codex", "Happy Engineering"). When happy-app moves one of these
-into its catalogs, switch to the key.
+came, and `Words.Counted` for a plural. An exception the screen shows
+carries its words as `Worded` (`RpcException`, `SendException`,
+`SignedOutException`); screens say it with `Words.of(e, fallback)` or
+`Resources.errorText(e)`. Where the app wrote an English fallback only
+because the daemon or server said nothing (`Unknown error`, `Failed to
+delete session`), leave the message null or empty so the screen's own
+localized fallback says it. Raw agent, daemon and server messages are never
+translated, but our wrapper around them is.
+
+Everything a person sees is translated (Steve), tool titles (`chat/tools`,
+`strings_tools.xml`), slash-command descriptions (`autocomplete`,
+`strings_commands.xml`), effort levels and model descriptions included.
+What stays an English Kotlin literal: brand and product names ("Claude
+Code", "OpenAI Codex", "Happy Engineering"), what echoes code
+(`grep(pattern: …)`, `Bash(cmd)`), raw agent, daemon and server messages,
+text the agent or the voice model reads (a message's "Attached file:", the
+call's tool results and context), reducer events, logs, HTTP status
+phrases, the developer-only voice diagnostics and the connection report
+copied for support. A count is never followed by an English noun chosen
+with `== 1`; it is a `<plurals>`. The build's guard fails on `Text("…")`
+and `contentDescription = "…"` with letters and on hand-written plurals;
+a line that must keep one (a brand, code, sample input, words for a model)
+ends with `// i18n-ignore: <reason>`. When happy-app moves a string into
+its catalogs, switch to the key.
 
 How a catalog entry becomes a resource:
 
@@ -733,6 +947,24 @@ How a catalog entry becomes a resource:
   `%1$s`; `settings.machineStatus({ name, status })` →
   `settings_machine_status_online` / `_offline`). Choose the resource in
   Kotlin; the chooser is not a format argument.
+
+**A connection that failed blames the network, never a server** (Steve).
+No words say Happy Cloud, a team server or a relay is down, unavailable or
+not answering, for an unreachable host, a timeout or a 5xx alike.
+`connection/NetworkDiagnosis.kt` works out why from the default network
+(`NetworkSnapshot`: none is `Offline`; a captive portal or a network that
+doesn't validate is `CaptivePortal`) and, where the exception was kept, how
+the connection failed (`NetworkFailure.of`: DNS, TLS or refused on a
+validated network is `Blocked`); the rest is `Unknown`. Screens say it
+through `ui/connection/NetworkProblem.kt` (`networkProblem(unknown)` in
+composition, `Context.currentNetworkProblem` outside), whose `unknown` is the
+screen's own words for when nothing tells why, worded about the connection
+too ("Happy couldn't connect…"). A Wi-Fi at its sign-in page offers
+`openNetworkSignIn` where the screen has an action. Links redial when the
+network validates as well as when it returns (`validations`,
+`networkReturns`). Server access states (waitlisted, banned, sign-in ended)
+and a person's own computer being offline are not network problems and keep
+their words.
 
 ## Credentials and upgrades from the React Native build
 
@@ -1129,6 +1361,15 @@ Lean in `proofs/` (see its README for the theorems). Change the model with the c
 
 ## Build and test
 
+- Use loopback TCP with OS-assigned ports for local test servers and clients,
+  including helpers. Bind port 0 and pass the bound port to the client. Never
+  use Unix-domain sockets or probe a free port and close it before binding.
+- Keep scratch out of `/tmp`, which is often memory-backed. Use a fresh
+  directory on workspace disk under ignored `.context/` or `build/` for each
+  run. Pass `TMPDIR`, `TEMP` and `TMP` to children and clean up on exit.
+  Gradle routes each test JVM's `java.io.tmpdir` and environment there. On a
+  device use the isolated test app's own storage and clean it up.
+
 Run agent Android builds, unit tests and device checks on Kirill's Mac Mini
 over SSH, syncing the sources first. The commands below run there; CI keeps
 its configured Linux runner.
@@ -1174,19 +1415,19 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   Every variant carries the same one, and every build of it differs only
   by its versionCode. The checked-in default (`defaultVersionName` in
   `app/build.gradle.kts`) is the upcoming release. `C` moves only when a
-  version is released publicly (a Play production rollout); uploads to a
+  version is released publicly on Google Play or the App Store. Uploads to a
   test track, production builds included, don't move it. The next version
-  is the highest `C` this UTC month's release tags carry, plus one, else 1,
+  is the highest `C` released on either platform this UTC month, plus one, else 1,
   and a month without a release restamps it to the new month.
 - The build released publicly is tagged
   `native-android-<versionName>-build<versionCode>` when its rollout
-  starts, never at upload; Android counts on its own, and tags of other
+  starts, never at upload. Tags of other
   schemes (`2.0.0`) don't count. Uploads get no tag; their upload record
   goes in the release report.
 - `node scripts/native-version.cjs next android` prints the upcoming
   version from the tags; `check android` fails unless the default is it;
   `set android` writes it. Before any store build run `check android`, and
-  if it fails, `set android`, commit and land that on `main` first.
+  if it fails, run `set android` and `set ios` and land both on `main` together.
 - `HAPPY_VERSION_NAME` or `-Phappy.versionName` overrides the default. A
   signed release or preview build whose versionName isn't CalVer fails in
   `pre<Variant>Build`.
@@ -1200,6 +1441,15 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
   (`keystore.properties.example` lists the keys). Without them `release`
   builds unsigned and `preview` debug-signed, so `assembleRelease` works
   anywhere, CI included.
+- Store builds: `/usr/bin/python3 -B scripts/mobile-release/mobile_release.py
+  android --version-code N` from the repository root on a Happy Mac, with
+  **Android signing (Play upload key)** and **Mobile build config (shared)**
+  attached; N is Play's highest versionCode + 1. It maps those secrets to the
+  variables below, decodes the keystore into a private folder deleted after
+  Gradle, builds `:app:bundleRelease` with JDK 21 and the SDK that has the
+  pinned NDK (`~/android-sdk` on the Macs), verifies the signer (`CN=Happy
+  Android Upload, O=Happy, C=US`), versionCode and versionName, and prints
+  `manifest.json` (see root `AGENTS.md`, "Building mobile releases").
 - Every `release` and `preview` build, signed or not, needs the voice agent:
   `HAPPY_CALL_AGENT_V3_ID` (or `-Phappy.callAgentV3Id`, or `happy.callAgentV3Id`
   in `local.properties`), an ElevenLabs `agent_…` ID. Without it the build
@@ -1222,13 +1472,30 @@ ANDROID_SERIAL=<device> ./gradlew :benchmark:connectedBenchmarkBenchAndroidTest 
 - Release and preview bundles request native debug symbols at `FULL`; inspect
   their `BUNDLE-METADATA` before upload and follow the release skill's "Debug symbols" rules.
 - There is no Android CI: run `assembleDebug assembleRelease
-  testDebugUnitTest :crypto:test` locally. Without signing secrets or a voice
+  testDebugUnitTest :crypto:test` locally, in one invocation (`:app:bundleRelease`
+  too for a store build: it shares R8 with `assembleRelease`). Without signing secrets or a voice
   agent, set `HAPPY_RELEASE_WITHOUT_CALL_AGENT=1`.
 
 The JDK toolchain (21) is provisioned by the foojay resolver if the machine
 only has a JRE. In the agent sandbox Gradle needs network and local sockets:
 run it with full access and keep caches in the workspace, e.g.
 `GRADLE_USER_HOME=$PWD/../../.context/gradle-home ./gradlew …`.
+
+Builds and unit tests also run on x86_64 Linux (core; not happy-arm, which
+Robolectric doesn't run on). It needs JDK 21, an SDK with platform 37 and
+build-tools 36, the NDK from `libs.versions.toml`, and rustup's three Android
+targets with `cargo-ndk` for the calls core. Device checks stay on a phone or
+the Macs. `tools/warm/build.sh` resets a clone of `main` under
+`~/.cache/happy-android` to `origin/main` and runs the release flow's builds
+and tests in one Gradle invocation on a warm `GRADLE_USER_HOME` there
+(`gradle-home`, with the machine's own `gradle.properties`); its header says
+how to schedule it. Build any other checkout with
+`GRADLE_USER_HOME=$HOME/.cache/happy-android/gradle-home` to share its
+dependencies and build cache. `buildCallsCore` goes through the build cache,
+so a checkout of a commit already built skips the Rust. Unit tests run in
+`happy.testForks` JVMs (default a quarter of the cores, at most four; a build
+box sets more). `HAPPY_GRADLE_CACHE_URL` adds a shared HTTP build cache
+(`settings.gradle.kts`), written to only with `HAPPY_GRADLE_CACHE_PUSH=1`.
 
 Crypto vectors (`crypto/src/test/resources/happy-ts-vectors.json`) and send
 vectors (`app/src/test/resources/happy-ts-send-vectors.json`) are preserved
@@ -1443,6 +1710,70 @@ The restore screen draws its code with ZXing's encoder (`zxing-core`, no
 Android or camera parts), in QRCode.tsx's rounded style; `QrCodeTest`
 decodes the drawn pixels back to the link.
 
+### Desktop QR links
+
+The production `link.happy.page` App Link, scanner and paste all accept
+`https://link.happy.page/#1/direct?<bundle>` through the same verifier as
+`happy://direct?`, and `#1/phone?<code>`: a computer signed in to Happy
+Cloud and set up, signing this phone in to the same account and server
+(`PhoneCode`, exactly 43 characters of canonical base64url; hc-accounts
+`PHONE_PAIRING.md`), and `#1/sign-in?<publicKey>`: a computer asking this
+phone to sign it in (`ComputerCode`, below). The old `#1/signin?` code is
+refused (`ScanProblem.Retired`, "This code is from an older version of
+Happy…"; as a system link it opens nothing).
+
+**Signing a computer in** (`connection/ComputerSignIn.kt`,
+`ui/connection/ComputerSignIn.kt`; the contract is shared with iOS,
+desktop, the relay and hc-accounts `DEVICE_GRANTS.md`): the code is the
+computer's Ed25519 key, exactly 43 characters of canonical base64url (32
+bytes). `ComputerSignInRequest` makes a claim secret in memory, claims at
+the accounts service (`/v2/auth/sign-in-request/claim` with its hex
+SHA-256), and checks the answer before showing anything: the same key, an
+id that is the key's SHA-256, the signature over
+`happy-sign-in-request:v1\n` and the document (BouncyCastle Ed25519 through
+`Sodium`), a version 1 document. Anything else cancels. The screen (the
+pairing's `HeroStep` frame) shows the computer's name, platform, the four
+emoji (SHA-256 of the emoji context, the key and the document, each of the
+first four bytes mod 64 into `SIGN_IN_EMOJI`) and the server it joins, with
+They match and They don't match (cancel). They match asks the API's
+`/v1/device-grants` with the server's access token (refreshed once on a
+401), posts the sealed result to the relay and shows "Finish on your
+computer". The server is onboarding's, else the open Happy Cloud server;
+with none, it says so without claiming. Every refusal is said
+(`ComputerIssue`); 429 and 503 are asked again after `Retry-After` three
+times. Only the build's hosts are asked; nothing is logged or sent to
+analytics. `ComputerSignInTest` and `ComputerFlowTest` hold it.
+
+`PhoneSignInRequest` holds the code and a fresh random secret in memory on
+an empty route (`PhoneSignInRoute`), never saved or printed. It asks only
+the build's Happy Cloud API (`PhoneSignInApi`, POSTs, redirects off):
+`claim` with the secret's SHA-256 hex, then `redeem` with the secret every
+2 s until the code's `expiresAt`; a network blip is asked again, a 400 is
+the invalid code, 404/409/410 "This code has expired or was already used",
+403 that the computer's sign-in has ended (final). Cancel, Back and the
+page going unredeemed `cancel` it, best effort. The screen
+(`PhoneSignInScreen`, one `CloudFrame`, pinned and raised) is the TV,
+"Confirm on your computer", "Check that your computer shows the same four
+emoji.", the server's four emoji as given (not the pairing table), and
+Cancel alone: no Approve, no Done. The computer confirms; redeem's token
+set becomes the phone's connection to `<serverName>.BASE` (audience
+checked, refreshed at the API's `/token`, `GET /v0/server/access` Active
+and `/v0/authentication`'s member, `keepPhoneGrant`) and opens by itself
+(`AppGraph.openSignedIn`), with no sign-in, profile or Done. The same
+member's connection already here, signed in, opens as it is and the new
+grant is revoked; nothing of another member's is touched. `PhoneFlowTest`
+runs it cold and warm, from the first screen's scanner, Cancel, an expired
+code, a server already here and the AI handoff; `PhoneLinksTest` and
+`ScannerPathsTest` read it through every scanner and paste.
+
+A pairing or sign-in link the system replays from Recents
+(`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`) is not offered again.
+
+Enter link manually takes a pasted pairing or sign-in link as
+`PromptInputType.SecretLink`: shown as pasted, since a person must see what
+they pasted, on the password keyboard, and never in saved state
+(`PromptSecretLinkTest`). `SecureText` stays dots.
+
 ### Deep links
 
 `happy://` links route as expo-router routes them for happy-app (the host
@@ -1463,6 +1794,7 @@ release build adds app.config.js's production intent filter for
 one fingerprint, presumably Play's app-signing key that the React Native app
 verifies with, so a Play-distributed build should verify as it does; a build
 signed with only the upload key won't. A Happy Cloud invite is no app path:
+`https://join.happy.engineering/#<token>` and
 `https://<HAPPY_CLOUD_WEB>/join#<token>`, which every build's main manifest
 claims, and `happy://cloud/join#<token>` open its invite screen, signed in
 or out (`CloudInviteLink.of`; see "Happy Cloud, the one exception"), and
@@ -1682,7 +2014,13 @@ change its wire behaviour on Android alone.
   server signed in to outside the flow (an invite's, Sign in again:
   `ServerSignInRoute`) that answers waitlisted draws the joined page too.
   Banned is `CloudAccessScreen`; a failed connect, `CloudConnectingScreen`
-  with Try again (the flow's `retry`).
+  with Try again (the flow's `retry`). Create your server's Create is on
+  for any valid name, the availability check only turning it off for a
+  taken or reserved one; tapped, the form stays, spinning, its field off
+  and the keyboard down, through making, asking and signing in to the
+  server (`createFormShows`, iOS's 0e742d98e), and takes the keyboard back
+  when refused. A server made but not reached is Connecting's Try again,
+  never the form again, which could make a second server.
   A create refused because the account already has a server while the
   waitlist is on is `409 {"code":"limit","error":...}`
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
@@ -1751,21 +2089,27 @@ change its wire behaviour on Android alone.
   Enter link manually takes a pasted link. An account with no
   servers never sees the list empty (Steve): the name form comes in its
   place, and its back signs the account out, to the welcome.
-  There is no join with a code: an invite is a private link, in exactly two
-  forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
-  link people are sent) and `happy://cloud/join#<token>` (the web join
+  There is no join with a code: an invite is a private link, in exactly four
+  forms: a server's own `https://<name>.WEB/join#<token>` (Steve, 2026-12-13:
+  the link people are sent from now on), `https://join.happy.engineering/#<token>`, the older
+  `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com), which keeps
+  working, and `happy://cloud/join#<token>` (the web join
   page's "Open in Happy"), the token 43 characters of base64url and only
   ever the fragment (`CloudInviteLink.of`, `CloudInvite`). One grammar on
   every client (invite contract v2 §5): scheme and host in any case, the
-  raw path exactly `/join` (no `/join/`, nothing percent-encoded), a query
+  raw path exactly `/` on join.happy.engineering and exactly `/join`
+  elsewhere (no `/join/`, nothing percent-encoded), a query
   ignored (links get decorated: `?utm_source=`), the token never read from
   one. At that address a fragment that is missing, misshapen or doubled is
   an invite all the same, shown as "Invalid invitation" with nothing asked;
   user info, a port, another host or another path is no invite at all.
-  There is no separate invite host. Every build
-  claims `/join` on the web host as an `autoVerify` app link, on
-  `MainActivity` in the main manifest, and that path only (`/` is the
-  server picker, `<name>.WEB` the servers' web apps); it verifies once
+  Every build claims `https://join.happy.engineering` path `/` (its
+  `assetlinks.json` must list the build), `/join` on the web host, and
+  `/join` on every `<name>.WEB` (in the server share-link filter; an invite,
+  never a share link, since `CloudInviteLink.of` is asked first) as
+  `autoVerify` app links, on
+  `MainActivity` in the main manifest, and on the web host that path only (`/` is the
+  server picker); it verifies once
   `https://WEB/.well-known/assetlinks.json` lists the build's package and
   signing certificate, and until then the browser's join page takes it and
   hands over by the scheme. Android 11 and older verify an app's links all
@@ -1880,7 +2224,17 @@ change its wire behaviour on Android alone.
   `refresh_token` grant, `resource` the server, and no account session, so a
   server stays signed in without the account. Signing in
   again on a cloud server does the same while the account is signed in; signed
-  out of it, the server's own browser sign-in opens by itself. Each server is its own connection; one already here
+  out of it (the session is in memory only, so after every restart), the flow
+  waits on the account (`ServerSignInState.AccountRequired`,
+  `ServerSignInFlow.awaitAccount`): the account's welcome opens over the
+  server's screen by itself, and once signed in it pops back there
+  (`CloudFlowPage`) and the server's token is asked for as above; back from
+  the welcome without signing in, the server's screen goes too. **A Happy
+  Cloud server never goes through `/v0/authentication` discovery or a
+  browser sign-in of its own** (`ServerSignInFlow.start` refuses one): what
+  it advertises there is a legacy method the accounts service answers with
+  "Update Happy". Every way in (scan, invite, sign in again, a waitlist let
+  in) goes through `AppGraph.startServerSignIn`. Each server is its own connection; one already here
   just opens. The addresses are the app's own, never typed or pasted, so no
   code and no `instanceId` check them.
   **A server may hold its members out (waitlist).** Before the check, every
@@ -1924,28 +2278,155 @@ change its wire behaviour on Android alone.
   picture that fails still lands, with a toast to add it later
   (`ServerSignInState.Done.photoFailed`).
   Then the server's onboarding (`ui/gates/CloudOnboardingFlow.kt`,
-  `OnboardingPlan`): desktop's walk step for step, its order, words and
-  progress bar, Back to the step before and Save and exit (a round ✕ in
-  the back's style, `CloudOnboardingTags.SAVE_EXIT`; Exit, `EXIT`, while a
-  step blocks), but for what a phone doesn't do: no server creation, profile and photo one step (the
+  `OnboardingPlan`). **It is one state machine**
+  (`onboarding/OnboardingFlow.kt`, shared rules and vectors in
+  `docs/onboarding-flow.md`, `OnboardingFlowTest` replaying random walks): `step(flow, event) ->
+  (flow, effects)`, with nothing of Android in it, run by the session's
+  `OnboardingDriver`, which feeds it every read, tap and answer (each
+  complete answered once, within 10 s). The cover over home, opening and
+  taking down the walk and where the server lands the person are all its
+  screen; `CloudOnboardingEffect` only makes the stack
+  match it. A walk under way is kept per sign-in
+  (`CloudOnboardingMarks.walking`, from `OnboardingFlow.walks`: set while a
+  step or its completion shows, cleared once it lands or a read leaves
+  nothing to walk), and a launch into one opens with `resumed`, so the
+  cover (the grain gradient) is over home from its first frame until the
+  step is up or the server says nothing is left, 6 s at most while nothing
+  is read (Steve, iOS's 176784697; `CloudOnboardingLaunchTest`). Never add a flag beside it or navigate from a callback. A
+  step on screen is the server's word that the person can do it
+  (`canComplete`): no step checks permissions of its own before it
+  offers what it asks. The walk follows desktop's order and words,
+  but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. Every step is raised (`CloudFrame(raised = true)`): a
+  notifications, passed over too while it doesn't block once the
+  notification permission is decided (`withNotificationsDecided`,
+  `notificationsDecided`; shown off, it opens on Open settings). The
+  computer step is never added for someone who already has a desktop
+  (`CloudOnboarding.hasDesktop`: `desktopHandoff.desktop`, else the
+  computer gate's `own`). As on iOS, onboarding steps have no Back or Save
+  and exit button. System back closes the walk onto the server's home, even
+  while a step blocks; a step that blocks comes back when the
+  server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
   128 scene 8 under the bar, the title and body at their gaps, the list
   right under the body scrolling alone between it and the pinned actions,
-  faded at both; the bar and progress never hide. The AI step is desktop's
+  faded at both; the bar never hides. With the keyboard up the
+  actions ride 16 over it, and where that leaves the list under a still
+  header less than 160 (a small phone) the header scrolls with it, so Invite
+  your team's field comes into sight once; a step that fits never scrolls or
+  stretches (iOS's 7c00cef3b, `OnboardingKeyboardTest`). Invite your team's
+  Send invite is always on (no address: the field shakes 8 and takes focus),
+  its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
+  for now is a ghost pill (`RoundButtonDisplay.Ghost`, `ghostSecondary`), as
+  is the computer step's, which is titled Set up your desktop while AI is
+  already linked (Steve, 2026-12-14). The bar starts with home's own bar, not a
+  progress bar (iOS's 176784697, Kirill: switch servers mid-walk;
+  `OnboardingAccountBar`): home's account button and the server's name,
+  where and as home has them (no glass; on a phone after the drawer's ☰,
+  so they are on home's pixels and a switch moves nothing), steady across
+  steps, opening home's menu (switch, Add). This header is shown only on
+  the server's walk (and its cover), and there only while the phone has
+  more than one account, the one being onboarded counted; with a single
+  account no screen has it (Kirill, 2026-12-15). One rule decides it,
+  `showsOnboardingHeader`; nothing else may. Where shown it is opaque,
+  home's surface and ink up under the status bar, and stays over the cover
+  too (the cover leaves the bar's room). The steps before the server
+  exists (Connect, Pair my computer, Happy Cloud's sign-in, Your servers,
+  Create server) never show it, whatever the accounts (Kirill, 2026-12-15,
+  as iOS's modal): each keeps its own clear bar, back or ✕ (Connect's ✕
+  at the top left), and the ⋮. Without the header the walk's steps keep
+  their own clear bar too (`CloudBar`, the walk's one over every step):
+  Get help's ⋮ and Add a card's Skip, no account button and no ☰. A pinned
+  step's scroll stops at the header but goes on under a clear bar, up to
+  the system's (`LocalHeaderOver`, `CloudFrame`; Kirill, 2026-12-15). Every step has a ⋮ at the top right, Get help
+  where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the
+  walk's steps in its one bar, after Add a card's Skip (Kirill, 2026-12-15). The drawer over the walk is its
+  header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
+  vertically centred) and Logout in Settings' place (Kirill;
+  `AgentDrawer(onLogout)`, Settings' confirm and removal). The AI step is desktop's
   (`ui/gates/CloudAiProviders.kt`, CloudOnboardingProviderRows and
   ProviderDialog): ChatGPT, Claude, xAI, Amazon Bedrock, Custom endpoint,
   as `capabilities` offers them (Bedrock and Custom for providers.manage
   only), each with its accounts counted from `GET /v0/cloud/providers`'
   credentials (a custom endpoint from `/v0/config`'s providers with a
-  `protocol`), opening that provider's own bottom sheet: save line,
+  `protocol`), opening that provider's own bottom sheet:
   Connect with, its steps, then "<Provider> connected" with Add another
-  and Done. Continue is on once an account is or the gate is done.
-  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner, or
+  and Done. During onboarding the sheet has no save line (Kirill): a
+  credential goes to the team where the person may add for it, else their
+  own, and the connected view says which. "Connect with" is tight, its
+  segments one width at the sheet's start (`SegmentedTabs(equal = true)`).
+  The sheet keeps one height, its tallest state's (each way,
+  Bedrock's two kinds of key, connected), measured
+  once over a host with nothing behind it (`StableHeight`), its actions at
+  its foot, 16 over the keyboard. The step's one action (iOS's, Steve
+  2026-12-14) is a ghost Skip while the gate is optional and nothing is
+  connected, then Continue in its place; a required gate's Continue is off
+  until something is connected.
+  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
+  The tools step (`PluginsStep`) scrolls whole (`CloudFrame`'s
+  `scrollsHeader`), to the screen's edges: under the bar, the header or
+  the clear one, and under its action, which floats over it, with no fade
+  at either (Kirill); at its
+  end the last card rests the margin over the action. It is the title alone, no body line, over
+  GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
+  ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a
+  dark ground of its own with the code doodles behind, on either theme),
+  then any other plugin the server needs as a row, then the other tools by
+  group one gap under, a card each (`ToolCard`, `ToolJob`): a flat
+  generated backdrop as wide as the card
+  (`drawable-nodpi/onboarding_tools_*.jpg`, 1280 by 704: no glow, one
+  small drawing in the top end corner and a few faint line doodles behind
+  it, the lower half empty), fading into the card's own dark ground. The
+  drawing's safe corner is in shares of the card's width, so it is the
+  same on every phone (`ToolsSpec.ART_SAFE_*`: 0.80 to 0.96 across, 0.03
+  to 0.20 down; a new backdrop is cropped to keep it, and
+  `everyBackdropKeepsItsDrawingInTheSafeCorner` checks), and the words
+  start under it (`ART_ROOM`): why one would want those tools on two
+  lines, always two (its string says where the line turns; the text
+  shrinks before it takes a third), a line of subtext under it, then the
+  group's logos alone, five across (`TOOLS_PER_SECTION`), no names under
+  them (a screen reader hears them), each opening its tool. `ToolJob`'s
+  ids are happy-cluster's plugin ids (`search_console`, `app_store`…).
+  The logos of every plugin the step names are in the app
+  (`ui/gates/ToolLogos.kt`'s `BUNDLED_TOOLS`,
+  `drawable-nodpi/plugin_logo_<id>.png`, happy-cluster's own at 224), so
+  the step's first frame has them with no catalog and no fetch (Kirill):
+  `ToolLogo` draws the app's wherever it has one, the server's for any
+  other plugin. Before the catalog answers, and where it can't be read,
+  the cards are the app's own lists (`toolSections`), their logos opening
+  nothing yet; the catalog arriving moves nothing. A plugin added to the
+  step is added to `BUNDLED_TOOLS` with its logo
+  (`everyToolTheStepNamesHasItsLogoInTheApp` checks).
+  The last card counts the catalog in tens (`libraryCount`). Only the card's Connect is a button, and does what
+  a row's Set up does; connected, the pill stays where it is, disabled, and says
+  "Connected" after a check; nothing moves. Its one action: Set up later,
+  a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
+  invite) in the filled one's box (`CloudAction.ghost`) and opaque as it
+  is (a ghost primary stands on the whole surface: the step scrolls under it), until a tool on the step is
+  connected (`toolConnected`), then Continue in the same place; a required
+  gate offers neither until it is done. The fixture shows it with
+  `--es gates tools --es connected github`, and with `--es catalog
+  loading` as its first frame has it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
   lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
-  Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay
+  Staff conversation, owner or member; `home` (an older server) is home.
+  The phone completes with `chiefIntro: true`, so the server starts no
+  first turn (Steve, 2026-12-16: one started inside the completion went to
+  a provider not yet usable); where it answers `chiefStarted: false` the
+  walk's last page is the Chief of Staff's intro (`Screen.Intro`,
+  `ChiefIntroStep`, the same on every app, Steve): its own default avatar
+  played once and muted from `raw/chief_of_staff.mp4` over the still
+  `chief_of_staff` (`ChiefOfStaffAvatar`, `MediaPlayer`; the still alone
+  with animations off), "Meet
+  your Chief of Staff" (never the bot's name, anywhere on the page),
+  "Your personal agent.", three glyph-and-line points in a
+  compact left-aligned block, no paragraphs, and Start, which posts
+  `/v0/onboarding/chief/start` (`OnboardingDriver.startChief`) and lands in
+  the `agentId` it answers; a failure or 20 s without an answer stops the
+  spinner and stays on the page with its error. It
+  comes back over home on any later open or read while onboarding is
+  finished and `steps.chiefOfStaff.started` is false (absent: true);
+  back closes it until the server is opened again. The choice, sign-in, servers, onboarding and scanner stay
   upright on a phone (`PortraitOnPhone`); a tablet turns.
   Besides Apple and GitHub, one sign-in is hidden: the welcome's slide art pressed ten
   times within four seconds (`CloudWelcome`) reveal a test account's login
@@ -2118,11 +2599,34 @@ change its wire behaviour on Android alone.
   and malformed ones, open nothing. Inside an artifact a Happy link means that
   connection; `openOutside` never hands a Happy URL to the system. A bare
   `happy://` URL in chat (not a Markdown link) isn't a link, as on desktop.
+- **Happy Cloud web app links** (Steve, 2026-12-13; `agent/CloudWebLinks.kt`):
+  on Happy Cloud every link is a plain, non-anonymous link into the server's
+  web app, `https://<name>.WEB/<the Happy URL without happy://>`
+  (`happy://artifacts/<id>?version=2` on `acme` is
+  `https://acme.happybases.com/artifacts/<id>?version=2`), mechanical both
+  ways, no instance id, the rest exactly `HappyUrls`' grammar (`/`, `/auth`,
+  `/v0`, `/assets` and an instance's external form are not links). Every copy
+  and share for a Happy Cloud connection writes one (`shareLink` in
+  `ui/connection/HappyLinks.kt`, the one place that picks the form; no `as`).
+  It parses into a `HappyUrl` locked to its server by name (`server`), which
+  reads, resolves and shimmers as a share link does (`AgentSession.isHere`),
+  and opens only on this person's connection to that server
+  (`HappyLinks.cloudConnectionFor`, `DeepLink.OnCloudServer`); none says it is
+  a Happy Cloud server they haven't joined or signed in to here, with Happy
+  Cloud to go there, and never opens elsewhere. Chat Markdown, the in-app
+  browser (from any page but that web app's own), the scanner and paste
+  (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
+  paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
+  `/surfaces/`, `/users/`, `/spaces/`; not `/settings/`, whose pages the
+  phone lacks open in a Custom Tab, which a claimed path would send straight
+  back to the app) with `autoVerify`; a
+  wildcard host verifies against the bare domain's
+  `https://WEB/.well-known/assetlinks.json`, the file `/join` needs too.
 - **Share links** (desktop 5a4c075c, `agent/HappyShareLinks.kt`): what leaves
-  the app is `https://link.happy.page/#1/<instanceId>/<rest>[?as=…|version=…|lines=…]`,
+  a Happy Agent (local) connection is `https://link.happy.page/#1/<instanceId>/<rest>[?as=…|version=…|lines=…]`,
   carrying the instance link; the grammar is link.happy.page's own, ported
   exactly with the page's vectors (`HappyShareLinksTest`), and anything else is
-  refused whole. Every copy writes one, named by kind ("Copy link to task / bot
+  refused whole. Every copy on such a connection writes one, named by kind ("Copy link to task / bot
   / subtask / subagent / conversation / artifact", `share_link_copy_*`): the
   agent page's bar (`as` from `AgentKind`), the artifact viewer's bar, a held
   artifact row, and a bundled artifact page's share menu. No `instanceId`, no
@@ -2173,7 +2677,7 @@ change its wire behaviour on Android alone.
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
   servers (Settings elsewhere), members → Members and teams → Teams on Happy Cloud; every other
-  page opens `https://<name>.HAPPY_CLOUD_WEB/#/settings/<page>` in a Custom Tab
+  page opens `https://<name>.HAPPY_CLOUD_WEB/settings/<page>` (a plain path, never `#/`) in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through
   `ConversationRowBuilder.hasPage` and `LiveText`): a settings link to a page
@@ -2269,6 +2773,11 @@ nobody at all until a bootstrap has said which (`memberRead`), so it then
 registers nothing and matches nothing. Where more than one connection
 matches, Happy Cloud's wins, then the open one, then the first.
 
+An alert's words never show a Happy tag (`pushWords`): a
+`<happy-artifact/>`, `<happy-user>` or other reference reads as its name,
+from the matching running session's `ReferenceReader` (waiting at most
+`PUSH_NAMES_MS` for names it hasn't read), else as its kind ("artifact").
+
 An agent's alert carries its instance, member and agent in its extras, so
 it can be taken away once the person writes in that chat
 (`clearCloudPushes`, over `NotificationManager.activeNotifications`):
@@ -2300,7 +2809,7 @@ until the same member signs in again.
 Who is asked for the permission, and when (one ask each, never two):
 a Happy account at every foreground while the system would still show its
 prompt (`PushRegistrationEffect`); a Happy Cloud server from its
-onboarding's mobileApp gate; a paired Happy Agent or a server of one's own
+onboarding's notifications gate; a paired Happy Agent or a server of one's own
 that registers, once, when its home is on screen and the system was never
 asked (`PushPermissionPromptEffect`, `asksForPushPermission`; iOS asks at
 the same moment), and a yes registers at once. After any answer only
@@ -2495,6 +3004,25 @@ pages across and is dragged away up or down. A recording plays in its page
 (`VideoPage`). The position reads "N of M" for TalkBack only, as iOS has it
 for VoiceOver (`message.mediaPosition` in happy-app's catalogs).
 
+Every file can be had as a file, from one action set on both platforms
+(`MediaExportAction.offered`, iOS's the same, in the same order: Share…,
+Save to Gallery, Save to Downloads, Copy Image for a picture, Copy Text for
+a text file by type or name). It is reached from one control,
+`MediaExportButton` (the share glyph, "Share and save"): the viewer's top
+left, `FileScreen`'s bar (a computer's file, a relay session's, a
+presented file shown in the app), a vault file's bar, an artifact's bar for
+a document, a 3D model or a file the phone can't show, and every row of
+the artifact's Files sheet (More → Files, `ArtifactFilesSheet`, desktop's
+`ArtifactFileList`: every file of the version on screen); a file card in a chat or a channel has it at its end,
+and a hold on a card or a tile opens the same menu. Save to Gallery and Save
+to Downloads copy into shared storage under a Happy folder through
+MediaStore (before Android 10 the storage permission, asked on the first
+save, `WRITE_EXTERNAL_STORAGE` up to SDK 28); Copy Image puts a content URI
+of the file provider on the clipboard, Copy Text the words. Every one reads
+the whole file first (`FileExport.stage`: the computer's media and
+attachment routes, a channel's file, an artifact's or vault's file, a
+computer's file), never a preview.
+
 A picture opens out of its thumbnail and closes back into it, as
 Telegram's PhotoViewer does. A thumbnail that opens the viewer carries
 `Modifier.viewerOrigin(key, radius)`, keyed as the viewer keys the item
@@ -2525,6 +3053,30 @@ reads. Until then the play glyph is a small spinner (`MediaRingState.Starting`:
 rest of the file reads on behind. A second tap while it spins gives up.
 This applies to the chat's tiles and the agent page's grid.
 
+### 3D models
+
+A 3D model (desktop's 28 extensions, `ModelFormats`: glTF/GLB, STL, OBJ,
+PLY, FBX, 3MF, USD/USDZ, STEP/IGES/BREP and the rest, up to 100 MB) opens
+in `ui/files/ModelViewer` wherever a file shows: `FileScreen`, a vault
+file, a chat's or channel's attachment, an artifact whose entry is one.
+It is desktop's viewer itself, not a port: a WebView on the app's asset
+origin (`WebViewAssetLoader`, nothing from the network, no file access,
+no navigation) runs three.js and desktop's own `modelScene.ts`, copied
+verbatim into `app/src/main/modelviewer/src` with `page.ts` as the
+bridge (`HappyModelHost.postMessage` up; `happyModel.open/look/reset`
+down; the bytes served from memory at `/model/model`). CAD reads through
+occt-import-js in a worker, which is most of the ~10 MB of assets; a
+native renderer (Filament) reads only glTF. After changing anything in
+`src`, or to take a newer desktop `modelScene.ts`, run `npm ci && npm
+run build` there and commit `app/src/main/assets/modelviewer`; keep the
+desktop files unedited. Under it is desktop's tool bar, 48 high: Surface,
+Lighting and Background pickers, turntable, circling lights, Reset view;
+the stats ("5,040 triangles") join the bar at 480 wide, and on a phone sit
+on a surface pill at the frame's top start. Without a WebView (Robolectric)
+it says the file could not be opened. Debug `ReferencesFixturesActivity`
+with `fixture.scene model` (and `model.file` for a file in the app's
+external files folder) opens one.
+
 ### Conversation turns
 
 Each run of a Happy Agent conversation is a turn, drawn as desktop draws it
@@ -2533,13 +3085,41 @@ Each run of a Happy Agent conversation is a turn, drawn as desktop draws it
 / `toolGlyph`, so it reads "Shell ls", "Edit x.ts +3 −1" or "Explored a.ts",
 in the present tense while the call runs. `ui/chat/ToolView` is not used
 here. Once a run has `endedAt`, `Conversation.derive` adds a
-`ConversationRow.TurnEnd` ("Completed in 12s", which also copies the final
-answer, so that answer has no copy button of its own). `conversation/TurnFold`
-then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
+`ConversationRow.TurnEnd` ("Completed in 12s", light 12/16 italics).
+`conversation/TurnFold` then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
 the turn keeps the person's words, the answer, file edits, media, artifacts
 and failures. `Conversation.toggleTurn` opens or folds it, and
 `FoldHold` in ConversationScreen keeps the trace row where it was on screen.
 Words are in `strings_turns.xml`.
+
+**Always use bubbles** (an Appearance switch kept on the phone,
+`AlwaysBubblesSetting`, on unless turned off, as iOS's; off draws the chat
+on the plain page). `ui/conversation/AgentBubbles.kt` draws the agent's
+words, and cards that are its reply, in another person's bubble
+(`PeerSpec`), and its work (tool lines and sections, traces, thinking,
+notes) in quieter bubbles of their own: flat, outlined, greyer
+(`AgentBubbleSpec`, iOS `QuietBubbleLayout`; change both together), as wide
+as what they say but for a live section. Words and work each make their own
+runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
+bubble, at the start of the time's line, for display only: the state keeps
+its `TurnEnd` row. The page is the channels' wallpaper. A question, a
+failure and a message that can't be shown are in the words' bubble too, so
+everything the agent says starts at one edge. In the Chief of Staff's own
+conversation its face (28, round) is beside the last of its bubbles, which
+all start after its lane (48 in); a column under 380 wide has neither
+(`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
+together). No other agent's face shows.
+
+**Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
+`MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),
+8 from what is over and under it, starting at the bubbles' edge. One too wide
+scrolls whole across the pane, edge to edge, so that row takes the pane's
+width and finds the content column in it (`WindowLayout.contentColumn`). The
+foot is in the last bubble, alone there under a table that ends the answer.
+A quoted table, and every table elsewhere, stays a bordered grid (`TableBlock`).
+
+**No copy buttons**: no message, code block, quote or turn end has one.
+A hold offers Copy and Select.
 
 **Group tool calls** (desktop's tool sections, an agent connection's
 Appearance switch kept on the phone, `ToolCallsGroupedSetting`, on unless
@@ -2607,11 +3187,7 @@ name over its version and how it ended, the cluster's `summary` as sent
 when the run is read. A run's result still `pending` isn't drawn: the
 cluster may withdraw it. The kept history keeps both fields (version 3).
 
-Code in a Happy Agent chat works as on desktop (3365ef9f, 3e08585d).
-ConversationScreen provides `LocalCodeCopy` = `CodeCopy.Icon`, so
-MarkdownView's code block shows a quiet 14 copy glyph in a 24 box, 6 in
-from its corner, which turns into a check for 1.6 s. The relay chat keeps
-its "Copy" pill. `proseSpans` marks inline code with `INLINE_CODE`. A long
+A code block or quote has no copy button. `proseSpans` marks inline code with `INLINE_CODE`. A long
 press on that code selects the whole span, both in place (`SelectionStart`)
 and in the lift's Select (`LiftSelection`).
 
@@ -2745,6 +3321,26 @@ chat shows, and again on `provider.usage.*`, `config.updated` and each
 reconnect. It keeps following for 30 s after the last chat goes. Words
 are in `strings_context_meter.xml`.
 
+On Happy Cloud the same source also reads each connection's
+`/v0/account-usage` (`AccountUsage.cloud`, desktop's
+`happyAgentComposerModelCloudProject`): a provider's week and session are
+its pool's, each resetting with the next counted account, and
+`AccountUsage.accounts` lists the accounts it routes through. The model
+list's heading always shows a pool's week left (desktop's dial), and the
+accounts panel lists each account under the windows, "Steve · Max" with
+its week left, or Signed out / Paused. Picking one account to pin a chat
+to is not offered on the phone.
+
+A heading never says a name twice (desktop's `accountLabelOf` and
+`omitSoleAccountName`): each connection carries its pool (`CloudPool`,
+Team or Personal for Happy Cloud's own, else the connection's name) and
+goes under the family it serves (`ModeCatalog.family`: Claude, OpenAI),
+so Claude Code's connection reads "Claude", and "Claude  Team" only
+beside another Claude pool; the accounts panel lists the pools by those
+names. A computer's account is left off its heading when it is called
+what its service is (`headingAccount`). The list's notice stands on the
+panel's text margin, as its headings and windows do, not under a check.
+
 ### One-row composer
 
 The chat's composer is one row when the full card with one line would
@@ -2797,10 +3393,22 @@ Each opens its own list (`ui/conversation/ModelPicker`), in Android's
 menu card instead of iOS glass. The list's trailing edge sits on the
 chip's, 10 dp above it, and it opens scrolled to the checked line.
 `conversation/ModelMenus` builds the model list from `ModeCatalog`'s
-providers: one service per provider type under a heading with the
-selected account, its readings and a chevron. A hidden account or
+providers: one section per `group` the server sends (`/v0/config`'s
+providers, `/v0/cloud/providers`' connections), titled with the group's
+name, subscriptions first, then API keys, then plugins, in the catalog's
+order within each; a provider without a group is its own section after
+them, under its own name. Nothing is titled from a provider's type or
+id. A section's accounts are its providers by their names; its heading
+names the account it lists only when it has two or more, then its
+readings and a chevron. No heading draws a picture, a plugin's group's
+included (Steve): the plugin's picture is for Add's row, its model
+checklist and Settings' Plugins list. On
+Happy Cloud the picker keeps the team's own endpoints and the config
+providers of a `plugin` group beside the connections
+(`ModeCatalog.withConnections`), and reads again on `plugins.changed`
+too. A hidden account or
 model is left out unless it is the selection. A switched-off account is
-listed dimmed, and its service opens on an account that works. A
+listed dimmed, and its section opens on an account that works. A
 selection that is gone, off or hidden gets a notice. The chevron
 stacks that service's accounts over the list in place (same trailing edge
 and bottom), each with its week reading and the selected one's windows.
@@ -2823,8 +3431,17 @@ menu over the model definition's, as eligibility is per account. The effort
 list ends with it under a Speed heading only when it has two choices or
 more (`ModelMenus.offersSpeed`). Each choice shows the daemon's label and
 sends its `id` unchanged as `mode.serviceTier` (`null` for the default
-route, `"priority"`, `"ultrafast"`…). The client never names tiers or makes
-a menu up from `serviceTiers`: an older daemon without the field gets none.
+route, `"priority"`, `"ultrafast"`…). The client never makes a menu up from
+a model's `serviceTiers`: an older daemon without the field gets none. On
+Happy Cloud each connection's models take their menu from that connection's
+`serviceTiers` in `GET /v0/cloud/providers` (`ModelChoice.servedAt`, read
+with the catalog, so it never arrives late): Regular, then its tiers, in the
+configuration's words or the server's own (`ServiceTierOption.label`); a
+model it leaves out runs at Regular only, so no Speed. A server without the
+field keeps the model's own menu. In the full model list a model whose
+account offers Ultrafast wears a bolt after its name (Material Icons'
+`Bolt`, `MaterialSymbols.Bolt`, read out as the tier's label); Fast, which
+every GPT model has, gets none, and the chips never show one.
 The effort chip reads "High · Fast" on any choice but the default. The
 speed rides the mode like effort: the draft, each message, and the model
 memory a new chat starts from (`ModelPreferences.startMode` restores a
@@ -2885,6 +3502,26 @@ home's project folders read the wire's `avatar`: `kind: "image"` is
 anything else the placeholder (happy-ios still looks for a `url` the wire
 doesn't carry).
 
+Tasks, Happy Spaces and channels may wear an icon of their own (happy-cluster
+API.md "Pictures of tasks, Spaces and channels", health's
+`capabilities.entityAvatars`, `AgentSession.entityAvatarsAvailable`): the
+wire's `avatar`, `{kind: "image", thumbhash, source}` or null, read from
+`/v0/tasks|spaces|messaging/channels/:id/avatar` through `AgentPicture` over
+its ThumbHash (`EntityIcon`). A task's replaces its owner's face on home and
+in Activity; a Space's its layers tile in Artifacts' Spaces and on its opened
+row; a channel's its # or lock on home. Without one they look as before.
+Change icon… and Remove icon (`strings_entity_icons.xml`, desktop's words in
+every language; the system photo picker's square JPEG) sit in a task's held
+row (`TaskIconActions`, not a draft's), a Space's ⋮ for its managers
+(`SpaceMenu`) and a channel's held row for its admins and the server's owners
+(`ChannelMenu`); an artifact's ⋮ says Change icon… and Remove icon too. Nothing
+changes before the server answers: a task's `{task, membership}` and a
+channel's `{channel}` go to their stores at once, a Space's list is read
+again (`spaces.changed` says nothing more), and `task.updated`'s
+`changes.avatar` merges as any other change. A refusal says the server's
+reason (an alert naming the task or Space; home's messaging notice for a
+channel).
+
 ### Gen UI
 
 A `gen_ui` artifact is drawn natively from its version's
@@ -2915,6 +3552,20 @@ would leave a sibling under its widest piece), and an identifier breaks
 after its `_`s only in a column narrower than it (`IdentifierText`).
 Debug builds have "Gen UI fixtures", `GenUiGymActivity` (shots, `tools/genui/shoot.sh`) and
 `GenUiArtifactGymActivity` (a fixture through the real artifact screen).
+
+**Artifacts are never drawn in a chat** (Steve): a tool's artifact, of any
+type and whatever `display` its version asks for (`inline_expanded`,
+`inline_compact`, `side`), is only its card (`ConversationRow.Artifact`),
+which opens it on its own screen, alone: no call line over it, the
+create or update call a plain step of the turn's work that folds with
+the rest (Steve). The card is the Feed's shape (`ArtifactCard`): a 16:9
+picture across its top (`ArtifactSlot`), there from the first frame so
+the row never moves, holding the cover, own picture or still once
+`ReferenceReader` has read the artifact (`References.summaries`, read
+again on a new version), else the kind's glyph on its tile colour; the
+title and kind under it, no chevron. Only a `gen_ui` tool result
+(`ConversationRow.GenUi`, `GenUiMessageBlock`), which is not an artifact,
+draws in the chat.
 
 Actions (SPEC.md rule 7): `genui/GenUiActions.enabled` is the pure rule per
 host (origin agent, `/v0/health` `capabilities.artifactSecretActions` and
@@ -2964,9 +3615,57 @@ may update the pending row under that ID, but isn't mirrored elsewhere.
 Without that ID the row goes. A refusal removes the row and marks the
 element failed; `409 not_set_up` removes the row and leaves the plugin tap
 armed. An unreachable server or a 5xx is retried under the same IDs.
+
+`handbook_apply` (a `request_handbook_review` card, desktop's port) is
+`Action.HandbookApply`, its pages parsed as desktop's `handbookPage`.
+It is origin-bound, and enabled only for a reader who may apply every
+page (`GenUiActions.mayApply`): private pages always; team pages need
+`apply`, and security pages `security` too. Those rights come from `GET
+/v0/handbook`'s `access`, never `/v0/permissions`. The button is disabled
+until they are read. For a reader who may not apply it,
+`genUiArtifactDocument` drops the button and the footer it empties, unless
+the card was already applied. A press (`GenUiHandbookApprovals`) posts `{id,
+element, messageId}` to the card's actions route, with no optimistic
+message. It holds the button while pending, marks it applied on 2xx, and on
+a refusal shows the server's `error` under the button. A 5xx or a lost
+connection is retried on the next press under the same IDs.
+
+A recorded inline card, a `request_secret` call's `gen_ui` presentation
+(`ConversationRow.GenUi.recorded`), is named by its call
+(`GenUiCard.ToolCall`): where health reports `inlineSecretActions`, its
+`cluster_secret` opens the same sheet and saves, as its `plugin` reports,
+through `POST /v0/agents/:agentId/tool-calls/:callId/actions`, and its
+results join on `toolCall` and element (`changeOwner: true` opens it
+owner-only). Any other inline card keeps that button disabled. A card's
+pictures are the presentation's `images` (`GenUiPicture`): `media/<n>` is
+read from `GET /v0/agents/:agentId/tool-calls/:callId/media/<n>`, its
+thumbhash and size the placeholder; a document naming a file the call
+didn't show falls back to its text. `open` and Markdown links open `https`
+outside and a Happy link (`GenUiMessage.happyLink`, `HappyUrls.parse`) in
+the app; anything else is no action.
 Successful buttons show a check (the plugin's default glyph is a link),
 failures an x; a done button still opens its action. Known outcomes in
 chat are rendered as a compact result line.
+
+Forms (happy-cluster docs/genui/FORMS.md): the `input` primitive
+(`Element.Input`, drawn by `ui/genui/GenUiInput`) and the `submit` action
+live in `gen_ui` tool calls only, never artifacts (`GenUiActions` disables
+`submit` there). The call's `form` (`Block.ToolCall.form`, kept on the phone,
+`ConversationRow.GenUi.form`) is the truth and arrives with
+`message.updated`; a host without one (`GenUiHost.form` null) or a server
+without health's `capabilities.forms` draws the inputs read-only and
+`submit` disabled. Edits are local (`GenUiState.form`, a `FormDraft`);
+`genui/GenUiForms` checks fields, builds the POST's `values` (every input,
+never a submit's fixed `values`; a `submitOnPick` select is its own
+element) and reads 200/409/422. `GenUiFormApi` sends under one ID across
+retries. Submitted shows the recorded values and marks the pressed
+element with a check that its button reserved room for, so the card never
+changes height; expired, cancelled and a failed send add a note under the
+card. The person's answer message (`metadata.genUiForm`) is one "Form
+answered" line that opens to its words. Gyms: `-e genui.form
+open|submitted|expired|cancelled|none` and `-e genui.reply 200|409|422|fail`
+on `GenUiGymActivity`; `-e genui.only form` on `GenUiChatGymActivity`
+submits through an in-memory computer.
 
 Cost: `bench/GenUiBenchmark` (androidTest, a `-Phappy.debuggable=false`
 chatbench build as research/telegram-chat.md runs it) flings the chat gym
@@ -2977,6 +3676,49 @@ animation (composition), layout and draw with main-thread CPU
 frame is per-element Compose work (composition and text measure), not text
 length or glyphs. Charts record into a layer per size and glyphs are decoded
 once per density, so neither is redone as rows enter or a list scrolls.
+
+### GenUI Forms
+
+Every "ask a human" (agent questions, permission and sandbox prompts,
+joining a private computer, handbook reviews, secret requests) becomes one
+form (happy-cluster `docs/genui-forms.md`, contract v1.2). `forms/` holds the model (`FormRequest`, read leniently
+by `FormWire`), `FormSource`, the one seam to the server, with
+`HttpFormSource` for its routes and `form.*` events, and `FormLook`: only
+`origin == "system" && security` gets the security glyph (a small shield
+or key in the top label); no origin words are shown anywhere (Steve), so
+that glyph is the whole anti-impersonation mark. The
+`topLabel` is shown verbatim, in the chat list too (styled by
+`summary.security` alone), and a record's verb is the form's `outcome`,
+never guessed from a button. `ui/forms/FormViews.kt` draws the tray over
+the composer (`ConversationScreen(formTray = …)`) the way Steve asked
+(2026-12-19, "too loud"): one calm card at a time in neutral surface colours,
+no red frame, pill or stack. The top label carries security, critical and
+urgent in words, with only a small glyph (muted red for system security);
+"2 of 4" with ‹ › and a swipe pages between forms; an answered form gives way
+to the next, and the tray goes with the last. The card shares the composer's edges
+(`ConversationComposerSpec.inset`) and corners (`cardShape`); it caps at
+55% of the chat less the keyboard, its middle scrolling and its buttons
+pinned. A foot shows the time left in plain figures, red only in its last
+10 s. A ```diff fence folds behind "Show changes". The transcript keeps
+one line per settled form (`ConversationRow.FormRecord`, `FormRecordRow`);
+home shows the label in textSecondary and a neutral count
+(`AgentFeedRow.Conversation.forms`, through `AgentFeed.withForms`).
+Live, `AgentSession.genuiForms` (`HttpFormSource`) is followed only while
+bootstrap health says `capabilities.genuiForms: true` (not
+`capabilities.forms`, the older Gen UI forms): each (re)connect reads
+`/v0/forms/pending` and every chat `watch`ed (the open ones,
+`/v0/agents/:id/forms?status=all`), `form.*` events keep both current, the
+greater `version` winning (`FormMerge`), and answers carry the
+`X-Happy-Device-*` headers. Only then does `ConversationEntry` pass the tray
+and run `FormRows`: a call with `formRef`, or one a form names by
+`toolCallId`, shows its record line in place of its card, Ask row or docked
+question, the record preferring the tray's copy of the form (live status,
+who answered) over the block's projection. Off, every chat is exactly as
+before. Debug builds: `FormsFixturesActivity` (`--es forms.scene chat|list`,
+`--es forms.theme dark`, `--es forms.only join|handbook|question|secret|readonly`,
+`--ei forms.page 1`, `--ez forms.resolved true`, `--ez forms.live true` for
+the legacy join card swapped by `FormRows`, `--ez forms.off true` for the
+same chat without the capability); `FormTrayTest`, `FormWiringTest`.
 
 ### Mermaid
 
@@ -3004,9 +3746,59 @@ is `packages/happy-ios`. The wire keeps its own names
   `PairingLink` validates the code (a malformed `happy://direct?`
   never falls back to relay approval); `PairingService` commits,
   reveals, returns the emoji and on confirm waits for the agent and
-  checks its MAC before anything is kept; `AgentIdentity` reads health
+  checks its MAC before anything is kept; `PairingFlow` is the one state
+  machine over it (Connecting, Compare, Confirming, Paired, Failed), and a
+  pairing is one "They match" on each device: once both confirmed and the
+  connection is kept, the flow opens it itself (`open`, `AppGraph.openPaired`):
+  only the pairing on screen does, never one closed or replaced meanwhile.
+  While it opens the Paired page has nothing to press and Back, the bar's
+  and the system's, does nothing, so nobody lands on the screen the code was
+  scanned from. Never add a Done or Connect to that path. An open that is
+  refused or takes over 10 s stops the spinner (`Paired.opening` false):
+  only then is there a Done, which tries again (`reopen`). `AgentIdentity` reads health
   (protocol 27 or later) and `config.node`; `AgentConnections` keeps each
   connection's credentials Keystore-encrypted, apart from relay credentials.
+- **A computer still being set up.** `PairingFlow` keeps its connection as
+  freshly paired (`AgentConnection.awaitsSetup`, kept with it, so a relaunch
+  waits too; no other way of keeping a connection sets it). The session
+  reads the computer's own word: the bootstrap's `onboarding.completed`,
+  else `GET /v0/onboarding` (`AgentSession.setupCompleted`, `checkSetup`).
+  Only an explicit `false` waits: home is `AgentSetupWaitHome`, "Continue
+  setup on your computer" (iOS's words, in "Open Happy on your computer"'s
+  frame and TV: `HeroStep`), asked again while it shows and on
+  each resume (`PollWhileShown`; no event says it), and home takes its place
+  by itself on `true`. `true`, no flag, a flag that isn't a boolean or a 404
+  (an older computer) end the wait for good; a failed ask changes nothing.
+  Until the computer has said anything the page only says it is connecting.
+  Open anyway always ends the wait. Removed, update required and signed out
+  come first (home says those), and the bar shows the link's status as
+  home's does. This is not Happy Cloud's onboarding (`OnboardingFlow`): no
+  gates, no walk, and the phone never posts `complete`.
+- **A Happy Cloud server whose setup goes on at a computer.** Right after
+  the AI and plugins steps the walk has the phone's own step, Continue on
+  your computer (`OnboardingGate.Kind.ContinueOnComputer`, added where the
+  answer is read, `CloudOnboarding.withComputerStep`, never sent to the
+  server, so the flow and its vectors are untouched): the install screen's
+  steps and a third, tap Scan QR code, which signs the computer in to this
+  server (above). With no AI provider linked it has no Skip; with one,
+  Skip for now is kept on the phone (`CloudOnboardingMarks.computerStep`).
+  The AI step has no way to it (iOS's, Steve 2026-12-14): its one action,
+  Skip or Continue, sits alone where every step's last action does; once
+  skipped with nothing linked, the walk reaches it. Once the computer is signed in the walk goes on, or, with no AI linked,
+  the same `awaitsSetup` is set on the server's connection, unless its
+  onboarding already says `finished` (`AgentSession.awaitComputerSetup`),
+  and the walk is taken off the stack untouched. Home is then "Continue setup on your
+  computer", saying to open Happy Cloud there with the same account and
+  server (`cloud_setup_wait_body`). The word is then the server's
+  onboarding (`finished`, read by its `OnboardingDriver` on every hello and
+  refresh event, and while the page shows): false waits, true opens home by
+  itself; a failed read changes nothing; a server without gates never
+  waits. Meanwhile the phone's own walk is not attached (no steps, no
+  cover) and the driver's `complete` is refused, so the waiting phone posts
+  no `complete` and skips nothing. The page's way out reads "Continue on
+  this phone" (iOS's): it ends the wait for good and the phone's own
+  onboarding takes over where it was. The walk is put away once the server says finished. The wait is kept with the
+  connection, so a relaunch waits too.
 - **Transport** (`TailcatTransport`): tailcat-kotlin, with iOS's `IdleFlows`
   per client: four newest idle TCP connections, kept for 50 s and watched
   for peer data or EOF. Only exact, self-delimited HTTP/1.1 answers without
@@ -3093,6 +3885,15 @@ is `packages/happy-ios`. The wire keeps its own names
 iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
 (policy, relay, tunnel, `BrowserProxy`, the artifact API pool) and
 `ui/browser/` holds the WebView and the link layer.
+
+- **The app costs a page nothing.** No view of ours sits between a WebView
+  and its touches or frames. There is no pull to reload: a page that never
+  scrolls (a map, a page's own sheet) lost every downward drag to
+  `SwipeRefreshLayout`, which reloaded it instead. A screen holding a page
+  (`BrowserScreen`, an artifact's or a vault app's page) takes
+  `PlaceScaffold(solid = true)`: a plain bar, the page never recorded into
+  glass, whose capture and blur passes redrew with each of the page's
+  frames. Reload is the bar's button.
 
 - **Where links go** (`ui/browser/Links.kt`, `LinkOpener`). HappyApp
   provides one per open account (`ProvideLinks`, which also replaces
@@ -3210,9 +4011,8 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
 - **App mode** (`<meta name="happy-page-mode" content="app">`, the
   contract shared with desktop and iOS, as agents read it in
   happy-agent's docs/DESIGN.md §1.8). `artifacts/ArtifactPageMode` reads the entry's first
-  64 KB before any WebView is made (`ArtifactUi.Page.app`,
-  `InlinePages.readMode`), so nothing jumps. Inline, such a page is never
-  run: its card reads "App" and "Open". Opened, `ArtifactAppPage` is a
+  64 KB before any WebView is made (`ArtifactUi.Page.app`), so nothing
+  jumps. Opened, `ArtifactAppPage` is a
   `PageDialog` edge to edge into the cutout, the bars hidden with
   `BEHAVIOR_DEFAULT` (SHOW_TRANSIENT_BARS_BY_SWIPE turns the edge back
   gesture off while they are hidden) and shown again on close; back always
@@ -3232,8 +4032,8 @@ iOS's `docs/browser-proxy.md` is the contract; `browser/` ports it
   main frame (`BrowserAppMode.accepts`).
   Android centres no page, so app implies full width with nothing to do.
   `ArtifactAppDeviceTest` runs a canvas game through the real proxy on an
-  emulator. The WebView matches its `SwipeRefreshLayout`: wrapping its
-  content, it gave every page `100vh`/`dvh` of 0.
+  emulator. The WebView matches its parent: wrapping its content, it gave
+  every page `100vh`/`dvh` of 0.
 
 ### Vaults
 
@@ -3243,16 +4043,13 @@ vaults-design.md; iOS's port is `packages/happy-ios`. `vaults/` is the wire
 and state, `ui/vaults/` the screens. Strings are `strings_vaults.xml` in
 every locale, not happy-i18n.
 
-**Hidden for now.** Chat and vault Surfaces are switched off behind
-`SurfaceType.CHATS_AND_VAULTS_ENABLED` (false; desktop ce24ec454's
-`HAPPY_AGENT_SURFACE_CHATS_AND_VAULTS_ENABLED`), and a system monitor is in
-Settings, not a Surface: `SurfaceType.shown` is false for all three. Search
-finds none of them, nor the daemon's vault files and folders
-(`searchHitOpens`); Activity lists no entry or place about one; a link to
-one opens "Not available" (`SurfaceNotAvailable`) and joins nothing.
-Cloud's Policy vault under Settings › Instructions still opens
-(`SurfaceScreens(fromSettings = true)`). The screens, stores and tests stay;
-the search tests that need chats or vaults skip while the flag is off.
+**Shown again (2026-12-15).** Vaults are on behind
+`SurfaceType.VAULTS_ENABLED` (true; desktop's
+`HAPPY_AGENT_SURFACE_VAULTS_ENABLED`), so agents' `happy://surfaces/<id>`
+links to a vault open it. Chat Surfaces stay retired for Happy Messaging and
+a system monitor is in Settings, not a Surface: `SurfaceType.shown` is false
+for both, search finds neither, and a link to one opens "Not available"
+(`SurfaceNotAvailable`) and joins nothing.
 
 - **Items** (`VaultItem`): the wire's folders (`/folders`,
   `vault.folder.*`) and files (`/files`, `vault.file.*`, plain or
@@ -3383,8 +4180,8 @@ repeats it equal to `artifactId` (desktop's stores do the same). The title
 is the catalog's (`ArtifactCatalogFeed`). The bar holds the viewers
 (`ViewerTarget.artifact`) and `ArtifactMenu`: the editor's own items
 (Deleted Todos, History), Rename (`PATCH /v0/artifacts/:id` `{title}`, a
-new minor version), Choose/Change picture and Remove picture where health
-says `capabilities.artifactImages` (`PUT`/`DELETE .../image`, the profile
+new minor version), Change icon… and Remove icon where health says
+`capabilities.artifactImages` or `entityAvatars` (`PUT`/`DELETE .../image`, the profile
 picker's square JPEG as base64), Copy link to artifact, and Delete. Every
 change names the version read (`If-Match`), once more over a `409`'s
 `currentVersion`, and the answer goes to the catalog at once
@@ -3463,43 +4260,343 @@ The
 tablet's sidebar is home as before, its places card in the drawer's
 order. Happy CLI accounts have no drawer.
 
-### Pinned tasks and Recent
+### Home's sections
 
-A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to
-the person; desktop and iOS have the same. `agent/TaskPins.kt` is the state and
-the changes, `ui/connection/PinGroups.kt` the titles, menus, picker and editor;
-words are `strings_pins.xml` in every locale.
+Steve: every section of an agent connection's home keeps its title on a
+phone, as desktop's sidebar does (`HomeSectionTitle`, `AgentFeedSection.titled`:
+all but the places card). A title (`HomeSectionSpec`: 15 semibold, 36 high)
+has a 28 + at its end where it has
+one (`HomeSectionAdds`): Bots asks the Chief of Staff for a new bot (desktop's
+Cloud `botCreate` words in its composer, wherever a Chief of Staff is listed
+and the person has `bots.manage`), Recent is New Tab, Channels makes or
+browses channels (a search glyph named Browse where the person may only
+join), Direct messages starts one. Projects and Spaces have none. Channels
+and Direct messages are listed empty too, so a home with nothing else is
+no empty page: their + is the way in.
+A held bot row whose bot says `canRename` (docs/sidebar-folders-mentions-presence.md
+§7) offers Rename bot, Change picture and Remove picture
+(`ui/bots/BotRowActions`); a name that can't be saved keeps the prompt open
+saying why, and a picked picture goes to the bot it was picked for
+(`rememberPhotoPickerFor` keeps the target across recreation). Bot Settings
+takes its name and picture from `canRename` and its instructions from
+`editable`.
 
-- **Home:** places, bots, then each pin group as its own card under a title
-  (icon, name, ⋯, chevron) in the server's order, then "Recent" over the
-  joined tasks in no group, then projects. Recent is ordered by
-  `max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
-  ID, so an unpinned task comes back on top. A bootstrap without `taskPins`
-  (a Happy Agent, an older server) keeps the list's `orderKey` order, no
-  titles, and no Pin. The compose action reads "New thread" either way.
-- **State:** `AgentCatalog.taskPins` is the server's whole state, the highest
-  `revision` seen, from the bootstrap (gaps read it again), each change's
-  answer and `task_pins.updated`; `task.membership.updated` brings a
-  membership's `returnedAt`. A change made here (`AgentSession.changePins`,
-  a `PinChange`) shows at once over that state with the `returnedAt` it
-  gives, goes out in order with its `mutationId`, and is tried again with
-  the same body until answered; a refusal drops it and says why in home's
-  notice. Pending changes live in memory only. New groups' IDs are made
-  here (`newGroup.id` always sent).
-- **Actions:** a held task row's preview has iOS's menu under the card
-  (`ChatPreviewOverlay(menu)`): Pin while in Recent, which opens the group
-  sheet (the groups, then New group…; a pick goes last in the group); in a
-  group Move up, Move down, Move to group… and Unpin. A title's tap folds or
-  unfolds the group (`PATCH collapsed`, so every device follows); its ⋯ or a
-  hold offers Edit group… (name, a glyph, None, or a photo from the photo
-  picker, sent as a square JPEG with `PUT …/image`), Remove image, Move up,
-  Move down and Delete group (confirmed; its tasks go back to Recent). No
-  drag to reorder yet.
-- **Glyphs:** a wire glyph is a bare Ionicons name, `ionicons:` or
-  `octicons:` and a name; it is drawn from the bundled Ionicons and Octicons
-  fonts by name (`ui/components/GlyphNames.kt`, generated from the fonts'
-  own tables), so it is the glyph desktop draws; anything unknown is
-  `folder-outline`.
+### New Tab
+
+Steve's New Tab (the same on desktop and iOS): every "New thread" entry is
+"New Tab" (`agent_search_new_task`), and the page is new work as it was
+(`ConversationRoute` with no agent) with two groups of cards under its block
+(`ui/conversation/NewTab.kt`, `NewTabRoutes.kt`): Start's Thread, Channel and
+DM, one picked and remembered on this phone (`NewTabStartSetting`, Thread
+when none), and under them one slot: Go to's six cards under Thread, in
+two rows of three (Spaces, Plugins, Automations; Widgets, Artifacts on its
+own tab, Activity, the `AgentFeedRoute`; each dimmed where the connection
+has no such place), a channel's finder under Channel ("+ New
+channel", Recent, "Create #name"), a person's or a DM with people under DM, people only, no bots or agents ("+ New
+group DM", Recent). Channel and DM add the In: / To: row over the composer,
+whose room is kept with Thread too: switching moves nothing and nothing
+animates but the cards' pictures: the app's own state animations, untinted
+(`NewTabAnimation`: robot, mirror ball, open hands, magic wand, sparkles,
+owl, tickets, cloud, llama, as on desktop and iOS), through `SceneAnimation` in a fixed 32 box,
+once as the page shows and again on a tap, a still with animations off.
+Each card is at least 112 high: picture, name, two lines of what it is. Wherever the page leads, it is replaced (popUpTo
+inclusive). The page opens with the keyboard down (Steve): nothing asks the
+composer for focus as new work starts, here or in a Happy CLI empty chat.
+An empty draft task left unsent stays in Recent as "New Tab"; opened again,
+from its row or reused by the next compose, it is the New Tab with its cards
+(`ConversationRoutes`: `route.agentId == null || draft`), never a bare chat.
+While the composer is open (focused, or holding words or pictures; its
+`onOpenChange`), Go to's cards step back (`NewTabGoToFade`): drawn only, their
+room kept so nothing else moves, they fade while shrinking to 0.96 from their
+top and sinking 8, on one critically damped spring (`GO_TO_STIFFNESS`, about
+0.25 s) that a change midway turns from where it is; hidden they take no
+touch and aren't read out. With animations off, a 150 ms fade. A channel's or DM's words go to `ChannelRoute(send)`, which
+sends them once as its own composer would; pictures wait in its composer.
+
+The cards rest between the header's foot and the In: / To: row; scrolled,
+they pass under the header, which is clear on the New Tab (only Back and
+the pill draw, `GlassBarLayout(clear)`), up to the top of the screen, so no
+room is lost to it. The foot is measured, not assumed: the header's column
+(Back, the Shared/Private pill and what is pinned under them) reports its
+bottom in the window (`onGloballyPositioned`); `NewTabRoom` runs from the
+top of the screen and the scroll's first room is that foot. It
+reads the keyboard's lift as it places and draws, so the room follows the
+keyboard frame by frame. Start and the slot are one plain `verticalScroll`
+Column, scrolled as one piece: no pinning, no inner scroll, no edge fades;
+a finder's rows are part of it. They stand where Start and Go to's two rows
+would (measured from an unshown copy, so it grows with the font) whichever is
+picked, so switching moves nothing: while that fits it is centred, or rests
+12 over the In: row, and nothing scrolls; short of room Start rests at the
+header's foot (or that place) and the Column scrolls, under the header too.
+Under Thread it then runs on over the In: row's empty room, which is the
+room's own foot (`NewTabRoom` is laid out down to the composer and keeps
+`NewTabSpec.target` clear there itself), so a phone on its side with the
+keyboard up still shows a strip of Start to drag; the empty row never takes
+a touch. A drag scrolls the cards first; only what is left of one down past
+the top hides the keyboard (`NewTabHidesKeyboard`), not `imeNestedScroll`,
+which takes a downward drag before the scroll and swallows it where it
+can't move the keyboard. Back sits on a raised round with a light shadow
+over the clear header (`ConversationBar(floating)`). A longer finder scrolls on past the same foot. A new pick starts at
+the top, at once. The block over the cards (new work's picture and note, or
+the home cards) fades over the last `NewTabSpec.fade` (60) of the keyboard's
+travel before it would reach the header. The In: / To: row keeps its room and fades
+before it would reach the header. Cards are at least 112 and grow with the
+font, all three alike (a description may take a third line).
+`NewTabLayoutTest` and `NewTabShortScreenTest` check nothing shown intersects
+the header, with the pill and home cards at font 1.3 too, that switching moves
+nothing, and that short screens scroll Start and the slot as one instead of
+hiding. With home cards (`HomeCardsRoom`) the room still starts at the
+header's foot. `NewTabFixturesActivity` takes `--ez newTab.private true` (the pill) and
+`--ez newTab.cards true` (home cards).
+
+A draft task with no title of its own is called "New Tab" wherever it is
+listed or titled (home's rows, the agent page, search, the bar), italic in
+the secondary colour, a placeholder never stored as its title
+(`ui/connection/DraftTitle.kt`); its real title then shows upright in the
+same line, which italic leaves the same height, so nothing moves.
+
+### Hide subtasks
+
+`sidebar.hideSubtasks` (§11), a user setting on unless explicitly `false`,
+behind `capabilities.hideSubtasksSetting` (`AgentSession.hideSubtasksAvailable`).
+On, `AgentFeed.derive(hideSubtasks = true)` draws no subtask rows;
+a parent with one at work still shows as delegating. Settings › Appearance
+has the switch (`AgentPagesTags.HIDE_SUBTASKS`), written with `setSetting`.
+
+### Inbox
+
+The person's Activity inbox (happy-cluster's §12, iOS `InboxViewController`),
+behind `capabilities.inbox` (`ConversationFeatures.inbox`) on Happy Cloud:
+the Inbox place first among home's (the drawer's on a phone), its unread
+beside it, and its page. `inbox/Inbox.kt` is the entry and `InboxStore`, read
+on every reconnect and on each `inbox.updated` (a count only, so the held
+pages are read again, at most 20); an `inbox.created` joins at once and
+stays across a read that started before it; the bootstrap's `inboxUnread`
+is the count until the first read. Marking read shows at once; the asks go
+in order, one mutation ID for an entry's tries (three), and a "read all" is
+never retried (it would read what came since). What the person may see
+changing (`InboxStore.sightChanged`: a task left, a channel's
+membership, a policy) reads it again; where the event names the place, its
+entries go at once, and a read sent before the change is let go, so a lost
+channel's excerpt never comes back. A read that fails is tried again, ever
+more slowly, until one is taken; an older page that fails waits for Show
+older. The page
+(`ui/inbox/`) is New (unread) and Earlier, each a card, older pages read at
+the list's end, ✓✓ for Mark all as read. A tap reads the entry and opens it:
+a channel's or conversation's message, lit where `messageWindow` says so. A
+`folder_shared` entry, left from when the server had folders, is no entry
+(`InboxEntry.parse` knows no such kind). Tests: `InboxTest`, `InboxLayoutTest`.
+
+### Recent, and no folders or pins
+
+Steve took folders and pin groups off (the server sends `taskPins` empty and
+refuses pin writes), so the phone has neither: no folder or group rows,
+titles or menus, no Pin or Unpin on a task, and nothing reads `taskPins`,
+`folders`, `task_pins.updated` or the folder events. Don't bring them back
+from git history. Home is the places, Channels, Direct messages, Bots, then
+Recent over every task the person is in, then projects. On Happy Cloud
+(`AgentFeed.derive(recent = true)`) Recent is ordered by
+`max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
+ID; elsewhere (a Happy Agent) by the list's `orderKey`. A Space stays in the
+places card while open (`OpenSpace`), and automata have no home section
+(desktop's sidebar has none either): search finds them (`searchV2`'s
+`automaton`, and the phone's own from `GET /v0/automata`). What was shared
+with the person joins Recent (see "Sharing Spaces and automata"). A held draft task's preview menu ends with Discard draft.
+Words are `strings_pins.xml` (Recent, a message's Pin and Unpin, Draft,
+Discard draft) in every locale. Tests: `AgentFeedTest`, `ConversationReadsTest`.
+Where health says `capabilities.sidebarLayout`, the sidebar layout below
+replaces this order; the old pins stay gone.
+
+### Sidebar layout (spaces, pinned widgets, drag and drop)
+
+Steve's new sidebar (happy-cluster docs/sidebar-layout.md; desktop's
+`sidebar-layout` the reference), behind health's `capabilities.sidebarLayout`
+(`AgentSession.sidebarLayoutAvailable`, kept). Without it home is exactly as
+above. With it, home and the phone's drawer draw the server's layout.
+
+- **Data** (`sidebar/`): `SidebarLayout` parses `GET /v0/sidebar` and
+  applies each `SidebarOp` at once as desktop's `apply` does. The layout is
+  kept with the chosen space under `sidebar-layout`, so it draws offline.
+  `SidebarLayoutStore` reads on every HELLO and on a newer
+  `sidebar.updated`, and never takes an older revision. Writes go in order,
+  one at a time, each with one `mutationId` across its tries. A network
+  failure is tried again until it is taken. A 4xx drops the op, reads
+  again and says so (`failed`). New spaces and widgets carry `local-` ids
+  until the server names them. Every widget made here goes first in its
+  space (`afterWidgetId: null`), on the phone at once and on the server.
+  An avatars widget holds bots alone, three at most (`SidebarWidget.admits`,
+  the server's `not_a_bot` and `too_many_avatars`): a move it would refuse
+  changes nothing, and a carried entry isn't shown going in.
+- **Blocks** (`ui/connection/HomeLayoutModel.kt`): the feed's rows become
+  item keys (`nav:activity` is Inbox, else Feed; bots, tasks, channels and
+  DMs are listed, and a subtask folds under its task's block; a shared Space
+  or automaton is `space:` or `automaton:`, its hold adding where it stands
+  to Share…, and opening it is an open). Listed items
+  the space hasn't placed show at the top of Recent. Hidden items show
+  nowhere, and Plugins stays in the places card.
+- **Screen** (`HomeLayout`, `HomeLayoutViews.kt`): the space strip is
+  "Name ⌄" (Rename, Add pinned list, Add pinned icons, Add large bot
+  avatars, Delete space, which
+  never deletes the last space), one dot per space, and + (New space, New
+  bot, channel actions). A horizontal swipe changes space when there is
+  one beside it, so the drawer's own swipe still works. List widgets are
+  cards of rows, icons widgets a grid of 4 tiles, avatars widgets desktop's
+  large grid of 3 (each the bot's 44 avatar over its name, 12 medium, its
+  name shimmering while it works); every tile is its own small card, tiles
+  6 apart and a grid 6 from what is before and after it
+  (`HomeLayoutSpec`). An empty widget is a hint card whose ✕ removes it,
+  except an empty avatars widget, which is nothing at all (no card, no
+  gap) as on desktop until a bot is pinned into it, and a card to drop on
+  only while an entry is carried.
+- **Pins and removal:** a row's or tile's held menu (and the chat preview's)
+  starts with Pin / Pin as icon, or Unpin, then Pin as large avatar for a
+  bot where the space's avatars have room (or it has none), then Remove
+  from sidebar.
+  Removing only hides the item (`entries/remove`), never leaves the task,
+  and shows "Removed from sidebar · Undo" for 5 s. Opening a hidden or
+  unplaced item sends `entries/open`.
+- **Drag:** hold, then move, carries a row or tile, which takes the shape
+  of the section under it. A drop sends `entries/move`, with `afterItem`
+  the nearest item above that the server placed. The dropped order holds
+  until the server's matches it (at most 1.5 s), so nothing jumps.
+- **Split tabs:** an entry `split:<id>` with its two items in the read's
+  `splits` (`SidebarSplit`), made on desktop, which shows them side by side.
+  The phone never does: `AgentFeedRow.Split` is one 48 row in two equal
+  halves (`SplitRow`: mark, 15/20 name, dot, a hairline between), and a tap
+  on a half opens that entry as its own row would. It stands in list widgets
+  and the recents alone (Steve, 2026-12-21): icons and avatars refuse one
+  (`SidebarWidget.admits`), its hold offers no Pin as icon, and one the
+  server still sent among icons is its leading item's plain tile. Subtasks under the two aren't drawn. A hold on either half
+  is the split's: Separate tabs first (`DELETE splits/{id}`, only where
+  health says `capabilities.sidebarSplits`,
+  `AgentSession.sidebarSplitsAvailable`), then pins and Remove, which hides
+  both. It is carried as one. With only one of the two in the feed, that
+  row stands alone. A split can't be made here; Undo of a removed one is
+  the only `POST splits` (the halves come back equal).
+- **Fixture:** debug `ui.connection.SidebarFixturesActivity` runs the
+  real store over `SidebarFixtureServer` (in memory, the server's
+  refusals included), with extras `sidebar.space`, `sidebar.empty`,
+  `sidebar.raise` (an item the server adds), `sidebar.offline` and
+  `sidebar.latency`. It logs the server's layout after each write under the
+  tag `sidebar-fixture`. Words are `strings_sidebar_layout.xml`, and the
+  tests are `SidebarLayoutTest` and `SplitTabsLayoutTest`. `sidebar.split`
+  shows split tabs in the pinned list and the recents.
+
+### Handbook, Memory and Files
+
+Three team pages, each a place on home and the drawer, a sidebar item
+(`nav:handbook`, `nav:memory`, `nav:files`; the keys aren't gated) and a
+"Go to" card on New Tab, as Widgets and Artifacts are. `AgentFeedRow`
+`Handbook`, `Memory` and `Files` are `homePage` rows (`teamPage`), opened
+through `HomeRowOpeners.onOpenTeamPage` / `LocalTeamPageOpener` and
+`agentPlaceRoute`; on a tablet each is its own `MainPanelKey`.
+
+- **When shown.** Handbook: health's `capabilities.handbook`
+  (`AgentSession.handbookAvailable`, kept). Memory has no health flag (it is
+  the `memory` feature plugin): it shows where the handbook does and the
+  feature isn't known off; a `403 feature_not_installed` from its routes
+  notes it off (`features.note`). Files: `capabilities.vaults`.
+- **Data.** `handbook/Handbook.kt` reads `GET /v0/handbook` and
+  `/v0/handbook/{id}` (a page with no applied text reads `?seq=draftSeq`
+  and says it is a draft); `memory/Memory.kt` reads `GET /v0/memory/graph`
+  and `/v0/memory/entities/{id}`. `ui/knowledge/KnowledgeSource.kt`'s
+  `rememberLive` shows the kept copy first, reads on HELLO and on its event
+  (`handbook.*`, `memory.changed`), and keeps what it shows through a
+  network failure; 403/404/501 is "not available". Labels are the server's:
+  `crm/billing_contact` is "Billing contact" (`Memory.labelOf`, a
+  predicate's hint label first).
+- **Handbook** (`ui/handbook/`): search, then loose pages, each top-level
+  category (its subfolders' pages in it), the reader's private folder last,
+  each an `ItemGroup`. Badges are pills; unapplied changes are faces then
+  an orange dot. Read-only.
+- **Memory** (`ui/memory/`): Graph and Table. `MemoryLayout` is a
+  deterministic force layout (classes held apart, turned to run down a
+  phone); classes take home's tile tones by their rank in the graph
+  (`MemoryColors.learn`), so the largest seven never share one. Names are
+  placed selection first, then classes, and never cross. The table has one
+  column per field, links as chips. An entity's page is its Gen UI card
+  (only HTTPS opens), its links and its history.
+- **Files** (`ui/vaults/FilesScreen.kt`): every vault Surface the reader
+  sees; a row opens the vault viewer (`openSurface`).
+- **Fixtures.** `KnowledgeFixturesActivity` (debug):
+  `--es knowledge.open handbook|page|draft|memory|table|entity|files`,
+  `--ez knowledge.offline true`, `--ez knowledge.memoryOff true`.
+  Tests: `HandbookTest`, `MemoryTest`, `KnowledgeScreensTest`.
+
+### Sharing Spaces and automata
+
+Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
+`AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
+`SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
+when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
+and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+shared item (`SharesStore.seen`) clears its New at once, and `POST
+/v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
+viewers stream naming the item clears it on the server too.
+`AgentFeed.derive(shared)` puts an `AgentFeedRow.Shared` in Recent by its `at`
+(on Happy Cloud among the tasks by activity, elsewhere before them). A new
+row is 66 high, with "Shared by <name>" and a New pill; once opened it is a
+plain 48 row (`SharedRowLayoutTest`). Its hold offers Share… (only where the
+entry's `canShare` is true) and Share link (the Android sharesheet,
+`shareLink`). Share… (`ui/shares/ShareDialog`) is a searchable multi-select
+of the server's members, with an optional message, that posts `POST
+/v0/shares`. Each refusal (403, 404, 400, 409, other) has its own words. Share…
+also appears in the Spaces catalog's ⋮ (`Space.canShare`), in the Space
+window's top-end controls (`SpacePresence`), and in an automaton's
+conversation bar (`AutomatonBarActions`). Each place hides it when
+`canShare` is missing. While a Space or automaton is on screen, the viewers
+stream names `{type:"space"}` or `{type:"automaton"}`
+(`ViewerTarget.space`/`automaton`). The Space window shows the same
+`ViewersSlot`. Search finds open and shared Spaces and the automata locally
+(`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
+results are. Words are `strings_shares.xml` in every locale.
+
+### Read receipts
+
+Steve's read receipts v2 (happy-cluster docs/sidebar-folders-mentions-presence.md
+§5), behind health's `capabilities.readReceipts`. They replace v1's "Seen by"
+line, which is gone (no `ReadBoard`, `SeenRow` or `ConversationRow.Seen`; don't
+bring it back). `conversationReads` still says a read carries how far it got,
+which is what moves the reader's receipt.
+
+- **The server computes every state.** `ReceiptBoard` (`conversation/Receipts.kt`)
+  asks `…/receipts?messageIds=` (100 at a time) for the reader's own committed
+  messages on screen (`ConversationTranscript`'s `onOwnShown`), and nothing here
+  compares positions. It asks when followed, for new ones as they show, on a
+  reconnect, `receipts.updated` naming the conversation and `receipts.reset`, and
+  at most every 2 s on `conversation.seen` / `messaging.seen.updated` or when one
+  of the reader's messages leaves the queue for a run (`rememberReceipts`). Events
+  only say when to ask; one left out of an answer reads sent.
+- **Ticks** (`deliveryOf`): sent one check, `agent` two in the meta ink, `people`
+  two in the accent (`MessageDelivery.Read`: the bubble's indicator, white on a
+  filled bubble, `DeliverySpec.readOnMedia` over media). Only on the reader's own
+  messages; receipts off here (`enabled` false) shows one check.
+- **Who read it:** a held own message's Info (`receiptsInfo`, only while
+  `enabled`) opens `ReadBySheet`, asking `…/messages/{id}/reads` each time it
+  opens and again as the state moves: "Read by agent", "Read by Ann · 2:14 PM"
+  (no time where `at` is null), "+N more", "Not read yet".
+- **Switches:** the conversation's Read receipts (`PUT …/receipts`) on the agent
+  page (`ReceiptsCard`) and in a channel's or DM's settings, only where
+  `canChange`, shown at once and put back if refused; the person's Send read
+  receipts (`receipts.send`) in Appearance and Settings' search.
+- **Server** (`ui/connection/ServerSettings.kt`): the owner's settings for the
+  whole server, desktop's Settings › Administration. A row after Appearance,
+  and in Settings' search, only for the server's owner (`permissions.owner`;
+  anyone else's `PATCH /v0/config` is `403`) where the server keeps receipts.
+  Its Read receipts section, in desktop's words: the switch
+  (`receipts.enabled`), Keep read times (`receipts.readTimesDays`: Don't keep,
+  7, 30, 90 days, 1 year) and Read times in conversations up to
+  (`receipts.smallGroupMaxMembers`: 10 to 1,000 members), a value set elsewhere
+  listed after the choices. Read from `GET /v0/config` (`settings` over
+  `operatorSettings` over the default); each change is one key of `PATCH`'s
+  `settings`, shown at once and put back where refused. The session keeps the
+  page's `ServerReceiptsEditor` (on the main thread), so leaving the page
+  never drops a change: reads and changes go one at a time in the order
+  asked, a refusal is followed by a read, and the page re-reads on
+  `config.updated` and reconnects while it shows. iOS places it the same.
+
+Words are in `strings_conversation_social.xml` in every locale. Tests:
+`ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`, `ServerSettingsTest`.
 
 ### Plugins
 
@@ -3577,15 +4674,17 @@ words are `strings_plugins.xml` in every locale.
 Every Happy Cloud bot is personal (happy-cluster's `kind` is always
 `personal`, and nothing here reads it): the team's definition, which each
 member talks to in a conversation of their own, the Chief of Staff's too.
-`agent/Bots.kt` reads what may be changed (`botEditable`) and edits one
+`agent/Bots.kt` reads what may be changed (`botCanRename` for the name
+and picture, `botEditable` for the instructions) and edits one
 (`BotEditForm`, `BotEditor`).
 
 - **Where:** every bot, the Chief of Staff among them, is in the Bots
   section in catalog order, each `agent` the caller's own conversation;
   the places card holds only places (Activity, Artifacts, Plugins,
-  Pipelines). Editing follows `editable` alone, never `isAdmin` or
-  `systemKey`: the server says no for an admin bot, and for a member
-  without `bots.manage`.
+  Pipelines). Editing follows the bot's own `canRename` (name, picture)
+  and `editable` (instructions), never `isAdmin` or `systemKey`, and no
+  field stands in for an absent one: the server says no for an admin bot,
+  and for a member without `bots.manage`.
 - **No making bots, anywhere, for now** (Kirill): every agent connection,
   local Happy Agent and Happy Cloud alike (`AgentSession.makesBots` is
   false), makes new work a task: no Task | Bot choice, and a kept or
@@ -3594,14 +4693,16 @@ member talks to in a conversation of their own, the Chief of Staff's too.
   account's empty chat offers Session | Task and `/new` no Session | Bot.
   The bot-making code under them (`/v0/bots`, the spawn's bot target,
   `BotKindHeader`, `NewWorkPanel`'s choice) stays for when it comes back.
-- **Settings:** an `editable` bot's agent page has a Bot Settings row
+- **Settings:** a bot that is `editable` or `canRename` has a Bot Settings
+  row on its agent page, Save in the bar for either; a field the bot doesn't
+  allow is read only
   (`ui/bots/BotSettingsRoute`): its picture (`PUT`/`DELETE
   /v0/bots/:id/avatar`, at once), name and multiline instructions, Save in
   the bar (`PATCH /v0/bots/:id` with only what changed, `If-Match`, once
   more over a `409`'s newer version). The page waits for `GET /v0/bots/:id`,
   whose instructions the catalog's copy may lack; a field not touched
   follows `bot.updated`, one being typed keeps what was typed. Back with
-  unsaved changes asks first. A bot that isn't editable (the Chief of
+  unsaved changes asks first. A bot that allows neither (the Chief of
   Staff) has no row and no edit affordances.
 - **Fixture:** debug builds have `ui.bots.BotsFixturesActivity`
   (`--es bots.scene owner|member|page|edit`).
@@ -3727,7 +4828,7 @@ way.
   bar both pages call, on the same glass (`GlassBarLayout`). The title is
   "# name" (a DM: its people's names) and it and the status line are one
   button that opens the details (people, topic, settings); the one action, a
-  people glyph where the agent chat has compose, opens them too. The status
+  people glyph at the bar's end, opens them too. The status
   line is the channel's topic, else its member count; a group DM's member
   count; a DM with one person their role, else "Direct message". No faces in
   the bar, no divider.
@@ -3847,6 +4948,28 @@ way.
     (`ConversationRowActions.wallpaper`). `BubbleParityTest` shows the
     same messages in a channel and in an agent chat and holds every
     bubble's, time's, mark's, name's and face's bounds equal.
+- **Service messages** (`ServiceMessage`, `ConversationRow.Service`,
+  `ServiceRow`): a message with `kind: "service"` is the server's own
+  (someone joined, someone left), never posted by a client. A known type
+  with a known person (`member.joined`, `member.left`) is said the phone's
+  way with their name now; an unknown type, a generic one (author
+  `system`) or an unknown person is the message's `text`. The name in a
+  joining or leaving is semibold and a link that opens the person
+  (`ChannelScreenActions.onOpenPerson`, the member profile home's people
+  open, Happy Cloud only; plain where there is none); the rest of the line
+  is plain. One centred
+  13/18 italic line in textSecondary, 8 over it: no bubble, name or face,
+  and it ends the run before it. A hold offers Copy, and Delete to a
+  channel's admin; never Edit or Mark unread. It is never unread
+  (`MessagingSource.arrived`) and never heard (`HumanSoundWatch`).
+- **People open their profile**: in a channel or DM, another person's
+  name in their bubble (`PeerBubble.onOpen`, `PeerName`, the name bar over
+  a picture), their face, an @mention (`channelMarkdown` gives it
+  `happy://users/<id>`; `proseSpans` makes it a link, drawn as before) and
+  a joining or leaving's name all open the member profile through
+  `ChannelScreenActions.onOpenPerson`, Happy Cloud only. Mentions reach it
+  through `LocalPersonOpener` (`webLinkGestures`), never the URI handler.
+  Without it they are only words, as before.
 - **Separators** (`ui/conversation/SeparatorPill.kt`, `SeparatorSpec`): a
   day's pill where its messages begin ("Today", "Yesterday", the weekday
   within a week, else the month and day, with the year when it isn't this
@@ -3866,7 +4989,8 @@ way.
   own ground colour. The tile is the one every platform uses (320dp,
   seamless line doodles, vectors made from the design's SVG): ground
   `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
-  change it on every platform together. The agent chat has no wallpaper.
+  change it on every platform together. An agent chat has it with Always
+  use bubbles on, and none with it off.
 - **Attachments are the agent chat's.** A channel has no tile, viewer,
   player or file card of its own, and must not grow one.
   `MessagingMediaAccess` is the boundary: it turns a message's files into
@@ -3884,7 +5008,102 @@ way.
   unlined (`LocalMediaBare`), the time in a dark pill 6 in from the bottom
   end, a recording's length at its top start, and on the first of another
   person's run their name in a bar over the picture, square where they meet.
-- `MessagingLayoutTest` pins all of this, the bar against the agent chat's
+- **References are the agent chat's too.** A message's Happy tags and
+  links (`<happy-artifact/>`, `<happy-user>`, happy:// and share links)
+  read and open as in a chat: `ChannelPage` reads them through the
+  session's `ReferenceReader` and opens them with `ReferenceOpener`;
+  `channelRows` takes `ChannelReferences`, so rows show names, never raw
+  tags. The first artifact a message names (`HappyReferences.firstArtifact`:
+  a tag, a Markdown Happy link or a bare share link) closes its bubble as
+  desktop's artifact link preview does (`ArtifactLinkCard`, the same in an
+  agent chat's user rows): up to 340 wide, 8 in, a 40 square of its cover
+  or glyph, then its title on one line over its summary on two, on the
+  text's 6% ground at radius 10; a tap opens the artifact. `fixture.scene
+  channel` in debug `ReferencesFixturesActivity` shows it.
+- **@happy agents** (happy-cluster docs/channel-agents.md): every member has
+  their own agent per channel or DM, woken by their own `@happy`. Its
+  messages (`kind: "agent"`, `ChannelMessage.agent`; `authorUserId` is the
+  owner) are never the owner's bubble (`writtenBy`): they are another's,
+  signed "Happy" in Happy's one colour with "for <owner>" after it
+  (`PeerBubble.note`) and Happy's face (`ChiefOfStaffMark`), named and faced
+  even in a DM, and a run of their own. Embeds
+  (`ConversationRow.Embeds`): artifacts and Spaces close the bubble as the
+  artifact link card does (`SpaceLinkCard`), Gen UI goes under it on the
+  bubble's ground, display-only (`EmbeddedGenUiCard`: nothing acts, its
+  `media/<n>` read by digest through `MessagingMediaAccess.digest`). The
+  literal `@happy` is a mention chip in every message (`HappyAgent.SUMMONS`,
+  the server's rule), and `@` offers Happy ("Your agent") first, which
+  writes `@happy ` and never a mention. "Happy (for Ann) is thinking…"
+  takes the status line after typing (`MessagingSource.working`: snapshots'
+  `agentsWorking`, `messaging.agent_working` between). The reader's own agent
+  (`ownAgents`, `GET …/agent`) opens from the details page's first row and a
+  hold on its messages. An own agent's reply is unread and heard by its
+  owner. Every new field is optional on the wire. `fixture.scene` in debug
+  `ChannelAgentsFixturesActivity` shows it all.
+- **@channel** (health's `capabilities.channelMentions`): in a channel, never
+  a DM, and not while editing, `@` offers `@channel` ("Notify everyone in
+  this channel") after Happy (`Suggestion.Channel`). Picking it writes the
+  plain `@channel `; a send carries `mentionsChannel: true` only when it was
+  picked and the words still hold it (`channelMentionsEveryone`); the server
+  never reads the text, and an edit keeps the flag. A message's
+  `mentionsChannel` mentions every member but its author
+  (`ChannelMessage.mentioning`, for the local mention count and sound), and
+  `@channel` is a chip, the reader's own where it mentions them.
+- **Replies** (happy-cluster docs/messaging-replies-forwards.md): a reply
+  (`replyToId`) is one quoted line at the bubble's top in the quoted author's
+  colour that brings the original on screen (`ReplyQuoteLine`,
+  `ChannelFeed.goTo`). The original is the history's own copy, else
+  `ChannelView.referenced`: the `referencedMessages` of every page, answer and
+  event, by ID. Only quotes read that map; never put it in `messages`, paging
+  or unread. An update of a message in it is laid in before `receive` leaves
+  out what the history doesn't hold. Reply in the menu (where health has
+  `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
+  over the composer; which message is answered is kept with the channel's
+  draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
+  sent, closed or its original is deleted. `409 reply_deleted` leaves the
+  message unsent with its words and no reply, so sending again works.
+- **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
+  and is never editable. Forward in the menu (`capabilities.channelForwards`)
+  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
+  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
+  comes to the picker. Nothing is sent before Send, which posts what was typed
+  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
+  the forward never goes before its comment, and a retry repeats neither. The
+  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
+  too); a reply and a forward take each other's place. `409 deleted` says so
+  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
+  files are read from the original's channel
+  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
+  hold: its tile's menu has Reply and Forward too
+  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+- **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
+  person's own sidebar and knows nothing of what goes there: its owner gives it
+  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
+  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  shown space, a split as its two items; the order is held still while it is
+  up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
+  A chat's last line is `JoinedChannel.preview`: the joined list's
+  `lastMessage`, kept current by the events, unknown on an older server or once
+  the channel moved on without saying to what.
+- `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
+- **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
+  that writes, the picker lists bots, tasks and shared automata too, mixed in
+  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
+  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
+  `forward` and the typed words as its comment, never a command, an answer or
+  the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
+  The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
+  its first `blocks` are the agent's to read and never shown. With no comment
+  the row is the original's alone; with one, the original stands over it as a
+  quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
+  nothing: the words go back to an empty composer, or stay as a failed message
+  without the forward. `AgentForwardTest` and `ConversationTest` pin it.
+- The bar stands on the composer's own glass, so a chat's wallpaper never
+  shows through its words.
+- `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
+  `RepliesShots` writes them.
+- `MessagingLayoutTest` pins the rest, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.
 

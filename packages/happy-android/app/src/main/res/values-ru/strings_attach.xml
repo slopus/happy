@@ -27,7 +27,6 @@
     <string name="attach_files_recent">Недавние файлы</string>
     <string name="attach_caption_hint">Добавить подпись…</string>
     <string name="attach_send">Отправить</string>
-    <string name="attach_limit_message">За раз можно отправить не больше %1$d файлов.</string>
     <string name="attach_unsupported_title">Нельзя отправить файл</string>
     <string name="attach_unsupported_message">Этот чат не принимает файлы такого типа: «%1$s».</string>
     <string name="attach_unreadable_message">Не удалось прочитать «%1$s», файл не отправлен.</string>
@@ -36,5 +35,11 @@
         <item quantity="few">Выбрано %1$d файла</item>
         <item quantity="many">Выбрано %1$d файлов</item>
         <item quantity="other">Выбрано %1$d файла</item>
+    </plurals>
+    <plurals name="attach_limit_message">
+        <item quantity="one">За раз можно отправить не больше %1$d файла.</item>
+        <item quantity="few">За раз можно отправить не больше %1$d файлов.</item>
+        <item quantity="many">За раз можно отправить не больше %1$d файлов.</item>
+        <item quantity="other">За раз можно отправить не больше %1$d файла.</item>
     </plurals>
 </resources>

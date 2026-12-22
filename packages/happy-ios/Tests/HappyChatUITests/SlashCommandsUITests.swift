@@ -47,11 +47,18 @@ final class SlashCommandsUITests: XCTestCase {
         XCTAssertEqual(composer.value as? String, "/code-review ", "a skill waits for its arguments")
         XCTAssertTrue(row("code-review").waitForNonExistence(timeout: 3), "the palette closes once arguments follow")
 
-        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + "Users/steve")
+        // Deliver deletes separately so the composer processes the entire
+        // replacement before the next edit starts.
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12))
+        composer.typeText("Users/steve")
+        let path = NSPredicate(format: "value == %@", "/Users/steve")
+        expectation(for: path, evaluatedWith: composer)
+        waitForExpectations(timeout: 3)
         XCTAssertEqual(composer.value as? String, "/Users/steve")
         XCTAssertFalse(row("compact").exists, "a path is text")
 
-        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 11) + "compa")
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 11))
+        composer.typeText("compa")
         XCTAssertTrue(row("compact").waitForExistence(timeout: 3))
         XCTAssertFalse(row("commit").exists)
         composer.typeText("\n")

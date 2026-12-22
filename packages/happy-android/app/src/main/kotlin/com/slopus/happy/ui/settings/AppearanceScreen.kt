@@ -211,12 +211,22 @@ private fun DropdownOption(label: String, selected: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun SwitchItem(title: String, subtitle: String, icon: Ionicon, iconColor: Color, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchItem(
+    title: String,
+    subtitle: String,
+    icon: Ionicon,
+    iconColor: Color,
+    checked: Boolean,
+    /** `control_used`'s name for the switch; null (a setting the catalog doesn't name) records nothing. */
+    control: com.slopus.happy.analytics.Control? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    val change = { on: Boolean -> control?.let { com.slopus.happy.analytics.Analytics.control(it, isOn = on) }; onChange(on) }
     Item(
         title = title,
         subtitle = subtitle,
         icon = { ItemIcon(icon, iconColor) },
-        rightElement = { HappySwitch(checked = checked, onCheckedChange = onChange, label = title) },
+        rightElement = { HappySwitch(checked = checked, onCheckedChange = change, label = title) },
     )
 }
 
@@ -283,7 +293,10 @@ fun AppearanceScreen(
                             ThemePreference.Dark -> R.string.settings_appearance_theme_options_dark
                         },
                     ),
-                    onClick = { onThemeChange(ThemePreference.entries[(theme.ordinal + 1) % ThemePreference.entries.size]) },
+                    onClick = {
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingTheme)
+                        onThemeChange(ThemePreference.entries[(theme.ordinal + 1) % ThemePreference.entries.size])
+                    },
                 )
             }
 
@@ -292,7 +305,7 @@ fun AppearanceScreen(
                     title = stringResource(R.string.settings_language_current_language),
                     icon = { ItemIcon(Ionicon.LanguageOutline, SettingsSpec.blue) },
                     detail = languageDetail,
-                    onClick = onLanguage,
+                    onClick = { com.slopus.happy.analytics.Analytics.open(com.slopus.happy.analytics.Screen.SettingsLanguage); onLanguage() },
                 )
             }
 
@@ -302,6 +315,7 @@ fun AppearanceScreen(
                     stringResource(R.string.settings_appearance_usage_limit_show_remaining_description),
                     Ionicon.SpeedometerOutline, colors.status.connecting,
                     settings.usageLimitShowRemaining,
+                    control = com.slopus.happy.analytics.Control.SettingUsageLimit,
                 ) { value -> onSettingsChange { it.copy(usageLimitShowRemaining = value) } }
                 val bubbleLabel = stringResource(bubbleColor.label)
                 Item(
@@ -329,23 +343,16 @@ fun AppearanceScreen(
                     stringResource(R.string.settings_appearance_avatar_monochrome_description),
                     Ionicon.ContrastOutline, colors.status.connecting,
                     settings.avatarMonochrome,
+                    control = com.slopus.happy.analytics.Control.SettingMonochromeAvatars,
                 ) { value -> onSettingsChange { it.copy(avatarMonochrome = value) } }
                 SwitchItem(
                     stringResource(R.string.live_avatars_title),
                     stringResource(R.string.live_avatars_description),
                     Ionicon.SparklesOutline, violet,
                     animatedAvatars,
-                    onAnimatedAvatarsChange,
+                    control = com.slopus.happy.analytics.Control.SettingAnimatedAvatars,
+                    onChange = onAnimatedAvatarsChange,
                 )
-            }
-
-            ItemGroup(title = stringResource(R.string.settings_appearance_input), footer = stringResource(R.string.settings_appearance_input_description)) {
-                SwitchItem(
-                    stringResource(R.string.settings_appearance_always_show_context_size),
-                    stringResource(R.string.settings_appearance_always_show_context_size_description),
-                    Ionicon.AnalyticsOutline, violet,
-                    settings.alwaysShowContextSize,
-                ) { value -> onSettingsChange { it.copy(alwaysShowContextSize = value) } }
             }
 
             ItemGroup(title = stringResource(R.string.settings_appearance_display), footer = stringResource(R.string.settings_appearance_display_description)) {
@@ -355,6 +362,7 @@ fun AppearanceScreen(
                     icon = { ItemIcon(Ionicon.ListOutline, violet) },
                     detail = stringResource(if (project) R.string.sessions_filter_group_by_project else R.string.sessions_filter_flat_list),
                     onClick = {
+                        com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.SettingGrouping)
                         onSettingsChange { it.copy(sessionListGrouping = if (project) SessionListGrouping.Flat else SessionListGrouping.Project) }
                     },
                 )
@@ -363,30 +371,35 @@ fun AppearanceScreen(
                     stringResource(R.string.settings_appearance_compact_tool_calls_description),
                     Ionicon.ContractOutline, violet,
                     settings.compactToolCalls,
+                    control = com.slopus.happy.analytics.Control.SettingCompactToolCalls,
                 ) { value -> onSettingsChange { it.copy(compactToolCalls = value) } }
                 SwitchItem(
                     stringResource(R.string.settings_appearance_file_diffs_sidebar),
                     stringResource(R.string.settings_appearance_file_diffs_sidebar_description),
                     Ionicon.GitBranchOutline, SettingsSpec.teal,
                     settings.fileDiffsSidebar,
+                    control = com.slopus.happy.analytics.Control.SettingDiffsSidebar,
                 ) { value -> onSettingsChange { it.copy(fileDiffsSidebar = value) } }
                 SwitchItem(
                     stringResource(R.string.settings_features_group_tool_calls),
                     stringResource(R.string.settings_features_group_tool_calls_subtitle),
                     Ionicon.LayersOutline, Color(0xFFAF52DE),
                     settings.groupToolCalls,
+                    control = com.slopus.happy.analytics.Control.SettingGroupToolCalls,
                 ) { value -> onSettingsChange { it.copy(groupToolCalls = value) } }
                 SwitchItem(
                     stringResource(R.string.settings_appearance_show_line_numbers_in_tool_views),
                     stringResource(R.string.settings_appearance_show_line_numbers_in_tool_views_description),
                     Ionicon.CodeWorkingOutline, violet,
                     settings.showLineNumbersInToolViews,
+                    control = com.slopus.happy.analytics.Control.SettingLineNumbers,
                 ) { value -> onSettingsChange { it.copy(showLineNumbersInToolViews = value) } }
                 SwitchItem(
                     stringResource(R.string.settings_appearance_show_harness_icon_in_session_header),
                     stringResource(R.string.settings_appearance_show_harness_icon_in_session_header_description),
                     Ionicon.AppsOutline, violet,
                     settings.showHarnessIconInSessionHeader,
+                    control = com.slopus.happy.analytics.Control.SettingHarnessIcon,
                 ) { value -> onSettingsChange { it.copy(showHarnessIconInSessionHeader = value) } }
                 SwitchItem(
                     stringResource(R.string.settings_appearance_show_harness_icons_in_session_list),

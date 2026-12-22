@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connect
 
+import com.slopus.happy.ui.connection.openPhoneSignIn
+import com.slopus.happy.ui.connection.openComputerSignIn
 import com.slopus.happy.ui.connection.CloudInviteRoute
 import com.slopus.happy.ui.connection.CloudInviteWatch
 import com.slopus.happy.ui.connection.CloudInvites
@@ -114,11 +116,16 @@ fun DeepLinkEffect(
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
     val overlays = LocalOverlays.current
+    val scanSwitch = LocalAddFlow.current?.scanSwitch
     // The invite screen hears of the back stack as it changes, from the moment there is one.
     if (cloudInvites) CloudInviteWatch(nav)
     LaunchedEffect(pending, signedIn, cloudInvites) {
         val link = pending ?: return@LaunchedEffect
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect
+        if (scanSwitch?.allow(link.destination()) == false) {
+            DeepLinks.consume(link)
+            return@LaunchedEffect
+        }
         // Whatever is over the stack (a menu, a sheet, a dialog) goes first, animated, and the link
         // opens once it has (iOS clearedForLink, 78fa78cf9): nothing stays over the screen it opens,
         // nor comes back open when Back reveals the page under it. A newer link restarts this.
@@ -126,8 +133,20 @@ fun DeepLinkEffect(
         // Left waiting for the account that opens: its stack takes it.
         if (link is DeepLink.Terminal && link.publicKey != null && !signedIn && openHappyAccount()) return@LaunchedEffect
         if (!DeepLinks.consume(link)) return@LaunchedEffect
-        if (link is DeepLink.Instance || link is DeepLink.OnConnection) {
+        if (link is DeepLink.Instance || link is DeepLink.OnCloudServer || link is DeepLink.OnConnection) {
             onHappyLink?.invoke(link)
+            return@LaunchedEffect
+        }
+        if (link is DeepLink.PhoneSignIn) {
+            if (cloudInvites) nav.openPhoneSignIn(link.code)
+            return@LaunchedEffect
+        }
+        // Signed in or not: with no Happy Cloud server here to sign the computer in to, its screen says so.
+        if (link is DeepLink.ComputerSignIn) {
+            if (cloudInvites) {
+                val step = scanSwitch?.computerStep()
+                nav.openComputerSignIn(link.code, step, onboarding = step != null)
+            }
             return@LaunchedEffect
         }
         if (link is DeepLink.AgentPairing) {
@@ -172,7 +191,7 @@ fun DeepLinkEffect(
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)
             DeepLink.Home -> nav.popBackStack(HomeRoute, inclusive = false)
-            is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
+            is DeepLink.PhoneSignIn, is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnCloudServer, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
         }
     }
 }

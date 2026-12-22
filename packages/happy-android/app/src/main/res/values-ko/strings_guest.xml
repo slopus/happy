@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_more">더보기</string>
+    <string name="guest_report">대화 신고</string>
+    <string name="guest_leave">대화 나가기</string>
+    <string name="guest_join_title">Happy 봇 참여</string>
+    <string name="guest_reconnect">다시 연결</string>
+    <string name="guest_name">이름</string>
+    <string name="guest_join">참여</string>
+    <string name="guest_join_notice">이 링크로 참여하는 모든 사람이 이전 메시지를 포함해 이 채팅을 볼 수 있습니다. 이름은 멤버가 직접 정하며 확인되지 않습니다.</string>
+    <string name="guest_message_as">%1$s(으)로 메시지 보내기</string>
+    <string name="guest_message">메시지</string>
+    <string name="guest_send">보내기</string>
+    <string name="guest_you">나</string>
+    <string name="guest_member">멤버</string>
+    <string name="guest_status_invalid">이 초대 링크는 유효하지 않습니다.</string>
+    <string name="guest_status_opening">초대를 여는 중…</string>
+    <string name="guest_status_open_failed">보안 게스트 세션을 열 수 없습니다. 다시 시도하세요.</string>
+    <string name="guest_status_enter_name">채팅을 시작하려면 이름을 입력하세요.</string>
+    <string name="guest_status_name_invalid">글자나 숫자 1~40자를 사용하세요. 공백과 . \' - _ 기호를 사용할 수 있습니다.</string>
+    <string name="guest_status_joining">참여하는 중…</string>
+    <string name="guest_status_connecting">연결 중…</string>
+    <string name="guest_status_live">게스트 대화 · 초대로만 접근 가능</string>
+    <string name="guest_status_bot_offline">봇이 오프라인입니다. 다시 연결하는 중…</string>
+    <string name="guest_status_read_only">읽기 전용 · 이 대화를 볼 수 있습니다.</string>
+    <string name="guest_status_not_confirmed">메시지가 확인되지 않았습니다. 다시 시도하려면 다시 연결하세요.</string>
+    <string name="guest_status_connection_lost">연결이 끊어졌습니다. 다시 연결하는 중…</string>
+    <string name="guest_status_sending">보내는 중…</string>
+    <string name="guest_status_too_long">4,000자 이하로 입력하세요.</string>
+    <string name="guest_status_limit_reached">메시지 한도에 도달했습니다. 이 대화는 계속 읽을 수 있습니다.</string>
+    <string name="guest_status_rejected">메시지가 거부되었습니다. 수정한 후 다시 보내세요(최대 4,000자).</string>
+    <string name="guest_status_report_sent">봇 소유자에게 신고를 보냈습니다.</string>
+    <string name="guest_status_report_failed">신고를 보낼 수 없습니다. 다시 시도하세요.</string>
+    <string name="guest_status_invite_full">이 초대는 인원이 가득 찼습니다. 남은 자리가 없습니다.</string>
+    <string name="guest_status_expired">이 초대는 만료되었습니다. 소유자에게 새 링크를 요청하세요.</string>
+    <string name="guest_status_revoked">이 초대는 더 이상 사용할 수 없습니다.</string>
+    <string name="guest_status_already_used">이 초대는 이미 다른 기기에서 사용되었습니다.</string>
+    <string name="guest_status_left">이 대화에서 나갔습니다.</string>
+    <string name="guest_status_remove_failed">접근이 종료되었습니다. 저장된 게스트 세션을 삭제할 수 없습니다.</string>
+</resources>

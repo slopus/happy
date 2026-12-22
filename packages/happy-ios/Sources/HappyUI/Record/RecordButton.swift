@@ -86,7 +86,7 @@ final class RecordButton: UIControl {
 
     init(style: Style) {
         self.style = style
-        glyph = IconView(nil, size: style == .toolbar ? 22 : AgentInputCardLayout.Metrics.primaryIconSize)
+        glyph = IconView(nil, size: style == .toolbar ? 22 : AgentInputCardLayout.Metrics.recordIconSize)
         super.init(frame: .zero)
         // The keyboard's language is heard from the first microphone on,
         // before any press: dictation starts in it.
@@ -101,7 +101,7 @@ final class RecordButton: UIControl {
         accessibilityIdentifier = "record-button"
         applyMode()
         applyColors()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColors() }
         dictation.onLevel = { [weak self] level in self?.overlay?.setLevel(level) }
         dictation.onTranscript = { [weak self] finalized, volatile in
             self?.onTranscript?(finalized, volatile)

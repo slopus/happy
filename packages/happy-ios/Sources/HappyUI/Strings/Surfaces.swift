@@ -4,6 +4,6 @@ import Foundation
 // language, as the agent screens' others are.
 extension Strings {
     enum Surfaces {
-        static let notAvailable = "Not available"
+        static var notAvailable: String { L.native_surfaces_notAvailable }
     }
 }

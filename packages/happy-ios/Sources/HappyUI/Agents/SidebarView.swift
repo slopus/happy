@@ -26,8 +26,8 @@ final class SidebarView: UIScrollView {
     /// What a hold shows of the row over its menu: its conversation, read
     /// only, or nothing for a row that has none.
     var preview: ((Row) -> UIViewController?)?
-    /// The preview was tapped: the row opens at once, under it.
-    var onOpenPreview: ((Row) -> Void)?
+    /// The preview was tapped: the row opens at once, under it; what opened.
+    var onOpenPreview: ((Row) -> UIViewController?)?
     var images: Images?
     /// Room above the first row and below the last; the sidebar's own when nil.
     var padding: (top: CGFloat, bottom: CGFloat)?
@@ -99,7 +99,7 @@ final class SidebarView: UIScrollView {
         away.cancelsTouchesInView = false
         away.delegate = PressRecognizer.simultaneous
         addGestureRecognizer(away)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.connectors.fillColor = UIColor(Palette.rowText).withAlphaComponent(Metrics.connectorAlpha).resolvedColor(with: self.traitCollection).cgColor
         }
     }
@@ -301,15 +301,23 @@ final class SidebarView: UIScrollView {
     }
 
     /// The rows as the layout needs them.
-    nonisolated static func layoutRows(_ rows: [Row], scale: CGFloat = 3) -> [SidebarLayout.Row] {
+    /// `cardWidth`: how wide a widget's card is drawn, which its height
+    /// follows; without one, a card has no height.
+    nonisolated static func layoutRows(_ rows: [Row], scale: CGFloat = 3, cardWidth: CGFloat? = nil) -> [SidebarLayout.Row] {
         rows.map { row in
             let kind: SidebarLayout.Kind = switch row.kind {
             case .section: .section
             case .separator: .separator
             case .widget: .widget
+            case .tiles: .tiles
+            case .card: .card
             default: .row
             }
-            return SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session) && row.collapsed != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.isDraft ? SidebarLineChanges.draftWidth : row.badge != .none && row.badge != .dot ? MessagingBadge.laneWidth(row.badge) : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil)
+            var laid = SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none || row.kind == .split, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session || row.kind == .section) && row.collapsed != nil, hasAdd: row.kind == .section && row.add != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.formAlert.map(FormListBadge.laneWidth) ?? (row.isDraft ? SidebarLineChanges.draftWidth : row.badge.isCapsule ? MessagingBadge.laneWidth(row.badge) : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges)), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil, tileCount: row.tiles.count, tileGrid: row.avatars ? .avatars : .icons)
+            if row.kind == .card, let widget = row.widget, let cardWidth {
+                laid.cardHeight = WidgetEmbed.height(widget, width: cardWidth, traits: GenUITraits(text: nil, displayScale: scale))
+            }
+            return laid
         }
     }
 
@@ -516,7 +524,6 @@ final class SidebarView: UIScrollView {
         let items = menu?(row) ?? []
         let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
-        Haptics.play(.hold)
         let source = view.convert(view.bounds, to: window)
         // The row as it rests, not pressed.
         view.pressed = false

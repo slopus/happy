@@ -36,6 +36,9 @@ final class CloudStageKeyboard: NSObject {
     private weak var view: UIView?
     private weak var scroll: UIScrollView?
     private let changed: (Change) -> Void
+    /// What rides on the keyboard's top (the onboarding chat's text bar),
+    /// so a finger reaching the screen's foot with it dismisses.
+    private let accessoryHeight: () -> CGFloat
     private var dismissal: KeyboardDismissalController?
     /// The controller sets the keyboard mode of an UltraView scroll, which
     /// a step's isn't: it sets this stand-in's, never in a window, and the
@@ -44,9 +47,10 @@ final class CloudStageKeyboard: NSObject {
     /// A finger or a release owns the keyboard.
     var isDriving: Bool { dismissal?.isDriving ?? false }
 
-    init(view: UIView, scroll: UIScrollView, changed: @escaping (Change) -> Void) {
+    init(view: UIView, scroll: UIScrollView, accessoryHeight: @escaping () -> CGFloat = { 0 }, changed: @escaping (Change) -> Void) {
         self.view = view
         self.scroll = scroll
+        self.accessoryHeight = accessoryHeight
         self.changed = changed
         super.init()
         let center = NotificationCenter.default
@@ -59,7 +63,7 @@ final class CloudStageKeyboard: NSObject {
         guard dismissal == nil, let view else { return }
         dismissal = KeyboardDismissalController(
             scrollView: modeScroll, coordinateView: view,
-            accessoryHeight: { 0 },
+            accessoryHeight: { [weak self] in Double(self?.accessoryHeight() ?? 0) },
             restingHeight: { [weak view] in Double(view?.safeAreaInsets.bottom ?? 0) },
             hasInput: { [weak view] in view.map(Self.holdsFirstResponder) ?? false },
             update: { [weak self] update in self?.driven(update) }

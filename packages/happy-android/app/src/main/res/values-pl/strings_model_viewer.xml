@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">Powierzchnia</string>
+    <string name="model_viewer_lighting">Oświetlenie</string>
+    <string name="model_viewer_background">Tło</string>
+    <string name="model_surface_original">Oryginał</string>
+    <string name="model_surface_clay">Glina</string>
+    <string name="model_surface_wireframe">Siatka</string>
+    <string name="model_surface_normals">Normalne</string>
+    <string name="model_lighting_studio">Studio</string>
+    <string name="model_lighting_soft">Miękkie</string>
+    <string name="model_lighting_dramatic">Dramatyczne</string>
+    <string name="model_lighting_rim">Kontrowe</string>
+    <string name="model_lighting_headlight">Reflektor</string>
+    <string name="model_backdrop_none">Brak</string>
+    <string name="model_backdrop_studio">Studio</string>
+    <string name="model_backdrop_sky">Niebo</string>
+    <string name="model_backdrop_sunset">Zachód słońca</string>
+    <string name="model_backdrop_dusk">Zmierzch</string>
+    <string name="model_backdrop_paper">Papier</string>
+    <string name="model_viewer_turn">Obracaj model</string>
+    <string name="model_viewer_lights">Obracaj światła</string>
+    <string name="model_viewer_reset">Resetuj widok</string>
+    <string name="model_viewer_opening">Otwieranie %1$s…</string>
+    <string name="model_viewer_failed">Nie udało się otworzyć %1$s</string>
+    <string name="model_viewer_unreadable">Nie udało się odczytać tego modelu.</string>
+    <string name="model_viewer_label">Model 3D %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s trójkąt</item>
+        <item quantity="few">%1$s trójkąty</item>
+        <item quantity="many">%1$s trójkątów</item>
+        <item quantity="other">%1$s trójkąta</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s punkt</item>
+        <item quantity="few">%1$s punkty</item>
+        <item quantity="many">%1$s punktów</item>
+        <item quantity="other">%1$s punktu</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s odcinek</item>
+        <item quantity="few">%1$s odcinki</item>
+        <item quantity="many">%1$s odcinków</item>
+        <item quantity="other">%1$s odcinka</item>
+    </plurals>
+</resources>

@@ -1,6 +1,6 @@
 {
   "name": "happy",
-  "version": "1.2.8",
+  "version": "1.2.9",
   "description": "Mobile and Web client for Claude Code and Codex",
   "author": "Kirill Dubovitskiy",
   "license": "MIT",
@@ -66,15 +66,15 @@
     "build:capability": "sh scripts/build-capability.sh",
     "test:capability-lifetime": "node scripts/test-capability-parent-lifetime.cjs",
     "build": "shx rm -rf dist && tsc --noEmit && pkgroll",
-    "test": "pnpm run build && vitest run --project unit",
-    "test:integration": "pnpm run build && vitest run --project integration-empty --project integration-plan-mode --project integration-authenticated",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration-empty --project integration-plan-mode --project integration-authenticated",
     "cli:install": "node scripts/install-local.cjs",
     "prepublishOnly": "pnpm test",
     "postinstall": "node scripts/unpack-tools.cjs"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^0.23.0",
-    "@anthropic-ai/claude-agent-sdk": "^0.3.328",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.354",
     "@anthropic-ai/sandbox-runtime": "^0.0.37",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@noble/ed25519": "^3.0.0",

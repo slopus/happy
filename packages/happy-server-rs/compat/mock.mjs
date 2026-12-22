@@ -2,7 +2,7 @@
 // Each request is recorded as a note; `route(host + path)` picks the answer.
 import http from 'node:http';
 
-export async function startMock(t, port = Number(new URL(process.env.COMPAT_MOCK || 'http://127.0.0.1:3299').port)) {
+export async function startMock(t, port = Number(new URL(process.env.COMPAT_MOCK).port)) {
     const routes = new Map();
     const server = http.createServer((req, res) => {
         const chunks = [];

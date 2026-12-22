@@ -1,8 +1,9 @@
 import Foundation
 
 /// The languages happy-app ships (text/_all.ts `SUPPORTED_LANGUAGES`), for
-/// Settings › Language. This app's own copy is English only for now; the
-/// choice is synced so happy-app on other devices follows it.
+/// Settings › Language. The choice is this phone's own (`deviceChoice`),
+/// and synced as the account's `preferredLanguage` so happy-app on other
+/// devices follows it; a phone that never chose follows the account's.
 public enum AppLanguage {
     public struct Language: Equatable, Sendable {
         public var code: String
@@ -20,19 +21,43 @@ public enum AppLanguage {
         Language(code: "zh-Hans", nativeName: "中文(简体)"),
         Language(code: "zh-Hant", nativeName: "中文(繁體)"),
         Language(code: "ja", nativeName: "日本語"),
+        Language(code: "de", nativeName: "Deutsch"),
+        Language(code: "ko", nativeName: "한국어"),
+        Language(code: "fr", nativeName: "Français"),
     ]
 
     public static func nativeName(_ code: String) -> String? {
         supported.first { $0.code == code }?.nativeName
     }
 
-    /// language.tsx: the device's first language, cut at the first `-`, if
-    /// that is a supported code; English otherwise. Chinese therefore reads
-    /// as English, as it does in happy-app.
+    /// The language System speaks on this device, by name: the nearest
+    /// of `supported` to the device's languages (`resolve`).
     public static func detectedName(deviceLanguages: [String]) -> String {
-        let tag = deviceLanguages.first ?? "en-US"
-        let language = tag.split(separator: "-").first.map { $0.lowercased() } ?? "en"
-        return nativeName(language) ?? nativeName("en")!
+        nativeName(resolve(preferred: nil, deviceLanguages: deviceLanguages)) ?? nativeName("en")!
+    }
+
+    /// Where this phone's choice is kept (UserDefaults): a code of
+    /// `supported`, or `systemChoice`. The guest chat reads it too.
+    public static let deviceChoiceKey = "happy.appLanguage"
+    /// The stored choice of System: the device's languages, whatever the
+    /// account prefers.
+    public static let systemChoice = "system"
+
+    /// This phone's choice: a code, `systemChoice`, or nil when it never
+    /// chose.
+    public static func deviceChoice(_ defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: deviceChoiceKey)
+    }
+
+    public static func setDeviceChoice(_ code: String?, _ defaults: UserDefaults = .standard) {
+        defaults.set(code ?? systemChoice, forKey: deviceChoiceKey)
+    }
+
+    /// The language chosen for these screens, or nil for System: this
+    /// phone's choice when it made one, else the account's.
+    public static func preferred(deviceChoice: String?, account: String?) -> String? {
+        if let deviceChoice { return selection(deviceChoice) }
+        return selection(account)
     }
 
     /// The selected code, or nil for Automatic. An unknown stored code reads
@@ -56,8 +81,12 @@ public enum AppLanguage {
             if language == "zh" {
                 // expo-localization's `languageScriptCode`: the tag's
                 // four-letter subtag.
+                // Without one, the region: Taiwan, Hong Kong and Macao write
+                // Traditional.
                 let script = parts.dropFirst().first { $0.count == 4 }?.capitalized
-                return script == "Hant" ? "zh-Hant" : "zh-Hans"
+                if let script { return script == "Hant" ? "zh-Hant" : "zh-Hans" }
+                let region = parts.dropFirst().first { $0.count == 2 }?.uppercased()
+                return ["TW", "HK", "MO"].contains(region ?? "") ? "zh-Hant" : "zh-Hans"
             }
             if nativeName(language) != nil { return language }
         }

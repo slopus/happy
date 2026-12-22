@@ -16,6 +16,8 @@ import UserNotifications
 /// accounts card and Sign out, the key and Link New Device to
 /// `BackupSettingsViewController`; connected services are gone.
 final class AccountSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsAccount }
+
     private let context: AppContext
     private let session: AccountSession
     private var observation: StoreObservation?
@@ -97,7 +99,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
     }
 
     private static func date(_ milliseconds: Int64) -> String {
-        Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000).formatted(date: .abbreviated, time: .omitted)
+        Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(AppLocalization.locale))
     }
 
     private func loadPush(showError: Bool = false) {
@@ -149,7 +151,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
             var openedSettings = false
             if !permission.granted {
                 if permission.canAskAgain {
-                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+                    await NotificationPrompt.request()
                     permission = await Self.systemPermission()
                 } else if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                     await UIApplication.shared.open(url)
@@ -159,7 +161,11 @@ final class AccountSettingsViewController: SettingsPageViewController {
             pushPermission = permission
             if permission.granted {
                 do {
-                    _ = try await registration?.register(api: session.api)
+                    if let registration {
+                        _ = try await SettingsAnalytics.change(.notificationEnable, on: .settingsAccount) {
+                            try await registration.register(api: session.api)
+                        }
+                    }
                 } catch {
                     return Alerts.show(Strings.Common.error, Strings.Push.requestFailed, on: self)
                 }
@@ -184,7 +190,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
             defer { busy = false }
             var permission = await Self.systemPermission()
             if !permission.granted, permission.canAskAgain {
-                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])
+                await NotificationPrompt.request()
                 permission = await Self.systemPermission()
             }
             pushPermission = permission
@@ -193,7 +199,9 @@ final class AccountSettingsViewController: SettingsPageViewController {
                 return Alerts.show(Strings.Common.error, Strings.PushDevice.notEnabledYet, on: self)
             }
             do {
-                guard let registration, try await registration.register(api: session.api) != nil else { throw APIError.unauthenticated }
+                try await SettingsAnalytics.change(.notificationEnable, on: .settingsAccount) {
+                    guard let registration, try await registration.register(api: session.api) != nil else { throw APIError.unauthenticated }
+                }
                 loadPush()
                 Alerts.show(Strings.Common.success, Strings.PushDevice.refreshed, on: self)
             } catch {
@@ -206,12 +214,15 @@ final class AccountSettingsViewController: SettingsPageViewController {
     private func delete(_ token: PushToken) {
         guard !busy else { return }
         Task { @MainActor in
+            Analytics.shared.controlUsed(.notificationsDeleteToken, on: .settingsAccount)
             let fingerprint = PushTokenText.fingerprint(token.token)
             guard await Alerts.confirm(Strings.Push.deleteTitle, Strings.Push.deleteMessage(fingerprint), confirmTitle: Strings.Common.delete, destructive: true, on: self), !busy else { return }
             busy = true
             defer { busy = false }
             do {
-                try await session.api.deletePushToken(token.token)
+                try await SettingsAnalytics.change(.pushTokenDelete, on: .settingsAccount) {
+                    try await session.api.deletePushToken(token.token)
+                }
             } catch {
                 Alerts.show(Strings.Common.error, Strings.Push.deleteFailed, on: self)
             }
@@ -232,6 +243,8 @@ final class AccountSettingsViewController: SettingsPageViewController {
 /// account made for a computer has no key here and links no device: it
 /// lives on the computer (`AccountSummary.isLegacy`).
 final class BackupSettingsViewController: SettingsPageViewController {
+    override var analyticsScreen: AnalyticsEvent.Screen? { .settingsBackup }
+
     private let context: AppContext
     private let session: AccountSession
     private var revealed = false

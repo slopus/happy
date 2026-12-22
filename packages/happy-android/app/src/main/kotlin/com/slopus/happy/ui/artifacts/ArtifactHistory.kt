@@ -208,3 +208,61 @@ private fun VersionRow(version: ArtifactVersion, time: String, latest: Boolean, 
         if (shown) Icon(Ionicon.Checkmark, 22.dp, colors.text)
     }
 }
+
+object ArtifactFilesTags {
+    const val ACTION = "artifact.files"
+    const val SHEET = "artifact.files.sheet"
+    const val ROW = "artifact.files.row"
+}
+
+/**
+ * Every file of the version on screen, each one savable (desktop's
+ * `ArtifactFileList`, beside its history): a sheet titled Files, a row per
+ * file (its glyph, its path over its size, 24 in) ending in the share
+ * glyph, whose menu shares, saves to the gallery or Downloads, or copies it
+ * ([com.slopus.happy.ui.conversation.MediaExportButton]). Each file is read
+ * whole when an action asks for it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ArtifactFilesSheet(files: List<com.slopus.happy.artifacts.ArtifactFile>, artifactKey: String, read: suspend (com.slopus.happy.artifacts.ArtifactFile) -> ByteArray, onDismiss: () -> Unit) {
+    val colors = HappyTheme.colors
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TrackOverlay(true, onDismiss)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.surface, modifier = Modifier.testTag(ArtifactFilesTags.SHEET)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp)) {
+            Text(
+                stringResource(R.string.common_files),
+                style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold),
+                color = colors.text,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+            )
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                files.forEach { file ->
+                    key(file.path) {
+                        val export = remember(file, artifactKey) {
+                            com.slopus.happy.ui.conversation.FileExport.ofBytes(context, "$artifactKey-${file.path.hashCode()}", file.name, file.mimeType) { read(file) }
+                        }
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = CardListSpec.tiledRow)
+                                .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                                .testTag(ArtifactFilesTags.ROW),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            com.slopus.happy.ui.files.FileIcon(file.name, 28.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(file.path, style = happyTextStyle(fontSize = 15, lineHeight = 20), color = colors.text, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
+                                Text(com.slopus.happy.media.MediaSizeText.size(file.size), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
+                            }
+                            com.slopus.happy.ui.conversation.MediaExportButton(export)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

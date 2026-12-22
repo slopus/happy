@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.chat
 
+import androidx.compose.foundation.clickable
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -19,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.withStyle
 import com.slopus.happy.R
 import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.ui.text.font.FontWeight
@@ -136,6 +139,21 @@ object PeerSpec {
     /** A file's row inside a bubble is at most this wide. */
     val cardWidth = 280.dp
     val cardVertical = 8.dp
+    /**
+     * An artifact's card closing a bubble (desktop's LinkPreviewCard
+     * `artifact` layout): at most 340 wide, 8 under the words and padded 8,
+     * its 40 square 10 from its title (13/18 semibold, one line) over its
+     * summary (12/16, two lines), on the words' colour at 6%, radius 10.
+     */
+    val closingGap = 8.dp
+    val linkCardWidth = 340.dp
+    val linkCardPadding = 8.dp
+    val linkCardThumb = 40.dp
+    val linkCardThumbGap = 10.dp
+    val linkCardRadius = 10.dp
+    const val LINK_CARD_GROUND = 0.06f
+    val linkCardTitle = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
+    val linkCardSummary = happyTextStyle(fontSize = 12, lineHeight = 16)
     val mediaNameHorizontal = 11.dp
     val mediaNameVertical = 6.dp
     val pillInset = 6.dp
@@ -180,6 +198,13 @@ internal fun Modifier.peerWidth(max: Int): Modifier = layout { measurable, const
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
+/** A person's name or face that opens them when tapped ([PeerBubble.onOpen]); as it was where [onOpen] is null. */
+internal fun Modifier.opensPerson(onOpen: (() -> Unit)?): Modifier =
+    if (onOpen == null) this
+    else this.clickable(
+        interactionSource = null, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onOpen,
+    )
+
 /** How one message between people stands in its run ([PeerSpec]). */
 @Immutable
 class PeerBubble(
@@ -202,6 +227,10 @@ class PeerBubble(
     val deleted: Boolean = false,
     /** Pictures and recordings with no words: they are the bubble. */
     val mediaOnly: Boolean = false,
+    /** Opens the author (their name or face tapped); null where nothing opens a person. */
+    val onOpen: (() -> Unit)? = null,
+    /** After the name, in the quiet colour: whom an @happy agent acts for ("for Ann"). */
+    val note: String? = null,
 ) {
     val shape: RoundedCornerShape get() = PeerSpec.shape(own, startsRun, endsRun)
 }
@@ -212,9 +241,9 @@ class PeerBubble(
  * above it, and the name takes all of that but [PeerSpec.nameGap].
  */
 @Composable
-internal fun PeerName(name: String, color: Color, tight: Boolean) {
+internal fun PeerName(name: String, color: Color, tight: Boolean, onOpen: (() -> Unit)? = null, note: String? = null) {
     Text(
-        name,
+        peerNameText(name, note, HappyTheme.colors.textSecondary),
         style = PeerSpec.name,
         color = color,
         maxLines = 1,
@@ -225,9 +254,17 @@ internal fun PeerName(name: String, color: Color, tight: Boolean) {
                 val under = if (tight) (MarkdownSpec.textMarginTop - PeerSpec.nameGap).roundToPx() else -PeerSpec.nameGap.roundToPx()
                 layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, PeerSpec.nameDrop.roundToPx()) }
             }
+            .opensPerson(onOpen)
             .testTag(MessageTags.USER_AUTHOR),
     )
 }
+
+/** [name], then [note] after a space in [quiet] and the regular weight: Happy's "for Ann". */
+internal fun peerNameText(name: String, note: String?, quiet: Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(name)
+        if (note != null) withStyle(androidx.compose.ui.text.SpanStyle(color = quiet, fontWeight = FontWeight.Normal)) { append(" "); append(note) }
+    }
 
 /** "This message was deleted.": a paragraph's place and size, italic and secondary, the time on its line. */
 @Composable
@@ -289,6 +326,9 @@ internal fun PeerMediaBubble(
     shape: androidx.compose.ui.graphics.Shape,
     status: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenName: (() -> Unit)? = null,
+    /** After the name: whom an @happy agent acts for. */
+    nameNote: String? = null,
     media: @Composable () -> Unit,
 ) {
     Layout(
@@ -297,7 +337,7 @@ internal fun PeerMediaBubble(
             {
                 if (name != null) {
                     Box(Modifier.padding(horizontal = PeerSpec.mediaNameHorizontal, vertical = PeerSpec.mediaNameVertical)) {
-                        Text(name, style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(PeerTags.MEDIA_NAME))
+                        Text(peerNameText(name, nameNote, HappyTheme.colors.textSecondary), style = PeerSpec.name, color = nameColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.opensPerson(onOpenName).testTag(PeerTags.MEDIA_NAME))
                     }
                 }
             },

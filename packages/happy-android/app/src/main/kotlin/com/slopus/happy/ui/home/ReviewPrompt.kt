@@ -1,171 +1,187 @@
 package com.slopus.happy.ui.home
 
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.util.Log
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import com.google.android.gms.tasks.Task
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
+import com.google.android.play.core.review.ReviewManager
 import com.google.android.play.core.review.ReviewManagerFactory
-import com.slopus.happy.model.SessionListGrouping
-import com.slopus.happy.model.HomeEmptyState
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import com.slopus.happy.AppGraph
+import com.slopus.happy.OpenAccount
+import com.slopus.happy.call.CallState
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.ConversationState
+import com.slopus.happy.model.Session
+import com.slopus.happy.model.SessionState
+import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.chat.SHOWN_CHAT
+import com.slopus.happy.ui.chat.SessionRoute
+import com.slopus.happy.ui.components.LocalOverlays
+import com.slopus.happy.ui.conversation.shownConversation
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.TimeUnit
 
-/** requestReview.ts's local stamps (MMKV), in milliseconds; null when never set. */
-interface ReviewStamps {
-    var storeReviewShownAt: Long?
+/** Bounded local history. Keep the old stamps so an upgrade never re-prompts a past respondent. */
+class PrefsReviewStamps(private val prefs: SharedPreferences, private val clock: () -> Long = System::currentTimeMillis) {
+    init {
+        // Remove the retired per-account list of conversation IDs and first-visit dates.
+        val obsolete = prefs.all.keys.filter { it.startsWith("sessions:") || it.startsWith("day:") }
+        if (obsolete.isNotEmpty()) prefs.edit { obsolete.forEach { remove(it) } }
+    }
+
     var declinedAt: Long?
-}
+        get() = prefs.getLong(DECLINED, 0).takeIf { it > 0 }
+        set(value) = prefs.edit { if (value == null) remove(DECLINED) else putLong(DECLINED, value) }
 
-/**
- * The stamps in their own preferences, listed in AppGraph's WIPED_PREFS:
- * happy-app keeps them in the default MMKV, which logout's clearPersistence
- * empties.
- */
-class PrefsReviewStamps(private val prefs: SharedPreferences) : ReviewStamps {
-    override var storeReviewShownAt: Long?
-        get() = read(KEY_STORE_REVIEW_LAST_SHOWN)
-        set(value) = write(KEY_STORE_REVIEW_LAST_SHOWN, value)
-    override var declinedAt: Long?
-        get() = read(KEY_DECLINED_AT)
-        set(value) = write(KEY_DECLINED_AT, value)
+    /** A new user send, once when queued. Chat retries and incoming history never get here. */
+    @Synchronized
+    internal fun messageSent() {
+        if (prefs.contains(LEGACY_OPENED) || coolingDown(clock())) return
+        val count = prefs.getInt(SENDS, 0)
+        if (count < THRESHOLD) prefs.edit { putInt(SENDS, count + 1) }
+    }
 
-    private fun read(key: String): Long? = if (prefs.contains(key)) prefs.getLong(key, 0) else null
+    internal fun eligible(now: Long): Boolean {
+        return !prefs.contains(LEGACY_OPENED) && prefs.getInt(SENDS, 0) >= THRESHOLD && !coolingDown(now)
+    }
 
-    private fun write(key: String, value: Long?) = prefs.edit { if (value == null) remove(key) else putLong(key, value) }
+    private fun coolingDown(now: Long): Boolean {
+        val last = maxOf(declinedAt ?: 0, prefs.getLong(SHOWN, 0))
+        return last > 0L && now - last < TimeUnit.DAYS.toMillis(90)
+    }
+
+    @Synchronized
+    internal fun shown() = prefs.edit {
+        putLong(SHOWN, clock())
+        remove(SENDS)
+    }
 
     companion object {
         const val PREFS_NAME = "review"
-        private const val KEY_STORE_REVIEW_LAST_SHOWN = "review_store_last_shown"
-        private const val KEY_DECLINED_AT = "review_declined_at"
+        private const val SENDS = "review_user_sends"
+        private const val THRESHOLD = 5
+        private const val LEGACY_OPENED = "review_store_last_shown"
+        private const val DECLINED = "review_declined_at"
+        private const val SHOWN = "review_boba_shown"
     }
 }
 
-/** The pre-ask's words (`review.*`). */
-data class ReviewStrings(val title: String, val message: String, val yes: String, val no: String)
-
-/** The activity the store review is shown over. */
-internal tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
+internal fun ConversationState.finishedForReview(): Boolean {
+    if (!loaded || working || question != null || error != null || unsettledSends || stopping || draft.isNotBlank()) return false
+    val end = rows.lastOrNull { it is ConversationRow.TurnEnd || it is ConversationRow.User }
+    return end is ConversationRow.TurnEnd && end.reason == "completed"
 }
 
-/** What requestReview.ts does this time. */
-enum class ReviewStep { Nothing, StoreReview, Ask }
+internal fun Session.finishedForReview() = state == SessionState.Waiting && lastMessageSentAt != null && seq > 0 && draft.isNullOrBlank()
 
-/**
- * requestReview.ts's checks, in its order: someone who liked the app gets
- * the store review again once 7 days have passed; anyone who answered
- * (here or on another device) is not asked again; a decline holds the ask
- * back 30 days.
- */
-fun resolveReviewStep(answered: Boolean, liked: Boolean?, stamps: ReviewStamps, now: Long): ReviewStep {
-    if (answered && liked == true) {
-        val shown = stamps.storeReviewShownAt
-        return if (shown != null && now - shown < STORE_REVIEW_RETRY_DAYS * DAY_MS) ReviewStep.Nothing else ReviewStep.StoreReview
+/** Capture the displayed chat while its entry still has a holder, then read its latest state at exit. */
+private fun NavBackStackEntry.visit(graph: AppGraph, account: OpenAccount): (() -> String?)? {
+    if (account is OpenAccount.Agent) {
+        val conversation = shownConversation() ?: return null
+        return { conversation.agentId.takeIf { conversation.state.value.finishedForReview() } }
     }
-    if (answered) return ReviewStep.Nothing
-    val declined = stamps.declinedAt
-    if (declined != null && now - declined < RETRY_DAYS * DAY_MS) return ReviewStep.Nothing
-    return ReviewStep.Ask
+    if (account is OpenAccount.Happy && destination.hasRoute<SessionRoute>()) {
+        val id = toRoute<SessionRoute>().id
+        val shown = savedStateHandle.getStateFlow<String?>(SHOWN_CHAT, null)
+        return { HomeServices.of(graph).session(shown.value ?: id)?.takeIf { it.finishedForReview() }?.id }
+    }
+    return null
 }
 
-/**
- * SessionsList.tsx asks once its list has sessions. Phones grouped by
- * project show ProjectHomeList, which never asks; the tablet sidebar is
- * always SessionsList.
- */
-fun asksForReview(state: HomeListState?, phone: Boolean): Boolean =
-    state != null &&
-        state.emptyState == HomeEmptyState.List &&
-        state.rows.isNotEmpty() &&
-        (!phone || state.grouping == SessionListGrouping.Flat)
+private fun Activity.playEnabled(): Boolean = try {
+    packageManager.getApplicationInfo("com.android.vending", 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
+}
 
-/**
- * requestReview.ts: one run at a time (its AsyncLock). Asking stores the
- * answer in the synced settings through [answer]; a "Not really" stamps
- * the decline, a "Yes" opens the store review and stamps that. The
- * analytics calls are left out. Failures are logged, as upstream's catch.
- */
-class ReviewPrompter(
-    private val answered: () -> Pair<Boolean, Boolean?>,
-    private val answer: (liked: Boolean) -> Unit,
-    private val stamps: ReviewStamps,
-    private val now: () -> Long = System::currentTimeMillis,
+/** Play may suppress a review. Neither completion nor failure tells us whether anyone rated. */
+internal fun requestPlayReview(
+    activity: Activity,
+    manager: ReviewManager,
+    stillOnHome: () -> Boolean,
 ) {
-    private val lock = Mutex()
-
-    suspend fun run(isAvailable: suspend () -> Boolean, ask: suspend () -> Boolean, review: suspend () -> Unit) = lock.withLock {
-        try {
-            if (!isAvailable()) return@withLock
-            val (isAnswered, liked) = answered()
-            when (resolveReviewStep(isAnswered, liked, stamps, now())) {
-                ReviewStep.Nothing -> Unit
-                ReviewStep.StoreReview -> {
-                    review()
-                    stamps.storeReviewShownAt = now()
-                }
-                ReviewStep.Ask -> {
-                    val likes = ask()
-                    answer(likes)
-                    if (!likes) {
-                        stamps.declinedAt = now()
-                    } else {
-                        review()
-                        stamps.storeReviewShownAt = now()
-                    }
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Error requesting review", e)
+    manager.requestReviewFlow().addOnSuccessListener(activity) { info ->
+        if (!activity.isFinishing && !activity.isDestroyed && stillOnHome()) {
+            manager.launchReviewFlow(activity, info)
         }
     }
+}
 
-    private companion object {
-        const val TAG = "ReviewPrompt"
+/** A page must finish entering before we take its holder, and Home must settle before a prompt. */
+internal suspend fun NavHostController.onReviewReturn(
+    onLeaveHome: () -> Unit,
+    visit: (NavBackStackEntry) -> (() -> String?)?,
+    onHome: (String) -> Unit,
+) {
+    var leaving: (() -> String?)? = null
+    currentBackStackEntryFlow.collectLatest { entry ->
+        val previous = leaving
+        leaving = null
+        if (!entry.destination.hasRoute<HomeRoute>()) {
+            onLeaveHome()
+            entry.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+            leaving = visit(entry)
+            return@collectLatest
+        }
+        val id = previous?.invoke() ?: return@collectLatest
+        entry.lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+        onHome(id)
     }
 }
 
-/**
- * expo-store-review on Android: available when the Play Store is installed;
- * the review is Play's in-app review flow over [activity].
- */
-class PlayStoreReview(private val context: Context) {
-    fun isAvailable(): Boolean = try {
-        context.packageManager.getPackageInfo(PLAY_STORE, 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
+/** Only on a chat → home transition. A retained home or a tablet sidebar is never a trigger. */
+@Composable
+internal fun ReviewOnReturn(graph: AppGraph, nav: NavHostController, account: OpenAccount) {
+    if (account == OpenAccount.None) return
+    val activity = LocalActivity.current ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val overlays = LocalOverlays.current
+    var visible by rememberSaveable(account.key) { mutableStateOf(false) }
+    val stamps = graph.reviewStamps
+    fun ready() = graph.openAccount.value == account && lifecycle.currentState == Lifecycle.State.RESUMED &&
+        overlays?.isEmpty != false && graph.calls.state.value == CallState.Idle &&
+        (account !is OpenAccount.Happy || !graph.settings.settings.value.reviewPromptAnswered) &&
+        (account !is OpenAccount.Agent || graph.agentSessions.running(account.id)?.onboarding?.flow?.value?.covered != true)
+    LaunchedEffect(nav, account) {
+        nav.onReviewReturn(onLeaveHome = { visible = false }, visit = { it.visit(graph, account) }) {
+            if (ready() && stamps.eligible(System.currentTimeMillis()) && activity.playEnabled()) {
+                stamps.shown()
+                visible = true
+            }
+        }
     }
-
-    suspend fun request(activity: Activity) {
-        val manager = ReviewManagerFactory.create(context)
-        val info = manager.requestReviewFlow().await()
-        manager.launchReviewFlow(activity, info).await()
-    }
-
-    private companion object {
-        const val PLAY_STORE = "com.android.vending"
+    // Start only after the dialog has left composition. Never restore a pending Yes across rotation.
+    var acceptedHome by remember(account.key) { mutableStateOf<NavBackStackEntry?>(null) }
+    if (visible) ReviewDialog(
+        onDismiss = { visible = false },
+        onRate = {
+            if (visible) {
+                visible = false
+                acceptedHome = nav.currentBackStackEntry
+            }
+        },
+    )
+    acceptedHome?.let { home ->
+        LaunchedEffect(home) {
+            acceptedHome = null
+            fun stillOnHome() = nav.currentBackStackEntry === home && home.destination.hasRoute<HomeRoute>() &&
+                home.lifecycle.currentState == Lifecycle.State.RESUMED && ready()
+            if (stillOnHome()) requestPlayReview(activity, ReviewManagerFactory.create(activity), ::stillOnHome)
+        }
     }
 }
-
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
-    addOnCompleteListener { task ->
-        if (task.isSuccessful) continuation.resume(task.result)
-        else continuation.resumeWithException(task.exception ?: IllegalStateException("The review task was cancelled"))
-    }
-}
-
-private const val RETRY_DAYS = 30L
-private const val STORE_REVIEW_RETRY_DAYS = 7L
-private const val DAY_MS = 24L * 60 * 60 * 1000

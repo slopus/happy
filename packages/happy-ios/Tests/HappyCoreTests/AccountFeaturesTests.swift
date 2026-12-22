@@ -1,3 +1,4 @@
+import HappyTestSupport
 import Foundation
 import XCTest
 @testable import HappyCore
@@ -287,7 +288,7 @@ final class AccountFeaturesTests: XCTestCase {
     }
 
     func testWhatTheEventSaidIsKeptForTheNextLaunch() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("account-features-\(UUID().uuidString)")
+        let directory = TestScratch.directory.appendingPathComponent("account-features-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
         let server = FeaturesServer()
         let first = engine(server, directory: directory)

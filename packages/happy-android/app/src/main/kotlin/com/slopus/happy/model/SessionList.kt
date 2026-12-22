@@ -96,6 +96,8 @@ data class SessionListInputs(
     val archivingSessionIds: Set<String> = emptySet(),
     /** storage.ts pathGitStatus: by [gitStatusKey]. */
     val gitStatuses: Map<String, GitStatus> = emptyMap(),
+    /** The home folder's project name ([buildPathProjectGroups]), in the person's language. */
+    val homeName: String = "Home",
 )
 
 /**
@@ -261,13 +263,13 @@ fun buildSessionListViewData(
     }
 
     val rigProjects = buildProjectGroups(rigProjectSessions, toRow, isActive) +
-        buildPathProjectGroups(rigPathSessions, toRow, isActive, "rig")
+        buildPathProjectGroups(rigPathSessions, toRow, isActive, "rig", inputs.homeName)
     if (rigProjects.isNotEmpty()) {
         items.add(SessionListItem.ProjectsHeader(ProjectSource.Rig))
         rigProjects.forEach { items.add(SessionListItem.ProjectItem(ProjectSource.Rig, it)) }
     }
 
-    val happyProjects = buildPathProjectGroups(happySessions, toRow, isActive, "happy")
+    val happyProjects = buildPathProjectGroups(happySessions, toRow, isActive, "happy", inputs.homeName)
     if (happyProjects.isNotEmpty()) {
         items.add(SessionListItem.ProjectsHeader(ProjectSource.Happy))
         happyProjects.forEach { items.add(SessionListItem.ProjectItem(ProjectSource.Happy, it)) }

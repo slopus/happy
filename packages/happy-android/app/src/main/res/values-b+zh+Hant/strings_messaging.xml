@@ -11,6 +11,10 @@
     <string name="messaging_mark_unread">標為未讀</string>
     <string name="messaging_mark_unread_here">從這裡標為未讀</string>
     <string name="messaging_leave">退出頻道</string>
+    <string name="messaging_hide">從側邊欄隱藏</string>
+    <string name="messaging_channel_default">頻道預設通知</string>
+    <string name="messaging_my_notifications">我的通知</string>
+    <string name="messaging_follow_default">使用頻道預設值</string>
     <string name="messaging_notifications">通知</string>
     <string name="messaging_notify_all">所有訊息</string>
     <string name="messaging_notify_mentions">僅提及</string>
@@ -34,6 +38,8 @@
     <string name="messaging_send">傳送</string>
     <string name="messaging_start_channel">這是 #%1$s 的開頭。</string>
     <string name="messaging_start_dm">這是你們對話的開頭。</string>
+    <string name="messaging_service_joined">%1$s 加入了伺服器。</string>
+    <string name="messaging_service_left">%1$s 離開了伺服器。</string>
     <string name="messaging_missing">此對話無法使用。</string>
     <string name="messaging_load_failed">無法載入訊息</string>
     <string name="messaging_tap_to_retry">輕點以重試。</string>
@@ -64,7 +70,7 @@
     <string name="messaging_leave_public_body">你可以從「瀏覽頻道」再次加入。</string>
     <string name="messaging_leave_private_body">需要頻道裡的人重新加入你。</string>
     <string name="messaging_channel_name_taken">已有同名頻道。</string>
-    <string name="messaging_error_offline">無法連線到伺服器。請再試一次。</string>
+    <string name="messaging_error_offline">Happy 無法連線。請檢查網路連線後再試一次。</string>
     <string name="messaging_error_failed">操作失敗。請再試一次。</string>
     <string name="messaging_error_poster">這部影片還沒有預覽圖。請再傳送一次。</string>
     <string name="messaging_error_missing">它已不存在。</string>
@@ -77,5 +83,16 @@
     </plurals>
     <plurals name="messaging_member_count">
         <item quantity="other">%1$d 位成員</item>
+    </plurals>
+    <string name="messaging_agent_for">為 %1$s</string>
+    <string name="messaging_your_agent">你的代理</string>
+    <string name="messaging_mention_channel">通知此頻道中的所有人</string>
+    <string name="messaging_replying_to">回覆 %1$s</string>
+    <string name="messaging_replying_to_message">回覆一則訊息</string>
+    <string name="messaging_open_my_agent">開啟我的 Happy 對話</string>
+    <string name="messaging_open_my_agent_short">我的 Happy</string>
+    <string name="messaging_agent_thinking">Happy（為 %1$s）正在思考…</string>
+    <plurals name="messaging_agents_thinking">
+        <item quantity="other">%1$d 個 Happy 代理正在思考…</item>
     </plurals>
 </resources>

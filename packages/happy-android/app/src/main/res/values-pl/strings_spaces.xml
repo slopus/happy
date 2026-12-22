@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Przestrzenie</string>
+    <string name="spaces_space">Przestrzeń</string>
+    <string name="spaces_left">Opuszczono</string>
+    <string name="spaces_joined">Moje przestrzenie</string>
+    <string name="spaces_draft_version">Szkic v%1$d</string>
+    <string name="spaces_live_version">Opublikowana v%1$d</string>
+    <string name="spaces_search">Szukaj przestrzeni</string>
+    <string name="spaces_no_matches">Brak pasujących przestrzeni.</string>
+    <string name="spaces_joined_empty">Tutaj pojawią się przestrzenie, do których dołączysz.</string>
+    <string name="spaces_discover_empty">Nie ma innych przestrzeni do odkrycia.</string>
+    <string name="spaces_unavailable">Przestrzenie są niedostępne. Sprawdź połączenie i uprawnienia.</string>
+    <string name="spaces_conflict">Ta przestrzeń się zmieniła. Sprawdź najnowszą wersję i spróbuj ponownie.</string>
+    <string name="spaces_open_live">Otwórz opublikowaną wersję</string>
+    <string name="spaces_open_draft">Podgląd szkicu</string>
+    <string name="spaces_fork">Utwórz prywatny szkic z kopii</string>
+    <string name="spaces_sharing">Zarządzaj dostępem</string>
+    <string name="spaces_publish">Opublikuj szkic</string>
+    <string name="spaces_confirm_publish">Każdy, kto ma dostęp do „%1$s”, zobaczy tę wersję.</string>
+    <string name="spaces_confirm_discard">Odrzucić szkic „%1$s”? Tej czynności nie można cofnąć.</string>
+    <string name="spaces_everyone">Wszyscy na tym serwerze</string>
+    <string name="spaces_only_owner">Tylko właściciel ma dostęp.</string>
+    <string name="spaces_memory">Dostęp do pamięci</string>
+    <string name="spaces_memory_preview">Pamięć w podglądzie</string>
+    <string name="spaces_memory_missing">Na tym serwerze nie zainstalowano pamięci.</string>
+    <string name="spaces_memory_granted">„%1$s” może odczytywać i zmieniać pamięć zespołu w Twoim imieniu. Cofnięcie zapisu przywraca dostęp tylko do odczytu.</string>
+    <string name="spaces_memory_read_only">„%1$s” może tylko odczytywać pamięć zespołu.</string>
+    <string name="spaces_memory_request">„%1$s” może odczytywać pamięć zespołu. Zezwolić tej i kolejnym wersjom na wprowadzanie zmian w Twoim imieniu?</string>
+    <string name="spaces_memory_warning">Zmiany w tym podglądzie wpływają na rzeczywistą pamięć zespołu.</string>
+    <string name="spaces_memory_revoke">Cofnij prawo zapisu</string>
+    <string name="spaces_memory_allow">Zezwól na zapis</string>
+    <string name="spaces_remove_shortcut">Usuń %1$s z paska bocznego</string>
+    <string name="spaces_preview_ended">Podgląd zakończony. Wróć do sekcji Artefakty, aby zobaczyć dostępne wersje.</string>
+    <string name="spaces_retrying">Nie udało się wczytać przestrzeni. Ponawianie…</string>
+</resources>

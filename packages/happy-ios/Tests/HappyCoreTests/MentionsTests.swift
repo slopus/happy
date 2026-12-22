@@ -89,6 +89,13 @@ final class MentionsTests: XCTestCase {
         XCTAssertEqual(Mentions.markdown(shown.text, links: shown.links), saved)
     }
 
+    func testABotsAskShowsTheBotAsItsName() {
+        let ask = ChatPrefill.botRename(agentId: "a1", name: "Scout").prefix
+        let shown = Mentions.shown(ask)
+        XCTAssertEqual(shown.text, "Rename the bot @Scout to ")
+        XCTAssertEqual(Mentions.markdown(shown.text, links: shown.links), ask)
+    }
+
     func testTheSentMessageReadsAsTheMention() {
         var references = References()
         references.users = ["u-steve": "Steve"]

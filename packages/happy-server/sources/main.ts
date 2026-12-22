@@ -37,7 +37,7 @@ async function main() {
     // Start
     //
 
-    await startApi();
+    await startApi({ host: process.env.HAPPY_SERVER_HOST });
     await startMetricsServer();
     startDatabaseMetricsUpdater();
     startTimeout();

@@ -11,7 +11,8 @@ import java.nio.charset.CodingErrorAction
  * writes them, so the phone agrees with the daemon and every other client
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
- * `happy://settings/providers` and the API's `happy-file://agents/<a>/<path>`.
+ * `happy://settings/providers`, `happy://agents/<a>/messages/<m>` and the
+ * API's `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
  * `happy://<instanceId>/<remainder>`, the remainder exactly an internal
@@ -51,12 +52,35 @@ sealed interface HappyLink {
      */
     data class Settings(val page: String, val query: Map<String, String> = emptyMap()) : HappyLink
 
+    /** A Space opens its published version unless the link explicitly asks for the draft. */
+    data class Space(val id: String, val preview: Boolean = false) : HappyLink
+
     /** A Happy Messaging channel or DM: only a push names one, never a URL (the grammar has none). */
     data class Channel(val channelId: String) : HappyLink
+
+    /**
+     * One message of a conversation (happy-cluster's sidebar-folders-mentions-presence.md §9):
+     * `happy://agents/<agentId>/messages/<messageId>` or `happy://channels/<channelId>/messages/<messageId>`.
+     */
+    data class Message(val conversation: MessagePlace, val messageId: String) : HappyLink
+
+    /** Where a [Message] is: an agent's conversation or a channel (or DM). */
+    sealed interface MessagePlace {
+        data class Agent(val agentId: String) : MessagePlace
+        data class Channel(val channelId: String) : MessagePlace
+    }
 }
 
-/** A parsed Happy URL: [link], and the installation it is locked to when it came in external form. */
-data class HappyUrl(val link: HappyLink, val instanceId: String? = null)
+/**
+ * A parsed Happy URL: [link], and the server it is locked to when it came
+ * from outside a conversation: the installation [instanceId] of an external
+ * form, or the Happy Cloud server named [server] of a web app link
+ * ([CloudWebLinks]). At most one of the two.
+ */
+data class HappyUrl(val link: HappyLink, val instanceId: String? = null, val server: String? = null) {
+    /** Whether it names its server, and so opens on that one alone. */
+    val locked: Boolean get() = instanceId != null || server != null
+}
 
 object HappyUrls {
     /** The settings pages a settings link may name, a closed list (API.md, "Settings links"). */
@@ -82,14 +106,16 @@ object HappyUrls {
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
     private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|surfaces|users)/($ID)(?:\\?version=($VERSION))?")
+    private val SPACE = Regex("""happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?""")
     private val SERVICE = Regex("happy://workspaces/($ID)/services/($ID)")
     private val FILE = Regex("happy://(agents|workspaces)/($ID)/files/($ENCODED_PATH)(?:$LINES)?")
     private val HAPPY_FILE = Regex("happy-file://(agents|workspaces)/($ID)/($ENCODED_PATH)(?:$LINES)?")
+    private val MESSAGE = Regex("happy://(agents|channels)/($ID)/messages/($ID)")
     private val SETTINGS = Regex("happy://settings/(.+)")
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
     /** A host that is this grammar's, well-formed or not: the entity hosts, or anything shaped like an instance id. */
-    private val OWNED = Regex("happy://(artifacts|agents|workspaces|projects|services|surfaces|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val OWNED = Regex("happy://(artifacts|spaces|agents|channels|workspaces|projects|services|surfaces|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Whether [instanceId] is an installation's id as health reports it. */
     fun isInstanceId(instanceId: String): Boolean = INSTANCE_ID.matches(instanceId)
@@ -112,6 +138,7 @@ object HappyUrls {
     }
 
     private fun parseInternal(url: String): HappyLink? {
+        SPACE.matchEntire(url)?.let { return HappyLink.Space(it.groupValues[1], it.groups[2] != null) }
         SETTINGS.matchEntire(url)?.let { settings ->
             val (page, query) = settings.groupValues[1].split('?', limit = 2).let { it[0] to it.getOrNull(1) }
             if (page !in SETTINGS_PAGES) return null
@@ -130,6 +157,10 @@ object HappyUrls {
             val kind = HappyReferenceKind.entries.first { it.host == host }
             if (version.isNotEmpty() && kind != HappyReferenceKind.Artifact) return null
             return HappyLink.Reference(kind, id, version.takeIf { it.isNotEmpty() }?.toInt())
+        }
+        MESSAGE.matchEntire(url)?.let { message ->
+            val (host, id, messageId) = message.destructured
+            return HappyLink.Message(if (host == "agents") HappyLink.MessagePlace.Agent(id) else HappyLink.MessagePlace.Channel(id), messageId)
         }
         SERVICE.matchEntire(url)?.let { service ->
             val (workspaceId, id) = service.destructured
@@ -152,6 +183,10 @@ object HappyUrls {
         require(instanceId == null || isInstanceId(instanceId)) { "The instance id is invalid." }
         val internal = when (link) {
             is HappyLink.Reference -> reference(link)
+            is HappyLink.Space -> {
+                require(com.slopus.happy.spaces.Space.validId(link.id))
+                "happy://spaces/${link.id}" + if (link.preview) "?preview=true" else ""
+            }
             is HappyLink.File -> file(link, fileScheme = false)
             is HappyLink.Settings -> {
                 require(link.page in SETTINGS_PAGES) { "The settings page is unknown." }
@@ -159,6 +194,14 @@ object HappyUrls {
                 "happy://settings/${link.page}" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
             }
             is HappyLink.Channel -> throw IllegalArgumentException("A channel has no Happy URL.")
+            is HappyLink.Message -> {
+                val place = when (val at = link.conversation) {
+                    is HappyLink.MessagePlace.Agent -> "agents/${at.agentId}"
+                    is HappyLink.MessagePlace.Channel -> "channels/${at.channelId}"
+                }
+                require(MESSAGE.matches("happy://$place/messages/${link.messageId}")) { "The message link is invalid." }
+                "happy://$place/messages/${link.messageId}"
+            }
         }
         return if (instanceId == null) internal else "happy://$instanceId/${internal.removePrefix("happy://")}"
     }

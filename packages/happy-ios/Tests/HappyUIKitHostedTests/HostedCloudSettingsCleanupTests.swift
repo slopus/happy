@@ -104,7 +104,8 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             _ = try await host(settings)
             XCTAssertEqual(settings.shownRow("server") != nil, shown, "\(server): \(settings.shownRowIDs)")
             XCTAssertEqual(settings.shownRow("server-sign-in") != nil, shown, "\(server): \(settings.shownRowIDs)")
-            XCTAssertNotNil(settings.shownRow("disconnect"), "\(server) can't be signed out of")
+            XCTAssertEqual(settings.shownRow("sign-out")?.title, Strings.ServerSignIn.signOut, "\(server) can't be signed out of")
+            XCTAssertNil(settings.shownRow("disconnect"), "only a paired computer disconnects")
         }
     }
 
@@ -163,9 +164,17 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
             XCTAssertEqual(cards[first + 1], [SettingsIndex.supportBoba.id])
             XCTAssertEqual(cards[first + 2].first, SettingsIndex.agents.id)
             XCTAssertEqual(cards[first + 2].contains(SettingsIndex.providers.id), agentsGroup, "\(cards)")
-            XCTAssertEqual(settings.shownHeaders, ["AGENTS"])
-            XCTAssertEqual(cards[first + 3], [SettingsIndex.privacySettings.id])
-            XCTAssertEqual(cards.last, ["disconnect"])
+            XCTAssertEqual(settings.shownHeaders, agentsGroup ? ["AGENTS", "SERVER"] : ["AGENTS"])
+            if agentsGroup {
+                XCTAssertEqual(cards[first + 3], [SettingsIndex.members.id, SettingsIndex.teams.id])
+            }
+            XCTAssertEqual(cards[first + (agentsGroup ? 4 : 3)], [SettingsIndex.privacySettings.id])
+            if server == nil {
+                XCTAssertEqual(cards.last, ["disconnect"])
+                XCTAssertNil(settings.shownRow("sign-out"))
+            } else {
+                XCTAssertEqual(cards.last, ["sign-out"])
+            }
         }
     }
 
@@ -216,7 +225,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
     }
 
     func testLocalSearchKeepsThePolicyVaultLock() async throws {
-        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
+        try XCTSkipUnless(SurfaceKinds.vaultsEnabled, "vaults are hidden")
         let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"))
         let home = HomeViewController(context: context, computer: id)
         _ = try await host(home)

@@ -25,7 +25,13 @@ public struct BotEdit: Equatable, Sendable {
     public var name: String
     public var instructions: String
     /// A picture picked here (JPEG), saved with the rest; nil for none.
-    public var photo: Data?
+    public var photo: Data? {
+        didSet { if photo != nil { removesPhoto = false } }
+    }
+    /// Its picture taken away here, saved with the rest.
+    public var removesPhoto = false {
+        didSet { if removesPhoto { photo = nil } }
+    }
 
     public init(_ bot: AgentWire.Bot) {
         base = bot
@@ -34,18 +40,23 @@ public struct BotEdit: Equatable, Sendable {
     }
 
     public var botId: String { base.id }
+    /// Its instructions are the reader's to change (`editable`); a bot they
+    /// may only rename (`canRename`) has its name and picture alone.
+    public var instructionsEditable: Bool { base.editable == true }
+    /// It has a picture of its own, as read, and none was taken away here.
+    public var hasPhoto: Bool { photo != nil || (base.avatar != nil && !removesPhoto) }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var baseInstructions: String { base.instructions ?? "" }
 
     public var nameChanged: Bool { trimmedName != base.name }
     public var instructionsChanged: Bool { instructions != baseInstructions }
-    public var isDirty: Bool { nameChanged || instructionsChanged || photo != nil }
+    public var isDirty: Bool { nameChanged || instructionsChanged || photo != nil || (removesPhoto && base.avatar != nil) }
 
     /// What stops a save, the name's first.
     public var problem: Problem? {
         if trimmedName.isEmpty { return .nameMissing }
         if trimmedName.count > Self.nameLimit || trimmedName.contains(where: { $0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }) { return .nameTooLong }
-        if instructions.utf8.count > Self.instructionsLimit { return .instructionsTooLong }
+        if instructionsEditable, instructions.utf8.count > Self.instructionsLimit { return .instructionsTooLong }
         return nil
     }
 
@@ -55,7 +66,7 @@ public struct BotEdit: Equatable, Sendable {
     public func changes(mutationId: String) -> JSONValue? {
         var fields: [String: JSONValue] = [:]
         if nameChanged { fields["name"] = .string(trimmedName) }
-        if instructionsChanged { fields["instructions"] = .string(instructions) }
+        if instructionsChanged, instructionsEditable { fields["instructions"] = .string(instructions) }
         guard !fields.isEmpty else { return nil }
         fields["mutationId"] = .string(mutationId)
         return .object(fields)
@@ -98,6 +109,15 @@ public struct BotEdit: Equatable, Sendable {
                 saved = again
             }
         }
+        if removesPhoto, saved.avatar != nil || base.avatar != nil {
+            if let first = try await client.clearBotAvatar(botId, version: saved.version ?? "") {
+                saved = first
+            } else {
+                let newer = try await client.bot(botId)
+                guard let again = try await client.clearBotAvatar(botId, version: newer.version ?? "") else { throw Self.stale }
+                saved = again
+            }
+        }
         if let photo {
             if let first = try await client.setBotAvatar(botId, version: saved.version ?? "", jpeg: photo) {
                 saved = first
@@ -136,6 +156,16 @@ extension AgentClient {
         do {
             return try Self.bot(from: await send("PUT", "/v0/bots/\(Self.escape(botId))/avatar", raw: jpeg,
                                                  headers: ["If-Match": version, "Content-Type": "image/jpeg"], category: .file))
+        } catch AgentClientError.status(409, _, _) {
+            return nil
+        }
+    }
+
+    /// `DELETE /v0/bots/:id/avatar` over `version`: the bot as saved, or nil
+    /// when the version was stale (409).
+    public func clearBotAvatar(_ botId: String, version: String) async throws -> AgentWire.Bot? {
+        do {
+            return try Self.bot(from: await send("DELETE", "/v0/bots/\(Self.escape(botId))/avatar", headers: ["If-Match": version]))
         } catch AgentClientError.status(409, _, _) {
             return nil
         }

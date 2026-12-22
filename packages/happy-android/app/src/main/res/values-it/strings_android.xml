@@ -28,6 +28,8 @@
     <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
     <string name="toast_close">Chiudi</string>
     <string name="scan_hint">Inquadra il codice QR con la fotocamera</string>
+    <string name="scan_hold_steady">Tieni ferma la fotocamera</string>
+    <string name="scan_h_failed">Impossibile verificare la H. Prova un nuovo codice o inquadra il codice QR.</string>
     <string name="scan_open_settings">Apri impostazioni</string>
     <string name="scan_torch_on">Accendi la torcia</string>
     <string name="scan_torch_off">Spegni la torcia</string>
@@ -35,4 +37,6 @@
     <string name="scan_no_camera">Questo dispositivo non ha una fotocamera. Incolla il link.</string>
     <string name="scan_camera_failed">Impossibile avviare la fotocamera. Riprova o incolla il link.</string>
     <string name="scan_explanation">Associa questo telefono mentre configuri Local Happy sul computer, oppure più tardi in Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Ti sta piacendo Happy?</string>
+    <string name="review_yeah">Sì!</string>
 </resources>

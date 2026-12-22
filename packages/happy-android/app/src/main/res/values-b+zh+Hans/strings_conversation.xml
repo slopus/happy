@@ -10,6 +10,8 @@
     <string name="conversation_empty">还没有消息。</string>
     <string name="conversation_read_only">此对话由另一个智能体驱动，无法接收消息。</string>
     <string name="conversation_archived">此对话已归档。</string>
+    <string name="conversation_task_archived">此任务已归档。只有它的所有者或团队所有者可以恢复它。</string>
+    <string name="conversation_task_archiving">正在归档…</string>
     <string name="conversation_activity_awaiting_answer">等待你的回答</string>
     <string name="conversation_activity_waiting_for_model">等待模型…</string>
     <string name="conversation_activity_thinking">思考中…</string>
@@ -76,7 +78,7 @@
     <string name="conversation_media_no_app">此手机上没有能打开此类文件的应用。</string>
     <string name="conversation_media_failed">无法打开。点按以重试。</string>
     <string name="conversation_picture_close">关闭图片</string>
-    <string name="conversation_chief_unavailable">无法打开 Chief of Staff</string>
+    <string name="conversation_chief_unavailable">无法打开 %1$s</string>
     <string name="conversation_chief_missing">此电脑上没有 Chief of Staff。</string>
     <string name="conversation_mode_permission">权限</string>
     <string name="conversation_send">发送</string>
@@ -116,4 +118,17 @@
     <string name="conversation_change_speed">速度 %1$s → %2$s</string>
     <string name="conversation_speed_default">默认</string>
     <string name="conversation_speed_fast">快速</string>
+    <string name="conversation_failure_details">详细信息</string>
+    <string name="conversation_failure_endpoint_url">端点 URL</string>
+    <string name="conversation_failure_model_sent">发送的模型</string>
+    <string name="conversation_failure_http_status">HTTP 状态</string>
+    <string name="conversation_failure_error_code">错误代码</string>
+    <string name="conversation_failure_copy_details">复制详细信息</string>
+    <string name="conversation_failure_copied">已复制</string>
+    <string name="conversation_preview_open">打开预览 · %1$s</string>
+    <string name="conversation_preview_offline">电脑已离线。</string>
+    <string name="conversation_preview_upgrade">请更新电脑上的 Happy 以打开此预览。</string>
+    <string name="conversation_preview_no_computer">此聊天未连接电脑。</string>
+    <string name="conversation_preview_unavailable">无法打开预览。请重试。</string>
+    <string name="send_unsupported_permission_mode">此会话的 Happy CLI (v%2$s) 不支持“%1$s”权限模式。请为此会话选择其他模式，或在那台机器上更新 Happy CLI。</string>
 </resources>

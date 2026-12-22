@@ -1,4 +1,4 @@
-// Generates Android string resources from the ten shared JSON catalogs
+// Generates Android string resources from the thirteen shared JSON catalogs
 // (packages/happy-i18n/translations).
 //
 // - app/src/main/res/values{,-<qualifier>}/strings.xml: one per language.
@@ -66,6 +66,9 @@ const languages = [
     ['zh-Hans', 'zh-Hans.json', 'zhHans', 'values-b+zh+Hans', 'none'],
     ['zh-Hant', 'zh-Hant.json', 'zhHant', 'values-b+zh+Hant', 'none'],
     ['ja', 'ja.json', 'ja', 'values-ja', 'none'],
+    ['de', 'de.json', 'de', 'values-de', 'en'],
+    ['ko', 'ko.json', 'ko', 'values-ko', 'none'],
+    ['fr', 'fr.json', 'fr', 'values-fr', 'fr'],
 ];
 
 // Android's (CLDR's) plural rules for integers, by the categories each
@@ -78,6 +81,11 @@ const rules = {
     },
     pt: {
         // Brazilian Portuguese, which values-pt serves: 0 and 1 are `one`.
+        categories: ['one', 'many', 'other'],
+        select: (n) => (n === 0 || n === 1 ? 'one' : n % 1_000_000 === 0 ? 'many' : 'other'),
+    },
+    fr: {
+        // 0 and 1 are `one`, as in Portuguese.
         categories: ['one', 'many', 'other'],
         select: (n) => (n === 0 || n === 1 ? 'one' : n % 1_000_000 === 0 ? 'many' : 'other'),
     },
@@ -104,8 +112,9 @@ const rules = {
 
 const paramTypes = new Map(Object.entries(parameters));
 
-const probes = Array.from({ length: 1001 }, (_, i) => i);
-const vectorCounts = [0, 1, 2, 3, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1000, 1001, 1002];
+// Romance languages reach `many` only at nonzero multiples of a million.
+const probes = [...Array.from({ length: 1001 }, (_, i) => i), 1_000_000];
+const vectorCounts = [0, 1, 2, 3, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111, 112, 1000, 1001, 1002, 1_000_000];
 const sentinel = (name, variant) => `\u{E000}${variant}${name}\u{E001}`;
 
 function kindOf(type) { return type; }
@@ -181,9 +190,7 @@ function pluralCases(key, p, perValue, rule) {
         for (const [text, count] of counts) if (best === null || count >= best[1]) best = [text, count];
         cases[category] = best?.[0];
     }
-    // A category no probe reaches (`many` for millions, `other` for
-    // fractions in Russian and Polish) takes the words of the largest
-    // numbers.
+    // Integer probes cannot reach `other` for fractions in Russian and Polish.
     const fallback = perValue[perValue.length - 1];
     for (const category of rule.categories) cases[category] ??= category === 'other' && cases.many ? cases.many : fallback;
     // A number is exact when its category's words, with it filled in, are
@@ -194,7 +201,7 @@ function pluralCases(key, p, perValue, rule) {
         if (fill(cases[rule.select(v)], v) !== said) exact[v] = said;
     });
     if (Object.keys(exact).some((v) => Number(v) >= 100)) throw new Error(`${key}: the plural rule doesn't hold past 100`);
-    return { categories: cases, exact, said: (v) => fill(perValue[v], v) };
+    return { categories: cases, exact, said: (v) => fill(perValue[probes.indexOf(v)], v) };
 }
 
 /// Android's escaping of a template; `format` when it is a format string.
@@ -269,6 +276,54 @@ function sampleArgs(types, p) {
         else if (typeof kind === 'object') for (const v of kind.values.slice(1)) cases.push({ ...base, [n]: v });
     }
     return cases;
+}
+
+// Pass 0: the catalogs are complete, or nothing is written. Every problem is
+// an error, all of them listed at once:
+// - every language has exactly English's keys;
+// - a plural uses its language's CLDR rule (`plural-ru`, `plural-pl`, else
+//   `plural`) with a case for each category that rule has;
+// - a language's templates use the same placeholders as English's, and only
+//   declared parameters.
+const pluralKinds = { ru: 'plural-ru', pl: 'plural-pl', fr: 'plural-fr' };
+const pluralCategories = {
+    'plural-ru': ['one', 'few', 'many'],
+    'plural-pl': ['one', 'few', 'many'],
+    'plural-fr': ['one', 'many', 'other'],
+    plural: ['one', 'other'],
+};
+const templatesOf = (value) => (typeof value === 'string' ? [value] : value.t !== undefined ? [value.t] : [...Object.values(value.c ?? {}), ...Object.values(value.x ?? {})]);
+const placeholdersOf = (value) => new Set(templatesOf(value).flatMap((t) => [...String(t).matchAll(/\$\{([^}]+)\}/g)].map((m) => m[1])));
+{
+    const problems = [];
+    const englishEntries = readCatalog('en').entries;
+    for (const [code] of languages) {
+        const { entries } = readCatalog(code);
+        for (const key of Object.keys(englishEntries)) if (!(key in entries)) problems.push(`${code}: ${key} is missing`);
+        for (const key of Object.keys(entries)) if (!(key in englishEntries)) problems.push(`${code}: ${key} is not in English`);
+        for (const [key, value] of Object.entries(entries)) {
+            if (!(key in englishEntries)) continue;
+            const types = paramTypes.get(key.split('.').at(-1));
+            if (typeof value !== 'string' && !types) { problems.push(`${code}: ${key} has no parameters in parameters.json`); continue; }
+            if (typeof value !== 'string' && value.k?.startsWith('plural')) {
+                const kind = pluralKinds[code] ?? 'plural';
+                if (value.k !== kind) problems.push(`${code}: ${key} uses ${value.k}, ${code} needs ${kind}`);
+                // render() picks `one` for 1 under `plural` even in Japanese, Chinese and Korean, so those need it too.
+                const needed = pluralCategories[value.k] ?? [];
+                for (const category of needed) if (typeof value.c?.[category] !== 'string') problems.push(`${code}: ${key} has no "${category}" case`);
+            }
+            const used = placeholdersOf(value);
+            for (const name of used) if (!types || !(name in types)) problems.push(`${code}: ${key} uses \${${name}}, which isn't a parameter`);
+            const expected = placeholdersOf(englishEntries[key]);
+            const missing = [...expected].filter((n) => !used.has(n));
+            const extra = [...used].filter((n) => !expected.has(n));
+            if (missing.length || extra.length) problems.push(`${code}: ${key} has placeholders {${[...used].sort()}}, English {${[...expected].sort()}}`);
+        }
+    }
+    if (problems.length) {
+        console.error(`The catalogs in ${path.relative(process.cwd(), textDir)} have ${problems.length} problem(s):\n${problems.map((p) => `  ${p}`).join('\n')}`);
+        process.exit(1);
+    }
 }
 
 // Pass 1: every catalog compiled, keyed by key path in the JSON catalog's order.
@@ -358,8 +413,12 @@ const header = (code, file) => `<?xml version="1.0" encoding="utf-8"?>
   Generated by tools/translations/generate.mjs from
   packages/happy-i18n/translations/${file} (${code}). Do not edit.
 -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,UnusedQuantity,UnusedResources,Typos,PluralsCandidate,StringFormatCount,ImpliedQuantity">
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedQuantity,UnusedResources,Typos">
 `;
+// Format strings whose number is followed by a word that isn't counted
+// ("between 1 and 5", "a.txt and 3 more"), so lint's PluralsCandidate is
+// wrong about them. Any other number followed by a word must be a plural.
+const notPlurals = new Set(['errors.validationError', 'tools.desc.modifyingMultipleFiles']);
 const summary = [];
 for (const { code, file, dir, rule, entries, vectors } of compiled) {
     const lines = [];
@@ -375,7 +434,8 @@ for (const { code, file, dir, rule, entries, vectors } of compiled) {
         const string = (n, text, positions, format) => {
             count++;
             const formatted = !format && text.includes('%') ? ' formatted="false"' : '';
-            lines.push(`    <string name="${n}"${formatted}>${escape(text, positions, format)}</string>`);
+            const ignore = notPlurals.has(key) ? ' tools:ignore="PluralsCandidate"' : '';
+            lines.push(`    <string name="${n}"${formatted}${ignore}>${escape(text, positions, format)}</string>`);
         };
         if (entry.s !== undefined) {
             string(name, entry.s, new Map(), false);

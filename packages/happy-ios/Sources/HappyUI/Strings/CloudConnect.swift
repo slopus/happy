@@ -7,123 +7,130 @@ import HappyCore
 // only, as the first screen's are.
 extension Strings {
     enum CloudConnect {
-        static let appleFailed = "Couldn’t sign in with Apple. Try again or choose another sign-in method."
+        static var appleFailed: String { L.native_cloudConnect_appleFailed }
         /// Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan
         /// promises.
-        static let slides: [(title: String, body: String)] = [
-            ("Happy Cloud", "A hardened, high-performance control plane for your agents, hosted by Happy."),
-            ("Built for teams", "Collaborate with your team on tasks and documents, and share a feed."),
-            ("Built for lots of agents", "Run any number of agents, unattended. They keep working even with your laptop closed."),
-            ("Programmable permissions", "Decide what every agent can see and do, and keep each one isolated."),
-            ("No lock-in", "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere."),
-            ("Private open source", "We share every line of Happy Cloud with select customers and security companies to review."),
-        ]
-        static let continueAction = "Continue"
+        static var slides: [(title: String, body: String)] { [
+            ("Happy Cloud", L.native_cloudConnect_text),
+            (L.native_cloudConnect_text_2, L.native_cloudConnect_text_3),
+            (L.native_cloudConnect_text_4, L.native_cloudConnect_text_5),
+            (L.native_cloudConnect_text_6, L.native_cloudConnect_text_7),
+            (L.native_cloudConnect_text_8, L.native_cloudConnect_text_9),
+            (L.native_cloudConnect_text_10, L.native_cloudConnect_text_11),
+        ] }
+        static var continueAction: String { L.native_cloudConnect_continueAction }
         /// Over the sign-in buttons when the account's hour-long sign-in
         /// has ended.
-        static let expired = "Your Happy Cloud sign-in has ended. Sign in again."
+        static var expired: String { L.native_cloudConnect_expired }
 
         /// The welcome's first way in, in the words Apple's guidelines give
         /// its button.
-        static let apple = "Sign in with Apple"
+        static var apple: String { L.native_cloudConnect_apple }
         /// The second, under Apple's, in the words Google's branding
         /// guidelines give it.
-        static let google = "Continue with Google"
+        static var google: String { L.native_cloudConnect_google }
         /// The third, under Google's.
-        static let github = "Sign in with GitHub"
+        static var github: String { L.native_cloudConnect_github }
         /// A test account's sign-in.
-        static let signInTitle = "Sign in"
+        static var signInTitle: String { L.native_cloudConnect_signInTitle }
 
         /// The way the last sign-in on this phone was made.
-        static let lastUsed = "Last used"
+        static var lastUsed: String { L.native_cloudConnect_lastUsed }
 
         /// Your servers, desktop's: one list, the ones in the app first.
-        static let serversTitle = "Your servers"
-        static let serversMessage = "Open any server your account is on."
+        static var serversTitle: String { L.native_cloudConnect_serversTitle }
+        static var serversMessage: String { L.native_cloudConnect_serversMessage }
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
-        static let pasteLinkMessage = "Paste an invite link, or the link Happy Desktop shows."
+        static var pasteLinkMessage: String { L.native_cloudConnect_pasteLinkMessage }
         /// The ⋯ menu's title over Use another account.
-        static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
-        static let signedIn = "Signed in to Happy Cloud"
-        static let useAnotherAccount = "Use another account"
-        static let join = "Join"
-        static let joined = "Joined"
+        static func signedInAs(_ email: String) -> String { L.native_cloudConnect_signedInAs(email: email) }
+        static var signedIn: String { L.native_cloudConnect_signedIn }
+        static var useAnotherAccount: String { L.native_cloudConnect_useAnotherAccount }
+        /// Your servers: the account's private server, its alone, without a
+        /// name of its own; and under its name, in place of its generated
+        /// `@handle`.
+        static var privateServerTitle: String { L.native_cloudConnect_privateServerTitle }
+        static var privateServerSubtitle: String { L.native_cloudConnect_privateServerSubtitle }
+        /// A server whose onboarding is still open, to VoiceOver: its button says Continue.
+        static func continueSetup(_ name: String) -> String { L.native_cloudConnect_continueSetup(name: name) }
+        static var join: String { L.native_cloudConnect_join }
+        static var joined: String { L.native_cloudConnect_joined }
         /// The bar's +, to VoiceOver.
-        static let createServer = "Create server"
+        static var createServer: String { L.native_cloudConnect_createServer }
 
         /// Creating a server, desktop's step 0.
-        static let createTitle = "Create your server"
-        static let createMessage = "Name your team’s new server. \(CloudOnboarding.changeLater)"
-        static let createFirstMessage = "Name your team’s first server. \(CloudOnboarding.changeLater)"
-        static let createAction = "Create"
-        static let setServerPicture = "Set server avatar"
-        static let changeServerPicture = "Change server avatar"
-        static let serverName = "Server name"
-        static let namePlaceholder = "acme"
-        static let checking = "Checking…"
-        static let invalidName = "3–32 lowercase letters, digits or dashes, not starting or ending with a dash."
-        static func available(_ name: String) -> String { "\(HappyCore.HappyCloud.handle(name)) is available" }
+        static var createTitle: String { L.native_cloudConnect_createTitle }
+        static var createMessage: String { L.native_cloudConnect_createMessage(changeLater: "\(CloudOnboarding.changeLater)") }
+        static var createFirstMessage: String { L.native_cloudConnect_createFirstMessage(changeLater: "\(CloudOnboarding.changeLater)") }
+        static var createAction: String { L.native_cloudConnect_createAction }
+        static var setServerPicture: String { L.native_cloudConnect_setServerPicture }
+        static var changeServerPicture: String { L.native_cloudConnect_changeServerPicture }
+        static var serverName: String { L.native_cloudConnect_serverName }
+        static var namePlaceholder: String { L.native_cloudConnect_namePlaceholder }
+        static var checking: String { L.native_cloudConnect_checking }
+        static var invalidName: String { L.native_cloudConnect_invalidName }
+        static func available(_ name: String) -> String { L.native_cloudConnect_available(name: "\(HappyCore.HappyCloud.handle(name))") }
 
         static func unavailable(_ availability: CloudAccount.Availability, name: String) -> String? {
             switch availability {
             case .available: return nil
-            case .taken: return "\(HappyCore.HappyCloud.handle(name)) is taken."
-            case .reserved: return "\(HappyCore.HappyCloud.handle(name)) is reserved."
+            case .taken: return L.native_cloudConnect_unavailable_taken(name: "\(HappyCore.HappyCloud.handle(name))")
+            case .reserved: return L.native_cloudConnect_unavailable_reserved(name: "\(HappyCore.HappyCloud.handle(name))")
             case .invalid: return invalidName
             }
         }
 
-        static let failedTitle = "Couldn’t connect"
+        static var failedTitle: String { L.native_cloudConnect_failedTitle }
         /// A server's sign-in that went on past `CloudScreens.connectLimit`.
-        static func timedOut(_ server: String) -> String { "\(server) didn’t answer in time. Try again, or go back to Your servers." }
-        static let backToServers = "Back to Your servers"
+        static func timedOut(_ server: String) -> String { L.native_cloudConnect_timedOut(server: server) }
+        static var backToServers: String { L.native_cloudConnect_backToServers }
 
         /// An invite link opened in the app, in desktop's words
         /// (CloudInviteScreen.tsx): while it is asked for, then what it is.
-        static let inviteLoadingTitle = "Opening your invitation"
-        static let inviteLoading = "Asking Happy Cloud…"
-        static func inviteTitle(_ server: String) -> String { "Join \(server)" }
+        static var inviteLoadingTitle: String { L.native_cloudConnect_inviteLoadingTitle }
+        static var inviteLoading: String { L.native_cloudConnect_inviteLoading }
+        static func inviteTitle(_ server: String) -> String { L.native_cloudConnect_inviteTitle(server: server) }
         static func inviteOffer(_ name: String, role: String?) -> String {
-            role.map { "\(HappyCore.HappyCloud.handle(name)) · You’ll join as \($0)." } ?? HappyCore.HappyCloud.handle(name)
+            role.map { L.native_cloudConnect_inviteOffer(name: "\(HappyCore.HappyCloud.handle(name))", value: "\($0)") } ?? HappyCore.HappyCloud.handle(name)
         }
         /// An invite that can't be taken, by why, in the words every
         /// Happy client and the web's join page use; and one for another
         /// email.
         static func inviteRefused(_ reason: CloudInviteError) -> String {
             switch reason {
-            case .invalid: "Invalid invitation"
-            case .expired: "Invitation expired"
-            case .revoked: "Invitation revoked"
-            case .exhausted: "Invitation used up"
-            case .accepted: "Invitation already accepted"
+            case .invalid: L.native_cloudConnect_inviteRefused_invalid
+            case .expired: L.native_cloudConnect_inviteRefused_expired
+            case .revoked: L.native_cloudConnect_inviteRefused_revoked
+            case .exhausted: L.native_cloudConnect_inviteRefused_exhausted
+            case .accepted: L.native_cloudConnect_inviteRefused_accepted
             case .emailMismatch: inviteOtherEmail
             }
         }
-        static let inviteOtherEmail = "Use your invited email"
-        static func invitedBy(_ name: String) -> String { "\(name) invited you" }
+        static var inviteOtherEmail: String { L.native_cloudConnect_inviteOtherEmail }
+        static func invitedBy(_ name: String) -> String { L.native_cloudConnect_invitedBy(name: name) }
         /// When it says when it ends.
         static func inviteExpires(_ date: Date) -> String {
-            "Expires \(date.formatted(date: .abbreviated, time: .shortened))."
+            L.native_cloudConnect_inviteExpires(formatted: "\(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(AppLocalization.locale)))")
         }
         /// Leaves the invite as it is, as desktop's does.
-        static let inviteNotNow = "Not now"
-        static let inviteJoin = "Join"
+        static var inviteNotNow: String { L.native_cloudConnect_inviteNotNow }
+        static var inviteJoin: String { L.native_cloudConnect_inviteJoin }
         /// Join's words while the account is signed out: the tap signs in
         /// and then joins, without a second one.
-        static let inviteSignIn = "Sign in to join"
-        static let inviteShowServers = "Show My Servers"
+        static var inviteSignIn: String { L.native_cloudConnect_inviteSignIn }
+        static var inviteShowServers: String { L.native_cloudConnect_inviteShowServers }
         /// A refused invite's one way out while the account is signed out.
-        static let inviteClose = "Close"
+        static var inviteClose: String { L.native_cloudConnect_inviteClose }
         /// As the web's join page says it.
-        static let inviteOtherAccount = "Sign in with another email"
-        static let inviteInvalid = "This invite link doesn’t work. Ask for a new one."
-        static let inviteExpired = "This invite has expired. Ask for a new link."
-        static let inviteRevoked = "This invite was withdrawn. Ask for a new link."
-        static let inviteExhausted = "This invite has been used up. Ask for a new link."
-        static let inviteAccepted = "This invite has already been accepted. If it was you, the server is in your list."
+        static var inviteOtherAccount: String { L.native_cloudConnect_inviteOtherAccount }
+        static var inviteInvalid: String { L.native_cloudConnect_inviteInvalid }
+        static var inviteExpired: String { L.native_cloudConnect_inviteExpired }
+        static var inviteRevoked: String { L.native_cloudConnect_inviteRevoked }
+        static var inviteExhausted: String { L.native_cloudConnect_inviteExhausted }
+        static var inviteAccepted: String { L.native_cloudConnect_inviteAccepted }
         static func inviteEmailMismatch(_ hint: String?) -> String {
-            "This invite was sent to \(hint ?? "another email address"). Sign in with that email to join."
+            hint.map { L.native_cloudConnect_inviteEmailMismatch(hint: $0) } ?? L.native_cloudConnect_inviteEmailMismatchUnknown
         }
         /// In a refusal's toast: the API's own sentence about it. The
         /// app's only where there was none to take (a link without a
@@ -142,14 +149,21 @@ extension Strings {
 
         /// Create your profile, as agreed with desktop: a member's name and
         /// picture before their first server opens.
-        static let profileTitle = "Create your profile"
+        static var profileTitle: String { L.native_cloudConnect_profileTitle }
         static func profileMessage(_ server: String) -> String { CloudOnboarding.profileBody(server) }
-        static let addPhoto = "Add photo"
-        static let changePhoto = "Change photo"
-        static let profileNamePlaceholder = "Your name"
+        static var addPhoto: String { L.native_cloudConnect_addPhoto }
+        static var changePhoto: String { L.native_cloudConnect_changePhoto }
+        static var profileNamePlaceholder: String { L.native_cloudConnect_profileNamePlaceholder }
         /// Every way saving the name can fail; never the server's words.
-        static let nameFailed = "Couldn’t save your name. Check your connection and try again."
+        static var nameFailed: String { L.native_cloudConnect_nameFailed }
         /// Said once the person has landed: the picture never holds them up.
-        static let photoFailed = "Your photo didn’t upload. You can add it later in Settings › Profile."
+        static var photoFailed: String { L.native_cloudConnect_photoFailed }
     }
+}
+
+extension CloudServer {
+    /// The server's name as the app says it: its display name, and a
+    /// private server's generated host label never ("Personal" without
+    /// one). The steps and the server list say the same.
+    var shownTitle: String { isPrivate == true ? ownDisplayName ?? Strings.CloudConnect.privateServerTitle : title }
 }
