@@ -35,6 +35,13 @@ reset retires the session for new work and cancels only the affected tasks.
 Other active requests finish in the old session. Resume leaves live requests
 alone. Closing the transport cancels every generation and prevents new work.
 
+The foreground race can open its challenger inside
+`CloudHTTPPool.$freshConnection.withValue(true)`. Only a stream honors this
+flag. It installs a new session for the probe and subsequent requests so a
+stalled multiplexed connection cannot hold both readers. The previous session
+finishes outstanding tasks, including the original event reader, until the
+race cancels the loser. Ordinary stream opens continue to reuse the pool.
+
 ## Timing
 
 Wrap the call in `HTTPTransportTiming.$observe.withValue` and filter on
