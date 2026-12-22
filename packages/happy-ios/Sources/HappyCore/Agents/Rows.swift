@@ -165,6 +165,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false
+    /// A channel's members, as the server counted them; nil where it didn't.
+    public var memberCount: Int?
     /// A channel the person is an admin of, who may change its icon.
     public var channelAdmin = false
     /// A count at the row's end, as iOS's lists show one (the Feed's unread

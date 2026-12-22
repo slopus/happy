@@ -6612,4 +6612,33 @@ extension TraditionalChineseText {
     public func native_share_remove(name: String) -> String {
         "移除 \(name)"
     }
+    public var native_shares_copyLink: String { "複製連結" }
+    public var native_shares_sendToPeople: String { "傳送給成員…" }
+    public var native_shares_fileGoneTitle: String { "無法開啟檔案" }
+    public var native_shares_fileGone: String { "此檔案已不在保險庫中，或你無法開啟它。" }
+    public var native_happyCards_noAccess: String { "無存取權限" }
+    public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }
+    public var native_happyCards_loading: String { "正在載入…" }
+    public var native_happyCards_message: String { "訊息" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "在 \(name) 中"
+    }
+    public var native_happyCards_file: String { "檔案" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "任務" }
+    public var native_happyCards_bot: String { "機器人" }
+    public var native_happyCards_subtask: String { "子任務" }
+    public var native_happyCards_conversation: String { "對話" }
+    public var native_happyCards_untitled: String { "未命名" }
+    public var native_happyCards_working: String { "進行中" }
+    public var native_happyCards_artifact: String { "工件" }
+    public var native_happyCards_person: String { "成員" }
+    public var native_happyCards_you: String { "你" }
+    public var native_happyCards_directMessage: String { "私訊" }
+    public var native_happyCards_channel: String { "頻道" }
+    public var native_happyCards_vault: String { "保險庫" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 位成員")
+    }
 }

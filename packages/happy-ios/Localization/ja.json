@@ -4442,5 +4442,32 @@
   "native.share.failed": "送信できませんでした。接続を確認して、もう一度お試しください。",
   "native.share.refused": "送信できませんでした。このチャットにアクセスできなくなった可能性があります。",
   "native.share.tryAgain": "再試行",
-  "native.share.remove": "${name}を削除"
+  "native.share.remove": "${name}を削除",
+  "native.shares.copyLink": "リンクをコピー",
+  "native.shares.sendToPeople": "メンバーに送信…",
+  "native.shares.fileGoneTitle": "ファイルを開けません",
+  "native.shares.fileGone": "このファイルは保管庫にないか、開く権限がありません。",
+  "native.happyCards.noAccess": "アクセス権がありません",
+  "native.happyCards.noAccessDetail": "これにアクセスする権限がありません。",
+  "native.happyCards.loading": "読み込み中…",
+  "native.happyCards.message": "メッセージ",
+  "native.happyCards.messageIn": "${name} 内",
+  "native.happyCards.file": "ファイル",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "タスク",
+  "native.happyCards.bot": "ボット",
+  "native.happyCards.subtask": "サブタスク",
+  "native.happyCards.conversation": "会話",
+  "native.happyCards.untitled": "無題",
+  "native.happyCards.working": "作業中",
+  "native.happyCards.artifact": "アーティファクト",
+  "native.happyCards.person": "メンバー",
+  "native.happyCards.you": "あなた",
+  "native.happyCards.directMessage": "ダイレクトメッセージ",
+  "native.happyCards.channel": "チャンネル",
+  "native.happyCards.vault": "保管庫",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "other": "メンバー ${count} 人"
+  }
 }

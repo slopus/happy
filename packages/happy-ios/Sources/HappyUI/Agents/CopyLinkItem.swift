@@ -16,6 +16,8 @@ enum CopyLinkItem {
     /// The link for `target` in `session`, a share link saying what an
     /// agent is; nil on an installation without an instance ID.
     static func link(_ target: HappyLink.Target, as role: HappyShareLink.Role? = nil, in session: Session) -> String? {
+        // A settings page is the reader's own app's: its link names no server.
+        if case .settings = target { return HappyLink(target).url }
         if let name = HappyCloud.serverName(session.server) { return CloudWebLink.format(HappyLink(target), server: name) }
         guard let instanceId = session.instanceId, let url = HappyLink(target, instanceId: instanceId).url else { return nil }
         return HappyShareLink.format(url, as: role)
@@ -49,12 +51,13 @@ enum CopyLinkItem {
         return UIAction(title: title(target, as: role), image: Glyphs.image("link-outline", size: 20), identifier: .init(identifier)) { _ in copy(link) }
     }
 
-    /// A held message's Copy link: the contract's form,
-    /// `happy://agents/<id>/messages/<id>` or
-    /// `happy://channels/<id>/messages/<id>`, which every client opens in
-    /// a conversation on its server (sidebar-folders-mentions-presence 9).
-    static func message(_ message: HappyLink.Message) -> MenuItem? {
-        guard let link = HappyLink(.message(message)).url else { return nil }
+    /// A held message's Copy link: its share link, which carries the
+    /// contract's `happy://<instanceId>/agents/<id>/messages/<id>` or
+    /// `…/channels/<id>/messages/<id>` (sidebar-folders-mentions-presence
+    /// 9), so every client opens it in its conversation on this server.
+    /// Without an instance ID, the `happy://` form, which opens here.
+    static func message(_ message: HappyLink.Message, in session: Session) -> MenuItem? {
+        guard let link = link(.message(message), in: session) ?? HappyLink(.message(message)).url else { return nil }
         return MenuItem(title: Strings.InstanceLinks.copyMessageLink, icon: "link-outline") { copy(link) }
     }
 }

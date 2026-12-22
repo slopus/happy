@@ -1238,9 +1238,31 @@ final class HomeViewController: UIViewController {
     /// A row shared with the person: Share… where they may share it on,
     /// and its link.
     private func sharedMenu(_ row: Row) -> [[MenuItem]]? {
-        guard let share = row.share, let session, let host = parent ?? navigationController?.topViewController else { return nil }
-        let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
+        guard let session, let host = parent ?? navigationController?.topViewController else { return nil }
+        if let share = row.share {
+            let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
+            return items.isEmpty ? nil : [items]
+        }
+        guard let subject = Self.shareSubject(row) else { return nil }
+        let items = ShareActions.menuItems(subject, session: session, from: host)
         return items.isEmpty ? nil : [items]
+    }
+
+    /// What a row's Share shares (desktop's and Android's "Share
+    /// anything"): a task's, bot's or subtask's conversation, a channel or
+    /// DM, a vault or another Surface, or the artifact one kept.
+    static func shareSubject(_ row: Row) -> ShareSubject? {
+        if row.targetKind == MessagingRows.channelKind, let id = row.targetId {
+            return ShareSubject(.reference(.init(kind: .surface, id: id)), title: MessagingRows.screenTitle(row))
+        }
+        if row.targetKind == "surface" {
+            if let artifactId = row.artifactId { return ShareSubject(.reference(.init(kind: .artifact, id: artifactId)), title: row.label) }
+            if let id = row.targetId { return ShareSubject(.reference(.init(kind: .surface, id: id)), title: row.label) }
+        }
+        if let agentId = row.agentId, row.kind == .space || row.kind == .session, !row.isDraft {
+            return ShareSubject(.reference(.init(kind: .agent, id: agentId)), as: HappyShareLink.Role(row), title: row.label)
+        }
+        return nil
     }
 
     /// A task's or channel's Change Icon… and, with one, Remove Icon, as

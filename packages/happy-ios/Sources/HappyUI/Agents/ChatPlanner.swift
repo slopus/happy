@@ -391,7 +391,9 @@ actor ChatPlanner {
                 ChatMediaPlan.ArtifactCard(artifact: artifact, app: key.references.isApp(artifact.id, version: artifact.version, opensLatest: artifact.opensLatest),
                                            preview: key.references.previews[artifact.id])
             }
-            let page = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text)
+            // Else a Happy link someone shared closes it with what it names
+            // (`References.happyCard`), filled from what this phone holds.
+            let page = item.deleted || linked != nil ? nil : key.references.linkPreview(in: item.text) ?? key.references.happyCard(in: item.text)
             let written = ([text] + named).filter { !$0.isEmpty }.joined(separator: "\n\n")
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)

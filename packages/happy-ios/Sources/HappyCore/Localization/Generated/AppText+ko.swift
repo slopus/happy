@@ -6612,4 +6612,33 @@ extension KoreanText {
     public func native_share_remove(name: String) -> String {
         "\(name) 제거"
     }
+    public var native_shares_copyLink: String { "링크 복사" }
+    public var native_shares_sendToPeople: String { "사람들에게 보내기…" }
+    public var native_shares_fileGoneTitle: String { "파일을 열 수 없음" }
+    public var native_shares_fileGone: String { "이 파일이 더 이상 보관함에 없거나 열 수 없습니다." }
+    public var native_happyCards_noAccess: String { "접근 권한 없음" }
+    public var native_happyCards_noAccessDetail: String { "이 항목에 접근할 수 없습니다." }
+    public var native_happyCards_loading: String { "불러오는 중…" }
+    public var native_happyCards_message: String { "메시지" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "\(name)에서"
+    }
+    public var native_happyCards_file: String { "파일" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "작업" }
+    public var native_happyCards_bot: String { "봇" }
+    public var native_happyCards_subtask: String { "하위 작업" }
+    public var native_happyCards_conversation: String { "대화" }
+    public var native_happyCards_untitled: String { "제목 없음" }
+    public var native_happyCards_working: String { "작업 중" }
+    public var native_happyCards_artifact: String { "아티팩트" }
+    public var native_happyCards_person: String { "사람" }
+    public var native_happyCards_you: String { "나" }
+    public var native_happyCards_directMessage: String { "다이렉트 메시지" }
+    public var native_happyCards_channel: String { "채널" }
+    public var native_happyCards_vault: String { "보관함" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")
+    }
 }

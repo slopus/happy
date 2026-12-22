@@ -6612,4 +6612,33 @@ extension EnglishText {
     public func native_share_remove(name: String) -> String {
         "Remove \(name)"
     }
+    public var native_shares_copyLink: String { "Copy Link" }
+    public var native_shares_sendToPeople: String { "Send to People…" }
+    public var native_shares_fileGoneTitle: String { "Can’t Open File" }
+    public var native_shares_fileGone: String { "This file is no longer in the vault, or you can’t open it." }
+    public var native_happyCards_noAccess: String { "No access" }
+    public var native_happyCards_noAccessDetail: String { "You don’t have access to this." }
+    public var native_happyCards_loading: String { "Loading…" }
+    public var native_happyCards_message: String { "Message" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "In \(name)"
+    }
+    public var native_happyCards_file: String { "File" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Task" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtask" }
+    public var native_happyCards_conversation: String { "Conversation" }
+    public var native_happyCards_untitled: String { "Untitled" }
+    public var native_happyCards_working: String { "Working" }
+    public var native_happyCards_artifact: String { "Artifact" }
+    public var native_happyCards_person: String { "Person" }
+    public var native_happyCards_you: String { "You" }
+    public var native_happyCards_directMessage: String { "Direct message" }
+    public var native_happyCards_channel: String { "Channel" }
+    public var native_happyCards_vault: String { "Vault" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.english(count, one: "\(TextNumber.format(count, "en")) member", other: "\(TextNumber.format(count, "en")) members")
+    }
 }

@@ -6612,4 +6612,33 @@ extension JapaneseText {
     public func native_share_remove(name: String) -> String {
         "\(name)を削除"
     }
+    public var native_shares_copyLink: String { "リンクをコピー" }
+    public var native_shares_sendToPeople: String { "メンバーに送信…" }
+    public var native_shares_fileGoneTitle: String { "ファイルを開けません" }
+    public var native_shares_fileGone: String { "このファイルは保管庫にないか、開く権限がありません。" }
+    public var native_happyCards_noAccess: String { "アクセス権がありません" }
+    public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }
+    public var native_happyCards_loading: String { "読み込み中…" }
+    public var native_happyCards_message: String { "メッセージ" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "\(name) 内"
+    }
+    public var native_happyCards_file: String { "ファイル" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "タスク" }
+    public var native_happyCards_bot: String { "ボット" }
+    public var native_happyCards_subtask: String { "サブタスク" }
+    public var native_happyCards_conversation: String { "会話" }
+    public var native_happyCards_untitled: String { "無題" }
+    public var native_happyCards_working: String { "作業中" }
+    public var native_happyCards_artifact: String { "アーティファクト" }
+    public var native_happyCards_person: String { "メンバー" }
+    public var native_happyCards_you: String { "あなた" }
+    public var native_happyCards_directMessage: String { "ダイレクトメッセージ" }
+    public var native_happyCards_channel: String { "チャンネル" }
+    public var native_happyCards_vault: String { "保管庫" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")
+    }
 }

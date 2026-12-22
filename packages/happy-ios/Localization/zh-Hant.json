@@ -4440,5 +4440,32 @@
   "native.share.failed": "未傳送。請檢查網路連線後再試一次。",
   "native.share.refused": "未傳送。你可能已無法存取此聊天。",
   "native.share.tryAgain": "再試一次",
-  "native.share.remove": "移除 ${name}"
+  "native.share.remove": "移除 ${name}",
+  "native.shares.copyLink": "複製連結",
+  "native.shares.sendToPeople": "傳送給成員…",
+  "native.shares.fileGoneTitle": "無法開啟檔案",
+  "native.shares.fileGone": "此檔案已不在保險庫中，或你無法開啟它。",
+  "native.happyCards.noAccess": "無存取權限",
+  "native.happyCards.noAccessDetail": "你無權存取此內容。",
+  "native.happyCards.loading": "正在載入…",
+  "native.happyCards.message": "訊息",
+  "native.happyCards.messageIn": "在 ${name} 中",
+  "native.happyCards.file": "檔案",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "任務",
+  "native.happyCards.bot": "機器人",
+  "native.happyCards.subtask": "子任務",
+  "native.happyCards.conversation": "對話",
+  "native.happyCards.untitled": "未命名",
+  "native.happyCards.working": "進行中",
+  "native.happyCards.artifact": "工件",
+  "native.happyCards.person": "成員",
+  "native.happyCards.you": "你",
+  "native.happyCards.directMessage": "私訊",
+  "native.happyCards.channel": "頻道",
+  "native.happyCards.vault": "保險庫",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "other": "${count} 位成員"
+  }
 }

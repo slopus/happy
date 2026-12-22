@@ -6612,4 +6612,33 @@ extension RussianText {
     public func native_share_remove(name: String) -> String {
         "Убрать \(name)"
     }
+    public var native_shares_copyLink: String { "Скопировать ссылку" }
+    public var native_shares_sendToPeople: String { "Отправить людям…" }
+    public var native_shares_fileGoneTitle: String { "Не удаётся открыть файл" }
+    public var native_shares_fileGone: String { "Этого файла больше нет в хранилище, или у вас нет к нему доступа." }
+    public var native_happyCards_noAccess: String { "Нет доступа" }
+    public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }
+    public var native_happyCards_loading: String { "Загрузка…" }
+    public var native_happyCards_message: String { "Сообщение" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "В \(name)"
+    }
+    public var native_happyCards_file: String { "Файл" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Задача" }
+    public var native_happyCards_bot: String { "Бот" }
+    public var native_happyCards_subtask: String { "Подзадача" }
+    public var native_happyCards_conversation: String { "Разговор" }
+    public var native_happyCards_untitled: String { "Без названия" }
+    public var native_happyCards_working: String { "Работает" }
+    public var native_happyCards_artifact: String { "Артефакт" }
+    public var native_happyCards_person: String { "Человек" }
+    public var native_happyCards_you: String { "Вы" }
+    public var native_happyCards_directMessage: String { "Личное сообщение" }
+    public var native_happyCards_channel: String { "Канал" }
+    public var native_happyCards_vault: String { "Хранилище" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")
+    }
 }

@@ -558,10 +558,19 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         card.configuration = configuration
     }
 
+    /// The channel's or DM's Share: a channel is a Surface, so its link
+    /// is `surfaces/<id>`, opening its conversation on every client.
+    private lazy var shareItem: UIBarButtonItem = ShareActions.barItem(identifier: "channel-share", session: session, from: self) { [weak self] in
+        guard let self else { return nil }
+        return ShareSubject(.reference(.init(kind: .surface, id: channelId)), title: header.titleView.text ?? "")
+    }
+
     /// The call button at the bar's right, as an agent conversation's;
     /// compose is home's alone (Steve).
     private func showHeader(animated: Bool) {
-        let items = calls.headerItem().map { HeaderBar.trailing([.call: $0]) } ?? []
+        var trailing: [HeaderBar.Trailing: UIBarButtonItem] = [.share: shareItem]
+        if let call = calls.headerItem() { trailing[.call] = call }
+        let items = HeaderBar.trailing(trailing)
         ConversationHeader.show(true, title: header, items: items, on: navigationItem, animated: animated)
     }
 
@@ -1340,7 +1349,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             ]
         }
         guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
-        let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id))
+        let link = CopyLinkItem.message(.init(conversation: .channel(channelId), messageId: message.id), in: session)
         let pin = message.isService ? nil : pinned?.item(for: message.id)
         let info = message.isOwn(session.home.userId)
             ? receipts?.infoItem(message.id, host: self) { [weak self] userId in self?.openProfile(userId) } : nil
@@ -1359,7 +1368,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             } : nil
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
-        return [reply, forward, pack, happy, link, pin, info].compactMap { $0 } + ownActions(message)
+        let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
+                                                       title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
+        return [reply, forward, pack, happy, link, share, pin, info].compactMap { $0 } + ownActions(message)
     }
 
     /// The reader's own @happy agent's conversation here: `agentId` when a

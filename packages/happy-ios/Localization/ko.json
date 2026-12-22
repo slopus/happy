@@ -4438,5 +4438,32 @@
   "native.share.failed": "보내지 못했습니다. 연결을 확인하고 다시 시도하세요.",
   "native.share.refused": "보내지 못했습니다. 이 채팅에 더 이상 접근할 수 없을 수 있습니다.",
   "native.share.tryAgain": "다시 시도",
-  "native.share.remove": "${name} 제거"
+  "native.share.remove": "${name} 제거",
+  "native.shares.copyLink": "링크 복사",
+  "native.shares.sendToPeople": "사람들에게 보내기…",
+  "native.shares.fileGoneTitle": "파일을 열 수 없음",
+  "native.shares.fileGone": "이 파일이 더 이상 보관함에 없거나 열 수 없습니다.",
+  "native.happyCards.noAccess": "접근 권한 없음",
+  "native.happyCards.noAccessDetail": "이 항목에 접근할 수 없습니다.",
+  "native.happyCards.loading": "불러오는 중…",
+  "native.happyCards.message": "메시지",
+  "native.happyCards.messageIn": "${name}에서",
+  "native.happyCards.file": "파일",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "작업",
+  "native.happyCards.bot": "봇",
+  "native.happyCards.subtask": "하위 작업",
+  "native.happyCards.conversation": "대화",
+  "native.happyCards.untitled": "제목 없음",
+  "native.happyCards.working": "작업 중",
+  "native.happyCards.artifact": "아티팩트",
+  "native.happyCards.person": "사람",
+  "native.happyCards.you": "나",
+  "native.happyCards.directMessage": "다이렉트 메시지",
+  "native.happyCards.channel": "채널",
+  "native.happyCards.vault": "보관함",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "other": "멤버 ${count}명"
+  }
 }

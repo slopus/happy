@@ -6612,4 +6612,33 @@ extension PortugueseText {
     public func native_share_remove(name: String) -> String {
         "Remover \(name)"
     }
+    public var native_shares_copyLink: String { "Copiar link" }
+    public var native_shares_sendToPeople: String { "Enviar para pessoas…" }
+    public var native_shares_fileGoneTitle: String { "Não foi possível abrir o arquivo" }
+    public var native_shares_fileGone: String { "Este arquivo não está mais no cofre ou você não pode abri-lo." }
+    public var native_happyCards_noAccess: String { "Sem acesso" }
+    public var native_happyCards_noAccessDetail: String { "Você não tem acesso a isto." }
+    public var native_happyCards_loading: String { "Carregando…" }
+    public var native_happyCards_message: String { "Mensagem" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "Em \(name)"
+    }
+    public var native_happyCards_file: String { "Arquivo" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Tarefa" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtarefa" }
+    public var native_happyCards_conversation: String { "Conversa" }
+    public var native_happyCards_untitled: String { "Sem título" }
+    public var native_happyCards_working: String { "Trabalhando" }
+    public var native_happyCards_artifact: String { "Artefato" }
+    public var native_happyCards_person: String { "Pessoa" }
+    public var native_happyCards_you: String { "Você" }
+    public var native_happyCards_directMessage: String { "Mensagem direta" }
+    public var native_happyCards_channel: String { "Canal" }
+    public var native_happyCards_vault: String { "Cofre" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) membro", many: "\(TextNumber.format(count, "pt")) de membros", other: "\(TextNumber.format(count, "pt")) membros")
+    }
 }

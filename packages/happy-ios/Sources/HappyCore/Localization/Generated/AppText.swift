@@ -11984,6 +11984,56 @@ public protocol AppText: Sendable {
     /// native.share.remove: Remove ${name}
     /// - Note: VoiceOver label of the button that takes an attachment out of the message. name is its file name.
     func native_share_remove(name: String) -> String
+    /// native.shares.copyLink: Copy Link
+    var native_shares_copyLink: String { get }
+    /// native.shares.sendToPeople: Send to People…
+    var native_shares_sendToPeople: String { get }
+    /// native.shares.fileGoneTitle: Can’t Open File
+    var native_shares_fileGoneTitle: String { get }
+    /// native.shares.fileGone: This file is no longer in the vault, or you can’t open it.
+    var native_shares_fileGone: String { get }
+    /// native.happyCards.noAccess: No access
+    var native_happyCards_noAccess: String { get }
+    /// native.happyCards.noAccessDetail: You don’t have access to this.
+    var native_happyCards_noAccessDetail: String { get }
+    /// native.happyCards.loading: Loading…
+    var native_happyCards_loading: String { get }
+    /// native.happyCards.message: Message
+    var native_happyCards_message: String { get }
+    /// native.happyCards.messageIn: In ${name}
+    func native_happyCards_messageIn(name: String) -> String
+    /// native.happyCards.file: File
+    var native_happyCards_file: String { get }
+    /// native.happyCards.space: Space
+    var native_happyCards_space: String { get }
+    /// native.happyCards.task: Task
+    var native_happyCards_task: String { get }
+    /// native.happyCards.bot: Bot
+    var native_happyCards_bot: String { get }
+    /// native.happyCards.subtask: Subtask
+    var native_happyCards_subtask: String { get }
+    /// native.happyCards.conversation: Conversation
+    var native_happyCards_conversation: String { get }
+    /// native.happyCards.untitled: Untitled
+    var native_happyCards_untitled: String { get }
+    /// native.happyCards.working: Working
+    var native_happyCards_working: String { get }
+    /// native.happyCards.artifact: Artifact
+    var native_happyCards_artifact: String { get }
+    /// native.happyCards.person: Person
+    var native_happyCards_person: String { get }
+    /// native.happyCards.you: You
+    var native_happyCards_you: String { get }
+    /// native.happyCards.directMessage: Direct message
+    var native_happyCards_directMessage: String { get }
+    /// native.happyCards.channel: Channel
+    var native_happyCards_channel: String { get }
+    /// native.happyCards.vault: Vault
+    var native_happyCards_vault: String { get }
+    /// native.happyCards.surface: Happy
+    var native_happyCards_surface: String { get }
+    /// native.happyCards.members: ${count} members
+    func native_happyCards_members(count: Int) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -12014,7 +12064,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5221)
+        index.reserveCapacity(5246)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18005,5 +18055,33 @@ extension TranslationCatalog {
         index["native.share.refused"] = { text, _ in text.native_share_refused }
         index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }
         index["native.share.remove"] = { text, values in text.native_share_remove(name: values.text("name")) }
+        index["native.shares.copyLink"] = { text, _ in text.native_shares_copyLink }
+        index["native.shares.sendToPeople"] = { text, _ in text.native_shares_sendToPeople }
+        index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
+        index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }
+        index["native.happyCards.noAccess"] = { text, _ in text.native_happyCards_noAccess }
+        index["native.happyCards.noAccessDetail"] = { text, _ in text.native_happyCards_noAccessDetail }
+        index["native.happyCards.loading"] = { text, _ in text.native_happyCards_loading }
+        index["native.happyCards.message"] = { text, _ in text.native_happyCards_message }
+        index["native.happyCards.messageIn"] = { text, values in text.native_happyCards_messageIn(name: values.text("name")) }
+        index["native.happyCards.file"] = { text, _ in text.native_happyCards_file }
+        index["native.happyCards.space"] = { text, _ in text.native_happyCards_space }
+        index["native.happyCards.task"] = { text, _ in text.native_happyCards_task }
+        index["native.happyCards.bot"] = { text, _ in text.native_happyCards_bot }
+        index["native.happyCards.subtask"] = { text, _ in text.native_happyCards_subtask }
+        index["native.happyCards.conversation"] = { text, _ in text.native_happyCards_conversation }
+        index["native.happyCards.untitled"] = { text, _ in text.native_happyCards_untitled }
+        index["native.happyCards.working"] = { text, _ in text.native_happyCards_working }
+        index["native.happyCards.artifact"] = { text, _ in text.native_happyCards_artifact }
+        index["native.happyCards.person"] = { text, _ in text.native_happyCards_person }
+        index["native.happyCards.you"] = { text, _ in text.native_happyCards_you }
+        index["native.happyCards.directMessage"] = { text, _ in text.native_happyCards_directMessage }
+        index["native.happyCards.channel"] = { text, _ in text.native_happyCards_channel }
+        index["native.happyCards.vault"] = { text, _ in text.native_happyCards_vault }
+        index["native.happyCards.surface"] = { text, _ in text.native_happyCards_surface }
+        index["native.happyCards.members"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_happyCards_members(count: count)
+        }
     }
 }

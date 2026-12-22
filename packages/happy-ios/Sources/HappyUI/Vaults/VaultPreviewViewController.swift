@@ -128,10 +128,31 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
             guard let self else { return nil }
             return await actions.file(entry, version: pinnedVersion)
         }
-        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: menuItems()))
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [linkMenu()] + menuItems()))
         more.accessibilityLabel = Strings.Vaults.more
         more.accessibilityIdentifier = "vault-preview-more"
         navigationItem.rightBarButtonItems = [more, share]
+    }
+
+    /// Share Link: the file's link (`surfaces/<vault>/files/<path>`), its
+    /// path read where the folders above it aren't known here.
+    private func linkMenu() -> UIMenuElement {
+        let (session, surfaceId, entry) = (session, surfaceId, entry)
+        let known: [String]? = switch folder {
+        case .none: nil
+        case .some(.none): []
+        case .some(.some(let parent)): parent.parentId == nil ? [parent.name] : nil
+        }
+        let deferred = UIDeferredMenuElement { [weak self] done in
+            Task { @MainActor in
+                var target: HappyLink.Target?
+                if let known { target = VaultLinks.target(surfaceId: surfaceId, folders: known, entry: entry) }
+                else { target = await VaultLinks.target(surfaceId: surfaceId, entry: entry, session: session) }
+                guard let self, let target else { return done([]) }
+                done(ShareActions.actions(ShareSubject(target, title: entry.shownName), session: session, from: self))
+            }
+        }
+        return UIMenu(title: Strings.Shares.shareLink, image: Glyphs.image("link-outline", size: 20), children: [deferred])
     }
 
     private func menuItems() -> [UIMenuElement] {
