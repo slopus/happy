@@ -19,7 +19,7 @@ import { projectDelegationResponseV1, projectDelegationResponseV2, projectDelega
 import { buildChildSessionMailPrompt } from '@/delegation/delegationPrompt';
 import { createIdleSleepManager, DEFAULT_IDLE_SLEEP_MS, type IdleSleepManager } from '@/daemon/sessionMailbox/idleSleep';
 import { delegationRevisionContext } from './revisionContext';
-import { buildBudgetExhaustedGate, countVerdictSeverities, evaluateTaskConvergence, parseReviewVerdict } from './verdict';
+import { buildBudgetExhaustedGate, countVerdictSeverities, evaluateTaskConvergence, parseReviewVerdictResult } from './verdict';
 import { logger } from '@/ui/logger';
 
 export interface DelegationParent {
@@ -619,12 +619,15 @@ export async function createDelegationService(options: {
             if (report.status === 'completed' || report.text) version.result = { text: report.text, truncated: report.truncated === true, turnId: report.turnId };
             if (report.status === 'completed' && !task.batchId) {
                 const budget = resolveBudget(task);
-                const parsedVerdict = parseReviewVerdict(version.result?.text);
+                const parsedVerdictResult = parseReviewVerdictResult(version.result?.text);
+                const parsedVerdict = parsedVerdictResult.status === 'valid' ? parsedVerdictResult.verdict : undefined;
+                const malformedVerdictReason = parsedVerdictResult.status === 'malformed' ? parsedVerdictResult.reason : undefined;
                 const previousVerdicts = task.versions
                     .filter(item => item.version < version.version && item.verdict)
                     .map(item => item.verdict!);
                 const evaluated = evaluateTaskConvergence({
                     verdict: parsedVerdict,
+                    malformedVerdictReason,
                     previousVerdicts,
                     severityGate: budget.severityGate,
                     versionCount: task.versions.length,

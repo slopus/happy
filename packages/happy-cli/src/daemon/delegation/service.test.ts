@@ -1343,6 +1343,41 @@ describe('persistent delegation coordinator', () => {
         expect(v2Read.task?.budget).toBeUndefined();
     });
 
+    it('opens a worker-blocked decision gate instead of failing open when an explicit paws-verdict block fails validation', async () => {
+        const f = await fixture();
+        await f.service.handle({ action: 'roles-save', parentSessionId: f.parent.id, role });
+
+        const started = await f.service.handle({
+            action: 'start', parentSessionId: f.parent.id, protocolVersion: 4, requestId: 'malformed-verdict-1',
+            intent: 'explicit', roleId: role.id, prompt: 'Review implementation',
+        });
+        const taskId = started.taskId!;
+        const sent = await f.nextSent(0);
+        finish(sent, [
+            'Reviewed.',
+            '```paws-verdict',
+            JSON.stringify({
+                decision: 'request-changes',
+                summary: 'Lint failed and critical issue found',
+                checks: { build: 'pass', tests: 'pass', lint: 'fail' },
+                findings: [{ severity: 'P0', title: 'Broken auth', description: 'Missing check' }],
+            }),
+            '```',
+        ].join('\n'));
+
+        const inspected = await vi.waitFor(async () => {
+            const response = await f.service.handle({ action: 'read', parentSessionId: f.parent.id, protocolVersion: 4, taskId });
+            expect(response.task?.status).toBe('completed');
+            return response;
+        });
+        expect(inspected.task?.verdict).toBeUndefined();
+        expect(inspected.task?.decisionGate).toMatchObject({
+            reason: 'worker-blocked',
+            recommendedAction: 'grant-revision',
+        });
+        expect(inspected.task?.decisionGate?.headline).toContain('Malformed paws-verdict block');
+    });
+
     it('P1-3, P1-6, P1-11: binds readOnly launch descriptor, pre-validates batch prompts before mutating state, redacts unsealed batch reads, and blocks direct batch cancel', async () => {
         const f = await fixture();
         const spawnedEnvs: Array<Record<string, string>> = [];
