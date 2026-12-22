@@ -114,6 +114,8 @@ actor ClusterServer: AgentTransport {
         // `-agents`: members' @happy agents at work, Olga's still thinking.
         let ask = MessagingWire.Channel(id: "ask", kind: .channel, name: "ask-happy", topic: "Ask your Happy", visibility: .public, createdBy: "steve", lastSeq: 5, memberCount: 3,
                                         version: "preview", agentsWorking: [.init(agentId: "a-olga", ownerUserId: "olga", since: 1_796_413_800_000, replyToId: "askfive")])
+        // `-replies`: quotes of every kind and forwarded messages.
+        let release = MessagingWire.Channel(id: "release", kind: .channel, name: "release", visibility: .public, createdBy: "steve", lastSeq: 49, memberCount: 3, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
@@ -130,6 +132,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: twin, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5)),
         ] + (ProcessInfo.processInfo.arguments.contains("-artifacts") ? [.init(channel: deck, membership: .init(notify: .all), read: .init(readSeq: 3, lastSeq: 3))] : [])
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
+            + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
@@ -153,6 +156,7 @@ actor ClusterServer: AgentTransport {
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
+            if item.id == "release", parts[4].hasPrefix("messages?") { return releasePage(path) }
             if parts[4].hasPrefix("messages?") {
                 let messages: [MessagingWire.Message] = switch item.id {
                 case "general": [
@@ -240,6 +244,105 @@ actor ClusterServer: AgentTransport {
             .init(id: "askfive", channelId: channelId, seq: 5, authorUserId: "olga", text: "Thanks! @happy and what’s planned for next week?", createdAt: start + 240_000,
                   version: "preview", summonsHappy: true),
         ]
+    }
+
+    /// The server takes replies and forwards (`-replies`).
+    private nonisolated var servesReplies: Bool { ProcessInfo.processInfo.arguments.contains("-replies") }
+    /// What was posted in #release, and the chats that refused a forward
+    /// once (`-refuseforward launch`), so sending again reaches them.
+    private var releasePosted: [MessagingWire.Message] = []
+    private var refusedForwards: Set<String> = []
+
+    /// #release (`-replies`), its newest page: a reply to a message here, to
+    /// one far up (beside the page, not in it), to a deleted one, to a
+    /// picture, and a picture sent in reply; a person's message forwarded
+    /// from #general, and Happy's, from a private channel, by the reader
+    /// and by another.
+    private static func releaseNewest(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        func at(_ seq: Int) -> Double { start + Double(seq) * 60_000 }
+        let happy = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: "a-olga", ownerUserId: "olga"), createdAt: at(1))
+        let notes = MessagingWire.Message.Embed.artifact(id: ClusterServer.notesArtifact, version: nil, title: "Launch notes", artifactKind: "markdown")
+        return [
+            .init(id: "rel40", channelId: channelId, seq: 40, authorUserId: "olga", text: "Is the build out yet?", createdAt: at(40), version: "preview"),
+            .init(id: "rel41", channelId: channelId, seq: 41, authorUserId: "steve", text: "Yes, since noon.", createdAt: at(41), version: "preview", replyToId: "rel40"),
+            .init(id: "rel42", channelId: channelId, seq: 42, authorUserId: "kirill", text: "I can take that one.", createdAt: at(42), version: "preview", replyToId: "rel3"),
+            .init(id: "rel43", channelId: channelId, seq: 43, authorUserId: "olga", text: "Never mind, found it.", createdAt: at(43), version: "preview", replyToId: "rel4"),
+            .init(id: "rel44", channelId: channelId, seq: 44, authorUserId: "steve", text: "The orange one, please.", createdAt: at(44), version: "preview", replyToId: "rel5"),
+            .init(id: "rel45", channelId: channelId, seq: 45, authorUserId: "olga", text: "", attachments: [previewFile("photo")], createdAt: at(45), version: "preview", replyToId: "rel44"),
+            .init(id: "rel46", channelId: channelId, seq: 46, authorUserId: "kirill", text: "And the release checklist.", createdAt: at(46), version: "preview",
+                  forwardedFrom: .init(authorUserId: "sam", createdAt: at(1), channelId: "general", messageId: "msgfour")),
+            .init(id: "rel47", channelId: channelId, seq: 47, authorUserId: "olga", text: "**Shipped** last week:\n\n- Calls in channels\n- Read receipts", createdAt: at(47), version: "preview",
+                  embeds: [notes], forwardedFrom: happy),
+            .init(id: "rel48", channelId: channelId, seq: 48, authorUserId: "steve", text: "Next week: **replies** and *forwards*.", createdAt: at(48), version: "preview", forwardedFrom: happy),
+            .init(id: "rel49", channelId: channelId, seq: 49, authorUserId: "steve", text: "See you at the demo.", createdAt: at(49), version: "preview",
+                  forwardedFrom: .init(authorUserId: "ada", createdAt: at(2))),
+        ]
+    }
+
+    private static func releaseOlder(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        return (1...39).map { seq in
+            let text = switch seq {
+            case 3: "Who can write the release notes for Friday?"
+            case 4, 5: ""
+            default: "Message \(seq), long ago."
+            }
+            return .init(id: "rel\(seq)", channelId: channelId, seq: seq, authorUserId: ["olga", "kirill", "steve"][seq % 3], text: text, attachments: seq == 5 ? [previewFile("photo")] : [],
+                         status: seq == 4 ? .deleted : .active, createdAt: start + Double(seq) * 60_000, version: "preview")
+        }
+    }
+
+    /// The page a request asks for: the newest ten, those before, or the
+    /// ones around a message; what they answer that isn't in it beside.
+    private func releasePage(_ path: String) -> String {
+        let asked = Dictionary((path.split(separator: "?").last ?? "").split(separator: "&").compactMap { pair -> (String, String)? in
+            let parts = pair.split(separator: "=").map(String.init)
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }, uniquingKeysWith: { first, _ in first })
+        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
+        var page = all.filter { $0.seq >= 40 }
+        if let before = asked["beforeSeq"].flatMap(Int.init) { page = Array(all.filter { $0.seq < before }.suffix(20)) }
+        if let after = asked["afterSeq"].flatMap(Int.init) { page = Array(all.filter { $0.seq > after }.prefix(20)) }
+        if let around = asked["aroundId"].flatMap({ id in all.firstIndex { $0.id == id } }) { page = Array(all[max(0, around - 10)..<min(all.count, around + 11)]) }
+        let held = Set(page.map(\.id))
+        let beside = all.filter { message in !held.contains(message.id) && page.contains { $0.replyToId == message.id } }
+        func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
+        let before = page.first.flatMap { $0.seq > 1 ? "\($0.seq)" : nil } ?? "null"
+        let after = page.last.flatMap { last in last.id == all.last?.id ? nil : "\(last.seq)" } ?? "null"
+        return #"{"messages":\#(json(page)),"referencedMessages":\#(json(beside)),"nextBeforeSeq":\#(before),"nextAfterSeq":\#(after),"cursor":"cursor-1"}"#
+    }
+
+    /// A reply or a forward posted anywhere (`-replies`), as the contract answers one.
+    private func repliesPost(_ channelId: String, _ sent: JSONValue?) -> (status: Int, body: String) {
+        let all = Self.releaseOlder("release") + Self.releaseNewest("release") + releasePosted
+        func refuse(_ status: Int, _ code: String) -> (Int, String) { (status, #"{"code":"\#(code)","error":"\#(code)"}"#) }
+        var message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: channelId, seq: channelId == "release" ? 50 + releasePosted.count : 100, authorUserId: "steve",
+                                            text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
+        var beside: [MessagingWire.Message] = []
+        if let target = sent?["replyToId"]?.stringValue {
+            // `-replygone`: what it answers was deleted a moment ago.
+            if ProcessInfo.processInfo.arguments.contains("-replygone") { return refuse(409, "reply_deleted") }
+            guard let original = all.first(where: { $0.id == target }) else { return refuse(400, "bad_request") }
+            guard original.status == .active else { return refuse(409, "reply_deleted") }
+            message.replyToId = target
+            beside = [original]
+        }
+        if let source = sent?["forward"] {
+            let arguments = ProcessInfo.processInfo.arguments
+            if let index = arguments.firstIndex(of: "-refuseforward"), arguments.indices.contains(index + 1), arguments[index + 1] == channelId, refusedForwards.insert(channelId).inserted {
+                return refuse(403, "forbidden")
+            }
+            guard let original = all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
+            guard original.status == .active else { return refuse(409, "deleted") }
+            message.text = original.text
+            message.attachments = original.attachments
+            message.embeds = original.embeds
+            message.forwardedFrom = original.forwardedFrom ?? .init(authorUserId: original.authorUserId, agent: original.agent, createdAt: original.createdAt, channelId: "release", messageId: original.id)
+        }
+        if channelId == "release" { releasePosted.append(message) }
+        func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
+        return (201, #"{"message":\#(json(message)),"referencedMessages":\#(json(beside))}"#)
     }
 
     /// The artifacts #launch-deck names: a 3D model (`model-fixture.glb`,
@@ -806,6 +909,10 @@ actor ClusterServer: AgentTransport {
         // Any other channel's message, as the server answers a post: the New Tab page's send.
         if servesMessaging, method == "POST", path.hasPrefix("/v0/messaging/channels/"), path.hasSuffix("/messages") {
             let id = path.split(separator: "/")[3]
+            if servesReplies {
+                let answer = repliesPost(String(id), sent)
+                return ok(answer.body, status: answer.status)
+            }
             let message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: String(id), seq: 100, authorUserId: "steve",
                                                 text: sent?["text"]?.stringValue ?? "", createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
             return ok(String(decoding: (try? JSONEncoder().encode(["message": message])) ?? Data(), as: UTF8.self))
@@ -854,6 +961,13 @@ actor ClusterServer: AgentTransport {
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"handbook":true,"#)
             }
+            // `-replies`: the server takes replies and forwards.
+            if servesReplies {
+                if !bootstrap.contains(#""capabilities":{"#) {
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
+                }
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"#)
+            }
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -872,6 +986,7 @@ actor ClusterServer: AgentTransport {
             let served = ["\"vaults\":true"] + (servesCalls ? ["\"calls\":true"] : []) + (botKinds ? ["\"feed\":true"] : []) + (servesPlugins ? ["\"plugins\":true"] : []) + (servesPipelines ? ["\"pipelines\":true"] : []) + (servesHomeCards ? ["\"homeCards\":true"] : [])
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
+                + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1657,6 +1772,8 @@ final class ClusterHarness {
     /// at its foot with `-bottom`, this far up from it with `-up 400`, an
     /// attachment opened with `-media attachment/sha256:photo`, its settings with `-settings`, its
     /// composer with "@" typed and two files uploading in the transcript with `-compose`;
+    /// `channel:release` with `-replies` holds quotes and forwarded messages (`-act rel40 Reply`
+    /// runs what a hold on a message offers; `-refuseforward launch`, `-replygone`);
     /// a new channel (`-open createchannel`). `-tapname hservice13` taps a
     /// service line's person's name; `-tapname hnine -tapindex 1` a message's. `show` sets them over home.
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
@@ -1690,6 +1807,11 @@ final class ClusterHarness {
         if let up = value("-up", in: arguments).flatMap(Double.init) {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcript.scroll(toDistanceFromNewest: up)
+        }
+        if let index = arguments.firstIndex(of: "-act"), arguments.indices.contains(index + 2) {
+            // What a hold on the message offers, run as its item's tap runs it.
+            try? await Task.sleep(for: .seconds(3))
+            channel.heldActions(arguments[index + 1]).first { $0.title == arguments[index + 2] }?.run()
         }
         if let id = value("-tapname", in: arguments) {
             // A person in row `id` tapped where they are drawn (a service
