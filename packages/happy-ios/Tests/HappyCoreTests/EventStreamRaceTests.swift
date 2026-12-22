@@ -108,6 +108,41 @@ final class EventStreamRaceTests: XCTestCase {
         try await eventually { await fixture.bothStopped() }
     }
 
+    func testExpiredProbeKeepsOriginalReaderUntilItsOwnWatchdogFires() async throws {
+        let fixture = RaceFixture()
+        let race = EventStreamRace { await fixture.open($0) }
+        let reading = reader(race, fixture)
+        await race.start(after: nil)
+        try await eventually { await fixture.count() == 1 }
+        await fixture.emit(0, id: "original")
+        try await eventually { await fixture.heard() == ["original"] }
+        await race.race(after: "original", within: .milliseconds(80))
+        try await eventually { await fixture.count() == 2 }
+        // The original can be hearing only SSE comments. The parser filters
+        // them out, so the race cannot tell it is still working.
+        try await eventually { await fixture.stopped(1) }
+        let lost = await fixture.stopped(0)
+        XCTAssertFalse(lost)
+        await fixture.emit(0, id: "still-live")
+        try await eventually { await fixture.heard() == ["original", "still-live"] }
+        await race.close(); await reading.value
+    }
+
+    func testProbeDoesNotWaitForeverWhenOriginalReaderEnds() async throws {
+        let fixture = RaceFixture()
+        let race = EventStreamRace { await fixture.open($0) }
+        let reading = reader(race, fixture)
+        await race.start(after: nil)
+        try await eventually { await fixture.count() == 1 }
+        await fixture.emit(0, id: "live")
+        try await eventually { await fixture.heard() == ["live"] }
+        await race.race(after: "live", within: .milliseconds(80))
+        try await eventually { await fixture.count() == 2 }
+        await fixture.fail(0)
+        try await eventually { await fixture.bothStopped() }
+        await reading.value
+    }
+
     func testClosingRaceClosesBothCandidates() async throws {
         let fixture = RaceFixture()
         let race = EventStreamRace { await fixture.open($0) }
