@@ -3568,7 +3568,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let current = media.agentId
         Task { [weak self] in
             let teammates = await engine.teammates()
-            let channels = engine.cloud ? MessagingRules.mentionable(await engine.messaging.current) : []
+            var channels: [MessagingWire.Channel] = []
+            if engine.cloud {
+                await engine.messaging.readPublic()
+                channels = MessagingRules.mentionable(await engine.messaging.current)
+            }
             guard let self else { return }
             mentions.update(teammates: Array(teammates.values), me: session.home.userId)
             mentions.update(places: Mentions.Places(references: snapshot.references, bots: snapshot.botAgentIds, channels: channels, current: current))

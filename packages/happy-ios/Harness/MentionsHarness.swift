@@ -74,6 +74,9 @@ private struct MentionsServer: AgentTransport {
         return Data(#"{"channels":\#(channels)}"#.utf8)
     }
 
+    /// Who is in #general: not Max or Bo, whom an `@` offers after the members.
+    static let generalMembers = ["steve", "kirill", "anna", "ada"]
+
     /// #general's one message: Anna names #launch, and a channel Steve can't see.
     static var generalMessages: Data {
         let message = MessagingWire.Message(id: "g1", channelId: "c-general", seq: 1, authorUserId: "anna",
@@ -84,9 +87,29 @@ private struct MentionsServer: AgentTransport {
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
+        if path.hasPrefix("/v0/messaging/channels/c-general/messages"), method == "POST" || method == "PATCH" {
+            // As hc-messaging: whom a message mentions must be in the channel.
+            let sent = try JSONValue.decode(body ?? Data())
+            let mentions = (sent["mentions"]?.arrayValue ?? []).compactMap(\.stringValue)
+            let text = sent["text"]?.stringValue ?? ""
+            print("MENTIONS \(method) mentions=\(mentions) text=\(text)")
+            guard mentions.allSatisfy(Self.generalMembers.contains) else {
+                print("MENTIONS refused: a mention outside the channel")
+                return HTTP1Response(status: 400, body: Data(#"{"error":"Whom it mentions must be in the channel.","code":"invalid_mention"}"#.utf8))
+            }
+            let message = MessagingWire.Message(id: sent["id"]?.stringValue ?? "g2", channelId: "c-general", seq: 2, authorUserId: "steve", text: text,
+                                                mentions: mentions, createdAt: 2_000, version: "v2")
+            return HTTP1Response(status: 200, body: Data(#"{"message":\#(String(decoding: try JSONEncoder().encode(message), as: UTF8.self))}"#.utf8))
+        }
         if path.hasPrefix("/v0/messaging/channels/c-general/messages") { return HTTP1Response(status: 200, body: Self.generalMessages) }
         if path.hasPrefix("/v0/messaging/channels/c-general/members") {
-            return ok(#"{"members":[\#(Self.team.map { #"{"userId":"\#($0.id)","role":"member","joinedAt":0}"# }.joined(separator: ","))]}"#)
+            return ok(#"{"members":[\#(Self.generalMembers.map { #"{"userId":"\#($0)","role":"member","joinedAt":0}"# }.joined(separator: ","))]}"#)
+        }
+        if path.hasPrefix("/v0/messaging/channels/browse") {
+            // Every public channel on the server Steve isn't in.
+            let random = MessagingWire.Channel(id: "c-random", kind: .channel, name: "random", topic: "Off topic", visibility: .public, createdBy: "anna", memberCount: 4)
+            let old = MessagingWire.Channel(id: "c-old", kind: .channel, name: "launch-2025", visibility: .public, createdBy: "anna", archivedAt: 1, memberCount: 2)
+            return HTTP1Response(status: 200, body: Data(#"{"channels":\#(String(decoding: try JSONEncoder().encode([random, old]), as: UTF8.self))}"#.utf8))
         }
         if path.hasPrefix("/v0/messaging/channels"), !path.hasPrefix("/v0/messaging/channels/") { return HTTP1Response(status: 200, body: Self.channels) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
@@ -164,6 +187,13 @@ final class MentionsHarness {
                 if arguments.contains("-pick") {
                     _ = channel.agentInputCardShouldInsertNewline(channel.card)
                     try? await Task.sleep(for: .milliseconds(500))
+                }
+                if arguments.contains("-send") {
+                    channel.card.textView.insertText("and Kirill can you check?")
+                    channel.agentInputCardDidPressSend(channel.card)
+                    try? await Task.sleep(for: .seconds(2))
+                    channel.card.blur()
+                    try? await Task.sleep(for: .milliseconds(800))
                 }
                 if let name = value("-snapshot") { snapshot(window, name: name) }
                 print("MENTIONS ready draft=\(channel.card.text)")

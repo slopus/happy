@@ -357,7 +357,7 @@ public enum MessagingRules {
     }
 
     /// The channels a `#` names (never a DM, never archived): the joined
-    /// ones, then the public ones browsed, each once.
+    /// ones, then every other public one on the server, each once.
     public static func mentionable(_ state: MessagingLibrary.State) -> [MessagingWire.Channel] {
         var seen: Set<String> = []
         let all = state.channels.map(\.channel) + state.browsed

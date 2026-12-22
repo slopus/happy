@@ -62,8 +62,10 @@ public actor MessagingLibrary {
         public var failed = false
         /// Everyone the rows and transcripts name, by ID.
         public var people: [String: TeamUser] = [:]
-        /// The public channels last browsed (`browse`), joined or not: what
-        /// a `#` offers after the joined ones. Not kept between launches.
+        /// Every public channel on the server, as last read (`browse`,
+        /// `readPublic`), joined or not: what a `#` offers after the joined
+        /// ones, and what names a channel link. Kept while the app runs,
+        /// not between launches.
         public var browsed: [MessagingWire.Channel] = []
 
         public init() {}
@@ -89,6 +91,9 @@ public actor MessagingLibrary {
     private var channelReads: Set<String> = []
     private var readChannelAgain: Set<String> = []
     private var peopleAsked: Set<String> = []
+    /// The public channels' read in flight, and when the last one ended.
+    private var publicRead: Task<Void, Never>?
+    private var publicReadAt: Date?
     /// Who the person is: their own messages aren't unread.
     public private(set) var me: String?
     private nonisolated let feeds = FeedRegistry()
@@ -559,8 +564,22 @@ public actor MessagingLibrary {
         (try? await routes.channelMentionsOffered()) ?? false
     }
 
+    /// Reads every public channel on the server, for `#` and channel links:
+    /// the first time, and again when a `#` starts and the last read is
+    /// over a minute old. One read at a time, which every caller waits on;
+    /// a failure keeps what was read.
+    public func readPublic() async {
+        if let publicRead { return await publicRead.value }
+        guard state.available, publicReadAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return }
+        let read = Task { _ = try? await browse() }
+        publicRead = read
+        await read.value
+        publicRead = nil
+    }
+
     public func browse() async throws -> [MessagingWire.Channel] {
         let list = try await routes.browseChannels()
+        publicReadAt = Date()
         let browsed = list.filter { $0.kind == .channel && $0.visibility == .public && $0.archivedAt == nil }
         if browsed != state.browsed {
             state.browsed = browsed
