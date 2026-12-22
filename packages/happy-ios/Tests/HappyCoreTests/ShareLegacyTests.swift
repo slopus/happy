@@ -24,6 +24,24 @@ final class ShareLegacyTests: XCTestCase {
         return draft
     }
 
+    func testRelayCountsTheEncryptedFileAndKeepsTheText() async throws {
+        let http = Relay(), store = KeychainShareAccessStore(backend: AccountsKeychain())
+        let relay = connection(http, store)
+        let rules = try await relay.rules(for: "session")
+        var message = ShareDraft()
+        message.text = "Check this"
+        let limit = 10 * 1024 * 1024 - 40
+        let file = TestScratch.directory.appendingPathComponent("missing.mov")
+        message.add(.init(fileURL: file, name: "large.mov", mimeType: "video/quicktime", size: limit + 1))
+        message.add(.init(fileURL: file, name: "fits.mov", mimeType: "video/quicktime", size: limit))
+        let plan = rules.plan(message)
+        XCTAssertEqual(plan.accepted.map(\.name), ["fits.mov"])
+        XCTAssertEqual(plan.rejected.map(\.name), ["large.mov"])
+        XCTAssertTrue(plan.shouldSendText)
+        do { try await LegacyShare.Sender(relay).send(message, to: "session"); XCTFail("oversized send") }
+        catch SendingError.unsupportedAttachments {}
+    }
+
     func testUnsupportedFileKeepsTextAndAnArchivedSessionCannotReceiveIt() async throws {
         let http = Relay(), store = KeychainShareAccessStore(backend: AccountsKeychain())
         let relay = connection(http, store)
