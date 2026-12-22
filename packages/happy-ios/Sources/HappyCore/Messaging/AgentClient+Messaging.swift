@@ -150,13 +150,23 @@ extension AgentClient {
 
     /// Sends a message under the client's own `id`, so a retry after a lost
     /// answer is the same message. `mentionsChannel`: its `@channel`
-    /// mentions every member but the writer.
-    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message {
+    /// mentions every member but the writer. `replyToId`: the message of
+    /// the same channel it answers.
+    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         var body: [String: JSONValue] = ["id": .string(id), "text": .string(text), "mutationId": .string(mutationId)]
         if !mentions.isEmpty { body["mentions"] = .array(mentions.map(JSONValue.string)) }
         if mentionsChannel { body["mentionsChannel"] = .bool(true) }
         if !attachments.isEmpty { body["attachments"] = try JSONValue.decode(JSONEncoder().encode(attachments)) }
-        return try await messagingValue(MessagingWire.Message.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body), key: "message")
+        if let replyToId { body["replyToId"] = .string(replyToId) }
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body))
+    }
+
+    /// Forwards `source` into `channelId` under the client's own `id`: the
+    /// server copies its words, files and cards, and takes nothing else with it.
+    public func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
+        let body: JSONValue = .object(["id": .string(id), "mutationId": .string(mutationId),
+                                       "forward": .object(["channelId": .string(source.channelId), "messageId": .string(source.messageId)])])
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: body)
     }
 
     /// Whether the server takes `@channel` (`capabilities.channelMentions`).
@@ -164,15 +174,15 @@ extension AgentClient {
         try await served()["capabilities"]?["channelMentions"]?.boolValue == true
     }
 
-    public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message {
+    public func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         let body: JSONValue = .object(["text": .string(text), "mentions": .array(mentions.map(JSONValue.string)), "mutationId": .string(mutationId)])
-        return try await messagingValue(MessagingWire.Message.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
-                                        json: body, ifMatch: version, key: "message")
+        return try await messagingValue(MessagingWire.MessageAnswer.self, "PATCH", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
+                                        json: body, ifMatch: version)
     }
 
-    public func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message {
-        try await messagingValue(MessagingWire.Message.self, "DELETE", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
-                                 ifMatch: version, key: "message")
+    public func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer {
+        try await messagingValue(MessagingWire.MessageAnswer.self, "DELETE", "/channels/\(Self.escape(channelId))/messages/\(Self.escape(messageId))",
+                                 ifMatch: version)
     }
 
     public func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState {

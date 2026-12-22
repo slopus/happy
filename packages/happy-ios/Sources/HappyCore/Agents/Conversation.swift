@@ -139,12 +139,39 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var byAgent: Bool
         /// Its words on one line; empty when it isn't held or has none.
         public var text: String
+        /// Its first picture or recording, small beside its words.
+        public var media: Media?
+        /// It was deleted: `text` says so, and a tap goes nowhere.
+        public var deleted: Bool
 
-        public init(messageId: String, author: String?, byAgent: Bool = false, text: String) {
+        public init(messageId: String, author: String?, byAgent: Bool = false, text: String, media: Media? = nil, deleted: Bool = false) {
+            self.media = media
+            self.deleted = deleted
             self.messageId = messageId
             self.author = author
             self.byAgent = byAgent
             self.text = text
+        }
+    }
+
+    /// Where a channel's forwarded message came from, said over it.
+    public struct Forwarded: Equatable, Sendable {
+        /// Who wrote the original, by user ID.
+        public var author: String
+        /// A member's @happy agent wrote it, for `author`.
+        public var byAgent: Bool
+        /// The original, where it was in a public channel: a tap goes there.
+        public var channelId: String?
+        public var messageId: String?
+        /// That channel's name, where the reader's phone knows it.
+        public var channelName: String?
+
+        public init(author: String, byAgent: Bool = false, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil) {
+            self.author = author
+            self.byAgent = byAgent
+            self.channelId = channelId
+            self.messageId = messageId
+            self.channelName = channelName
         }
     }
 
@@ -228,6 +255,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// How its turn ended, said at the foot of its bubble: the planner's
     /// (Always use bubbles), in place of the turn's own row for it.
     public var ended: TurnEnd? { didSet { revision = 0 } }
+    /// A forwarded message's original, named over it.
+    public var forwarded: Forwarded? { didSet { revision = 0 } }
 
     /// One emoji's chip: how many, and whether the reader is among them.
     public struct Reaction: Equatable, Sendable {
@@ -280,7 +309,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
-            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended
+            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
 
     /// Stamps unique across the app, so items of two conversations are never

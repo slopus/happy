@@ -72,9 +72,9 @@ final class ChannelMentionsTests: XCTestCase {
         let client = AgentClient(transport: transport, token: "t", signsIn: true)
         let offered = try await client.channelMentionsOffered()
         XCTAssertTrue(offered)
-        let message = try await client.postMessage("c", id: "m", text: "@channel", mentions: [], mentionsChannel: true, attachments: [], mutationId: "u")
-        XCTAssertTrue(message.mentionsChannel)
-        _ = try await client.postMessage("c", id: "m2", text: "hi", mentions: [], mentionsChannel: false, attachments: [], mutationId: "u2")
+        let message = try await client.postMessage("c", id: "m", text: "@channel", mentions: [], mentionsChannel: true, attachments: [], replyToId: nil, mutationId: "u")
+        XCTAssertTrue(message.message.mentionsChannel)
+        _ = try await client.postMessage("c", id: "m2", text: "hi", mentions: [], mentionsChannel: false, attachments: [], replyToId: nil, mutationId: "u2")
         let bodies = await transport.bodies
         XCTAssertEqual(bodies[1]["mentionsChannel"], .bool(true))
         XCTAssertNil(bodies[2]["mentionsChannel"], "left out when no")
