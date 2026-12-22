@@ -113,10 +113,13 @@ class AutomataAppServer(private val now: Long) : Transport {
         fun user(m: String, at: Long, words: String) =
             """{"id":"$m","role":"user","createdAt":$at,"status":"accepted","delivery":"queue","mode":null,"runId":null,"metadata":{},"content":[{"type":"text","text":${JsonPrimitive(words)}}]}"""
         fun agent(m: String, at: Long, blocks: String) = """{"id":"$m","role":"agent","createdAt":$at,"metadata":{},"content":[$blocks]}"""
+        fun reply(call: String, words: String) = """{"type":"tool_call","id":"$call","name":"automaton_reply","status":"completed","arguments":{"text":${JsonPrimitive(words)}}}"""
         fun run(messages: String) = """{"runs":[{"id":"run-$id","status":"completed","startedAt":${now - 400_000},"endedAt":${now - 340_000},"reason":"completed","messages":[$messages]}],"hasMore":false}"""
         if (id == AutomataFixtures.SCOUT_AGENT) return run(
             user("s1", now - 400_000, "Watch for new competitors in Berlin.") + "," + agent("s2", now - 395_000,
-                """{"type":"text","text":"Hidden: words outside a reply."},{"type":"tool_call","id":"c1","name":"automaton_reply","status":"completed","arguments":{"text":"Watching. I need a **Crunchbase key** to go further."}}"""),
+                """{"type":"text","text":"Hidden: words outside a reply."},{"type":"tool_call","id":"c1","name":"automaton_reply","status":"completed","arguments":{"text":"Watching. I need a **Crunchbase key** to go further."}}""") + "," + agent("s3", now - 390_000, reply("c2", LONG)) + "," +
+                agent("s4", now - 385_000, reply("c3", "That's everything for today.")) + "," + user("s5", now - 380_000, "Thanks!") + "," +
+                agent("s6", now - 375_000, reply("c4", "Any time.")),
         )
         return run(
             user("t1", now - 400_000, "The checkout total is wrong when a coupon is applied. Can you fix it?") + "," + agent("t2", now - 395_000,
@@ -160,6 +163,8 @@ class AutomataAppServer(private val now: Long) : Transport {
     override suspend fun close() {}
 
     companion object {
+        /** A long reply: paragraphs, a list, a table wider than a phone, a quote, code and struck words. */
+        private const val LONG = "## Berlin, this week\n\nThree companies are new since Monday. Two of them sell to the same teams we do, and one has already hired away an engineer who used to maintain the open-source client that most of our early customers started with.\n\n1. **Northlight** raised a seed round and opened a waitlist.\n2. **Kestrel Labs** ships a desktop app; ~~no mobile~~ mobile is in beta.\n3. **Fernweg** is still two people and a landing page.\n\n| Company | Founded | Team | Funding | What they say they do |\n|---|---|---|---|---|\n| Northlight | 2026 | 9 | 4.2M seed | Shared agents for product teams |\n| Kestrel Labs | 2025 | 14 | 11M series A | A desktop for coding agents |\n\n> We think every team will have more agents than people.\n\nI check them with `scout watch --city berlin`:\n\n```sh\nscout watch --city berlin --every 6h\n```"
         const val INSTANCE = "acmeautomatafixture00001"
         const val ME = "u1"
         private const val ADA = "u2"
