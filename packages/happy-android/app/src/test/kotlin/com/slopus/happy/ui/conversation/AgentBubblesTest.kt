@@ -158,6 +158,38 @@ class AgentBubblesTest {
         shot("bubbles-open-dark")
     }
 
+    private val code = "Now it waits for the session:\n\n```ts\nawait setSession(token)\nredirect(next)\n```\n\n> Ship it once the tests pass.\n\n[The auth docs](https://example.com) say the same."
+
+    /** Two turns as Group tool calls draws them: one over, one still working. */
+    private val grouped: List<ConversationRow> = run {
+        val calls = turn.filterIsInstance<ConversationRow.Tool>().map { it.tool }
+        built(Message("m1", "user", written, listOf(Block.Text("Can you fix the login redirect?")))) +
+            built(Message("m2", "agent", written, listOf(Block.Text("I'll follow the redirect first.")))) +
+            ConversationRow.Section("m3:0", calls, live = false, durationMs = 38_000) +
+            built(Message("m4", "agent", written, listOf(Block.Text(code)))) +
+            ConversationRow.TurnEnd("r1:status", "r1", "completed", 42_000, 3, code) +
+            built(Message("m5", "user", written, listOf(Block.Text("Run the tests")))) +
+            ConversationRow.Section("m6:0", built(Message("m6", "agent", written, listOf(Block.ToolCall("c5", "exec_command", "running", Presentation.Command("npm test", null))))).filterIsInstance<ConversationRow.Tool>().map { it.tool }, live = true, durationMs = null)
+    }.asReversed()
+
+    @Test fun `a section is a bubble as wide as it says, the widest while live`() {
+        rule.mainClock.autoAdvance = false
+        show(rows = grouped)
+        rule.mainClock.advanceTimeBy(1_000)
+        val work = all(AgentBubbleTags.WORK)
+        assertEquals(2, work.size)
+        assertTrue("over, it hugs", work[0].right < (PHONE_WIDTH - 40).dp)
+        assertDp("live, the widest", (PHONE_WIDTH - 12).dp, work[1].right)
+        shot("bubbles-sections-light")
+    }
+
+    @Test fun `sections, dark`() {
+        rule.mainClock.autoAdvance = false
+        show(rows = grouped, dark = true)
+        rule.mainClock.advanceTimeBy(1_000)
+        shot("bubbles-sections-dark")
+    }
+
     /** A bubble's own fill, clear of its corners, edge and words. */
     private fun fill(tag: String): Int {
         val image = rule.onAllNodesWithTag(tag, useUnmergedTree = true)[0].captureToImage().asAndroidBitmap()
