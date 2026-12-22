@@ -382,6 +382,10 @@ public actor MessagingLibrary {
             return true
         case .reread: load()
         case .readChannel(let id): readChannel(id)
+        case .changedReading(let list, let id):
+            state.channels = list
+            readChannel(id)
+            return true
         }
         return false
     }
@@ -391,28 +395,6 @@ public actor MessagingLibrary {
     /// The account's feed for this channel, shared by the transcript and outbox.
     public nonisolated func feed(for channelId: String) -> ChannelFeed {
         feeds.feed(channelId) { ChannelFeed(channelId: channelId, routes: routes, library: self, keep: keep) }
-    }
-
-    /// Sends `forward` to the chats it hasn't reached yet, each on its own
-    /// and all at once: its comment, where it has one, as an ordinary
-    /// message first, then the message forwarded. What each chat answers
-    /// is laid into its transcript where that is held. The result says
-    /// which are done; those that failed go again under the same IDs.
-    public func forward(_ forward: MessageForward) async -> MessageForward {
-        let routes = routes
-        var next = forward
-        await withTaskGroup(of: (MessageForward.Target, [MessagingWire.MessageAnswer]).self) { group in
-            for target in forward.targets where !target.done {
-                group.addTask { await forward.send(to: target, through: routes) }
-            }
-            for await (target, answers) in group {
-                if let index = next.targets.firstIndex(where: { $0.channelId == target.channelId }) { next.targets[index] = target }
-                if let feed = feeds.existing(target.channelId) {
-                    for answer in answers { await feed.posted(answer) }
-                }
-            }
-        }
-        return next
     }
 
     /// Read up to `seq`, shown at once.

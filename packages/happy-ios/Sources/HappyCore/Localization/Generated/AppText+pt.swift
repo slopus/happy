@@ -6526,14 +6526,16 @@ extension PortugueseText {
         "Encaminhada de \(name) em #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Encaminhar para…" }
-    public var native_messaging_addMessage: String { "Adicionar uma mensagem" }
     public var native_messaging_searchChats: String { "Buscar conversas" }
-    public var native_messaging_noChatsMatch: String { "Nenhuma conversa corresponde à sua busca." }
-    public var native_messaging_noChats: String { "Você ainda não participa de nenhuma conversa." }
-    public var native_messaging_forwarded: String { "Encaminhada" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Não foi possível encaminhar para \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "A encaminhar de \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Toque em Encaminhar para tentar novamente." }
-    public var native_messaging_forwardSourceDeleted: String { "A mensagem foi excluída e não pode ser encaminhada." }
+    public var native_messaging_cancelForward: String { "Cancelar encaminhamento" }
+    public var native_messaging_messageDeleted: String { "A mensagem foi eliminada." }
+    public var native_chatPicker_nothingFound: String { "Nenhum chat encontrado" }
+    public var native_chatPicker_pinned: String { "Fixados" }
+    public var native_chatPicker_recent: String { "Recentes" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

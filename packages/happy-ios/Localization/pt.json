@@ -4564,12 +4564,12 @@
   "native.messaging.forwardedFrom": "Encaminhada de ${name}",
   "native.messaging.forwardedFromIn": "Encaminhada de ${name} em #${channel}",
   "native.messaging.forwardTo": "Encaminhar para…",
-  "native.messaging.addMessage": "Adicionar uma mensagem",
   "native.messaging.searchChats": "Buscar conversas",
-  "native.messaging.noChatsMatch": "Nenhuma conversa corresponde à sua busca.",
-  "native.messaging.noChats": "Você ainda não participa de nenhuma conversa.",
-  "native.messaging.forwarded": "Encaminhada",
-  "native.messaging.forwardFailed": "Não foi possível encaminhar para ${chats}",
-  "native.messaging.forwardFailedBody": "Toque em Encaminhar para tentar novamente.",
-  "native.messaging.forwardSourceDeleted": "A mensagem foi excluída e não pode ser encaminhada."
+  "native.messaging.forwardingFrom": "A encaminhar de ${name}",
+  "native.messaging.cancelForward": "Cancelar encaminhamento",
+  "native.messaging.messageDeleted": "A mensagem foi eliminada.",
+  "native.chatPicker.nothingFound": "Nenhum chat encontrado",
+  "native.chatPicker.pinned": "Fixados",
+  "native.chatPicker.recent": "Recentes",
+  "native.chatPicker.line": "${name}: ${words}"
 }

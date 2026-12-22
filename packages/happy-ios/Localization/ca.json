@@ -4554,12 +4554,12 @@
   "native.messaging.forwardedFrom": "Reenviat de ${name}",
   "native.messaging.forwardedFromIn": "Reenviat de ${name} a #${channel}",
   "native.messaging.forwardTo": "Reenvia a…",
-  "native.messaging.addMessage": "Afegeix un missatge",
   "native.messaging.searchChats": "Cerca xats",
-  "native.messaging.noChatsMatch": "Cap xat coincideix amb la cerca.",
-  "native.messaging.noChats": "Encara no ets a cap xat.",
-  "native.messaging.forwarded": "Reenviat",
-  "native.messaging.forwardFailed": "No s’ha pogut reenviar a ${chats}",
-  "native.messaging.forwardFailedBody": "Toca Reenvia per tornar-ho a provar.",
-  "native.messaging.forwardSourceDeleted": "El missatge s’ha esborrat i no es pot reenviar."
+  "native.messaging.forwardingFrom": "Reenviant de ${name}",
+  "native.messaging.cancelForward": "Cancel·la el reenviament",
+  "native.messaging.messageDeleted": "El missatge s’ha suprimit.",
+  "native.chatPicker.nothingFound": "No s’ha trobat cap xat",
+  "native.chatPicker.pinned": "Fixats",
+  "native.chatPicker.recent": "Recents",
+  "native.chatPicker.line": "${name}: ${words}"
 }

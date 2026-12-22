@@ -6526,14 +6526,16 @@ extension KoreanText {
         "#\(channel)의 \(name)에게서 전달됨"
     }
     public var native_messaging_forwardTo: String { "전달 대상…" }
-    public var native_messaging_addMessage: String { "메시지 추가" }
     public var native_messaging_searchChats: String { "채팅 검색" }
-    public var native_messaging_noChatsMatch: String { "검색과 일치하는 채팅이 없습니다." }
-    public var native_messaging_noChats: String { "아직 참여 중인 채팅이 없습니다." }
-    public var native_messaging_forwarded: String { "전달했습니다" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "\(chats)에 전달하지 못했습니다"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "\(name) 님의 메시지 전달"
     }
-    public var native_messaging_forwardFailedBody: String { "다시 시도하려면 전달을 탭하세요." }
-    public var native_messaging_forwardSourceDeleted: String { "메시지가 삭제되어 전달할 수 없습니다." }
+    public var native_messaging_cancelForward: String { "전달 취소" }
+    public var native_messaging_messageDeleted: String { "메시지가 삭제되었습니다." }
+    public var native_chatPicker_nothingFound: String { "채팅을 찾을 수 없음" }
+    public var native_chatPicker_pinned: String { "고정됨" }
+    public var native_chatPicker_recent: String { "최근" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
 }

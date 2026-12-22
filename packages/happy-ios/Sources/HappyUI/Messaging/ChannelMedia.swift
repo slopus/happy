@@ -31,13 +31,17 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     }
 
     private func source(_ file: MessagingWire.File, _ variant: MessagingWire.FileVariant? = nil) -> (String, MediaSource) {
-        ("messaging/\(channelId)/\(file.digest)/\(variant?.rawValue ?? "original")/\(file.photo?.preview?.digest ?? file.video?.poster?.digest ?? "")",
+        let channelId = origins[file.digest] ?? channelId
+        return ("messaging/\(channelId)/\(file.digest)/\(variant?.rawValue ?? "original")/\(file.photo?.preview?.digest ?? file.video?.poster?.digest ?? "")",
          client.messagingMedia(channelId, file: file, variant: variant))
     }
 
     /// The files the transcript shows, by digest, and the sends' files on
     /// this phone by piece ID: what the chat's media keys name.
     var files: [String: MessagingWire.File] = [:]
+    /// The channel a file is read through, by digest, where it isn't this
+    /// one: a message's on its way here from there.
+    var origins: [String: String] = [:]
     var sent: [String: URL] = [:]
     /// Each send's file's digest, by piece ID: the attachment it becomes.
     var digests: [String: String] = [:]
@@ -104,6 +108,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
         } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), cardPictures.contains(digest) {
+            let channelId = origins[digest] ?? channelId
             let source = client.messagingMedia(channelId, digest: digest)
             guard let bytes = try? await library.downloads.data("messaging/\(channelId)/\(digest)/card", source: source) else { return nil }
             image = await Task.detached(priority: .userInitiated) { Images.decode(bytes, maxPixels: pixels) }.value

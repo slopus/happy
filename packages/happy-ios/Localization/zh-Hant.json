@@ -4406,12 +4406,12 @@
   "native.messaging.forwardedFrom": "轉寄自 ${name}",
   "native.messaging.forwardedFromIn": "轉寄自 #${channel} 的 ${name}",
   "native.messaging.forwardTo": "轉寄至…",
-  "native.messaging.addMessage": "新增訊息",
   "native.messaging.searchChats": "搜尋聊天",
-  "native.messaging.noChatsMatch": "沒有符合的聊天。",
-  "native.messaging.noChats": "你尚未加入任何聊天。",
-  "native.messaging.forwarded": "已轉寄",
-  "native.messaging.forwardFailed": "無法轉寄至 ${chats}",
-  "native.messaging.forwardFailedBody": "點一下「轉寄」重試。",
-  "native.messaging.forwardSourceDeleted": "訊息已被刪除，無法轉寄。"
+  "native.messaging.forwardingFrom": "轉寄自 ${name}",
+  "native.messaging.cancelForward": "取消轉寄",
+  "native.messaging.messageDeleted": "訊息已被刪除。",
+  "native.chatPicker.nothingFound": "找不到聊天",
+  "native.chatPicker.pinned": "已釘選",
+  "native.chatPicker.recent": "最近",
+  "native.chatPicker.line": "${name}：${words}"
 }

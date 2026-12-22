@@ -215,71 +215,99 @@ final class MessageRepliesTests: XCTestCase {
     }
 }
 
-/// Forwards to the chats picked: a comment before the message, each chat
-/// on its own, the same IDs however often they are sent.
+/// A forward on its way: what was typed first as a message of its own, then
+/// the message, once each however often they are tried.
 final class MessageForwardTests: XCTestCase {
-    private let source = MessagingWire.ForwardSource(channelId: "c", messageId: "q")
     private func original(_ status: MessagingWire.Message.Status = .active) -> MessagingWire.Message {
         .init(id: "q", channelId: "c", seq: 1, authorUserId: "olga", text: "news", status: status, createdAt: 1)
+    }
+
+    private func feed(_ server: RepliesServer) async -> ChannelFeed {
+        let feed = ChannelFeed.standalone(channelId: "d", routes: AgentClient(transport: server, token: "t", signsIn: true))
+        await feed.start()
+        return feed
+    }
+
+    private func settled(_ feed: ChannelFeed, _ done: (ChannelFeed.State) -> Bool) async -> ChannelFeed.State {
+        for _ in 0..<400 { if done(await feed.current) { break }; try? await Task.sleep(for: .milliseconds(5)) }
+        return await feed.current
     }
 
     func testTheCommentGoesFirstAsAMessageOfItsOwn() async {
         let server = RepliesServer()
         await server.hold(original())
-        let library = MessagingLibrary(routes: AgentClient(transport: server, token: "t", signsIn: true), keep: nil)
-        let sent = await library.forward(MessageForward(source: source, comment: "  look \n", to: ["d"]))
-        XCTAssertEqual(sent.failed, [])
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "look", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.pending.isEmpty }
+        XCTAssertTrue(state.pending.isEmpty)
         let posts = await server.posts
         XCTAssertEqual(posts.map { $0.body["text"]?.stringValue }, ["look", nil])
+        XCTAssertEqual(posts[0].body["id"]?.stringValue, "one")
         XCTAssertNil(posts[0].body["forward"])
-        XCTAssertEqual(posts[1].body["forward"]?["messageId"]?.stringValue, "q")
+        XCTAssertEqual(posts[1].body["forward"], .object(["channelId": .string("c"), "messageId": .string("q")]))
+        XCTAssertNotEqual(posts[1].body["id"], posts[0].body["id"])
     }
 
-    func testABlankCommentIsNotSent() async {
+    func testWithNothingTypedItGoesAloneUnderTheSendsID() async {
         let server = RepliesServer()
         await server.hold(original())
-        let library = MessagingLibrary(routes: AgentClient(transport: server, token: "t", signsIn: true), keep: nil)
-        _ = await library.forward(MessageForward(source: source, comment: " \n", to: ["d"]))
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+        _ = await settled(feed) { $0.pending.isEmpty }
         let posts = await server.posts
-        XCTAssertEqual(posts.count, 1)
+        XCTAssertEqual(posts.map { $0.body["id"]?.stringValue }, ["one"])
+        XCTAssertNotNil(posts.first?.body["forward"])
     }
 
-    func testOnlyWhatFailedGoesAgainUnderTheSameIDs() async {
+    func testAForwardTriedAgainKeepsItsIDsAndNeverRepeatsTheComment() async {
         let server = RepliesServer()
         await server.hold(original())
-        await server.refuseForwards(to: ["e"])
-        let library = MessagingLibrary(routes: AgentClient(transport: server, token: "t", signsIn: true), keep: nil)
-        let first = await library.forward(MessageForward(source: source, comment: "look", to: ["d", "e", "f"]))
-        XCTAssertEqual(first.failed.map(\.channelId), ["e"])
-        XCTAssertEqual(first.failed.first?.failure, .other)
-        XCTAssertEqual(first.failed.first?.commented, true)
+        await server.refuseForwards(to: ["d"])
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "look", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let failed = await settled(feed) { $0.pending.first?.failed == true }
+        XCTAssertEqual(failed.pending.count, 1, "the comment is there")
         await server.refuseForwards(to: [])
-        let before = await server.posts
-        let second = await library.forward(first)
-        XCTAssertEqual(second.failed, [])
-        let again = await server.posts.dropFirst(before.count)
-        XCTAssertEqual(again.map(\.channel), ["e"], "neither the others nor its comment again")
-        XCTAssertEqual(again.first?.body, before.last { $0.channel == "e" }?.body)
+        await feed.retry(failed.pending[0].id)
+        _ = await settled(feed) { $0.pending.isEmpty }
+        let posts = await server.posts
+        XCTAssertEqual(posts.count, 3)
+        XCTAssertEqual(posts[2].body, posts[1].body)
     }
 
-    func testPickingAgainKeepsTheIDsOfWhatWasOnItsWay() {
-        var first = MessageForward(source: source, comment: "look", to: ["d", "e"])
-        first.targets[1].commented = true
-        let same = first.again(comment: "look", to: ["e", "f"])
-        XCTAssertEqual(same.targets.map(\.channelId), ["e", "f"])
-        XCTAssertEqual(same.targets[0], first.targets[1])
-        let reworded = first.again(comment: "see this", to: ["d", "e"])
-        XCTAssertNotEqual(reworded.targets[0].commentId, first.targets[0].commentId, "another comment is another message")
-        XCTAssertEqual(reworded.targets[0].forwardId, first.targets[0].forwardId)
-        XCTAssertEqual(reworded.targets[1], first.targets[1], "its comment is there already")
-    }
-
-    func testADeletedMessageSaysSo() async {
+    func testADeletedMessageGoesSaysSoAndLeavesTheComment() async {
         let server = RepliesServer()
         await server.hold(original(.deleted))
-        let library = MessagingLibrary(routes: AgentClient(transport: server, token: "t", signsIn: true), keep: nil)
-        let sent = await library.forward(MessageForward(source: source, to: ["d"]))
-        XCTAssertEqual(sent.failed.first?.failure, .sourceDeleted)
+        let feed = await feed(server)
+        await feed.send(text: "look", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.forwardDeleted }
+        XCTAssertTrue(state.forwardDeleted)
+        XCTAssertEqual(state.pending, [])
+        XCTAssertEqual(state.messages.map(\.text), ["look"])
+        await feed.saidForwardDeleted()
+        let after = await feed.current
+        XCTAssertFalse(after.forwardDeleted)
+    }
+
+    func testItLandsNamingWhoWroteItFirstAndOnlyAPublicChannel() {
+        let landed = MessageForward(original(), isPublic: false).landed(id: "n", in: "d", by: "me", at: 9)
+        XCTAssertEqual(landed.text, "news")
+        XCTAssertEqual(landed.forwardedFrom, .init(authorUserId: "olga", createdAt: 1))
+        XCTAssertEqual(MessageForward(original(), isPublic: true).landed(id: "n", in: "d", by: "me", at: 9).forwardedFrom?.channelId, "c")
+        let again = MessageForward(landed, isPublic: true).landed(id: "o", in: "e", by: "sam", at: 10)
+        XCTAssertEqual(again.forwardedFrom, landed.forwardedFrom, "a forward of a forward names the first")
+    }
+
+    func testADraftHoldsOneForwardInAReplysPlaceAndKeepsItsWords() async {
+        let drafts = Drafts(offline: nil)
+        await drafts.keepChannel("d", text: "half", mentions: [:], replyTo: original(), at: 5)
+        let forward = MessageForward(original(), isPublic: true)
+        await drafts.attach(forward, toChannel: "d", at: 3)
+        let draft = await drafts.channel("d")
+        XCTAssertEqual(draft?.text, "half")
+        XCTAssertNil(draft?.replyTo)
+        XCTAssertEqual(draft?.forward, forward)
+        XCTAssertEqual(draft?.updatedAt, 6)
     }
 }
 

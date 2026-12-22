@@ -6526,14 +6526,16 @@ extension FrenchText {
         "Transféré de \(name) dans #\(channel)"
     }
     public var native_messaging_forwardTo: String { "Transférer à…" }
-    public var native_messaging_addMessage: String { "Ajouter un message" }
     public var native_messaging_searchChats: String { "Rechercher des discussions" }
-    public var native_messaging_noChatsMatch: String { "Aucune discussion ne correspond à votre recherche." }
-    public var native_messaging_noChats: String { "Vous ne participez encore à aucune discussion." }
-    public var native_messaging_forwarded: String { "Transféré" }
-    public func native_messaging_forwardFailed(chats: String) -> String {
-        "Impossible de transférer à \(chats)"
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Transfert depuis \(name)"
     }
-    public var native_messaging_forwardFailedBody: String { "Touchez Transférer pour réessayer." }
-    public var native_messaging_forwardSourceDeleted: String { "Le message a été supprimé et ne peut pas être transféré." }
+    public var native_messaging_cancelForward: String { "Annuler le transfert" }
+    public var native_messaging_messageDeleted: String { "Le message a été supprimé." }
+    public var native_chatPicker_nothingFound: String { "Aucune discussion trouvée" }
+    public var native_chatPicker_pinned: String { "Épinglées" }
+    public var native_chatPicker_recent: String { "Récentes" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name) : \(words)"
+    }
 }

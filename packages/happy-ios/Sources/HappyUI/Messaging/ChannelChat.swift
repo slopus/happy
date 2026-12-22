@@ -74,23 +74,13 @@ enum ChannelChat {
                 continue
             }
             let deleted = message.status == .deleted
-            var pieces: [ChatItem.Piece] = deleted ? [.text(Strings.Messaging.deleted)] : message.text.isEmpty ? [] : [.text(message.text)]
-            if !deleted {
-                let files = message.attachments.map(media)
-                let visual = files.filter(\.isVisual)
-                if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
-                pieces += files.filter { !$0.isVisual }.map { .file($0) }
-                // An agent's, and a person's forward of one.
-                pieces += embeds(message)
-            }
+            let pieces = deleted ? [.text(Strings.Messaging.deleted)] : pieces(message)
             // A member's agent's message is Happy's, in the agent's own words (Markdown).
             var item = ChatItem(id: message.id, role: message.isAgent ? .agent : .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
             item.agentOwner = message.agent?.ownerUserId
             if !deleted {
                 item.replyTo = message.replyToId.map { quote($0, held[$0], references: references) }
-                item.forwarded = message.forwardedFrom.map { from in
-                    ChatItem.Forwarded(author: from.authorUserId, byAgent: from.agent != nil, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
-                }
+                item.forwarded = message.forwardedFrom.map { forwarded($0, channels: channels) }
             }
             // The server holds it: one check, two once read where receipts say so.
             if message.isOwn(me) { item.receipt = deleted ? .sent : receipts?[message.id] ?? .sent }
@@ -117,7 +107,9 @@ enum ChannelChat {
         for pending in feed.pending {
             dayPill(pending.createdAt, before: pending.id)
             if let lastTime, !MessagingRules.sameDay(lastTime, pending.createdAt, calendar: calendar) { lastAuthor = nil }
-            var pieces: [ChatItem.Piece] = pending.text.isEmpty ? [] : [.text(pending.text)]
+            // A forward shows as it will land, before the server has it.
+            let landed = pending.forward?.landed(id: pending.id, in: "", by: me ?? "", at: pending.createdAt)
+            var pieces: [ChatItem.Piece] = landed.map { Self.pieces($0) } ?? (pending.text.isEmpty ? [] : [.text(pending.text)])
             pieces += (pending.files ?? []).map { file in
                 // Its size and blur as measured when it was prepared; a
                 // draft from an older build reads its header (a recording's
@@ -130,6 +122,7 @@ enum ChannelChat {
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
             item.replyTo = pending.replyToId.map { quote($0, held[$0], references: references) }
+            item.forwarded = landed?.forwardedFrom.map { forwarded($0, channels: channels) }
             item.mentions = pending.mentions
             item.mentionsChannel = pending.mentionsChannel == true
             item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - (lastTime ?? 0) <= MessagingRules.groupWindow
@@ -143,6 +136,21 @@ enum ChannelChat {
             items[index].endsRun = index + 1 == items.count || !items[index + 1].continues
         }
         return items
+    }
+
+    /// What a message says: its words, pictures, files and cards.
+    nonisolated static func pieces(_ message: MessagingWire.Message) -> [ChatItem.Piece] {
+        var pieces: [ChatItem.Piece] = message.text.isEmpty ? [] : [.text(message.text)]
+        let files = message.attachments.map(media)
+        let visual = files.filter(\.isVisual)
+        if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
+        pieces += files.filter { !$0.isVisual }.map { .file($0) }
+        // An agent's, and a person's forward of one.
+        return pieces + embeds(message)
+    }
+
+    nonisolated static func forwarded(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String]) -> ChatItem.Forwarded {
+        ChatItem.Forwarded(author: from.authorUserId, byAgent: from.agent != nil, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
     }
 
     /// What an agent's message carries besides its words and files, as the

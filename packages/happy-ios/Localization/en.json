@@ -9666,32 +9666,38 @@
   },
   "native.messaging.forwardTo": {
     "t": "Forward to…",
-    "note": "Title of the sheet that picks the chats a message is forwarded to."
-  },
-  "native.messaging.addMessage": {
-    "t": "Add a message",
-    "note": "Placeholder of the optional message sent along with a forwarded one."
+    "note": "Title of the sheet that picks the chat a message is forwarded to."
   },
   "native.messaging.searchChats": {
     "t": "Search chats",
     "note": "Search field placeholder: channels and direct messages."
   },
-  "native.messaging.noChatsMatch": "No chats match your search.",
-  "native.messaging.noChats": {
-    "t": "You aren’t in any chats yet.",
-    "note": "In the sheet that picks chats to forward to, when the person has none."
+  "native.messaging.forwardingFrom": {
+    "t": "Forwarding from ${name}",
+    "note": "Over the message field while a message waits to be forwarded. name is who wrote it, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any name in its base form."
   },
-  "native.messaging.forwarded": {
-    "t": "Forwarded",
-    "note": "Short confirmation once a message was forwarded."
+  "native.messaging.cancelForward": {
+    "t": "Cancel forward",
+    "note": "VoiceOver label of the button that closes the “Forwarding from” bar."
   },
-  "native.messaging.forwardFailed": {
-    "t": "Couldn’t forward to ${chats}",
-    "note": "Alert title. chats is a list of channels and people already joined (“# design and Olga”). They can't be inflected."
+  "native.messaging.messageDeleted": {
+    "t": "The message was deleted.",
+    "note": "Said when a message to be forwarded was deleted by its author meanwhile."
   },
-  "native.messaging.forwardFailedBody": {
-    "t": "Tap Forward to try again.",
-    "note": "Under “Couldn’t forward to …”. Forward is the button’s own label."
+  "native.chatPicker.nothingFound": {
+    "t": "No chats found",
+    "note": "In the sheet that picks a chat, when the search finds nothing."
   },
-  "native.messaging.forwardSourceDeleted": "The message was deleted, so it can’t be forwarded."
+  "native.chatPicker.pinned": {
+    "t": "Pinned",
+    "note": "Heading over the pinned chats, in the sheet that picks a chat."
+  },
+  "native.chatPicker.recent": {
+    "t": "Recent",
+    "note": "Heading over the recent chats, in the sheet that picks a chat."
+  },
+  "native.chatPicker.line": {
+    "t": "${name}: ${words}",
+    "note": "A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's."
+  }
 }

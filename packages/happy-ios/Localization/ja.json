@@ -4408,12 +4408,12 @@
   "native.messaging.forwardedFrom": "${name} からの転送",
   "native.messaging.forwardedFromIn": "#${channel} の ${name} からの転送",
   "native.messaging.forwardTo": "転送先…",
-  "native.messaging.addMessage": "メッセージを追加",
   "native.messaging.searchChats": "チャットを検索",
-  "native.messaging.noChatsMatch": "一致するチャットがありません。",
-  "native.messaging.noChats": "まだどのチャットにも参加していません。",
-  "native.messaging.forwarded": "転送しました",
-  "native.messaging.forwardFailed": "${chats} に転送できませんでした",
-  "native.messaging.forwardFailedBody": "もう一度試すには「転送」をタップしてください。",
-  "native.messaging.forwardSourceDeleted": "メッセージが削除されたため、転送できません。"
+  "native.messaging.forwardingFrom": "${name}から転送",
+  "native.messaging.cancelForward": "転送をキャンセル",
+  "native.messaging.messageDeleted": "メッセージは削除されました。",
+  "native.chatPicker.nothingFound": "チャットが見つかりません",
+  "native.chatPicker.pinned": "ピン留め",
+  "native.chatPicker.recent": "最近",
+  "native.chatPicker.line": "${name}: ${words}"
 }

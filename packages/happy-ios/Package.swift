@@ -41,7 +41,9 @@ let package = Package(
         // The app itself. xtool expects this to be the product it packages.
         .library(name: "HappyApp", targets: ["HappyApp"]),
         // Everything the app is built from, for the XcodeGen app target.
-        .library(name: "HappyKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyAnalytics", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyUI"]),
+        .library(name: "HappyKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyAnalytics", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker", "HappyUI"]),
+        // What the share extension links: the chat picker and nothing of HappyUI.
+        .library(name: "HappyPickerKit", targets: ["HappyWire", "HappyCore", "HappyLayout", "HappyIcons", "HappyDrawing", "HappyPicker"]),
         .library(name: "HappyGuestKit", targets: ["HappyGuest", "HappyGuestUI"]),
         // Native platform shells share services/models, never UI frameworks.
         .library(name: "HappyClientKit", targets: ["HappyCrypto", "HappyWire", "HappyStore", "HappyCore", "HappyLayout", "HappyIcons"]),
@@ -129,9 +131,15 @@ let package = Package(
             resources: [.process("Resources")]
         ),
         .target(
+            // The chat picker (`ChatPickerViewController`), extension-safe
+            // as HappyDrawing is.
+            name: "HappyPicker",
+            dependencies: ["HappyCore", "HappyWire", "HappyLayout", "HappyDrawing"]
+        ),
+        .target(
             name: "HappyUI",
             dependencies: [
-                "HappyDrawing", "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
+                "HappyDrawing", "HappyPicker", "HappyCore", "HappyAnalytics", "HappyCrypto", "HappyWire", "HappyStore", "HappyLayout", "HappyIcons",
                 .product(name: "HappyPrism", package: "happy-prism", condition: .when(platforms: [.iOS])),
                 .product(name: "ElevenLabs", package: "elevenlabs-swift-sdk", condition: .when(platforms: [.iOS])),
                 .product(name: "UltraView", package: "ultraview", condition: .when(platforms: [.iOS])),
