@@ -6538,4 +6538,32 @@ extension KoreanText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "보낼 곳…" }
+    public var native_share_openHappy: String { "먼저 Happy를 여세요" }
+    public var native_share_openHappyBody: String { "Happy를 연 다음 여기로 돌아와 다시 시도를 탭하세요. 공유하려는 내용은 그대로 있습니다." }
+    public var native_share_signIn: String { "먼저 Happy에 로그인하세요" }
+    public var native_share_signInBody: String { "Happy를 열고 로그인한 다음 여기로 돌아와 다시 시도를 탭하세요." }
+    public var native_share_unavailable: String { "여기서는 공유할 수 없습니다" }
+    public var native_share_unavailableBody: String { "다른 앱에서 공유한 내용은 Happy Cloud 서버에서만 받을 수 있습니다." }
+    public var native_share_nothing: String { "Happy에서 열 수 없습니다." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): 사진은 최대 \(TextNumber.format(maxMb, "ko"))MB까지 가능합니다"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): 파일은 최대 \(TextNumber.format(maxMb, "ko"))MB까지 가능합니다"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): 읽을 수 없습니다"
+    }
+    public var native_share_item: String { "항목" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "제외됨: \(TextNumber.format(count, "ko"))개. 메시지 하나에 첨부 파일을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다."
+    }
+    public var native_share_message: String { "메시지" }
+    public var native_share_failed: String { "보내지 못했습니다. 연결을 확인하고 다시 시도하세요." }
+    public var native_share_refused: String { "보내지 못했습니다. 이 채팅에 더 이상 접근할 수 없을 수 있습니다." }
+    public var native_share_tryAgain: String { "다시 시도" }
+    public func native_share_remove(name: String) -> String {
+        "\(name) 제거"
+    }
 }

@@ -6538,4 +6538,32 @@ extension PortugueseText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Enviar para…" }
+    public var native_share_openHappy: String { "Abra o Happy primeiro" }
+    public var native_share_openHappyBody: String { "Abra o Happy, volte aqui e toque em Tentar novamente. O que você está compartilhando continua aqui." }
+    public var native_share_signIn: String { "Entre no Happy primeiro" }
+    public var native_share_signInBody: String { "Abra o Happy e entre, depois volte aqui e toque em Tentar novamente." }
+    public var native_share_unavailable: String { "O compartilhamento não está disponível aqui" }
+    public var native_share_unavailableBody: String { "Só os servidores do Happy Cloud recebem o que você compartilha de outros apps." }
+    public var native_share_nothing: String { "O Happy não consegue abrir isto." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): as fotos podem ter no máximo \(TextNumber.format(maxMb, "pt")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): os arquivos podem ter no máximo \(TextNumber.format(maxMb, "pt")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): não foi possível ler"
+    }
+    public var native_share_item: String { "Item" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Fora da mensagem: \(TextNumber.format(count, "pt")). Uma mensagem aceita no máximo \(TextNumber.format(max, "pt")) anexos."
+    }
+    public var native_share_message: String { "Mensagem" }
+    public var native_share_failed: String { "Não enviado. Verifique sua conexão e tente novamente." }
+    public var native_share_refused: String { "Não enviado. Talvez você não tenha mais acesso a esta conversa." }
+    public var native_share_tryAgain: String { "Tentar novamente" }
+    public func native_share_remove(name: String) -> String {
+        "Remover \(name)"
+    }
 }

@@ -6538,4 +6538,32 @@ extension PolishText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "Wyślij do…" }
+    public var native_share_openHappy: String { "Najpierw otwórz Happy" }
+    public var native_share_openHappyBody: String { "Otwórz Happy, wróć tutaj i stuknij Spróbuj ponownie. To, co udostępniasz, zostanie tutaj." }
+    public var native_share_signIn: String { "Najpierw zaloguj się do Happy" }
+    public var native_share_signInBody: String { "Otwórz Happy i zaloguj się, a potem wróć tutaj i stuknij Spróbuj ponownie." }
+    public var native_share_unavailable: String { "Udostępnianie nie jest tu dostępne" }
+    public var native_share_unavailableBody: String { "Tylko serwery Happy Cloud przyjmują to, co udostępniasz z innych aplikacji." }
+    public var native_share_nothing: String { "Happy nie może tego otworzyć." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): zdjęcia mogą mieć najwyżej \(TextNumber.format(maxMb, "pl")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): pliki mogą mieć najwyżej \(TextNumber.format(maxMb, "pl")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): nie udało się odczytać"
+    }
+    public var native_share_item: String { "Element" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Pominięto: \(TextNumber.format(count, "pl")). Wiadomość mieści najwyżej \(TextNumber.format(max, "pl")) załączników."
+    }
+    public var native_share_message: String { "Wiadomość" }
+    public var native_share_failed: String { "Nie wysłano. Sprawdź połączenie i spróbuj ponownie." }
+    public var native_share_refused: String { "Nie wysłano. Możliwe, że nie masz już dostępu do tego czatu." }
+    public var native_share_tryAgain: String { "Spróbuj ponownie" }
+    public func native_share_remove(name: String) -> String {
+        "Usuń \(name)"
+    }
 }

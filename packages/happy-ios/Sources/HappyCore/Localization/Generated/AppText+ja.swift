@@ -6538,4 +6538,32 @@ extension JapaneseText {
     public func native_chatPicker_line(name: String, words: String) -> String {
         "\(name): \(words)"
     }
+    public var native_share_sendTo: String { "送信先…" }
+    public var native_share_openHappy: String { "先にHappyを開いてください" }
+    public var native_share_openHappyBody: String { "Happyを開いてからここに戻り、「再試行」をタップしてください。共有する内容はここに残ります。" }
+    public var native_share_signIn: String { "先にHappyにサインインしてください" }
+    public var native_share_signInBody: String { "Happyを開いてサインインしてからここに戻り、「再試行」をタップしてください。" }
+    public var native_share_unavailable: String { "ここでは共有できません" }
+    public var native_share_unavailableBody: String { "ほかのアプリからの共有を受け取れるのはHappy Cloudのサーバーだけです。" }
+    public var native_share_nothing: String { "Happyでは開けません。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：写真は\(TextNumber.format(maxMb, "ja")) MBまでです"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：ファイルは\(TextNumber.format(maxMb, "ja")) MBまでです"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：読み込めませんでした"
+    }
+    public var native_share_item: String { "項目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "含まれない項目：\(TextNumber.format(count, "ja"))件。1件のメッセージに添付できるのは\(TextNumber.format(max, "ja"))件までです。"
+    }
+    public var native_share_message: String { "メッセージ" }
+    public var native_share_failed: String { "送信できませんでした。接続を確認して、もう一度お試しください。" }
+    public var native_share_refused: String { "送信できませんでした。このチャットにアクセスできなくなった可能性があります。" }
+    public var native_share_tryAgain: String { "再試行" }
+    public func native_share_remove(name: String) -> String {
+        "\(name)を削除"
+    }
 }
