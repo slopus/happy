@@ -444,6 +444,9 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         page.delegate = self
         browser = (page, key, pays)
         Self.top(screen).present(page, animated: true)
+        // Its page open, the card is the person's again: opened once more or skipped at any time, with nothing to
+        // wait out. The server's word of its gate is what turns it done (Kirill, 2026-12-22).
+        end(key)
         Analytics.shared.screenViewed(Self.sheet(key).screen)
         // Stripe's page closes once it is done (`take` puts it away as its gate turns done).
         guard pays else { return }
@@ -479,14 +482,13 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         self.browser = nil
         let attempt = attempts[browser.key]
         // Back from the browser: what the server says now (Stripe asked first, as Add a card
-        // does), then the card is the person's again if it isn't done.
+        // does). The card has been the person's again since the page opened.
         Task { [client] in
             var trouble: (any Error)?
             if browser.pays { do { try await client.paymentsSync() } catch { trouble = error } }
             await self.read()
             // Done by now, it has ended (`take`); else left unfinished, or Stripe couldn't be asked.
             if let trouble { attempt?.ended(trouble) } else { attempt?.cancelled() }
-            self.end(browser.key)
         }
     }
 
@@ -586,8 +588,8 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
     }
 
     /// Stripe's page in the app's own browser, as Add a card and Add credit
-    /// open it outside the chat: the card waits until the page closes or
-    /// the server sees the step done. A top-up already paid has no page:
+    /// open it outside the chat: the card works only until the page is open,
+    /// and is done once the server sees the step done. A top-up already paid has no page:
     /// it is only synced. A server that can't take payments says so.
     private func pay(key: String, action: AnalyticsEvent.ConfigAction, from screen: UIViewController, required: Bool, page: @escaping () async throws -> URL?) {
         begin(key)

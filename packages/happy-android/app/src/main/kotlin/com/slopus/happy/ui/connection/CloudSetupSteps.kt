@@ -491,19 +491,18 @@ internal class CloudSetupSteps(
 
     private fun mark(key: String, phase: SetupStepCard.Phase?) = marks.update { if (phase == null) it - key else it + (key to phase) }
 
-    /** [work] as [card]'s step under way: its card works until it ends or [PATIENCE_MS] pass, then is the person's again. */
-    private fun run(card: SetupStepCard, stays: Boolean = false, work: suspend (AgentSession) -> Unit) {
+    /**
+     * [work] as [card]'s step under way: its card works until it ends, then is the person's again. What goes on in the
+     * browser holds nothing: once its page is open the card can open it again or skip, and the server's word of its
+     * gate is what turns it done (Kirill, 2026-12-22).
+     */
+    private fun run(card: SetupStepCard, work: suspend (AgentSession) -> Unit) {
         val session = session ?: return
         runs.remove(card.key)?.cancel()
         mark(card.key, SetupStepCard.Phase.Working)
         runs[card.key] = scope.launch {
             try {
                 work(session)
-                // What goes on in the browser: the server says when it is done, and the card waits a while for that.
-                if (stays) {
-                    refresh(session)
-                    delay(PATIENCE_MS)
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -539,7 +538,7 @@ internal class CloudSetupSteps(
                 // The focused provider's find imported, else its sign-in; ChatGPT's where none is named.
                 SetupStepCard.Kind.Inference -> card.focusedFound?.let(::import)
                     ?: run { sheet = Sheet.Provider(if (card.aiFocus == "claude") AiProvider.Claude else AiProvider.ChatGpt) }
-                SetupStepCard.Kind.GitHub, SetupStepCard.Kind.GitLab -> run(card, stays = true) {
+                SetupStepCard.Kind.GitHub, SetupStepCard.Kind.GitLab -> run(card) {
                     val key = card.focus ?: return@run
                     val plugins = PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
                     val snapshot = (plugins.state.first { it is PluginsState.Loaded } as PluginsState.Loaded).snapshot
@@ -573,7 +572,7 @@ internal class CloudSetupSteps(
                 }
                 // Stripe's page over the chat, as iOS opens it: it closes by itself once the gate is done, and the card
                 // turns. Where it can't open (payments off now, or no page), the gate's own screen says why.
-                SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> run(card, stays = true) {
+                SetupStepCard.Kind.Card, SetupStepCard.Kind.Credit -> run(card) {
                     payment?.cancelled()
                     val attempt = Analytics.config(
                         if (card.kind == SetupStepCard.Kind.Card) ConfigAction.PaymentMethodAdd else ConfigAction.CreditPurchase, gate = ChatStep.of(card.step).gate,
@@ -666,9 +665,6 @@ internal class CloudSetupSteps(
 
         /** How long the computer's card waits for the computer it approved before it is the person's again. */
         private const val COMPUTER_PATIENCE_MS = 300_000L
-
-        /** How long a card works on a step that goes on in the browser before it is the person's again. */
-        private const val PATIENCE_MS = 120_000L
 
         /** How often a look, or an import from it, is read while it goes on, besides its server's hints: Desktop's. */
         private const val DISCOVERY_POLL_MS = 5_000L
