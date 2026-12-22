@@ -2,6 +2,7 @@ package com.slopus.happy.ui.conversation
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -211,8 +212,9 @@ class AgentBubblesTest {
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun `a narrow phone has no face, nor its lane`() {
         show(open = true, chief = true)
-        assertEquals(0, all(AgentBubbleTags.FACE).size)
+        rule.node(AgentBubbleTags.FACE).assertIsNotDisplayed()
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertDp("the plain edge", 20.dp, bubble.left)
+        shot("bubbles-chief-narrow")
     }
 
     @Test fun `what the agent asks and can't show start where its words do`() {
