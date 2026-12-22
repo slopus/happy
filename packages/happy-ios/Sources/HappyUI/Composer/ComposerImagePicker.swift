@@ -1,5 +1,4 @@
 #if canImport(UIKit)
-import AVFoundation
 import HappyCore
 import HappyLayout
 import ImageIO
@@ -96,7 +95,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
                 let destination = try staging.newFile(extension: file.pathExtension)
                 try FileManager.default.copyItem(at: file, to: destination)
                 // Its shape, so its tile in the sent message has it before it is read.
-                let shape = await Self.shape(destination, mimeType: mimeType)
+                let shape = await ComposerImageNormalizer.shape(destination, mimeType: mimeType)
                 return OutgoingAttachment(fileURL: destination, name: name, mimeType: mimeType, size: size,
                     width: shape.map { Int($0.width) }, height: shape.map { Int($0.height) })
             }.value
@@ -105,23 +104,6 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
         } catch ComposerImageError.tooLarge(let photo) {
             tooLargeAlert(name: name, photo: photo)
         } catch { uploadFailedAlert() }
-    }
-
-    /// A video's or picture's upright size in pixels, read from its file.
-    nonisolated static func shape(_ file: URL, mimeType: String) async -> CGSize? {
-        if mimeType.hasPrefix("video/") {
-            guard let track = try? await AVURLAsset(url: file).loadTracks(withMediaType: .video).first,
-                  let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return nil }
-            let upright = size.applying(transform)
-            return CGSize(width: abs(upright.width), height: abs(upright.height))
-        }
-        guard mimeType.hasPrefix("image/"), let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
-              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
-        // EXIF orientations 5 to 8 turn the picture on its side.
-        let turned = (properties[kCGImagePropertyOrientation] as? Int).map { (5...8).contains($0) } ?? false
-        return turned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     }
 
     func add(picture: Data) async { await stage(picture, name: nil) }
@@ -285,7 +267,7 @@ final class ComposerImagePicker: NSObject, PHPickerViewControllerDelegate {
             guard size <= (photo ? photoLimit : limit) else { throw ComposerImageError.tooLarge(photo: photo) }
             let destination = try staging.newFile(extension: url.pathExtension)
             try FileManager.default.copyItem(at: url, to: destination)
-            let shape = await shape(destination, mimeType: mime)
+            let shape = await ComposerImageNormalizer.shape(destination, mimeType: mime)
             return OutgoingAttachment(fileURL: destination, name: url.lastPathComponent, mimeType: mime, size: size,
                                       width: shape.map { Int($0.width) }, height: shape.map { Int($0.height) })
         }
