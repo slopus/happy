@@ -88,6 +88,37 @@ final class CloudHTTPPoolTests: XCTestCase {
         }
     }
 
+    #if !canImport(FoundationNetworking)
+    func testHTTP3HintIsScopedToCloudOrigins() throws {
+        func hinted(_ text: String) throws -> Bool {
+            let url = try XCTUnwrap(URL(string: text))
+            return NetworkSession.request(for: url).assumesHTTP3Capable
+        }
+        let base = HappyCloud.base
+        XCTAssertTrue(try hinted(HappyCloud.api + "/token"))
+        XCTAssertTrue(try hinted("https://TEAM.\(base):443/v0/health"))
+        for other in ["http://team.\(base)", "https://team.\(base):8443", "https://\(base)",
+                      "https://team.\(base).example.test", "https://one.team.\(base)", "https://www.\(base)",
+                      "https://example.test/?server=team.\(base)", "https://team.\(base)@example.test",
+                      "https://name@team.\(base)", "https://127.0.0.1:443", "https://example.test"] {
+            XCTAssertFalse(try hinted(other), other)
+        }
+    }
+
+    func testHTTP3HintCoversCloudBootstrapMessagesAndEventReaders() throws {
+        let pool = try CloudHTTPPool(origin: AgentOrigin(HappyCloud.server(named: "team")))
+        for (method, path, stream) in [("GET", "/v0/bootstrap/desktop", false), ("POST", "/v0/agents/a/send", false),
+                                       ("GET", "/v0/events/stream", true)] {
+            let request = try pool.makeRequest(method: method, path: path, credential: "fake", body: method == "POST" ? Data() : nil,
+                                               headers: [:], stream: stream)
+            XCTAssertTrue(request.assumesHTTP3Capable)
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+            XCTAssertEqual(request.timeoutInterval, CloudHTTPPool.configuration().timeoutIntervalForRequest)
+        }
+        if #available(iOS 26, macOS 26, *) { XCTAssertFalse(CloudHTTPPool.configuration().enablesEarlyData) }
+    }
+    #endif
+
     func testCredentialIsolationAndExactTargets() throws {
         let config = CloudHTTPPool.configuration()
         XCTAssertNil(config.urlCache)

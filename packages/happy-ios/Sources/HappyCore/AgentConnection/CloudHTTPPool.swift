@@ -5,10 +5,10 @@ import FoundationNetworking
 import HappyWire
 
 /// The ordinary API and event reader of one Cloud account. URLSession
-/// negotiates HTTP/2 and discovers HTTP/3, with HTTP/1.1 as a fallback.
+/// can race HTTP/3 against TCP and negotiate HTTP/2 or HTTP/1.1.
 /// Browser, upgrade and CONNECT callers still own a raw byte stream.
 final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    /// Only the foreground probe opts in. A stalled HTTP/2 connection can
+    /// Only the silence probe opts in. A stalled HTTP/2 connection can
     /// otherwise hold both the existing stream and its challenger.
     @TaskLocal static var freshConnection = false
 
@@ -71,7 +71,9 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
               Set(headers.keys.map { $0.lowercased() }).count == headers.count,
               headers.allSatisfy({ Self.allowedHeaders.contains($0.key.lowercased()) && $0.value.utf8.allSatisfy { $0 >= 32 && $0 < 127 } })
         else { throw PairingError.invalidResponse }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: configuration.timeoutIntervalForRequest)
+        var request = NetworkSession.request(for: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = configuration.timeoutIntervalForRequest
         request.httpMethod = method
         request.httpShouldHandleCookies = false
         request.httpBody = body

@@ -59,7 +59,7 @@ final class PictureDownloader: NSObject, URLSessionDataDelegate, @unchecked Send
 
     func response(_ request: HTTPRequest, limit: Int, denyRedirects: Bool = true) async -> HTTPResponse? {
         guard AccountPictures.isFetchable(request.url), request.url.user == nil, request.url.password == nil else { return nil }
-        var raw = URLRequest(url: request.url)
+        var raw = NetworkSession.request(for: request.url)
         raw.httpMethod = request.method
         raw.httpBody = request.body
         for (key, value) in request.headers { raw.setValue(value, forHTTPHeaderField: key) }
