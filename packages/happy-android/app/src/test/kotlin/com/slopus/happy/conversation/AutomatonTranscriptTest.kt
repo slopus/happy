@@ -252,6 +252,53 @@ class AutomatonTranscriptTest {
         }
     }
 
+    private val budget = com.slopus.happy.messaging.PendingForward.of(
+        com.slopus.happy.messaging.ChannelMessage("m7", "d-grace", 7, "u-grace", "The budget is ready."), public = false,
+    )
+
+    @Test fun `a channel message forwarded to an automaton goes in one send that names no model`() = runTest {
+        val chat = modelless(automaton = true)
+        chat.setDisplay(TranscriptDisplay.AutomatonReplies)
+        advanceUntilIdle()
+        chat.send("Can you check this?", forward = budget)
+        advanceUntilIdle()
+        val body = sends.single()
+        assertFalse("mode" in body)
+        assertEquals("\"Can you check this?\"", body["text"].toString())
+        assertEquals("""{"channelId":"d-grace","messageId":"m7"}""", body["forward"].toString())
+        // Its bubble says whose the words over the comment are, as any other chat's does.
+        val row = chat.state.value.rows.first { it is ConversationRow.User } as ConversationRow.User
+        assertEquals("Can you check this?", row.text)
+        assertEquals("The budget is ready.", row.original!!.text)
+        assertEquals("u-grace", row.forwardedFrom!!.authorUserId)
+    }
+
+    @Test fun `a sent forward reads in an automaton's chat from its metadata, never the server's framing`() {
+        val sent = """{"id":"u1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,
+            "content":[{"type":"text","text":"[Forwarded message from Grace]"},{"type":"text","text":"Can you check this?"}],
+            "metadata":{"userId":"u-me","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5,"channelId":null,"messageId":null},"text":"The budget is ready.","blocks":1}}}"""
+        val row = rows(sent).single() as ConversationRow.User
+        assertEquals("Can you check this?", row.text)
+        assertEquals("The budget is ready.", row.original!!.text)
+    }
+
+    @Test fun `kept on the phone, a forward to an automaton still goes without a model`() = runTest {
+        val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+        try {
+            val outbox = CloudOutbox(folder)
+            outbox.load()
+            outbox.enqueue(CloudSend("root", "s1", "", 1L, forward = budget.toJson(), automaton = true), null, emptyList(), emptyList(), emptyList())
+            val chat = modelless(automaton = false, outbox = CloudOutbox(folder))
+            jobs += launch { chat.restoreSends() }
+            settle { sends.isNotEmpty() }
+            assertFalse("mode" in sends.single())
+            assertTrue("forward" in sends.single())
+        } finally {
+            jobs.forEach { it.cancel() }
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun `written to the phone first, a message to an automaton is kept as one`() = runTest {
         val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
         try {

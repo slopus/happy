@@ -24,6 +24,9 @@ import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.conversation.ForwardingShown
+import com.slopus.happy.ui.messaging.ChannelTags
+import com.slopus.happy.ui.messaging.ComposerAttached
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -45,8 +48,9 @@ class AutomatonScreenTest {
         display = TranscriptDisplay.AutomatonReplies,
     )
     private var details = 0
+    private val sent = mutableListOf<String>()
 
-    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false) {
+    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false, forwarding: ForwardingShown? = null) {
         rule.setHappyContent {
             val scope = rememberCoroutineScope()
             var canvas by remember { mutableStateOf(false) }
@@ -54,11 +58,12 @@ class AutomatonScreenTest {
             val view = remember { CanvasView(scope) }
             ConversationScreen(
                 if (automatons) state else state.copy(rows = state.rows.take(1), display = TranscriptDisplay.Full),
-                remember { ConversationScreenActions(onDetails = { details++ }) },
+                remember { ConversationScreenActions(onDetails = { details++ }, onSend = { words, _ -> sent += words; true }) },
                 automaton = if (automatons) AutomatonPane(automaton, source, view, canvas, { canvas = it }, CanvasActions()) else null,
                 deciding = deciding,
                 onDecide = onDecide,
                 bubbles = bubbles,
+                forwarding = forwarding,
             )
         }
         rule.waitForIdle()
@@ -94,6 +99,21 @@ class AutomatonScreenTest {
         rule.waitForIdle()
         assertEquals(1, count(AutomatonCanvasTags.CANVAS))
         assertEquals(0, count(AgentBubbleTags.WORDS))
+    }
+
+    @Test fun aForwardWaitsOverItsComposerAndGoesWithTheChatToTheCanvas() {
+        val quote = ConversationRow.ReplyQuote("m-rel", "Grace Hopper", "The budget is ready.", "u-grace")
+        show(automatons = true, bubbles = true, forwarding = ForwardingShown(ComposerAttached(ComposerAttached.Kind.Forward, quote), asks = 1))
+        assertEquals(1, count(ChannelTags.FORWARDING))
+        rule.onNodeWithTag(AutomatonToggleTags.CANVAS, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals("over the canvas nothing of the composer stays", 0, count(ChannelTags.FORWARDING))
+        rule.onNodeWithTag(AutomatonToggleTags.CHAT, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(ChannelTags.FORWARDING))
+        rule.onNodeWithTag(ConversationComposerTags.PRIMARY, useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals("it needs no words", listOf(""), sent)
     }
 
     @Test fun anOrdinaryChatIsAsItWas() {

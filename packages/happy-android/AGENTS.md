@@ -4576,6 +4576,7 @@ before the chat opened can't make it ordinary.
   chips, no Stop, and the title opens nothing. A send needs no model: the
   server runs the automaton's own, so `mode` is left out where none is known
   (`CloudSend.automaton` in the outbox). Any other chat still needs one.
+  A channel message is forwarded here as to any agent, `mode` left out too.
   Thinking follows
   `replyPending`, and the person's own send until the automaton's `version`
   changes.
