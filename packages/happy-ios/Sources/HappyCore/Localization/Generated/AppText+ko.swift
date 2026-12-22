@@ -6365,7 +6365,6 @@ extension KoreanText {
     public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
     public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
     public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }
-    public var native_messaging_originalMessage: String { "원본 메시지" }
     public var native_messaging_forYou: String { "본인" }
     public var native_messaging_space: String { "스페이스" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension KoreanText {
     public var native_computerHandoff_screenTitle: String { "컴퓨터에서 계속하기" }
     public var native_computerHandoff_waitingTitle: String { "컴퓨터에서 계속하는 중" }
     public var native_computerHandoff_waitingBody: String { "컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다." }
+    public var native_messaging_reply: String { "답장" }
+    public var native_messaging_forward: String { "전달" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "\(name)에게 답장"
+    }
+    public var native_messaging_cancelReply: String { "답장 취소" }
+    public var native_messaging_photo: String { "사진" }
+    public var native_messaging_video: String { "동영상" }
+    public var native_messaging_card: String { "카드" }
+    public var native_messaging_deletedMessage: String { "삭제된 메시지" }
+    public var native_messaging_earlierMessage: String { "이전 메시지" }
+    public var native_messaging_replyDeleted: String { "답장하려는 메시지가 삭제되었습니다." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "\(name)에 대한 답장: \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "\(name)에게서 전달됨"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "#\(channel)의 \(name)에게서 전달됨"
+    }
+    public var native_messaging_forwardTo: String { "전달 대상…" }
+    public var native_messaging_addMessage: String { "메시지 추가" }
+    public var native_messaging_searchChats: String { "채팅 검색" }
+    public var native_messaging_noChatsMatch: String { "검색과 일치하는 채팅이 없습니다." }
+    public var native_messaging_noChats: String { "아직 참여 중인 채팅이 없습니다." }
+    public var native_messaging_forwarded: String { "전달했습니다" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "\(chats)에 전달하지 못했습니다"
+    }
+    public var native_messaging_forwardFailedBody: String { "다시 시도하려면 전달을 탭하세요." }
+    public var native_messaging_forwardSourceDeleted: String { "메시지가 삭제되어 전달할 수 없습니다." }
 }

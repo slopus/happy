@@ -6365,7 +6365,6 @@ extension SimplifiedChineseText {
     public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
     public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
     public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }
-    public var native_messaging_originalMessage: String { "原消息" }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension SimplifiedChineseText {
     public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
     public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
     public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
+    public var native_messaging_reply: String { "回复" }
+    public var native_messaging_forward: String { "转发" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "回复 \(name)"
+    }
+    public var native_messaging_cancelReply: String { "取消回复" }
+    public var native_messaging_photo: String { "照片" }
+    public var native_messaging_video: String { "视频" }
+    public var native_messaging_card: String { "卡片" }
+    public var native_messaging_deletedMessage: String { "已删除的消息" }
+    public var native_messaging_earlierMessage: String { "之前的消息" }
+    public var native_messaging_replyDeleted: String { "你要回复的消息已被删除。" }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "回复 \(name)：\(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "转发自 \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "转发自 #\(channel) 的 \(name)"
+    }
+    public var native_messaging_forwardTo: String { "转发到…" }
+    public var native_messaging_addMessage: String { "添加消息" }
+    public var native_messaging_searchChats: String { "搜索聊天" }
+    public var native_messaging_noChatsMatch: String { "没有匹配的聊天。" }
+    public var native_messaging_noChats: String { "你还没有加入任何聊天。" }
+    public var native_messaging_forwarded: String { "已转发" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "无法转发到 \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "点按“转发”重试。" }
+    public var native_messaging_forwardSourceDeleted: String { "消息已被删除，无法转发。" }
 }

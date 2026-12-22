@@ -6365,7 +6365,6 @@ extension CatalanText {
     public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
     public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
     public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }
-    public var native_messaging_originalMessage: String { "Missatge original" }
     public var native_messaging_forYou: String { "tu" }
     public var native_messaging_space: String { "Espai" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension CatalanText {
     public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
     public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
     public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }
+    public var native_messaging_reply: String { "Respon" }
+    public var native_messaging_forward: String { "Reenvia" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "En resposta a \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Cancel·la la resposta" }
+    public var native_messaging_photo: String { "Foto" }
+    public var native_messaging_video: String { "Vídeo" }
+    public var native_messaging_card: String { "Targeta" }
+    public var native_messaging_deletedMessage: String { "Missatge esborrat" }
+    public var native_messaging_earlierMessage: String { "Missatge anterior" }
+    public var native_messaging_replyDeleted: String { "El missatge al qual respons s’ha esborrat." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "En resposta a \(name): \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Reenviat de \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Reenviat de \(name) a #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Reenvia a…" }
+    public var native_messaging_addMessage: String { "Afegeix un missatge" }
+    public var native_messaging_searchChats: String { "Cerca xats" }
+    public var native_messaging_noChatsMatch: String { "Cap xat coincideix amb la cerca." }
+    public var native_messaging_noChats: String { "Encara no ets a cap xat." }
+    public var native_messaging_forwarded: String { "Reenviat" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "No s’ha pogut reenviar a \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "Toca Reenvia per tornar-ho a provar." }
+    public var native_messaging_forwardSourceDeleted: String { "El missatge s’ha esborrat i no es pot reenviar." }
 }

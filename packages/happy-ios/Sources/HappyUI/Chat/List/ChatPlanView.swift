@@ -48,7 +48,7 @@ final class ChatPlanView: UIView {
     private var passesTouches = false
     /// The pictures, recordings and Gen UI the plan shows now.
     var mediaViews: [UIView] {
-        (media as [UIView] + genUIs as [UIView]).filter { !$0.isHidden }
+        (media.filter { $0.item?.thumbnail != true } as [UIView] + genUIs as [UIView]).filter { !$0.isHidden }
             + chunkViews.keys.sorted().flatMap { chunkViews[$0]?.mediaViews ?? [] }
     }
     private var boxes: [ChatBoxView] = []

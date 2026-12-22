@@ -6365,7 +6365,6 @@ extension PortugueseText {
     public var native_messaging_openMyHappy: String { "Abrir minha conversa com o Happy" }
     public var native_messaging_noHappyYet: String { "Ainda não há conversa com o Happy" }
     public var native_messaging_noHappyYetBody: String { "Mencione @happy aqui para perguntar ao seu Happy. A conversa dele abre daqui assim que começar." }
-    public var native_messaging_originalMessage: String { "Mensagem original" }
     public var native_messaging_forYou: String { "você" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension PortugueseText {
     public var native_computerHandoff_screenTitle: String { "Continue no seu computador" }
     public var native_computerHandoff_waitingTitle: String { "Continuando no seu computador" }
     public var native_computerHandoff_waitingBody: String { "Termine a configuração no seu computador. Esta tela avança sozinha quando terminar." }
+    public var native_messaging_reply: String { "Responder" }
+    public var native_messaging_forward: String { "Encaminhar" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "Respondendo a \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Cancelar resposta" }
+    public var native_messaging_photo: String { "Foto" }
+    public var native_messaging_video: String { "Vídeo" }
+    public var native_messaging_card: String { "Cartão" }
+    public var native_messaging_deletedMessage: String { "Mensagem excluída" }
+    public var native_messaging_earlierMessage: String { "Mensagem anterior" }
+    public var native_messaging_replyDeleted: String { "A mensagem que você está respondendo foi excluída." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "Em resposta a \(name): \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Encaminhada de \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Encaminhada de \(name) em #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Encaminhar para…" }
+    public var native_messaging_addMessage: String { "Adicionar uma mensagem" }
+    public var native_messaging_searchChats: String { "Buscar conversas" }
+    public var native_messaging_noChatsMatch: String { "Nenhuma conversa corresponde à sua busca." }
+    public var native_messaging_noChats: String { "Você ainda não participa de nenhuma conversa." }
+    public var native_messaging_forwarded: String { "Encaminhada" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "Não foi possível encaminhar para \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "Toque em Encaminhar para tentar novamente." }
+    public var native_messaging_forwardSourceDeleted: String { "A mensagem foi excluída e não pode ser encaminhada." }
 }

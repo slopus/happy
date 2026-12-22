@@ -6365,7 +6365,6 @@ extension SpanishText {
     public var native_messaging_openMyHappy: String { "Abrir mi conversación con Happy" }
     public var native_messaging_noHappyYet: String { "Aún no hay conversación con Happy" }
     public var native_messaging_noHappyYetBody: String { "Menciona a @happy aquí para preguntarle a tu Happy. Su conversación se abrirá desde aquí en cuanto empiece." }
-    public var native_messaging_originalMessage: String { "Mensaje original" }
     public var native_messaging_forYou: String { "ti" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6504,36 @@ extension SpanishText {
     public var native_computerHandoff_screenTitle: String { "Continúa en tu ordenador" }
     public var native_computerHandoff_waitingTitle: String { "Continuando en tu ordenador" }
     public var native_computerHandoff_waitingBody: String { "Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes." }
+    public var native_messaging_reply: String { "Responder" }
+    public var native_messaging_forward: String { "Reenviar" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "En respuesta a \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Cancelar respuesta" }
+    public var native_messaging_photo: String { "Foto" }
+    public var native_messaging_video: String { "Vídeo" }
+    public var native_messaging_card: String { "Tarjeta" }
+    public var native_messaging_deletedMessage: String { "Mensaje eliminado" }
+    public var native_messaging_earlierMessage: String { "Mensaje anterior" }
+    public var native_messaging_replyDeleted: String { "El mensaje al que respondes se eliminó." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "En respuesta a \(name): \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Reenviado de \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Reenviado de \(name) en #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Reenviar a…" }
+    public var native_messaging_addMessage: String { "Añadir un mensaje" }
+    public var native_messaging_searchChats: String { "Buscar chats" }
+    public var native_messaging_noChatsMatch: String { "Ningún chat coincide con tu búsqueda." }
+    public var native_messaging_noChats: String { "Aún no estás en ningún chat." }
+    public var native_messaging_forwarded: String { "Reenviado" }
+    public func native_messaging_forwardFailed(chats: String) -> String {
+        "No se pudo reenviar a \(chats)"
+    }
+    public var native_messaging_forwardFailedBody: String { "Toca Reenviar para volver a intentarlo." }
+    public var native_messaging_forwardSourceDeleted: String { "El mensaje se eliminó y no se puede reenviar." }
 }
