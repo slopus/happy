@@ -35,6 +35,10 @@ extension UIViewController {
                 openMessage(message, rows: rows, session: session)
                 return true
             }
+        case .channel(let channel):
+            guard case .reference(let named) = channel.target else { return true }
+            navigationController?.pushViewController(ChannelViewController(session: session, channelId: named.id), animated: true)
+            return true
         case .mention, .words:
             return true
         case .elsewhere, .web:

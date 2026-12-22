@@ -134,6 +134,12 @@ enum ChatSpans {
             attributes[.font] = style.with(style.strongFace).font(in: environment)
             if me { attributes[.backgroundColor] = UIColor(Palette.mentionMe) }
             return attributes
+        case .channel:
+            // A channel reads as a mention does, and opens on a tap.
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatLink] = url
+            return attributes
         case .words: return everyLink ? linked() : attributes
         }
     }

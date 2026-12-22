@@ -356,6 +356,19 @@ public enum MessagingRules {
         return byId.values.sorted { $0.seq != $1.seq ? $0.seq < $1.seq : $0.id < $1.id }
     }
 
+    /// The channels a `#` names (never a DM, never archived): the joined
+    /// ones, then the public ones browsed, each once.
+    public static func mentionable(_ state: MessagingLibrary.State) -> [MessagingWire.Channel] {
+        var seen: Set<String> = []
+        let all = state.channels.map(\.channel) + state.browsed
+        return all.filter { $0.kind == .channel && $0.archivedAt == nil && !($0.name ?? "").isEmpty && seen.insert($0.id).inserted }
+    }
+
+    /// The channels a link can name in a message, by ID, as named.
+    public static func channelNames(_ state: MessagingLibrary.State) -> [String: String] {
+        Dictionary(mentionable(state).compactMap { channel in channel.name.map { (channel.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// How a mention of someone named `name` reads in a message: "@" and
     /// their name, as the composer writes it when they are picked.
     public static func mentionToken(_ name: String) -> String { "@" + HappyReferences.label(name) }

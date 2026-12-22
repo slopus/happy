@@ -488,6 +488,8 @@ public final class AppCoordinator {
         case .agent:
             let row = session.snapshot.allRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == reference.id }
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
+        case .channel:
+            navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
         default:
             break
         }

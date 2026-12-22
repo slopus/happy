@@ -3,11 +3,12 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The agent composer's `@` mentions (desktop's `happyAgentMentionPlaces`,
-/// its people): while the word at the caret starts with `@`, the
-/// composer's suggestion list hangs over the card, as the slash palette
-/// does, with the teammates whose names hold the rest of the word. A tap,
-/// Return or Tab writes the person in as their Happy link (`Mentions`).
+/// A composer's `@` and `#` mentions (desktop's `happyAgentMentionPlaces`):
+/// while the word at the caret starts with `@`, the composer's suggestion
+/// list hangs over the card, as the slash palette does, with the teammates,
+/// Surfaces and conversations whose names hold the rest of the word; with
+/// `#`, the channels. A tap, Return or Tab writes the pick in as its Happy
+/// link (`Mentions`).
 @MainActor
 final class MentionPalette {
     let list = ComposerSuggestionListView()
@@ -15,13 +16,15 @@ final class MentionPalette {
     private var word: ActiveWord?
     private var teammates: [TeamUser] = []
     private var me: String?
+    private var present: Set<String> = []
+    private var places = Mentions.Places()
     private var items: [ComposerSuggestion] = []
     private var selected = -1
     /// A person was picked, for the `@` word at the caret.
     var onPick: ((ComposerSuggestion) -> Void)?
     /// It opened, closed or changed its rows: lay the screen out again.
     var onChange: (() -> Void)?
-    /// An `@` started: the team may have changed since it was last read.
+    /// An `@` or `#` started: the team and places may have changed since they were last read.
     var onStart: (() -> Void)?
     /// In a channel: the writer's own @happy agent leads the rows.
     var offersHappy = false
@@ -55,6 +58,20 @@ final class MentionPalette {
         refresh()
     }
 
+    /// Those already in the conversation, offered first.
+    func update(present: Set<String>) {
+        guard present != self.present else { return }
+        self.present = present
+        refresh()
+    }
+
+    /// The Surfaces, conversations and channels it may offer.
+    func update(places: Mentions.Places) {
+        guard places != self.places else { return }
+        self.places = places
+        refresh()
+    }
+
     /// Return or Tab: the highlighted person, or the first; false with
     /// the palette closed.
     func pickOnKey() -> Bool {
@@ -72,7 +89,7 @@ final class MentionPalette {
     }
 
     private func refresh() {
-        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me, happy: offersHappy, channel: offersChannel) } ?? []
+        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me, present: present, places: places, happy: offersHappy, channel: offersChannel) } ?? []
         guard next != items else { return }
         selected = ComposerAutocomplete.selection(previous: selected, previousCount: items.count, count: next.count)
         items = next

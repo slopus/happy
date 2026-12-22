@@ -14,8 +14,9 @@ private struct MentionsNoSocket: WebSocketConnector {
 }
 
 /// A team's computer, a Happy Agent daemon in team mode or a Happy Cloud
-/// server, as the `@` palette reads it: the desktop bootstrap's
-/// `teammates` (Steve signed in) and one task, "Plan the launch".
+/// server, as the `@` and `#` palettes read it: the desktop bootstrap's
+/// `teammates` (Steve signed in), two tasks, "Plan the launch" and "Ship
+/// the iOS build", and on Happy Cloud the channels Steve is in.
 private struct MentionsServer: AgentTransport {
     static let team: [(id: String, name: String, role: String?, hash: String?)] = [
         ("steve", "Steve", "founder", nil),
@@ -36,8 +37,9 @@ private struct MentionsServer: AgentTransport {
         #"""
         {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],
          "projects":[],"workspaces":[],"bots":[],
-         "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}}],
-         "taskMemberships":[{"taskId":"launch"}],"surfaces":[],
+         "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}},
+                  {"id":"ios","name":"Ship the iOS build","ownerUserId":"steve","status":"active","agent":{"id":"ios-agent","workspaceId":"w2","status":"idle"}}],
+         "taskMemberships":[{"taskId":"launch"},{"taskId":"ios"}],"surfaces":[],
          "teammates":[\#(team.map(person).joined(separator: ","))]}
         """#
     }
@@ -53,12 +55,28 @@ private struct MentionsServer: AgentTransport {
         "id": .string("r1"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
         "messages": .array([
             message("u1", role: "user", "Draft the launch plan for Monday."),
-            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals."),
+            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals; I posted it in [launch](happy://channels/c-launch)."),
         ]),
     ])])])
 
+    /// The channels Steve is in: two public, one private, and a DM a `#` never offers.
+    static var channels: Data {
+        func joined(_ id: String, _ name: String?, topic: String = "", kind: MessagingWire.Channel.Kind = .channel, visibility: MessagingWire.Channel.Visibility = .public) -> MessagingWire.JoinedChannel {
+            MessagingWire.JoinedChannel(
+                channel: .init(id: id, kind: kind, name: name, topic: topic, visibility: visibility, dmUserIds: kind == .dm ? ["anna", "steve"] : nil, createdBy: "steve", memberCount: 3),
+                membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0))
+        }
+        let list = [
+            joined("c-general", "general", topic: "Everything else"), joined("c-launch", "launch", topic: "Monday's launch"),
+            joined("c-design", "design-reviews", visibility: .private), joined("c-dm", nil, kind: .dm, visibility: .private),
+        ]
+        let channels = (try? JSONEncoder().encode(list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return Data(#"{"channels":\#(channels)}"#.utf8)
+    }
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
+        if path.hasPrefix("/v0/messaging/channels"), !path.hasPrefix("/v0/messaging/channels/") { return HTTP1Response(status: 200, body: Self.channels) }
         if path == "/v0/bootstrap/desktop" { return ok(Self.bootstrap) }
         if path == "/v0/permissions" { return ok(#"{"granted":["content.write"]}"#) }
         if path == "/v0/health" { return ok(#"{"ok":true}"#) }

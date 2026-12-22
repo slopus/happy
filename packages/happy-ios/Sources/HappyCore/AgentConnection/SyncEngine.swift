@@ -1847,6 +1847,8 @@ public actor SyncEngine {
             let (calls, dms) = (calls, Set(state.channels.filter { $0.channel.kind == .dm }.map(\.id)))
             Task { await calls.identify(me, dms: dms) }
         }
+        let names = MessagingRules.channelNames(state)
+        if names != MessagingRules.channelNames(messagingState) { Task { [spaces] in await spaces.setChannels(names) } }
         messagingState = state
         guard desktop != nil, messagingRows(me: me) != before else { return }
         derive()

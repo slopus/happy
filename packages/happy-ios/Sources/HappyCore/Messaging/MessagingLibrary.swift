@@ -62,6 +62,9 @@ public actor MessagingLibrary {
         public var failed = false
         /// Everyone the rows and transcripts name, by ID.
         public var people: [String: TeamUser] = [:]
+        /// The public channels last browsed (`browse`), joined or not: what
+        /// a `#` offers after the joined ones. Not kept between launches.
+        public var browsed: [MessagingWire.Channel] = []
 
         public init() {}
 
@@ -557,6 +560,12 @@ public actor MessagingLibrary {
     }
 
     public func browse() async throws -> [MessagingWire.Channel] {
-        try await routes.browseChannels()
+        let list = try await routes.browseChannels()
+        let browsed = list.filter { $0.kind == .channel && $0.visibility == .public && $0.archivedAt == nil }
+        if browsed != state.browsed {
+            state.browsed = browsed
+            publish()
+        }
+        return list
     }
 }

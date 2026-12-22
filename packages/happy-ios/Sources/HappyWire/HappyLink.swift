@@ -16,6 +16,9 @@ import Foundation
 public struct HappyLink: Equatable, Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case artifact, agent, workspace, project, service, surface, user, space
+        /// A channel, `happy://channels/<id>`: distinct from a link to one
+        /// of its messages (`Message`). Never a DM.
+        case channel
 
         var host: String { rawValue + "s" }
     }
@@ -203,7 +206,7 @@ public struct HappyLink: Equatable, Sendable {
     private static let number = "[1-9][0-9]{0,8}"
     private static let encodedPath = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
     private static let lines = "#L(\(number))(?:-L(\(number)))?"
-    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|surfaces|users)/(\(id))(?:\\?version=(\(number)))?$")
+    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|surfaces|users|channels)/(\(id))(?:\\?version=(\(number)))?$")
     private static let space = try! NSRegularExpression(pattern: #"^happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?\z"#)
     private static let service = try! NSRegularExpression(pattern: "^happy://workspaces/(\(id))/services/(\(id))$")
     private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")

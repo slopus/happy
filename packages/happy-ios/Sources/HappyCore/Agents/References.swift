@@ -109,6 +109,12 @@ public struct References: Equatable, Sendable {
     public var missingUsers: Set<String> = []
     /// The Surfaces the person is in, by ID: a Surface link opens one.
     public var surfaces: [String: AgentWire.Surface] = [:]
+    /// The channels the person can see, by ID, as named (never a DM): a
+    /// channel link reads as "#" and the name, and opens it.
+    public var channels: [String: String] = [:]
+    /// The bots' and tasks' own conversations, by agent ID, bots first:
+    /// what an `@` offers besides people and Surfaces.
+    public var owners: [String] = []
     public var servesSpaces = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
@@ -142,6 +148,7 @@ public struct References: Equatable, Sendable {
             guard let agent = owner["agent"], let agentId = agent["id"]?.stringValue else { continue }
             let name = owner["name"]?.stringValue ?? ""
             references.agents[agentId] = Entity(label: name, agentId: agentId)
+            if !references.owners.contains(agentId) { references.owners.append(agentId) }
             if let workspaceId = owner["workspaceId"]?.stringValue ?? agent["workspaceId"]?.stringValue {
                 references.workspaces[workspaceId] = Entity(label: name, agentId: agentId)
             }
@@ -358,6 +365,10 @@ public struct References: Equatable, Sendable {
             }
             let name = surface.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return .link(name.isEmpty ? "Untitled \(surface.type.replacingOccurrences(of: "_", with: " "))" : name)
+        case "channel":
+            // Set apart as a person is, and it opens; one the reader can't see is its words.
+            guard let name = channels[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return inert }
+            return .mention("#" + name, me: false)
         default:
             // Projects aren't on this phone; services open nowhere yet.
             return inert

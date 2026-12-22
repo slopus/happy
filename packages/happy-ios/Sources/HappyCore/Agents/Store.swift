@@ -132,6 +132,8 @@ public actor Store {
     private var usersMissing: Set<String> = []
     private var usersUnread: Set<String> = []
     private var me: String?
+    /// The channels the person is in, by ID, as named (`setChannels`).
+    private var channelNames: [String: String] = [:]
     private var places = Places()
     private var placesReload: Task<Void, Never>?
     /// Paused since the stream last opened (`externalOpening`).
@@ -975,6 +977,7 @@ public actor Store {
         references.missingUsers = usersMissing
         references.agentsRead = agentsRead
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        references.channels = channelNames
         // The conversations whose rows shimmer: links to them do too.
         references.busy = References.busy(in: snapshot.allRows)
         snapshot.references = references
@@ -1282,6 +1285,14 @@ public actor Store {
         guard let intent = titleIntents[spaceId], intent.title == title else { return }
         titleIntents.removeValue(forKey: spaceId)
         spaces[spaceId]?.title = intent.base
+        publish()
+    }
+
+    /// The channels the person is in changed (`SyncEngine`, from the
+    /// messaging list): links to them read as "#" and their names.
+    public func setChannels(_ names: [String: String]) {
+        guard names != channelNames else { return }
+        channelNames = names
         publish()
     }
 

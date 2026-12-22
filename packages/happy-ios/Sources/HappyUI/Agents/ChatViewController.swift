@@ -3557,14 +3557,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mentions.update(units: card.textUnits, selection: card.selectedRange)
     }
 
-    /// The team as the computer's newest bootstrap named them; none
-    /// outside a team, where there is no one to mention.
+    /// The team as the computer's newest bootstrap named them (none
+    /// outside a team, where there is no one to mention), those who wrote
+    /// here first; the Surfaces, bots' and tasks' conversations and
+    /// channels the reader has.
     private func readTeammates() {
         let engine = session.engine
+        mentions.update(present: Set(chat.items.compactMap { $0.role == .user ? $0.author : nil }))
+        let snapshot = session.snapshot
+        let current = media.agentId
         Task { [weak self] in
             let teammates = await engine.teammates()
+            let channels = engine.cloud ? MessagingRules.mentionable(await engine.messaging.current) : []
             guard let self else { return }
             mentions.update(teammates: Array(teammates.values), me: session.home.userId)
+            mentions.update(places: Mentions.Places(references: snapshot.references, bots: snapshot.botAgentIds, channels: channels, current: current))
         }
     }
 
@@ -3572,8 +3579,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mentions.place(card: composerFrame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
     }
 
-    /// A person picked for the `@` word at the caret: it shows as "@Name"
-    /// and is saved and sent as their link.
+    /// A person, place or channel picked for the `@` or `#` word at the
+    /// caret: it shows as "@Name" or "#name" and is saved and sent as its link.
     private func mentioned(_ person: ComposerSuggestion) {
         let shown = Mentions.shown(person)
         mentionLinks[shown.text] = shown.link
