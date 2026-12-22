@@ -458,7 +458,8 @@ public final class AgentInputCardView: UIView {
     var addControl: UIView { addButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
     var primaryControl: UIControl { primaryButton }
-    private let middle = UIView()
+    private let actionRowBackground = UIControl()
+    private let middle = PassthroughView()
     private let permissionChip = ComposerChipButton(chip: .permission)
     private let modelChip = ComposerChipButton(chip: .model)
     private let separator = UILabel()
@@ -648,6 +649,10 @@ public final class AgentInputCardView: UIView {
         expandButton.accessibilityIdentifier = "composer-expand"
         expandButton.addTarget(self, action: #selector(expandTapped), for: .touchUpInside)
         inputGroup.addSubview(expandButton)
+
+        // Only empty space reaches this control. The chips and buttons sit above it.
+        actionRowBackground.addAction(UIAction { [weak self] _ in self?.focus() }, for: .touchUpInside)
+        actionsGroup.addSubview(actionRowBackground)
 
         addButton.accessibilityLabel = Strings.Composer.addPhoto
         addButton.addTarget(self, action: #selector(addTapped), for: .touchUpInside)
@@ -1380,6 +1385,7 @@ public final class AgentInputCardView: UIView {
             group.bounds = CGRect(origin: .zero, size: surface.bounds.size)
             group.center = CGPoint(x: surface.bounds.midX, y: surface.bounds.midY)
         }
+        actionRowBackground.isHidden = isCompact || configuration.desktop != nil
         if let desktop = desktopLayout(width: bounds.width) {
             layoutDesktop(desktop)
             return
@@ -1438,6 +1444,7 @@ public final class AgentInputCardView: UIView {
         // The chips stay in the hierarchy, unseen, while the options
         // button holds them; faded, not hidden, so they go and come back
         // with the card's fold.
+        actionRowBackground.setLayoutFrame(layout.actionRow)
         fadeChips(shown: !isCompact)
         middle.setLayoutFrame(layout.middle)
         let content = layout.middleContent

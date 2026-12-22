@@ -152,6 +152,9 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         app.launch()
         let ready = try waitForState { $0["draft"] as? String == self.draft && $0["compact"] as? Bool == false }
         XCTAssertEqual(ready["firstResponder"] as? Bool, false)
+        // The offline chat has no model catalog. The chip should still take its own tap.
+        try tapChip("model", state: ready)
+        XCTAssertEqual(try read()["firstResponder"] as? Bool, false)
         let chips = try XCTUnwrap(ready["chips"] as? [[String: Any]])
         let end = try XCTUnwrap(chips.map { try rectangle($0["frame"]).maxX }.max())
         let send = try rectangle(ready["primaryFrame"])
