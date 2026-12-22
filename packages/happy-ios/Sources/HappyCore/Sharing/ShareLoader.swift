@@ -30,13 +30,21 @@ public struct ShareLoader: Sendable {
     /// formats that ImageIO can subsample may be opened. At full camera
     /// resolution, asking for even one pixel above a decoder step can
     /// require the next larger bitmap before resizing.
-    static func imageEdge(width: Double, height: Double, type: String?) -> Int? {
+    static func imageEdge(width: Double, height: Double, type: String?, batch: Bool = false) -> Int? {
         let pixels = width * height
-        if pixels <= 6_500_000 { return 3072 }
-        guard pixels <= 50_000_000, type == UTType.jpeg.identifier || type == UTType.heic.identifier else { return nil }
+        let heic = type == UTType.heic.identifier
+        guard heic || type == UTType.jpeg.identifier else { return pixels <= 6_500_000 ? 3072 : nil }
+        guard pixels <= 50_000_000 else { return nil }
+        if pixels <= 4_000_000 { return 3072 }
         let longEdge = max(width, height)
-        if type == UTType.heic.identifier, pixels <= 16_000_000 { return 2560 }
-        return min(2048, Int(longEdge / (pixels > 16_000_000 ? 4 : 2)))
+        // A 48 MP camera frame needs quarter-size decoding. A 24 MP
+        // frame fits at half size, including the 2856-pixel JPEG step.
+        if pixels > 25_000_000 { return min(2048, max(2000, Int(longEdge / 4))) }
+        // More memory stays in use between pictures in a single request.
+        if batch { return 2048 }
+        if pixels <= 7_000_000 { return heic ? 2304 : 3072 }
+        if heic && pixels <= 13_000_000 { return 2560 }
+        return min(heic ? 2560 : 2856, max(2000, Int(longEdge / 2)))
     }
 
     /// The longest text a message takes; longer goes as a file.
@@ -60,6 +68,7 @@ public struct ShareLoader: Sendable {
         let sorted = parcels.map(Self.pieces)
         let offered = sorted.reduce(0) { $0 + $1.pieces.filter(\.item.isAttachment).count }
         let reads = ShareDraft.reads(of: offered)
+        let batch = sorted.flatMap(\.pieces).filter { if case .photo = $0.item { true } else { false } }.count > 1
         var room = reads.read
         draft.leaveOut(reads.leftOut)
         for (parcel, (pieces, isPlace, unknown)) in zip(parcels, sorted) {
@@ -89,7 +98,7 @@ public struct ShareLoader: Sendable {
                     case .photo, .gif, .video, .file:
                         guard room > 0 else { continue }
                         room -= 1
-                        draft.add(try await attachment(piece, now: now))
+                        draft.add(try await attachment(piece, now: now, batch: batch))
                     }
                 } catch is CancellationError {
                     return draft
@@ -132,7 +141,7 @@ public struct ShareLoader: Sendable {
 
     // MARK: Attachments
 
-    private func attachment(_ piece: Piece, now: Date) async throws -> OutgoingAttachment {
+    private func attachment(_ piece: Piece, now: Date, batch: Bool) async throws -> OutgoingAttachment {
         switch piece.item {
         case .photo(let type):
             var (file, _) = try await file(piece, type: type, photo: true)
@@ -152,7 +161,7 @@ public struct ShareLoader: Sendable {
             guard let (source, properties) = opened else { throw ComposerImageError.unreadable }
             let sides = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight].map { (properties[$0] as? NSNumber)?.doubleValue ?? 0 }
             guard sides.allSatisfy({ $0 > 0 }) else { throw ComposerImageError.unreadable }
-            guard let edge = Self.imageEdge(width: sides[0], height: sides[1], type: CGImageSourceGetType(source) as String?) else { throw PhotoError.tooManyPixels }
+            guard let edge = Self.imageEdge(width: sides[0], height: sides[1], type: CGImageSourceGetType(source) as String?, batch: batch) else { throw PhotoError.tooManyPixels }
             let image = try autoreleasepool { try ComposerImageNormalizer.normalize(source, into: staging, maximumEdge: edge) }
             if ShareDraft.refusal(size: image.size, photo: true) != nil {
                 staging.remove(image.fileURL)
