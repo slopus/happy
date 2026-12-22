@@ -4425,6 +4425,8 @@
   "native.share.photoTooLarge": "${name}：照片最大 ${maxMb} MB",
   "native.share.fileTooLarge": "${name}：檔案最大 ${maxMb} MB",
   "native.share.unreadable": "${name}：無法讀取",
+  "native.share.picture": "圖片",
+  "native.share.pictureTooLarge": "${name}太大，無法從這裡分享。請在 Happy 中直接加入附件。",
   "native.share.item": "項目",
   "native.share.leftOut": "未包含：${count} 項。一則訊息最多可帶 ${max} 個附件。",
   "native.share.message": "訊息",

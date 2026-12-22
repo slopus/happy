@@ -26,22 +26,27 @@ public struct ShareLoader: Sendable {
     /// Folders of our own, from which nothing is ever sent: a file address
     /// another app hands over may name anything.
     private let own: [URL]
-    /// The most pixels a picture may have to be opened: an extension gets
-    /// little memory, and a small file can hold a huge picture.
-    private static func pixelLimit(_ source: CGImageSource) -> Double {
-        // Only allow camera-size inputs for codecs ImageIO can subsample.
-        // Trust the actual file type, not the provider's advertised type.
-        switch CGImageSourceGetType(source) as String? {
-        case UTType.jpeg.identifier, UTType.heic.identifier: 50_000_000
-        default: 6_500_000
-        }
+    /// Keep text legible in screenshots. Above that size, only camera
+    /// formats that ImageIO can subsample may be opened. At full camera
+    /// resolution, asking for even one pixel above a decoder step can
+    /// require the next larger bitmap before resizing.
+    static func imageEdge(width: Double, height: Double, type: String?) -> Int? {
+        let pixels = width * height
+        if pixels <= 6_500_000 { return 3072 }
+        guard pixels <= 50_000_000, type == UTType.jpeg.identifier || type == UTType.heic.identifier else { return nil }
+        let longEdge = max(width, height)
+        if type == UTType.heic.identifier, pixels <= 16_000_000 { return 2560 }
+        return min(2048, Int(longEdge / (pixels > 16_000_000 ? 4 : 2)))
     }
+
     /// The longest text a message takes; longer goes as a file.
     static let maxText = 20_000
 
     public init(staging: ComposerAttachmentStaging, own: [URL] = []) {
         self.staging = staging; self.own = own
     }
+
+    private enum PhotoError: Error { case tooManyPixels }
 
     private struct Piece: @unchecked Sendable {
         var provider: NSItemProvider
@@ -88,6 +93,8 @@ public struct ShareLoader: Sendable {
                     }
                 } catch is CancellationError {
                     return draft
+                } catch PhotoError.tooManyPixels {
+                    draft.refuse(piece.name ?? "", .pictureTooLarge)
                 } catch ComposerImageError.tooLarge(let photo) {
                     draft.refuse(piece.name ?? "", photo ? .photoTooLarge : .fileTooLarge)
                 } catch {
@@ -144,8 +151,9 @@ public struct ShareLoader: Sendable {
             }
             guard let (source, properties) = opened else { throw ComposerImageError.unreadable }
             let sides = [kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight].map { (properties[$0] as? NSNumber)?.doubleValue ?? 0 }
-            guard sides.allSatisfy({ $0 > 0 }), sides[0] * sides[1] <= Self.pixelLimit(source) else { throw ComposerImageError.unreadable }
-            let image = try autoreleasepool { try ComposerImageNormalizer.normalize(source, into: staging, maximumEdge: 1536) }
+            guard sides.allSatisfy({ $0 > 0 }) else { throw ComposerImageError.unreadable }
+            guard let edge = Self.imageEdge(width: sides[0], height: sides[1], type: CGImageSourceGetType(source) as String?) else { throw PhotoError.tooManyPixels }
+            let image = try autoreleasepool { try ComposerImageNormalizer.normalize(source, into: staging, maximumEdge: edge) }
             if ShareDraft.refusal(size: image.size, photo: true) != nil {
                 staging.remove(image.fileURL)
                 throw ComposerImageError.tooLarge(photo: true)

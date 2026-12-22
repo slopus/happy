@@ -6555,6 +6555,10 @@ extension PortugueseText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): não foi possível ler"
     }
+    public var native_share_picture: String { "Imagem" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) é grande demais para compartilhar por aqui. Anexe a imagem diretamente no Happy."
+    }
     public var native_share_item: String { "Item" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Fora da mensagem: \(TextNumber.format(count, "pt")). Uma mensagem aceita no máximo \(TextNumber.format(max, "pt")) anexos."

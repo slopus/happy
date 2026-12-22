@@ -4583,6 +4583,8 @@
   "native.share.photoTooLarge": "${name}: as fotos podem ter no máximo ${maxMb} MB",
   "native.share.fileTooLarge": "${name}: os arquivos podem ter no máximo ${maxMb} MB",
   "native.share.unreadable": "${name}: não foi possível ler",
+  "native.share.picture": "Imagem",
+  "native.share.pictureTooLarge": "${name} é grande demais para compartilhar por aqui. Anexe a imagem diretamente no Happy.",
   "native.share.item": "Item",
   "native.share.leftOut": "Fora da mensagem: ${count}. Uma mensagem aceita no máximo ${max} anexos.",
   "native.share.message": "Mensagem",

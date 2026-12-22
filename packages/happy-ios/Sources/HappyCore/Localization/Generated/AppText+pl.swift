@@ -6555,6 +6555,10 @@ extension PolishText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): nie udało się odczytać"
     }
+    public var native_share_picture: String { "Obraz" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) jest za duży, by go stąd udostępnić. Załącz go bezpośrednio w Happy."
+    }
     public var native_share_item: String { "Element" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Pominięto: \(TextNumber.format(count, "pl")). Wiadomość mieści najwyżej \(TextNumber.format(max, "pl")) załączników."

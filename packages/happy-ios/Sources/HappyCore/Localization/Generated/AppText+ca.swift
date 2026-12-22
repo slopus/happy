@@ -6555,6 +6555,10 @@ extension CatalanText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): no s’ha pogut llegir"
     }
+    public var native_share_picture: String { "Imatge" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) és massa gran per compartir-la des d’aquí. Adjunta-la a Happy."
+    }
     public var native_share_item: String { "Element" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Sense incloure: \(TextNumber.format(count, "ca")). Un missatge admet \(TextNumber.format(max, "ca")) adjunts com a màxim."

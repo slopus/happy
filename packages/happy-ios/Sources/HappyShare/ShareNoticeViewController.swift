@@ -87,12 +87,14 @@ final class ShareNoticeViewController: UIViewController {
 
 enum ShareWords {
     static func problem(_ problem: ShareDraft.Problem) -> String {
-        let words = AppLocalization.text, name = problem.name.isEmpty ? words.native_share_item : problem.name
+        let words = AppLocalization.text
+        let picture = [.pictureTooLarge, .cannotPreparePhoto, .photoTooLarge].contains(problem.reason)
+        let name = problem.name.isEmpty ? (picture ? words.native_share_picture : words.native_share_item) : problem.name
         return switch problem.reason {
         case .photoTooLarge: words.native_share_photoTooLarge(maxMb: AttachmentRules.maxImageBytes / 1024 / 1024, name: name)
         case .fileTooLarge: words.native_share_fileTooLarge(maxMb: AttachmentRules.maxFileBytes / 1024 / 1024, name: name)
-        case .cannotPreparePhoto: words.native_share_unreadable(name: name) + " · " + words.native_share_openHappy
-        case .unreadable: words.native_share_unreadable(name: name)
+        case .pictureTooLarge: words.native_share_pictureTooLarge(name: name)
+        case .cannotPreparePhoto, .unreadable: words.native_share_unreadable(name: name)
         }
     }
 }

@@ -4594,6 +4594,8 @@
   "native.share.photoTooLarge": "${name} : les photos sont limitées à ${maxMb} Mo",
   "native.share.fileTooLarge": "${name} : les fichiers sont limités à ${maxMb} Mo",
   "native.share.unreadable": "${name} : lecture impossible",
+  "native.share.picture": "Image",
+  "native.share.pictureTooLarge": "${name} est trop grande pour être partagée depuis ici. Ajoutez-la en pièce jointe dans Happy.",
   "native.share.item": "Élément",
   "native.share.leftOut": "Non inclus : ${count}. Un message contient au plus ${max} pièces jointes.",
   "native.share.message": "Message",

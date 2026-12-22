@@ -9750,6 +9750,14 @@
     "t": "${name}: couldn’t be read",
     "note": "Something shared that was left out of the message, and why. name is its file name, or “Item”."
   },
+  "native.share.picture": {
+    "t": "Picture",
+    "note": "A picture with no file name, in a share sheet error."
+  },
+  "native.share.pictureTooLarge": {
+    "t": "${name} is too large to share from here. Attach it in Happy instead.",
+    "note": "A picture over the extension pixel limit. name is the file name or Picture."
+  },
   "native.share.item": {
     "t": "Item",
     "note": "Stands for the file name of something shared that came without one, before “: couldn’t be read”."

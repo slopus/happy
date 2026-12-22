@@ -4427,6 +4427,8 @@
   "native.share.photoTooLarge": "${name}：写真は${maxMb} MBまでです",
   "native.share.fileTooLarge": "${name}：ファイルは${maxMb} MBまでです",
   "native.share.unreadable": "${name}：読み込めませんでした",
+  "native.share.picture": "画像",
+  "native.share.pictureTooLarge": "${name} は大きすぎるため、ここから共有できません。Happy で直接添付してください。",
   "native.share.item": "項目",
   "native.share.leftOut": "含まれない項目：${count}件。1件のメッセージに添付できるのは${max}件までです。",
   "native.share.message": "メッセージ",

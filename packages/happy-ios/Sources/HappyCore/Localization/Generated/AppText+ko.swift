@@ -6555,6 +6555,10 @@ extension KoreanText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): 읽을 수 없습니다"
     }
+    public var native_share_picture: String { "사진" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) 크기가 너무 커서 여기에서 공유할 수 없습니다. Happy에서 직접 첨부하세요."
+    }
     public var native_share_item: String { "항목" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "제외됨: \(TextNumber.format(count, "ko"))개. 메시지 하나에 첨부 파일을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다."

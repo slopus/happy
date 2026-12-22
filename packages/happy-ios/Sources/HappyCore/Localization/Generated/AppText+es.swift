@@ -6555,6 +6555,10 @@ extension SpanishText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): no se pudo leer"
     }
+    public var native_share_picture: String { "Imagen" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) es demasiado grande para compartirla desde aquí. Adjúntala en Happy."
+    }
     public var native_share_item: String { "Elemento" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Sin incluir: \(TextNumber.format(count, "es")). Un mensaje admite \(TextNumber.format(max, "es")) adjuntos como máximo."

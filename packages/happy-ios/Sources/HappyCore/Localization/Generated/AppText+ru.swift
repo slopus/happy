@@ -6555,6 +6555,10 @@ extension RussianText {
     public func native_share_unreadable(name: String) -> String {
         "\(name): не удалось прочитать"
     }
+    public var native_share_picture: String { "Изображение" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) слишком большое для отправки отсюда. Прикрепите его в Happy."
+    }
     public var native_share_item: String { "Объект" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "Не вошло: \(TextNumber.format(count, "ru")). В сообщении может быть не больше \(TextNumber.format(max, "ru")) вложений."

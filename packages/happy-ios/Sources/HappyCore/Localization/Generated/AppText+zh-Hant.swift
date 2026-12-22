@@ -6555,6 +6555,10 @@ extension TraditionalChineseText {
     public func native_share_unreadable(name: String) -> String {
         "\(name)：無法讀取"
     }
+    public var native_share_picture: String { "圖片" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name)太大，無法從這裡分享。請在 Happy 中直接加入附件。"
+    }
     public var native_share_item: String { "項目" }
     public func native_share_leftOut(count: Int, max: Int) -> String {
         "未包含：\(TextNumber.format(count, "zh-Hant")) 項。一則訊息最多可帶 \(TextNumber.format(max, "zh-Hant")) 個附件。"
