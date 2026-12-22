@@ -52,6 +52,11 @@
             android:name=".ui.viewers.ViewersFixturesActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Automata's list, chat and canvas over an in-memory Happy Cloud server (ui/automata/AutomataFixturesActivity). -->
+        <activity
+            android:name=".ui.automata.AutomataFixturesActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize" />
         <!-- The plugin pages over an in-memory Happy Cloud server (ui/plugins/PluginsFixturesActivity). -->
         <activity
             android:name=".ui.plugins.PluginsFixturesActivity"

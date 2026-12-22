@@ -302,6 +302,7 @@ class AgentClient private constructor(
         search = capabilities?.get("search") == JsonPrimitive(true)
         messagePartials = capabilities?.get("messagePartials") == JsonPrimitive(true)
         features.value = ConversationFeatures.of(health)
+        healthReadState.value = true
     }
     private val blocked = MutableStateFlow(false)
 
@@ -318,6 +319,11 @@ class AgentClient private constructor(
     /** Health's `capabilities.messagePartials`: a streaming message's whole copy comes every 5 s. False until health is read. */
     @Volatile var messagePartials: Boolean = false
         private set
+
+    private val healthReadState = MutableStateFlow(false)
+
+    /** Health has been read since the app started, so [conversationFeatures] are the server's and not the defaults. */
+    val healthRead: StateFlow<Boolean> = healthReadState.asStateFlow()
 
     private val features = MutableStateFlow(ConversationFeatures())
 

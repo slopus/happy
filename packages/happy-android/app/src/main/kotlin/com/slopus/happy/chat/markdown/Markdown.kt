@@ -9,7 +9,7 @@ import com.slopus.happy.agent.HappyUrls
 // markdown, the one the chat renders. Pure Kotlin; rows parse off the main
 // thread and hand the blocks to Compose.
 
-enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention }
+enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention, Strikethrough }
 
 /** [button]: a link whose title is exactly `button` (API.md, "Buttons"); only a Happy link is ever shown as one. */
 @Immutable
@@ -42,7 +42,7 @@ sealed interface MarkdownBlock {
     data class Quote(val blocks: List<MarkdownBlock>, val text: String) : MarkdownBlock
 }
 
-private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))""")
+private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))|(~~(?=\S)(.*?\S)~~)""")
 private val URL_PATTERN = Regex("""(?:https?://|happy://spaces/)[^\s<]+""")
 private val TRAILING_PUNCTUATION = Regex("""[),.;:!?]$""")
 private val TABLE_SEPARATOR = Regex("""^[|\s\-:=]*$""")
@@ -236,6 +236,7 @@ private fun MutableList<MarkdownSpan>.addSpans(markdown: String, header: Boolean
                 else pushTextWithAutoLinks("[${g[6]!!.value}]", styles)
             }
             g[8] != null -> add(MarkdownSpan(styles + SpanStyle.Code, g[9]?.value.orEmpty()))
+            g[10] != null -> addSpans(g[11]?.value.orEmpty(), header, styles + SpanStyle.Strikethrough)
         }
         lastIndex = match.range.last + 1
     }

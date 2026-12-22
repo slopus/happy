@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_show_canvas">キャンバスを表示</string>
+    <string name="automaton_show_chat">チャットを表示</string>
+    <string name="automaton_needs_input">あなたの回答を待っています</string>
+    <string name="automaton_thinking_for">考え中 · %1$s</string>
+    <string name="automaton_recenter">中央に戻す</string>
+    <string name="automaton_widget_unavailable">これはまだここに表示できません。</string>
+    <string name="automaton_open_file">開く</string>
+    <string name="automaton_log">ログ</string>
+</resources>

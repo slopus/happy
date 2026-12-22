@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.slopus.happy.connection.LinkState
+import com.slopus.happy.ui.automata.recedes
+import com.slopus.happy.ui.automata.revealed
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
@@ -310,6 +312,14 @@ fun ConversationScreen(
     bubbles: Boolean = false,
     /** With [bubbles], the agent's face beside them ([LocalAgentFace]): the Chief of Staff's alone. */
     face: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? = null,
+    /**
+     * An automaton's chat ([com.slopus.happy.ui.automata.AutomatonPane]): its replies signed with its name and
+     * face, a composer without the agent's settings, its Chat and Canvas toggle at the bar's end, and its canvas
+     * in the transcript's place while shown. Null for every other chat.
+     */
+    automaton: com.slopus.happy.ui.automata.AutomatonPane? = null,
+    /** Whether this is an automaton's chat isn't known yet: its bar and a spinner, nothing of either kind of chat. */
+    deciding: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -472,8 +482,11 @@ fun ConversationScreen(
     var nameReturns by remember { mutableIntStateOf(0) }
     // The composer open (focused, or holding words or pictures): the New Tab's Go to cards step back.
     var composerOpen by remember { mutableStateOf(false) }
+    // An automaton's chat hides most of what its agent writes: a page that shows nothing isn't an empty chat yet.
+    val seeking = automaton != null && state.loaded && state.rows.isEmpty() && state.hasMore && !state.olderFailed
+    LaunchedEffect(seeking, state.loadingOlder) { if (seeking && !state.loadingOlder) actions.onLoadOlder(false) }
     val phase = when {
-        !state.loaded -> TranscriptPhase.Loading
+        deciding || !state.loaded || seeking -> TranscriptPhase.Loading
         state.error != null && state.rows.isEmpty() -> TranscriptPhase.Failed
         state.rows.isEmpty() -> TranscriptPhase.Empty
         else -> TranscriptPhase.Rows
@@ -490,8 +503,17 @@ fun ConversationScreen(
     // A held message lifts over the chat, blurred and veiled behind it above the composer (iOS 8c2a92172).
     val lift = remember { MessageLift() }
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
+    // An automaton's canvas grows in over the chat, which recedes under it, and the composer goes with the chat.
+    val canvasShown = automaton?.canvasShown == true
+    val reveal = com.slopus.happy.ui.automata.rememberCanvasReveal(canvasShown)
+    val chatShown by remember { derivedStateOf { reveal.value < 1f } }
+    val canvasDrawn by remember { derivedStateOf { reveal.value > 0f } }
     Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMessageLift provides lift, LocalAgentFace provides face.takeIf { bubbles }) {
+        CompositionLocalProvider(
+            LocalMessageLift provides lift,
+            LocalAgentFace provides face.takeIf { bubbles },
+            com.slopus.happy.ui.automata.LocalAutomatonSign provides automaton?.sign,
+        ) {
             GlassBarLayout(
                 // Under the editor, TalkBack has the editor alone.
                 modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
@@ -500,7 +522,7 @@ fun ConversationScreen(
                 source = glass,
                 backdrop = wallpaper?.let { { drawRect(it) } },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
-                feathered = phase == TranscriptPhase.Rows,
+                feathered = phase == TranscriptPhase.Rows || canvasShown,
                 // The New Tab's cards scroll on under a clear header, to the top of the screen ([NewTabRoom]).
                 clear = tab != null && phase != TranscriptPhase.Rows,
                 bar = {
@@ -510,7 +532,7 @@ fun ConversationScreen(
                     // the transcript moves when the link or the work changes.
                     // Others typing say so, the agent among them while it works (happy-cluster's §6); alone, it says what it does.
                     val typingNow = typingWords(if (typing.isNotEmpty() && state.working) typing + state.title.orEmpty().ifBlank { stringResource(R.string.conversation_untitled) } else typing)
-                    val working = typingNow ?: activityLabel(state.activity)
+                    val working = typingNow ?: state.thinkingSince?.let { com.slopus.happy.ui.automata.thinkingLabel(it) } ?: activityLabel(state.activity)
                     val syncing = state.syncing || (state.created && (!state.loaded || state.error != null))
                     // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
                     val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
@@ -528,7 +550,7 @@ fun ConversationScreen(
                     Column(Modifier.onGloballyPositioned { headerBottom = it.boundsInRoot().bottom.roundToInt() }) {
                     ConversationBar(
                         // An existing chat is never "New chat", not even before it's read: blank until then.
-                        title = state.title?.takeIf { it.isNotBlank() } ?: when {
+                        title = automaton?.automaton?.name?.takeIf { it.isNotBlank() } ?: state.title?.takeIf { it.isNotBlank() } ?: when {
                             // A draft's placeholder, never its title: italic and secondary ([placeholder]).
                             draft -> stringResource(R.string.agent_search_new_task)
                             !state.created -> stringResource(R.string.session_new_chat)
@@ -545,22 +567,24 @@ fun ConversationScreen(
                         ),
                         onBack = actions.onBack,
                         // The title opens the agent's page, as iOS's header capsule and Telegram's do.
-                        onDetails = actions.onDetails,
+                        // An automaton's page is its canvas: nothing of the agent behind it opens from here.
+                        onDetails = actions.onDetails.takeIf { automaton == null && !deciding },
                         // New work, a draft made at once included, is Back alone until its first send.
                         shown = state.created && state.newWork == null,
                         running = running,
-                        locked = privateTask || state.newWork?.choice?.privacy?.private == true,
+                        locked = privateTask || automaton?.automaton?.restricted == true || state.newWork?.choice?.privacy?.private == true,
                         // The New Tab's header is clear, its cards scrolling under Back.
                         floating = tab != null && phase != TranscriptPhase.Rows,
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
-                        if (state.created) viewers()
+                        if (state.created && !deciding) viewers()
+                        if (automaton != null) com.slopus.happy.ui.automata.AutomatonToggle(automaton)
                         // New work's Shared | Private, where its server makes private tasks.
                         state.newWork?.takeIf { it.privateTasks && it.choice.kind == com.slopus.happy.conversation.WorkKind.Task && tab?.sendsElsewhere != true }?.let { work ->
                             TaskModeSwitch(work.choice.private, enabled = !work.locked) { private -> actions.onChoiceChange(work.choice.copy(private = private)) }
                         }
                     }
-                    Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
+                    if (!deciding && !canvasShown) Box(Modifier.liftBackdrop(lift, blur)) { pinned() }
                     }
                 },
             ) { top ->
@@ -569,7 +593,7 @@ fun ConversationScreen(
                     val barFoot = top - GlassSpec.feather
                     // The loader fades into the transcript, and every state into the next.
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
-                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { at ->
+                    if (chatShown) Crossfade(phase, Modifier.liftBackdrop(lift, blur).recedes(reveal), label = "transcript") { at ->
                         when (at) {
                             TranscriptPhase.Loading -> LoadingIndicator(
                                 Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
@@ -603,6 +627,8 @@ fun ConversationScreen(
                             )
                         }
                     }
+                    // The canvas records into the bar's glass while it shows, as the transcript does under it.
+                    if (automaton != null && canvasDrawn) com.slopus.happy.ui.automata.AutomatonCanvasPane(automaton, state.log, top, Modifier.revealed(reveal).glassSource(glass))
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
                     // composer, riding the keyboard with it; it fades once the work is made.
                     // As last chosen, for the fade after it is made.
@@ -643,21 +669,26 @@ fun ConversationScreen(
                     // What scrolls under the dock goes soft and pale over the dock's top 48, full width. The fade
                     // starts at the dock's top, as Telegram's lies inside its input zone (ChatActivityFadeView),
                     // so the newest message, which rests above the dock, is never under it.
-                    Box(
+                    if (chatShown && !deciding) Box(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .aboveKeyboard(keyboard)
                             .fillMaxWidth()
                             .height(dockHeight)
+                            .graphicsLayer { alpha = 1f - reveal.value }
                             .glassFade(glass, ground, blurs)
                             .testTag(ConversationScreenTags.FADE),
                     )
-                    if (phase == TranscriptPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) {
+                    if (phase == TranscriptPhase.Rows && chatShown) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) {
                         ConversationJump(listState, state.activity, dockHeight, away = state.newerHidden, onJump = actions.onJumpToLatest)
                     }
-                    Column(
+                    if (chatShown && !deciding) Column(
                         Modifier
                             .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                alpha = 1f - reveal.value
+                                translationY = reveal.value * dock
+                            }
                             .riding(keyboard)
                             .fillMaxWidth()
                             .keyboardPadding(keyboard)
@@ -800,6 +831,9 @@ fun ConversationScreen(
                                 barFoot = barFoot,
                                 workspace = workspace,
                                 pictures = composerPictures,
+                                choosesMode = automaton == null,
+                                placeholder = automaton?.automaton?.name?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.messaging_message_dm_placeholder, it) }
+                                    ?: stringResource(R.string.session_input_placeholder),
                                 onOpenChange = { composerOpen = it },
                             )
                         }
