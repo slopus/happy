@@ -61,6 +61,26 @@ private struct ToolSectionsComputer: AgentTransport {
     let started: Double
     /// The agent is the Chief of Staff's (`-chief`), whose face is beside its bubbles.
     var chief = false
+    /// The first turn's answer holds tables (`-tables`), one wider than the screen.
+    var tables = false
+    private static let answer = """
+    The test races the eviction timer. Here is where each read lands:
+
+    | Module | Owner | What happens | Reads lost | Fix |
+    |---|---|---|---|---|
+    | `Store` | Platform | Reads land just after the cutoff was taken | 14 of 1,000 | Hold eviction until reads finish |
+    | `Clock` | Platform | Two clocks drift apart by a tick | 3 of 1,000 | One clock for both |
+    | `Eviction` | Storage | Runs while a read is open | 9 of 1,000 | Wait for the last read |
+
+    With the fix, ten runs in a row pass:
+
+    | Suite | Result |
+    |---|---|
+    | Cache | Passed |
+    | Clock | Passed |
+
+    I'd ship it today.
+    """
     private static let health: JSONValue = .object(["ready": .bool(true), "version": .object(["protocol": .number(27)]), "capabilities": .object(["sidebarOperations": .bool(true)])])
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -72,9 +92,10 @@ private struct ToolSectionsComputer: AgentTransport {
                 "messages": .array([
                     S.message("u0", at: started - 600_000, [S.text("Why is the cache test flaky?")], role: "user"),
                     S.message("m0a", at: started - 598_000, [S.text("Let me read the cache first."), S.read("h1", "Store.swift"), S.read("h2", "StoreTests.swift"), S.command("h3", "swift test --filter StoreTests")]),
-                    S.message("m0b", at: started - 500_000, [S.text("The test races the eviction timer: a read can land just after the cutoff was taken.")]),
+                    S.message("m0b", at: started - 500_000, [S.text(tables ? Self.answer : "The test races the eviction timer: a read can land just after the cutoff was taken.")]),
                 ]),
             ])
+            if tables { return HTTP1Response(status: 200, body: try JSONEncoder().encode(JSONValue.object(["hasMore": .bool(false), "runs": .array([earlier])]))) }
             let live: JSONValue = .object([
                 "id": .string("live"), "status": .string("running"), "startedAt": .number(started),
                 "messages": .array([
@@ -126,7 +147,7 @@ private struct ToolSectionsComputer: AgentTransport {
 /// in through the store's events, as the daemon sends them. `-ungrouped`
 /// turns Group tool calls off first; `-still` plays nothing; `-finish`
 /// ends the turn after the run, folding it; `-chief` makes the agent the
-/// Chief of Staff; `-settings` opens Settings
+/// Chief of Staff; `-tables` opens on an answer with tables, with `-still`; `-settings` opens Settings
 /// at the toggle instead.
 @MainActor
 final class ToolSectionsHarness {
@@ -141,7 +162,7 @@ final class ToolSectionsHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/tool-sections",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in ToolSectionsComputer(started: started, chief: arguments.contains("-chief"), tables: arguments.contains("-tables")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: ToolSectionsHTTP(), connector: ToolSectionsSockets()
         )
         self.account = account

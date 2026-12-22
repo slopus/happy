@@ -3110,6 +3110,14 @@ all start after its lane (48 in); a column under 380 wide has neither
 (`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
 together). No other agent's face shows.
 
+**Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
+`MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),
+8 from what is over and under it, starting at the bubbles' edge. One too wide
+scrolls whole across the pane, edge to edge, so that row takes the pane's
+width and finds the content column in it (`WindowLayout.contentColumn`). The
+foot is in the last bubble, alone there under a table that ends the answer.
+A quoted table, and every table elsewhere, stays a bordered grid (`TableBlock`).
+
 **No copy buttons**: no message, code block, quote or turn end has one.
 A hold offers Copy and Select.
 

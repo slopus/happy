@@ -584,7 +584,15 @@ struct MarkdownPiece {
                         // The border stays put; the grid inside scrolls sideways,
                         // clipped to the border's rounded inside (overflow: hidden).
                         var grid: [ChatDrawItem] = []
-                        if let header = table.rows.first {
+                        if let card = table.card {
+                            // A card of its own: a bubble's ground, moving whole.
+                            let radius = MessageLayout.Metrics.messagingRadius
+                            let corners = MessageLayout.Corners(radius)
+                            grid.append(.box(ChatBox(frame: card, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)))
+                            if let header = table.rows.first {
+                                grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh, radius: radius, radii: table.rows.count > 1 ? corners.squareBottom : corners)))
+                            }
+                        } else if let header = table.rows.first {
                             grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh)))
                         }
                         for separator in table.separators {
@@ -601,6 +609,7 @@ struct MarkdownPiece {
                             }
                         }
                         let content = ChatRowPlan(id: "table", size: table.contentSize, items: grid, hits: hits)
+                        if table.card != nil { return Drawn(items: [.scroller(content, frame: scroll)], hits: [], texts: texts) }
                         return Drawn(items: [
                             .box(ChatBox(frame: frame, border: Palette.legacyDivider, borderWidth: MarkdownLayout.Metrics.tableBorder, radius: MarkdownLayout.Metrics.tableRadius)),
                             .scroller(

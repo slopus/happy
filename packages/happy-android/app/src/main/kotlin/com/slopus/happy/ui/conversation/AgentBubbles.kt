@@ -10,16 +10,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -31,11 +39,13 @@ import com.slopus.happy.ui.chat.DeliverySpec
 import com.slopus.happy.ui.chat.DeliveryTags
 import com.slopus.happy.ui.chat.LiftSource
 import com.slopus.happy.ui.chat.LocalLinkGround
+import com.slopus.happy.ui.chat.MarkdownBlockView
 import com.slopus.happy.ui.chat.MarkdownSpec
 import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.MessageTags
 import com.slopus.happy.ui.chat.PeerSpec
+import com.slopus.happy.ui.chat.TableCard
 import com.slopus.happy.ui.chat.TextReveal
 import com.slopus.happy.ui.chat.liftSource
 import com.slopus.happy.ui.chat.peerBubblePalette
@@ -45,6 +55,11 @@ import com.slopus.happy.ui.chat.peerWidth
 import com.slopus.happy.ui.chat.rememberLiftSource
 import com.slopus.happy.ui.chat.rememberMessageTime
 import com.slopus.happy.ui.chat.revealHeight
+import com.slopus.happy.ui.chat.revealRoot
+import com.slopus.happy.ui.chat.shown
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.WindowLayout
+import com.slopus.happy.ui.layout.contentColumn
 import com.slopus.happy.ui.theme.HappyColors
 import com.slopus.happy.ui.theme.HappyTheme
 
@@ -75,6 +90,9 @@ object AgentBubbleSpec {
 
     /** The foot's line, 4 under the words. */
     val footGap = 4.dp
+
+    /** Between a table's card and what is over or under it (iOS `AgentReplyLayout.tableGap`). */
+    val tableGap = 8.dp
 
     /** The narrowest column the Chief of Staff's face shows in ([LocalAgentFace]; iOS `AgentReplyLayout.faceWidth`): under it, its lane is the words'. */
     val faceWidth = 380.dp
@@ -236,9 +254,7 @@ private fun BubbleEnd(run: AgentRun, content: @Composable () -> Unit) {
             content,
             { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
             {
-                if (run.time != null) DisableSelection {
-                    Text(rememberMessageTime(run.time), style = DeliverySpec.time, color = HappyTheme.colors.textSecondary, maxLines = 1, modifier = Modifier.testTag(DeliveryTags.TIME))
-                }
+                if (run.time != null) DisableSelection { FootTime(run.time) }
             },
         ),
     ) { (body, ends, times), constraints ->
@@ -262,10 +278,17 @@ private fun BubbleEnd(run: AgentRun, content: @Composable () -> Unit) {
     }
 }
 
+@Composable
+private fun FootTime(time: Long) {
+    Text(rememberMessageTime(time), style = DeliverySpec.time, color = HappyTheme.colors.textSecondary, maxLines = 1, modifier = Modifier.testTag(DeliveryTags.TIME))
+}
+
 /** Takes a paragraph's own margins off the words' ends: a bubble has its padding there. */
-private fun Modifier.trimmed(blocks: List<MarkdownBlock>): Modifier {
-    val over = if (blocks.firstOrNull() is MarkdownBlock.Text) MarkdownSpec.textMarginTop else 0.dp
-    val under = if (blocks.lastOrNull() is MarkdownBlock.Text) MarkdownSpec.textMarginBottom else 0.dp
+private fun Modifier.trimmed(blocks: List<MarkdownBlock>): Modifier = trimmed(blocks.firstOrNull(), blocks.lastOrNull())
+
+private fun Modifier.trimmed(first: MarkdownBlock?, last: MarkdownBlock?): Modifier {
+    val over = if (first is MarkdownBlock.Text) MarkdownSpec.textMarginTop else 0.dp
+    val under = if (last is MarkdownBlock.Text) MarkdownSpec.textMarginBottom else 0.dp
     return layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         val top = over.roundToPx()
@@ -273,19 +296,225 @@ private fun Modifier.trimmed(blocks: List<MarkdownBlock>): Modifier {
     }
 }
 
-/** The agent's words in their bubble, drawn as [AnswerProse] draws them; held, the bubble lifts whole. */
+/**
+ * The agent's words in their bubble, drawn as [AnswerProse] draws them, each
+ * table among them a card of its own that parts the bubble ([WordsStack]);
+ * held, the message lifts whole. [column] holds the row to the content
+ * column, which a table's strip crosses.
+ */
 @Composable
-internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageCallbacks, modifier: Modifier, reveal: TextReveal?) {
+internal fun WordsBubble(source: ProseSource, run: AgentRun, callbacks: MessageCallbacks, column: Modifier, reveal: TextReveal?) {
     val lift = rememberLiftSource(source.key)
-    BubbleLane(run, modifier) {
-        WordsGround(run, lift, Modifier.testTag(AgentBubbleTags.WORDS)) {
-            // The words' own height follows the reveal: the bubble and its foot go with them.
-            Box(Modifier.revealHeight(reveal).trimmed(source.blocks).testTag(MessageTags.AGENT)) {
-                AnswerWords(source, callbacks, reveal, fill = false) { at ->
-                    lift?.lift(source.text, select = at.lifted()) {
-                        WordsGround(run) { Box(Modifier.trimmed(source.blocks)) { MarkdownView(source.blocks, onOptionPress = callbacks.onOptionPress) } }
-                    } != null
+    val selectable = @Composable { WordsGround(run) { Box(Modifier.trimmed(source.blocks)) { MarkdownView(source.blocks, onOptionPress = callbacks.onOptionPress) } } }
+    val tabled = source.blocks.any { it is MarkdownBlock.Table }
+    val face = LocalAgentFace.current != null
+    AnswerWords(
+        source, callbacks, reveal,
+        onLift = { at ->
+            lift?.lift(source.text, select = at.lifted()) { if (tabled) LiftedLane(face, selectable) else selectable() } != null
+        },
+        selected = { words -> BubbleLane(run, column) { WordsGround(run) { Box(Modifier.trimmed(source.blocks)) { words() } } } },
+    ) { prose, revealed, onLongPress ->
+        if (prose.source.blocks.any { it is MarkdownBlock.Table }) {
+            WordsStack(prose, run, callbacks, reveal, revealed, lift, onLongPress)
+        } else {
+            BubbleLane(run, column) {
+                WordsGround(run, lift, Modifier.testTag(AgentBubbleTags.WORDS)) {
+                    // The words' own height follows the reveal: the bubble and its foot go with them.
+                    Box(Modifier.revealHeight(reveal).trimmed(prose.source.blocks).testTag(MessageTags.AGENT)) {
+                        ProseColumn(prose, fill = false, reveal = revealed, onLongPress = onLongPress) { block -> MarkdownBlockView(block, callbacks.onOptionPress) }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/** A lifted message's words where its bubbles stood: the lift is as wide as the row. */
+@Composable
+private fun LiftedLane(face: Boolean, content: @Composable () -> Unit) {
+    val window = LocalWindowLayout.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Layout(content) { measurables, constraints ->
+        val (start, column) = window.lane(constraints.maxWidth, this, rtl, face)
+        val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = AgentBubbleSpec.inner(column, this, face) + 2 * PeerSpec.paddingHorizontal.roundToPx()))
+        layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(start, 0) }
+    }
+}
+
+/** A stretch of an answer: a table alone, or the segments of [Prose] between two; empty, only the foot. */
+private class WordsPart(val table: MarkdownBlock.Table?, val segments: IntRange) {
+    companion object {
+        fun of(prose: Prose, foot: Boolean): List<WordsPart> {
+            val parts = ArrayList<WordsPart>()
+            var from = 0
+            prose.segments.forEachIndexed { index, segment ->
+                val table = (segment as? ComposedSegment)?.block as? MarkdownBlock.Table ?: return@forEachIndexed
+                if (index > from) parts += WordsPart(null, from until index)
+                parts += WordsPart(table, index..index)
+                from = index + 1
+            }
+            if (from < prose.segments.size || foot) parts += WordsPart(null, from until prose.segments.size)
+            return parts
+        }
+    }
+}
+
+private fun ProseSegment.first(): MarkdownBlock? = when (this) {
+    is DrawnSegment -> parts.firstOrNull()?.block
+    is ComposedSegment -> block
+}
+
+private fun ProseSegment.last(): MarkdownBlock? = when (this) {
+    is DrawnSegment -> parts.lastOrNull()?.block
+    is ComposedSegment -> block
+}
+
+/** What shows of a part the caret is in: its top [height] pixels, as wide as it is. */
+private class CutShape(private val height: Int) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rectangle(Rect(0f, 0f, size.width, height.toFloat()))
+}
+
+/** Where the agent's bubbles start in a pane [width] pixels wide, from its start edge, and how wide the content column in it is. */
+private fun WindowLayout.lane(width: Int, density: Density, rtl: Boolean, face: Boolean): Pair<Int, Int> {
+    val (left, column) = contentColumn(width, density)
+    return (if (rtl) width - left - column else left) + AgentBubbleSpec.side(column, density, face) to column
+}
+
+/**
+ * An answer its tables part (iOS `AgentReplyLayout(tables:)`): bubbles as
+ * wide as their own words, and between them, [AgentBubbleSpec.tableGap]
+ * apart, each table a card that scrolls across the whole pane; the foot in
+ * the last bubble, alone there under a table that ends the answer. The row
+ * takes the pane's width and finds the column in it.
+ */
+@Composable
+private fun WordsStack(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, lift: LiftSource?, onLongPress: ((SelectionStart) -> Unit)?) {
+    val window = LocalWindowLayout.current
+    val face = LocalAgentFace.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Layout(
+        contents = listOf(
+            { if (face != null && run.closes) Box(Modifier.testTag(AgentBubbleTags.FACE)) { face(PeerSpec.face) } },
+            { Box(Modifier.liftSource(lift)) { WordsParts(prose, run, callbacks, reveal, revealed, onLongPress) } },
+        ),
+        modifier = Modifier.fillMaxWidth().padding(top = if (run.starts) PeerSpec.runGap else PeerSpec.lineGap),
+    ) { (faces, stacks), constraints ->
+        val (start, column) = window.lane(constraints.maxWidth, this, rtl, face != null)
+        val stack = stacks.single().measure(constraints.copy(minHeight = 0))
+        val shown = if (AgentBubbleSpec.faces(column, this, face != null)) faces.firstOrNull()?.measure(constraints.copy(minWidth = 0, minHeight = 0)) else null
+        layout(constraints.maxWidth, stack.height) {
+            // Under the stack: a table beside it slides over it.
+            shown?.placeRelative(start - AgentBubbleSpec.side(column, this@Layout, true) + PeerSpec.lane.roundToPx(), stack.height - shown.height)
+            stack.place(0, 0)
+        }
+    }
+}
+
+/**
+ * [WordsStack]'s bubbles and cards, top to bottom. While the words are
+ * revealed what the caret hasn't reached isn't placed, and the bubble it is
+ * in is as tall as it has come.
+ */
+@Composable
+private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks, reveal: TextReveal?, revealed: ProseReveal?, onLongPress: ((SelectionStart) -> Unit)?) {
+    val typesetter = Typesetter.of(LocalContext.current)
+    val window = LocalWindowLayout.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val face = LocalAgentFace.current != null
+    val colors = HappyTheme.colors
+    val ground = peerBubblePalette(colors).background
+    val hasFoot = run.time != null || run.ended != null
+    val parts = remember(prose, hasFoot) { WordsPart.of(prose, hasFoot) }
+    Layout(
+        contents = listOf(
+            {
+                parts.forEachIndexed { index, part ->
+                    if (part.table != null) return@forEachIndexed
+                    // Next to a table it is as round as at its run's end.
+                    val shape = PeerSpec.shape(own = false, startsRun = index > 0 || run.starts, endsRun = index < parts.lastIndex || run.ends)
+                    Box(Modifier.testTag(AgentBubbleTags.WORDS).peerDepth(shape, colors.dark).clip(shape).background(ground))
+                }
+            },
+            {
+                parts.forEachIndexed { index, part ->
+                    key(index) {
+                        val root = if (index == 0) Modifier.revealRoot(reveal) else Modifier
+                        when {
+                            part.table != null -> TableCard(part.table, root) { pane -> window.lane(pane, this, rtl, face).first to PeerSpec.far.roundToPx() }
+                            part.segments.isEmpty() -> Box(root)
+                            else -> CompositionLocalProvider(LocalLinkGround provides ground) {
+                                Box(root.trimmed(prose.segments[part.segments.first].first(), prose.segments[part.segments.last].last()).testTag(MessageTags.AGENT)) {
+                                    ProseColumn(prose, fill = false, reveal = revealed, onLongPress = onLongPress, segments = part.segments) { block -> MarkdownBlockView(block, callbacks.onOptionPress) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            { if (run.ended != null) DisableSelection { TurnEndLabel(run.ended) } },
+            { if (run.time != null) DisableSelection { FootTime(run.time) } },
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) { (grounds, words, ends, times), constraints ->
+        val pane = constraints.maxWidth
+        val (start, column) = window.lane(pane, this, rtl, face)
+        typesetter.reportColumn(column, this, rtl)
+        val open = constraints.copy(minWidth = 0, minHeight = 0)
+        val room = open.copy(maxWidth = AgentBubbleSpec.inner(column, this, face))
+        val said = words.mapIndexed { index, it -> it.measure(if (parts[index].table != null) open.copy(minWidth = pane) else room) }
+        val time = times.firstOrNull()?.measure(room)
+        val gap = if (time != null) PeerSpec.timeGap.roundToPx() else 0
+        val end = ends.firstOrNull()?.measure(room.copy(maxWidth = (room.maxWidth - (time?.width ?: 0) - gap).coerceAtLeast(0)))
+        val line = maxOf(time?.height ?: 0, end?.height ?: 0)
+        val side = PeerSpec.paddingHorizontal.roundToPx()
+        val block = PeerSpec.paddingBlock.roundToPx()
+        val over = (block + 1) / 2
+        val between = AgentBubbleSpec.tableGap.roundToPx()
+
+        // Each part's words from the first's, everything shown.
+        val tops = IntArray(parts.size)
+        var y = 0
+        parts.forEachIndexed { index, part ->
+            if (index > 0) y += between
+            tops[index] = if (part.table != null) y else y + over
+            y += said[index].height + if (part.table != null) 0 else block
+        }
+        val first = tops.firstOrNull() ?: 0
+        val natural = if (parts.isEmpty()) 0 else tops.last() + said.last().height - first
+        val shown = reveal?.shown(natural) ?: natural
+        fun height(index: Int) = (shown - (tops[index] - first)).coerceIn(0, said[index].height)
+        val last = parts.indices.lastOrNull { it == 0 || shown > tops[it] - first || shown >= natural } ?: -1
+        val foots = hasFoot && last == parts.lastIndex && last >= 0
+        val footGap = if (foots && !parts[last].segments.isEmpty()) AgentBubbleSpec.footGap.roundToPx() else 0
+
+        val bubbles = ArrayList<Triple<Placeable, Int, Int>>()
+        var next = 0
+        parts.forEachIndexed { index, part ->
+            if (part.table != null) return@forEachIndexed
+            val measurable = grounds[next++]
+            if (index > last) return@forEachIndexed
+            val foot = foots && index == last
+            val inside = maxOf(said[index].width, if (foot) (time?.width ?: 0) + (if (end != null) end.width + gap else 0) else 0)
+            val height = block + height(index) + if (foot) footGap + line else 0
+            bubbles += Triple(measurable.measure(Constraints.fixed(inside + 2 * side, height)), tops[index] - over, inside)
+        }
+        val total = if (last < 0) 0 else if (parts[last].table != null) tops[last] + height(last) else bubbles.last().let { (bubble, top) -> top + bubble.height }
+        layout(pane, total) {
+            for ((bubble, top) in bubbles) bubble.placeRelative(start, top)
+            for (index in 0..last) {
+                val x = if (parts[index].table != null) 0 else start + side
+                val height = height(index)
+                if (height == said[index].height) said[index].placeRelative(x, tops[index])
+                else said[index].placeRelativeWithLayer(x, tops[index]) {
+                    clip = true
+                    shape = CutShape(height)
+                }
+            }
+            if (foots) {
+                val top = tops[last] + said[last].height + footGap
+                end?.placeRelative(start + side, top + (line - end.height) / 2)
+                time?.placeRelative(start + side + bubbles.last().third - time.width, top + (line - time.height) / 2)
             }
         }
     }

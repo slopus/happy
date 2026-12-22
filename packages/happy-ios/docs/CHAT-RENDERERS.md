@@ -23,7 +23,9 @@ The agents' chat draws as a channel does unless Settings › Appearance ›
 Always use bubbles is turned off (`LocalSettings.alwaysBubbles`,
 `ChatPlanner.Key.bubbles`): the agent's words, and a Gen UI or artifact card
 that is the reply itself, in another person's bubble (`agentBubble`,
-`AgentReplyLayout`); its work, tool calls and sections, a turn's fold
+`AgentReplyLayout`), each table in them a card of its own between bubbles
+(`MarkdownLayout.tableCard`), one too wide scrolling across the whole screen;
+its work, tool calls and sections, a turn's fold
 control, thinking, in flat outlined ones in quieter colors (`quietBubble`,
 `QuietBubbleLayout`, `Palette.quietBubble`). How a turn ended is said at the
 foot of its answer's bubble, in small light italics (`endsInBubbles`); a turn

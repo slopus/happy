@@ -10,7 +10,8 @@ extension ChatPlanner {
     /// conversation is the agent's, and the face only the Chief of Staff's
     /// (`Key.faces`). What it says is drawn as an
     /// agent's message is, its Markdown, pictures, cards, proposals and Gen
-    /// UI live, still revealed as it streams, and at its foot the time and,
+    /// UI live, still revealed as it streams, each table a card of its own
+    /// between bubbles that scrolls across the whole screen, and at its foot the time and,
     /// where it ended its turn, how (`endsInBubbles`).
     static func agentBubble(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown]) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
@@ -21,14 +22,17 @@ extension ChatPlanner {
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
         var placed: AgentReplyLayout?
         let body = Self.body(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets, revealable: item.role == .agent, inner: inner) { parts in
-            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: nil, quote: nil, parts: parts,
+            let layout = AgentReplyLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, tables: parts,
                                           time: time?.size ?? .zero, ended: ended?.size, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
             placed = layout
             return layout.message
         }
         guard let layout = placed else { return body }
-        let corners = MessageLayout.Corners.run(own: false, opens: !item.continues, closes: item.endsRun)
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))]
+        var items: [ChatDrawItem] = layout.bubbles.map { bubble in
+            // Next to a table's card it is as round as at the run's end.
+            let corners = MessageLayout.Corners.run(own: false, opens: !(bubble.opens && item.continues), closes: !bubble.closes || item.endsRun)
+            return .box(ChatBox(frame: bubble.frame, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
+        }
         items += body.items
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }

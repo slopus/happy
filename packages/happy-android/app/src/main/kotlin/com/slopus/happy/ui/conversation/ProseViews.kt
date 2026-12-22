@@ -150,10 +150,13 @@ internal fun ProseColumn(
     modifier: Modifier = Modifier,
     reveal: ProseReveal? = null,
     onLongPress: ((SelectionStart) -> Unit)? = null,
+    /** Which of its segments: a part of it between two tables ([WordsBubble]). */
+    segments: IntRange = prose.segments.indices,
     composed: @Composable (MarkdownBlock) -> Unit,
 ) {
     Column(modifier) {
-        prose.segments.forEachIndexed { index, segment ->
+        for (index in segments) {
+            val segment = prose.segments[index]
             key(index) {
                 when (segment) {
                     is DrawnSegment -> DrawnProse(prose, segment, index, fill, reveal, onLongPress)
@@ -453,23 +456,38 @@ internal fun AnswerProse(source: ProseSource, callbacks: MessageCallbacks, modif
  */
 @Composable
 internal fun AnswerWords(source: ProseSource, callbacks: MessageCallbacks, reveal: TextReveal?, fill: Boolean, onLift: (SelectionStart) -> Boolean) {
+    AnswerWords(source, callbacks, reveal, onLift) { prose, revealed, onLongPress ->
+        ProseColumn(prose, fill = fill, modifier = if (fill) Modifier.fillMaxWidth() else Modifier, reveal = revealed, onLongPress = onLongPress) { block ->
+            MarkdownBlockView(block, callbacks.onOptionPress)
+        }
+    }
+}
+
+/** The same, its laid-out words put on the page by [drawn]; selected in place, all of them stand in [selected]. */
+@Composable
+internal fun AnswerWords(
+    source: ProseSource,
+    callbacks: MessageCallbacks,
+    reveal: TextReveal?,
+    onLift: (SelectionStart) -> Boolean,
+    selected: @Composable (@Composable () -> Unit) -> Unit = { it() },
+    drawn: @Composable (Prose, ProseReveal?, ((SelectionStart) -> Unit)?) -> Unit,
+) {
     val prose = rememberProse(source)
     var selecting by remember(source.key) { mutableStateOf<SelectionStart?>(null) }
     val haptics = LocalHapticFeedback.current
     val start = selecting
-    if (start != null && reveal == null) return SelectableAnswer(source.blocks, start, callbacks.onOptionPress) { selecting = null }
+    if (start != null && reveal == null) return selected { SelectableAnswer(source.blocks, start, callbacks.onOptionPress) { selecting = null } }
     val revealed = reveal?.let { remember(it) { ProseReveal(it) } }
     if (revealed != null) {
         SideEffect { revealed.sync(prose) }
         DisposableEffect(revealed) { onDispose { revealed.dispose() } }
     }
     CompositionLocalProvider(LocalTextReveal provides reveal) {
-        ProseColumn(
+        drawn(
             prose,
-            fill = fill,
-            modifier = if (fill) Modifier.fillMaxWidth() else Modifier,
-            reveal = revealed,
-            onLongPress = if (reveal == null) {
+            revealed,
+            if (reveal == null) {
                 { at ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (!onLift(at)) selecting = at
@@ -477,7 +495,7 @@ internal fun AnswerWords(source: ProseSource, callbacks: MessageCallbacks, revea
             } else {
                 null
             },
-        ) { block -> MarkdownBlockView(block, callbacks.onOptionPress) }
+        )
     }
 }
 
