@@ -879,7 +879,7 @@ private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happ
     return ForwardingShown(
         com.slopus.happy.ui.messaging.ComposerAttached(
             com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward,
-            com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, com.slopus.happy.ui.messaging::barPicture).copy(author = author),
+            com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, { com.slopus.happy.ui.messaging.barPicture(it) }).copy(author = author),
         ),
         loadPicture = if (media == null || picture == null) null else { _ -> media.thumbnail(picture) ?: throw IllegalStateException("No preview") },
         asks = asks,
