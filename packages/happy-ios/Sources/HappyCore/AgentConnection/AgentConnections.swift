@@ -269,12 +269,12 @@ public final class AgentConnections {
     }
 
     /// Keeps the share extension's copy of `id`'s access token what this
-    /// app's is: only a Happy Cloud server's, and never its refresh token.
+    /// app's is: only the access token and its server-reported expiry.
     private func sharing(_ credential: AgentConnectionCredentials, for id: String) -> @Sendable (OAuthAccess?) -> Void {
-        guard let shareAccess, let origin = credential.publicUrl, HappyCloud.isCloud(origin) else { return { _ in } }
+        guard let shareAccess, credential.signIn != nil, let origin = credential.publicUrl else { return { _ in } }
         return { access in
-            if let access, let expiresAt = access.expiresAt {
-                shareAccess.save(ShareAccess(origin: origin, token: access.token, expiresAt: expiresAt), for: id)
+            if let access {
+                shareAccess.save(ShareAccess(origin: origin, token: access.token, expiresAt: access.expiresAt), for: id)
             } else {
                 shareAccess.remove(id)
             }

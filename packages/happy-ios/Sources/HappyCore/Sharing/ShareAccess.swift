@@ -1,22 +1,23 @@
 import Foundation
+import HappyWire
 
-/// What the share extension sends with: one Happy Cloud server's address
-/// and the app's current access token there, which ends within the hour.
+/// What the share extension sends with: one signed-in server's address
+/// and the app's current access token there.
 /// Never a refresh token: the extension can't renew it, so it can't end the
 /// app's sign-in either.
 public struct ShareAccess: Codable, Equatable, Sendable {
     public var origin: String
     public var token: String
-    public var expiresAt: Date
+    public var expiresAt: Date?
 
-    public init(origin: String, token: String, expiresAt: Date) {
+    public init(origin: String, token: String, expiresAt: Date?) {
         self.origin = origin; self.token = token; self.expiresAt = expiresAt
     }
 
     /// How long a token must still have for a send to start.
     static let margin: TimeInterval = 60
 
-    public func isLive(at now: Date) -> Bool { expiresAt.timeIntervalSince(now) > Self.margin }
+    public func isLive(at now: Date) -> Bool { !token.isEmpty && (expiresAt.map { $0.timeIntervalSince(now) > Self.margin } ?? true) }
 }
 
 /// Where the extension's credential comes from. The one piece to replace
@@ -59,7 +60,7 @@ public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
 
     /// One that can't be written is removed: an old token is worse than none.
     public func save(_ access: ShareAccess, for id: String) {
-        guard HappyCloud.isCloud(access.origin), let data = try? JSONEncoder().encode(access) else { return remove(id) }
+        guard (try? AgentOrigin(access.origin)) != nil, let data = try? JSONEncoder().encode(access) else { return remove(id) }
         do {
             if try backend.add(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly) == .duplicate {
                 try backend.update(query(id), data: data, accessibility: .afterFirstUnlockThisDeviceOnly)
@@ -75,8 +76,8 @@ public struct KeychainShareAccessStore: ShareAccessStore, ShareAccessSource {
 
     public func access(for id: String) async throws -> ShareAccess {
         guard let data = try? backend.copyData(query(id)), let access = try? JSONDecoder().decode(ShareAccess.self, from: data),
-              // A token goes to Happy Cloud over HTTPS or nowhere.
-              HappyCloud.isCloud(access.origin), access.isLive(at: now()) else { throw ShareError.openHappy }
+              // Only to the canonical HTTPS origin recorded with the token.
+              (try? AgentOrigin(access.origin)) != nil, access.isLive(at: now()) else { throw ShareError.openHappy }
         return access
     }
 }
