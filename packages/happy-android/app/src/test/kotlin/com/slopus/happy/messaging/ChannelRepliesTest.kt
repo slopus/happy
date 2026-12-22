@@ -186,7 +186,10 @@ class ChannelRepliesTest {
 
     @Test fun aForwardShowsAtOnceAndGoesAfterItsCommentWhichGoesOnce() {
         var down = true
+        // Nothing is answered until both were seen waiting: that state is over as soon as the comment has gone.
+        val seen = java.util.concurrent.CountDownLatch(1)
         val server = server { body ->
+            seen.await(5, java.util.concurrent.TimeUnit.SECONDS)
             if (down && "forward" in body) throw AgentApiException(403, "forbidden", "No.")
             message(body.id(), if ("forward" in body) 44 else 43)
         }
@@ -195,6 +198,7 @@ class ChannelRepliesTest {
             assertEquals("f1", feed.until { it.forward != null }.forward!!.message.id)
             feed.send(" Look at this ", emptyList(), forward = feed.view.value.forward)
             val sending = feed.until { it.pending.size == 2 && it.forward == null }.pending
+            seen.countDown()
             assertEquals(listOf("Look at this", "The branch is cut."), sending.map { it.text })
             assertEquals("u-ann", sending[1].forward!!.from.authorUserId)
             val failed = feed.until { it.pending.singleOrNull()?.failed != null }.pending.single()
