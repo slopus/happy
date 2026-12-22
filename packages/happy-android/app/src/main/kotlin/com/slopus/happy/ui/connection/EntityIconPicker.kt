@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,7 +76,7 @@ object EntityIconPickerTags {
     fun fill(index: Int) = "entityIconPicker.fill.$index"
 }
 
-/** The picker's measures: 24 inset as a sheet's form, 52 tiles drawing a 40 icon, 32 swatches. */
+/** The picker's measures: 24 inset as a sheet's form, 52 tiles drawing a 40 icon at least 6 apart, 32 swatches in a 2 ring. */
 object EntityIconPickerSpec {
     val inset = 24.dp
     val preview = 52.dp
@@ -85,7 +86,6 @@ object EntityIconPickerSpec {
     val tileRadius = 12.dp
     val tileGap = 6.dp
     val swatch = 32.dp
-    val swatchGap = 10.dp
     val ring = 2.dp
     val section = happyTextStyle(13, 18, weight = FontWeight.SemiBold)
     val name = happyTextStyle(17, 22)
@@ -220,7 +220,13 @@ internal fun EntityIconPickerForm(
                     modifier = Modifier.clickable(role = Role.Button) { attempt++ }.padding(8.dp))
             }
             else -> {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.tileGap), verticalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.tileGap)) {
+                // As many tiles a row as fit at the least gap, spread to the column's edges.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = ((maxWidth + EntityIconPickerSpec.tileGap) / (EntityIconPickerSpec.tile + EntityIconPickerSpec.tileGap)).toInt().coerceAtLeast(1)
+                // In whole pixels, down, so the last of a row never wraps on a rounding.
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val gap = if (columns > 1) with(density) { kotlin.math.floor(((maxWidth - EntityIconPickerSpec.tile * columns) / (columns - 1)).toPx()).toDp() } else 0.dp
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), maxItemsInEachRow = columns) {
                     for (icon in offered.icons) {
                         val tile = if (shape != null && fill != null) EntityIconLook(icon, shape, fill) else null
                         Tile(selected = icon == name, tag = EntityIconPickerTags.icon(icon), onClick = { name = icon }) {
@@ -230,6 +236,7 @@ internal fun EntityIconPickerForm(
                     Tile(selected = false, tag = EntityIconPickerTags.UPLOAD, onClick = { onDismiss(); onUpload() }) {
                         Icon(Ionicon.CloudUploadOutline, 24.dp, colors.textSecondary, contentDescription = stringResource(R.string.entity_icon_upload))
                     }
+                }
                 }
                 Swatches(stringResource(R.string.entity_icon_shape), palette.map { it.primary }, shape, EntityIconPickerTags::shape) { index ->
                     val pair = palette[index]
@@ -277,10 +284,11 @@ private fun Swatches(title: String, colours: List<String>, chosen: String?, tag:
     val colors = HappyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = EntityIconPickerSpec.section, color = colors.textSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.swatchGap), verticalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.swatchGap)) {
+        // One row, each colour centred in an equal share of the width.
+        Row(Modifier.fillMaxWidth()) {
             colours.forEachIndexed { index, hex ->
                 val selected = hex == chosen
-                Box(
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Box(
                     Modifier.size(EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3)
                         .then(if (selected) Modifier.border(EntityIconPickerSpec.ring, colors.text, CircleShape) else Modifier)
                         .clip(CircleShape)
@@ -290,7 +298,7 @@ private fun Swatches(title: String, colours: List<String>, chosen: String?, tag:
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(EntityIconPickerSpec.swatch).clip(CircleShape).background(swatchColor(hex)))
-                }
+                } }
             }
         }
     }

@@ -1,0 +1,166 @@
+package com.slopus.happy.ui.connection
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.agent.EntityIcon
+import com.slopus.happy.agent.EntityIconCatalog
+import com.slopus.happy.agent.EntityIconColors
+import com.slopus.happy.agent.EntityIconLook
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/**
+ * The icon picker ([EntityIconPickerForm]) against [EntityIconPickerSpec]: its tiles and swatches,
+ * the fill following the shape colour until the person picks one, and what Save hands on.
+ * With HAPPY_SHOTS_DIR set it also writes `entity-icon-picker-{light,dark}.png`.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@org.junit.FixMethodOrder(org.junit.runners.MethodSorters.NAME_ASCENDING)
+class EntityIconPickerTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val catalog = EntityIconCatalog(
+        listOf("rocket", "star", "heart", "bolt", "flame", "house", "briefcase", "folder", "book", "bulb", "chat", "mail", "bell", "megaphone", "phone", "code", "terminal", "bug", "gear", "wrench"),
+        listOf(
+            EntityIconColors("#5f6368", "#dadce0"), EntityIconColors("#d93025", "#f6aea9"), EntityIconColors("#e8710a", "#fdc69c"),
+            EntityIconColors("#f9ab00", "#fde293"), EntityIconColors("#188038", "#a8dab5"), EntityIconColors("#12858a", "#a0dfe0"),
+            EntityIconColors("#1a73e8", "#aecbfa"), EntityIconColors("#9334e6", "#d7aefb"), EntityIconColors("#d01884", "#fdcfe8"),
+        ),
+    )
+    private var icons = ArrayList<EntityIconLook>()
+    private var names = ArrayList<String>()
+
+    private val pictures = AgentPictures("c1") { path -> drawn(path) }
+
+    private fun show(icon: EntityIcon?, dark: Boolean = false) {
+        // Every tile read before the first frame, so each is in from it.
+        kotlinx.coroutines.runBlocking {
+            for (name in catalog.icons) pictures.read(EntityIconLook(name, icon?.look?.primary ?: "#5f6368", icon?.look?.secondary ?: "#dadce0").path, null)
+        }
+        rule.setHappyContent(dark) {
+            CompositionLocalProvider(LocalAgentPictures provides pictures) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
+                    EntityIconTarget("t1", "Launch plan", icon), { catalog },
+                    onRename = { names += it }, onIcon = { icons += it }, onUpload = {}, onRemove = {}, onDismiss = {},
+                ) }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun measures() {
+        show(null)
+        assertDp("preview", EntityIconPickerSpec.preview, rule.node(EntityIconPickerTags.PREVIEW).bounds.let { it.right - it.left })
+        val first = rule.node(EntityIconPickerTags.icon("rocket")).bounds
+        val second = rule.node(EntityIconPickerTags.icon("star")).bounds
+        assertDp("tile", EntityIconPickerSpec.tile, first.right - first.left)
+        // Six to a row on the phone, spread to both 24 insets.
+        // Six to a row on the phone, spread to both 24 insets (the gap in whole pixels, so within one).
+        val gap = (PHONE_WIDTH.dp - EntityIconPickerSpec.inset * 2 - EntityIconPickerSpec.tile * 6) / 5
+        assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0f)
+        assertTrue("row end", rule.node(EntityIconPickerTags.icon("house")).bounds.right.value in 385f..387f)
+        assertDp("inset", EntityIconPickerSpec.inset, first.left)
+        val swatch = rule.node(EntityIconPickerTags.shape(0)).bounds
+        assertDp("swatch", EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3, swatch.right - swatch.left)
+        rule.node(EntityIconPickerTags.UPLOAD).assertExists()
+        rule.node(EntityIconPickerTags.REMOVE).assertDoesNotExist()
+    }
+
+    @Test fun fillFollowsShapeUntilChosen() {
+        show(null)
+        rule.node(EntityIconPickerTags.shape(6)).performClick()
+        rule.node(EntityIconPickerTags.fill(6)).assertIsSelected()
+        rule.node(EntityIconPickerTags.fill(0)).performClick()
+        rule.node(EntityIconPickerTags.shape(1)).performClick()
+        rule.node(EntityIconPickerTags.fill(0)).assertIsSelected()
+        rule.node(EntityIconPickerTags.fill(1)).assertIsNotSelected()
+        rule.node(EntityIconPickerTags.icon("bolt")).performClick()
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(listOf(EntityIconLook("bolt", "#d93025", "#dadce0")), icons)
+        assertEquals(emptyList<String>(), names)
+    }
+
+    @Test fun currentIconPreselected() {
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("gear", "#188038", "#a8dab5")))
+        rule.node(EntityIconPickerTags.icon("gear")).assertIsSelected()
+        rule.node(EntityIconPickerTags.shape(4)).assertIsSelected()
+        rule.node(EntityIconPickerTags.fill(4)).assertIsSelected()
+        rule.node(EntityIconPickerTags.REMOVE).assertExists()
+        // Nothing changed: Save hands on nothing.
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(emptyList<EntityIconLook>(), icons)
+        assertNull(names.firstOrNull())
+    }
+
+    // Dark first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
+    @Test fun shot1Dark() = shot(dark = true)
+    @Test fun shot2Light() = shot(dark = false)
+
+    private fun shot(dark: Boolean) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("rocket", "#1a73e8", "#aecbfa")), dark)
+        settle()
+        save(dir, "entity-icon-picker-${if (dark) "dark" else "light"}")
+    }
+
+    private fun settle() {
+        repeat(60) {
+            Thread.sleep(100)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100))
+            rule.mainClock.advanceTimeBy(100)
+        }
+    }
+
+    private fun save(dir: File, name: String) {
+        dir.mkdirs()
+        val bitmap = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** What the server would serve for [path]: a fill disc in `secondary` and a mark in `primary`, 160 px. */
+    private fun drawn(path: String): ByteArray {
+        val query = path.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+        fun colour(key: String) = (0xFF000000 or (query[key]?.removePrefix("#")?.toLongOrNull(16) ?: 0x888888L)).toInt()
+        val size = 160
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = colour("secondary")
+        canvas.drawRoundRect(RectF(16f, 16f, 144f, 144f), 36f, 36f, paint)
+        paint.color = colour("primary")
+        val turn = (path.hashCode() and 3) * 90f
+        canvas.rotate(turn, 80f, 80f)
+        canvas.drawRoundRect(RectF(52f, 40f, 108f, 120f), 14f, 14f, paint)
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+}

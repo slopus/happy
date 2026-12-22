@@ -391,22 +391,27 @@ internal fun AgentPicture(
     background: Color = HappyTheme.colors.surfaceHighest,
 ) {
     val pictures = LocalAgentPictures.current
-    val bytes by produceState(pictures?.kept(path, thumbhash), pictures, path, thumbhash) {
-        value = pictures?.kept(path, thumbhash) ?: try {
-            pictures?.read(path, thumbhash)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // The ThumbHash stays in its place.
-            null
+    // The bytes with the key they were read under: while another path is read, the last one's
+    // bytes stay under their own key, never cached under the new one's.
+    val read by produceState(pictures?.kept(path, thumbhash)?.let { pictures.key(path, thumbhash) to it }, pictures, path, thumbhash) {
+        val key = pictures?.key(path, thumbhash)
+        value = key?.let { k ->
+            (pictures.kept(path, thumbhash) ?: try {
+                pictures.read(path, thumbhash)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The ThumbHash stays in its place.
+                null
+            })?.let { k to it }
         }
     }
     RemoteImage(
-        model = bytes,
+        model = read?.second,
         contentDescription = null,
         modifier = modifier.clip(shape),
         background = background,
-        cacheKey = pictures?.key(path, thumbhash),
+        cacheKey = read?.first,
         placeholder = rememberThumbHash(thumbhash),
         fades = fades,
     )
