@@ -39,7 +39,7 @@ internal object PresenceFixtures {
 
     val emoji = EmojiKeyboardState(
         categories = listOf(
-            EmojiCategory("smileys", "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 🤔 🤗 😴 🤒 🥳 😎 🤓 🧐 😕 😮 😢 😭 😤 🤯 🥶 🥵 🤠".split(" ")),
+            EmojiCategory("people", "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 🤔 🤗 😴 🤒 🥳 😎 🤓 🧐 😕 😮 😢 😭 😤 🤯 🥶 🥵 🤠".split(" ")),
             EmojiCategory("travel", "🌴 🏖️ ✈️ 🚗 🏠 🏝️ ⛰️ 🚆 🚲 🏕️ 🎡 🗽".split(" ")),
         ),
         recent = "🎧 🌴 🍕 🚀".split(" "),

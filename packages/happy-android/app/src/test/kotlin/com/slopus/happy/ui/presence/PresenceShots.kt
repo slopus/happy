@@ -49,6 +49,9 @@ class PresenceShots {
         dir!!.mkdirs()
         rule.setHappyContent(dark) { CompositionLocalProvider(LocalNow provides { MessagingFixtures.NOW }, content = content) }
         rule.waitForIdle()
+        // A photo fades in.
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
