@@ -91,6 +91,14 @@ public struct Row: Equatable, Sendable, Identifiable {
         case clay(String)
         /// A picture read from the daemon, drawn as a rounded square.
         case image(path: String, thumbhash: String?)
+        /// One of the server's built-in icons (`capabilities.entityIcons`),
+        /// read from `path` as the server renders it, drawn as a glyph is:
+        /// on a tile tinted with its own `color` (`#rrggbb`), two thirds of
+        /// its side. The tile is its placeholder; it has no thumbhash.
+        case icon(path: String, color: String)
+
+        /// A built-in icon, drawn inset on its tinted tile.
+        public var isIcon: Bool { if case .icon = self { true } else { false } }
         /// A bot, task or agent with no picture or icon of its own: the
         /// placeholder its ID picks (`AvatarPlaceholder`), drawn as a
         /// picture is.

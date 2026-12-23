@@ -152,11 +152,11 @@ final class RowView: UIView {
         picture.tintColor = nil
         picture.contentMode = .scaleAspectFit
         picture.layer.cornerRadius = 0
-        tileTint = grouped ? row.flatMap(Self.tint) : nil
+        tileTint = grouped || mark.isIcon ? row.flatMap(Self.tint) : nil
         tile.isHidden = tileTint == nil
         if let tileTint {
             tile.backgroundColor = UIColor(tileTint.fill)
-            tile.layer.cornerRadius = GroupedSidebarMetrics.tileRadius
+            tile.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             tile.layer.cornerCurve = .continuous
         }
         switch mark {
@@ -191,6 +191,10 @@ final class RowView: UIView {
             picture.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             picture.layer.cornerCurve = .continuous
             placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
+        case .icon(let path, _):
+            // On its tinted tile, two thirds of it (`layoutSubviews`).
+            picture.isHidden = false
+            markPicture.load(path, thumbhash: nil, pixels: Int(Metrics.mark * 3), images: images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false
@@ -319,7 +323,7 @@ final class RowView: UIView {
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Metrics.cornerRadius).cgPath
         let mark = frames.mark.map(local) ?? .zero
         seedling.frame = mark
-        picture.frame = mark
+        picture.frame = row?.mark.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         tile.frame = mark
         signal.frame = frames.corner.map(local) ?? .zero
         // The title's box is where its fade ends: when a status, counts or

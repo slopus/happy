@@ -96,15 +96,15 @@ final class EntityIconTests: XCTestCase {
         XCTAssertEqual(withdrawn?.references.servesEntityAvatars, false)
     }
 
-    /// A built-in icon is drawn from its avatar route as a picture is,
-    /// over its thumbhash, and Remove Icon takes it away; its name and
-    /// colours only preselect the picker.
-    func testABuiltInIconIsDrawnAsAPicture() throws {
+    /// A built-in icon is read from its avatar route and drawn on a tile
+    /// of its own colour, no thumbhash; Remove Icon takes it away.
+    func testABuiltInIconIsDrawnOnItsTile() throws {
         let json = ##"{"kind":"icon","name":"rocket","color":"#ff8800","thumbhash":"\##(Self.hash)"}"##
         let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
         XCTAssertTrue(avatar.isOwn)
         XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", color: "#ff8800"))
-        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .image(path: "/v0/tasks/t1/avatar", thumbhash: Self.hash))
+        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/tasks/t1/avatar", color: "#ff8800"))
+        XCTAssertEqual(AgentWire.Avatar.icon(AgentWire.Avatar(thumbhash: Self.hash, kind: "image"), path: "/x"), .image(path: "/x", thumbhash: Self.hash))
         XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
         XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "emoji"), path: "/x"))
     }

@@ -15,6 +15,8 @@ final class FeedFaceView: UIView {
     private let markPicture = MarkPicture()
     private let placeholder = AvatarPlaceholderSlot()
     private let ringed: Bool
+    /// A built-in icon's: drawn inset, as a glyph is.
+    private var insetsIcon = false
 
     init(face: FeedFace, radius: CGFloat, ringed: Bool, side: CGFloat, images: Images?) {
         self.ringed = ringed
@@ -49,6 +51,11 @@ final class FeedFaceView: UIView {
             picture.image = Glyphs.image(name, size: side * 0.6)
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
+        case .icon(let path, _):
+            // The icon in the face's middle, as a glyph's.
+            insetsIcon = true
+            picture.contentMode = .scaleAspectFit
+            markPicture.load(path, thumbhash: nil, pixels: Int((side * 3).rounded(.up)), images: images, into: picture)
         case .image(let path, let thumbhash):
             let pixels = Int((side * 3).rounded(.up))
             markPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: picture) { [weak self] in
@@ -69,6 +76,7 @@ final class FeedFaceView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         picture.frame = bounds
+        if insetsIcon { picture.frame = EntityIconMark.icon(in: bounds) }
         seedling.frame = bounds
     }
 }

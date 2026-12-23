@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyDrawing
 import HappyLayout
 import UIKit
 
@@ -246,6 +247,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         let pixels = Int(EntityIconPickerMetrics.preview * max(1, traitCollection.displayScale))
         if let picked, !color.isEmpty {
             previewPicture.load(EntityIcon(name: picked, color: color).path, thumbhash: nil, pixels: pixels, images: images, into: preview)
+        } else if case .icon(let path, _)? = subject.mark {
+            previewPicture.load(path, thumbhash: nil, pixels: pixels, images: images, into: preview)
         } else if case .image(let path, let thumbhash)? = subject.mark {
             previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
         }
@@ -341,6 +344,30 @@ private final class IconTile: UIControl {
 
     func show(_ path: String, images: Images?, pixels: Int) {
         loader.load(path, thumbhash: nil, pixels: pixels, images: images, into: picture)
+    }
+}
+/// A built-in icon on its own tinted tile, where a picture would be drawn
+/// edge to edge (a Space's card).
+final class EntityIconTileView: UIView {
+    private let picture = UIImageView()
+    private let loader = MarkPicture()
+
+    init(path: String, color: String, frame: CGRect, radius: CGFloat, displayScale: CGFloat, images: Images?) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(MarkTint.icon(color))
+        layer.cornerRadius = radius
+        layer.cornerCurve = .continuous
+        picture.contentMode = .scaleAspectFit
+        addSubview(picture)
+        let side = EntityIconMark.icon(in: CGRect(origin: .zero, size: frame.size)).width
+        loader.load(path, thumbhash: nil, pixels: Int(side * max(1, displayScale)), images: images, into: picture)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        picture.frame = EntityIconMark.icon(in: bounds)
     }
 }
 #endif

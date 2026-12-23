@@ -136,6 +136,7 @@ actor ClusterServer: AgentTransport {
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
             + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
             + ClusterStickers.channels
+        items = ClusterEntityIcons.dress(items)
         if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -287,13 +288,16 @@ actor ClusterServer: AgentTransport {
     }
 
     /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
-    /// bot pinned, then channels, DMs and a task; the rest stays hidden.
+    /// bot pinned (`-pinsicons`: four channels more, as an icons widget), then channels, DMs and a task; the rest stays hidden.
     private static let sidebar: String = {
         func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
-        let pinned = ["channel:general", "bot:helper", "channel:olga"], recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
-        let entries = zip(pinned, "abc").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
+        // `-pinsicons`: the pins as an icons widget, with #launch, #humans and #colours.
+        let icons = ProcessInfo.processInfo.arguments.contains("-pinsicons")
+        let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", "channel:seven", "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
+        let recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !pinned.contains($0) }
+        let entries = zip(pinned, "abcdef").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
         let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
-        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"list","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
+        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
     }()
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
