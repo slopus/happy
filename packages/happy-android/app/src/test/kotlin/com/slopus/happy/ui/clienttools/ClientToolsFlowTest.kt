@@ -37,6 +37,7 @@ import com.slopus.happy.ui.connection.phoneCloud
 import com.slopus.happy.ui.connection.tenantOrigin
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.conversation.shownConversation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,7 +122,7 @@ class ClientToolsFlowTest {
     @Test
     fun aDraftIsAddedToAndNeverSent() {
         launch()
-        assertEquals("""completed {"added":true,"sent":false}""", run("create_draft", """{"text":"First line.","agentId":"launch"}"""))
+        assertEquals("""completed {"saved":true,"shown":true,"sent":false}""", run("create_draft", """{"text":"First line.","agentId":"launch"}"""))
         assertEquals("First line.", draft())
         run("create_draft", """{"text":"Second line.","agentId":"launch"}""")
         assertEquals("launch", nav!!.currentBackStackEntry!!.toRoute<ConversationRoute>().agentId)
@@ -133,6 +134,20 @@ class ClientToolsFlowTest {
         assertEquals("Plan the party.", draft())
         run("create_draft", """{"text":"With cake."}""")
         assertTrue(draft()!!, draft()!!.startsWith("Plan the party.") && draft()!!.endsWith("With cake."))
+        assertTrue("nothing is sent", team.posted.isEmpty())
+    }
+
+    /** The conversation doesn't load in time: the text is kept, and the agent isn't told it is on screen. */
+    @Test
+    fun aDraftInAConversationThatDoesNotLoadIsSavedButNotShown() {
+        launch()
+        val gate = CompletableDeferred<Unit>()
+        server.holdConversations = gate
+        assertEquals("""completed {"saved":true,"shown":false,"sent":false}""", run("create_draft", """{"text":"Later.","agentId":"launch"}"""))
+        assertEquals("launch", nav!!.currentBackStackEntry!!.toRoute<ConversationRoute>().agentId)
+        assertFalse(draft().orEmpty().endsWith("Later."))
+        gate.complete(Unit)
+        waitFor("it is there once the page has loaded") { draft().orEmpty().endsWith("Later.") }
         assertTrue("nothing is sent", team.posted.isEmpty())
     }
 

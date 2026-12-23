@@ -201,7 +201,7 @@ internal class AppClientToolsScreen(
         }
     }
 
-    override suspend fun createDraft(text: String, agentId: String?) {
+    override suspend fun createDraft(text: String, agentId: String?): Boolean {
         if (!session.permissions.value.allows(Permission.CONTENT_WRITE)) throw ClientToolRefusal("The person can't write to conversations on this server.")
         if (agentId != null && agentId !in session.catalog.value.agents) throw ClientToolRefusal("The app knows no conversation with this agent ID.")
         clear()
@@ -209,13 +209,14 @@ internal class AppClientToolsScreen(
             // On disk until the chat's draft has it, as a link sent there from the share sheet is.
             if (!session.sharedLinks.append(agentId, text)) throw ClientToolRefusal("The draft could not be saved.")
             openConversation(agentId)
-            shown { it.agentId == agentId && it.state.value.draft.trimEnd().endsWith(text.trimEnd()) }
-            return
+            // Kept whatever the page does: a slow one shows it once it has loaded.
+            return shown { it.agentId == agentId && it.state.value.draft.trimEnd().endsWith(text.trimEnd()) } != null
         }
         if (nav.currentBackStackEntry?.shownConversation()?.isNewWork() != true) go().open(null) { nav.composeConversation(connectionId) }
         val conversation = shown { it.isNewWork() && it.state.value.loaded } ?: throw ClientToolRefusal("The new task's page did not open.")
         conversation.appendToDraft(text) {}
         shown { it === conversation && it.state.value.draft.trimEnd().endsWith(text.trimEnd()) } ?: throw ClientToolRefusal("The draft could not be written.")
+        return true
     }
 
     override suspend fun openWebPage(url: String) {

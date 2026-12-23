@@ -92,8 +92,8 @@ interface ClientToolsScreen {
     fun currentView(): ClientToolsView
     suspend fun openLink(url: String)
     suspend fun switchTab(tab: String)
-    /** Adds [text] to the end of a draft and shows it, never sending: [agentId]'s, or a new task's. */
-    suspend fun createDraft(text: String, agentId: String?)
+    /** Adds [text] to the end of a draft and shows it, never sending: [agentId]'s, or a new task's. False when it is saved but may not be on screen yet. */
+    suspend fun createDraft(text: String, agentId: String?): Boolean
     suspend fun openWebPage(url: String)
 }
 
@@ -157,7 +157,8 @@ object ClientToolRegistry {
         ClientTool(
             name = "create_draft",
             description = "Adds text to the end of an unsent draft in the person's Happy app and shows it: the message box of the conversation `agentId`, or of a new task without it. " +
-                "It never replaces what is there and never sends: the person reads it and sends it.",
+                "It never replaces what is there and never sends: the person reads it and sends it. " +
+                "`shown` false in the result means the text is saved but may not be on their screen yet: don't tell them it is.",
             input = input(
                 required = listOf("text"),
                 "text" to text("The text to add.", MAX_DRAFT),
@@ -171,8 +172,8 @@ object ClientToolRegistry {
                 listOfNotNull(ClientToolDetail(R.string.client_tools_detail_text, draft.text), draft.agentId?.let { ClientToolDetail(R.string.client_tools_detail_conversation, it, ClientToolDetail.Kind.Conversation) })
             },
         ) { draft ->
-            createDraft(draft.text, draft.agentId)
-            buildJsonObject { put("added", true); put("sent", false) }
+            val shown = createDraft(draft.text, draft.agentId)
+            buildJsonObject { put("saved", true); put("shown", shown); put("sent", false) }
         },
         ClientTool(
             name = "open_web_page",

@@ -6,6 +6,7 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -28,6 +29,8 @@ class ClientToolsAppServer(private val server: Transport) : Transport by server 
     val registrations = CopyOnWriteArrayList<Pair<String, Int>>()
     /** "<call> <status or outcome> <result or error>", in order. */
     val log = CopyOnWriteArrayList<String>()
+    /** Holds every conversation's page until completed, as a slow network does. */
+    @Volatile var holdConversations: CompletableDeferred<Unit>? = null
     private val open = ConcurrentHashMap<String, String>()
     private val streams = AtomicInteger()
     private val calls = AtomicInteger()
@@ -75,6 +78,7 @@ class ClientToolsAppServer(private val server: Transport) : Transport by server 
             }
             return TransportResponse(204)
         }
+        if (route.startsWith("/v0/agents/") && route.endsWith("/bootstrap")) holdConversations?.await()
         val response = server.request(method, path, credential, body, headers, category)
         if (route != "/v0/health" && route != "/v0/bootstrap/desktop" || response.status != 200) return response
         val whole = Json.parseToJsonElement(response.body.decodeToString()) as JsonObject

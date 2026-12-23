@@ -36,8 +36,9 @@ class ClientToolPrompt internal constructor(val call: ClientToolCall, val tool: 
  *
  * Tools are offered only while a screen is there to act on ([show]); with
  * none, the registration is empty. It goes after every hello, a moment
- * after what is offered changes, and every [renewMillis]. A server without
- * the capability is sent nothing.
+ * after what is offered changes, and every [renewMillis]. One the server
+ * refused waits for the next of those; one that never got an answer is sent
+ * again sooner, with backoff. A server without the capability is sent nothing.
  *
  * Each call then runs on its own: `received`, the person asked where they
  * must be, `running`, and only once that was answered 204 the tool itself,
@@ -55,7 +56,6 @@ class ClientTools(
     private val main: CoroutineContext = Dispatchers.Main.immediate,
     private val renewMillis: Long = RENEW_MILLIS,
     private val settleMillis: Long = SETTLE_MILLIS,
-    private val retryMillis: Long = RETRY_MILLIS,
     /** Monotonic milliseconds. */
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -137,6 +137,8 @@ class ClientTools(
     private var asked = emptySet<String>()
     /** When the registration goes next. */
     private var dueAt: Long? = null
+    /** How long the next registration to fail on its way waits. */
+    private var retryWait = FIRST_REGISTER_RETRY_MILLIS
     private val running = HashMap<String, Running>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -195,6 +197,7 @@ class ClientTools(
         sending = null
         sendNumber++
         dueAt = null
+        retryWait = FIRST_REGISTER_RETRY_MILLIS
     }
 
     private fun register() {
@@ -222,13 +225,17 @@ class ClientTools(
         if (event.send != sendNumber) return
         sending = null
         event.result.onSuccess { calls ->
-            // Not this stream any more, or as many clients as a person may have: the renewal or the next hello asks again.
+            retryWait = FIRST_REGISTER_RETRY_MILLIS
+            // Refused, and the same again would be too: the renewal, the next hello or a change asks again.
             if (calls == null) return
             val open = calls.map { it.id }.toSet()
             // Over while nobody could say so here: a prompt left up asks about nothing.
             for (id in asked - open) if (running[id]?.answering == false) running.remove(id)?.job?.cancel()
             calls.forEach(::take)
-        }.onFailure { due(retryMillis) }
+        }.onFailure {
+            due(retryWait)
+            retryWait = (retryWait * 2).coerceAtMost(MAX_REGISTER_RETRY_MILLIS)
+        }
     }
 
     /** A call from a frame or a registration's answer: begun the first time it is seen, answered again when its answer was lost. */
@@ -345,7 +352,8 @@ class ClientTools(
         const val RENEW_MILLIS = 60_000L
         /** A turn of the phone takes the screen away and brings it back. */
         const val SETTLE_MILLIS = 250L
-        const val RETRY_MILLIS = 3_000L
+        const val FIRST_REGISTER_RETRY_MILLIS = 1_000L
+        const val MAX_REGISTER_RETRY_MILLIS = 30_000L
         const val FIRST_RETRY_MILLIS = 500L
         const val MAX_RETRY_MILLIS = 5_000L
         /** Longer than any call may wait for the person. */
