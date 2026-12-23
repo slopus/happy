@@ -191,6 +191,9 @@ public final class ShareExtensionFeed {
             let marks = (picker.pinned + picker.recent).prefix(60).flatMap { chat -> [(path: String, thumbhash: String?)] in
                 switch chat.mark {
                 case .image(let path, let hash): return [(path, hash)]
+                case .icon(_, let face) where face.emoji != nil:
+                    // Drawn as text there too: nothing to keep.
+                    return []
                 case .icon(let path, let face):
                     let sized = EntityIcon.sized(path, pixels: iconPixels)
                     return face.themed ? [(sized, nil), (EntityIcon.themed(sized, dark: true), nil)] : [(sized, nil)]

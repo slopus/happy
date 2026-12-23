@@ -167,9 +167,8 @@ enum ClusterEntityIcons {
         if method == "GET", route.hasPrefix("/v0/entity-icons/art/"), route.hasSuffix(".png") {
             return render(.art(String(route.dropFirst("/v0/entity-icons/art/".count).dropLast(4))), size: size(path)).map(png)
         }
-        if method == "GET", route.hasPrefix("/v0/entity-icons/emoji/"), route.hasSuffix(".png") {
-            return character(String(route.dropFirst("/v0/entity-icons/emoji/".count).dropLast(4))).flatMap { render(.emoji($0), size: size(path)) }.map(png)
-        }
+        // No emoji route: the app draws emoji itself, so a read of one fails here.
+        if method == "GET", route.hasPrefix("/v0/entity-icons/emoji/") { return HTTP1Response(status: 404, headers: [:], body: Data()) }
         if method == "GET", route.hasPrefix("/v0/entity-icons/"), route.hasSuffix(".png") {
             let name = String(route.dropFirst("/v0/entity-icons/".count).dropLast(4))
             let color = URLComponents(string: path)?.queryItems?.first { $0.name == "color" }?.value ?? colors[0]
@@ -179,7 +178,10 @@ enum ClusterEntityIcons {
             let id = route.split(separator: "/")[3]
             if let icon = dressed[String(id)] { return late(render(icon.name, color: tone(icon.color, path), size: size(path)).map(png)) }
             if let color = custom[String(id)] { return late(render(customArt, color: tone(color, path), size: size(path)).map(png)) }
-            if let pick = dressedPicks[String(id)] { return late(render(pick, size: size(path)).map(png)) }
+            if let pick = dressedPicks[String(id)] {
+                if case .emoji = pick { return HTTP1Response(status: 404, headers: [:], body: Data()) }
+                return late(render(pick, size: size(path)).map(png))
+            }
             if photographed.contains(String(id)) { return late(HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: photo)) }
         }
         if route == "/v0/bots/helper/avatar" {
@@ -193,6 +195,7 @@ enum ClusterEntityIcons {
         if route == "/v0/messaging/channels/stickers/avatar" {
             if method == "GET" {
                 if let color = wornCustom { return render(customArt, color: tone(color, path), size: size(path)).map(png) }
+                if case .emoji? = wornPick { return HTTP1Response(status: 404, headers: [:], body: Data()) }
                 if let wornPick { return render(wornPick, size: size(path)).map(png) }
                 return worn.flatMap { render($0.name, color: tone($0.color, path), size: size(path)) }.map(png)
             }
@@ -392,7 +395,7 @@ enum ClusterEntityIcons {
         self.actions = actions
         for _ in 0..<40 where !session.snapshot.references.servesEntityIcons { try? await Task.sleep(for: .milliseconds(250)) }
         let path = "/v0/messaging/channels/stickers/avatar"
-        let face: EntityFace? = if let color = wornCustom ?? worn?.color { EntityFace(color: color, darkColor: dark(color)) } else if wornPick != nil { .neutral } else { nil }
+        let face: EntityFace? = if let color = wornCustom ?? worn?.color { EntityFace(color: color, darkColor: dark(color)) } else if case .emoji(let emoji)? = wornPick { EntityFace(emoji: emoji) } else if wornPick != nil { .neutral } else { nil }
         let mark: Row.Mark = face.map { .icon(path: path, face: $0) } ?? .glyph("hash")
         actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: mark, pick: wornPick ?? worn.map(EntityPick.icon),
                              removable: worn != nil || wornCustom != nil || wornPick != nil, customColor: wornCustom, icons: true, art: true, emoji: true))

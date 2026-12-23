@@ -368,6 +368,9 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
             let shown = EntityIcon(name: icon.name, color: color.isEmpty ? icon.color : color)
             preview.backgroundColor = UIColor(MarkTint.icon(shown.color, dark: served.darkColor(shown.color)))
             previewPicture.loadIcon(shown.path, points: points, scale: scale, themed: themed(.icon(shown)), images: images, into: preview)
+        case .emoji(let emoji)?:
+            preview.backgroundColor = UIColor(Palette.tileNeutralFill)
+            previewPicture.showEmoji(emoji, points: points, scale: scale, into: preview)
         case let pick?:
             preview.backgroundColor = UIColor(Palette.tileNeutralFill)
             previewPicture.loadIcon(pick.path, points: points, scale: scale, images: images, into: preview)
@@ -620,6 +623,8 @@ private final class PickerTileCell: UICollectionViewCell {
             accessibilityLabel = emoji
             accessibilityIdentifier = "entity-emoji-" + EntityEmoji.codepoints(emoji)
         }
+        // An emoji is the system's own, drawn here.
+        if case .emoji(let emoji) = pick { return loader.showEmoji(emoji, points: points, scale: scale, into: picture) }
         loader.loadIcon(pick.path, points: points, scale: scale, themed: themed, images: images, into: picture)
     }
 }

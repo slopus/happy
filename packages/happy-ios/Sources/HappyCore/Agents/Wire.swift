@@ -364,6 +364,7 @@ extension AgentWire {
         /// How it stands on its tile, where it is an icon, art or an emoji.
         public var face: EntityFace? {
             if let color = iconColor { return EntityFace(color: color, darkColor: darkColor) }
+            if kind == "emoji", let emoji, !emoji.isEmpty { return EntityFace(emoji: emoji) }
             return kind == "art" || kind == "emoji" ? .neutral : nil
         }
 

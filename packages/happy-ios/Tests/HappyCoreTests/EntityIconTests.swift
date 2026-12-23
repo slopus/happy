@@ -124,6 +124,8 @@ final class EntityIconTests: XCTestCase {
         XCTAssertEqual(AgentWire.Avatar.icon(art, path: "/x"), .icon(path: "/x", face: .neutral))
         let emoji = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"emoji","emoji":"🏳️‍🌈"}"##.utf8))
         XCTAssertEqual(emoji.pick, .emoji("🏳️‍🌈"))
+        // Drawn as text, on the neutral tile.
+        XCTAssertEqual(AgentWire.Avatar.icon(emoji, path: "/x"), .icon(path: "/x", face: EntityFace(emoji: "🏳️‍🌈")))
         XCTAssertEqual(EntityPick.emoji("🏳️‍🌈").path, "/v0/entity-icons/emoji/1f3f3-fe0f-200d-1f308.png")
         XCTAssertEqual(EntityPick.art("sunrise").path, "/v0/entity-icons/art/sunrise.png")
         XCTAssertEqual(EntityPick.art("sunrise").body, .object(["kind": .string("art"), "name": .string("sunrise")]))

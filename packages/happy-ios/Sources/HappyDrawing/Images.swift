@@ -199,9 +199,79 @@ extension MarkPicture {
         }
     }
 
-    /// A face (`Row.Mark.icon`): themed where it has a dark tone.
+    /// A face (`Row.Mark.icon`): themed where it has a dark tone; an
+    /// emoji drawn here, its avatar route never read.
     public func loadIcon(_ path: String, face: EntityFace, points: CGFloat, scale: CGFloat, images: Images?, into view: UIImageView) {
+        if let emoji = face.emoji { return showEmoji(emoji, points: points, scale: scale, into: view) }
         loadIcon(path, points: points, scale: scale, themed: face.themed, images: images, into: view)
+    }
+
+    /// An emoji as the system draws it, over the whole of `view` as a
+    /// baked icon is (`EmojiFace`), in place of anything it was reading.
+    public func showEmoji(_ emoji: String, points: CGFloat, scale: CGFloat, into view: UIImageView) {
+        cancel()
+        unwatchTheme()
+        view.contentMode = .scaleAspectFit
+        view.image = EmojiFace.image(emoji, points: points, scale: scale > 0 ? scale : 3)
+    }
+}
+
+/// An emoji face drawn as text (Apple Color Emoji) at the size of the
+/// server's baked icons: the glyph's box two thirds of the side, a sixth
+/// clear on each, centred. Measured by its drawn pixels, so a flag or a
+/// sequence fits the same box as a face; kept once drawn.
+@MainActor
+public enum EmojiFace {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 600
+        return cache
+    }()
+
+    public static func image(_ emoji: String, points: CGFloat, scale: CGFloat) -> UIImage? {
+        let pixels = max(1, Int((points * scale).rounded(.up)))
+        let key = "\(emoji)|\(pixels)" as NSString
+        if let kept = cache.object(forKey: key) { return kept }
+        guard let drawn = draw(emoji, pixels: pixels, scale: scale) else { return nil }
+        cache.setObject(drawn, forKey: key)
+        return drawn
+    }
+
+    private static func draw(_ emoji: String, pixels: Int, scale: CGFloat) -> UIImage? {
+        // The glyph drawn large on a roomy canvas, then its inked box found.
+        let size = CGFloat(pixels) * 2 / 3
+        let canvas = Int((size * 2).rounded(.up))
+        let text = NSAttributedString(string: emoji, attributes: [.font: UIFont(name: "AppleColorEmoji", size: size) ?? .systemFont(ofSize: size)])
+        let measured = text.size()
+        let space = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(data: nil, width: canvas, height: canvas, bitsPerComponent: 8, bytesPerRow: canvas * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        UIGraphicsPushContext(context)
+        context.translateBy(x: 0, y: CGFloat(canvas))
+        context.scaleBy(x: 1, y: -1)
+        text.draw(at: CGPoint(x: (CGFloat(canvas) - measured.width) / 2, y: (CGFloat(canvas) - measured.height) / 2))
+        UIGraphicsPopContext()
+        guard let data = context.data?.assumingMemoryBound(to: UInt8.self), let whole = context.makeImage() else { return nil }
+        var minX = canvas, minY = canvas, maxX = -1, maxY = -1
+        for y in 0..<canvas {
+            let row = data + y * canvas * 4
+            for x in 0..<canvas where row[x * 4 + 3] > 8 {
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY,
+              let inked = whole.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)) else { return nil }
+        // Its longer side two thirds of the tile, centred.
+        let side = CGFloat(pixels), box = side * 2 / 3
+        let fit = box / CGFloat(max(inked.width, inked.height))
+        let drawn = CGSize(width: CGFloat(inked.width) * fit, height: CGFloat(inked.height) * fit)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let points = side / scale
+        return UIGraphicsImageRenderer(size: CGSize(width: points, height: points), format: format).image { _ in
+            UIImage(cgImage: inked).draw(in: CGRect(x: (side - drawn.width) / 2 / scale, y: (side - drawn.height) / 2 / scale,
+                                                    width: drawn.width / scale, height: drawn.height / scale))
+        }
     }
 }
 #endif

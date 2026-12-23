@@ -72,14 +72,17 @@ public struct EntityIcon: Equatable, Hashable, Sendable, Codable {
 /// How a face the server renders stands on its tile: an icon's tile is its
 /// colour, faint, and in dark mode its lighter `darkColor` where the server
 /// has one (asked for with `theme=dark`); art and emoji (no colour) stand on
-/// a neutral tile.
+/// a neutral tile. An emoji is the system's own, drawn as text, never read.
 public struct EntityFace: Equatable, Hashable, Sendable, Codable {
     public var color: String?
     public var darkColor: String?
+    /// An emoji's character: drawn here (Apple Color Emoji), not its avatar route.
+    public var emoji: String?
 
-    public init(color: String? = nil, darkColor: String? = nil) {
+    public init(color: String? = nil, darkColor: String? = nil, emoji: String? = nil) {
         self.color = color?.lowercased()
         self.darkColor = darkColor?.lowercased()
+        self.emoji = emoji
     }
 
     /// Art or an emoji: a neutral tile.
@@ -106,7 +109,8 @@ public enum EntityPick: Equatable, Hashable, Sendable {
         }
     }
 
-    /// Where the server serves it rendered, light (`EntityIcon.themed`).
+    /// Where the server serves it rendered, light (`EntityIcon.themed`); the
+    /// app draws an emoji itself (`EntityFace.emoji`) and never reads it.
     public var path: String {
         switch self {
         case .icon(let icon): icon.path
