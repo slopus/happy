@@ -225,7 +225,7 @@ fun ShareSheetModal(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
                                 copied = true
                             }
                         }
-                        ShareAction(Ionicon.ShareOutline, stringResource(R.string.media_export_share), ShareSheetTags.SYSTEM) {
+                        ShareAction(Ionicon.Share, stringResource(R.string.media_export_share), ShareSheetTags.SYSTEM) {
                             close()
                             shareLinkSheet(context, link, shown.title)
                         }
@@ -285,7 +285,7 @@ object ShareButtonTags {
 fun ShareButton(shareable: Shareable, modifier: Modifier = Modifier) {
     val sheet = LocalShareSheet.current ?: return
     androidx.compose.material3.IconButton(onClick = { sheet.open(shareable) }, modifier = modifier.testTag(ShareButtonTags.BUTTON)) {
-        Icon(Ionicon.ShareOutline, 24.dp, androidx.compose.material3.LocalContentColor.current, contentDescription = stringResource(R.string.share_sheet_share))
+        Icon(Ionicon.Share, 24.dp, androidx.compose.material3.LocalContentColor.current, contentDescription = stringResource(R.string.share_sheet_share))
     }
 }
 

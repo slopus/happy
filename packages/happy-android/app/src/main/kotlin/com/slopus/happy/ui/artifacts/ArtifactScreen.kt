@@ -228,7 +228,7 @@ fun ArtifactScreen(
             val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
             val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }?.takeIf { sheet != null }
             if (shareable != null) {
-                BarIconButton(Ionicon.ShareOutline, stringResource(R.string.share_sheet_share), { sheet?.open(shareable) }, Modifier.testTag(ArtifactMenuTags.SHARE))
+                BarIconButton(Ionicon.Share, stringResource(R.string.share_sheet_share), { sheet?.open(shareable) }, Modifier.testTag(ArtifactMenuTags.SHARE))
             } else if (link != null) {
                 BarIconButton(
                     Ionicon.LinkOutline,

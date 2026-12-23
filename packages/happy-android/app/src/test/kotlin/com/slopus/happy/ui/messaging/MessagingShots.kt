@@ -108,7 +108,7 @@ class MessagingShots {
             val edit = androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.entity_icon_edit)
             AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, accounts, AgentHomeActions({}, {}, {}, {}, {}, {}, messaging = messaging,
                 holdActions = { row -> if (row.kind == com.slopus.happy.agent.ConversationKind.Bot) listOf(
-                    com.slopus.happy.ui.connection.HoldAction(share, com.slopus.happy.ui.components.Ionicon.ShareOutline) {},
+                    com.slopus.happy.ui.connection.HoldAction(share, com.slopus.happy.ui.components.Ionicon.Share) {},
                     com.slopus.happy.ui.connection.HoldAction(edit, com.slopus.happy.ui.components.Ionicon.CreateOutline) {},
                 ) else emptyList() }),
                 preview = { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) })

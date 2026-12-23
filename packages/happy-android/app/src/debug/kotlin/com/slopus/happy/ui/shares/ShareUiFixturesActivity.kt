@@ -154,7 +154,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
             "04-entry-automaton" -> ConversationScreen(
                 ConversationState(created = true, loaded = true, synced = true, knownTitle = "Daily digest"),
                 remember { ConversationScreenActions() },
-                viewers = { BarIconButton(Ionicon.ShareOutline, stringResource(R.string.shares_share), {}) },
+                viewers = { BarIconButton(Ionicon.Share, stringResource(R.string.shares_share), {}) },
             )
             "05-entry-channel" -> com.slopus.happy.ui.messaging.ChannelSettingsScreen(GENERAL_VIEW, ME, PEOPLE, false, null, remember { com.slopus.happy.ui.messaging.ChannelSettingsActions() })
             "06-entry-dm" -> com.slopus.happy.ui.messaging.ChannelSettingsScreen(DM_VIEW, ME, PEOPLE, false, null, remember { com.slopus.happy.ui.messaging.ChannelSettingsActions() })
@@ -192,8 +192,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     Box { HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                        HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
+                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.Share) })
+                        HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.Share) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })
                     } }
@@ -225,8 +225,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                             HappyMenuItem(stringResource(R.string.messaging_reply), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
                             HappyMenuItem(stringResource(R.string.messaging_forward), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowRedoOutline) })
                             val sheet = LocalShareSheet.current
-                            HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                            HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
+                            HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.Share) })
+                            HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.Share) })
                             HappyMenuItem(stringResource(if (case == "14-entry-photo") R.string.media_export_save_gallery else R.string.media_export_save_downloads), onClick = {}, leading = { MenuGlyph(Ionicon.ImageOutline) })
                         }
                     }

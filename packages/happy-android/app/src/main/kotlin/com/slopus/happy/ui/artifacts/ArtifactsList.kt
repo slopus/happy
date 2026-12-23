@@ -570,7 +570,7 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                         HappyMenuItem(
                             stringResource(R.string.media_export_share),
                             onClick = { menu = false; sheet.open(shareable) },
-                            leading = { Icon(Ionicon.ShareOutline, MenuSpec.icon, colors.text) },
+                            leading = { Icon(Ionicon.Share, MenuSpec.icon, colors.text) },
                         )
                     } else {
                         HappyMenuItem(

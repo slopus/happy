@@ -532,7 +532,7 @@ internal fun ChannelTranscript(
                 if (!message.deleted && row.person?.own == true && message.forwardedFrom == null && message.attachments.none { it.sticker != null }) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })
                 if (media != null) row.files.filter { !it.item.isVisual }.forEach { ref ->
-                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.ShareOutline, "channel.share.${projected.files[ref]?.digest}") {
+                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.Share, "channel.share.${projected.files[ref]?.digest}") {
                         opener.share(ref.key, ref.item) { cache -> store.stage(ref, cache) }
                     })
                 }

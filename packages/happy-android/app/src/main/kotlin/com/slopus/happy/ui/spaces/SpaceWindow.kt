@@ -103,7 +103,7 @@ internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: 
         if (shareable != null && sheet != null) {
             var open by remember { mutableStateOf(false) }
             IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
-                Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
+                Icon(Ionicon.Share, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
             }
             if (open) com.slopus.happy.ui.shares.ShareSheetModal(sheet, shareable) { open = false }
         }

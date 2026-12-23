@@ -1198,7 +1198,7 @@ private fun SignedInAgentHome(
     val shareHold: (AgentFeedRow.Conversation) -> HoldAction? = remember(shareSheet, shareWord) {
         { row ->
             shareSheet?.let { sheet ->
-                HoldAction(shareWord, Ionicon.ShareOutline) {
+                HoldAction(shareWord, Ionicon.Share) {
                     val role = com.slopus.happy.ui.conversation.agentKind(row, null, null)?.shareRole()
                     sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, row.agentId), row.title.orEmpty(), role))
                 }

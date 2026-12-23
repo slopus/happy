@@ -984,7 +984,7 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions, bare: 
                 // The card's own actions button, as a file's bar has it; a hold opens the same menu.
                 Box {
                     androidx.compose.material3.IconButton(onClick = { menu.open = true }, modifier = Modifier.size(36.dp).testTag(ConversationRowTags.MEDIA_FILE_ACTIONS)) {
-                        Icon(Ionicon.ShareOutline, ConversationRowSpec.icon, colors.textSecondary, contentDescription = stringResource(R.string.media_export_actions))
+                        Icon(Ionicon.Share, ConversationRowSpec.icon, colors.textSecondary, contentDescription = stringResource(R.string.media_export_actions))
                     }
                     MediaExportMenu(menu.open, { menu.open = false }, com.slopus.happy.conversation.MediaExportAction.offered(ref.item.mimeType, name = ref.item.name), found.exporter, ref.key) {
                         found.stageFile(ref)

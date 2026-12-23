@@ -35,5 +35,5 @@ fun AutomatonBarActions(session: AgentSession, agentId: String) {
     LaunchedEffect(session, automaton.id) { session.shares.seen(ShareItem.Automaton(automaton.id)) }
     if (!automaton.canShare) return
     val launcher = rememberShareLauncher(session)
-    BarIconButton(Ionicon.ShareOutline, stringResource(R.string.shares_share), { launcher.open(ShareTarget(ShareItem.Automaton(automaton.id), automaton.name, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, agentId))) })
+    BarIconButton(Ionicon.Share, stringResource(R.string.shares_share), { launcher.open(ShareTarget(ShareItem.Automaton(automaton.id), automaton.name, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, agentId))) })
 }

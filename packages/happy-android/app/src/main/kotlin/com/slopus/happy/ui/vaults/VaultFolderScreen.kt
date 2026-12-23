@@ -492,9 +492,9 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
         HappyMenuItem(stringResource(R.string.media_export_share), onClick = {
             close()
             sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.SurfaceFile(entry.surfaceId.ifEmpty { actions.surfaceId }, path), entry.shownName))
-        }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+        }, leading = { MenuGlyph(Ionicon.Share) })
     }
-    HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.DocumentOutline) })
+    HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.Share) })
     HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = { close(); actions.save(entry) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
     HappyMenuItem(stringResource(R.string.vaults_history), onClick = { close(); actions.history(entry) }, leading = { MenuGlyph(Ionicon.TimeOutline) })
     val changes = actions.canChange(entry)
