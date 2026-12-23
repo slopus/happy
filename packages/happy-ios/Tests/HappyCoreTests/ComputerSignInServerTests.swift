@@ -26,11 +26,11 @@ final class ComputerSignInServerTests: XCTestCase {
     }
 
     func testOnlySignInsThatReadTheSameSayMore() {
-        let x = HappyCloud.server(named: "x"), y = HappyCloud.server(named: "y")
+        let x = HappyCloud.server(named: "acme"), y = HappyCloud.server(named: "globex")
         XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Globex", y, "Kim")]), ["Acme", "Globex"])
-        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", y, "Sam")]), ["Acme · @x", "Acme · @y"])
-        XCTAssertEqual(ComputerSignIn.names([("@x", x, "Sam"), ("@x", x, "Kim")]), ["@x · Sam", "@x · Kim"])
-        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", x, "Kim"), ("Acme", y, "Sam")]), ["Acme · @x · Sam", "Acme · @x · Kim", "Acme · @y"])
-        XCTAssertEqual(ComputerSignIn.names([("@x", x, "Sam"), ("@x", x, nil)]), ["@x · Sam", "@x"], "no name kept: nothing to say")
+        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", y, "Sam")]), ["Acme · @acme", "Acme · @globex"])
+        XCTAssertEqual(ComputerSignIn.names([("@acme", x, "Sam"), ("@acme", x, "Kim")]), ["@acme · Sam", "@acme · Kim"])
+        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", x, "Kim"), ("Acme", y, "Sam")]), ["Acme · @acme · Sam", "Acme · @acme · Kim", "Acme · @globex"])
+        XCTAssertEqual(ComputerSignIn.names([("@acme", x, "Sam"), ("@acme", x, nil)]), ["@acme · Sam", "@acme"], "no name kept: nothing to say")
     }
 }
