@@ -37,9 +37,6 @@ data class ClientToolCall(
     }
 }
 
-/** How far a call has come, as the server is told. */
-enum class ClientToolStatus(val wire: String) { Received("received"), Confirming("confirming"), Running("running") }
-
 /** How a call ended here: kept, so a lost answer can be given again. */
 sealed interface ClientToolOutcome {
     data class Completed(val result: JsonElement) : ClientToolOutcome
@@ -48,9 +45,9 @@ sealed interface ClientToolOutcome {
     data class Failed(val error: String) : ClientToolOutcome
 }
 
-/** What the server says to a status or a result. */
+/** What the server says to `running` or a result. */
 enum class ClientToolAnswer {
-    /** `204`: for `running`, the licence to act. */
+    /** `204`. */
     Taken,
     /** `404` or `409 call_ended`: it is over; stop and do nothing more. */
     Ended,
@@ -63,7 +60,8 @@ interface ClientToolsBackend {
     /** `PUT /v0/client-tools/streams/:streamId`: this client's calls still open; null when it was refused, which the same again would be too: a body the server can't take (400), a stream that isn't ours any more (404), as many clients as a person may have (409). */
     suspend fun register(streamId: String, registration: JsonObject): List<ClientToolCall>?
 
-    suspend fun status(callId: String, clientId: String, status: ClientToolStatus): ClientToolAnswer
+    /** The person allowed the call, so its own time runs from here. */
+    suspend fun running(callId: String, clientId: String): ClientToolAnswer
 
     suspend fun result(callId: String, clientId: String, outcome: ClientToolOutcome): ClientToolAnswer
 }
@@ -122,20 +120,17 @@ class AgentClientToolsBackend(private val client: AgentClient) : ClientToolsBack
         null
     }
 
-    override suspend fun status(callId: String, clientId: String, status: ClientToolStatus): ClientToolAnswer =
-        post(callId, "status", buildJsonObject { put("clientId", clientId); put("status", status.wire) })
+    override suspend fun running(callId: String, clientId: String): ClientToolAnswer =
+        post(callId, "status", buildJsonObject { put("clientId", clientId); put("status", "running") })
 
     override suspend fun result(callId: String, clientId: String, outcome: ClientToolOutcome): ClientToolAnswer =
         post(callId, "result", ClientToolsWire.result(clientId, outcome))
 
     private suspend fun post(callId: String, what: String, body: JsonObject): ClientToolAnswer = try {
-        // Only a 204 is a yes: anything else never lets a call act.
         if (client.send("POST", "/v0/client-tools/calls/${AgentClient.escape(callId)}/$what", body).status == 204) ClientToolAnswer.Taken else ClientToolAnswer.Refused
     } catch (e: AgentApiException) {
         when {
-            e.status == 404 -> ClientToolAnswer.Ended
-            // Still open, but not where this answer fits.
-            e.status == 409 -> if (e.code == "call_not_running") ClientToolAnswer.Refused else ClientToolAnswer.Ended
+            e.status == 404 || e.status == 409 -> ClientToolAnswer.Ended
             e.status in 400..499 && e.status !in RETRIED -> ClientToolAnswer.Refused
             else -> throw e
         }

@@ -1,8 +1,10 @@
 package com.slopus.happy.clienttools
 
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -24,18 +26,25 @@ import kotlin.coroutines.CoroutineContext
 enum class ClientToolDecision { AllowOnce, AlwaysAllow, DontAllow }
 
 /** A call the person is asked about ([ClientTools.prompts]). */
-class ClientToolPrompt internal constructor(val call: ClientToolCall, val tool: ClientTool<*>, val details: List<ClientToolDetail>) {
+class ClientToolPrompt internal constructor(
+    val call: ClientToolCall,
+    val tool: ClientTool<*>,
+    val details: List<ClientToolDetail>,
+    /** When the person's time is up, on the store's clock. */
+    internal val until: Long,
+) {
     /** Always allow covers attended runs alone, so only there is it a choice. */
     val canAlwaysAllow: Boolean get() = call.attended
 
-    internal val decision = CompletableDeferred<ClientToolDecision>()
+    /** Null once its time ran out. */
+    internal val decision = CompletableDeferred<ClientToolDecision?>()
 }
 
 /**
  * The tools this app offers one server's agents, and their calls
  * (happy-cluster's docs/client-tools.md), over the account's one event
- * stream. One owner coroutine takes every change in order: the hello, the
- * stream's end, the screen coming and going, frames and answers.
+ * stream. One owner coroutine takes what concerns the registration in order:
+ * the hello, the stream's end, the screen coming and going and the answers.
  *
  * Tools are offered only while a screen is there to act on ([show]); with
  * none, the registration is empty. It goes after every hello, a moment
@@ -43,11 +52,12 @@ class ClientToolPrompt internal constructor(val call: ClientToolCall, val tool: 
  * refused waits for the next of those; one that never got an answer is sent
  * again sooner, with backoff. A server without the capability is sent nothing.
  *
- * Each call then runs on its own: `received`, the person asked where they
- * must be, `running`, and only once that was answered 204 the tool itself,
- * once per call ID in this process ([ClientToolLedger]). What a call has
- * left to say is not tied to the stream: opening a web page puts the app
- * behind it, and the stream ends as its answer goes.
+ * A call waits for none of that, nor for the server: its frame is read on
+ * the stream's own thread ([Stream.frame]) and it acts in one step to
+ * [main], after the person's Allow where they must be asked, once per call
+ * ID in this process ([ClientToolLedger]). Only then is the result posted.
+ * What a call has left to say is not tied to the stream: opening a web page
+ * puts the app behind it, and the stream ends as its answer goes.
  */
 class ClientTools(
     private val scope: CoroutineScope,
@@ -59,24 +69,24 @@ class ClientTools(
     private val main: CoroutineContext = Dispatchers.Main.immediate,
     private val renewMillis: Long = RENEW_MILLIS,
     private val settleMillis: Long = SETTLE_MILLIS,
-    /** Monotonic milliseconds. */
-    private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Monotonic milliseconds that count the phone's sleep, as a call's time limits do. */
+    private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /** What a registration says besides who this is. */
     private data class Offer(val tabs: List<String>, val active: Boolean)
+
+    private class Shown(val screen: ClientToolsScreen, val tabs: List<String>)
 
     private sealed interface Event {
         class Served(val served: Boolean) : Event
         class Opened(val streamId: String?) : Event
         data object Closed : Event
         class Offered(val offer: Offer?) : Event
-        class Called(val call: ClientToolCall) : Event
-        class Cancelled(val callId: String) : Event
-        class Registered(val send: Int, val result: Result<List<ClientToolCall>?>) : Event
-        class Done(val callId: String) : Event
+        class Registered(val send: Int, val generation: Int?, val result: Result<List<ClientToolCall>?>) : Event
     }
 
-    private class Running(val job: Job) {
+    private class Running {
+        lateinit var job: Job
         /** What happened is settled and only its answer is on the way. */
         @Volatile var answering = false
     }
@@ -84,7 +94,16 @@ class ClientTools(
     private val events = Channel<Event>(Channel.UNLIMITED)
     private val servedState = MutableStateFlow(false)
     private val promptsState = MutableStateFlow<List<ClientToolPrompt>>(emptyList())
-    @Volatile private var screen: ClientToolsScreen? = null
+    /** What calls act on, with its tabs. */
+    @Volatile private var shown: Shown? = null
+    /** Everything the calls do off [main]. */
+    private val aside = scope.coroutineContext.minusKey(Job)
+    private val streamLock = Any()
+    /** Which stream's calls are taken: one the app was suspended on never counts again. */
+    private var generation = 0
+    private var away = false
+    /** The calls under way, by ID. Guarded by itself. */
+    private val running = HashMap<String, Running>()
 
     /** The server has `capabilities.clientTools`. */
     val served: StateFlow<Boolean> = servedState.asStateFlow()
@@ -100,26 +119,54 @@ class ClientTools(
 
     fun closed() { events.trySend(Event.Closed) }
 
-    /** True when [event] was a client tool's frame. */
-    fun frame(event: String, data: String): Boolean {
-        when (event) {
-            CALL -> ClientToolsWire.called(data)?.let { events.trySend(Event.Called(it)) }
-            CANCEL -> ClientToolsWire.cancelled(data)?.let { events.trySend(Event.Cancelled(it)) }
-            else -> return false
+    /**
+     * One event stream's frames, made before it is opened. Calls are taken
+     * from it until the app next goes to the background ([suspended]): what
+     * was left unread in it then may be long over. What is still open comes
+     * with the next stream's registration.
+     */
+    inner class Stream internal constructor(private val number: Int?) {
+        /** True when [event] was a client tool's frame, which is handled by the time this returns. */
+        fun frame(event: String, data: String): Boolean {
+            when (event) {
+                CALL -> ClientToolsWire.called(data)?.let { take(it, number) }
+                // However old, it is still true.
+                CANCEL -> ClientToolsWire.cancelled(data)?.let(::cancel)
+                else -> return false
+            }
+            return true
         }
-        return true
+    }
+
+    fun stream(): Stream = Stream(current())
+
+    private fun current(): Int? = synchronized(streamLock) { generation.takeUnless { away } }
+
+    /** The app went to the background, where it may be frozen at any moment: told before that can happen. */
+    fun suspended() = synchronized(streamLock) {
+        away = true
+        generation++
+        Unit
+    }
+
+    /** The app is coming back: told before a new stream is opened. */
+    fun returned() {
+        synchronized(streamLock) { away = false }
+        // Timers stand still while the phone sleeps.
+        val at = now()
+        promptsState.value.filter { it.until <= at }.forEach { it.decision.complete(null) }
     }
 
     /** [on] is on screen, with [tabs] to switch between; [active] while it takes input. */
     fun show(on: ClientToolsScreen, tabs: List<String>, active: Boolean) {
-        screen = on
+        shown = Shown(on, tabs)
         events.trySend(Event.Offered(Offer(tabs, active)))
     }
 
     /** [from] left the screen. Another that took its place stays. */
     fun hide(from: ClientToolsScreen) {
-        if (screen !== from) return
-        screen = null
+        if (shown?.screen !== from) return
+        shown = null
         events.trySend(Event.Offered(null))
     }
 
@@ -135,10 +182,9 @@ class ClientTools(
         promptsState.value.filter { it.call.attended && it.tool.name == prompt.tool.name }.forEach { it.decision.complete(ClientToolDecision.AllowOnce) }
     }
 
-    // Everything down to `call` belongs to the owner coroutine alone.
+    // Everything down to `registered` belongs to the owner coroutine alone.
     private var streamId: String? = null
-    /** Written by the owner, read by the calls. */
-    @Volatile private var offer: Offer? = null
+    private var offer: Offer? = null
     private var sending: Job? = null
     private var sendNumber = 0
     /** What was under way, and not only being answered, when the registration out now went. */
@@ -147,7 +193,6 @@ class ClientTools(
     private var dueAt: Long? = null
     /** How long the next registration to fail on its way waits. */
     private var retryWait = FIRST_REGISTER_RETRY_MILLIS
-    private val running = HashMap<String, Running>()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val owner = scope.launch {
@@ -158,8 +203,10 @@ class ClientTools(
                 events.onReceive { it }
                 onTimeout((due - now()).coerceAtLeast(0)) { null }
             }
-            if (event != null) handle(event)
-            if (sending == null && dueAt?.let { it <= now() } == true) register()
+            if (event == null) register() else {
+                handle(event)
+                if (sending == null && dueAt?.let { it <= now() } == true) register()
+            }
         }
     }
 
@@ -184,14 +231,7 @@ class ClientTools(
                 offer = event.offer
                 due(settleMillis)
             }
-            is Event.Called -> take(event.call)
-            is Event.Cancelled -> {
-                // Seen now, should the call itself still be on its way.
-                process.ledger.begin(key(event.callId))
-                running.remove(event.callId)?.job?.cancel()
-            }
             is Event.Registered -> registered(event)
-            is Event.Done -> running.remove(event.callId)
         }
     }
 
@@ -215,7 +255,9 @@ class ClientTools(
         dueAt = now() + renewMillis
         val offered = offer
         val number = ++sendNumber
-        asked = running.filterValues { !it.answering }.keys.toSet()
+        asked = synchronized(running) { running.filterValues { !it.answering }.keys.toSet() }
+        // An answer from before the app was suspended is as old as a frame from then.
+        val asOf = current()
         sending = scope.launch {
             val result = try {
                 val tools = offered?.let { ClientToolRegistry.tools(it.tabs) }.orEmpty()
@@ -225,7 +267,7 @@ class ClientTools(
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            events.send(Event.Registered(number, result))
+            events.send(Event.Registered(number, asOf, result))
         }
     }
 
@@ -238,65 +280,75 @@ class ClientTools(
             if (calls == null) return
             val open = calls.map { it.id }.toSet()
             // Over while nobody could say so here: a prompt left up asks about nothing.
-            for (id in asked - open) if (running[id]?.answering == false) running.remove(id)?.job?.cancel()
-            calls.forEach(::take)
+            for (id in asked - open) over(id)
+            calls.forEach { take(it, event.generation) }
         }.onFailure {
             due(retryWait)
             retryWait = (retryWait * 2).coerceAtMost(MAX_REGISTER_RETRY_MILLIS)
         }
     }
 
+    /** [callId] is over: remembered, should the call itself still be on its way. */
+    private fun cancel(callId: String) {
+        process.ledger.begin(key(callId))
+        synchronized(running) { running.remove(callId) }?.job?.cancel()
+    }
+
+    /** [callId] is over as far as the server is concerned, unless its result is on the way. */
+    private fun over(callId: String) {
+        synchronized(running) { running[callId]?.takeUnless { it.answering }?.also { running.remove(callId) } }?.job?.cancel()
+    }
+
     /** A call from a frame or a registration's answer: begun the first time it is seen, answered again when its answer was lost. */
-    private fun take(call: ClientToolCall) {
-        if (call.id in running) return
-        val first = process.ledger.begin(key(call.id))
-        val answer = if (first) null else process.ledger.answer(key(call.id)) ?: return
-        val started = CompletableDeferred<Running>()
-        val job = scope.launch {
-            val own = started.await()
-            try {
-                if (answer != null) { own.answering = true; answer(call, answer) } else call(call, own)
-            } finally {
-                events.trySend(Event.Done(call.id))
+    private fun take(call: ClientToolCall, from: Int?) = synchronized(streamLock) { if (!away && from == generation) begin(call) }
+
+    private fun begin(call: ClientToolCall) {
+        val arrived = now()
+        val own = Running()
+        synchronized(running) {
+            if (call.id in running) return
+            val first = process.ledger.begin(key(call.id))
+            val answer = if (first) null else process.ledger.answer(key(call.id)) ?: return
+            own.answering = answer != null
+            // Straight to where it acts, and on from there: the one change of thread a call waits for.
+            own.job = scope.launch(if (answer == null) main else aside, CoroutineStart.LAZY) {
+                if (answer != null) answer(call, answer) else call(call, arrived, own)
             }
+            running[call.id] = own
         }
-        running[call.id] = Running(job).also(started::complete)
+        own.job.invokeOnCompletion { synchronized(running) { running.remove(call.id, own) } }
+        own.job.start()
     }
 
     /** In the process's ledger, which every server's calls share. */
     private fun key(callId: String) = "$connectionId/$callId"
 
-    private suspend fun call(call: ClientToolCall, own: Running) {
-        val outcome = outcome(call) ?: return
+    private suspend fun call(call: ClientToolCall, arrived: Long, own: Running) {
+        val outcome = outcome(call, arrived) ?: return
         currentCoroutineContext().ensureActive()
-        own.answering = true
         process.ledger.answered(key(call.id), outcome)
-        answer(call, outcome)
+        own.answering = true
+        withContext(aside) { answer(call, outcome) }
     }
 
-    /** What came of [call]; null when it was over before anything did. */
-    private suspend fun outcome(call: ClientToolCall): ClientToolOutcome? {
-        if (!said(call, ClientToolStatus.Received)) return null
-        val prepared = try {
-            val tool = offered(call.tool) ?: throw ClientToolRefusal("The app does not offer this tool now.")
-            tool.prepare(call.arguments)
-        } catch (e: ClientToolRefusal) {
-            return failed(e.message)
-        }
-        if (mustAsk(call, prepared.tool)) {
-            // Said at once, behind another prompt too: the time to start is short, and the time to answer counts from here.
-            if (!said(call, ClientToolStatus.Confirming)) return null
-            when (ask(ClientToolPrompt(call, prepared.tool, prepared.details))) {
-                null -> return null
-                ClientToolDecision.DontAllow -> return ClientToolOutcome.Denied
-                ClientToolDecision.AllowOnce, ClientToolDecision.AlwaysAllow -> Unit
-            }
-        }
-        // The licence to act: without its 204 nothing happens.
-        if (!said(call, ClientToolStatus.Running)) return null
+    /** What came of [call]; null when it was over before anything did. On [main]. */
+    private suspend fun outcome(call: ClientToolCall, arrived: Long): ClientToolOutcome? {
+        // What is left of the first limit that applies; past it, nothing is started.
+        val until = arrived + if (call.confirm) call.confirmMs else call.timeoutMs
+        if (now() >= until) return null
         return try {
-            val result = withTimeoutOrNull(call.timeoutMs) {
-                withContext(main) { prepared.run(screen ?: throw ClientToolRefusal("The app is no longer on screen.")) }
+            val tool = shown?.let { ClientToolRegistry.tools(it.tabs) }?.firstOrNull { it.name == call.tool }
+                ?: throw ClientToolRefusal("The app does not offer this tool now.")
+            val prepared = tool.prepare(call.arguments)
+            if (mustAsk(call, prepared.tool)) {
+                val decision = ask(ClientToolPrompt(call, prepared.tool, prepared.details, until))
+                if (decision == null || now() >= until) return null
+                if (decision == ClientToolDecision.DontAllow) return ClientToolOutcome.Denied
+            }
+            // The person's time is over and the tool's own begins.
+            if (call.confirm) running(call)
+            val result = withTimeoutOrNull(if (call.confirm) call.timeoutMs else until - now()) {
+                prepared.run(shown?.screen ?: throw ClientToolRefusal("The app is no longer on screen."))
             }
             when {
                 result == null -> failed("The app did not finish in time. It may have happened.")
@@ -312,10 +364,21 @@ class ClientTools(
         }
     }
 
-    private fun failed(error: String) = ClientToolOutcome.Failed(error.take(ClientToolsWire.MAX_ERROR))
+    /** Says that the person allowed [call], beside the act: never waited for and never sent again. Told that the call is over, it stops. */
+    private fun running(call: ClientToolCall) {
+        scope.launch {
+            val answer = try {
+                backend.running(call.id, process.clientId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (answer == ClientToolAnswer.Ended) over(call.id)
+        }
+    }
 
-    /** The tool named [name] as it is offered with the screen there is now. */
-    private fun offered(name: String): ClientTool<*>? = offer?.let { ClientToolRegistry.tools(it.tabs) }?.firstOrNull { it.name == name }
+    private fun failed(error: String) = ClientToolOutcome.Failed(error.take(ClientToolsWire.MAX_ERROR))
 
     /** The server's word, or the tool's own; passed over only for the person's Always allow, on what their own message started. */
     private fun mustAsk(call: ClientToolCall, tool: ClientTool<*>): Boolean =
@@ -325,20 +388,17 @@ class ClientTools(
     private suspend fun ask(prompt: ClientToolPrompt): ClientToolDecision? {
         promptsState.update { it + prompt }
         try {
-            return withTimeoutOrNull(prompt.call.confirmMs) { prompt.decision.await() }
+            return withTimeoutOrNull(prompt.until - now()) { prompt.decision.await() }
         } finally {
             promptsState.update { it - prompt }
         }
     }
 
-    private suspend fun said(call: ClientToolCall, status: ClientToolStatus): Boolean =
-        retried { backend.status(call.id, process.clientId, status) } == ClientToolAnswer.Taken
-
     private suspend fun answer(call: ClientToolCall, outcome: ClientToolOutcome) {
         retried { backend.result(call.id, process.clientId, outcome) }
     }
 
-    /** [post] until it is answered; null once nobody waits for it any more. Repeating any of them is harmless. */
+    /** [post] until it is answered; null once nobody waits for it any more. Repeating it is harmless. */
     private suspend fun retried(post: suspend () -> ClientToolAnswer): ClientToolAnswer? = withTimeoutOrNull(GIVE_UP_MILLIS) {
         var wait = FIRST_RETRY_MILLIS
         while (true) {

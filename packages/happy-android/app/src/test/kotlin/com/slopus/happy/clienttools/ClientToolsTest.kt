@@ -23,15 +23,15 @@ import org.junit.runner.RunWith
 import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** The calls' whole life over a server that keeps the contract's states (happy-cluster docs/client-tools.md). */
+/** The calls' whole life over a server that answers as the contract says (happy-cluster docs/client-tools.md). */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class ClientToolsTest {
-    /** The server's side: each call's state, and what this client told it in order ("c1 running"). */
+    /** The server's side: the calls open, and what this client told it in order ("k1 running"). */
     private class Server : ClientToolsBackend {
         val registrations = mutableListOf<Pair<String, JsonObject>>()
         val open = LinkedHashMap<String, ClientToolCall>()
-        val state = HashMap<String, String>()
+        val sent = HashSet<String>()
         val said = mutableListOf<String>()
         val outcomes = mutableListOf<Pair<String, ClientToolOutcome>>()
         var refuseRegistration = false
@@ -39,15 +39,19 @@ class ClientToolsTest {
         var loseAnswersTo: String? = null
         /** Holds the answer to `running` until completed. */
         var holdRunning: CompletableDeferred<Unit>? = null
+        /** Holds the answer to a registration until completed. */
+        var holdRegistration: CompletableDeferred<Unit>? = null
         /** Fails this many posts before they arrive. */
         var failing = 0
 
-        fun send(call: ClientToolCall): ClientToolCall = call.also { open[it.id] = it; state[it.id] = "sent" }
-        fun end(id: String) { open.remove(id); state[id] = "over" }
+        fun send(call: ClientToolCall): ClientToolCall = call.also { open[it.id] = it; sent += it.id }
+        fun end(id: String) { open.remove(id) }
 
         override suspend fun register(streamId: String, registration: JsonObject): List<ClientToolCall>? {
             registrations += streamId to registration
-            return if (refuseRegistration) null else open.values.toList()
+            val calls = open.values.toList()
+            holdRegistration?.await()
+            return if (refuseRegistration) null else calls
         }
 
         private fun arrive(line: String) {
@@ -55,12 +59,10 @@ class ClientToolsTest {
             said += line
         }
 
-        override suspend fun status(callId: String, clientId: String, status: ClientToolStatus): ClientToolAnswer {
-            arrive("$callId ${status.wire}")
-            if (status == ClientToolStatus.Running) holdRunning?.await()
-            if (callId !in open) return ClientToolAnswer.Ended
-            state[callId] = status.wire
-            return ClientToolAnswer.Taken
+        override suspend fun running(callId: String, clientId: String): ClientToolAnswer {
+            arrive("$callId running")
+            holdRunning?.await()
+            return if (callId in open) ClientToolAnswer.Taken else ClientToolAnswer.Ended
         }
 
         override suspend fun result(callId: String, clientId: String, outcome: ClientToolOutcome): ClientToolAnswer {
@@ -75,10 +77,16 @@ class ClientToolsTest {
     private class Screen : ClientToolsScreen {
         val did = mutableListOf<String>()
         var hang = false
+        var stopped = false
         var shown = true
+        var onAct: () -> Unit = {}
         override fun currentView() = ClientToolsView("conversation", "Fix login", "happy://agents/a1").also { did += "view" }
         override suspend fun openLink(url: String) { did += "link $url" }
-        override suspend fun switchTab(tab: String) { if (hang) awaitCancellation(); did += "tab $tab" }
+        override suspend fun switchTab(tab: String) {
+            onAct()
+            if (hang) try { awaitCancellation() } finally { stopped = true }
+            did += "tab $tab"
+        }
         override suspend fun createDraft(text: String, agentId: String?): Boolean { did += "draft $agentId $text"; return shown }
         override suspend fun openWebPage(url: String) { did += "web $url" }
     }
@@ -110,11 +118,17 @@ class ClientToolsTest {
     private fun web(id: String, attended: Boolean = true, url: String = "https://example.com/a") = ClientToolCall(id, "a1", "open_web_page", args("url" to url), confirm = true, attended = attended)
 
     private fun TestScope.call(tools: ClientTools, call: ClientToolCall, times: Int = 1) {
-        if (call.id !in server.state) server.send(call)
-        val data = """{"call":{"id":"${call.id}","agentId":"${call.agentId}","tool":"${call.tool}","arguments":${call.arguments},"confirm":${call.confirm},"attended":${call.attended},"confirmMs":${call.confirmMs},"timeoutMs":${call.timeoutMs},"createdAt":1}}"""
+        if (call.id !in server.sent) server.send(call)
+        val data = data(call)
         repeat(times) { assertTrue(tools.frame(ClientTools.CALL, data)) }
         runCurrent()
     }
+
+    /** By the stream there is now. */
+    private fun ClientTools.frame(event: String, data: String) = stream().frame(event, data)
+
+    private fun data(call: ClientToolCall) =
+        """{"call":{"id":"${call.id}","agentId":"${call.agentId}","tool":"${call.tool}","arguments":${call.arguments},"confirm":${call.confirm},"attended":${call.attended},"confirmMs":${call.confirmMs},"timeoutMs":${call.timeoutMs},"createdAt":1}}"""
 
     private fun toolNames(registration: JsonObject) = (registration["tools"] as JsonArray).map { (it.jsonObject["name"] as JsonPrimitive).content }
 
@@ -185,7 +199,7 @@ class ClientToolsTest {
         assertEquals(JsonPrimitive(false), server.registrations.last().second["active"])
         // One that was already on its way is refused, not left waiting.
         call(tools, tab("k1"))
-        assertEquals(listOf("k1 received", "k1 Failed"), server.said)
+        assertEquals(listOf("k1 Failed"), server.said)
         assertTrue(screen.did.isEmpty())
         // A turn of the phone takes the screen away and brings another at once: nothing is said.
         tools.show(screen, tabs, true)
@@ -197,30 +211,159 @@ class ClientToolsTest {
     }
 
     @Test
-    fun aCallRunsOnceRunningWasTaken() = runTest {
+    fun aCallActsAtOnceAndPostsOnlyItsResult() = runTest {
         val tools = ready()
-        val gate = CompletableDeferred<Unit>().also { server.holdRunning = it }
+        screen.onAct = { assertTrue("nothing is posted before it acts", server.said.isEmpty()) }
         call(tools, tab("k1"))
-        assertEquals(listOf("k1 received", "k1 running"), server.said)
-        assertTrue("not before its 204", screen.did.isEmpty())
-        gate.complete(Unit)
-        runCurrent()
         assertEquals(listOf("tab files"), screen.did)
-        assertEquals(listOf("k1 received", "k1 running", "k1 Completed"), server.said)
+        assertEquals(listOf("k1 Completed"), server.said)
         assertEquals(ClientToolOutcome.Completed(args("tab" to "files")), server.outcomes.single().second)
     }
 
+    /** An act needs nothing of the server: with it unreachable, only the result waits. */
     @Test
-    fun aRefusedRunningNeverActs() = runTest {
+    fun aCallActsWhileNothingReachesTheServer() = runTest {
+        val tools = ready()
+        server.failing = 3
+        call(tools, tab("k1"))
+        call(tools, web("k2"))
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
+        runCurrent()
+        assertEquals(listOf("tab files", "web https://example.com/a"), screen.did)
+        assertTrue(server.said.isEmpty())
+        advanceTimeBy(20_000)
+        assertEquals("a lost running is not sent again", setOf("k1 Completed", "k2 Completed"), server.said.toSet())
+        assertEquals(2, screen.did.size)
+    }
+
+    @Test
+    fun allowActsWithoutWaitingForRunningsAnswer() = runTest {
+        val tools = ready()
+        server.holdRunning = CompletableDeferred()
+        call(tools, web("k1"))
+        assertTrue("a prompt alone says nothing", server.said.isEmpty())
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
+        runCurrent()
+        assertEquals(listOf("web https://example.com/a"), screen.did)
+        assertEquals(setOf("k1 running", "k1 Completed"), server.said.toSet())
+        // Always allow, chosen now and passed over later, is the same.
+        call(tools, web("k2"))
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AlwaysAllow)
+        runCurrent()
+        call(tools, web("k3"))
+        assertEquals(3, screen.did.size)
+        assertEquals(setOf("k1", "k2", "k3").flatMap { listOf("$it running", "$it Completed") }.toSet(), server.said.toSet())
+    }
+
+    /** `409 call_ended` to `running` is a cancel: what is unfinished stops and says nothing. */
+    @Test
+    fun runningToldThatItIsOverStopsTheAct() = runTest {
         val tools = ready()
         val gate = CompletableDeferred<Unit>().also { server.holdRunning = it }
-        call(tools, tab("k1"))
-        // It timed out on the server meanwhile: 409 call_ended.
+        screen.hang = true
+        call(tools, tab("k1", confirm = true))
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
+        runCurrent()
         server.end("k1")
         gate.complete(Unit)
-        advanceTimeBy(10_000)
+        advanceTimeBy(60_000)
+        assertTrue("it was stopped", screen.stopped)
+        assertEquals(listOf("k1 running"), server.said)
+    }
+
+    /** Frozen with the app, a call waits unread in the old stream: it is not handled from there, only as the next registration lists it. */
+    @Test
+    fun aCallLeftUnreadInASuspendedStreamIsNotRun() = runTest {
+        val tools = ready()
+        val old = tools.stream()
+        tools.suspended()
+        tools.hide(screen)
+        server.send(tab("k1")); server.send(tab("k2"))
+        assertTrue(old.frame(ClientTools.CALL, data(tab("k1"))))
+        assertTrue("one opened behind another app too", tools.stream().frame(ClientTools.CALL, data(tab("k1"))))
+        tools.returned()
+        tools.show(screen, tabs, true)
+        old.frame(ClientTools.CALL, data(tab("k1")))
+        old.frame(ClientTools.CALL, data(tab("k2")))
+        runCurrent()
         assertTrue(screen.did.isEmpty())
-        assertEquals(listOf("k1 received", "k1 running"), server.said)
+        assertTrue("and nothing is said of it", server.said.isEmpty())
+        // The first was over meanwhile, the second is still open.
+        server.end("k1")
+        tools.closed()
+        tools.opened("st2")
+        advanceTimeBy(1_000)
+        assertEquals(listOf("k2 Completed"), server.said)
+        assertEquals(1, screen.did.size)
+        tools.stream().frame(ClientTools.CALL, data(server.send(tab("k3"))))
+        runCurrent()
+        assertEquals(2, screen.did.size)
+    }
+
+    /** A cancel is true however long it waited, so the prompt that was up goes. */
+    @Test
+    fun aCancelFromASuspendedStreamStillCounts() = runTest {
+        val tools = ready()
+        val old = tools.stream()
+        old.frame(ClientTools.CALL, data(server.send(web("k1"))))
+        runCurrent()
+        tools.suspended()
+        tools.returned()
+        old.frame(ClientTools.CANCEL, """{"callId":"k1","reason":"timeout"}""")
+        runCurrent()
+        assertTrue(tools.prompts.value.isEmpty())
+    }
+
+    /** The answer to a registration can wait unread as a frame can. */
+    @Test
+    fun aRegistrationAnsweredBeforeTheAppWasSuspendedBringsNoCalls() = runTest {
+        val tools = ready()
+        val gate = CompletableDeferred<Unit>().also { server.holdRegistration = it }
+        server.send(tab("k1"))
+        advanceTimeBy(ClientTools.RENEW_MILLIS)
+        tools.suspended()
+        tools.returned()
+        server.end("k1")
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(screen.did.isEmpty())
+        assertTrue(server.said.isEmpty())
+    }
+
+    /** The phone slept with the prompt up: its timer stood still, but the time is over. */
+    @Test
+    fun aPromptWhoseTimeRanOutInSleepIsGoneOnReturn() = runTest {
+        var slept = 0L
+        val tools = ClientTools(backgroundScope, server, process, "c1", main = EmptyCoroutineContext, now = { testScheduler.currentTime + slept })
+        tools.served(true); tools.show(screen, tabs, true); tools.opened("st1")
+        advanceTimeBy(1_000)
+        call(tools, web("k1"))
+        call(tools, web("k2").copy(confirmMs = 600_000))
+        tools.suspended()
+        slept = ClientToolCall.CONFIRM_MILLIS
+        tools.returned()
+        runCurrent()
+        assertEquals(listOf("k2"), tools.prompts.value.map { it.call.id })
+        // Even a tap that comes first starts nothing.
+        slept = 700_000
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
+        runCurrent()
+        assertTrue(screen.did.isEmpty())
+        assertTrue(server.said.isEmpty())
+    }
+
+    /** Held up past its time before it could start, a call is dropped, not failed. */
+    @Test
+    fun aCallThatCouldNotStartInTimeIsDropped() = runTest {
+        var late = 0L
+        val tools = ClientTools(backgroundScope, server, process, "c1", main = EmptyCoroutineContext, now = { testScheduler.currentTime + late })
+        tools.served(true); tools.show(screen, tabs, true); tools.opened("st1")
+        advanceTimeBy(1_000)
+        tools.frame(ClientTools.CALL, data(server.send(tab("k1"))))
+        late = ClientToolCall.TIMEOUT_MILLIS
+        runCurrent()
+        assertTrue(screen.did.isEmpty())
+        assertTrue(server.said.isEmpty())
     }
 
     @Test
@@ -229,7 +372,8 @@ class ClientToolsTest {
         call(tools, tab("k1"), times = 3)
         call(tools, tab("k1"), times = 2)
         assertEquals(listOf("tab files"), screen.did)
-        assertEquals(1, server.said.count { it == "k1 running" })
+        assertEquals("one that has ended is answered the same again", setOf("k1 Completed"), server.said.toSet())
+        assertEquals(1, server.outcomes.toSet().size)
     }
 
     @Test
@@ -239,7 +383,7 @@ class ClientToolsTest {
         val prompt = tools.prompts.value.single()
         assertEquals("open_web_page", prompt.tool.name)
         assertEquals("https://example.com/a", prompt.details.single().value)
-        assertEquals(listOf("k1 received", "k1 confirming"), server.said)
+        assertTrue(server.said.isEmpty())
         tools.decide(prompt, ClientToolDecision.AllowOnce)
         runCurrent()
         assertEquals(listOf("web https://example.com/a"), screen.did)
@@ -248,7 +392,7 @@ class ClientToolsTest {
         call(tools, web("k2"))
         tools.decide(tools.prompts.value.single(), ClientToolDecision.DontAllow)
         runCurrent()
-        assertEquals(listOf("k2 received", "k2 confirming", "k2 Denied"), server.said)
+        assertEquals(listOf("k2 Denied"), server.said)
         assertEquals(1, screen.did.size)
         // Allow once covered that call alone.
         call(tools, web("k3"))
@@ -268,11 +412,12 @@ class ClientToolsTest {
         tools.decide(prompt, ClientToolDecision.AllowOnce)
         advanceTimeBy(10_000)
         assertTrue(screen.did.isEmpty())
-        assertEquals(listOf("k1 received", "k1 confirming"), server.said)
+        assertTrue(server.said.isEmpty())
         // Cancelled before it came, it never starts.
         tools.frame(ClientTools.CANCEL, """{"callId":"k2","reason":"timeout"}""")
         call(tools, tab("k2"))
-        assertEquals(2, server.said.size)
+        assertTrue(screen.did.isEmpty())
+        assertTrue(server.said.isEmpty())
     }
 
     @Test
@@ -282,15 +427,15 @@ class ClientToolsTest {
         call(tools, tab("k1"))
         tools.frame(ClientTools.CANCEL, """{"callId":"k1","reason":"aborted"}""")
         advanceTimeBy(60_000)
-        assertEquals(listOf("k1 received", "k1 running"), server.said)
+        assertTrue(screen.stopped)
+        assertTrue(server.said.isEmpty())
     }
 
     @Test
-    fun promptsQueueAndEachIsSaidAtOnce() = runTest {
+    fun promptsQueueAndTheTimeOfEachRuns() = runTest {
         val tools = ready()
         call(tools, web("k1"))
         call(tools, web("k2", url = "https://example.org/b"))
-        assertEquals("told within the time to start, behind the first too", listOf("k1 received", "k1 confirming", "k2 received", "k2 confirming"), server.said)
         assertEquals(listOf("k1", "k2"), tools.prompts.value.map { it.call.id })
         tools.decide(tools.prompts.value.first(), ClientToolDecision.DontAllow)
         runCurrent()
@@ -393,7 +538,7 @@ class ClientToolsTest {
         screen.hang = true
         call(tools, tab("k1").copy(timeoutMs = 100_000))
         advanceTimeBy(ClientTools.RENEW_MILLIS + 1)
-        assertEquals(listOf("k1 received", "k1 running"), server.said)
+        assertTrue(server.said.isEmpty())
         screen.hang = false
         server.loseAnswersTo = "k2"
         call(tools, web("k2"))
@@ -416,23 +561,17 @@ class ClientToolsTest {
     fun anAnswerOutlivesTheStream() = runTest {
         val tools = ready()
         call(tools, web("k1"))
-        val prompt = tools.prompts.value.single()
-        tools.decide(prompt, ClientToolDecision.AllowOnce)
-        server.failing = 0
+        server.failing = 4
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
         runCurrent()
-        call(tools, web("k2"))
-        val second = tools.prompts.value.single()
-        val gate = CompletableDeferred<Unit>().also { server.holdRunning = it }
-        tools.decide(second, ClientToolDecision.AllowOnce)
-        runCurrent()
-        gate.complete(Unit)
-        server.failing = 2
+        assertEquals(1, screen.did.size)
         tools.closed()
+        tools.suspended()
         tools.hide(screen)
+        assertTrue(server.said.isEmpty())
         advanceTimeBy(10_000)
-        assertEquals("k1 Completed", server.said.first { it.endsWith("Completed") })
-        assertTrue(server.said.last().startsWith("k2 "))
-        assertFalse("k2" in server.open)
+        assertEquals(listOf("k1 Completed"), server.said)
+        assertFalse("k1" in server.open)
     }
 
     @Test
@@ -441,7 +580,7 @@ class ClientToolsTest {
         server.failing = 3
         call(tools, tab("k1"))
         advanceTimeBy(20_000)
-        assertEquals(listOf("k1 received", "k1 running", "k1 Completed"), server.said)
+        assertEquals(listOf("k1 Completed"), server.said)
         assertEquals(1, screen.did.size)
     }
 
