@@ -5,7 +5,7 @@
     <string name="entity_icon_failed">「%1$s」のアイコンを変更できませんでした。</string>
     <string name="entity_icon_failed_unnamed">アイコンを変更できませんでした。</string>
     <string name="entity_icon_name">名前</string>
-    <string name="entity_icon_upload">アップロード</string>
+    <string name="entity_icon_upload">画像をアップロード</string>
     <string name="entity_icon_color">色</string>
     <string name="entity_icon_catalog_failed">アイコンを読み込めませんでした。</string>
 </resources>

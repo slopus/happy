@@ -5,7 +5,7 @@
     <string name="entity_icon_failed">Não foi possível mudar o ícone de “%1$s”.</string>
     <string name="entity_icon_failed_unnamed">Não foi possível mudar o ícone.</string>
     <string name="entity_icon_name">Nome</string>
-    <string name="entity_icon_upload">Enviar</string>
+    <string name="entity_icon_upload">Enviar imagem</string>
     <string name="entity_icon_color">Cor</string>
     <string name="entity_icon_catalog_failed">Não foi possível carregar os ícones.</string>
 </resources>

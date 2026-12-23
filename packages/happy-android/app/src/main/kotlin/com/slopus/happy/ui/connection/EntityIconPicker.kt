@@ -74,7 +74,7 @@ object EntityIconPickerTags {
     fun color(index: Int) = "entityIconPicker.color.$index"
 }
 
-/** The picker's measures: 24 inset as a sheet's form, 52 tiles drawing a 40 icon at least 6 apart, 32 swatches in a 2 ring. */
+/** The picker's measures: 24 inset as a sheet's form, a 48 Upload image button, 32 swatches in a 2 ring, 52 tiles drawing a 40 icon at least 6 apart. */
 object EntityIconPickerSpec {
     val inset = 24.dp
     val preview = 52.dp
@@ -88,6 +88,8 @@ object EntityIconPickerSpec {
     val section = happyTextStyle(13, 18, weight = FontWeight.SemiBold)
     val name = happyTextStyle(17, 22)
     val action = happyTextStyle(16, 21, weight = FontWeight.SemiBold)
+    val button = 48.dp
+    val buttonRadius = 12.dp
 }
 
 /** What the picker is opened on: the task's, Space's or channel's [id], its [name] and its [icon] now. */
@@ -96,9 +98,9 @@ data class EntityIconTarget(val id: String, val name: String, val icon: EntityIc
 
 /**
  * Change icon… where the server offers its built-in icons (`capabilities.entityIcons`), as
- * desktop's picker: the current icon beside the name (editable where [onRename] is given), the
- * server's icons in its order with an Upload tile last (the photo picker, [onUpload]), then the
- * server's colours in one row. The icons are drawn by the server in the chosen colour, two-tone as
+ * desktop's picker: the current icon beside the name (editable where [onRename] is given), an
+ * Upload image button (the photo picker, [onUpload]), the server's colours in one row, then its
+ * icons in its order, and Remove icon at the bottom. The icons are drawn by the server in the chosen colour, two-tone as
  * Material's (`GET /v0/entity-icons/{name}.png`), read again when the colour changes. Save hands the changes
  * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
  */
@@ -202,6 +204,20 @@ internal fun EntityIconPickerForm(
             )
         }
 
+        // A picture of the person's own, apart from the built-in icons: the photo picker.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = EntityIconPickerSpec.button).clip(RoundedCornerShape(EntityIconPickerSpec.buttonRadius))
+                .background(colors.surfaceHigh)
+                .clickable(role = Role.Button) { onDismiss(); onUpload() }
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag(EntityIconPickerTags.UPLOAD),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(Ionicon.ImageOutline, 20.dp, colors.text)
+            Text(stringResource(R.string.entity_icon_upload), style = EntityIconPickerSpec.action, color = colors.text)
+        }
+
         when {
             read == null -> Text(stringResource(R.string.common_loading), style = happyTextStyle(15, 20), color = colors.textSecondary)
             offered == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,6 +226,9 @@ internal fun EntityIconPickerForm(
                     modifier = Modifier.clickable(role = Role.Button) { attempt++ }.padding(8.dp))
             }
             else -> {
+                Swatches(stringResource(R.string.entity_icon_color), offered.colors, color, EntityIconPickerTags::color) { index ->
+                    chosen = offered.colors[index]
+                }
                 // As many tiles a row as fit at the least gap, spread to the column's edges.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val columns = ((maxWidth + EntityIconPickerSpec.tileGap) / (EntityIconPickerSpec.tile + EntityIconPickerSpec.tileGap)).toInt().coerceAtLeast(1)
@@ -223,13 +242,7 @@ internal fun EntityIconPickerForm(
                             if (tile != null) AgentPicture(tile.path, null, Modifier.size(EntityIconPickerSpec.tileIcon), RoundedCornerShape(0.dp), background = Color.Transparent)
                         }
                     }
-                    Tile(selected = false, tag = EntityIconPickerTags.UPLOAD, onClick = { onDismiss(); onUpload() }) {
-                        Icon(Ionicon.CloudUploadOutline, 24.dp, colors.textSecondary, contentDescription = stringResource(R.string.entity_icon_upload))
-                    }
                 }
-                }
-                Swatches(stringResource(R.string.entity_icon_color), offered.colors, color, EntityIconPickerTags::color) { index ->
-                    chosen = offered.colors[index]
                 }
             }
         }

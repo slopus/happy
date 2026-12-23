@@ -5,7 +5,7 @@
     <string name="entity_icon_failed">Не удалось изменить значок «%1$s».</string>
     <string name="entity_icon_failed_unnamed">Не удалось изменить значок.</string>
     <string name="entity_icon_name">Название</string>
-    <string name="entity_icon_upload">Загрузить</string>
+    <string name="entity_icon_upload">Загрузить изображение</string>
     <string name="entity_icon_color">Цвет</string>
     <string name="entity_icon_catalog_failed">Не удалось загрузить значки.</string>
 </resources>
