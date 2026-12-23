@@ -130,10 +130,12 @@ final class GenUIMessageFiles: GenUIFiles {
 
     /// The call's media item a picture is, as the conversation registers it.
     nonisolated static func media(toolCallId: String, _ picture: GenUIPicture) -> Media {
-        Media(toolCallId: toolCallId, index: picture.index, item: AgentWire.MediaItem(
+        var media = Media(toolCallId: toolCallId, index: picture.index, item: AgentWire.MediaItem(
             kind: "image", name: picture.file, mimeType: picture.mimeType, size: picture.size, width: picture.width, height: picture.height,
             thumbhash: picture.thumbhash
         ))
+        media.attachment = picture.digest
+        return media
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {

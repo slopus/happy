@@ -79,7 +79,7 @@ final class ComposerReplyBar: UIView {
     /// Reads as `forward`, by whoever wrote it first, as it will once sent.
     func show(forwarding forward: MessageForward, references: References, name: (String) -> String?) {
         let author = forward.author
-        show(forward.message, title: Strings.Messaging.forwardingFrom(Self.author(author.userId, byAgent: author.byAgent, name)), close: Strings.Messaging.cancelForward, references: references)
+        show(forward.message, title: Strings.Messaging.forwardingFrom(author.agentName ?? Self.author(author.userId, byAgent: author.byAgent, name)), close: Strings.Messaging.cancelForward, references: references)
     }
 
     private static func author(_ id: String, byAgent: Bool, _ name: (String) -> String?) -> String {
