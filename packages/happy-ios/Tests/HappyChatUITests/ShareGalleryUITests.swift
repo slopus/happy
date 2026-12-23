@@ -1,0 +1,146 @@
+import XCTest
+
+/// Share anything on iOS, every case, over the cluster harness's `-shares`
+/// server (the fixtures every platform's screenshots share): where Share
+/// is, its sheet, Send to…'s picker and the chat it opens with the link
+/// after the draft, and the cards the server's previews draw. With
+/// `HAPPY_PREVIEW_DIR` set, it writes each screen under its shared name.
+final class ShareGalleryUITests: XCTestCase {
+    override func setUp() { super.setUp(); continueAfterFailure = true; _ = skipsQuiescence }
+
+    private func keep(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["HAPPY_PREVIEW_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private func launch(_ open: String?, _ more: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-shares", "-shell", "-online"] + (open.map { ["-open", $0] } ?? []) + more
+        app.launch()
+        sleep(7)
+        return app
+    }
+
+    private func any(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    private func labelled(_ app: XCUIApplication, _ words: String, in scope: XCUIElement? = nil) -> XCUIElement {
+        (scope ?? app).descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    private func exactly(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
+    }
+
+    private enum Step { case tap(String), hold(String), open(String, then: String), nothing }
+
+    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = []) {
+        let app = launch(open, more)
+        switch step {
+        case .tap(let identifier):
+            let button = any(app, identifier)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
+            button.tap()
+        case .hold(let words):
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            row.press(forDuration: 1.2)
+        case .open(let words, let then):
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            row.tap()
+            sleep(3)
+            let held = labelled(app, then)
+            XCTAssertTrue(held.waitForExistence(timeout: 10), "\(name): no \(then)")
+            held.press(forDuration: 1.2)
+        case .nothing: break
+        }
+        sleep(2)
+        keep(name)
+        app.terminate()
+    }
+
+    func testWhereShareIs() {
+        entry("01-entry-task", "share:chat:a-crash", .tap("chat-share"))
+        entry("02-entry-bot", "share:chat:a-release", .tap("chat-share"))
+        entry("03-entry-subtask", "share:chat:a-mig", .tap("chat-share"))
+        entry("04-entry-automaton", "share:chat:a-digest", .tap("automaton-share"))
+        entry("05-entry-channel", "channel:general", .tap("channel-share"))
+        entry("06-entry-dm", "channel:dm-ann", .tap("channel-share"))
+        entry("07-entry-person", "share:user", .tap("user-profile-share"))
+        entry("08-entry-artifact", "share:artifact", .tap("artifact-share"))
+        entry("09-entry-space", "share:spaces", .hold("Launch dashboard"))
+        entry("10-entry-vault", "share:vault", .tap("vault-share"))
+        entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"))
+        entry("12-entry-document", nil, .hold("Roadmap"))
+        entry("13-entry-message", "channel:general", .hold("The release notes are ready"))
+        entry("14-entry-photo", "channel:general", .hold("Shall we launch on Monday"))
+        entry("15-entry-video", "channel:general", .hold("The walkthrough"))
+        entry("16-entry-file", "channel:general", .hold("And the checklist"))
+        entry("17-entry-settings", "share:members", .tap("settings-share"))
+    }
+
+    /// The Q4 report's Share, then Send to…: its picker up.
+    private func sendTo() -> XCUIApplication {
+        let app = launch("share:artifact")
+        let share = any(app, "artifact-share")
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "no artifact Share")
+        share.tap()
+        let send = exactly(app, "Send to…")
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "no Send to…")
+        send.tap()
+        XCTAssertTrue(any(app, "chat-picker-list").waitForExistence(timeout: 8), "no picker")
+        sleep(2)
+        return app
+    }
+
+    func testTheSheetAndThePicker() {
+        var app = launch("channel:general", ["-act", "m-notes", "Share Link…"])
+        sleep(2)
+        keep("20-sheet")
+        app.terminate()
+        app = sendTo()
+        keep("21-sendto-picker")
+        let search = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields.firstMatch
+        search.tap()
+        search.typeText("ann")
+        sleep(2)
+        keep("22-sendto-search")
+        app.terminate()
+    }
+
+    func testTheChatOpensWithTheLinkAfterItsDraft() {
+        for (name, chat) in [("23-appended-task", "Fix login crash"), ("24-appended-bot", "Release Bot"), ("25-appended-channel", "general"), ("26-appended-dm", "Ann Lee")] {
+            let app = sendTo()
+            let row = labelled(app, chat, in: any(app, "chat-picker-list"))
+            XCTAssertTrue(row.waitForExistence(timeout: 8), "\(name): no \(chat) in the picker")
+            row.tap()
+            sleep(4)
+            keep(name)
+            app.terminate()
+        }
+    }
+
+    func testTheCards() {
+        let cards = ["30-card-task": "task", "31-card-bot": "bot", "32-card-channel": "channel", "33-card-dm": "dm", "34-card-person": "person",
+                     "35-card-artifact": "artifact", "36-card-space": "space", "37-card-vault-file": "vault-file", "38-card-message": "message",
+                     "39-card-photo-message": "photo-message", "40-card-settings": "settings", "41-card-no-access": "no-access"]
+        for (name, card) in cards.sorted(by: { $0.key < $1.key }) {
+            let app = launch("channel:general", ["-card", card, "-bottom"])
+            sleep(2)
+            keep(name)
+            app.terminate()
+        }
+        let app = launch("share:chat:a-crash")
+        sleep(2)
+        keep("42-card-in-agent-message")
+        app.terminate()
+    }
+}

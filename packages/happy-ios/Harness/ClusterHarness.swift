@@ -946,6 +946,7 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
         if let answer = ClusterStickers.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
@@ -1587,7 +1588,11 @@ final class ClusterHarness {
                     // `-online`: the link as a live one, so headers say what they say then, not "connecting…".
                     if arguments.contains("-online") { session.link.want(.online) }
                     // `-shell -open chat`: Chief of Staff's conversation there too, for its header beside a channel's.
-                    if open == "chat" {
+                    if open.hasPrefix("share:") {
+                        // `-shares -open share:<screen>`: Share anything's screens, every chat's draft kept.
+                        await ClusterShares.seed(session)
+                        shell.setStack([home] + ClusterShares.open(String(open.dropFirst("share:".count)), session: session), animated: false)
+                    } else if open == "chat" {
                         shell.setStack([home, ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)], animated: false)
                     } else {
                         await openMessaging(open, session: session, arguments: arguments) { shell.setStack([home] + $0, animated: false) }
