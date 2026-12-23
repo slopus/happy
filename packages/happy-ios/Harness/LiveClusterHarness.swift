@@ -170,6 +170,14 @@ final class LiveClusterHarness {
         self.account = account
         // As the app names this phone, so what it sends and the tools it registers are one device's.
         account.agentConnections.environment = UserEnvironmentSource(deviceId: { "live-harness" }, current: { .current(kind: .phone) })
+        // As the app holds its stream a while in the background.
+        account.agentConnections.streamHold = { expired in
+            await MainActor.run { () -> (@Sendable () async -> Void)? in
+                let task = UIApplication.shared.beginBackgroundTask(withName: "live.events") { expired() }
+                guard task != .invalid else { return nil }
+                return { await UIApplication.shared.endBackgroundTask(task) }
+            }
+        }
         do {
             // Happy Cloud's own backend is happy-cluster: the server is named as a
             // cloud server is, so the app offers what it offers there (messaging).
@@ -180,6 +188,12 @@ final class LiveClusterHarness {
             let coordinator = AppCoordinator(window: window, context: AppContext(account: account, variant: .development, version: "live"))
             self.coordinator = coordinator
             coordinator.start()
+            // As the app's scene delegate says it.
+            for (name, active) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.didEnterBackgroundNotification, false)] {
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak coordinator] _ in
+                    MainActor.assumeIsolated { coordinator?.appStateChanged(active: active) }
+                }
+            }
             if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
             if let link = Self.value("-link", arguments).flatMap(URL.init(string:)) {
                 try? await Task.sleep(for: .seconds(3))

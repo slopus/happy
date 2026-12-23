@@ -672,6 +672,18 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   list stays current through its feed (events, a resync after a gap, a
   read when it opens or the stream reconnects); a page reloads from its
   header's button.
+- **Client tools** (`docs/client-tools.md` in happy-cluster): agents act in
+  the app through the tools in `ClientTools.all` (`Core/ClientTools/`); a new
+  tool is one entry there. `SyncEngine.clientTools` registers them and runs
+  the calls; `ClientToolScreens` acts on the screens and
+  `ClientToolPromptPresenter` asks first.
+  - Only the server on screen, with the app in front, offers any. Nothing is
+    done before the server takes `running`, nor twice for one call ID.
+  - Always allow is kept per server and tool (Settings › Privacy › Agent
+    actions) and never covers a run the person did not start.
+  - No tool approves a permission, answers a question, sends a message, reads
+    a secret or changes a security setting. A voice call's `CallTool`s are
+    separate, and the Mac app has none of this.
 - **Viewers in headers** (Steve, every client), on a team server's agent
   conversations and Surface screens (`ViewersBarItem`, `ViewersFloat`,
   `ViewersSlotView`; the store is `SyncEngine.viewers`, `Core/Viewers/`). The route is
