@@ -1266,15 +1266,17 @@ final class HomeViewController: UIViewController {
             let worn = switch row.mark { case .image, .icon: true; default: false }
             let pictures = EntityIconActions.pictures(session)
             return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: pictures ? row.builtInIcon : nil, removable: worn,
+                                                pick: pictures ? row.avatarPick : nil, removable: worn,
                                                 customColor: pictures ? row.customIconColor : nil,
-                                                icons: pictures && EntityIconActions.icons(session)))]
+                                                icons: pictures && EntityIconActions.icons(session),
+                                                art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session)))]
         }
         guard EntityIconActions.offered(session) else { return [] }
-        let icons = EntityIconActions.icons(session)
+        let icons = EntityIconActions.icons(session), art = EntityIconActions.art(session), emoji = EntityIconActions.emoji(session)
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
             return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor, icons: icons))]
+                                                pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
+                                                icons: icons, art: art, emoji: emoji))]
         }
         if row.isChannel {
             let owner: Bool = switch session.gate {
@@ -1283,7 +1285,8 @@ final class HomeViewController: UIViewController {
             }
             guard owner || row.channelAdmin else { return [] }
             return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor, icons: icons))]
+                                                pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
+                                                icons: icons, art: art, emoji: emoji))]
         }
         return []
     }

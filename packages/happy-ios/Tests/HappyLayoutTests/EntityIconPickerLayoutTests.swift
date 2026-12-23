@@ -42,6 +42,39 @@ final class EntityIconPickerLayoutTests: XCTestCase {
         XCTAssertEqual(removable.remove, CGRect(x: 20, y: 156, width: 335, height: 44))
     }
 
+    /// The Emoji tab: the tabs under Upload image, the search field under
+    /// them, then a category a section, seven emoji a row, Remove last.
+    func testTheEmojiTab() {
+        let layout = EntityIconPickerLayout(width: 402, safe: LayoutInsets(top: 0, bottom: 34), segments: true, colors: 0, search: true,
+                                            grids: [.init(count: 10), .init(count: 0), .init(count: 3)], tile: EntityIconPickerMetrics.emojiTile,
+                                            removable: true, label: 18)
+        XCTAssertEqual(layout.upload, CGRect(x: 20, y: 96, width: 362, height: 44))
+        XCTAssertEqual(layout.segments, CGRect(x: 20, y: 164, width: 362, height: 32))
+        XCTAssertNil(layout.colorLabel)
+        XCTAssertEqual(layout.search, CGRect(x: 20, y: 220, width: 362, height: 36))
+        XCTAssertEqual(layout.sections.count, 2)
+        XCTAssertEqual(layout.sections[0].label, CGRect(x: 20, y: 280, width: 362, height: 18))
+        XCTAssertEqual(layout.sections[0].tiles.prefix(8).map(\.minX), [20, 73, 126, 179, 232, 285, 338, 20])
+        XCTAssertEqual(layout.sections[0].tiles[7], CGRect(x: 20, y: 358, width: 44, height: 44))
+        XCTAssertEqual(layout.sections[0].tiles.last, CGRect(x: 126, y: 358, width: 44, height: 44))
+        XCTAssertEqual(layout.sections[1].label, CGRect(x: 20, y: 426, width: 362, height: 18))
+        XCTAssertEqual(layout.sections[1].tiles.last, CGRect(x: 126, y: 452, width: 44, height: 44))
+        XCTAssertEqual(layout.remove, CGRect(x: 20, y: 520, width: 362, height: 44))
+        XCTAssertEqual(layout.contentHeight, 622)
+    }
+
+    /// The Icons tab among others: the tabs, then the colours over the icons.
+    func testTheIconsTabUnderTheTabs() {
+        let layout = EntityIconPickerLayout(width: 402, safe: .zero, segments: true, colors: 9, search: false, grids: [.init(count: 50)],
+                                            tile: EntityIconPickerMetrics.tile, removable: false, label: 18)
+        XCTAssertEqual(layout.segments, CGRect(x: 20, y: 164, width: 362, height: 32))
+        XCTAssertEqual(layout.colorLabel, CGRect(x: 20, y: 220, width: 362, height: 18))
+        XCTAssertEqual(layout.colors.first, CGRect(x: 20, y: 246, width: 32, height: 32))
+        XCTAssertNil(layout.search)
+        XCTAssertEqual(layout.gridLabel, CGRect(x: 20, y: 302, width: 362, height: 18))
+        XCTAssertEqual(layout.tiles.first, CGRect(x: 20, y: 328, width: 56, height: 56))
+    }
+
     /// Sideways, the sides keep off the notch; a narrow row shrinks its dots.
     func testSidesAndANarrowRow() {
         let sideways = EntityIconPickerLayout(width: 874, safe: LayoutInsets(left: 62, right: 62), colors: 9, tiles: 3, removable: false, label: 18)

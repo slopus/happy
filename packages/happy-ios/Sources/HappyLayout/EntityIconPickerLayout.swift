@@ -18,11 +18,17 @@ public enum EntityIconPickerMetrics {
     public static let swatchMinGap: CGFloat = 6
     /// A grid tile; its icon fills it, margin and all.
     public static let tile: CGFloat = 56
+    /// An emoji's tile: smaller, more of them a row.
+    public static let emojiTile: CGFloat = 44
     public static let tileRadius: CGFloat = 12
     public static let tileMinGap: CGFloat = 8
     /// Upload image and Remove icon: full-width buttons.
     public static let button: CGFloat = 44
     public static let buttonGap: CGFloat = 16
+    /// Icons, Colour and Emoji, where there is more than one.
+    public static let segments: CGFloat = 32
+    /// The emoji's search field.
+    public static let search: CGFloat = 36
     public static let bottom: CGFloat = 24
 }
 
@@ -30,30 +36,59 @@ public enum EntityIconPickerMetrics {
 ///
 ///     [icon] [ title field            ]
 ///     [ 🖼 Upload image                ]
-///     Colour
+///     [ Icons | Colour | Emoji ]          where there is more than one
+///     Colour                               Icons alone
 ///     ● ● ● ● ● ● ● ● ●
-///     Icons
-///     ▢ ▢ ▢ ▢ ▢ ▢     the server's icons
+///     [ 🔍 Search ]                        Emoji alone
+///     Icons / a category
+///     ▢ ▢ ▢ ▢ ▢ ▢     the tab's tiles, a section a label
 ///     ▢ ▢ ▢ ▢ ▢ ▢
 ///     [ Remove icon                    ]   where it has one
 ///
 /// Without the server's icons (an older server, or none read yet) there
 /// is no colour row and no grid: Upload image stands alone.
 public struct EntityIconPickerLayout: Equatable, Sendable {
+    /// A run of tiles under its own label, or none.
+    public struct Grid: Equatable, Sendable {
+        public var count: Int
+        public var labeled: Bool
+        public init(count: Int, labeled: Bool = true) {
+            self.count = count
+            self.labeled = labeled
+        }
+    }
+
+    public struct Section: Equatable, Sendable {
+        public var label: CGRect?
+        public var tiles: [CGRect]
+    }
+
     public var preview: CGRect
     public var field: CGRect
     public var upload: CGRect
+    public var segments: CGRect?
     public var colorLabel: CGRect?
     public var colors: [CGRect]
-    public var gridLabel: CGRect?
-    /// The icons' tiles in order.
-    public var tiles: [CGRect]
+    public var search: CGRect?
+    public var sections: [Section]
     public var remove: CGRect?
     public var contentHeight: CGFloat
 
-    /// `width` across, inside `safe`'s sides; `tiles` is the icons';
-    /// `label` is a section label's measured height.
+    /// The first section's label, and every tile in order.
+    public var gridLabel: CGRect? { sections.first?.label }
+    public var tiles: [CGRect] { sections.flatMap(\.tiles) }
+
+    /// One labelled grid of `tiles`, as the picker with icons alone has it.
     public init(width: CGFloat, safe: LayoutInsets, colors: Int, tiles: Int, removable: Bool, label: CGFloat) {
+        self.init(width: width, safe: safe, segments: false, colors: colors, search: false, grids: [Grid(count: tiles)],
+                  tile: EntityIconPickerMetrics.tile, removable: removable, label: label)
+    }
+
+    /// `width` across, inside `safe`'s sides; `grids` are the tab's
+    /// sections, each `tile` square; `label` is a section label's measured
+    /// height.
+    public init(width: CGFloat, safe: LayoutInsets, segments: Bool, colors: Int, search: Bool, grids: [Grid], tile: CGFloat,
+                removable: Bool, label: CGFloat) {
         typealias M = EntityIconPickerMetrics
         let left = max(0, safe.left) + M.inset
         let across = max(0, width - max(0, safe.left) - max(0, safe.right) - 2 * M.inset)
@@ -64,6 +99,13 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
         y += M.preview + M.buttonGap
         upload = CGRect(x: left, y: y, width: across, height: M.button)
         y += M.button + M.sectionGap
+
+        if segments {
+            self.segments = CGRect(x: left, y: y, width: across, height: M.segments)
+            y += M.segments + M.sectionGap
+        } else {
+            self.segments = nil
+        }
 
         func row(_ count: Int) -> [CGRect] {
             guard count > 0 else { return [] }
@@ -81,9 +123,16 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
             self.colors = []
         }
 
-        guard tiles > 0 else {
-            gridLabel = nil
-            self.tiles = []
+        if search {
+            self.search = CGRect(x: left, y: y, width: across, height: M.search)
+            y += M.search + M.sectionGap
+        } else {
+            self.search = nil
+        }
+
+        let filled = grids.filter { $0.count > 0 }
+        guard !filled.isEmpty else {
+            sections = []
             y -= M.sectionGap
             if removable {
                 y += M.buttonGap
@@ -95,16 +144,26 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
             contentHeight = y + M.bottom + max(0, safe.bottom)
             return
         }
-        gridLabel = CGRect(x: left, y: y, width: across, height: label)
-        y += label + M.labelGap
-        let columns = max(1, Int((across + M.tileMinGap) / (M.tile + M.tileMinGap)))
-        let gap = columns > 1 ? (across - CGFloat(columns) * M.tile) / CGFloat(columns - 1) : 0
-        let top = y
-        self.tiles = (0..<max(0, tiles)).map { index in
-            let column = CGFloat(index % columns), line = CGFloat(index / columns)
-            return CGRect(x: (left + column * (M.tile + gap)).rounded(), y: top + line * (M.tile + M.tileMinGap), width: M.tile, height: M.tile)
+
+        let columns = max(1, Int((across + M.tileMinGap) / (tile + M.tileMinGap)))
+        let gap = columns > 1 ? (across - CGFloat(columns) * tile) / CGFloat(columns - 1) : 0
+        var sections: [Section] = []
+        for (index, grid) in filled.enumerated() {
+            if index > 0 { y += M.sectionGap }
+            var labelFrame: CGRect?
+            if grid.labeled {
+                labelFrame = CGRect(x: left, y: y, width: across, height: label)
+                y += label + M.labelGap
+            }
+            let top = y
+            let tiles = (0..<grid.count).map { index in
+                let column = CGFloat(index % columns), line = CGFloat(index / columns)
+                return CGRect(x: (left + column * (tile + gap)).rounded(), y: top + line * (tile + M.tileMinGap), width: tile, height: tile)
+            }
+            if let last = tiles.last { y = last.maxY }
+            sections.append(Section(label: labelFrame, tiles: tiles))
         }
-        if let last = self.tiles.last { y = last.maxY }
+        self.sections = sections
 
         if removable {
             y += M.sectionGap

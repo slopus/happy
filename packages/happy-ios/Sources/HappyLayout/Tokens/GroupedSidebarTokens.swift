@@ -25,6 +25,8 @@ extension Palette {
     /// A glyph tile's ink and its fill: iOS's system colours, the fill
     /// the same colour very light.
     public static let tileBlue = ColorToken("#007aff", "#0a84ff")
+    /// Art's and an emoji's tile: no colour of its own.
+    public static let tileNeutralFill = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.06), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
     public static let tileBlueFill = ColorToken(light: RGBA(red: 0, green: 0.478, blue: 1, alpha: 0.11), dark: RGBA(red: 0.039, green: 0.518, blue: 1, alpha: 0.2))
     public static let tileGreen = ColorToken("#28a745", "#30d158")
     public static let tileGreenFill = ColorToken(light: RGBA(red: 0.204, green: 0.78, blue: 0.349, alpha: 0.14), dark: RGBA(red: 0.188, green: 0.82, blue: 0.345, alpha: 0.2))

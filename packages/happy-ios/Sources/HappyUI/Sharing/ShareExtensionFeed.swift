@@ -187,11 +187,14 @@ public final class ShareExtensionFeed {
         func pictures(of picker: ChatPicker, from offline: OfflineFile, for id: String, scale: CGFloat) {
             guard written?.servers.contains(where: { $0.id == id && $0.takesShares }) == true else { return }
             let iconPixels = Int((Metrics.mark * (scale > 0 ? scale : 3)).rounded(.up))
-            let marks = (picker.pinned + picker.recent).prefix(60).compactMap { chat -> (path: String, thumbhash: String?)? in
+            // An icon with a dark tone is kept in both, for a share sheet in either appearance.
+            let marks = (picker.pinned + picker.recent).prefix(60).flatMap { chat -> [(path: String, thumbhash: String?)] in
                 switch chat.mark {
-                case .image(let path, let hash): (path, hash)
-                case .icon(let path, _): (EntityIcon.sized(path, pixels: iconPixels), nil)
-                default: nil
+                case .image(let path, let hash): return [(path, hash)]
+                case .icon(let path, let face):
+                    let sized = EntityIcon.sized(path, pixels: iconPixels)
+                    return face.themed ? [(sized, nil), (EntityIcon.themed(sized, dark: true), nil)] : [(sized, nil)]
+                default: return []
                 }
             }
             let kept = file.pictures(of: id, writes: true)

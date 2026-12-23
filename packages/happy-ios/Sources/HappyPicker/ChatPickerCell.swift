@@ -111,12 +111,12 @@ final class ChatPickerCell: UITableViewCell {
             picture.contentMode = .center
             picture.layer.cornerRadius = 0
             picture.image = Glyphs.image(name, size: GroupedSidebarMetrics.tileGlyph)
-        case .icon(let path, _):
+        case .icon(let path, let face):
             // On its tinted tile, two thirds of it (`layoutSubviews`).
             tile.backgroundColor = tint.map { UIColor($0.fill) }
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
-            markPicture.loadIcon(path, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(Metrics.mark * 3), images: images, into: picture)
         case .placeholder(let seed):

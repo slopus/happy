@@ -13,6 +13,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
@@ -51,22 +52,42 @@ class EntityIconPickerTest {
     private val catalog = EntityIconCatalog(
         listOf("rocket", "star", "heart", "bolt", "flame", "house", "briefcase", "folder", "book", "bulb", "chat", "mail", "bell", "megaphone", "phone", "code", "terminal", "bug", "gear", "wrench"),
         listOf("#5f6368", "#d93025", "#e8710a", "#f9ab00", "#188038", "#12858a", "#1a73e8", "#9334e6", "#d01884"),
+        darkColors = listOf("#bdc1c6", "#f28b82", "#fcad70", "#fdd663", "#81c995", "#78d9ec", "#8ab4f8", "#c58af9", "#ff8bcb"),
+        art = listOf("sunset", "ocean", "forest", "berry", "citrus", "aurora", "dune", "lagoon", "ember", "meadow", "dusk", "glacier"),
+        emoji = listOf(
+            com.slopus.happy.agent.EntityEmoji("😀", "grinning face", "smileys", listOf("happy", "smile")),
+            com.slopus.happy.agent.EntityEmoji("😂", "face with tears of joy", "smileys", listOf("laugh")),
+            com.slopus.happy.agent.EntityEmoji("😍", "smiling face with heart-eyes", "smileys", listOf("love")),
+            com.slopus.happy.agent.EntityEmoji("🤔", "thinking face", "smileys", listOf("hmm")),
+            com.slopus.happy.agent.EntityEmoji("👍", "thumbs up", "people", listOf("yes", "ok")),
+            com.slopus.happy.agent.EntityEmoji("👋", "waving hand", "people", listOf("hello")),
+            com.slopus.happy.agent.EntityEmoji("🐶", "dog face", "animals", listOf("pet")),
+            com.slopus.happy.agent.EntityEmoji("🦊", "fox", "animals", listOf()),
+            com.slopus.happy.agent.EntityEmoji("🍕", "pizza", "food", listOf("cheese")),
+            com.slopus.happy.agent.EntityEmoji("🚀", "rocket", "travel", listOf("launch", "space")),
+            com.slopus.happy.agent.EntityEmoji("⚽", "soccer ball", "activities", listOf("football")),
+            com.slopus.happy.agent.EntityEmoji("💡", "light bulb", "objects", listOf("idea")),
+        ),
     )
     private var icons = ArrayList<EntityIconLook>()
     private var names = ArrayList<String>()
 
     private val pictures = AgentPictures("c1") { path -> drawn(path) }
 
-    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan") {
+    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan", tabs: Boolean = false) {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
-            for (name in catalog.icons) pictures.read(EntityIcon.sized(EntityIconLook.Catalog(name, icon?.look?.color ?: catalog.colors.first()).path, 156), null)
+            val color = (icon?.look as? EntityIconLook.Tinted)?.color ?: catalog.colors.first()
+            for (name in catalog.icons) pictures.read(EntityIcon.themed(EntityIcon.sized(EntityIconLook.Catalog(name, color).path, 156), dark), null)
+            for (name in catalog.art) pictures.read(EntityIcon.sized(EntityIconLook.Art(name).path, 156), null)
+            for (e in catalog.emoji) pictures.read(EntityIcon.sized(EntityIconLook.Emoji(e.emoji).path, 156), null)
         }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
                     EntityIconTarget("t1", title, icon), { catalog },
                     onRename = { names += it }, onIcon = if (builtIn) ({ icons += it }) else null, onUpload = {}, onRemove = {}, onDismiss = {},
+                    art = tabs, emoji = tabs,
                 ) }
             }
         }
@@ -82,7 +103,8 @@ class EntityIconPickerTest {
         // Six to a row on the phone, spread to both 24 insets.
         // Six to a row on the phone, spread to both 24 insets (the gap in whole pixels, so within one).
         val gap = (PHONE_WIDTH.dp - EntityIconPickerSpec.inset * 2 - EntityIconPickerSpec.tile * 6) / 5
-        assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0f)
+        // The lazy grid shares the row's spare pixels among its cells, so a gap is within a pixel of even.
+        assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0.34f)
         assertTrue("row end", rule.node(EntityIconPickerTags.icon("house")).bounds.right.value in 385f..387f)
         assertDp("inset", EntityIconPickerSpec.inset, first.left)
         val swatch = rule.node(EntityIconPickerTags.color(0)).bounds
@@ -141,8 +163,50 @@ class EntityIconPickerTest {
         assertTrue("remove under upload", rule.node(EntityIconPickerTags.REMOVE).bounds.top > rule.node(EntityIconPickerTags.UPLOAD).bounds.bottom)
     }
 
+    /** With art and emoji: three tabs, opening on the one the avatar is; the colours only on Icons. */
+    @Test fun tabsOpenOnTheAvatarsKind() {
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Art("ocean")), tabs = true)
+        rule.node(EntityIconPickerTags.tab(EntityIconTab.Art)).assertIsSelected()
+        rule.node(EntityIconPickerTags.art("ocean")).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(0)).assertDoesNotExist()
+        rule.node(EntityIconPickerTags.art("dune")).performClick()
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(listOf<EntityIconLook>(EntityIconLook.Art("dune")), icons)
+    }
+
+    /** Emoji: searched by name or keyword, under its category; picking one saves it. */
+    @Test fun emojiSearchedAndSaved() {
+        show(null, tabs = true)
+        rule.node(EntityIconPickerTags.tab(EntityIconTab.Emoji)).performClick()
+        rule.waitForIdle()
+        rule.node(EntityIconPickerTags.emoji("😀")).assertExists()
+        rule.node(EntityIconPickerTags.SEARCH).performTextInput("launch")
+        rule.waitForIdle()
+        rule.node(EntityIconPickerTags.emoji("😀")).assertDoesNotExist()
+        rule.node(EntityIconPickerTags.emoji("🚀")).performClick()
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(listOf<EntityIconLook>(EntityIconLook.Emoji("🚀")), icons)
+    }
+
     @Test fun shot1Dark() = shot(dark = true)
     @Test fun shot2Light() = shot(dark = false)
+    @Test fun shot4TabsDark() = tabShots(dark = true)
+    @Test fun shot5TabsLight() = tabShots(dark = false)
+
+    /** Each tab, `entity-icon-picker-{icons,art,emoji}-{light,dark}.png`. */
+    private fun tabShots(dark: Boolean) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("rocket", "#1a73e8"), "#8ab4f8"), dark, tabs = true)
+        val theme = if (dark) "dark" else "light"
+        // Each tab once first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
+        for (tab in EntityIconTab.entries) { rule.node(EntityIconPickerTags.tab(tab)).performClick(); settle() }
+        for ((tab, name) in listOf(EntityIconTab.Icons to "icons", EntityIconTab.Art to "art", EntityIconTab.Emoji to "emoji")) {
+            rule.node(EntityIconPickerTags.tab(tab)).performClick()
+            settle()
+            save(dir, "entity-icon-picker-$name-$theme")
+        }
+    }
+
     @Test fun shot3PicturesOnly() {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         // A bot wearing a built-in icon (`capabilities.entityPictures`): the same picker as a task's.
@@ -173,10 +237,20 @@ class EntityIconPickerTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    private fun lighter(rgb: Int): Int {
+        fun up(c: Int) = c + (255 - c) * 45 / 100
+        return (up(rgb shr 16 and 255) shl 16) or (up(rgb shr 8 and 255) shl 8) or up(rgb and 255)
+    }
+
     /** What the server would serve for [path]: Material's two-tone, a fill at 30% of `color` under a mark in it, a sixth of margin a side, 160 px. */
     private fun drawn(path: String): ByteArray {
         val query = path.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
-        val rgb = (query["color"]?.removePrefix("#")?.toLongOrNull(16) ?: 0x888888L).toInt()
+        // Art in a colour of its name's; dark mode's icons a lighter tone of theirs.
+        val named = path.substringBefore('?').substringAfterLast('/')
+        val base = query["color"]?.removePrefix("#")?.toLongOrNull(16)?.toInt()
+            ?: if ("/art/" in path) listOf(0xe8710a, 0x12858a, 0x188038, 0x9334e6, 0xd93025, 0xf9ab00)[(named.hashCode() and 0x7fffffff) % 6]
+            else if ("/emoji/" in path) 0xf9ab00 else 0x888888
+        val rgb = if (query["theme"] == "dark") lighter(base) else base
         val size = 160
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -184,6 +258,14 @@ class EntityIconPickerTest {
         paint.color = (0x4D shl 24) or rgb
         canvas.drawRoundRect(RectF(27f, 27f, 133f, 133f), 24f, 24f, paint)
         paint.color = (0xFF shl 24) or rgb
+        // An emoji stand-in: a round face, full-tile as the server's.
+        if ("/emoji/" in path) {
+            canvas.drawCircle(80f, 80f, 62f, paint.apply { color = (0xFF shl 24) or rgb })
+            paint.color = 0xFF5D4037.toInt()
+            canvas.drawCircle(58f, 68f, 8f, paint); canvas.drawCircle(102f, 68f, 8f, paint)
+            canvas.drawRect(RectF(55f, 100f, 105f, 108f), paint)
+            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
         val turn = (path.substringBefore('?').hashCode() and 3) * 90f
         canvas.rotate(turn, 80f, 80f)
         canvas.drawRoundRect(RectF(60f, 50f, 100f, 110f), 10f, 10f, paint)

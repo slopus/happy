@@ -241,9 +241,9 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
 
     /// A Space's own icon over its tile, through the computer's images over its ThumbHash.
     private func icon(_ overlay: CardOverlay, id: String) -> UIView? {
-        if let space = apps[id], case .icon(let path, let color)? = space.icon {
-            // A built-in icon on its tinted tile, two thirds of it.
-            return EntityIconTileView(path: path, color: color, frame: overlay.frame, radius: overlay.radius,
+        if let space = apps[id], case .icon(let path, let face)? = space.icon {
+            // An icon on its tinted tile, art or an emoji on a neutral one.
+            return EntityIconTileView(path: path, face: face, frame: overlay.frame, radius: overlay.radius,
                                       displayScale: traitCollection.displayScale, images: session.images)
         }
         guard let space = apps[id], case .image(let path, let thumbhash)? = space.icon else { return nil }
@@ -300,9 +300,10 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
         if space.sharing != nil, EntityIconActions.offered(session) {
             options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title, renamable: EntityIconActions.pictures(session), mark: space.icon,
-                                                                                             icon: space.avatar?.builtIn, removable: space.icon != nil,
+                                                                                             pick: space.avatar?.pick, removable: space.icon != nil,
                                                                                              customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil,
-                                                                                             icons: EntityIconActions.icons(session), version: space.version))))
+                                                                                             icons: EntityIconActions.icons(session), version: space.version,
+                                                                                             art: EntityIconActions.art(session), emoji: EntityIconActions.emoji(session)))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

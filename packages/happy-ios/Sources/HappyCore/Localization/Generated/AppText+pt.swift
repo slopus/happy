@@ -6513,6 +6513,18 @@ extension PortugueseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Não foi possível renomear “\(name)”."
     }
+    public var native_entityIcons_tabArt: String { "Cor" }
+    public var native_entityIcons_tabEmoji: String { "Emoji" }
+    public var native_entityIcons_searchEmoji: String { "Pesquisar emoji" }
+    public var native_entityIcons_category_smileys: String { "Smileys" }
+    public var native_entityIcons_category_people: String { "Pessoas" }
+    public var native_entityIcons_category_animals: String { "Animais e natureza" }
+    public var native_entityIcons_category_food: String { "Comida e bebida" }
+    public var native_entityIcons_category_travel: String { "Viagens e lugares" }
+    public var native_entityIcons_category_activities: String { "Atividades" }
+    public var native_entityIcons_category_objects: String { "Objetos" }
+    public var native_entityIcons_category_symbols: String { "Símbolos" }
+    public var native_entityIcons_category_flags: String { "Bandeiras" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Pesquisar no manual" }
     public var native_handbook_private: String { "Privado" }

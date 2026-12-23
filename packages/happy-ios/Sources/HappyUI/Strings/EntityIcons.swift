@@ -17,6 +17,27 @@ extension Strings {
         static var color: String { L.native_entityIcons_color }
         static var icons: String { L.native_entityIcons_icons }
         static var upload: String { L.native_entityIcons_upload }
+        /// The sheet's tabs past Icons (`capabilities.entityArt`,
+        /// `.entityEmoji`), and the emoji's search and categories.
+        static var tabArt: String { L.native_entityIcons_tabArt }
+        static var tabEmoji: String { L.native_entityIcons_tabEmoji }
+        static var searchEmoji: String { L.native_entityIcons_searchEmoji }
+        /// A category the server names, in the reader's words; one it
+        /// added since, as it names it.
+        static func category(_ id: String) -> String {
+            switch id {
+            case "smileys": L.native_entityIcons_category_smileys
+            case "people": L.native_entityIcons_category_people
+            case "animals": L.native_entityIcons_category_animals
+            case "food": L.native_entityIcons_category_food
+            case "travel": L.native_entityIcons_category_travel
+            case "activities": L.native_entityIcons_category_activities
+            case "objects": L.native_entityIcons_category_objects
+            case "symbols": L.native_entityIcons_category_symbols
+            case "flags": L.native_entityIcons_category_flags
+            default: id.prefix(1).uppercased() + id.dropFirst()
+            }
+        }
         static func renameFailed(_ name: String) -> String { L.native_entityIcons_renameFailed(name: name) }
         /// A refusal's title, naming what the icon was for.
         static func failed(_ name: String) -> String {

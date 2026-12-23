@@ -6513,6 +6513,18 @@ extension GermanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "„\(name)“ konnte nicht umbenannt werden."
     }
+    public var native_entityIcons_tabArt: String { "Farbe" }
+    public var native_entityIcons_tabEmoji: String { "Emoji" }
+    public var native_entityIcons_searchEmoji: String { "Emoji suchen" }
+    public var native_entityIcons_category_smileys: String { "Smileys" }
+    public var native_entityIcons_category_people: String { "Personen" }
+    public var native_entityIcons_category_animals: String { "Tiere & Natur" }
+    public var native_entityIcons_category_food: String { "Essen & Trinken" }
+    public var native_entityIcons_category_travel: String { "Reisen & Orte" }
+    public var native_entityIcons_category_activities: String { "Aktivitäten" }
+    public var native_entityIcons_category_objects: String { "Objekte" }
+    public var native_entityIcons_category_symbols: String { "Symbole" }
+    public var native_entityIcons_category_flags: String { "Flaggen" }
     public var native_handbook_title: String { "Handbuch" }
     public var native_handbook_search: String { "Handbuch durchsuchen" }
     public var native_handbook_private: String { "Privat" }

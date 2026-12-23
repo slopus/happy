@@ -187,23 +187,38 @@ fun NavHostController.openConversationInPlace(connectionId: String, agentId: Str
     }
 }
 
-/** The [com.slopus.happy.ui.widgets.WidgetHost] of [session]'s screens: a widget's links open as the screen's own. */
+/**
+ * The [com.slopus.happy.ui.widgets.WidgetHost] of [session]'s screens: a
+ * widget's links open as a message's do, with every action a widget may hold.
+ * Home's go through its [go]: on the tablet, the main panel's new root.
+ */
 @Composable
 internal fun rememberWidgetHost(
+    graph: AppGraph,
     session: com.slopus.happy.agent.AgentSession,
     nav: NavHostController,
     connectionId: String,
-    onOpenLink: (String) -> Boolean,
-    opensLink: (String) -> Boolean,
     agentId: String? = null,
-): com.slopus.happy.ui.widgets.WidgetHost = remember(session, nav, connectionId, onOpenLink, opensLink, agentId) {
-    com.slopus.happy.ui.widgets.widgetHost(
-        session,
-        onOpenWeb = { url -> nav.openBrowser(connectionId, url, agentId) },
-        onOpenLink = onOpenLink,
-        opensLink = opensLink,
-        onOpenPlugin = { id -> nav.openPlugin(connectionId, id) },
-    )
+    go: com.slopus.happy.ui.tablet.MainPanelOpener = com.slopus.happy.ui.tablet.MainPanelOpener.Push,
+): com.slopus.happy.ui.widgets.WidgetHost {
+    val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
+    val scope = rememberCoroutineScope()
+    val shownGo by androidx.compose.runtime.rememberUpdatedState(go)
+    return remember(graph, session, nav, connectionId, happyLinks, scope, agentId) {
+        val references = com.slopus.happy.ui.references.ReferenceOpener(nav, connectionId, session.references, happyLinks, session::isHere)
+        com.slopus.happy.ui.widgets.widgetHost(
+            session,
+            onOpenWeb = { url -> shownGo.open(null) { nav.openBrowser(connectionId, url, agentId) } },
+            onOpenLink = { url ->
+                var opened = false
+                shownGo.open(null) { opened = references.open(url) }
+                opened
+            },
+            opensLink = references::opens,
+            onOpenPlugin = { id -> shownGo.open(null) { nav.openPlugin(connectionId, id) } },
+            onOpenBilling = { shownGo.open(null) { nav.openBilling(graph, connectionId, scope) } },
+        )
+    }
 }
 
 /**
@@ -751,7 +766,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
     )
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
-    val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
+    val widgetHost = rememberWidgetHost(graph, session, nav, route.connectionId, conversation.agentId)
     val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
         typing.stop()
         val reply = takeReply()

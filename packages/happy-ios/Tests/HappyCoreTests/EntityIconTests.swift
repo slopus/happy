@@ -103,10 +103,46 @@ final class EntityIconTests: XCTestCase {
         let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
         XCTAssertTrue(avatar.isOwn)
         XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", color: "#ff8800"))
-        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/tasks/t1/avatar", color: "#ff8800"))
+        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/tasks/t1/avatar", face: EntityFace(color: "#ff8800")))
         XCTAssertEqual(AgentWire.Avatar.icon(AgentWire.Avatar(thumbhash: Self.hash, kind: "image"), path: "/x"), .image(path: "/x", thumbhash: Self.hash))
         XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
-        XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "emoji"), path: "/x"))
+        XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "sticker"), path: "/x"))
+    }
+
+    /// An icon with a dark tone asks for `theme=dark` in dark mode; art and
+    /// an emoji stand on a neutral tile, and the picker starts on them.
+    func testArtEmojiAndDarkTones() throws {
+        let icon = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"icon","name":"rocket","color":"#1A73E8","darkColor":"#8AB4F8"}"##.utf8))
+        XCTAssertEqual(icon.face, EntityFace(color: "#1a73e8", darkColor: "#8ab4f8"))
+        XCTAssertEqual(AgentWire.Avatar.icon(icon, path: "/x"), .icon(path: "/x", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(EntityIcon.themed("/x?size=64", dark: true), "/x?size=64&theme=dark")
+        XCTAssertEqual(EntityIcon.themed("/x", dark: false), "/x")
+
+        let art = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"art","name":"sunrise","thumbhash":"x"}"##.utf8))
+        XCTAssertTrue(art.isOwn)
+        XCTAssertEqual(art.pick, .art("sunrise"))
+        XCTAssertEqual(AgentWire.Avatar.icon(art, path: "/x"), .icon(path: "/x", face: .neutral))
+        let emoji = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"emoji","emoji":"🏳️‍🌈"}"##.utf8))
+        XCTAssertEqual(emoji.pick, .emoji("🏳️‍🌈"))
+        XCTAssertEqual(EntityPick.emoji("🏳️‍🌈").path, "/v0/entity-icons/emoji/1f3f3-fe0f-200d-1f308.png")
+        XCTAssertEqual(EntityPick.art("sunrise").path, "/v0/entity-icons/art/sunrise.png")
+        XCTAssertEqual(EntityPick.art("sunrise").body, .object(["kind": .string("art"), "name": .string("sunrise")]))
+        XCTAssertEqual(EntityPick.emoji("🚀").body, .object(["kind": .string("emoji"), "emoji": .string("🚀")]))
+    }
+
+    /// The catalog pairs each colour with its dark tone, drops the tones
+    /// that don't pair, and keeps the emoji it can read.
+    func testTheCatalogsArtEmojiAndDarkColors() throws {
+        let json = ##"{"icons":["rocket"],"colors":["#1A73E8","#d93025"],"darkColors":["#8ab4f8","#f28b82"],"art":["sunrise","sunrise",""],"emoji":[{"emoji":"🚀","name":"rocket","category":"travel","keywords":["launch"]},{"name":"broken"}]}"##
+        let catalog = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(catalog.darkColor("#1a73e8"), "#8ab4f8")
+        XCTAssertEqual(catalog.art, ["sunrise"])
+        XCTAssertEqual(catalog.emoji.map(\.emoji), ["🚀"])
+        XCTAssertTrue(catalog.emoji[0].matches("LAUN"))
+        XCTAssertFalse(catalog.emoji[0].matches("cat"))
+        let unpaired = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(##"{"icons":[],"colors":["#1a73e8","#d93025"],"darkColors":["#8ab4f8"]}"##.utf8))
+        XCTAssertEqual(unpaired.darkColors, [])
+        XCTAssertNil(unpaired.darkColor("#1a73e8"))
     }
 
     func testTheIconsBodyAndTilePath() {

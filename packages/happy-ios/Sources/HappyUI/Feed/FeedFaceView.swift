@@ -17,6 +17,9 @@ final class FeedFaceView: UIView {
     private let ringed: Bool
     /// A built-in icon's: drawn inset, as a glyph is.
     private var insetsIcon = false
+    /// An icon's tile over the card, and its colour.
+    private let tileFill = UIView()
+    private var faceFill: ColorToken?
 
     init(face: FeedFace, radius: CGFloat, ringed: Bool, side: CGFloat, images: Images?) {
         self.ringed = ringed
@@ -27,6 +30,7 @@ final class FeedFaceView: UIView {
         layer.cornerCurve = .continuous
         picture.contentMode = .scaleAspectFill
         picture.clipsToBounds = true
+        addSubview(tileFill)
         addSubview(picture)
         seedling.isHidden = true
         addSubview(seedling)
@@ -51,11 +55,13 @@ final class FeedFaceView: UIView {
             picture.image = Glyphs.image(name, size: side * 0.6)
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
-        case .icon(let path, _):
-            // The icon in the face's middle, as a glyph's.
+        case .icon(let path, let face):
+            // The icon on its tile, as a glyph's.
             insetsIcon = true
+            faceFill = MarkTint.tile(face)
+            applyColors()
             picture.contentMode = .scaleAspectFit
-            markPicture.loadIcon(path, points: side, scale: traitCollection.displayScale, images: images, into: picture)
+            markPicture.loadIcon(path, face: face, points: side, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             let pixels = Int((side * 3).rounded(.up))
             markPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: picture) { [weak self] in
@@ -71,11 +77,14 @@ final class FeedFaceView: UIView {
         layer.borderWidth = ringed ? FeedMetrics.faceRing : 0
         layer.borderColor = UIColor(Palette.groupedCard).resolvedColor(with: traitCollection).cgColor
         backgroundColor = UIColor(Palette.groupedCard)
+        // An icon's tile over the card, so its faint colour reads as a glyph's tile does.
+        tileFill.backgroundColor = faceFill.map { UIColor($0) }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         picture.frame = bounds
+        tileFill.frame = bounds
         if insetsIcon { picture.frame = EntityIconMark.icon(in: bounds) }
         seedling.frame = bounds
     }

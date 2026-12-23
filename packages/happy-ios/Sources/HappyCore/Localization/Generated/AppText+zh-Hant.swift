@@ -6513,6 +6513,18 @@ extension TraditionalChineseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "無法重新命名「\(name)」。"
     }
+    public var native_entityIcons_tabArt: String { "彩色" }
+    public var native_entityIcons_tabEmoji: String { "表情符號" }
+    public var native_entityIcons_searchEmoji: String { "搜尋表情符號" }
+    public var native_entityIcons_category_smileys: String { "笑臉" }
+    public var native_entityIcons_category_people: String { "人物" }
+    public var native_entityIcons_category_animals: String { "動物與自然" }
+    public var native_entityIcons_category_food: String { "食物與飲料" }
+    public var native_entityIcons_category_travel: String { "旅遊與地點" }
+    public var native_entityIcons_category_activities: String { "活動" }
+    public var native_entityIcons_category_objects: String { "物品" }
+    public var native_entityIcons_category_symbols: String { "符號" }
+    public var native_entityIcons_category_flags: String { "旗幟" }
     public var native_handbook_title: String { "手冊" }
     public var native_handbook_search: String { "搜尋手冊" }
     public var native_handbook_private: String { "私人" }
