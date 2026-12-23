@@ -4,8 +4,14 @@ import HappyWire
 extension ChatItem {
     /// Text after a tool, the presentation itself, and a quoted row all
     /// address the enclosing server message. A trace has no such action.
-    public var forwardMessageId: String? {
-        guard delivery == .sent, !deleted, !unfinished else { return nil }
+    public var forwardMessageId: String? { unfinished ? nil : visibleMessageId }
+
+    /// Once the agent has called a tool after writing, its words can be
+    /// answered while that call (including an open form) waits.
+    public var replyMessageId: String? { unfinished && !canAnswerWhileWorking ? nil : visibleMessageId }
+
+    private var visibleMessageId: String? {
+        guard delivery == .sent, !deleted else { return nil }
         let source: String
         switch role {
         case .user, .agent, .collaborator, .own:
@@ -71,7 +77,8 @@ private extension ChatItem.Tool {
     }
 }
 
-private struct ForwardPreview {
+struct ForwardPreview {
+    var attachments: [String?] = []
     var words: [String] = []
     var files: [MessagingWire.File] = []
     var embeds: [MessagingWire.Message.Embed] = []
@@ -111,8 +118,8 @@ private struct ForwardPreview {
         case .picture(_, let mime, let data):
             append(.init(kind: "image", name: "", mimeType: mime, size: Double(data.count)))
         case .gallery(let media, _), .tree(let media, _):
-            for one in media where seen.insert(one.key).inserted { append(one.item) }
-        case .sticker(let one), .file(let one): append(one.item)
+            for one in media where seen.insert(one.key).inserted { append(one.item, attachment: one.attachment) }
+        case .sticker(let one), .file(let one): append(one.item, attachment: one.attachment)
         case .artifact(let card):
             embeds.removeAll { if case .artifact(let id, _, _, _) = $0 { id == card.id } else { false } }
             embeds.append(.artifact(id: card.id, version: card.followsLatest ? nil : card.version, title: card.title, artifactKind: card.type))
@@ -134,7 +141,8 @@ private struct ForwardPreview {
 
     /// Keep the file's display metadata, without the agent's paths, call
     /// identifiers or payload. Delivery supplies the destination's digests.
-    mutating func append(_ item: AgentWire.MediaItem) {
+    mutating func append(_ item: AgentWire.MediaItem, attachment: String? = nil) {
+        attachments.append(attachment)
         let kind: MessagingWire.File.Kind = item.kind == "image" ? .photo : item.kind == "video" ? .video : .document
         var file = MessagingWire.File(digest: "preview-\(files.count)", name: item.name, mime: item.mimeType,
                                       size: item.size.flatMap(Int.init(exactly:)) ?? 0, kind: kind, animated: item.animated, sticker: item.sticker)

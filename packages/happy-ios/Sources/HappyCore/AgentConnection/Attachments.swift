@@ -260,6 +260,6 @@ extension AgentClient {
         }
         try Task.checkCancellation()
         let caption = message.text.isEmpty && message.forward == nil ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
-        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode)
+        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, replyToId: message.replyTo?.messageId, mode: mode)
     }
 }
