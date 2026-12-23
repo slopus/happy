@@ -115,8 +115,9 @@ final class AutomatonSendTests: XCTestCase {
         let taken = await conversation.send(id: "m1", text: "Can we?", forward: original)
         let alone = await conversation.send(id: "m2", text: "", forward: original)
         XCTAssertTrue(taken && alone)
-        try await eventually("both sent") { await server.sent.count == 2 }
+        try await eventually("both sent") { await server.sent.count >= 2 }
         let bodies = await server.sent.map(\.body)
+        XCTAssertEqual(bodies.map { $0["id"]?.stringValue }, ["m1", "m2"])
         XCTAssertEqual(bodies.map { $0["text"]?.stringValue }, ["Can we?", ""])
         for body in bodies {
             XCTAssertNil(body["mode"])
@@ -152,6 +153,23 @@ final class AutomatonSendTests: XCTestCase {
         try await eventually("automata read") { await server.automataReads > 0 }
         try await engine.enqueueMessage(QueuedMessage(id: "m1", agentID: "auto", text: "Hi", pictures: [], mode: nil))
         try await eventually("sent") { await server.modes()["auto"] == false }
+        await engine.stop()
+    }
+
+    /// A delivery task picked up by deliverWaiting before the acknowledgement
+    /// can reach the engine after the outbox row has already gone.
+    func testLateEnqueueAfterConfirmationDoesNotResend() async throws {
+        let server = ModellessServer()
+        let engine = await engine(server)
+        try await eventually("delivery allowed") { await engine.deliveryAllowed }
+        let first = QueuedMessage(id: "m1", agentID: "auto", text: "Can we?", pictures: [], mode: nil)
+        try await engine.enqueueMessage(first)
+        try await eventually("confirmed") { (try? await engine.queuedMessages(for: "auto").isEmpty) == true }
+        try await engine.enqueueMessage(QueuedMessage(id: "m2", agentID: "auto", text: "Next", pictures: [], mode: nil))
+        try await engine.enqueueMessage(first)
+        try await eventually("drained") { (try? await engine.queuedMessages(for: "auto").isEmpty) == true }
+        let ids = await server.sent.map { $0.body["id"]?.stringValue }
+        XCTAssertEqual(ids, ["m1", "m2"])
         await engine.stop()
     }
 
