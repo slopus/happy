@@ -1114,6 +1114,19 @@ chat's in-flight reads to finish. Delivery remains independent; there is no
 transport scheduler or connection reservation. Existing git renewals continue
 after startup.
 
+**Cloud reconnects.** `LinkRetry` gives a Cloud outage one 75–125 ms retry.
+Another failure uses the existing jittered backoff, including a succession
+of greetings followed immediately by EOF. A second of verified uptime
+rearms the quick attempt. A comment counts as activity. After 20 seconds
+of silence on a verified Cloud link with a cursor, `JournalReader` races
+one new SSE request on a separate connection against the outstanding read.
+Any original bytes, including a late heartbeat, can win. Only a parsed
+`hello` with a cursor can take over. Preserve its parser and any replay
+frames in that same read. Both streams share the original 25 second limit.
+A gap or rejected cursor still requires a verified owner snapshot. Close
+the delivery gate at background and network changes before waiting for
+transport cleanup. `JournalReaderTest` covers the timing and handoff.
+
 **Store merges** (`HappyStore`). Writes merge instead of overwrite: each
 versioned document (metadata, agentState, daemonState) keeps the higher
 version, presence the newer `activeAt`, counters the maximum, so a slow page
