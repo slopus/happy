@@ -1600,6 +1600,7 @@
   "native.computerSignIn.doneBody": "Ваш компьютер теперь может войти в ${server}. Подтвердите учётную запись на нём, чтобы закончить.",
   "native.computerSignIn.server": "Он войдёт в ${server} от вашего имени.",
   "native.computerSignIn.chooseServer": "Выберите сервер, в который он войдёт",
+  "native.computerSignIn.unlistedServer": "Вашего нового сервера нет в списке. Отсканируйте из его чата или выберите другой.",
   "native.computerSignIn.rejectedTitle": "Вход не выполнен",
   "native.computerSignIn.rejected": "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать.",
   "native.computerSignIn.failedTitle": "Не удалось подтвердить вход на компьютере",

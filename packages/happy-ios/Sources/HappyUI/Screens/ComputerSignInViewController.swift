@@ -40,9 +40,11 @@ final class ComputerSignInViewController: CloudStageViewController {
 
     /// The servers a code scanned outside setup may be for, and the one it
     /// goes to unless the person picks another; `chosen` nil: they must pick.
+    /// `unlisted`: a server being set up isn't signed in to here, so isn't one.
     struct Found {
         var servers: [Server]
         var chosen: Server?
+        var unlisted = false
     }
 
     private let signIn: ComputerSignIn
@@ -54,6 +56,7 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// `servers` then; nil for setup's own, which is for one server.
     private let find: (@MainActor () async -> Found)?
     private var servers: [Server] = []
+    private var unlisted = false
     /// Only an approval from the last onboarding step has a driver.
     private let onboarding: OnboardingDriver?
     /// The onboarding handoff the grant asks for without a driver (the
@@ -138,7 +141,8 @@ final class ComputerSignInViewController: CloudStageViewController {
             return Server(connection: each.id, name: name, bearer: bearer, intent: chat ? .pair : nil)
         }
         let first = servers.first { $0.connection == chosen }
-        return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first)
+        return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first,
+                     unlisted: chats?.contains { chat in !kept.contains { $0.server == chat.origin } } == true)
     }
 
     init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,
@@ -197,7 +201,7 @@ final class ComputerSignInViewController: CloudStageViewController {
                         stage = .failed(Strings.ComputerSignIn.noServer)
                         return
                     }
-                    servers = found.servers
+                    (servers, unlisted) = (found.servers, found.unlisted)
                     if let chosen = found.chosen { choose(chosen) }
                 }
                 let request = try await signIn.claim()
@@ -226,7 +230,7 @@ final class ComputerSignInViewController: CloudStageViewController {
         typealias Text = Strings.ComputerSignIn
         let several = servers.count > 1 || bearer == nil
         var configuration = UIButton.Configuration.plain()
-        var title = AttributedString(bearer == nil ? Text.chooseServer : Text.server(serverName))
+        var title = AttributedString(bearer != nil ? Text.server(serverName) : unlisted ? Text.unlistedServer : Text.chooseServer)
         // The step's own face, at the person's text size, as its labels are.
         let style = TextStyles.cloudProviderButton
         title.font = (traitCollection.textEnvironment.map { style.scaled($0.scale) } ?? style).font

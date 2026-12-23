@@ -1526,6 +1526,7 @@
   "native.computerSignIn.doneBody": "コンピューターが ${server} にサインインできるようになりました。完了するには、コンピューターでアカウントを確認してください。",
   "native.computerSignIn.server": "あなたとして ${server} にサインインします。",
   "native.computerSignIn.chooseServer": "サインインするサーバーを選択",
+  "native.computerSignIn.unlistedServer": "新しいサーバーは一覧にありません。そのチャットからスキャンするか、別のサーバーを選択してください。",
   "native.computerSignIn.rejectedTitle": "サインインされませんでした",
   "native.computerSignIn.rejected": "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。",
   "native.computerSignIn.failedTitle": "コンピューターからのサインインを承認できませんでした",

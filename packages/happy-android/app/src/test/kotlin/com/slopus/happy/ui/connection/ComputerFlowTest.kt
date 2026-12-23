@@ -1,10 +1,13 @@
 package com.slopus.happy.ui.connection
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -50,6 +53,7 @@ import com.slopus.happy.ui.gates.assertNoSkip
 import com.slopus.happy.ui.gates.barSkip
 import com.slopus.happy.ui.gates.skipInTheBar
 import com.slopus.happy.ui.start.StartTags
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -195,12 +199,13 @@ class ComputerFlowTest {
     /**
      * acme open and orchard signed in to but not open, as a server is while its onboarding chat goes on; the Happy
      * Cloud account signed in, its list naming [chats] as the servers whose chat is open (null: the list isn't read).
+     * [elsewhere]: orchard isn't signed in to on this phone.
      */
-    private fun settingUp(chats: List<String>?) {
+    private fun settingUp(chats: List<String>?, elsewhere: Boolean = false) {
         onboarding("""{"finished":true,"gates":[]}""")
         signedIn()
         orchard.frames.trySend(Wire.hello("c0"))
-        runBlocking {
+        if (!elsewhere) runBlocking {
             connections.addServer(orchardOrigin,
                 OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "orchard-refresh", "${orchardOrigin.value}/", "sam"),
                 AccessToken(orchardToken, System.currentTimeMillis() + 3_600_000), "Orchard")
@@ -236,6 +241,7 @@ class ComputerFlowTest {
     @Test fun aScanOutsideTheChatGoesToTheServerBeingSetUpNotTheOpenOne() {
         settingUp(listOf("orchard"))
         rule.onNodeWithText("It will be signed in to New server as you.").assertExists()
+        shot("computer-sign-in-new-server")
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         grantedTo(orchardToken)
         assertEquals("pair", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
@@ -249,12 +255,24 @@ class ComputerFlowTest {
         assertEquals(null, servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
     }
 
-    private fun picks(orchard: String) {
-        rule.onNodeWithText("Choose which server to sign it in to").assertExists()
+    /** For review, only where `HAPPY_SHOTS_DIR` is set. */
+    private fun shot(name: String) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        rule.waitForIdle()
+        val image = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+        File(dir.apply { mkdirs() }, "android-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** No server is assumed: They match does nothing until one is picked. */
+    private fun mustPick(line: String) {
+        rule.onNodeWithText(line).assertExists()
         rule.onNodeWithTag(ComputerSignInTags.MATCH).assertIsNotEnabled()
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         rule.waitForIdle()
         assertEquals(0, count(FakeSignInServers.GRANTS))
+    }
+
+    private fun picks(orchard: String) {
         rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
         await(orchard)
         rule.onNodeWithText(orchard).performClick()
@@ -265,12 +283,35 @@ class ComputerFlowTest {
 
     @Test fun withTwoChatsOpenThePersonPicks() {
         settingUp(listOf("acme", "orchard"))
+        mustPick("Choose which server to sign it in to")
+        shot("computer-sign-in-choose-server")
         picks("New server · @orchard")
     }
 
-    @Test fun withTheListUnreadThePersonPicks() {
+    /** The list unread (no session, offline): the open server, named, needing no choice. */
+    @Test fun withTheListUnreadItIsTheOpenServers() {
+        settingUp(null)
+        rule.onNodeWithText("It will be signed in to @acme as you.").assertExists()
+        shot("computer-sign-in-open-server")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
+    }
+
+    @Test fun withTheListUnreadThePersonMayStillPickAnother() {
         settingUp(null)
         picks("@orchard")
+    }
+
+    @Test fun aServerBeingSetUpButNotSignedInToHereIsSaidToBeMissing() {
+        settingUp(listOf("orchard"), elsewhere = true)
+        mustPick("Your new server isn’t listed. Scan from its chat, or choose another.")
+        shot("computer-sign-in-unlisted-server")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await("@acme")
+        rule.onNodeWithText("@acme").performClick()
+        await("It will be signed in to @acme as you.")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
     }
 
     @Test fun theServerIsTheOneBeingSetUpOrThePersonsPick() {
@@ -280,7 +321,7 @@ class ComputerFlowTest {
         assertEquals("new", computerServerId(listOf(core, new), "core", listOf("https://new.test")))
         assertEquals("core", computerServerId(listOf(core, new), "core", emptyList()))
         assertEquals("core", computerServerId(listOf(core), "core", null))
-        assertEquals(null, computerServerId(listOf(core, new), "core", null))
+        assertEquals("core", computerServerId(listOf(core, new), "core", null))
         assertEquals(null, computerServerId(listOf(core), "core", listOf("https://new.test")))
         assertEquals(null, computerServerId(listOf(core, new), "core", listOf("https://new.test", "https://core.test")))
         assertEquals(null, computerServerId(listOf(core), null, emptyList()))

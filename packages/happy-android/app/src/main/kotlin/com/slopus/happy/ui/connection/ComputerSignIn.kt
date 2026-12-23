@@ -130,21 +130,20 @@ internal sealed interface ComputerStep {
 /**
  * The servers on this phone a code scanned outside setup may be for, and the
  * one it goes to unless the person picks another; [chosen] null: they must pick.
+ * [unlisted]: a server being set up isn't signed in to here, so isn't one of them.
  */
-internal class ComputerServers(val all: List<ComputerTarget>, val chosen: ComputerTarget?)
+internal class ComputerServers(val all: List<ComputerTarget>, val chosen: ComputerTarget?, val unlisted: Boolean = false)
 
 /**
  * Which of [kept] a code scanned outside setup is for: the server whose
  * onboarding chat is open ([chats], the account's, by origin), never the one
- * that happens to be [open] behind it; with no chat open, the open one. Null
- * where that isn't certain: more than one chat, a chat's server not signed in
- * to here, or the list not read (null) with other servers to mistake it for.
+ * that happens to be [open] behind it; with no chat open, or none known of (the
+ * list not read, null), the open one. Null where it is known to be unsure: more
+ * than one chat, or a chat's server not signed in to here.
  */
-internal fun computerServerId(kept: List<AgentConnection>, open: String?, chats: List<String>?): String? = when {
-    chats == null -> kept.singleOrNull()?.id?.takeIf { it == open }
-    chats.isEmpty() -> open?.takeIf { id -> kept.any { it.id == id } }
-    else -> chats.singleOrNull()?.let { HappyCloud.connection(kept, it, open)?.id }
-}
+internal fun computerServerId(kept: List<AgentConnection>, open: String?, chats: List<String>?): String? =
+    if (chats.isNullOrEmpty()) open?.takeIf { id -> kept.any { it.id == id } }
+    else chats.singleOrNull()?.let { HappyCloud.connection(kept, it, open)?.id }
 
 /** The Happy Cloud server a computer is signed in to, and how its access token is had. */
 internal class ComputerTarget(
@@ -206,6 +205,9 @@ internal class ComputerSignInRequest : ViewModel() {
     /** Where the code was scanned outside setup: the servers it may go to, and how they are found, until they are. */
     var servers by mutableStateOf(emptyList<ComputerTarget>())
         private set
+    /** A server being set up isn't one of [servers]. */
+    var unlisted by mutableStateOf(false)
+        private set
     private var find: (suspend () -> ComputerServers)? = null
     /** The server the computer is signed in to; null until the person picks one of [servers]. */
     var target by mutableStateOf<ComputerTarget?>(null)
@@ -238,6 +240,7 @@ internal class ComputerSignInRequest : ViewModel() {
                 val found = look()
                 if (found.all.isEmpty()) throw ComputerFailure(ComputerIssue.NoServer)
                 servers = found.all
+                unlisted = found.unlisted
                 target = found.chosen
                 find = null
             }
@@ -449,7 +452,8 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
         val title = chat?.let { graph.string(R.string.cloud_server_onboarding_title) + if (chats.size > 1) " · ${HappyCloud.handle(connection.server)}" else "" }
         computerTarget(graph, connection.id, chat = chat != null, title = title)?.let { connection.id to it }
     }
-    return ComputerServers(all.map { it.second }, all.firstOrNull { it.first == chosen }?.second)
+    val unlisted = chats.orEmpty().any { chat -> kept.none { it.server == (chat.origin ?: chat.url) } }
+    return ComputerServers(all.map { it.second }, all.firstOrNull { it.first == chosen }?.second, unlisted)
 }
 
 @Composable
@@ -490,6 +494,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
         step,
         server = request.target?.handle,
         servers = request.servers,
+        unlisted = request.unlisted,
         onChoose = request::choose,
         onConfirm = {
             Analytics.control(Control.PairEmojiMatch)
@@ -549,6 +554,7 @@ internal fun ComputerSignInScreen(
     onboarding: Boolean,
     onBack: () -> Unit = onClose,
     servers: List<ComputerTarget> = emptyList(),
+    unlisted: Boolean = false,
     onChoose: (ComputerTarget) -> Unit = {},
 ) {
     val ink = heroText()
@@ -578,7 +584,7 @@ internal fun ComputerSignInScreen(
                     .heightIn(min = 48.dp).padding(horizontal = 12.dp).testTag(ComputerSignInTags.SERVER),
             ) {
                 Text(
-                    if (server != null) stringResource(R.string.computer_sign_in_server, server) else stringResource(R.string.computer_sign_in_choose_server),
+                    if (server != null) stringResource(R.string.computer_sign_in_server, server) else stringResource(if (unlisted) R.string.computer_sign_in_unlisted_server else R.string.computer_sign_in_choose_server),
                     style = StartGallerySpec.body.copy(fontWeight = FontWeight.SemiBold), color = ink, textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f, fill = false),
                 )

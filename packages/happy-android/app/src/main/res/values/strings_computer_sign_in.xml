@@ -9,6 +9,7 @@
     <string name="computer_sign_in_compare">Check that your computer shows the same four emoji, in the same order.</string>
     <string name="computer_sign_in_server">It will be signed in to %1$s as you.</string>
     <string name="computer_sign_in_choose_server">Choose which server to sign it in to</string>
+    <string name="computer_sign_in_unlisted_server">Your new server isn’t listed. Scan from its chat, or choose another.</string>
     <string name="computer_sign_in_finish_title">Finish on your computer</string>
     <string name="computer_sign_in_finish_body">Confirm your account on your computer to finish signing in.</string>
     <string name="computer_sign_in_failed">Couldn\'t sign in your computer</string>

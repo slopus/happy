@@ -1593,6 +1593,7 @@
   "native.computerSignIn.doneBody": "Twój komputer może teraz zalogować się do ${server}. Potwierdź tam konto, aby zakończyć.",
   "native.computerSignIn.server": "Zostanie zalogowany do ${server} jako Ty.",
   "native.computerSignIn.chooseServer": "Wybierz serwer, do którego ma się zalogować",
+  "native.computerSignIn.unlistedServer": "Twojego nowego serwera nie ma na liście. Zeskanuj z jego czatu lub wybierz inny.",
   "native.computerSignIn.rejectedTitle": "Nie zalogowano żadnego urządzenia",
   "native.computerSignIn.rejected": "Logowanie na komputerze zostało anulowane. Jeśli to nie Twoja próba logowania, możesz zignorować ten komunikat.",
   "native.computerSignIn.failedTitle": "Nie udało się zalogować komputera",

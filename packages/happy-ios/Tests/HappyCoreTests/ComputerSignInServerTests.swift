@@ -19,7 +19,7 @@ final class ComputerSignInServerTests: XCTestCase {
         XCTAssertEqual(server([core, new], []), "core", "nothing being set up: the open one, as ever")
         XCTAssertNil(server([core, new, other], ["https://new.test", "https://other.test"]), "two being set up")
         XCTAssertNil(server([core], ["https://new.test"]), "being set up, but not signed in to here")
-        XCTAssertNil(server([core, new], nil), "the list not read")
+        XCTAssertEqual(server([core, new], nil), "core", "the list not read: the open one, named, with the others a tap away")
         XCTAssertEqual(server([core], nil), "core", "nothing else it could be")
         XCTAssertNil(server([core], nil, open: nil), "none open")
         XCTAssertNil(server([core], [], open: nil), "none open")

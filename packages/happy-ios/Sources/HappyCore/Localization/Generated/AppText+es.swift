@@ -3097,6 +3097,7 @@ extension SpanishText {
         "Iniciará sesión en \(server) como tú."
     }
     public var native_computerSignIn_chooseServer: String { "Elige en qué servidor iniciará sesión" }
+    public var native_computerSignIn_unlistedServer: String { "Tu servidor nuevo no aparece en la lista. Escanea desde su chat o elige otro." }
     public var native_computerSignIn_rejectedTitle: String { "No se inició ninguna sesión" }
     public var native_computerSignIn_rejected: String { "El inicio de sesión se canceló en tu ordenador. Si no lo iniciaste tú, puedes ignorarlo." }
     public var native_computerSignIn_failedTitle: String { "No se pudo iniciar sesión en tu ordenador" }

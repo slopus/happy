@@ -3097,6 +3097,7 @@ extension FrenchText {
         "Il sera connecté à \(server) avec votre compte."
     }
     public var native_computerSignIn_chooseServer: String { "Choisissez le serveur auquel le connecter" }
+    public var native_computerSignIn_unlistedServer: String { "Votre nouveau serveur n’est pas dans la liste. Scannez depuis son chat ou choisissez-en un autre." }
     public var native_computerSignIn_rejectedTitle: String { "Aucune connexion effectuée" }
     public var native_computerSignIn_rejected: String { "La connexion a été annulée sur votre ordinateur. Si vous ne l’avez pas lancée, vous pouvez l’ignorer." }
     public var native_computerSignIn_failedTitle: String { "Impossible de connecter votre ordinateur" }

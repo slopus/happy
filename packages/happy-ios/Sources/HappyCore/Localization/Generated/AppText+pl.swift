@@ -3097,6 +3097,7 @@ extension PolishText {
         "Zostanie zalogowany do \(server) jako Ty."
     }
     public var native_computerSignIn_chooseServer: String { "Wybierz serwer, do którego ma się zalogować" }
+    public var native_computerSignIn_unlistedServer: String { "Twojego nowego serwera nie ma na liście. Zeskanuj z jego czatu lub wybierz inny." }
     public var native_computerSignIn_rejectedTitle: String { "Nie zalogowano żadnego urządzenia" }
     public var native_computerSignIn_rejected: String { "Logowanie na komputerze zostało anulowane. Jeśli to nie Twoja próba logowania, możesz zignorować ten komunikat." }
     public var native_computerSignIn_failedTitle: String { "Nie udało się zalogować komputera" }

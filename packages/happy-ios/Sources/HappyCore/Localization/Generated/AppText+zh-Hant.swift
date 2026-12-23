@@ -3097,6 +3097,7 @@ extension TraditionalChineseText {
         "它將以你的身分登入 \(server)。"
     }
     public var native_computerSignIn_chooseServer: String { "選擇要登入的伺服器" }
+    public var native_computerSignIn_unlistedServer: String { "你的新伺服器不在清單中。請從它的聊天中掃描，或選擇其他伺服器。" }
     public var native_computerSignIn_rejectedTitle: String { "沒有任何裝置登入" }
     public var native_computerSignIn_rejected: String { "已在你的電腦上取消登入。如果不是你發起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "無法授權電腦登入" }

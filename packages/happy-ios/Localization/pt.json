@@ -1571,6 +1571,7 @@
   "native.computerSignIn.doneBody": "Seu computador já pode entrar em ${server}. Confirme a conta nele para concluir.",
   "native.computerSignIn.server": "Ele vai entrar em ${server} como você.",
   "native.computerSignIn.chooseServer": "Escolha em qual servidor ele vai entrar",
+  "native.computerSignIn.unlistedServer": "Seu novo servidor não está na lista. Escaneie pelo chat dele ou escolha outro.",
   "native.computerSignIn.rejectedTitle": "Nada foi conectado",
   "native.computerSignIn.rejected": "O login foi cancelado no seu computador. Se não foi você quem o iniciou, pode ignorá-lo.",
   "native.computerSignIn.failedTitle": "Não foi possível conectar o seu computador",

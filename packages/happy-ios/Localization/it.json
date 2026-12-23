@@ -1572,6 +1572,7 @@
   "native.computerSignIn.doneBody": "Ora il tuo computer può accedere a ${server}. Conferma l’account lì per terminare.",
   "native.computerSignIn.server": "Accederà a ${server} come te.",
   "native.computerSignIn.chooseServer": "Scegli a quale server farlo accedere",
+  "native.computerSignIn.unlistedServer": "Il tuo nuovo server non è in elenco. Scansiona dalla sua chat o scegline un altro.",
   "native.computerSignIn.rejectedTitle": "Nessun accesso effettuato",
   "native.computerSignIn.rejected": "L’accesso è stato annullato sul computer. Se non l’hai avviato tu, puoi ignorarlo.",
   "native.computerSignIn.failedTitle": "Impossibile far accedere il computer",

@@ -3097,6 +3097,7 @@ extension JapaneseText {
         "あなたとして \(server) にサインインします。"
     }
     public var native_computerSignIn_chooseServer: String { "サインインするサーバーを選択" }
+    public var native_computerSignIn_unlistedServer: String { "新しいサーバーは一覧にありません。そのチャットからスキャンするか、別のサーバーを選択してください。" }
     public var native_computerSignIn_rejectedTitle: String { "サインインされませんでした" }
     public var native_computerSignIn_rejected: String { "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。" }
     public var native_computerSignIn_failedTitle: String { "コンピューターからのサインインを承認できませんでした" }

@@ -8,6 +8,7 @@
     <string name="computer_sign_in_compare">컴퓨터에 같은 이모지 4개가 같은 순서로 표시되는지 확인하세요.</string>
     <string name="computer_sign_in_server">내 계정으로 %1$s에 로그인됩니다.</string>
     <string name="computer_sign_in_choose_server">로그인할 서버 선택</string>
+    <string name="computer_sign_in_unlisted_server">새 서버가 목록에 없습니다. 해당 채팅에서 스캔하거나 다른 서버를 선택하세요.</string>
     <string name="computer_sign_in_finish_title">컴퓨터에서 완료하세요</string>
     <string name="computer_sign_in_finish_body">로그인을 완료하려면 컴퓨터에서 계정을 확인하세요.</string>
     <string name="computer_sign_in_failed">컴퓨터를 로그인하지 못했습니다</string>

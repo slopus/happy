@@ -8,6 +8,7 @@
     <string name="computer_sign_in_compare">Vérifiez que votre ordinateur affiche les quatre mêmes emoji, dans le même ordre.</string>
     <string name="computer_sign_in_server">Il sera connecté à %1$s avec votre compte.</string>
     <string name="computer_sign_in_choose_server">Choisissez le serveur auquel le connecter</string>
+    <string name="computer_sign_in_unlisted_server">Votre nouveau serveur n’est pas dans la liste. Scannez depuis son chat ou choisissez-en un autre.</string>
     <string name="computer_sign_in_finish_title">Terminez sur votre ordinateur</string>
     <string name="computer_sign_in_finish_body">Confirmez votre compte sur votre ordinateur pour terminer la connexion.</string>
     <string name="computer_sign_in_failed">Impossible de connecter votre ordinateur</string>

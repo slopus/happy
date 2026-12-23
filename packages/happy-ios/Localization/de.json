@@ -1545,6 +1545,7 @@
   "native.computerSignIn.doneBody": "Dein Computer kann sich jetzt bei ${server} anmelden. Bestätige dort den Account, um den Vorgang abzuschließen.",
   "native.computerSignIn.server": "Er wird mit deinem Konto bei ${server} angemeldet.",
   "native.computerSignIn.chooseServer": "Wähle aus, bei welchem Server er angemeldet wird",
+  "native.computerSignIn.unlistedServer": "Dein neuer Server ist nicht aufgeführt. Scanne aus seinem Chat oder wähle einen anderen.",
   "native.computerSignIn.rejectedTitle": "Kein Gerät wurde angemeldet",
   "native.computerSignIn.rejected": "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren.",
   "native.computerSignIn.failedTitle": "Computer konnte nicht angemeldet werden",

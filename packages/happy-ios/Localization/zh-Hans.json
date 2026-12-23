@@ -1526,6 +1526,7 @@
   "native.computerSignIn.doneBody": "你的电脑现在可以登录 ${server}。请在电脑上确认账户以完成。",
   "native.computerSignIn.server": "它将以你的身份登录 ${server}。",
   "native.computerSignIn.chooseServer": "选择要登录的服务器",
+  "native.computerSignIn.unlistedServer": "你的新服务器不在列表中。请从它的聊天中扫描，或选择其他服务器。",
   "native.computerSignIn.rejectedTitle": "没有设备登录",
   "native.computerSignIn.rejected": "此次登录已在你的电脑上取消。如果不是你发起的，可以忽略。",
   "native.computerSignIn.failedTitle": "无法授权电脑登录",

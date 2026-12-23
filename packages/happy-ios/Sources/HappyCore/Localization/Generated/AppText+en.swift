@@ -3097,6 +3097,7 @@ extension EnglishText {
         "It will be signed in to \(server) as you."
     }
     public var native_computerSignIn_chooseServer: String { "Choose which server to sign it in to" }
+    public var native_computerSignIn_unlistedServer: String { "Your new server isn’t listed. Scan from its chat, or choose another." }
     public var native_computerSignIn_rejectedTitle: String { "Nothing was signed in" }
     public var native_computerSignIn_rejected: String { "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it." }
     public var native_computerSignIn_failedTitle: String { "Couldn’t sign in your computer" }

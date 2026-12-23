@@ -3097,6 +3097,7 @@ extension KoreanText {
         "내 계정으로 \(server)에 로그인됩니다."
     }
     public var native_computerSignIn_chooseServer: String { "로그인할 서버 선택" }
+    public var native_computerSignIn_unlistedServer: String { "새 서버가 목록에 없습니다. 해당 채팅에서 스캔하거나 다른 서버를 선택하세요." }
     public var native_computerSignIn_rejectedTitle: String { "로그인되지 않았습니다" }
     public var native_computerSignIn_rejected: String { "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다." }
     public var native_computerSignIn_failedTitle: String { "컴퓨터 로그인을 승인할 수 없습니다" }

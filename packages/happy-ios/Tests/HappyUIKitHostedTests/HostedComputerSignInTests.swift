@@ -687,12 +687,13 @@ final class HostedComputerSignInTests: XCTestCase {
     }
 
     /// acme open, globex being set up, the code scanned outside its chat:
-    /// `chats` are the open chats the account's list names, nil: not read.
-    private func scannedOutsideTheChat(chats: [String]?) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
+    /// `chats` are the open chats the account's list names, nil: not read;
+    /// `elsewhere`: globex isn't signed in to on this phone.
+    private func scannedOutsideTheChat(chats: [String]?, elsewhere: Bool = false) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
         let network = CloudNetwork()
         let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
         let acme = try await signedIn(to: "acme", app)
-        try await signedIn(to: "globex", app)
+        if !elsewhere { try await signedIn(to: "globex", app) }
         try await app.account.switchAccount(to: acme)
         try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
         let home = try XCTUnwrap(home(app))
@@ -729,27 +730,72 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
     }
 
-    func testUnsureItWaitsForThePersonsPick() async throws {
-        for chats in [nil, ["acme", "globex"]] as [[String]?] {
-            let (app, network, approval, home) = try await scannedOutsideTheChat(chats: chats)
-            let button = try serverButton(approval)
-            XCTAssertEqual(button.configuration?.title, "Choose which server to sign it in to")
-            XCTAssertEqual(button.menu?.children.count, 2)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-            XCTAssertFalse(approval.primary.isEnabled)
-            approval.primary.tapped()
-            try await Task.sleep(for: .milliseconds(200))
-            XCTAssertTrue(confirming(approval), "nothing approved without a server")
-            XCTAssertFalse(network.paths().contains("/v1/device-grants"))
-            try await shot(app, "computer-sign-in-choose-server")
-            let pick = try XCTUnwrap(button.menu?.children.compactMap { $0 as? UIAction }.first { $0.title.contains("globex") })
-            pick.performWithSender(nil, target: nil)
-            XCTAssertTrue(approval.primary.isEnabled)
-            approval.primary.tapped()
-            try await until("Finish on your computer") { approval.stage == .done }
-            XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "globex"))
-            home.dismiss(animated: false)
-        }
+    private func pick(_ name: String, _ approval: ComputerSignInViewController) throws {
+        try XCTUnwrap(serverButton(approval).menu?.children.compactMap { $0 as? UIAction }.first { $0.title.contains(name) }).performWithSender(nil, target: nil)
+    }
+
+    private func approves(_ approval: ComputerSignInViewController, for name: String, _ network: CloudNetwork) async throws {
+        XCTAssertTrue(approval.primary.isEnabled)
+        approval.primary.tapped()
+        try await until("Finish on your computer") { approval.stage == .done }
+        XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: name))
+    }
+
+    /// No server is assumed: They match does nothing until one is picked.
+    private func mustPick(_ line: String, _ approval: ComputerSignInViewController, _ network: CloudNetwork) async throws {
+        XCTAssertEqual(try serverButton(approval).configuration?.title, line)
+        XCTAssertGreaterThanOrEqual(try serverButton(approval).frame.height, 44)
+        XCTAssertFalse(approval.primary.isEnabled)
+        approval.primary.tapped()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(confirming(approval), "nothing approved without a server")
+        XCTAssertFalse(network.paths().contains("/v1/device-grants"))
+    }
+
+    func testTwoChatsOpenWaitsForThePersonsPick() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: ["acme", "globex"])
+        XCTAssertEqual(try serverButton(approval).menu?.children.count, 2)
+        try await mustPick("Choose which server to sign it in to", approval, network)
+        try await shot(app, "computer-sign-in-choose-server")
+        try pick("globex", approval)
+        try await approves(approval, for: "globex", network)
+    }
+
+    /// As after a launch: no account session, so whose chat is open isn't known.
+    func testTheListUnreadItIsTheOpenServersNamedAndNeedsNoChoice() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: nil)
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to @acme as you.")
+        XCTAssertEqual(try serverButton(approval).menu?.children.count, 2)
+        try await shot(app, "computer-sign-in-open-server")
+        try await approves(approval, for: "acme", network)
+    }
+
+    func testTheListUnreadThePersonMayStillPickAnother() async throws {
+        let (_, network, approval, _) = try await scannedOutsideTheChat(chats: nil)
+        try pick("globex", approval)
+        try await approves(approval, for: "globex", network)
+    }
+
+    func testAServerBeingSetUpButNotSignedInToHereIsSaidToBeMissing() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: ["globex"], elsewhere: true)
+        try await mustPick("Your new server isn’t listed. Scan from its chat, or choose another.", approval, network)
+        try await shot(app, "computer-sign-in-unlisted-server")
+        try pick("acme", approval)
+        try await approves(approval, for: "acme", network)
+    }
+
+    /// The app's download code says so from the computer step too, and signs nothing in.
+    func testTheDownloadCodeOnTheComputerStepSaysSo() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(Self.linked), network)
+        let acme = try await signedIn(to: "acme", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("Continue on your computer") { self.step(OnboardingComputerViewController.self, over: app) != nil }
+        let computer = try XCTUnwrap(step(OnboardingComputerViewController.self, over: app))
+        computer.open("https://link.happy.engineering/download")
+        try await until("the download code's alert") { (computer.presentedViewController as? UIAlertController)?.title == Strings.Scan.downloadCodeTitle }
+        XCTAssertTrue(network.paths().isEmpty)
+        computer.dismiss(animated: false)
     }
 
     /// Entered or scanned anywhere else, the code goes to the server on

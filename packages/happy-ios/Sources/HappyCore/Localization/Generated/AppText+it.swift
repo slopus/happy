@@ -3097,6 +3097,7 @@ extension ItalianText {
         "Accederà a \(server) come te."
     }
     public var native_computerSignIn_chooseServer: String { "Scegli a quale server farlo accedere" }
+    public var native_computerSignIn_unlistedServer: String { "Il tuo nuovo server non è in elenco. Scansiona dalla sua chat o scegline un altro." }
     public var native_computerSignIn_rejectedTitle: String { "Nessun accesso effettuato" }
     public var native_computerSignIn_rejected: String { "L’accesso è stato annullato sul computer. Se non l’hai avviato tu, puoi ignorarlo." }
     public var native_computerSignIn_failedTitle: String { "Impossibile far accedere il computer" }
