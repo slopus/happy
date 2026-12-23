@@ -105,6 +105,8 @@ class EntityIconSidebarShots {
             EntityIcon.taskPath("t5") to icon("brain", 0x12858a),
             EntityIcon.botPath("b1") to icon("star", 0xd01884),
             EntityIcon.botPath("b2") to photo(),
+            EntityIcon.taskPath("t6") to photo(),
+            EntityIcon.taskPath("t7") to icon("star", 0xf9ab00),
         )
         val looks = mapOf("t1" to EntityIconLook.Catalog("rocket", "#1a73e8"), "t2" to EntityIconLook.Catalog("bug", "#d93025"), "t3" to EntityIconLook.Catalog("chart", "#188038"), "t5" to EntityIconLook.Custom("#12858a"))
         val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else pics.getValue(path.substringBefore('?')).bytes }
@@ -114,7 +116,14 @@ class EntityIconSidebarShots {
             icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, looks.getValue(id)),
         )
         val plain = AgentFeedRow.Conversation(agentId = "a-t4", title = "No icon of its own", kind = ConversationKind.Task, depth = 0, seed = "t4", taskId = "t4")
-        val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), task("t5", "Research notes (custom icon)"), plain)
+        // Art and an emoji: drawn as they are, on a neutral tile.
+        fun drawnAsIs(id: String, title: String, look: EntityIconLook) = AgentFeedRow.Conversation(
+            agentId = "a-$id", title = title, kind = ConversationKind.Task, depth = 0,
+            picture = EntityIcon.taskPath(id), thumbhash = null, seed = id, taskId = id, ownIcon = true,
+            icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, look),
+        )
+        val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), task("t5", "Research notes (custom icon)"),
+            drawnAsIs("t6", "Moodboard (art)", EntityIconLook.Art("sunset")), drawnAsIs("t7", "Celebrations (emoji)", EntityIconLook.Emoji("🎉")), plain)
         val channels = listOf(
             AgentFeedRow.Channel("c1", "announcements", icon = EntityIcon(EntityIcon.channelPath("c1"), pics.getValue(EntityIcon.channelPath("c1")).hash, EntityIconLook.Catalog("megaphone", "#e8710a"))),
             AgentFeedRow.Channel("c2", "general"),

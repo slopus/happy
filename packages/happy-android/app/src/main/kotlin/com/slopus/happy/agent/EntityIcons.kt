@@ -10,14 +10,21 @@ import kotlinx.serialization.json.buildJsonObject
 /**
  * The icon of its own a task, a Happy Space or a channel wears (happy-cluster
  * API.md "Pictures of tasks, Spaces and channels"): the wire's `avatar`, a picture
- * (`{ kind: "image", thumbhash, source }`) or an icon (`{ kind: "icon", source, name?, color,
- * thumbhash }`, [look]): one of the server's catalog or a custom one. Either is read from [path]
+ * (`{ kind: "image", thumbhash, source }`), an icon (`{ kind: "icon", source, name?, color,
+ * darkColor?, thumbhash }`), art (`{ kind: "art", name, thumbhash }`) or an emoji (`{ kind:
+ * "emoji", emoji, thumbhash }`), the last three its [look]. Either is read from [path]
  * at a size ([sized]), which serves an icon already drawn in its colour with its margin, as bots'
  * pictures are ([AgentPictures]). Null where it has none, or where the server
  * says nothing of one (before `capabilities.entityAvatars`).
  */
 @Immutable
-data class EntityIcon(val path: String, val thumbhash: String?, val look: EntityIconLook? = null) {
+data class EntityIcon(
+    val path: String,
+    val thumbhash: String?,
+    val look: EntityIconLook? = null,
+    /** A tinted icon's lighter tone for dark mode (`darkColor`), its tile's tint there; null where the server gives none. */
+    val darkColor: String? = null,
+) {
     companion object {
         fun taskPath(taskId: String) = "/v0/tasks/${AgentClient.escape(taskId)}/avatar"
         fun spacePath(spaceId: String) = "/v0/spaces/${AgentClient.escape(spaceId)}/avatar"
@@ -29,7 +36,7 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
             val o = avatar as? JsonObject ?: return null
             return when (o.string("kind")) {
                 "image" -> EntityIcon(path, o.string("thumbhash"))
-                "icon" -> EntityIconLook.of(o)?.let { EntityIcon(path, o.string("thumbhash"), it) }
+                "icon", "art", "emoji" -> EntityIconLook.of(o)?.let { EntityIcon(path, o.string("thumbhash"), it, o.string("darkColor")) }
                 else -> null
             }
         }
@@ -40,6 +47,9 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
         /** [path] asked at [px] pixels, rounded up to a size the server serves, so equal answers share one cache entry. */
         fun sized(path: String, px: Int): String =
             path + (if ('?' in path) "&" else "?") + "size=" + (SIZES.firstOrNull { it >= px } ?: SIZES.last())
+
+        /** [path] in dark mode's lighter tone where [dark] (`theme=dark`); a picture, art and emoji read the same either way. */
+        fun themed(path: String, dark: Boolean): String = if (dark) path + (if ('?' in path) "&" else "?") + "theme=dark" else path
 
         /** A task's (its JSON as the catalog keeps it, `changes.avatar` merged in). */
         fun task(task: JsonObject): EntityIcon? = task.string("id")?.let { of(taskPath(it), task["avatar"]) }
@@ -54,45 +64,100 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
 }
 
 /**
- * An icon avatar in its one [color] (lower-case `#rrggbb`), drawn by the server two-tone as
- * Material's are (the shape in the colour, its fill at 30%) with a sixth of margin on each side.
- * Its `source` says which: [Catalog], one of the server's own by name, or [Custom] artwork of
- * the team's, which only the server knows how to draw.
+ * A built-in avatar the server draws. [Tinted] is an icon (`kind: "icon"`) in its one colour
+ * (lower-case `#rrggbb`), two-tone as Material's are with a sixth of margin on each side: its
+ * `source` says [Catalog], one of the server's own by name, or [Custom] artwork of the team's,
+ * which only the server knows how to draw. [Art] (`kind: "art"`) is a coloured picture of the
+ * server's by name, and [Emoji] (`kind: "emoji"`) one emoji, each drawn as it is.
  */
 @Immutable
 sealed interface EntityIconLook {
-    val color: String
+    /** An icon the server tints in [color]; the tile under it wears that colour too. */
+    sealed interface Tinted : EntityIconLook {
+        val color: String
+    }
 
     /** `source: "catalog"`: the server's icon [name]. */
-    data class Catalog(val name: String, override val color: String) : EntityIconLook {
+    data class Catalog(val name: String, override val color: String) : Tinted {
         /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles; ask it [EntityIcon.sized]. */
         val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?color=${AgentClient.escape(color)}"
     }
 
     /** `source: "custom"`: artwork of the team's; the picker may only tint it again. */
-    data class Custom(override val color: String) : EntityIconLook
+    data class Custom(override val color: String) : Tinted
+
+    /** `kind: "art"`: the server's coloured art [name] (`capabilities.entityArt`). */
+    data class Art(val name: String) : EntityIconLook {
+        /** Its grid tile (`GET /v0/entity-icons/art/{name}.png`); ask it [EntityIcon.sized]. */
+        val path: String get() = "/v0/entity-icons/art/${AgentClient.escape(name)}.png"
+    }
+
+    /** `kind: "emoji"`: one [emoji] (`capabilities.entityEmoji`). */
+    data class Emoji(val emoji: String) : EntityIconLook {
+        /** Its grid tile (`GET /v0/entity-icons/emoji/{codepoints}.png`, its code points in hex joined by `-`); ask it [EntityIcon.sized]. */
+        val path: String get() = "/v0/entity-icons/emoji/${codepoints(emoji)}.png"
+    }
 
     companion object {
-        fun of(o: JsonObject): EntityIconLook? {
-            val color = o.string("color") ?: return null
-            return when (o.string("source")) {
-                "catalog" -> Catalog(o.string("name") ?: return null, color)
-                "custom" -> Custom(color)
-                else -> null
+        fun of(o: JsonObject): EntityIconLook? = when (o.string("kind")) {
+            "art" -> o.string("name")?.let(::Art)
+            "emoji" -> o.string("emoji")?.let(::Emoji)
+            else -> {
+                val color = o.string("color")
+                when {
+                    color == null -> null
+                    o.string("source") == "catalog" -> o.string("name")?.let { Catalog(it, color) }
+                    o.string("source") == "custom" -> Custom(color)
+                    else -> null
+                }
             }
         }
+
+        fun codepoints(emoji: String): String = emoji.codePoints().toArray().joinToString("-") { Integer.toHexString(it) }
     }
 }
 
-/** The icons and colours a server offers, in its order (`GET /v0/entity-icons`, `capabilities.entityIcons`). */
+/** One emoji the server draws: its [name], [category] and [keywords] for the picker's search. */
 @Immutable
-data class EntityIconCatalog(val icons: List<String>, val colors: List<String>) {
+data class EntityEmoji(val emoji: String, val name: String, val category: String, val keywords: List<String>) {
+    /** Whether [query] (lower case, trimmed) finds it: in its name, a keyword, or the emoji itself. */
+    fun matches(query: String): Boolean =
+        query.isEmpty() || emoji == query || name.lowercase().contains(query) || keywords.any { it.lowercase().contains(query) }
+}
+
+/**
+ * What a server offers, in its order (`GET /v0/entity-icons`): its icons and colours
+ * (`capabilities.entityIcons`), each colour's dark-mode tone ([darkColors], parallel), its art
+ * (`capabilities.entityArt`) and its emoji (`capabilities.entityEmoji`).
+ */
+@Immutable
+data class EntityIconCatalog(
+    val icons: List<String>,
+    val colors: List<String>,
+    val darkColors: List<String> = emptyList(),
+    val art: List<String> = emptyList(),
+    val emoji: List<EntityEmoji> = emptyList(),
+) {
+    /** [color]'s dark-mode tone, where the server gives one. */
+    fun darkOf(color: String): String? = colors.indexOf(color).takeIf { it >= 0 }?.let(darkColors::getOrNull)
+
     companion object {
         const val PATH = "/v0/entity-icons"
 
         fun of(o: JsonObject): EntityIconCatalog = EntityIconCatalog(
             icons = (o["icons"] as? JsonArray).strings(),
             colors = (o["colors"] as? JsonArray).strings(),
+            darkColors = (o["darkColors"] as? JsonArray).strings(),
+            art = (o["art"] as? JsonArray).strings(),
+            emoji = (o["emoji"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val entry = e as? JsonObject ?: return@mapNotNull null
+                EntityEmoji(
+                    entry.string("emoji") ?: return@mapNotNull null,
+                    entry.string("name").orEmpty(),
+                    entry.string("category").orEmpty(),
+                    (entry["keywords"] as? JsonArray).strings(),
+                )
+            },
         )
 
         private fun JsonArray?.strings(): List<String> =
@@ -113,10 +178,22 @@ sealed interface EntityAvatarChange {
             null -> client.send("DELETE", path, headers = headers)
             is Image -> client.sendBytes("PUT", path, change.jpeg, headers + ("Content-Type" to "image/jpeg"))
             is Icon -> client.send("PUT", path, buildJsonObject {
-                put("kind", JsonPrimitive("icon"))
-                // A custom icon is tinted again: its colour alone.
-                (change.look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
-                put("color", JsonPrimitive(change.look.color))
+                when (val look = change.look) {
+                    is EntityIconLook.Tinted -> {
+                        put("kind", JsonPrimitive("icon"))
+                        // A custom icon is tinted again: its colour alone, the light one; the server keeps its dark tone.
+                        (look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
+                        put("color", JsonPrimitive(look.color))
+                    }
+                    is EntityIconLook.Art -> {
+                        put("kind", JsonPrimitive("art"))
+                        put("name", JsonPrimitive(look.name))
+                    }
+                    is EntityIconLook.Emoji -> {
+                        put("kind", JsonPrimitive("emoji"))
+                        put("emoji", JsonPrimitive(look.emoji))
+                    }
+                }
             }, headers = headers + ("Content-Type" to "application/json"))
         }
     }

@@ -83,6 +83,7 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.EntityIcon
+import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.ui.messaging.ChannelHomeRow
 import com.slopus.happy.ui.messaging.DirectMessageHomeRow
@@ -349,7 +350,7 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
 }
 
 /**
- * A task's, Space's or channel's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
+ * A task's, Space's, channel's or bot's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
  * is a mark of its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the
  * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
  * side baked in. The tile is its placeholder; no ThumbHash. A picture fills its tile over its
@@ -361,9 +362,15 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
     val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
     val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
     val dark = HappyTheme.colors.dark
+    // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
+    // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
+    val tile = when (look) {
+        is EntityIconLook.Tinted -> entityIconTint(icon.darkColor?.takeIf { dark } ?: look.color).copy(alpha = if (dark) 0.22f else 0.14f)
+        else -> RowTile.Gray.fill(dark)
+    }
     AgentPicture(
-        path, icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
-        background = entityIconTint(look.color).copy(alpha = if (dark) 0.22f else 0.14f), blurs = false, keepsBackground = true,
+        EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
+        background = tile, blurs = false, keepsBackground = true,
     )
 }
 
