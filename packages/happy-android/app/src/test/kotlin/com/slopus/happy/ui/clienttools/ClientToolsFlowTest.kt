@@ -204,17 +204,20 @@ class ClientToolsFlowTest {
         waitFor("back, on a new stream, it offers them again") { server.registrations.last().let { it.second == 5 && it.first != before } }
     }
 
-    private fun prompts(name: String) {
+    private fun prompts(name: String, attended: Boolean = true) {
         launch()
-        server.call("launch", "open_web_page", """{"url":"https://example.com/launch?ref=plan"}""", attended = false)
+        server.call("launch", "open_web_page", """{"url":"https://example.com/launch?ref=plan"}""", attended = attended)
         waitFor("it asks") { exists(ClientToolPromptTags.PROMPT) }
         rule.mainClock.advanceTimeBy(1_000)
-        for (tag in listOf(ClientToolPromptTags.ALLOW_ONCE, ClientToolPromptTags.ALWAYS_ALLOW, ClientToolPromptTags.DONT_ALLOW)) rule.onNode(hasTestTag(tag) and hasAnyAncestor(isDialog())).assertExists()
+        for (tag in listOf(ClientToolPromptTags.ALLOW_ONCE, ClientToolPromptTags.DONT_ALLOW)) rule.onNode(hasTestTag(tag) and hasAnyAncestor(isDialog())).assertExists()
+        assertEquals(attended, exists(ClientToolPromptTags.ALWAYS_ALLOW))
         System.getenv("HAPPY_SHOTS_DIR")?.let { dir ->
             val bitmap = rule.onAllNodes(isDialog()).onFirst().captureToImage().asAndroidBitmap()
             File(File(dir).apply { mkdirs() }, "client-tools-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
+
+    @Test fun anUnattendedRunsPromptHasNoAlwaysAllow() = prompts("prompt-unattended", attended = false)
 
     @Test fun thePromptInLight() = prompts("prompt-light")
 

@@ -317,7 +317,7 @@ class ClientToolsTest {
         // An unattended run is always asked about, whichever tool.
         call(tools, ClientToolCall("k5", "a1", "get_current_view", confirm = true, attended = false))
         assertEquals(listOf("k5"), tools.prompts.value.map { it.call.id })
-        tools.decide(tools.prompts.value.single(), ClientToolDecision.AlwaysAllow)
+        tools.decide(tools.prompts.value.single(), ClientToolDecision.AllowOnce)
         runCurrent()
         call(tools, ClientToolCall("k6", "a1", "get_current_view", confirm = true, attended = false))
         assertEquals(listOf("k6"), tools.prompts.value.map { it.call.id })
@@ -325,6 +325,26 @@ class ClientToolsTest {
         allowances.revoke("c1", "open_web_page")
         call(tools, web("k7"))
         assertEquals(listOf("k6", "k7"), tools.prompts.value.map { it.call.id })
+    }
+
+    /** Always allow never covers an unattended run, so there it is no answer: nothing is kept, and the person is still asked. */
+    @Test
+    fun anUnattendedRunCannotBeAlwaysAllowed() = runTest {
+        val tools = ready()
+        call(tools, web("k1", attended = false))
+        val prompt = tools.prompts.value.single()
+        assertFalse(prompt.canAlwaysAllow)
+        tools.decide(prompt, ClientToolDecision.AlwaysAllow)
+        runCurrent()
+        assertEquals(listOf(prompt), tools.prompts.value)
+        assertTrue(screen.did.isEmpty())
+        assertFalse(allowances.allows("c1", "open_web_page"))
+        tools.decide(prompt, ClientToolDecision.AllowOnce)
+        runCurrent()
+        assertEquals(listOf("web https://example.com/a"), screen.did)
+        // The tool was not allowed for attended runs on the way.
+        call(tools, web("k2"))
+        assertTrue(tools.prompts.value.single().canAlwaysAllow)
     }
 
     /** The server says to ask always, but the tool's own word holds even if it doesn't. */
