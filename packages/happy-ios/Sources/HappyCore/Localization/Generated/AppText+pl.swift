@@ -6588,7 +6588,7 @@ extension PolishText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Przekazano od: \(name) z #\(channel)"
     }
-    public var native_messaging_forwardTo: String { "Przekaż do…" }
+    public var native_messaging_forwardMessage: String { "Przekaż wiadomość" }
     public var native_messaging_searchChats: String { "Szukaj czatów" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "Przekazywanie od: \(name)"

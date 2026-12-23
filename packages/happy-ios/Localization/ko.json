@@ -4437,7 +4437,7 @@
   "native.messaging.inReplyTo": "${name}에 대한 답장: ${words}",
   "native.messaging.forwardedFrom": "${name}에게서 전달됨",
   "native.messaging.forwardedFromIn": "#${channel}의 ${name}에게서 전달됨",
-  "native.messaging.forwardTo": "전달 대상…",
+  "native.messaging.forwardMessage": "메시지 전달",
   "native.messaging.searchChats": "채팅 검색",
   "native.messaging.forwardingFrom": "${name} 님의 메시지 전달",
   "native.messaging.cancelForward": "전달 취소",

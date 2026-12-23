@@ -4441,7 +4441,7 @@
   "native.messaging.inReplyTo": "${name} への返信: ${words}",
   "native.messaging.forwardedFrom": "${name} からの転送",
   "native.messaging.forwardedFromIn": "#${channel} の ${name} からの転送",
-  "native.messaging.forwardTo": "転送先…",
+  "native.messaging.forwardMessage": "メッセージを転送",
   "native.messaging.searchChats": "チャットを検索",
   "native.messaging.forwardingFrom": "${name}から転送",
   "native.messaging.cancelForward": "転送をキャンセル",

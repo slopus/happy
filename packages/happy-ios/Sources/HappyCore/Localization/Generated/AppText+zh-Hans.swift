@@ -6588,7 +6588,7 @@ extension SimplifiedChineseText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "转发自 #\(channel) 的 \(name)"
     }
-    public var native_messaging_forwardTo: String { "转发到…" }
+    public var native_messaging_forwardMessage: String { "转发消息" }
     public var native_messaging_searchChats: String { "搜索聊天" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "转发自 \(name)"

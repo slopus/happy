@@ -9716,8 +9716,8 @@
     "t": "Forwarded from ${name} in #${channel}",
     "note": "Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected."
   },
-  "native.messaging.forwardTo": {
-    "t": "Forward to…",
+  "native.messaging.forwardMessage": {
+    "t": "Forward message",
     "note": "Title of the sheet that picks the chat a message is forwarded to."
   },
   "native.messaging.searchChats": {

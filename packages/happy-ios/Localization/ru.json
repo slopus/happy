@@ -4673,7 +4673,7 @@
   "native.messaging.inReplyTo": "Ответ для: ${name} – ${words}",
   "native.messaging.forwardedFrom": "Переслано от: ${name}",
   "native.messaging.forwardedFromIn": "Переслано от: ${name} из #${channel}",
-  "native.messaging.forwardTo": "Переслать…",
+  "native.messaging.forwardMessage": "Переслать сообщение",
   "native.messaging.searchChats": "Поиск чатов",
   "native.messaging.forwardingFrom": "Пересылка от: ${name}",
   "native.messaging.cancelForward": "Отменить пересылку",

@@ -122,20 +122,20 @@ final class ChannelRepliesUITests: XCTestCase {
         app.terminate()
     }
 
-    private func picker(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["chat-picker"] }
+    private func picker(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["share-modal"] }
     private func chat(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)["chat-\(id)"].firstMatch }
     private func bar(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["composer-reply-text"] }
 
-    /// The sidebar's order, the source left out, and no keyboard over it.
-    func testThePickerIsTheSidebarAndLeavesOutTheChatItIsIn() {
+    /// The sidebar's order, the source included, and no keyboard over it.
+    func testForwardUsesShareAndIncludesTheSourceChat() {
         let app = launch(["-sidebar", "-act", "rel40", "Forward"])
         XCTAssertTrue(chat(app, "channel-general").waitForExistence(timeout: 8))
         XCTAssertEqual(app.keyboards.count, 0)
-        XCTAssertFalse(chat(app, "channel-release").exists)
+        XCTAssertTrue(chat(app, "channel-release").exists)
+        XCTAssertTrue(app.navigationBars["Forward message"].exists)
         XCTAssertLessThan(chat(app, "channel-general").frame.minY, chat(app, "channel-olga").frame.minY)
         XCTAssertLessThan(chat(app, "channel-olga").frame.minY, chat(app, "channel-launch").frame.minY)
         XCTAssertTrue(chat(app, "channel-launch").label.hasPrefix("launch, Happy: Done."), chat(app, "channel-launch").label)
-        XCTAssertFalse(chat(app, "agent-t1-agent").exists, "agents only where the server takes forwards there")
         app.buttons["chat-picker-cancel"].tap()
         XCTAssertTrue(picker(app).waitForNonExistence(timeout: 5))
         app.terminate()
