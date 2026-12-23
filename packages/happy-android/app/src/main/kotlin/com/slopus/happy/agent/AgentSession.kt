@@ -200,8 +200,11 @@ class AgentSession internal constructor(
     @Volatile private var linking = false
     /** Kept through the last background, its tunnels not resumed since ([backgrounded]). */
     private val suspended = AtomicBoolean(false)
-    /** The app went to the background and has not been back since, whatever the link did meanwhile. */
-    private val redialOnReturn = AtomicBoolean(false)
+    /** The app is away, by [backgrounded] and [returning]. Both under [returnLock]. */
+    private var away = false
+    /** The app was away, and the link has not started anew since it came back: its stream is from before. */
+    private var redialOnReturn = false
+    private val returnLock = Any()
     val status: StateFlow<AgentLinkStatus> = statusState.asStateFlow()
     private val phaseState = MutableStateFlow(SyncPhase.Offline)
     private val healthLock = Any()
@@ -1880,6 +1883,7 @@ class AgentSession internal constructor(
             val signedIn = connections.accounts.map { list -> list.none { it.id == connectionId && it.signInRequired } }.distinctUntilChanged()
             // A redial ([networkReturned], [networkMoved]) starts the link over, as iOS's `SyncEngine.reconnect` pauses and starts it.
             combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).collectLatest { (on, signedIn) ->
+                if (on && signedIn) synchronized(returnLock) { if (!away) redialOnReturn = false }
                 linking = on && signedIn
                 if (!linking) {
                     cloudMetrics?.paused()
@@ -1987,7 +1991,7 @@ class AgentSession internal constructor(
     fun backgrounded() {
         clientTools?.suspended()
         suspended.set(true)
-        redialOnReturn.set(true)
+        synchronized(returnLock) { away = true; redialOnReturn = true }
         cloudMetrics?.paused()
         if (client.cloud) {
             phaseState.value = SyncPhase.Offline
@@ -1996,11 +2000,19 @@ class AgentSession internal constructor(
     }
 
     /** The app is about to be in front: before the link can open a stream there, so its calls count ([ClientTools.Stream]). */
-    fun returning() { clientTools?.returned() }
+    fun returning() {
+        clientTools?.returned()
+        synchronized(returnLock) { away = false }
+    }
 
-    /** A fast background/foreground pair can be conflated by the active state flow. The stream from before is never kept. */
+    /**
+     * A fast background/foreground pair can be conflated by the active state
+     * flow: then the link never stopped, and it starts over here, as the
+     * stream from before is never kept. One that did start anew is left alone.
+     */
     fun foregrounded() {
-        if (redialOnReturn.getAndSet(false) && client.cloud && linking) redials.update { it + 1 }
+        val stale = synchronized(returnLock) { redialOnReturn.also { redialOnReturn = false } }
+        if (stale && client.cloud && linking) redials.update { it + 1 }
     }
 
     /** Stops the link and lets go of the tunnel. */

@@ -154,9 +154,13 @@ class ClientToolsLinkTest {
         eventually("the link stops") { session.phase.value == SyncPhase.Offline }
         delay(100)
         agent.frames = Channel(Channel.UNLIMITED)
+        val opened = agent.streamCursors.size
         session.returning()
         foreground.value = true
+        eventually("the link starts anew") { agent.streamCursors.size > opened }
         session.foregrounded()
+        delay(200)
+        assertEquals("one new stream, not two", opened + 1, agent.streamCursors.size)
         agent.frames.send(hello("st2"))
         eventually("it registers on the new stream") { "PUT st2" in said }
         agent.frames.send(frame("k1"))
