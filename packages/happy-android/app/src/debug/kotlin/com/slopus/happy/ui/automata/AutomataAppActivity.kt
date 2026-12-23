@@ -4,9 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,13 +17,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.auth.AndroidKeyStoreKeys
-import com.slopus.happy.auth.SecureStoreKeys
 import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.push.CloudPushNotification
 import com.slopus.happy.push.cloudPushTapIntent
+import com.slopus.happy.ui.ApartContext
+import com.slopus.happy.ui.ApartKeys
 import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.clienttools.ClientToolsAppServer
 import com.slopus.happy.ui.connect.DeepLinks
@@ -40,7 +38,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import java.io.File
 import java.io.IOException
 
 /**
@@ -108,36 +105,6 @@ class AutomataAppActivity : ComponentActivity() {
         manager.notify(1, NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.mipmap.ic_launcher).setContentTitle("Ada mentioned you").setContentText("Can you pick the Android track?").setContentIntent(pending).setAutoCancel(true).build())
     }
 
-    /** The app's context with preferences and files of its own, so the fixture never touches a real sign-in. */
-    private class Apart(base: Context) : ContextWrapper(base) {
-        private val root = File(base.filesDir, "automata-app")
-        private val names = File(root, "prefs")
-        private fun folder(name: String) = File(root, name).also { it.mkdirs() }
-
-        override fun getApplicationContext(): Context = this
-        override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
-            names.mkdirs()
-            File(names, name.orEmpty()).createNewFile()
-            return super.getSharedPreferences("automata-app.$name", mode)
-        }
-        override fun getFilesDir(): File = folder("files")
-        override fun getNoBackupFilesDir(): File = folder("no-backup")
-        override fun getCacheDir(): File = folder("cache")
-
-        fun clear() {
-            names.list()?.forEach { super.getSharedPreferences("automata-app.$it", Context.MODE_PRIVATE).edit().clear().commit() }
-            root.deleteRecursively()
-        }
-    }
-
-    /** Keys under names of their own: the app starts in this process too, and deletes keys it has no use for. */
-    private class ApartKeys(private val keys: SecureStoreKeys = AndroidKeyStoreKeys()) : SecureStoreKeys {
-        override fun secretKey(alias: String) = keys.secretKey("automata-app.$alias")
-        override fun createSecretKey(alias: String) = keys.createSecretKey("automata-app.$alias")
-        override fun privateKey(alias: String) = keys.privateKey("automata-app.$alias")
-        override fun delete(alias: String) = keys.delete("automata-app.$alias")
-    }
-
     private companion object {
         const val FRESH = "app.fresh"
         const val OFFLINE = "app.offline"
@@ -165,10 +132,10 @@ class AutomataAppActivity : ComponentActivity() {
         }
 
         suspend fun build(context: Context, fresh: Boolean): AppGraph {
-            val apart = Apart(context)
+            val apart = ApartContext(context, "automata-app")
             if (fresh) apart.clear()
             val http = OkHttpClient.Builder().addInterceptor(::refreshed).build()
-            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys(), databaseName = null, cloudHttp = http, agentTransport = { tools })
+            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys("automata-app"), databaseName = null, cloudHttp = http, agentTransport = { tools })
             val connections = graph.agentConnections
             val id = connections.accounts.value.firstOrNull()?.id ?: run {
                 val origin = AgentOrigin.parse(ORIGIN)
