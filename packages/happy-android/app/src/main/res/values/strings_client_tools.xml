@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="client_tools_title">Agent actions in this app</string>
+    <string name="client_tools_name_get_current_view">See what\'s on screen</string>
+    <string name="client_tools_name_open_link">Open pages in Happy</string>
+    <string name="client_tools_name_switch_tab">Switch tabs</string>
+    <string name="client_tools_name_create_draft">Add to a draft</string>
+    <string name="client_tools_name_open_web_page">Open web pages</string>
+    <string name="client_tools_ask_get_current_view">Let the agent see what\'s on screen?</string>
+    <string name="client_tools_ask_open_link">Open this in Happy?</string>
+    <string name="client_tools_ask_switch_tab">Switch to this tab?</string>
+    <string name="client_tools_ask_create_draft">Add this to a draft?</string>
+    <string name="client_tools_ask_open_web_page">Open this web page?</string>
+    <string name="client_tools_note_get_current_view">It is told the kind of page, its title and its link.</string>
+    <string name="client_tools_note_create_draft">Nothing is sent until you send it.</string>
+    <string name="client_tools_from">Asked in</string>
+    <string name="client_tools_untitled">Untitled conversation</string>
+    <string name="client_tools_unattended">This didn\'t start with a message from you.</string>
+    <string name="client_tools_detail_link">Link</string>
+    <string name="client_tools_detail_tab">Tab</string>
+    <string name="client_tools_detail_text">Text</string>
+    <string name="client_tools_detail_conversation">Conversation</string>
+    <string name="client_tools_detail_address">Address</string>
+    <string name="client_tools_allow_once">Allow once</string>
+    <string name="client_tools_always_allow">Always allow</string>
+    <string name="client_tools_settings_allowed">Always allowed</string>
+    <string name="client_tools_settings_empty">Nothing is always allowed yet</string>
+    <string name="client_tools_settings_footer">Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.</string>
+</resources>

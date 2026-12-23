@@ -938,6 +938,13 @@ class AppGraph(
     /** The Happy Cloud servers whose person consented to notifications, which this phone follows. */
     val notificationConsents = com.slopus.happy.push.NotificationConsents()
 
+    /** This process to the agents that act in it, and what the person always allows them. */
+    val clientToolsProcess = com.slopus.happy.clienttools.ClientToolsProcess(
+        com.slopus.happy.clienttools.ClientToolAllowances(appContext.getSharedPreferences(com.slopus.happy.clienttools.ClientToolAllowances.PREFS_NAME, Context.MODE_PRIVATE)),
+    ) {
+        com.slopus.happy.clienttools.ClientToolsDevice(installationId.getOrCreate(), installationId.isTablet(), android.os.Build.MODEL.orEmpty(), BuildConfig.VERSION_NAME)
+    }
+
     val agentSessions = AgentSessions(
         onUserMessage = reviewStamps::messageSent,
         connections = agentConnections,
@@ -955,6 +962,7 @@ class AppGraph(
         toolCallsGrouped = toolCallsGrouped.enabled,
         thinkingShown = thinkingShown.enabled,
         callAudio = { com.slopus.happy.calls.AndroidCallAudio(appContext) },
+        clientToolsProcess = clientToolsProcess,
         sessionChanged = { connectionId, session -> callsFollow(connectionId, session) },
         onboardingCache = cloudOnboardingMarks,
         notificationConsent = { connectionId, consent -> notificationConsents.take(connectionId, consent) },
