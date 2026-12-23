@@ -132,10 +132,18 @@ class ClusterPlugins(
         } catch (_: AgentApiException) {
             false
         }
-        val answer = client.decode<JsonObject>("POST", "${installation(installationId)}/connect", buildJsonObject {
+        suspend fun start(comesBack: Boolean) = client.decode<JsonObject>("POST", "${installation(installationId)}/connect", buildJsonObject {
             put("method", methodId)
             if (comesBack) put("finish", "mobile")
         })
+        val answer = try {
+            start(comesBack)
+        } catch (e: AgentApiException) {
+            // Health may come from a newer server than this request reached, while one is deployed. It refuses the
+            // field before anything starts, so it is asked once more without it.
+            if (!comesBack || e.status != 400 || e.code != "invalid_request") throw e
+            start(false)
+        }
         answer["authorizeUrl"].str?.takeIf { it.startsWith("https://") } ?: throw PluginsException(PluginRefusal.Failed)
     }
 

@@ -208,6 +208,32 @@ class PluginsTest {
     }
 
     @Test
+    fun aSignInAnOlderServerRefusesToEndInTheAppIsAskedOnceMoreWithoutIt() = runBlocking {
+        val path = "POST /v0/plugins/installations/i9/connect"
+        val mobile = """$path {"method":"install","finish":"mobile"}"""
+        val plain = """$path {"method":"install"}"""
+        val refused = 400 to """{"error":"Invalid request body: unknown variant `mobile`, expected `redirect` or `page`","code":"invalid_request"}"""
+        suspend fun ask(able: Boolean, vararg answers: Pair<Int, String>): Pair<Any, List<String>> {
+            val server = Server(mapOf("GET /v0/health" to listOf(200 to """{"capabilities":{"pluginConnectMobile":$able}}"""), path to answers.toList()))
+            val came: Any = try {
+                backend(server).connect("i9", "install")
+            } catch (e: PluginsException) {
+                e.refusal
+            }
+            return came to server.asked.filter { it.startsWith("POST") }
+        }
+        assertEquals("https://github.com/x" to listOf(mobile, plain), ask(true, refused, 200 to """{"authorizeUrl":"https://github.com/x"}"""))
+        // Once only, and what the second says is what shows.
+        assertEquals(PluginRefusal.Said("No such method.") to listOf(mobile, plain), ask(true, refused, 400 to """{"error":"No such method.","code":"invalid_request"}"""))
+        // Never where the field wasn't sent, for another refusal, or once a sign-in may have started.
+        assertEquals(1, ask(false, refused).second.size)
+        for (other in listOf(
+            400 to """{"error":"No.","code":"other"}""", 403 to """{"error":"No.","code":"forbidden"}""", 409 to """{"error":"No.","code":"sign_in_required"}""",
+            422 to """{"error":"No.","code":"rejected"}""", 502 to """{"error":"No.","code":"provider_unavailable"}""", 200 to """{"authorizeUrl":"http://evil.example/"}""",
+        )) assertEquals("$other", listOf(mobile), ask(true, other).second)
+    }
+
+    @Test
     fun refusalsSayWhyInTypedReasons() = runBlocking {
         val server = Server(
             mapOf(
