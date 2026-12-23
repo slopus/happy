@@ -141,7 +141,7 @@ object LinkPreviews {
                     if (name == null && link.id in refs.missingUsers) LinkPreview(kind, noAccess = true)
                     else LinkPreview(kind, name, person?.role?.let(LinkDetail::Words), personId = link.id, photo = person?.photo)
                 }
-                HappyReferenceKind.Surface -> surface(link.id, kind, held)
+                HappyReferenceKind.Surface, HappyReferenceKind.Channel -> surface(link.id, kind, held)
                 else -> LinkPreview(kind)
             }
             is HappyLink.Space -> LinkPreview(kind, held.spaces[link.id]?.ifBlank { null })
@@ -187,7 +187,7 @@ object LinkPreviews {
             }
             HappyReferenceKind.Artifact -> LinkKind.Artifact
             HappyReferenceKind.User -> LinkKind.Person
-            HappyReferenceKind.Surface -> when {
+            HappyReferenceKind.Surface, HappyReferenceKind.Channel -> when {
                 held.channels[link.id]?.isDm == true -> LinkKind.Dm
                 held.channels[link.id] != null -> LinkKind.Channel
                 held.surfaces[link.id]?.type == SurfaceType.VAULT -> LinkKind.Vault
