@@ -228,7 +228,7 @@ final class ChannelRepliesUITests: XCTestCase {
         let answer = element(app, "The release notes are ready for review.")
         XCTAssertTrue(answer.waitForExistence(timeout: 20))
         sleep(1)
-        answer.press(forDuration: 1.2)
+        answer.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.29)).press(forDuration: 1.2)
         let action = app.descendants(matching: .any)["Forward"].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 5))
         if destination == "channel-general" { keep("task-menu-\(suffix)") }
