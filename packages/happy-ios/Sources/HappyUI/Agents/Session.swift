@@ -95,6 +95,8 @@ final class Session {
     var profile: ProfileSource {
         if let madeProfile { return madeProfile }
         let source = ProfileSource(client: client, engine: engine, placeholderSeed: personSeed)
+        source.servesStatus = { [weak self] in self?.home.serves("userStatus") == true }
+        source.settings = localSettings
         madeProfile = source
         return source
     }

@@ -4671,5 +4671,23 @@
     "one": "${count} membre",
     "many": "${count} de membres",
     "other": "${count} membres"
-  }
+  },
+  "native.presence.lastSeenJustNow": "última connexió ara mateix",
+  "native.presence.lastSeenMinutes": {
+    "one": "última connexió fa ${count} minut",
+    "many": "última connexió fa ${count} minuts",
+    "other": "última connexió fa ${count} minuts"
+  },
+  "native.presence.lastSeenToday": "última connexió a les ${time}",
+  "native.presence.lastSeenYesterday": "última connexió ahir a les ${time}",
+  "native.presence.lastSeenDay": "última connexió el ${date}",
+  "native.status.title": "Estat",
+  "native.status.set": "Defineix un estat",
+  "native.status.placeholder": "Què estàs fent?",
+  "native.status.save": "Desa",
+  "native.status.clear": "Esborra l’estat",
+  "native.status.removeEmoji": "Treu l’emoji",
+  "native.status.couldNotSave": "No s’ha pogut canviar l’estat",
+  "native.messaging.withAI": "amb IA",
+  "native.messaging.nameWithAI": "${name} (amb IA)"
 }

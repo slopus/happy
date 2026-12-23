@@ -7,7 +7,8 @@ import UIKit
 /// The person's own profile on a paired computer, opened from Settings'
 /// Profile row: their picture (else the placeholder their ID picks), large
 /// and round, with "Change Photo" (the system's photo picker) under it, the
-/// name as a field in a settings card, and "Remove Photo" while there is a
+/// name as a field in a settings card, their status where the server keeps
+/// one (`StatusEditorViewController`), and "Remove Photo" while there is a
 /// picture. A change shows at once and stays until the computer answers
 /// (`ProfileSource`); a failure puts the computer's back and says so.
 final class ProfileViewController: UIViewController, UITextFieldDelegate, AnalyticsPlaced {
@@ -116,10 +117,14 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate, Analyt
         // Never under the person's fingers.
         if !nameField.isFirstResponder, nameField.text != state.name { nameField.text = state.name }
         var rows: [[SettingsRow]] = [[SettingsRow(id: "profile-name", title: "", accessory: .none, action: { [weak self] in self?.nameField.becomeFirstResponder() })]]
+        if source.servesStatus() {
+            rows.append([SettingsRow(id: "status", title: Strings.OwnStatus.title, value: Strings.OwnStatus.line(state.status) ?? Strings.OwnStatus.set, action: { [weak self] in self?.editStatus() })])
+        }
         if state.hasPhoto {
             rows.append([SettingsRow(id: "remove-photo", title: Strings.Profile.removePhoto, accessory: .none, destructive: true, action: { [weak self] in self?.removePhoto() })])
         }
-        guard rows.map({ $0.map(\.id) }) != shownRowIDs || cards.isEmpty else { return }
+        let values = rows.map { $0.map(\.value) }
+        guard rows.map({ $0.map(\.id) }) != shownRowIDs || values != self.rows.map({ $0.map(\.value) }) || cards.isEmpty else { return }
         self.rows = rows
         while cards.count < rows.count { let card = SettingsCardView(); scroll.insertSubview(card, belowSubview: changePhoto); cards.append(card) }
         while cards.count > rows.count { cards.removeLast().removeFromSuperview() }
@@ -186,6 +191,20 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate, Analyt
                 if !nameField.isFirstResponder { nameField.text = source.state.name }
                 fail(Strings.Profile.couldNotSave, error)
             }
+        }
+    }
+
+    // MARK: Status
+
+    private func editStatus() {
+        if nameField.isFirstResponder { nameField.resignFirstResponder() }
+        navigationController?.pushViewController(StatusEditorViewController(source: source) { [weak self] in self?.setStatus($0) }, animated: true)
+    }
+
+    private func setStatus(_ status: UserStatus?) {
+        let saving = source.setStatus(status)
+        Task { [weak self] in
+            do { try await saving.value } catch { self?.fail(Strings.OwnStatus.couldNotSave, error) }
         }
     }
 

@@ -6695,4 +6695,28 @@ extension KoreanText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")
     }
+    public var native_presence_lastSeenJustNow: String { "방금 전 접속" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.korean(count, other: "\(TextNumber.format(count, "ko"))분 전 접속")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "\(time)에 접속"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "어제 \(time)에 접속"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "\(date)에 접속"
+    }
+    public var native_status_title: String { "상태" }
+    public var native_status_set: String { "상태 설정" }
+    public var native_status_placeholder: String { "지금 무엇을 하고 있나요?" }
+    public var native_status_save: String { "저장" }
+    public var native_status_clear: String { "상태 지우기" }
+    public var native_status_removeEmoji: String { "이모지 제거" }
+    public var native_status_couldNotSave: String { "상태를 변경할 수 없음" }
+    public var native_messaging_withAI: String { "AI 사용" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name)(AI 사용)"
+    }
 }

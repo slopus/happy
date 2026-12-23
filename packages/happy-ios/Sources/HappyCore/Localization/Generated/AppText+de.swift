@@ -6695,4 +6695,28 @@ extension GermanText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.german(count, one: "\(TextNumber.format(count, "de")) Mitglied", other: "\(TextNumber.format(count, "de")) Mitglieder")
     }
+    public var native_presence_lastSeenJustNow: String { "zuletzt gerade eben online" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.german(count, one: "zuletzt vor \(TextNumber.format(count, "de")) Minute online", other: "zuletzt vor \(TextNumber.format(count, "de")) Minuten online")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "zuletzt um \(time) online"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "zuletzt gestern um \(time) online"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "zuletzt am \(date) online"
+    }
+    public var native_status_title: String { "Status" }
+    public var native_status_set: String { "Status festlegen" }
+    public var native_status_placeholder: String { "Was machst du gerade?" }
+    public var native_status_save: String { "Sichern" }
+    public var native_status_clear: String { "Status löschen" }
+    public var native_status_removeEmoji: String { "Emoji entfernen" }
+    public var native_status_couldNotSave: String { "Status konnte nicht geändert werden" }
+    public var native_messaging_withAI: String { "mit KI" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (mit KI)"
+    }
 }

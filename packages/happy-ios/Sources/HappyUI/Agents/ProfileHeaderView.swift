@@ -37,6 +37,9 @@ final class ProfileHeaderView: UIView {
     let name = UILabel()
     let pencil = UIButton(type: .system)
     let subtitle = UILabel()
+    /// A person's presence, then their status, each hidden without words.
+    let presence = UILabel()
+    let status = UILabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -59,6 +62,23 @@ final class ProfileHeaderView: UIView {
         subtitle.textAlignment = .center
         subtitle.accessibilityIdentifier = "detail-subtitle"
         addSubview(subtitle)
+        for (label, id) in [(presence, "detail-presence"), (status, "detail-status")] {
+            label.font = Fonts.ui(.regular, size: 15)
+            label.textColor = UIColor(id == "detail-status" ? Palette.settingsText : Palette.settingsSecondary)
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            label.accessibilityIdentifier = id
+            label.isHidden = true
+            addSubview(label)
+        }
+    }
+
+    /// The lines that have words, in order.
+    private var lines: [UILabel] { [presence, status].filter { $0.text?.isEmpty == false } }
+
+    func lineHeights(width: CGFloat) -> [CGFloat] {
+        let room = ProfileHeaderLayout.lineWidth(width)
+        return lines.map { ceil($0.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -79,6 +99,8 @@ final class ProfileHeaderView: UIView {
         pencil.isHidden = layout.pencilTouch == nil || editing
         if let touch = layout.pencilTouch { pencil.frame = touch }
         subtitle.frame = layout.subtitle
+        for label in [presence, status] { label.isHidden = label.text?.isEmpty != false }
+        for (label, frame) in zip(lines, layout.lines) { label.frame = frame }
     }
 
     private func applyAvatar() {

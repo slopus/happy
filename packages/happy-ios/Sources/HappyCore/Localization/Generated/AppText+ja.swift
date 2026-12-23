@@ -6695,4 +6695,28 @@ extension JapaneseText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")
     }
+    public var native_presence_lastSeenJustNow: String { "たった今オンライン" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 分前にオンライン")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "\(time) にオンライン"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "昨日 \(time) にオンライン"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "\(date)にオンライン"
+    }
+    public var native_status_title: String { "ステータス" }
+    public var native_status_set: String { "ステータスを設定" }
+    public var native_status_placeholder: String { "今何をしていますか？" }
+    public var native_status_save: String { "保存" }
+    public var native_status_clear: String { "ステータスを消去" }
+    public var native_status_removeEmoji: String { "絵文字を削除" }
+    public var native_status_couldNotSave: String { "ステータスを変更できませんでした" }
+    public var native_messaging_withAI: String { "AI使用" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name)（AI使用）"
+    }
 }

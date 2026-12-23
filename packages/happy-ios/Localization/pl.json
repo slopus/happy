@@ -4744,5 +4744,24 @@
     "few": "${count} członków",
     "many": "${count} członków",
     "other": "${count} członka"
-  }
+  },
+  "native.presence.lastSeenJustNow": "ostatnio przed chwilą",
+  "native.presence.lastSeenMinutes": {
+    "one": "ostatnio ${count} minutę temu",
+    "few": "ostatnio ${count} minuty temu",
+    "many": "ostatnio ${count} minut temu",
+    "other": "ostatnio ${count} minuty temu"
+  },
+  "native.presence.lastSeenToday": "ostatnio o ${time}",
+  "native.presence.lastSeenYesterday": "ostatnio wczoraj o ${time}",
+  "native.presence.lastSeenDay": "ostatnio ${date}",
+  "native.status.title": "Status",
+  "native.status.set": "Ustaw status",
+  "native.status.placeholder": "Czym się zajmujesz?",
+  "native.status.save": "Zapisz",
+  "native.status.clear": "Wyczyść status",
+  "native.status.removeEmoji": "Usuń emoji",
+  "native.status.couldNotSave": "Nie udało się zmienić statusu",
+  "native.messaging.withAI": "z AI",
+  "native.messaging.nameWithAI": "${name} (z AI)"
 }

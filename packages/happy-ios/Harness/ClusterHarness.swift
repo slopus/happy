@@ -624,7 +624,7 @@ actor ClusterServer: AgentTransport {
     }
 
     /// #general's attachments as the server describes them.
-    private static func previewFile(_ kind: String) -> MessagingWire.File {
+    static func previewFile(_ kind: String) -> MessagingWire.File {
         switch kind {
         case "photo":
             return .init(digest: "sha256:photo", name: "Hero.png", mime: "image/png", size: 480_000, kind: .photo,
@@ -962,6 +962,7 @@ actor ClusterServer: AgentTransport {
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
+        if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
         if let answer = ClusterStickers.answer(method, path, sent: sent, off: stickersOff) { return answer }
         if let answer = ClusterEntityIcons.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
@@ -1101,6 +1102,7 @@ actor ClusterServer: AgentTransport {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
             bootstrap = ClusterStickers.capable(bootstrap)
+            bootstrap = ClusterPresence.capable(bootstrap)
             bootstrap = ClusterEntityIcons.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
@@ -1124,6 +1126,7 @@ actor ClusterServer: AgentTransport {
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
+                + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
                 + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
@@ -2039,6 +2042,8 @@ final class ClusterHarness {
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
         guard open.hasPrefix("channel:") else {
             if open == "createchannel" { show([CreateChannelViewController(session: session)]) }
+            // `-presence`: a person's profile, the reader's own and their status (`ClusterPresence`).
+            if let screens = ClusterPresence.screens(open, session: session) { show(screens) }
             return
         }
         let id = String(open.dropFirst("channel:".count))

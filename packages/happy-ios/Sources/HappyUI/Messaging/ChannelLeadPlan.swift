@@ -19,21 +19,29 @@ struct ChannelLead {
     let labels: [String]
 
     /// Nil where `item` neither answers nor was forwarded. `filled`: on the
-    /// reader's own blue bubble, all of it white.
-    init?(_ item: ChatItem, people: ChatPeople?, filled: Bool, in environment: TextEnvironment?) {
-        guard item.replyTo != nil || item.forwarded != nil else { return nil }
+    /// reader's own blue bubble, all of it white. `marksAI`: the message
+    /// shows no time ("with AI" stands by it), so its mark leads it here.
+    init?(_ item: ChatItem, people: ChatPeople?, filled: Bool, marksAI: Bool = false, in environment: TextEnvironment?) {
+        let mark = marksAI && item.withAI ? Strings.WithAI.mark : nil
+        guard item.replyTo != nil || item.forwarded != nil || mark != nil else { return nil }
         let quiet = filled ? Palette.ownBubbleQuiet : Palette.textSecondary
         func line(_ words: String, _ style: ChatTextStyle, _ ink: ColorToken) -> MeasuredText {
             MeasuredText(style.string(words, color: ink, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
         }
         var labels: [String] = []
         source = item.forwarded
-        forwarded = item.forwarded.map { source in
-            let name = source.agentName ?? Strings.Messaging.quoted(people?.name(source.author) ?? Strings.Messaging.someone, byAgent: source.byAgent)
+        let origin = item.forwarded.map { source in
+            let named = source.agentName ?? Strings.Messaging.quoted(people?.name(source.author) ?? Strings.Messaging.someone, byAgent: source.byAgent)
+            let name = source.withAI ? Strings.WithAI.name(named) : named
             let words = Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
             labels.append(words)
-            return line(words, ChatTextStyles.replyQuote, quiet)
+            return words
         }
+        let said = [mark, origin].compactMap { $0 }.joined(separator: "\n")
+        // One line, cut at its end; with a mark in it, as many as it takes,
+        // so the mark is never what is cut.
+        forwarded = said.isEmpty ? nil : mark == nil && item.forwarded?.withAI != true ? line(said, ChatTextStyles.replyQuote, quiet)
+            : MeasuredText(ChatTextStyles.replyQuote.string(said, color: quiet, in: environment))
         quote = item.replyTo
         if let quote {
             let name = quote.author.map { id in

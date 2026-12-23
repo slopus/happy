@@ -4692,5 +4692,23 @@
     "one": "${count} membre",
     "many": "${count} de membres",
     "other": "${count} membres"
-  }
+  },
+  "native.presence.lastSeenJustNow": "vu à l’instant",
+  "native.presence.lastSeenMinutes": {
+    "one": "vu il y a ${count} minute",
+    "many": "vu il y a ${count} minutes",
+    "other": "vu il y a ${count} minutes"
+  },
+  "native.presence.lastSeenToday": "vu à ${time}",
+  "native.presence.lastSeenYesterday": "vu hier à ${time}",
+  "native.presence.lastSeenDay": "vu le ${date}",
+  "native.status.title": "Statut",
+  "native.status.set": "Définir un statut",
+  "native.status.placeholder": "Que faites-vous ?",
+  "native.status.save": "Enregistrer",
+  "native.status.clear": "Effacer le statut",
+  "native.status.removeEmoji": "Retirer l’emoji",
+  "native.status.couldNotSave": "Impossible de modifier votre statut",
+  "native.messaging.withAI": "avec IA",
+  "native.messaging.nameWithAI": "${name} (avec IA)"
 }

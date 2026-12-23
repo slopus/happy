@@ -4672,5 +4672,23 @@
     "one": "${count} membro",
     "many": "${count} di membri",
     "other": "${count} membri"
-  }
+  },
+  "native.presence.lastSeenJustNow": "ultimo accesso poco fa",
+  "native.presence.lastSeenMinutes": {
+    "one": "ultimo accesso ${count} minuto fa",
+    "many": "ultimo accesso ${count} minuti fa",
+    "other": "ultimo accesso ${count} minuti fa"
+  },
+  "native.presence.lastSeenToday": "ultimo accesso alle ${time}",
+  "native.presence.lastSeenYesterday": "ultimo accesso ieri alle ${time}",
+  "native.presence.lastSeenDay": "ultimo accesso il ${date}",
+  "native.status.title": "Stato",
+  "native.status.set": "Imposta uno stato",
+  "native.status.placeholder": "Cosa stai facendo?",
+  "native.status.save": "Salva",
+  "native.status.clear": "Cancella stato",
+  "native.status.removeEmoji": "Rimuovi emoji",
+  "native.status.couldNotSave": "Impossibile cambiare il tuo stato",
+  "native.messaging.withAI": "con IA",
+  "native.messaging.nameWithAI": "${name} (con IA)"
 }

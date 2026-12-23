@@ -4521,5 +4521,21 @@
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "${count} 位成员"
-  }
+  },
+  "native.presence.lastSeenJustNow": "刚刚在线",
+  "native.presence.lastSeenMinutes": {
+    "other": "${count} 分钟前在线"
+  },
+  "native.presence.lastSeenToday": "${time} 在线",
+  "native.presence.lastSeenYesterday": "昨天 ${time} 在线",
+  "native.presence.lastSeenDay": "${date}在线",
+  "native.status.title": "状态",
+  "native.status.set": "设置状态",
+  "native.status.placeholder": "你在做什么？",
+  "native.status.save": "保存",
+  "native.status.clear": "清除状态",
+  "native.status.removeEmoji": "移除表情",
+  "native.status.couldNotSave": "无法更改状态",
+  "native.messaging.withAI": "使用 AI",
+  "native.messaging.nameWithAI": "${name}（使用 AI）"
 }

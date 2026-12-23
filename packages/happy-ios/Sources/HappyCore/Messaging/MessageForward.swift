@@ -115,7 +115,7 @@ public struct MessageForward: Codable, Equatable, Sendable {
         MessagingWire.Message(
             id: id, channelId: channelId, seq: 0, authorUserId: userId, text: message.text, attachments: message.attachments, createdAt: time, version: "", embeds: message.embeds,
             forwardedFrom: message.forwardedFrom ?? .init(authorUserId: message.authorUserId, agent: message.agent, createdAt: message.createdAt,
-                                                          channelId: isPublic ? message.channelId : nil, messageId: isPublic ? message.id : nil)
+                                                          channelId: isPublic ? message.channelId : nil, messageId: isPublic ? message.id : nil, viaAgent: message.viaAgent)
         )
     }
 }

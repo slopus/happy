@@ -166,11 +166,35 @@ struct ViewersAnswer: Decodable, Sendable {
     }
 }
 
+/// Whether the person is in the app, on which kind of device: what makes
+/// them online to everyone else (`viewersPresence`).
+public struct ViewerActivity: Equatable, Sendable {
+    public var active: Bool
+    public var device: UserEnvironment.DeviceKind
+
+    public init(active: Bool, device: UserEnvironment.DeviceKind) {
+        self.active = active
+        self.device = device
+    }
+}
+
 extension AgentClient {
-    /// Says everything this stream looks at now, replacing what it said
-    /// before; answers who else looks at each, in the order asked.
-    public func putViewers(streamId: String, targets: [ViewerTarget]) async throws -> [(target: ViewerTarget, viewers: [Viewer])] {
-        let body = JSONValue.object(["targets": .array(targets.map { .object(["type": .string($0.type), "id": .string($0.id)]) })])
+    /// The PUT's body. `activity` is left out for a server that doesn't
+    /// take it: it refuses a field it doesn't know.
+    static func viewersBody(_ targets: [ViewerTarget], activity: ViewerActivity?) -> JSONValue {
+        var body: [String: JSONValue] = ["targets": .array(targets.map { .object(["type": .string($0.type), "id": .string($0.id)]) })]
+        if let activity {
+            body["active"] = .bool(activity.active)
+            body["deviceKind"] = .string(activity.device.rawValue)
+        }
+        return .object(body)
+    }
+
+    /// Says everything this stream looks at now, and whether the person is
+    /// in the app, replacing what it said before; answers who else looks
+    /// at each, in the order asked.
+    public func putViewers(streamId: String, targets: [ViewerTarget], activity: ViewerActivity? = nil) async throws -> [(target: ViewerTarget, viewers: [Viewer])] {
+        let body = Self.viewersBody(targets, activity: activity)
         let answer = try await decode(ViewersAnswer.self, "PUT", "/v0/viewers/streams/\(Self.escape(streamId))", json: body)
         return answer.targets
     }
