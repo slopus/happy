@@ -627,7 +627,7 @@ public final class AgentClient: Sendable {
                 .object(["type": .string("image"), "mimeType": .string($0.0.mimeType), "data": .string($0.1)])
             } + files + (toolRequest.map { [$0.json] } ?? []))
         }
-        if let forward { object["forward"] = .object(["channelId": .string(forward.channelId), "messageId": .string(forward.messageId)]) }
+        if let forward { object["forward"] = forward.json }
         if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
         // Only to a computer that takes it: an older one refuses the whole send.
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }

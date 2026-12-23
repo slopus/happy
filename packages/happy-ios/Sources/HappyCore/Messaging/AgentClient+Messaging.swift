@@ -171,7 +171,7 @@ extension AgentClient {
     /// server copies its words, files and cards, and takes nothing else with it.
     public func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer {
         let body: JSONValue = .object(["id": .string(id), "mutationId": .string(mutationId),
-                                       "forward": .object(["channelId": .string(source.channelId), "messageId": .string(source.messageId)])])
+                                       "forward": source.json])
         return try await messagingValue(MessagingWire.MessageAnswer.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: body)
     }
 
