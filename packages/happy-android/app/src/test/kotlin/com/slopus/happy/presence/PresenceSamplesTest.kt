@@ -28,7 +28,7 @@ class PresenceSamplesTest {
     /** Off the wire, through the stream's own parser. */
     private fun event(name: String): AgentEvent {
         val body = sample(name)
-        val frames = ServerSentEventParser().push("event: ${body.getValue("type").toString().trim('"')}\ndata: $body\n\n".toByteArray())
+        val frames = ServerSentEventParser().append("event: ${body.getValue("type").toString().trim('"')}\ndata: $body\n\n".toByteArray())
         return frames.single().toAgentEvent()!!
     }
 
