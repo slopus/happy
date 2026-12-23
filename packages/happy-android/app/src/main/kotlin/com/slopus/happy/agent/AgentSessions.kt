@@ -8,6 +8,7 @@ import com.slopus.happy.connection.AgentIdentity
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.NetworkChange
 import com.slopus.happy.connection.changes
+import com.slopus.happy.data.DiskThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -290,6 +293,17 @@ class AgentSessions(
         val keep = ids.mapNotNull { cacheFile(it)?.nameWithoutExtension }.toSet()
         cacheDir?.listFiles()?.forEach { f ->
             if (f.name.substringBefore('.') !in keep) f.deleteRecursively()
+        }
+    }
+
+    /** The people [connectionId]'s last bootstrap named, as its [TeamDirectory] keeps them; nothing is asked or started. */
+    fun keptPeople(connectionId: String): List<TeamUser> {
+        DiskThread.check()
+        return try {
+            keptFile(connectionId, "${TeamDirectory.RESOURCE}.json")?.takeIf { it.exists() }?.readText()
+                ?.let { TeamUser.parse((AgentClient.json.parseToJsonElement(it) as? JsonObject)?.get("users") as? JsonArray) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

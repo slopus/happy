@@ -32,7 +32,8 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// A server this phone can sign the computer in to.
     struct Server {
         let connection: String
-        /// The server as the person knows it.
+        /// The server as the person knows it, with what tells it from
+        /// another that reads the same (`ComputerSignIn.names`).
         let name: String
         let bearer: ComputerSignIn.Bearer
         var intent: ComputerSignIn.Intent?
@@ -128,21 +129,42 @@ final class ComputerSignInViewController: CloudStageViewController {
             chats = try? await CloudScreens.inTime(HappyCloud.name, limit: .seconds(5)) { try await account.home() }.servers.filter { $0.onboardingChatOpen == true }
         }
         let connections = context.account.agentConnections
+        let members = await members(connections)
         let open: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
         let kept = connections.usable.filter { connections.cloudBearer(for: $0.id) != nil }
         let chosen = ComputerSignIn.server(among: kept, open: open, chats: chats?.map { $0.origin ?? $0.url })
-        let servers = kept.compactMap { each -> Server? in
+        func inChat(_ each: AgentConnection) -> Bool { chats?.contains { $0.origin == connections.server(for: each.id) } == true }
+        let names = ComputerSignIn.names(kept.map { each in
             let origin = connections.server(for: each.id)
-            let chat = chats?.contains { $0.origin == origin } == true
-            guard let bearer = connections.cloudBearer(for: each.id, whileActive: each.id == open && !chat) else { return nil }
             let handle = HappyCloud.handle(server: origin) ?? each.name
             // A chat's server may have no name of its own yet: as Your servers lists it, with its handle where two are.
-            let name = chat ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : origin.flatMap(OnboardingCache.title) ?? handle
+            let name = inChat(each) ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : origin.flatMap(OnboardingCache.title) ?? handle
+            return (name, origin ?? each.id, members[each.id])
+        })
+        let servers = zip(kept, names).compactMap { each, name -> Server? in
+            let chat = inChat(each)
+            guard let bearer = connections.cloudBearer(for: each.id, whileActive: each.id == open && !chat) else { return nil }
             return Server(connection: each.id, name: name, bearer: bearer, intent: chat ? .pair : nil)
         }
         let first = servers.first { $0.connection == chosen }
         return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first,
                      unlisted: chats?.contains { chat in !kept.contains { $0.server == chat.origin } } == true)
+    }
+
+    /// Who each sign-in is where one server has several here, by connection:
+    /// every member's name is kept with each connection to the server, so
+    /// any one of them that was open here names them all.
+    private static func members(_ connections: AgentConnections) async -> [String: String] {
+        var names: [String: String] = [:]
+        for (_, here) in Dictionary(grouping: connections.usable.filter { $0.server != nil }, by: \.server) where here.count > 1 {
+            var people: [String: TeamUser] = [:]
+            for each in here { people.merge(await connections.syncEngine(for: each.id)?.keptTeammates() ?? [:]) { known, _ in known } }
+            for each in here {
+                let name = connections.userId(for: each.id).flatMap { people[$0]?.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+                if let name, !name.isEmpty { names[each.id] = name }
+            }
+        }
+        return names
     }
 
     init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,

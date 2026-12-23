@@ -67,11 +67,11 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
     }
 
     /// An access token for the Happy Cloud server `name`, as its member.
-    static func token(for name: String) -> String {
+    static func token(for name: String, sub: String = "alex") -> String {
         func encode(_ object: [String: Any]) -> String {
             CanonicalBase64URL.encode(try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys))
         }
-        return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": HappyCloud.server(named: name) + "/", "sub": "alex"]) + ".c2ln"
+        return encode(["alg": "RS256", "typ": "JWT"]) + "." + encode(["aud": HappyCloud.server(named: name) + "/", "sub": sub]) + ".c2ln"
     }
 }
 
@@ -230,12 +230,12 @@ final class HostedComputerSignInTests: XCTestCase {
     }
 
     @discardableResult
-    private func signedIn(to name: String, _ app: App, user: String = "u1") async throws -> String {
+    private func signedIn(to name: String, _ app: App, user: String = "u1", sub: String = "alex") async throws -> String {
         let server = HappyCloud.server(named: name)
         let method = HappyCloud.method(server: server)
         let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
         return try await app.connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: user),
-                                                   access: .init(token: CloudNetwork.token(for: name), expiresAt: .distantFuture), name: name.capitalized).id
+                                                   access: .init(token: CloudNetwork.token(for: name, sub: sub), expiresAt: .distantFuture), name: name.capitalized).id
     }
 
     private func home(_ app: App) -> AgentHomeViewController? { app.navigation.viewControllers.first as? AgentHomeViewController }
@@ -689,11 +689,23 @@ final class HostedComputerSignInTests: XCTestCase {
     /// acme open, globex being set up, the code scanned outside its chat:
     /// `chats` are the open chats the account's list names, nil: not read;
     /// `elsewhere`: globex isn't signed in to on this phone.
-    private func scannedOutsideTheChat(chats: [String]?, elsewhere: Bool = false) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
+    /// `second`: acme is signed in to as a second member too, `u2`, with these people kept.
+    private func scannedOutsideTheChat(chats: [String]?, elsewhere: Bool = false, second: [TeamUser]? = nil) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
         let network = CloudNetwork()
         let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
         let acme = try await signedIn(to: "acme", app)
         if !elsewhere { try await signedIn(to: "globex", app) }
+        if let second {
+            let id = try await signedIn(to: "acme", app, user: "u2", sub: "kim")
+            let folder = try XCTUnwrap(OfflineFile.directory(for: id))
+            addTeardownBlock { OfflineFile.remove(id) }
+            let people = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(second))
+            try await Task.detached {
+                let storage = try SyncStorage(url: folder.appendingPathComponent("direct.sqlite"))
+                try await storage.commit(.init(value: people, cursor: nil), named: "users")
+                try await storage.close()
+            }.value
+        }
         try await app.account.switchAccount(to: acme)
         try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
         let home = try XCTUnwrap(home(app))
@@ -773,6 +785,40 @@ final class HostedComputerSignInTests: XCTestCase {
     func testTheListUnreadThePersonMayStillPickAnother() async throws {
         let (_, network, approval, _) = try await scannedOutsideTheChat(chats: nil)
         try pick("globex", approval)
+        try await approves(approval, for: "globex", network)
+    }
+
+    private func ticked(_ approval: ComputerSignInViewController) throws -> [String] {
+        try serverButton(approval).menu?.children.compactMap { $0 as? UIAction }.filter { $0.state == .on }.map(\.title) ?? []
+    }
+
+    /// Two members' sign-ins to one server: each says whose it is, one is
+    /// ticked, and the one picked is the one granted with.
+    func testTwoAccountsOnOneServerAreToldApart() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(
+            chats: nil, second: [TeamUser(id: "u1", name: "Sam Lee"), TeamUser(id: "u2", name: "Kim Ito")])
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to @acme · Sam Lee as you.")
+        XCTAssertEqual(Set(try serverButton(approval).menu?.children.map(\.title) ?? []), ["@acme · Sam Lee", "@acme · Kim Ito", "@globex"])
+        XCTAssertEqual(try ticked(approval), ["@acme · Sam Lee"])
+        try pick("Kim Ito", approval)
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to @acme · Kim Ito as you.")
+        XCTAssertEqual(try ticked(approval), ["@acme · Kim Ito"])
+        try await shot(app, "computer-sign-in-two-accounts")
+        approval.primary.tapped()
+        try await until("Finish on your computer") { approval.stage == .done }
+        XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme", sub: "kim"))
+    }
+
+    /// Two servers called the same say their addresses.
+    func testTwoServersOfOneNameAreToldApart() async throws {
+        let kept = UserDefaults.standard.dictionary(forKey: "happy.cloud.titles.v1")
+        defer { UserDefaults.standard.set(kept, forKey: "happy.cloud.titles.v1") }
+        for name in ["acme", "globex"] { OnboardingCache.keepTitle("Studio", for: HappyCloud.server(named: name)) }
+        let (_, network, approval, _) = try await scannedOutsideTheChat(chats: nil)
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to Studio · @acme as you.")
+        XCTAssertEqual(try ticked(approval), ["Studio · @acme"])
+        try pick("Studio · @globex", approval)
+        XCTAssertEqual(try ticked(approval), ["Studio · @globex"])
         try await approves(approval, for: "globex", network)
     }
 

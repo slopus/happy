@@ -90,6 +90,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
@@ -145,8 +146,28 @@ internal fun computerServerId(kept: List<AgentConnection>, open: String?, chats:
     if (chats.isNullOrEmpty()) open?.takeIf { id -> kept.any { it.id == id } }
     else chats.singleOrNull()?.let { HappyCloud.connection(kept, it, open)?.id }
 
+/** A saved sign-in as the server choice says it: its [name], and what tells it from another that reads the same. */
+internal class SignInName(val name: String, val server: String, val member: String?)
+
+/**
+ * What each of [signIns] is called: its name alone where no other reads the
+ * same; else with its server's address, and on one server its member's name,
+ * where this phone keeps one.
+ */
+internal fun signInNames(signIns: List<SignInName>): List<String> {
+    val placed = signIns.map { each ->
+        if (signIns.any { it.name == each.name && it.server != each.server }) "${each.name} · ${host(each.server)}" else each.name
+    }
+    return placed.mapIndexed { index, name ->
+        val member = signIns[index].member
+        if (member != null && placed.count { it == name } > 1) "$name · $member" else name
+    }
+}
+
 /** The Happy Cloud server a computer is signed in to, and how its access token is had. */
 internal class ComputerTarget(
+    /** The saved sign-in's own, its connection's: two may be on one server, as different members. */
+    val id: String,
     val handle: String,
     val session: AgentSession?,
     val generation: Long,
@@ -423,7 +444,7 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
     // person picked) was never open to begin with.
     val elsewhere = chat || !onboarding && graph.openAgentId.value != id
     fun current() = (elsewhere || graph.openAgentId.value == id) && sameLogin()
-    return ComputerTarget(title ?: HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
+    return ComputerTarget(id, title ?: HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
@@ -444,16 +465,28 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
     val chats = account?.let {
         withTimeoutOrNull(SERVERS_LIMIT_MS) { try { it.home().chats } catch (_: CloudException) { null } }
     }
+    // Who each sign-in is where one server has several: every member's name is kept with each connection to it
+    // ([TeamDirectory]), so any one of them that was open here names them all. Read before the list is taken.
+    val people = withContext(Dispatchers.IO) {
+        kept().groupBy { it.server }.filterValues { it.size > 1 }.mapValues { (_, here) ->
+            here.flatMap { graph.agentSessions.keptPeople(it.id) }.filter { it.name.isNotBlank() }.associate { it.id to it.name.trim() }
+        }
+    }
     val kept = kept()
     val chosen = computerServerId(kept, graph.openAgentId.value, chats?.map { it.origin ?: it.url })
-    val all = kept.sortedByDescending { it.id == chosen }.mapNotNull { connection ->
+    val ordered = kept.sortedByDescending { it.id == chosen }
+    val names = signInNames(ordered.map { connection ->
         // A chat's server may have no name of its own yet: listed as Your servers lists it, with its handle where two are.
         val chat = chats?.firstOrNull { it.origin == connection.server }
         val title = chat?.let { graph.string(R.string.cloud_server_onboarding_title) + if (chats.size > 1) " · ${HappyCloud.handle(connection.server)}" else "" }
-        computerTarget(graph, connection.id, chat = chat != null, title = title)?.let { connection.id to it }
+        val server = connection.server.orEmpty()
+        SignInName(title ?: host(server), server, people[server]?.get(connection.userId))
+    })
+    val all = ordered.zip(names).mapNotNull { (connection, name) ->
+        computerTarget(graph, connection.id, chat = chats?.any { it.origin == connection.server } == true, title = name)
     }
     val unlisted = chats.orEmpty().any { chat -> kept.none { it.server == (chat.origin ?: chat.url) } }
-    return ComputerServers(all.map { it.second }, all.firstOrNull { it.first == chosen }?.second, unlisted)
+    return ComputerServers(all, all.firstOrNull { it.id == chosen }, unlisted)
 }
 
 @Composable
@@ -494,6 +527,7 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
         step,
         server = request.target?.handle,
         servers = request.servers,
+        chosen = request.target?.id,
         unlisted = request.unlisted,
         onChoose = request::choose,
         onConfirm = {
@@ -554,6 +588,7 @@ internal fun ComputerSignInScreen(
     onboarding: Boolean,
     onBack: () -> Unit = onClose,
     servers: List<ComputerTarget> = emptyList(),
+    chosen: String? = null,
     unlisted: Boolean = false,
     onChoose: (ComputerTarget) -> Unit = {},
 ) {
@@ -592,7 +627,7 @@ internal fun ComputerSignInScreen(
             }
             HappyDropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
                 servers.forEach { each ->
-                    HappyMenuItem(each.handle, selected = each.handle == server, onClick = {
+                    HappyMenuItem(each.handle, selected = each.id == chosen, onClick = {
                         open = false
                         onChoose(each)
                     })

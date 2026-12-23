@@ -1755,8 +1755,10 @@ computer". The server is onboarding's; for a code scanned anywhere else, the
 one whose onboarding chat is open, else the open Happy Cloud server. Where
 that is known to be unsure (`computerServerId`: several chats open, or one
 whose server isn't signed in to here) nothing is assumed and They match waits
-for a pick. The screen's server line lists the servers whenever there are several. With no
-server, it says so without claiming. Every refusal is said
+for a pick. The screen's server line lists the servers whenever there are several,
+by saved sign-in; ones that would read the same add their server's address, or on
+one server the member's name kept with its people (`signInNames`). With no server,
+it says so without claiming. Every refusal is said
 (`ComputerIssue`); 429 and 503 are asked again after `Retry-After` three
 times. Only the build's hosts are asked; nothing is logged or sent to
 analytics. `ComputerSignInTest` and `ComputerFlowTest` hold it.

@@ -340,4 +340,18 @@ extension ComputerSignIn {
         guard let chats, !chats.isEmpty else { return kept.contains { $0.id == open } ? open : nil }
         return chats.count == 1 ? InstanceLinkRoute.connection(server: chats[0], in: kept, active: open) : nil
     }
+
+    /// What each saved sign-in is called where the person picks one: its
+    /// `name` alone where no other reads the same; else with its server's
+    /// address, and on one server its `member`'s name, where one is kept.
+    public static func names(_ signIns: [(name: String, server: String, member: String?)]) -> [String] {
+        let placed = signIns.map { each in
+            signIns.contains { $0.name == each.name && $0.server != each.server }
+                ? "\(each.name) · \(HappyCloud.handle(server: each.server) ?? each.server)" : each.name
+        }
+        return zip(placed, signIns).map { name, each in
+            guard let member = each.member, placed.filter({ $0 == name }).count > 1 else { return name }
+            return "\(name) · \(member)"
+        }
+    }
 }

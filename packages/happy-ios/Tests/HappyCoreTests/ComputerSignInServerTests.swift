@@ -24,4 +24,13 @@ final class ComputerSignInServerTests: XCTestCase {
         XCTAssertNil(server([core], nil, open: nil), "none open")
         XCTAssertNil(server([core], [], open: nil), "none open")
     }
+
+    func testOnlySignInsThatReadTheSameSayMore() {
+        let x = HappyCloud.server(named: "x"), y = HappyCloud.server(named: "y")
+        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Globex", y, "Kim")]), ["Acme", "Globex"])
+        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", y, "Sam")]), ["Acme · @x", "Acme · @y"])
+        XCTAssertEqual(ComputerSignIn.names([("@x", x, "Sam"), ("@x", x, "Kim")]), ["@x · Sam", "@x · Kim"])
+        XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Acme", x, "Kim"), ("Acme", y, "Sam")]), ["Acme · @x · Sam", "Acme · @x · Kim", "Acme · @y"])
+        XCTAssertEqual(ComputerSignIn.names([("@x", x, "Sam"), ("@x", x, nil)]), ["@x · Sam", "@x"], "no name kept: nothing to say")
+    }
 }

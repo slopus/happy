@@ -6,11 +6,14 @@ import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -194,6 +197,7 @@ class ComputerFlowTest {
         assertEquals(0, count(FakeSignInServers.CANCEL))
     }
 
+    private val secondToken = jwt(tenantOrigin.value, tag = "kim")
     private val orchardToken = jwt(orchardOrigin.value, tag = "sam")
 
     /**
@@ -201,9 +205,16 @@ class ComputerFlowTest {
      * Cloud account signed in, its list naming [chats] as the servers whose chat is open (null: the list isn't read).
      * [elsewhere]: orchard isn't signed in to on this phone.
      */
-    private fun settingUp(chats: List<String>?, elsewhere: Boolean = false) {
+    private fun settingUp(chats: List<String>?, elsewhere: Boolean = false, second: String? = null, people: String = "") {
         onboarding("""{"finished":true,"gates":[]}""")
         signedIn()
+        // acme again, as the member [second]; [people] are the names kept with that connection.
+        if (second != null) runBlocking {
+            val id = connections.addServer(tenantOrigin,
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "$second-refresh", "${tenantOrigin.value}/", second),
+                AccessToken(secondToken, System.currentTimeMillis() + 3_600_000), "Acme").id
+            graph.agentSessions.keptFile(id, "users.json")!!.apply { parentFile!!.mkdirs() }.writeText("{\"users\":[$people]}")
+        }
         orchard.frames.trySend(Wire.hello("c0"))
         if (!elsewhere) runBlocking {
             connections.addServer(orchardOrigin,
@@ -300,6 +311,42 @@ class ComputerFlowTest {
     @Test fun withTheListUnreadThePersonMayStillPickAnother() {
         settingUp(null)
         picks("@orchard")
+    }
+
+    /** The server menu's ticked row; the drawer behind has a selected tab of its own. */
+    private val ticked = isSelected() and hasText("@", substring = true)
+    private val sam = "{\"id\":\"sam\",\"name\":\"Sam Lee\"}"
+    private val kim = "{\"id\":\"kim\",\"name\":\"Kim Ito\"}"
+
+    /** Two members' sign-ins to one server: each says whose it is, one is ticked, and the one picked is the one granted with. */
+    @Test fun twoAccountsOnOneServerAreToldApart() {
+        settingUp(null, second = "kim", people = "$sam,$kim")
+        await("It will be signed in to @acme · Sam Lee as you.")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await("@acme · Kim Ito")
+        rule.onNodeWithText("@orchard").assertExists()
+        rule.onAllNodes(ticked).assertCountEquals(1)
+        rule.onNode(ticked).assertTextContains("@acme · Sam Lee")
+        rule.onNodeWithText("@acme · Kim Ito").performClick()
+        await("It will be signed in to @acme · Kim Ito as you.")
+        shot("computer-sign-in-two-accounts")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        rule.waitUntilExactlyOneExists(ticked, 15_000)
+        rule.onNode(ticked).assertTextContains("@acme · Kim Ito").performClick()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(secondToken)
+    }
+
+    @Test fun onlySignInsThatReadTheSameSayMore() {
+        fun names(vararg each: SignInName) = signInNames(each.toList())
+        val x = "https://x.test"
+        val y = "https://y.test"
+        assertEquals(listOf("@x", "@y"), names(SignInName("@x", x, "Sam"), SignInName("@y", y, "Kim")))
+        assertEquals(listOf("Acme · x.test", "Acme · y.test"), names(SignInName("Acme", x, "Sam"), SignInName("Acme", y, "Sam")))
+        assertEquals(listOf("@x · Sam", "@x · Kim"), names(SignInName("@x", x, "Sam"), SignInName("@x", x, "Kim")))
+        assertEquals(listOf("Acme · x.test · Sam", "Acme · x.test · Kim", "Acme · y.test"),
+            names(SignInName("Acme", x, "Sam"), SignInName("Acme", x, "Kim"), SignInName("Acme", y, "Sam")))
+        assertEquals("no name kept: nothing to say", listOf("@x · Sam", "@x"), names(SignInName("@x", x, "Sam"), SignInName("@x", x, null)))
     }
 
     @Test fun aServerBeingSetUpButNotSignedInToHereIsSaidToBeMissing() {
