@@ -42,6 +42,9 @@ final class ChatRowPlan: @unchecked Sendable {
     /// The words a person can select once the message is lifted, and the
     /// whole message as Copy copies it; nil where there are none.
     let selection: ChatSelectable?
+    /// A strip in it runs to the screen's edges, past the row's sides
+    /// (`ScreenStrip`).
+    let crossesScreen: Bool
 
     init(id: String, size: CGSize, items: [ChatDrawItem], hits: [ChatHit] = [], alpha: CGFloat = 1, accessibilityLabel: String? = nil, proposals: [(artifactId: String, layout: SidebarProposalLayout, frame: CGRect)] = [], toggles: String? = nil, flight: ChatRowFlight? = nil, mine: Bool = false, fromAnotherPerson: Bool = false, revealable: Bool = false, selection: ChatSelectable? = nil) {
         self.id = id
@@ -57,6 +60,9 @@ final class ChatRowPlan: @unchecked Sendable {
         self.fromAnotherPerson = fromAnotherPerson
         self.revealable = revealable
         self.selection = selection
+        crossesScreen = items.contains { item in
+            if case .scroller(_, let frame, _, false) = item { ScreenStrip.crosses(frame, rowWidth: size.width) } else { false }
+        }
     }
 
     /// Where its words are, in reading order, for a revealable plan. Worked
