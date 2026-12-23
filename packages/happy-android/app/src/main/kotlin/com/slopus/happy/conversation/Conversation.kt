@@ -2053,7 +2053,10 @@ class Conversation(
                             if (next.accepted) return@withRetries null
                             // The bytes of each picture's base64 written say how far it is.
                             var ranges: UploadRanges? = null
-                            val progress = com.slopus.happy.connection.BodyProgress { body, sent ->
+                            // A progress observer forces a dedicated upload socket. Only inline
+                            // pictures have bytes to report on this POST.
+                            val progress = if (images.isEmpty()) kotlin.coroutines.EmptyCoroutineContext
+                            else com.slopus.happy.connection.BodyProgress { body, sent ->
                                 val found = ranges ?: UploadRanges(body, images.map { it.data }).also { ranges = it }
                                 found.shares(sent).forEachIndexed { index, share ->
                                     uploads.set(UploadBoard.pictureKey(next.id, index), if (share >= 1f) UploadPhase.Done else UploadPhase.Uploading(share))

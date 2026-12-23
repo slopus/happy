@@ -68,6 +68,7 @@ class CloudRecoveryTest {
 
     private val mode = """{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
     private val disk = File(context.cacheDir, "recovery-${System.nanoTime()}/catalog.json")
+    private val sendProgress = CopyOnWriteArrayList<Boolean>()
     private val sends = CopyOnWriteArrayList<JsonObject>()
     private val tasks = CopyOnWriteArrayList<JsonObject>()
     private val uploads = CopyOnWriteArrayList<String>()
@@ -111,6 +112,7 @@ class CloudRecoveryTest {
             }
             if (path.endsWith("/send")) {
                 val request = json(body!!.decodeToString())
+                sendProgress += kotlinx.coroutines.currentCoroutineContext()[BodyProgress] != null
                 sends += request
                 if (path.contains("/at/")) when (failKind) {
                     "acknowledge" -> return ok("""{"message":${msg(request.getValue("id").jsonPrimitive.content, "accepted")}}""")
@@ -205,6 +207,7 @@ class CloudRecoveryTest {
         drained(s)
         assertEquals(ids, sends.map { it.getValue("id").jsonPrimitive.content })
         assertEquals(listOf("one", "two"), sends.map { it.getValue("text").jsonPrimitive.content })
+        assertEquals(listOf(false, false), sendProgress.toList())
         gate.complete(Unit)
         eventually({ chat.state.value }) { it.synced && !it.syncing }
         assertEquals(listOf("two", "one", "old"), chat.users().map { it.text })
