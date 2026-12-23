@@ -9,6 +9,8 @@ enum LineIcon {
     case zap
     case monitor
     case expand
+    /// Two rows of round keys and a space bar.
+    case keyboard
 
     /// The outline on the 24 grid.
     var path: UIBezierPath {
@@ -33,6 +35,13 @@ enum LineIcon {
             line([(19, 5), (13.75, 10.25)])
             line([(9.5, 19), (5, 19), (5, 14.5)])
             line([(5, 19), (10.25, 13.75)])
+        case .keyboard:
+            rect(2.25, 5, 19.5, 14, radius: 4)
+            // Dots of the stroke itself, a little wider than it.
+            for (y, keys) in [(9.1, [6.5, 10.17, 13.83, 17.5]), (12.1, [8.33, 12, 15.67])] as [(CGFloat, [CGFloat])] {
+                for x in keys { path.append(UIBezierPath(ovalIn: CGRect(x: x - 0.2, y: y - 0.2, width: 0.4, height: 0.4))) }
+            }
+            line([(9, 15.1), (15, 15.1)])
         }
         return path
     }

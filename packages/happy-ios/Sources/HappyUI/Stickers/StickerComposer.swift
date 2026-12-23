@@ -51,10 +51,6 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     private var preview: StickerPreviewView?
     private weak var searching: UIViewController?
     private let backToKeys = UITapGestureRecognizer()
-    /// How tall the keyboard last was, and on a screen how wide: the panel
-    /// takes its height, so nothing over it moves.
-    /// Every screen's, so the first panel of a new one matches too.
-    private static var keyboard: (height: CGFloat, width: CGFloat)?
 
     init(session: Session, card: AgentInputCardView, host: UIViewController) {
         self.session = session
@@ -72,7 +68,6 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         backToKeys.cancelsTouchesInView = false
         backToKeys.delegate = self
         card.textView.addGestureRecognizer(backToKeys)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardShows(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
     }
 
     deinit { following?.cancel() }
@@ -146,6 +141,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         panel.scrollToTop()
         panel.frame = CGRect(x: 0, y: 0, width: host.view.bounds.width, height: height(in: host.view))
         isOpen = true
+        KeyboardHeightWatch.shared.panel = panel
         card.configuration.emojiPanelUp = true
         card.textView.inputView = panel
         if card.textView.isFirstResponder { card.textView.reloadInputViews() } else { card.focus() }
@@ -158,6 +154,7 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
     func close() {
         guard isOpen else { return }
         isOpen = false
+        KeyboardHeightWatch.shared.panel = nil
         held(nil)
         card.configuration.emojiPanelUp = false
         card.textView.inputView = nil
@@ -183,17 +180,11 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         return panel
     }
 
+    /// As tall as the keyboard last was on this shape of screen, so nothing
+    /// over it moves as they swap.
     private func height(in view: UIView) -> CGFloat {
-        let known = Self.keyboard.flatMap { $0.width == view.bounds.width ? $0.height : nil }
-        return StickerPanelLayout.height(keyboard: known, safeBottom: view.window?.safeAreaInsets.bottom ?? 0, screen: view.bounds.height)
-    }
-
-    @objc private func keyboardShows(_ note: Notification) {
-        guard let view = host?.viewIfLoaded, let window = view.window, !isOpen, card.textView.isFirstResponder,
-              let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
-        let frame = view.convert(end, from: window.screen.coordinateSpace)
-        guard frame.maxY >= view.bounds.maxY - 1 else { return }
-        Self.keyboard = (view.bounds.maxY - frame.minY, view.bounds.width)
+        guard let window = view.window else { return StickerPanelLayout.estimate(size: view.bounds.size, safeBottom: 0) }
+        return KeyboardHeightWatch.shared.height(in: window) ?? StickerPanelLayout.estimate(size: window.bounds.size, safeBottom: window.safeAreaInsets.bottom)
     }
 
     /// The screen turned: the panel takes its new height.

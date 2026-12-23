@@ -151,7 +151,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// (`RecordMotion.Metrics.innerDiameter`) stands centred on send:
         /// the text wraps clear of the circle, so the newest words show.
         public var recording: Bool
-        /// The smiley that opens the emoji and stickers panel, at the text's end.
+        /// The smiley that opens the emoji and stickers panel, in the row before send.
         public var showsEmoji: Bool
 
         /// The compact card's options button: only the way back to the full
@@ -265,8 +265,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// The full card's button that makes it compact (`offersRowToggle`),
     /// before send; nil otherwise.
     public var collapse: CGRect?
-    /// The smiley, at the end of the text's last line: over send on the
-    /// full card, before it (or the options button) on the one row.
+    /// The smiley, in the buttons' row before send, or before the options or
+    /// collapse button there: the same place on the full card and the one
+    /// row, so it stays as the card opens and folds.
     public var emoji: CGRect?
 
     public init(_ input: Input) {
@@ -355,7 +356,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             middle = CGRect(
                 x: middleX,
                 y: centreY - metrics.actionRowHeight / 2,
-                width: max(0, primary.minX - metrics.primaryActionMarginLeft - gap - middleX),
+                width: max(0, (emoji?.minX ?? primary.minX - metrics.primaryActionMarginLeft) - gap - middleX),
                 height: metrics.actionRowHeight
             )
             middleContent = MiddleContent()
@@ -403,14 +404,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             expand = nil
             textTrailingInset = 0
         }
-        emoji = input.showsEmoji ? CGRect(
-            x: contentX + contentWidth - (metrics.primaryActionSize + metrics.actionSize) / 2,
-            y: inputContainer.maxY - (input.inputMinHeight ?? metrics.inputMinHeight) / 2 - metrics.actionSize / 2,
-            width: metrics.actionSize, height: metrics.actionSize
-        ) : nil
         y += containerHeight
 
-        // [+] [middle, flex 1] [collapse] [send, 8 margin], 2 apart.
+        // [+] [middle, flex 1] [smiley] [collapse] [send, 8 margin], 2 apart.
         actionRow = CGRect(x: contentX, y: y, width: contentWidth, height: metrics.actionRowHeight)
         let gap = metrics.actionRowGeometry.gap ?? 0
         var middleX = actionRow.minX
@@ -443,6 +439,18 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             middleMaxX = collapse.minX - gap
         } else {
             collapse = nil
+        }
+        if input.showsEmoji {
+            let emoji = CGRect(
+                x: (collapse?.minX ?? primary.minX - metrics.primaryActionMarginLeft) - metrics.actionSize,
+                y: actionRow.minY + (metrics.actionRowHeight - metrics.actionSize) / 2,
+                width: metrics.actionSize,
+                height: metrics.actionSize
+            )
+            self.emoji = emoji
+            middleMaxX = emoji.minX - gap
+        } else {
+            emoji = nil
         }
         middle = CGRect(
             x: middleX,
@@ -607,9 +615,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         let leading = input.compact
             ? compactTextLeading(compactColumns(width: max(0, input.width), borderWidth: border, metrics: metrics, input: input), insets)
             : insets.inputContainerPaddingLeft
-        // The full card's text ends where the smiley's button begins.
-        let trailing = input.showsEmoji && !input.compact ? max(insets.inputContainerPaddingRight, (metrics.primaryActionSize + metrics.actionSize) / 2) : insets.inputContainerPaddingRight
-        let width = max(0, containerWidth - leading - trailing)
+        let width = max(0, containerWidth - leading - insets.inputContainerPaddingRight)
         guard input.recording else { return width }
         // Send is the circle's centre; the words stop a gap short of it.
         let circleMinX = primaryX + metrics.primaryActionSize / 2 - RecordMotion.Metrics.innerDiameter / 2
