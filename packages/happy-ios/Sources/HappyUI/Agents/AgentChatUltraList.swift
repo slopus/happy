@@ -58,6 +58,14 @@ final class AgentChatUltraList: UIView {
     private var insets = UIEdgeInsets.zero
     private var viewportSize = CGSize.zero
     private var contentHeight: CGFloat = 0
+    /// The room between the rows and this view's edges, which a wide
+    /// table's strip runs through (`ScreenStrip`).
+    private(set) var sides = LayoutInsets.zero {
+        didSet {
+            guard sides != oldValue else { return }
+            for case let view as AgentChatRowView in list.loadedItemViews { view.takeSides() }
+        }
+    }
     /// What the list was last given: its rows, and the room a preview's
     /// newest row was placed in.
     private struct Submission: Equatable {
@@ -165,6 +173,10 @@ final class AgentChatUltraList: UIView {
             guard let self, isActive, edge == .top else { return }
             onReachedOldest?()
         }
+        // The rows stand inside the safe area's sides, but a wide table runs
+        // through them: this view cuts at its own edges, not the list's.
+        clipsToBounds = true
+        list.clipsToBounds = false
         addSubview(list)
         addGestureRecognizer(replySwipe)
         func deferPan(_ view: UIView) {
@@ -191,7 +203,19 @@ final class AgentChatUltraList: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         if onlyScrolls, hit != nil { return list.scrollGestureHostView }
+        if hit === self, let strip = strip(at: point) { return strip }
         return list.takingMargins(hit, of: self)
+    }
+
+    /// The wide table under `point` in the margins beside the list: it
+    /// scrolls from there as from its row.
+    private func strip(at point: CGPoint) -> UIView? {
+        for case let view as AgentChatRowView in list.loadedItemViews where !view.isLifted {
+            let inside = view.convert(point, from: self)
+            guard inside.y >= 0, inside.y < view.bounds.height else { continue }
+            if let strip = view.canvas.scroller(at: view.canvas.convert(point, from: self)) { return strip }
+        }
+        return nil
     }
 
     /// The room the rows have between the bar and the composer.
@@ -225,6 +249,7 @@ final class AgentChatUltraList: UIView {
     func setViewport(frame: CGRect, insets: UIEdgeInsets, keyboard: ChatUltraKeyboard.Change? = nil) {
         let size = frame.size
         guard size.width > 0, size.height > 0 else { return }
+        sides = LayoutInsets(left: max(0, frame.minX), right: max(0, bounds.width - frame.maxX))
         let sizeChanged = viewportSize != size
         let changed = self.insets != insets || sizeChanged
         if abs(viewportSize.width - size.width) > 0.5 {
@@ -796,6 +821,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         self.row = row
         plan = row.transcript?.inPlacePlan(for: row) ?? row.plan
         canvas.veiled = row.transcript?.veiled == row.identity
+        takeSides()
         row.transcript?.show(plan, in: canvas)
         layoutCanvas()
         // In the same transaction as the plan it draws: none of its new
@@ -805,6 +831,15 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
         isLifted = row.transcript?.liftedId == row.plan.id
         if let delay = row.transcript?.takeArrival(row.identity) { arrive(after: delay) }
         if let elapsed = row.transcript?.takeGlow(row.identity) { glow(elapsed: elapsed) }
+    }
+
+    /// A wide table runs through the row's sides, so its row can't clip.
+    /// What is still to come of a streaming one is the reveal's to hide.
+    func takeSides() {
+        let sides = row.transcript?.sides ?? .zero
+        canvas.sides = sides
+        reveal.sides = sides
+        clipsToBounds = sides.horizontal == 0 || !plan.crossesScreen
     }
 
     /// A tint over the message a mention or a link opened on: it lights
@@ -890,6 +925,7 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
     override func update(width: Double, transition: ListTransition) -> Double {
         if let shown = row.transcript?.inPlacePlan(for: row), shown !== plan {
             plan = shown
+            takeSides()
             row.transcript?.show(shown, in: canvas)
             layoutCanvas()
         }
