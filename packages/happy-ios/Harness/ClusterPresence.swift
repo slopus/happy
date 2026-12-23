@@ -17,7 +17,7 @@ enum ClusterPresence {
     private static let arguments = ProcessInfo.processInfo.arguments
     private static let olga: String? = arguments.firstIndex(of: "-presence").map { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : "online" }
     static let served = olga != nil
-    static let capabilities = #""presence":true,"userStatus":true,"viewersPresence":true"#
+    static let capabilities = #""presence":true,"userStatus":true,"channelReplies":true,"channelForwards":true,"viewersPresence":true"#
 
     nonisolated(unsafe) private static var mine = arguments.contains("-mystatus") ? #"{"emoji":"🎧","text":"Deep work until 3","updatedAt":1796413500000}"# : "null"
     private static let olgas = arguments.contains("-olgastatus") ? #"{"emoji":"🌴","text":"Back on Monday","updatedAt":1796413500000}"# : "null"
@@ -72,7 +72,8 @@ enum ClusterPresence {
     }
 
     /// The DM with every kind of bubble the mark stands in: a run of two,
-    /// both ways, one changed, a file alone and a forward of one.
+    /// both ways, one changed, a file alone, a forward of one and quotes of
+    /// one, the other's and the reader's own.
     private static var messages: [MessagingWire.Message] {
         let ai = MessagingWire.Message.ViaAgent(agentId: "a-steve")
         let start = 1_796_413_800_000.0
@@ -85,6 +86,8 @@ enum ClusterPresence {
             .init(id: "aisix", channelId: "olga", seq: 6, authorUserId: "olga", text: "", attachments: [ClusterServer.previewFile("document")], createdAt: start + 220_000, version: "preview", viaAgent: .init(agentId: "a-olga")),
             .init(id: "aiseven", channelId: "olga", seq: 7, authorUserId: "steve", text: "The launch moves to Friday.", createdAt: start + 400_000, version: "preview",
                   forwardedFrom: .init(authorUserId: "kirill", createdAt: start, viaAgent: .init(agentId: "a-kirill"))),
+            .init(id: "aieight", channelId: "olga", seq: 8, authorUserId: "steve", text: "Please add the open questions too.", createdAt: start + 500_000, version: "preview", replyToId: "aifive"),
+            .init(id: "ainine", channelId: "olga", seq: 9, authorUserId: "olga", text: "All three look right to me.", createdAt: start + 600_000, version: "preview", replyToId: "aitwo"),
         ]
     }
 

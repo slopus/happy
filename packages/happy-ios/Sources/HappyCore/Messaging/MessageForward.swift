@@ -38,6 +38,9 @@ public struct MessageForward: Codable, Equatable, Sendable {
         return (message.authorUserId, message.isAgent, message.agent?.name)
     }
 
+    /// Whether whoever wrote it first had their agent write it, as them.
+    public var withAI: Bool { (message.forwardedFrom.map(\.viaAgent) ?? message.viaAgent) != nil }
+
     /// Whether `error` says the original can't be forwarded any more: it was
     /// deleted, or is no longer the person's to read.
     static func isRefused(_ error: AgentClientError) -> Bool {

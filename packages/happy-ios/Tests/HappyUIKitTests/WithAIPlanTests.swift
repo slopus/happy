@@ -13,9 +13,9 @@ final class WithAIPlanTests: XCTestCase {
     private let mark = "with AI"
 
     private func message(_ id: String, seq: Int, author: String, text: String = "hi", files: [MessagingWire.File] = [], edited: Bool = false, ai: Bool = true,
-                         embeds: [MessagingWire.Message.Embed] = [], from: MessagingWire.Message.ForwardedFrom? = nil) -> MessagingWire.Message {
+                         embeds: [MessagingWire.Message.Embed] = [], from: MessagingWire.Message.ForwardedFrom? = nil, replyTo: String? = nil) -> MessagingWire.Message {
         let at = 1_796_413_500_000 + Double(seq) * 1000
-        return .init(id: id, channelId: "c", seq: seq, authorUserId: author, text: text, attachments: files, createdAt: at, editedAt: edited ? at + 1 : nil, embeds: embeds, forwardedFrom: from,
+        return .init(id: id, channelId: "c", seq: seq, authorUserId: author, text: text, attachments: files, createdAt: at, editedAt: edited ? at + 1 : nil, replyToId: replyTo, embeds: embeds, forwardedFrom: from,
                      viaAgent: ai ? .init(agentId: "a") : nil)
     }
 
@@ -91,6 +91,45 @@ final class WithAIPlanTests: XCTestCase {
         XCTAssertGreaterThan(line.frame.height, (drawn(short).first { $0.layout.string.string.contains(mark) }?.frame.height ?? 0) * 1.5, "it wraps")
         let plain = plans([message("f", seq: 1, author: "steve", ai: false, from: .init(authorUserId: "olga", createdAt: 1))])["f"]
         XCTAssertFalse(words(plain).contains { $0.contains(mark) })
+    }
+
+    /// A quote names its author with the mark, the reader's own too, drawn
+    /// and read out; a quote of a person's own words does not.
+    func testAQuoteOfOneIsMarked() {
+        let plans = plans([
+            message("hers", seq: 1, author: "olga"), message("mine", seq: 2, author: "steve"), message("typed", seq: 3, author: "olga", ai: false),
+            message("a", seq: 4, author: "steve", ai: false, replyTo: "hers"), message("b", seq: 5, author: "olga", ai: false, replyTo: "mine"),
+            message("c", seq: 6, author: "steve", ai: false, replyTo: "typed"),
+        ])
+        XCTAssertTrue(words(plans["a"]).contains("Olga (with AI)"), "\(words(plans["a"]))")
+        assertMarked(plans["a"], "her quote")
+        XCTAssertTrue(words(plans["b"]).contains("You (with AI)"), "\(words(plans["b"]))")
+        assertMarked(plans["b"], "the reader's quote")
+        XCTAssertFalse(words(plans["c"]).contains { $0.contains(mark) })
+    }
+
+    /// A name too long for its line is cut in its middle, never the mark.
+    func testALongNamesQuoteKeepsTheMark() throws {
+        let plan = plans([message("hers", seq: 1, author: "olga"), message("a", seq: 2, author: "steve", ai: false, replyTo: "hers")],
+                         names: ["olga": "Olga Konstantinopolskaya de la Fuente y Montenegro"])["a"]
+        let line = try XCTUnwrap(drawn(plan).first { $0.layout.string.string.contains(mark) })
+        XCTAssertLessThanOrEqual(line.frame.maxX, 393)
+        XCTAssertEqual((line.layout.string.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.lineBreakMode, .byTruncatingMiddle)
+    }
+
+    func testTheComposersBarNamesIt() {
+        let bar = ComposerReplyBar()
+        let name = { (id: String) in id == "olga" ? "Olga" : nil }
+        bar.show(answering: message("m", seq: 1, author: "olga"), references: References(), name: name)
+        XCTAssertEqual(bar.content?.title, "Replying to Olga (with AI)")
+        bar.show(answering: message("m", seq: 1, author: "olga", ai: false), references: References(), name: name)
+        XCTAssertEqual(bar.content?.title, "Replying to Olga")
+        bar.show(forwarding: MessageForward(message("m", seq: 1, author: "olga"), isPublic: false), references: References(), name: name)
+        XCTAssertEqual(bar.content?.title, "Forwarding from Olga (with AI)")
+        // Who wrote it first is named, so theirs is the mark that counts.
+        let typed = message("m", seq: 1, author: "steve", from: .init(authorUserId: "olga", createdAt: 1))
+        bar.show(forwarding: MessageForward(typed, isPublic: false), references: References(), name: name)
+        XCTAssertEqual(bar.content?.title, "Forwarding from Olga")
     }
 }
 

@@ -162,7 +162,7 @@ enum ChannelChat {
     nonisolated static func quote(_ id: String, _ original: MessagingWire.Message?, references: References = References()) -> ChatItem.ReplyQuote {
         guard let original else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: "") }
         guard original.status == .active else { return ChatItem.ReplyQuote(messageId: id, author: nil, text: Strings.Messaging.deletedMessage, deleted: true) }
-        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, text: excerpt(original, references: references),
+        return ChatItem.ReplyQuote(messageId: id, author: original.authorUserId, byAgent: original.isAgent, withAI: original.viaAgent != nil, text: excerpt(original, references: references),
                                    media: MessageExcerpt.thumbnail(original).map(media))
     }
 
