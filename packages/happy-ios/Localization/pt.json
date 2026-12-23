@@ -3012,6 +3012,8 @@
   "native.scanner.close": "Fechar",
   "native.scan.notHappyTitle": "Não é um código do Happy",
   "native.scan.notHappy": "No computador, abra o Happy, escolha Vincular app para celular e escaneie o código que ele mostrar.",
+  "native.scan.downloadCodeTitle": "Você já tem o Happy",
+  "native.scan.downloadCode": "Este código serve para baixar o app. No computador, clique em “Mostrar QR de pareamento” e escaneie o código que aparecer. Se você não vir esse botão, siga os passos ao lado deste código.",
   "native.scan.alreadyUsedTitle": "Código já usado",
   "native.scan.alreadyUsed": "Este código já foi usado ou expirou. Mostre um novo no computador e escaneie de novo.",
   "native.scan.deviceNeedsAccountTitle": "Nenhuma conta para compartilhar",

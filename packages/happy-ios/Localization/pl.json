@@ -3063,6 +3063,8 @@
   "native.scanner.close": "Zamknij",
   "native.scan.notHappyTitle": "To nie jest kod Happy",
   "native.scan.notHappy": "Na komputerze otwórz Happy, wybierz Link Mobile App i zeskanuj wyświetlony kod.",
+  "native.scan.downloadCodeTitle": "Masz już Happy",
+  "native.scan.downloadCode": "Ten kod służy do pobrania aplikacji. Na komputerze kliknij „Pokaż kod QR parowania” i zeskanuj wyświetlony kod. Jeśli nie widzisz tego przycisku, wykonaj kroki podane obok tego kodu.",
   "native.scan.alreadyUsedTitle": "Kod został już użyty",
   "native.scan.alreadyUsed": "Ten kod został już użyty albo wygasł. Wyświetl nowy na komputerze i zeskanuj go ponownie.",
   "native.scan.deviceNeedsAccountTitle": "Brak konta do udostępnienia",

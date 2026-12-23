@@ -6630,6 +6630,8 @@
     "t": "On your computer, open Happy and choose Link Mobile App, then scan the code it shows.",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."
   },
+  "native.scan.downloadCodeTitle": "You already have Happy",
+  "native.scan.downloadCode": "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this code.",
   "native.scan.alreadyUsedTitle": {
     "t": "Code already used",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."

@@ -2923,6 +2923,8 @@
   "native.scanner.close": "关闭",
   "native.scan.notHappyTitle": "不是 Happy 代码",
   "native.scan.notHappy": "在电脑上打开 Happy 并选择“Link Mobile App”，然后扫描它显示的代码。",
+  "native.scan.downloadCodeTitle": "你已经有 Happy 了",
+  "native.scan.downloadCode": "此代码用于下载 App。请在电脑上点按“显示配对二维码”，然后扫描它显示的代码。如果没有看到该按钮，请按照此代码旁边的步骤操作。",
   "native.scan.alreadyUsedTitle": "代码已被使用",
   "native.scan.alreadyUsed": "此代码已被使用或已过期。请在电脑上显示新的代码并重新扫描。",
   "native.scan.deviceNeedsAccountTitle": "没有可共享的账户",

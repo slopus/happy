@@ -4808,6 +4808,8 @@ extension FrenchText {
     public var native_scanner_close: String { "Fermer" }
     public var native_scan_notHappyTitle: String { "Ce n’est pas un code Happy" }
     public var native_scan_notHappy: String { "Sur votre ordinateur, ouvrez Happy et choisissez « Link Mobile App », puis scannez le code affiché." }
+    public var native_scan_downloadCodeTitle: String { "Vous avez déjà Happy" }
+    public var native_scan_downloadCode: String { "Ce code sert à télécharger l’app. Sur votre ordinateur, cliquez sur « Afficher le QR d’association » et scannez le code affiché. Si vous ne voyez pas ce bouton, suivez les étapes à côté de ce code." }
     public var native_scan_alreadyUsedTitle: String { "Code déjà utilisé" }
     public var native_scan_alreadyUsed: String { "Ce code a déjà été utilisé ou a expiré. Affichez-en un nouveau sur votre ordinateur et scannez-le de nouveau." }
     public var native_scan_deviceNeedsAccountTitle: String { "Aucun compte à partager" }

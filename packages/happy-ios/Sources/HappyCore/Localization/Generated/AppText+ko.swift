@@ -4808,6 +4808,8 @@ extension KoreanText {
     public var native_scanner_close: String { "닫기" }
     public var native_scan_notHappyTitle: String { "Happy 코드가 아닙니다" }
     public var native_scan_notHappy: String { "컴퓨터에서 Happy를 열고 Link Mobile App을 선택한 다음, 표시되는 코드를 스캔하십시오." }
+    public var native_scan_downloadCodeTitle: String { "이미 Happy가 있습니다" }
+    public var native_scan_downloadCode: String { "이 코드는 앱을 다운로드하기 위한 코드입니다. 컴퓨터에서 ‘페어링 QR 보기’를 클릭한 다음, 표시되는 코드를 스캔하십시오. 이 버튼이 보이지 않으면 이 코드 옆의 단계를 따르십시오." }
     public var native_scan_alreadyUsedTitle: String { "이미 사용된 코드" }
     public var native_scan_alreadyUsed: String { "이 코드는 이미 사용되었거나 만료되었습니다. 컴퓨터에 새 코드를 표시하고 다시 스캔하십시오." }
     public var native_scan_deviceNeedsAccountTitle: String { "공유할 계정 없음" }

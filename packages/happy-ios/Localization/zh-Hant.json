@@ -2923,6 +2923,8 @@
   "native.scanner.close": "關閉",
   "native.scan.notHappyTitle": "不是 Happy 代碼",
   "native.scan.notHappy": "請在電腦上開啟 Happy 並選擇「連結行動 App」，然後掃描它顯示的代碼。",
+  "native.scan.downloadCodeTitle": "你已經有 Happy 了",
+  "native.scan.downloadCode": "此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。",
   "native.scan.alreadyUsedTitle": "代碼已使用過",
   "native.scan.alreadyUsed": "此代碼已被使用或已過期。請在電腦上顯示新的代碼，然後重新掃描。",
   "native.scan.deviceNeedsAccountTitle": "沒有可共用的帳戶",

@@ -4808,6 +4808,8 @@ extension SpanishText {
     public var native_scanner_close: String { "Cerrar" }
     public var native_scan_notHappyTitle: String { "No es un código de Happy" }
     public var native_scan_notHappy: String { "En tu ordenador, abre Happy, elige Link Mobile App y escanea el código que aparece." }
+    public var native_scan_downloadCodeTitle: String { "Ya tienes Happy" }
+    public var native_scan_downloadCode: String { "Este código sirve para descargar la app. En tu ordenador, haz clic en «Mostrar QR de vinculación» y escanea el código que aparece. Si no ves ese botón, sigue los pasos que hay junto a este código." }
     public var native_scan_alreadyUsedTitle: String { "Código ya utilizado" }
     public var native_scan_alreadyUsed: String { "Este código ya se usó o ha caducado. Muestra uno nuevo en tu ordenador y escanéalo de nuevo." }
     public var native_scan_deviceNeedsAccountTitle: String { "No hay cuenta que compartir" }

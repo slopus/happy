@@ -4808,6 +4808,8 @@ extension PolishText {
     public var native_scanner_close: String { "Zamknij" }
     public var native_scan_notHappyTitle: String { "To nie jest kod Happy" }
     public var native_scan_notHappy: String { "Na komputerze otwórz Happy, wybierz Link Mobile App i zeskanuj wyświetlony kod." }
+    public var native_scan_downloadCodeTitle: String { "Masz już Happy" }
+    public var native_scan_downloadCode: String { "Ten kod służy do pobrania aplikacji. Na komputerze kliknij „Pokaż kod QR parowania” i zeskanuj wyświetlony kod. Jeśli nie widzisz tego przycisku, wykonaj kroki podane obok tego kodu." }
     public var native_scan_alreadyUsedTitle: String { "Kod został już użyty" }
     public var native_scan_alreadyUsed: String { "Ten kod został już użyty albo wygasł. Wyświetl nowy na komputerze i zeskanuj go ponownie." }
     public var native_scan_deviceNeedsAccountTitle: String { "Brak konta do udostępnienia" }

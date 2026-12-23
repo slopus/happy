@@ -2964,6 +2964,8 @@
   "native.scanner.close": "Schließen",
   "native.scan.notHappyTitle": "Kein Happy-Code",
   "native.scan.notHappy": "Öffne auf deinem Computer Happy, wähle „Link Mobile App“ und scanne den angezeigten Code.",
+  "native.scan.downloadCodeTitle": "Du hast Happy bereits",
+  "native.scan.downloadCode": "Mit diesem Code lädst du die App herunter. Klicke auf deinem Computer auf „Kopplungs-QR anzeigen“ und scanne den angezeigten Code. Wenn du diese Schaltfläche nicht siehst, folge den Schritten neben diesem Code.",
   "native.scan.alreadyUsedTitle": "Code bereits verwendet",
   "native.scan.alreadyUsed": "Dieser Code wurde bereits verwendet oder ist abgelaufen. Lass auf deinem Computer einen neuen anzeigen und scanne ihn erneut.",
   "native.scan.deviceNeedsAccountTitle": "Kein Konto zum Teilen",

@@ -3070,6 +3070,8 @@
   "native.scanner.close": "Закрыть",
   "native.scan.notHappyTitle": "Это не код Happy",
   "native.scan.notHappy": "На компьютере откройте Happy, выберите Link Mobile App и отсканируйте показанный код.",
+  "native.scan.downloadCodeTitle": "Happy у вас уже есть",
+  "native.scan.downloadCode": "Этот код нужен, чтобы скачать приложение. На компьютере нажмите «Показать QR-код» и отсканируйте показанный код. Если такой кнопки нет, следуйте шагам рядом с этим кодом.",
   "native.scan.alreadyUsedTitle": "Код уже использован",
   "native.scan.alreadyUsed": "Этот код уже использован или истёк. Покажите новый на компьютере и отсканируйте снова.",
   "native.scan.deviceNeedsAccountTitle": "Нет аккаунта для передачи",

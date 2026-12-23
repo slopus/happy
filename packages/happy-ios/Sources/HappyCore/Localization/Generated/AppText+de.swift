@@ -4808,6 +4808,8 @@ extension GermanText {
     public var native_scanner_close: String { "Schließen" }
     public var native_scan_notHappyTitle: String { "Kein Happy-Code" }
     public var native_scan_notHappy: String { "Öffne auf deinem Computer Happy, wähle „Link Mobile App“ und scanne den angezeigten Code." }
+    public var native_scan_downloadCodeTitle: String { "Du hast Happy bereits" }
+    public var native_scan_downloadCode: String { "Mit diesem Code lädst du die App herunter. Klicke auf deinem Computer auf „Kopplungs-QR anzeigen“ und scanne den angezeigten Code. Wenn du diese Schaltfläche nicht siehst, folge den Schritten neben diesem Code." }
     public var native_scan_alreadyUsedTitle: String { "Code bereits verwendet" }
     public var native_scan_alreadyUsed: String { "Dieser Code wurde bereits verwendet oder ist abgelaufen. Lass auf deinem Computer einen neuen anzeigen und scanne ihn erneut." }
     public var native_scan_deviceNeedsAccountTitle: String { "Kein Konto zum Teilen" }
