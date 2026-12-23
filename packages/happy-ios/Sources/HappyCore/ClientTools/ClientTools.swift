@@ -25,7 +25,7 @@ public enum ClientTools {
         description: { _ in "What the person has on screen in this app: its kind, its title, and its happy:// link when it has one." },
         inputSchema: { _ in schema([:]) },
         effect: .read, confirmation: .never,
-        question: { L.native_clientTools_question_getCurrentView }, title: { L.native_clientTools_title_getCurrentView },
+        question: { L.native_clientTools_question_getCurrentView }, note: { L.native_clientTools_note_getCurrentView }, title: { L.native_clientTools_title_getCurrentView },
         details: { (_: None) in [] },
         run: { (_: None, host) in try await host.currentView().json }
     )
@@ -66,7 +66,7 @@ public enum ClientTools {
     private static let createDraft = ClientTool(
         "create_draft",
         description: { _ in
-            "Puts text in the message composer of a conversation, or of a new task without agentId, and shows it for the person to edit and send. It is added after a draft already there and is never sent."
+            "Puts text in the message composer of a conversation, or of a new task without agentId, and shows it for the person to edit and send. It is added after a draft already there and is never sent. When `shown` is false in the result, the text is saved but not on screen yet: don't tell the person it is."
         },
         inputSchema: { _ in
             schema(["text": string("The draft, in Markdown.", longest: longestDraft),
@@ -74,15 +74,15 @@ public enum ClientTools {
         },
         effect: .write, confirmation: .never,
         isOffered: { $0.writes },
-        question: { L.native_clientTools_question_createDraft }, title: { L.native_clientTools_title_createDraft },
+        question: { L.native_clientTools_question_createDraft }, note: { L.native_clientTools_note_createDraft }, title: { L.native_clientTools_title_createDraft },
         details: { (draft: Draft) in
             guard !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ClientToolError("The draft is empty.") }
             guard draft.text.count <= longestDraft else { throw ClientToolError("The draft is too long.") }
             return [.conversation(draft.agentId), .text(draft.text)]
         },
         run: { (draft: Draft, host) in
-            try await host.draft(draft.text, agentId: draft.agentId)
-            return .object(["done": .bool(true), "sent": .bool(false)])
+            let shown = try await host.draft(draft.text, agentId: draft.agentId)
+            return .object(["saved": .bool(true), "shown": .bool(shown), "sent": .bool(false)])
         }
     )
 
@@ -100,12 +100,17 @@ public enum ClientTools {
         }
     )
 
-    /// An https page, never one whose address hides its host behind a user name.
+    /// An https page by the address both shown and opened: all ASCII, its
+    /// host too, so no look-alike letter passes for another site, and no
+    /// user name that reads as one. Not a Happy Cloud invite, whose token
+    /// no browser should get.
     static func page(_ text: String) throws -> URL {
         guard text.count <= longestAddress, let url = URL(string: text), url.scheme?.lowercased() == "https",
-              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else {
-            throw ClientToolError("Only an https address without a user name or password can be opened.")
+              let host = url.host(percentEncoded: true), !host.isEmpty, !host.contains("%"), url.absoluteString.utf8.allSatisfy({ $0 < 128 }),
+              url.user == nil, url.password == nil else {
+            throw ClientToolError("Only a full https address without a user name or password can be opened.")
         }
+        guard CloudInviteLink(url: url) == nil else { throw ClientToolError("Only the person can open a Happy Cloud invite.") }
         return url
     }
 

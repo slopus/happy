@@ -12,6 +12,7 @@ import UIKit
 final class ClientToolScreens: ClientToolHost {
     let session: Session
     private weak var shell: ShellViewController?
+    private weak var window: UIWindow?
     private let openLink: (HappyLink) -> Void
     private let prompts = ClientToolPrompts()
     private var presenter: ClientToolPromptPresenter?
@@ -20,11 +21,12 @@ final class ClientToolScreens: ClientToolHost {
     private var last: Task<Void, Never>?
 
     /// `openLink` opens a link of this server's as one from outside opens.
-    init(session: Session, shell: ShellViewController, environment: UserEnvironmentSource?, openLink: @escaping (HappyLink) -> Void) {
+    init(session: Session, shell: ShellViewController, window: UIWindow, environment: UserEnvironmentSource?, openLink: @escaping (HappyLink) -> Void) {
         self.session = session
         self.shell = shell
+        self.window = window
         self.openLink = openLink
-        presenter = ClientToolPromptPresenter(host: { [weak shell] in shell?.viewIfLoaded?.window }, answered: { [weak self] callId, answer in
+        presenter = ClientToolPromptPresenter(host: { [weak window] in window }, answered: { [weak self] callId, answer in
             self?.prompts.answer(callId, answer.wire)
         })
         prompts.show = { [weak self] prompt in
@@ -75,9 +77,11 @@ final class ClientToolScreens: ClientToolHost {
         after { [store = session.engine.clientTools] host in await store.update(scope, for: host) }
     }
 
-    /// This server's screens, once they are the ones in the window.
+    /// This server's screens, while the app shows them. Asked of the app's
+    /// window, not of the shell's view, which leaves it under a full-screen
+    /// page.
     private func place() throws -> (shell: ShellViewController, home: AgentHomeViewController) {
-        guard let shell, shell.viewIfLoaded?.window != nil, UIApplication.shared.applicationState == .active,
+        guard let shell, shell.isViewLoaded, window?.windowScene != nil, UIApplication.shared.applicationState == .active,
               let home = shell.agentHome, home.connectionID == session.accountID else { throw ClientToolError.away }
         return (shell, home)
     }
@@ -101,7 +105,7 @@ final class ClientToolScreens: ClientToolHost {
     // MARK: Asking
 
     func confirm(_ prompt: ClientToolPrompt) async -> ClientToolAnswer? {
-        guard shell?.viewIfLoaded?.window != nil else { return nil }
+        guard window?.windowScene != nil else { return nil }
         return await prompts.ask(prompt)
     }
 
@@ -112,17 +116,17 @@ final class ClientToolScreens: ClientToolHost {
             case .address(let address): .init(label: Text.address, value: address, isAddress: true)
             case .link(let link):
                 if let name = name(of: link) { .init(label: Text.link, value: name + "\n" + link) } else { .init(label: Text.link, value: link, isAddress: true) }
-            case .tab(let id): .init(label: Text.section, value: tabs.first { $0.id == id }?.label ?? id)
-            case .conversation(let agentId): .init(label: Text.draftFor, value: agentId.map(title) ?? Text.newTask)
+            case .tab(let id): .init(label: Text.tab, value: tabs.first { $0.id == id }?.label ?? id)
+            case .conversation(let agentId): .init(label: Text.conversation, value: agentId.map(title) ?? Text.newTask)
             case .text(let text): .init(label: Text.text, value: text)
             }
         }
-        return ClientToolPromptContent(callId: prompt.callId, question: prompt.question, rows: [.init(label: Text.conversation, value: title(prompt.agentId))] + rows,
-                                       attended: prompt.attended)
+        return ClientToolPromptContent(callId: prompt.callId, question: prompt.question, rows: [.init(label: Text.askedIn, value: title(prompt.agentId))] + rows,
+                                       note: prompt.note, attended: prompt.attended)
     }
 
     /// The conversation by the app's own title for it.
-    private func title(_ agentId: String) -> String { known(agentId) ?? Strings.ClientTools.unknownConversation }
+    private func title(_ agentId: String) -> String { known(agentId) ?? Strings.ClientTools.untitledConversation }
 
     private func known(_ agentId: String) -> String? {
         if let row = session.home.allRows.first(where: { $0.agentId == agentId }) { return row.label.isEmpty ? Strings.untitled : row.label }
@@ -215,7 +219,12 @@ final class ClientToolScreens: ClientToolHost {
 
     /// The conversation on screen: the one open already, else a new screen of it.
     @discardableResult
-    private func show(conversation agentId: String, in shell: ShellViewController, prefill: ChatPrefill? = nil) async throws -> ChatViewController {
+    private func show(conversation agentId: String, in shell: ShellViewController) async throws -> ChatViewController {
+        try await show(conversation: agentId, in: shell, prefill: nil).chat
+    }
+
+    /// `show`, with `prefill` in its composer; whether it is there to see.
+    private func show(conversation agentId: String, in shell: ShellViewController, prefill: ChatPrefill?) async throws -> (chat: ChatViewController, shown: Bool) {
         guard let title = known(agentId) else { throw ClientToolError("There is no such conversation here.") }
         let navigation: UINavigationController = shell.isExpanded ? shell.main : shell.phone
         if let open = navigation.viewControllers.last(where: { ($0 as? ChatViewController)?.shownAgentId == agentId }) as? ChatViewController {
@@ -224,22 +233,24 @@ final class ClientToolScreens: ClientToolHost {
                 await CallScreens.settle(navigation.transitionCoordinator)
             }
             if let prefill { open.append(prefill) }
-            return open
+            return (open, true)
         }
         let row = session.home.allRows.first { $0.agentId == agentId }
         let chat = ChatViewController(session: session, agentId: agentId, title: title, spaceId: row?.spaceId, intro: nil, prefill: prefill)
         chat.startsWriting = prefill != nil
-        try await show(chat, in: shell, prefilled: prefill != nil)
-        return chat
+        return (chat, try await show(chat, in: shell, prefill: prefill))
     }
 
-    /// Pushed; with a prefill, once it is in the composer.
-    private func show(_ chat: ChatViewController, in shell: ShellViewController, prefilled: Bool) async throws {
-        chat.keepsPrefill = prefilled
+    /// Pushed; with a prefill, once it is in the composer. A composer not
+    /// ready in time finds it in its draft: false.
+    private func show(_ chat: ChatViewController, in shell: ShellViewController, prefill: ChatPrefill?) async throws -> Bool {
+        chat.keepsPrefill = prefill != nil
         await CallScreens.place(chat, in: shell) { _ in false }
-        guard prefilled else { return }
+        guard let prefill else { return true }
         for _ in 0..<100 where !chat.prefilled { try await Task.sleep(for: .milliseconds(50)) }
-        guard chat.prefilled else { throw ClientToolError("The conversation opened, but its composer was not ready, so the draft was not added.") }
+        if chat.prefilled { return true }
+        await session.drafts.append(prefill, toAgent: chat.shownAgentId, at: Date().timeIntervalSince1970 * 1_000)
+        return chat.prefilled
     }
 
     func select(tab: String) async throws {
@@ -268,21 +279,23 @@ final class ClientToolScreens: ClientToolHost {
         await CallScreens.settle(shell.stackTransition)
     }
 
-    func draft(_ text: String, agentId: String?) async throws {
+    func draft(_ text: String, agentId: String?) async throws -> Bool {
         guard session.gate.allows(.contentWrite) else { throw ClientToolError("The person's role can't write to agents here.") }
         let prefill = ChatPrefill(prefix: text, appends: true)
         if let agentId {
             guard known(agentId) != nil else { throw ClientToolError("There is no such conversation here.") }
             let (shell, _) = try await clear()
-            try await show(conversation: agentId, in: shell, prefill: prefill)
-            return
+            return try await show(conversation: agentId, in: shell, prefill: prefill).shown
         }
         let (shell, _) = try await clear()
         // Compose open already: what is written there is the new task's draft.
-        if let compose = shell.topViewController as? ChatViewController, compose.unmadeChoice != nil { return compose.append(prefill) }
+        if let compose = shell.topViewController as? ChatViewController, compose.unmadeChoice != nil {
+            compose.append(prefill)
+            return true
+        }
         let task = await session.store.newTask(drafts: session.drafts)
         try Task.checkCancellation()
-        try await show(NewWork.chat(session, task: task, prefill: prefill), in: shell, prefilled: true)
+        return try await show(NewWork.chat(session, task: task, prefill: prefill), in: shell, prefill: prefill)
     }
 
     func open(page: URL) async throws {

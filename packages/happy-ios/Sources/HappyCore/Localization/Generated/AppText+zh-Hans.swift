@@ -5597,34 +5597,34 @@ extension SimplifiedChineseText {
     public var native_vaults_selected: String { "已选择" }
     public var native_vaults_settingsLoading: String { "正在读取设置…" }
     public var native_vaults_saveFailed: String { "无法保存设置。" }
-    public var native_clientTools_question_getCurrentView: String { "告诉智能体你屏幕上的内容？" }
-    public var native_clientTools_question_openLink: String { "打开此链接？" }
-    public var native_clientTools_question_switchTab: String { "切换到此版块？" }
-    public var native_clientTools_question_createDraft: String { "将此草稿放入输入框？" }
-    public var native_clientTools_question_openWebPage: String { "打开此网页？" }
+    public var native_clientTools_question_getCurrentView: String { "允许智能体查看屏幕内容吗？" }
+    public var native_clientTools_question_openLink: String { "在 Happy 中打开吗？" }
+    public var native_clientTools_question_switchTab: String { "切换到此标签页吗？" }
+    public var native_clientTools_question_createDraft: String { "添加到草稿吗？" }
+    public var native_clientTools_question_openWebPage: String { "打开此网页吗？" }
+    public var native_clientTools_note_getCurrentView: String { "智能体会得知页面的类型、标题和链接。" }
+    public var native_clientTools_note_createDraft: String { "在你发送之前，不会发送任何内容。" }
     public var native_clientTools_title_getCurrentView: String { "查看屏幕内容" }
-    public var native_clientTools_title_openLink: String { "打开链接" }
-    public var native_clientTools_title_switchTab: String { "切换版块" }
-    public var native_clientTools_title_createDraft: String { "撰写草稿" }
+    public var native_clientTools_title_openLink: String { "在 Happy 中打开页面" }
+    public var native_clientTools_title_switchTab: String { "切换标签页" }
+    public var native_clientTools_title_createDraft: String { "添加到草稿" }
     public var native_clientTools_title_openWebPage: String { "打开网页" }
+    public var native_clientTools_askedIn: String { "请求来自对话" }
     public var native_clientTools_conversation: String { "对话" }
     public var native_clientTools_address: String { "地址" }
     public var native_clientTools_link: String { "链接" }
-    public var native_clientTools_section: String { "版块" }
-    public var native_clientTools_draftFor: String { "草稿对象" }
+    public var native_clientTools_tab: String { "标签页" }
     public var native_clientTools_text: String { "文本" }
     public var native_clientTools_newTask: String { "新任务" }
-    public var native_clientTools_unknownConversation: String { "未知对话" }
-    public var native_clientTools_unattended: String { "这不是由你启动的。“始终允许”仅适用于你自己启动的工作。" }
+    public var native_clientTools_untitledConversation: String { "无标题对话" }
+    public var native_clientTools_unattended: String { "这不是由你的消息发起的。" }
     public var native_clientTools_allowOnce: String { "允许一次" }
     public var native_clientTools_alwaysAllow: String { "始终允许" }
     public var native_clientTools_dontAllow: String { "不允许" }
-    public var native_clientTools_settings_title: String { "智能体操作" }
-    public var native_clientTools_settings_footer: String { "智能体在此应用中无需询问即可执行的操作，仅限此服务器上由你自己启动的工作。" }
-    public var native_clientTools_settings_empty: String { "暂无" }
-    public var native_clientTools_settings_emptyFooter: String { "你选择“始终允许”的操作会显示在这里。" }
-    public var native_clientTools_settings_revoke: String { "每次询问" }
-    public var native_clientTools_settings_revokeQuestion: String { "恢复为每次询问？" }
+    public var native_clientTools_settings_title: String { "智能体在此应用中的操作" }
+    public var native_clientTools_settings_allowed: String { "始终允许" }
+    public var native_clientTools_settings_empty: String { "尚未始终允许任何操作" }
+    public var native_clientTools_settings_footer: String { "关闭后，Happy 会再次询问你。即使在此允许，当智能体在没有你的消息的情况下操作时，Happy 仍会询问。" }
     public var native_viewers_title: String { "查看者" }
     public var native_viewers_someone: String { "某人" }
     public func native_viewers_badge(minutes: Int) -> String {

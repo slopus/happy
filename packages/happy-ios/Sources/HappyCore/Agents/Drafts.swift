@@ -81,6 +81,13 @@ public actor Drafts {
         keep(key, draft)
     }
 
+    /// `prefill` goes into the agent conversation's draft as it would on
+    /// its composer, to be sent to the computer when the conversation opens.
+    public func append(_ prefill: ChatPrefill, toAgent agentId: String, at time: Double) {
+        let held = loaded()[agentId]
+        keep(agentId, Draft(text: prefill.applied(to: held?.text ?? "").text, updatedAt: max(time, (held?.updatedAt ?? 0) + 1), synced: false))
+    }
+
     /// The message waiting over an agent conversation's composer, in place
     /// of any other. Beside its draft, not in it: the computer has the
     /// draft's text, and this phone alone the forward.

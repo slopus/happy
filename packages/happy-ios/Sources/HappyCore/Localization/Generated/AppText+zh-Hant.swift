@@ -5597,34 +5597,34 @@ extension TraditionalChineseText {
     public var native_vaults_selected: String { "已選取" }
     public var native_vaults_settingsLoading: String { "正在讀取設定…" }
     public var native_vaults_saveFailed: String { "無法儲存設定。" }
-    public var native_clientTools_question_getCurrentView: String { "告訴智慧代理你螢幕上的內容？" }
-    public var native_clientTools_question_openLink: String { "開啟此連結？" }
-    public var native_clientTools_question_switchTab: String { "切換到此版塊？" }
-    public var native_clientTools_question_createDraft: String { "將此草稿放入輸入框？" }
-    public var native_clientTools_question_openWebPage: String { "開啟此網頁？" }
+    public var native_clientTools_question_getCurrentView: String { "允許代理程式查看螢幕內容嗎？" }
+    public var native_clientTools_question_openLink: String { "在 Happy 中開啟嗎？" }
+    public var native_clientTools_question_switchTab: String { "切換到此分頁嗎？" }
+    public var native_clientTools_question_createDraft: String { "加入草稿嗎？" }
+    public var native_clientTools_question_openWebPage: String { "開啟此網頁嗎？" }
+    public var native_clientTools_note_getCurrentView: String { "代理程式會得知頁面的類型、標題和連結。" }
+    public var native_clientTools_note_createDraft: String { "在你傳送之前，不會傳送任何內容。" }
     public var native_clientTools_title_getCurrentView: String { "查看螢幕內容" }
-    public var native_clientTools_title_openLink: String { "開啟連結" }
-    public var native_clientTools_title_switchTab: String { "切換版塊" }
-    public var native_clientTools_title_createDraft: String { "撰寫草稿" }
+    public var native_clientTools_title_openLink: String { "在 Happy 中開啟頁面" }
+    public var native_clientTools_title_switchTab: String { "切換分頁" }
+    public var native_clientTools_title_createDraft: String { "加入草稿" }
     public var native_clientTools_title_openWebPage: String { "開啟網頁" }
+    public var native_clientTools_askedIn: String { "請求來自對話" }
     public var native_clientTools_conversation: String { "對話" }
-    public var native_clientTools_address: String { "地址" }
+    public var native_clientTools_address: String { "網址" }
     public var native_clientTools_link: String { "連結" }
-    public var native_clientTools_section: String { "版塊" }
-    public var native_clientTools_draftFor: String { "草稿對象" }
+    public var native_clientTools_tab: String { "分頁" }
     public var native_clientTools_text: String { "文字" }
     public var native_clientTools_newTask: String { "新任務" }
-    public var native_clientTools_unknownConversation: String { "未知對話" }
-    public var native_clientTools_unattended: String { "這不是由你啟動的。「一律允許」僅適用於你自己啟動的工作。" }
+    public var native_clientTools_untitledConversation: String { "未命名的對話" }
+    public var native_clientTools_unattended: String { "這不是由你的訊息發起的。" }
     public var native_clientTools_allowOnce: String { "允許一次" }
     public var native_clientTools_alwaysAllow: String { "一律允許" }
     public var native_clientTools_dontAllow: String { "不允許" }
-    public var native_clientTools_settings_title: String { "智慧代理操作" }
-    public var native_clientTools_settings_footer: String { "智慧代理在此 App 中無需詢問即可執行的操作，僅限此伺服器上由你自己啟動的工作。" }
-    public var native_clientTools_settings_empty: String { "尚無項目" }
-    public var native_clientTools_settings_emptyFooter: String { "你選擇「一律允許」的操作會顯示在這裡。" }
-    public var native_clientTools_settings_revoke: String { "每次詢問" }
-    public var native_clientTools_settings_revokeQuestion: String { "恢復為每次詢問？" }
+    public var native_clientTools_settings_title: String { "代理程式在此應用程式中的操作" }
+    public var native_clientTools_settings_allowed: String { "一律允許" }
+    public var native_clientTools_settings_empty: String { "尚未一律允許任何操作" }
+    public var native_clientTools_settings_footer: String { "關閉後，Happy 會再次詢問你。即使在此允許，當代理程式在沒有你的訊息的情況下操作時，Happy 仍會詢問。" }
     public var native_viewers_title: String { "檢視者" }
     public var native_viewers_someone: String { "某人" }
     public func native_viewers_badge(minutes: Int) -> String {

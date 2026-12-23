@@ -5597,34 +5597,34 @@ extension FrenchText {
     public var native_vaults_selected: String { "Sélectionné" }
     public var native_vaults_settingsLoading: String { "Lecture des réglages…" }
     public var native_vaults_saveFailed: String { "Impossible d’enregistrer les réglages." }
-    public var native_clientTools_question_getCurrentView: String { "Dire à l’agent ce qui est à l’écran ?" }
-    public var native_clientTools_question_openLink: String { "Ouvrir ce lien ?" }
-    public var native_clientTools_question_switchTab: String { "Passer à cette section ?" }
-    public var native_clientTools_question_createDraft: String { "Mettre ce brouillon dans le champ de message ?" }
+    public var native_clientTools_question_getCurrentView: String { "Laisser l’agent voir ce qui est à l’écran ?" }
+    public var native_clientTools_question_openLink: String { "Ouvrir ceci dans Happy ?" }
+    public var native_clientTools_question_switchTab: String { "Passer à cet onglet ?" }
+    public var native_clientTools_question_createDraft: String { "Ajouter ceci à un brouillon ?" }
     public var native_clientTools_question_openWebPage: String { "Ouvrir cette page web ?" }
+    public var native_clientTools_note_getCurrentView: String { "L’agent reçoit le type de page, son titre et son lien." }
+    public var native_clientTools_note_createDraft: String { "Rien n’est envoyé tant que vous ne l’envoyez pas." }
     public var native_clientTools_title_getCurrentView: String { "Voir ce qui est à l’écran" }
-    public var native_clientTools_title_openLink: String { "Ouvrir des liens" }
-    public var native_clientTools_title_switchTab: String { "Changer de section" }
-    public var native_clientTools_title_createDraft: String { "Écrire des brouillons" }
+    public var native_clientTools_title_openLink: String { "Ouvrir des pages dans Happy" }
+    public var native_clientTools_title_switchTab: String { "Changer d’onglet" }
+    public var native_clientTools_title_createDraft: String { "Ajouter à un brouillon" }
     public var native_clientTools_title_openWebPage: String { "Ouvrir des pages web" }
+    public var native_clientTools_askedIn: String { "Demandé dans" }
     public var native_clientTools_conversation: String { "Conversation" }
     public var native_clientTools_address: String { "Adresse" }
     public var native_clientTools_link: String { "Lien" }
-    public var native_clientTools_section: String { "Section" }
-    public var native_clientTools_draftFor: String { "Brouillon pour" }
+    public var native_clientTools_tab: String { "Onglet" }
     public var native_clientTools_text: String { "Texte" }
     public var native_clientTools_newTask: String { "Nouvelle tâche" }
-    public var native_clientTools_unknownConversation: String { "Conversation inconnue" }
-    public var native_clientTools_unattended: String { "Vous n’avez pas lancé ceci. « Toujours autoriser » ne couvre que ce que vous lancez vous-même." }
+    public var native_clientTools_untitledConversation: String { "Conversation sans titre" }
+    public var native_clientTools_unattended: String { "Ceci n’a pas été lancé par un message de votre part." }
     public var native_clientTools_allowOnce: String { "Autoriser une fois" }
     public var native_clientTools_alwaysAllow: String { "Toujours autoriser" }
     public var native_clientTools_dontAllow: String { "Ne pas autoriser" }
-    public var native_clientTools_settings_title: String { "Actions des agents" }
-    public var native_clientTools_settings_footer: String { "Ce que les agents peuvent faire dans cette app sans demander, sur ce serveur et seulement dans le travail que vous lancez vous-même." }
-    public var native_clientTools_settings_empty: String { "Rien pour l’instant" }
-    public var native_clientTools_settings_emptyFooter: String { "Les actions pour lesquelles vous choisissez « Toujours autoriser » apparaîtront ici." }
-    public var native_clientTools_settings_revoke: String { "Demander à chaque fois" }
-    public var native_clientTools_settings_revokeQuestion: String { "Redemander à chaque fois ?" }
+    public var native_clientTools_settings_title: String { "Actions des agents dans cette app" }
+    public var native_clientTools_settings_allowed: String { "Toujours autorisé" }
+    public var native_clientTools_settings_empty: String { "Rien n’est toujours autorisé pour l’instant" }
+    public var native_clientTools_settings_footer: String { "Si vous en désactivez une, Happy vous redemandera. Même pour ce que vous autorisez ici, Happy demande toujours quand un agent agit sans message de votre part." }
     public var native_viewers_title: String { "Vu par" }
     public var native_viewers_someone: String { "Une personne" }
     public func native_viewers_badge(minutes: Int) -> String {

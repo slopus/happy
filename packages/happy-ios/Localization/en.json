@@ -8155,48 +8155,51 @@
   "native.vaults.settingsLoading": "Reading the settings…",
   "native.vaults.saveFailed": "The settings couldn’t be saved.",
   "native.clientTools.question.getCurrentView": {
-    "t": "Tell the agent what’s on your screen?",
+    "t": "Let the agent see what’s on screen?",
     "note": "The prompt when an agent asks what the person has on screen."
   },
-  "native.clientTools.question.openLink": "Open this link?",
-  "native.clientTools.question.switchTab": "Switch to this section?",
-  "native.clientTools.question.createDraft": "Put this draft in the composer?",
+  "native.clientTools.question.openLink": "Open this in Happy?",
+  "native.clientTools.question.switchTab": "Switch to this tab?",
+  "native.clientTools.question.createDraft": "Add this to a draft?",
   "native.clientTools.question.openWebPage": "Open this web page?",
+  "native.clientTools.note.getCurrentView": {
+    "t": "It is told the kind of page, its title and its link.",
+    "note": "Under that question. It: the agent."
+  },
+  "native.clientTools.note.createDraft": {
+    "t": "Nothing is sent until you send it.",
+    "note": "Under “Add this to a draft?”."
+  },
   "native.clientTools.title.getCurrentView": {
     "t": "See what’s on screen",
     "note": "Settings’ names of what agents may do in this app."
   },
-  "native.clientTools.title.openLink": "Open links",
-  "native.clientTools.title.switchTab": "Switch sections",
-  "native.clientTools.title.createDraft": "Write drafts",
+  "native.clientTools.title.openLink": "Open pages in Happy",
+  "native.clientTools.title.switchTab": "Switch tabs",
+  "native.clientTools.title.createDraft": "Add to a draft",
   "native.clientTools.title.openWebPage": "Open web pages",
+  "native.clientTools.askedIn": {
+    "t": "Asked in",
+    "note": "Label before the conversation whose agent asks."
+  },
   "native.clientTools.conversation": "Conversation",
   "native.clientTools.address": "Address",
   "native.clientTools.link": "Link",
-  "native.clientTools.section": "Section",
-  "native.clientTools.draftFor": {
-    "t": "Draft for",
-    "note": "Label before the conversation whose composer gets the draft."
-  },
+  "native.clientTools.tab": "Tab",
   "native.clientTools.text": "Text",
   "native.clientTools.newTask": "New task",
-  "native.clientTools.unknownConversation": "Unknown conversation",
+  "native.clientTools.untitledConversation": "Untitled conversation",
   "native.clientTools.unattended": {
-    "t": "You didn’t start this. “Always allow” covers only what you start yourself.",
+    "t": "This didn’t start with a message from you.",
     "note": "Under a request from a run the person did not start."
   },
   "native.clientTools.allowOnce": "Allow once",
   "native.clientTools.alwaysAllow": "Always allow",
   "native.clientTools.dontAllow": "Don’t allow",
-  "native.clientTools.settings.title": "Agent actions",
-  "native.clientTools.settings.footer": "What agents may do in this app without asking, on this server and only in work you start yourself.",
-  "native.clientTools.settings.empty": "Nothing yet",
-  "native.clientTools.settings.emptyFooter": "When you choose “Always allow” for an action, it appears here.",
-  "native.clientTools.settings.revoke": {
-    "t": "Ask every time",
-    "note": "The button that ends Always allow for one action."
-  },
-  "native.clientTools.settings.revokeQuestion": "Ask every time again?",
+  "native.clientTools.settings.title": "Agent actions in this app",
+  "native.clientTools.settings.allowed": "Always allowed",
+  "native.clientTools.settings.empty": "Nothing is always allowed yet",
+  "native.clientTools.settings.footer": "Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.",
   "native.viewers.title": "Viewers",
   "native.viewers.someone": "Someone",
   "native.viewers.badge": {

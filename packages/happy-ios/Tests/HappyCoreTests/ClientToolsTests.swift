@@ -117,7 +117,8 @@ private final class FakeScreens: ClientToolHost {
     func currentView() throws -> ClientToolView { done.append("view"); return ClientToolView(url: "happy://agents/a1", kind: "conversation", title: "Fix login") }
     func open(link: HappyLink) async throws { if let refusal { throw refusal }; done.append("link") }
     func select(tab: String) async throws { done.append("tab:\(tab)") }
-    func draft(_ text: String, agentId: String?) async throws { done.append("draft:\(agentId ?? "new"):\(text)") }
+    var showsDrafts = true
+    func draft(_ text: String, agentId: String?) async throws -> Bool { done.append("draft:\(agentId ?? "new"):\(text)"); return showsDrafts }
     func open(page: URL) async throws { done.append("page:\(page.absoluteString)") }
 
     var shown: ClientToolPrompt? { prompts.shown }
@@ -228,8 +229,8 @@ final class ClientToolsStoreTests: XCTestCase {
         await eventually("emptied") { await server.tools.last == [] }
     }
 
-    func testARefusedListWaitsForTheNextTickOrStream() async {
-        for status in [404, 409, 400] {
+    func testARefusedListWaitsForTheNextTickAChangeOrAStream() async {
+        for status in [404, 409, 400, 429] {
             let server = FakeToolServer(), screens = await FakeScreens(), device = device
             await server.refuseRegistrations(status)
             let store = makeStore(server, refresh: .milliseconds(200))
@@ -237,14 +238,71 @@ final class ClientToolsStoreTests: XCTestCase {
             await store.attach(screens, scope: scope) { device }
             await store.opened(hello("s1"))
             await eventually("asked") { await server.registrations.count == 1 }
-            // A change does not ask sooner.
+            // The same list again is refused again: nothing until the tick.
+            await store.attach(screens, scope: scope) { device }
+            await pause(60)
+            var count = await server.registrations.count
+            XCTAssertEqual(count, 1, "\(status)")
+            await eventually("the next tick") { await server.registrations.count == 2 }
+            // Another list may be taken: said at once.
             await store.update(ClientToolScope(tabs: []), for: screens)
             await pause(60)
-            let early = await server.registrations.count
-            XCTAssertEqual(early, 1, "\(status)")
+            count = await server.registrations.count
+            XCTAssertEqual(count, 3, "\(status)")
+            await store.closed()
             await server.refuseRegistrations(nil)
-            await eventually("the next tick") { await server.registrations.count >= 2 }
+            await store.opened(hello("s2"))
+            await pause(60)
+            let last = await server.registrations.last?.stream
+            XCTAssertEqual(last, "s2", "\(status)")
             await store.stop()
+        }
+    }
+
+    func testAServerInTroubleIsAskedAgainWithGrowingGaps() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        await server.refuseRegistrations(503)
+        let store = makeStore(server), device = device
+        await store.serve(true)
+        await store.attach(screens, scope: scope) { device }
+        await store.opened(hello("s1"))
+        // 10, 20, 40, 80, 160 ms…
+        await pause(120)
+        let count = await server.registrations.count
+        XCTAssertTrue((2...5).contains(count), "\(count)")
+        await server.refuseRegistrations(nil)
+        await eventually("registered") { await server.registrations.count > count }
+        await pause(400)
+        let settled = await server.registrations.count
+        await pause(100)
+        let later = await server.registrations.count
+        XCTAssertEqual(later, settled)
+    }
+
+    func testAPromptWhoseCancelWasMissedGoesOnceTheServerNoLongerListsIt() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        await store.frame("client_tool.call", data: await server.send(page("c1")))
+        await eventually("asked") { await screens.shown != nil }
+        await store.closed()
+        _ = await server.cancel("c1")
+        let still = await screens.shown?.callId
+        XCTAssertEqual(still, "c1")
+        await store.opened(hello("s2"))
+        await eventually("gone") { await screens.shown == nil }
+        let done = await screens.done
+        XCTAssertEqual(done, [])
+    }
+
+    func testADraftSaysWhetherItIsOnScreen() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        for (id, shown) in [("c1", true), ("c2", false)] {
+            await MainActor.run { screens.showsDrafts = shown }
+            await store.frame("client_tool.call", data: await server.send(ClientToolCall(id: id, agentId: "a1", tool: "create_draft", arguments: .object(["text": .string("Hi")]))))
+            await eventually("answered") { await server.outcome(id) != nil }
+            let outcome = await server.outcome(id)
+            XCTAssertEqual(outcome, .completed(.object(["saved": .bool(true), "shown": .bool(shown), "sent": .bool(false)])))
         }
     }
 
@@ -512,6 +570,7 @@ final class ClientToolsStoreTests: XCTestCase {
             ("open_web_page", .object(["url": .string("http://example.com")])),
             ("open_web_page", .object(["url": .string("https://bank.com@evil.com/")])),
             ("open_web_page", .object([:])),
+            ("open_web_page", .object(["url": .string("https://\(HappyCloud.join)/#token")])),
             ("open_link", .object(["url": .string("https://example.com")])),
             ("create_draft", .object(["text": .string("  ")])),
             ("open_window", .object([:])),
@@ -542,6 +601,29 @@ final class ClientToolsStoreTests: XCTestCase {
 }
 
 final class ClientToolRegistryTests: XCTestCase {
+    /// The address shown is the one opened, in ASCII.
+    func testAWebPagesAddressHidesNothing() throws {
+        XCTAssertEqual(try ClientTools.page("https://example.com/a?b=c#d").absoluteString, "https://example.com/a?b=c#d")
+        // A Cyrillic "a": in its ASCII form, or not at all.
+        if let page = try? ClientTools.page("https://\u{0430}pple.com/") { XCTAssertTrue(page.absoluteString.hasPrefix("https://xn--"), page.absoluteString) }
+        for bad in ["http://example.com", "https://a@example.com", "https://a:b@example.com", "https://", "example.com", "https://exa%6Dple.com/", "javascript:alert(1)",
+                    "https://\(HappyCloud.join)/#abc", "https://\(HappyCloud.web)/join#abc"] {
+            XCTAssertThrowsError(try ClientTools.page(bad), bad)
+        }
+    }
+
+    func testADraftSavedForAConversationNotReadyIsAddedOnce() async {
+        let drafts = Drafts(offline: nil), prefill = ChatPrefill(prefix: "Ship it.", appends: true)
+        await drafts.keep("a1", Draft(text: "Mine", updatedAt: 50, synced: true))
+        await drafts.append(prefill, toAgent: "a1", at: 10)
+        let kept = await drafts.draft("a1")
+        XCTAssertEqual(kept?.text, prefill.applied(to: "Mine").text)
+        XCTAssertEqual(kept?.updatedAt, 51)
+        XCTAssertEqual(kept?.synced, false)
+        // The composer, ready at last, finds it there and adds nothing.
+        XCTAssertEqual(prefill.applied(to: kept?.text ?? "").text, kept?.text)
+    }
+
     /// The server refuses the whole list for one bad tool.
     func testEveryToolFitsTheContract() throws {
         let scope = ClientToolScope(tabs: ["home", "inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets", "handbook", "memory", "files", "settings"]

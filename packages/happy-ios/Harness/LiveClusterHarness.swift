@@ -168,6 +168,8 @@ final class LiveClusterHarness {
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         self.account = account
+        // As the app names this phone, so what it sends and the tools it registers are one device's.
+        account.agentConnections.environment = UserEnvironmentSource(deviceId: { "live-harness" }, current: { .current(kind: .phone) })
         do {
             // Happy Cloud's own backend is happy-cluster: the server is named as a
             // cloud server is, so the app offers what it offers there (messaging).

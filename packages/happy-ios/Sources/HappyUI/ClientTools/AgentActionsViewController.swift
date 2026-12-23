@@ -3,7 +3,7 @@ import HappyCore
 import UIKit
 
 /// Settings › Privacy › Agent actions: what the person chose Always allow
-/// for on one server (`ClientToolPermissions`), each taken back with a tap.
+/// for on one server (`ClientToolPermissions`), each a switch that ends it.
 final class AgentActionsViewController: SettingsPageViewController {
     private let connection: String
     private let permissions: ClientToolPermissions
@@ -24,22 +24,15 @@ final class AgentActionsViewController: SettingsPageViewController {
     override func makeRows() -> [[SettingsRow]] {
         typealias Text = Strings.ClientTools
         let allowed = permissions.allowed(on: connection)
-        guard !allowed.isEmpty else {
-            return [[SettingsRow(id: "agent-actions-empty", title: Text.settingsEmpty, accessory: .none)].withFooter(Text.settingsEmptyFooter)]
-        }
-        let rows = allowed.map { name in
+        guard !allowed.isEmpty else { return [[SettingsRow(id: "agent-actions-empty", title: Text.settingsEmpty, accessory: .none)]] }
+        var rows = allowed.map { [connection, permissions] name in
             // A tool this version no longer has keeps its wire name, still to be taken back.
-            let title = ClientTools.named(name)?.title() ?? name
-            return SettingsRow(id: "agent-action-\(name)", title: title, accessory: .none, action: { [weak self] in self?.revoke(name, title: title) })
+            SettingsRow(id: "agent-action-\(name)", title: ClientTools.named(name)?.title() ?? name, accessory: .toggle, isOn: true, toggled: { on in
+                if !on { permissions.revoke(name, on: connection) }
+            })
         }
+        rows[0].header = Text.settingsAllowed
         return [rows.withFooter(Text.settingsFooter)]
-    }
-
-    private func revoke(_ name: String, title: String) {
-        Task {
-            guard await Alerts.confirm(Strings.ClientTools.revokeQuestion, title, confirmTitle: Strings.ClientTools.revoke, on: self) else { return }
-            permissions.revoke(name, on: connection)
-        }
     }
 }
 #endif

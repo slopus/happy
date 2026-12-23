@@ -10216,46 +10216,52 @@ public protocol AppText: Sendable {
     var native_vaults_settingsLoading: String { get }
     /// native.vaults.saveFailed: The settings couldn’t be saved.
     var native_vaults_saveFailed: String { get }
-    /// native.clientTools.question.getCurrentView: Tell the agent what’s on your screen?
+    /// native.clientTools.question.getCurrentView: Let the agent see what’s on screen?
     /// - Note: The prompt when an agent asks what the person has on screen.
     var native_clientTools_question_getCurrentView: String { get }
-    /// native.clientTools.question.openLink: Open this link?
+    /// native.clientTools.question.openLink: Open this in Happy?
     var native_clientTools_question_openLink: String { get }
-    /// native.clientTools.question.switchTab: Switch to this section?
+    /// native.clientTools.question.switchTab: Switch to this tab?
     var native_clientTools_question_switchTab: String { get }
-    /// native.clientTools.question.createDraft: Put this draft in the composer?
+    /// native.clientTools.question.createDraft: Add this to a draft?
     var native_clientTools_question_createDraft: String { get }
     /// native.clientTools.question.openWebPage: Open this web page?
     var native_clientTools_question_openWebPage: String { get }
+    /// native.clientTools.note.getCurrentView: It is told the kind of page, its title and its link.
+    /// - Note: Under that question. It: the agent.
+    var native_clientTools_note_getCurrentView: String { get }
+    /// native.clientTools.note.createDraft: Nothing is sent until you send it.
+    /// - Note: Under “Add this to a draft?”.
+    var native_clientTools_note_createDraft: String { get }
     /// native.clientTools.title.getCurrentView: See what’s on screen
     /// - Note: Settings’ names of what agents may do in this app.
     var native_clientTools_title_getCurrentView: String { get }
-    /// native.clientTools.title.openLink: Open links
+    /// native.clientTools.title.openLink: Open pages in Happy
     var native_clientTools_title_openLink: String { get }
-    /// native.clientTools.title.switchTab: Switch sections
+    /// native.clientTools.title.switchTab: Switch tabs
     var native_clientTools_title_switchTab: String { get }
-    /// native.clientTools.title.createDraft: Write drafts
+    /// native.clientTools.title.createDraft: Add to a draft
     var native_clientTools_title_createDraft: String { get }
     /// native.clientTools.title.openWebPage: Open web pages
     var native_clientTools_title_openWebPage: String { get }
+    /// native.clientTools.askedIn: Asked in
+    /// - Note: Label before the conversation whose agent asks.
+    var native_clientTools_askedIn: String { get }
     /// native.clientTools.conversation: Conversation
     var native_clientTools_conversation: String { get }
     /// native.clientTools.address: Address
     var native_clientTools_address: String { get }
     /// native.clientTools.link: Link
     var native_clientTools_link: String { get }
-    /// native.clientTools.section: Section
-    var native_clientTools_section: String { get }
-    /// native.clientTools.draftFor: Draft for
-    /// - Note: Label before the conversation whose composer gets the draft.
-    var native_clientTools_draftFor: String { get }
+    /// native.clientTools.tab: Tab
+    var native_clientTools_tab: String { get }
     /// native.clientTools.text: Text
     var native_clientTools_text: String { get }
     /// native.clientTools.newTask: New task
     var native_clientTools_newTask: String { get }
-    /// native.clientTools.unknownConversation: Unknown conversation
-    var native_clientTools_unknownConversation: String { get }
-    /// native.clientTools.unattended: You didn’t start this. “Always allow” covers only what you start yourself.
+    /// native.clientTools.untitledConversation: Untitled conversation
+    var native_clientTools_untitledConversation: String { get }
+    /// native.clientTools.unattended: This didn’t start with a message from you.
     /// - Note: Under a request from a run the person did not start.
     var native_clientTools_unattended: String { get }
     /// native.clientTools.allowOnce: Allow once
@@ -10264,19 +10270,14 @@ public protocol AppText: Sendable {
     var native_clientTools_alwaysAllow: String { get }
     /// native.clientTools.dontAllow: Don’t allow
     var native_clientTools_dontAllow: String { get }
-    /// native.clientTools.settings.title: Agent actions
+    /// native.clientTools.settings.title: Agent actions in this app
     var native_clientTools_settings_title: String { get }
-    /// native.clientTools.settings.footer: What agents may do in this app without asking, on this server and only in work you start yourself.
-    var native_clientTools_settings_footer: String { get }
-    /// native.clientTools.settings.empty: Nothing yet
+    /// native.clientTools.settings.allowed: Always allowed
+    var native_clientTools_settings_allowed: String { get }
+    /// native.clientTools.settings.empty: Nothing is always allowed yet
     var native_clientTools_settings_empty: String { get }
-    /// native.clientTools.settings.emptyFooter: When you choose “Always allow” for an action, it appears here.
-    var native_clientTools_settings_emptyFooter: String { get }
-    /// native.clientTools.settings.revoke: Ask every time
-    /// - Note: The button that ends Always allow for one action.
-    var native_clientTools_settings_revoke: String { get }
-    /// native.clientTools.settings.revokeQuestion: Ask every time again?
-    var native_clientTools_settings_revokeQuestion: String { get }
+    /// native.clientTools.settings.footer: Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.
+    var native_clientTools_settings_footer: String { get }
     /// native.viewers.title: Viewers
     var native_viewers_title: String { get }
     /// native.viewers.someone: Someone
@@ -17215,29 +17216,29 @@ extension TranslationCatalog {
         index["native.clientTools.question.switchTab"] = { text, _ in text.native_clientTools_question_switchTab }
         index["native.clientTools.question.createDraft"] = { text, _ in text.native_clientTools_question_createDraft }
         index["native.clientTools.question.openWebPage"] = { text, _ in text.native_clientTools_question_openWebPage }
+        index["native.clientTools.note.getCurrentView"] = { text, _ in text.native_clientTools_note_getCurrentView }
+        index["native.clientTools.note.createDraft"] = { text, _ in text.native_clientTools_note_createDraft }
         index["native.clientTools.title.getCurrentView"] = { text, _ in text.native_clientTools_title_getCurrentView }
         index["native.clientTools.title.openLink"] = { text, _ in text.native_clientTools_title_openLink }
         index["native.clientTools.title.switchTab"] = { text, _ in text.native_clientTools_title_switchTab }
         index["native.clientTools.title.createDraft"] = { text, _ in text.native_clientTools_title_createDraft }
         index["native.clientTools.title.openWebPage"] = { text, _ in text.native_clientTools_title_openWebPage }
+        index["native.clientTools.askedIn"] = { text, _ in text.native_clientTools_askedIn }
         index["native.clientTools.conversation"] = { text, _ in text.native_clientTools_conversation }
         index["native.clientTools.address"] = { text, _ in text.native_clientTools_address }
         index["native.clientTools.link"] = { text, _ in text.native_clientTools_link }
-        index["native.clientTools.section"] = { text, _ in text.native_clientTools_section }
-        index["native.clientTools.draftFor"] = { text, _ in text.native_clientTools_draftFor }
+        index["native.clientTools.tab"] = { text, _ in text.native_clientTools_tab }
         index["native.clientTools.text"] = { text, _ in text.native_clientTools_text }
         index["native.clientTools.newTask"] = { text, _ in text.native_clientTools_newTask }
-        index["native.clientTools.unknownConversation"] = { text, _ in text.native_clientTools_unknownConversation }
+        index["native.clientTools.untitledConversation"] = { text, _ in text.native_clientTools_untitledConversation }
         index["native.clientTools.unattended"] = { text, _ in text.native_clientTools_unattended }
         index["native.clientTools.allowOnce"] = { text, _ in text.native_clientTools_allowOnce }
         index["native.clientTools.alwaysAllow"] = { text, _ in text.native_clientTools_alwaysAllow }
         index["native.clientTools.dontAllow"] = { text, _ in text.native_clientTools_dontAllow }
         index["native.clientTools.settings.title"] = { text, _ in text.native_clientTools_settings_title }
-        index["native.clientTools.settings.footer"] = { text, _ in text.native_clientTools_settings_footer }
+        index["native.clientTools.settings.allowed"] = { text, _ in text.native_clientTools_settings_allowed }
         index["native.clientTools.settings.empty"] = { text, _ in text.native_clientTools_settings_empty }
-        index["native.clientTools.settings.emptyFooter"] = { text, _ in text.native_clientTools_settings_emptyFooter }
-        index["native.clientTools.settings.revoke"] = { text, _ in text.native_clientTools_settings_revoke }
-        index["native.clientTools.settings.revokeQuestion"] = { text, _ in text.native_clientTools_settings_revokeQuestion }
+        index["native.clientTools.settings.footer"] = { text, _ in text.native_clientTools_settings_footer }
         index["native.viewers.title"] = { text, _ in text.native_viewers_title }
         index["native.viewers.someone"] = { text, _ in text.native_viewers_someone }
         index["native.viewers.badge"] = { text, values in

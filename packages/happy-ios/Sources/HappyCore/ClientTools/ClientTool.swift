@@ -26,8 +26,10 @@ public struct ClientTool: Sendable {
     public let timeLimit: Duration
     /// Whether the app can do it now.
     let isOffered: @Sendable (ClientToolScope) -> Bool
-    /// The prompt's question and what Settings calls it, translated.
+    /// The prompt's question, what it adds under the request, and what
+    /// Settings calls the tool, translated.
     public let question: @Sendable () -> String
+    public let note: (@Sendable () -> String)?
     public let title: @Sendable () -> String
     /// The arguments that matter to the person, shown as data; throws
     /// what is wrong with them, before anyone is asked.
@@ -43,6 +45,7 @@ public struct ClientTool: Sendable {
         timeLimit: Duration = .seconds(15),
         isOffered: @escaping @Sendable (ClientToolScope) -> Bool = { _ in true },
         question: @escaping @Sendable () -> String,
+        note: (@Sendable () -> String)? = nil,
         title: @escaping @Sendable () -> String,
         details: @escaping @Sendable (Arguments) throws -> [ClientToolDetail],
         run: @escaping @Sendable (Arguments, any ClientToolHost) async throws -> JSONValue
@@ -55,6 +58,7 @@ public struct ClientTool: Sendable {
         self.timeLimit = timeLimit
         self.isOffered = isOffered
         self.question = question
+        self.note = note
         self.title = title
         let decode: @Sendable (JSONValue) throws -> Arguments = { json in
             guard let arguments = try? json.decode(as: Arguments.self) else { throw ClientToolError("The arguments don't fit \(name)'s schema.") }
@@ -108,16 +112,19 @@ public struct ClientToolPrompt: Equatable, Sendable {
     public var connection: String
     public var tool: String
     public var question: String
+    /// What the person should know of it before answering.
+    public var note: String?
     /// The conversation asking: the app shows its own title for it.
     public var agentId: String
     public var attended: Bool
     public var details: [ClientToolDetail]
 
-    public init(callId: String, connection: String, tool: String, question: String, agentId: String, attended: Bool, details: [ClientToolDetail]) {
+    public init(callId: String, connection: String, tool: String, question: String, note: String? = nil, agentId: String, attended: Bool, details: [ClientToolDetail]) {
         self.callId = callId
         self.connection = connection
         self.tool = tool
         self.question = question
+        self.note = note
         self.agentId = agentId
         self.attended = attended
         self.details = details
@@ -159,7 +166,9 @@ public protocol ClientToolHost: AnyObject, Sendable {
     func currentView() throws -> ClientToolView
     func open(link: HappyLink) async throws
     func select(tab: String) async throws
-    /// Appends `text` to the composer's draft and shows it; sends nothing.
-    func draft(_ text: String, agentId: String?) async throws
+    /// Appends `text` to the conversation's draft, or a new task's, and
+    /// shows it; sends nothing. False when it is saved but its composer
+    /// has not shown it.
+    func draft(_ text: String, agentId: String?) async throws -> Bool
     func open(page: URL) async throws
 }

@@ -571,7 +571,7 @@ public final class AppCoordinator {
         guard session !== clientTools?.session else { return }
         clientTools?.detach()
         clientTools = session.map { session in
-            ClientToolScreens(session: session, shell: shell, environment: context.account.agentConnections.environment) { [weak self] link in self?.show(link, session: session) }
+            ClientToolScreens(session: session, shell: shell, window: window, environment: context.account.agentConnections.environment) { [weak self] link in self?.show(link, session: session) }
         }
     }
 

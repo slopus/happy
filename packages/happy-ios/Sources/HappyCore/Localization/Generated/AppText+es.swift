@@ -5597,34 +5597,34 @@ extension SpanishText {
     public var native_vaults_selected: String { "Seleccionado" }
     public var native_vaults_settingsLoading: String { "Leyendo la configuración…" }
     public var native_vaults_saveFailed: String { "No se pudo guardar la configuración." }
-    public var native_clientTools_question_getCurrentView: String { "¿Decirle al agente qué hay en tu pantalla?" }
-    public var native_clientTools_question_openLink: String { "¿Abrir este enlace?" }
-    public var native_clientTools_question_switchTab: String { "¿Cambiar a esta sección?" }
-    public var native_clientTools_question_createDraft: String { "¿Poner este borrador en el campo de mensaje?" }
+    public var native_clientTools_question_getCurrentView: String { "¿Permitir que el agente vea lo que hay en pantalla?" }
+    public var native_clientTools_question_openLink: String { "¿Abrir esto en Happy?" }
+    public var native_clientTools_question_switchTab: String { "¿Cambiar a esta pestaña?" }
+    public var native_clientTools_question_createDraft: String { "¿Añadir esto a un borrador?" }
     public var native_clientTools_question_openWebPage: String { "¿Abrir esta página web?" }
-    public var native_clientTools_title_getCurrentView: String { "Ver qué hay en pantalla" }
-    public var native_clientTools_title_openLink: String { "Abrir enlaces" }
-    public var native_clientTools_title_switchTab: String { "Cambiar de sección" }
-    public var native_clientTools_title_createDraft: String { "Escribir borradores" }
+    public var native_clientTools_note_getCurrentView: String { "Se le indica el tipo de página, su título y su enlace." }
+    public var native_clientTools_note_createDraft: String { "No se envía nada hasta que lo envíes tú." }
+    public var native_clientTools_title_getCurrentView: String { "Ver lo que hay en pantalla" }
+    public var native_clientTools_title_openLink: String { "Abrir páginas en Happy" }
+    public var native_clientTools_title_switchTab: String { "Cambiar de pestaña" }
+    public var native_clientTools_title_createDraft: String { "Añadir a un borrador" }
     public var native_clientTools_title_openWebPage: String { "Abrir páginas web" }
+    public var native_clientTools_askedIn: String { "Solicitado en" }
     public var native_clientTools_conversation: String { "Conversación" }
     public var native_clientTools_address: String { "Dirección" }
     public var native_clientTools_link: String { "Enlace" }
-    public var native_clientTools_section: String { "Sección" }
-    public var native_clientTools_draftFor: String { "Borrador para" }
+    public var native_clientTools_tab: String { "Pestaña" }
     public var native_clientTools_text: String { "Texto" }
     public var native_clientTools_newTask: String { "Nueva tarea" }
-    public var native_clientTools_unknownConversation: String { "Conversación desconocida" }
-    public var native_clientTools_unattended: String { "Esto no lo iniciaste tú. «Permitir siempre» solo cubre lo que inicias tú." }
+    public var native_clientTools_untitledConversation: String { "Conversación sin título" }
+    public var native_clientTools_unattended: String { "Esto no empezó con un mensaje tuyo." }
     public var native_clientTools_allowOnce: String { "Permitir una vez" }
     public var native_clientTools_alwaysAllow: String { "Permitir siempre" }
     public var native_clientTools_dontAllow: String { "No permitir" }
-    public var native_clientTools_settings_title: String { "Acciones de agentes" }
-    public var native_clientTools_settings_footer: String { "Lo que los agentes pueden hacer en esta app sin preguntar, en este servidor y solo en el trabajo que inicias tú." }
-    public var native_clientTools_settings_empty: String { "Nada todavía" }
-    public var native_clientTools_settings_emptyFooter: String { "Las acciones para las que elijas «Permitir siempre» aparecerán aquí." }
-    public var native_clientTools_settings_revoke: String { "Preguntar siempre" }
-    public var native_clientTools_settings_revokeQuestion: String { "¿Volver a preguntar siempre?" }
+    public var native_clientTools_settings_title: String { "Acciones de los agentes en esta app" }
+    public var native_clientTools_settings_allowed: String { "Permitido siempre" }
+    public var native_clientTools_settings_empty: String { "Todavía no hay nada permitido siempre" }
+    public var native_clientTools_settings_footer: String { "Si desactivas una, Happy volverá a preguntarte. Aunque la permitas aquí, Happy sigue preguntando cuando un agente actúa sin un mensaje tuyo." }
     public var native_viewers_title: String { "Espectadores" }
     public var native_viewers_someone: String { "Alguien" }
     public func native_viewers_badge(minutes: Int) -> String {

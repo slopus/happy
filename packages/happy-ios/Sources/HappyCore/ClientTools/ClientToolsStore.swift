@@ -66,8 +66,10 @@ public actor ClientToolsStore {
 
     private var said = Said.nothing
     private var lastSaid: ContinuousClock.Instant?
-    /// The server refused this stream's list: not asked again before then.
-    private var refusedUntil: ContinuousClock.Instant?
+    /// The list this stream's server would not have: not said again before
+    /// the next tick, though a changed one is.
+    private var refused: ClientToolRegistration?
+    private var retryAt: ContinuousClock.Instant?
     private var failures = 0
     private var pump: Task<Void, Never>?
     private var pumpID: UUID?
@@ -175,7 +177,8 @@ public actor ClientToolsStore {
     private func forgetSaid() {
         said = .nothing
         lastSaid = nil
-        refusedUntil = nil
+        refused = nil
+        retryAt = nil
         failures = 0
     }
 
@@ -213,11 +216,13 @@ public actor ClientToolsStore {
         while pumpID == id, served, let stream = streamId, let wanted = wanted() {
             let now = ContinuousClock.now
             let due = said == .registered(wanted) ? (lastSaid ?? now) + refresh : now
-            let next = max(due, refusedUntil ?? due)
+            if refused != nil, refused != wanted { refused = nil; retryAt = nil }
+            let next = max(due, retryAt ?? due)
             if next > now {
                 await rest(until: next)
                 continue
             }
+            let before = said, listed = Set(calls.keys)
             // It may be applied though its answer never comes.
             said = .unknown
             do {
@@ -225,18 +230,25 @@ public actor ClientToolsStore {
                 guard pumpID == id else { return }
                 said = .registered(wanted)
                 lastSaid = .now
-                refusedUntil = nil
+                refused = nil
+                retryAt = nil
                 failures = 0
+                // A cancel can be lost with its stream: one that was open
+                // before this was asked, and is not listed, is over.
+                let ids = Set(open.map(\.id))
+                for id in listed where !ids.contains(id) && isOpen(id) { end(id) }
                 open.forEach(take)
-            } catch let error as AgentClientError where (400..<500).contains(error.status ?? 0) && error.status != 429 {
+            } catch let error as AgentClientError where (400..<500).contains(error.status ?? 0) {
                 // A stream it doesn't know, too many clients, a list it
-                // won't have: it holds nothing. Again at the next tick.
+                // won't have: asking again soon changes nothing.
                 guard pumpID == id else { return }
-                said = .nothing
-                refusedUntil = .now + refresh
+                said = error.status == 404 ? .nothing : before
+                refused = wanted
+                retryAt = .now + refresh
+                failures = 0
             } catch {
                 guard pumpID == id else { return }
-                refusedUntil = .now + min(refresh, retry * (1 << min(failures, 5)))
+                retryAt = .now + min(refresh, retry * (1 << min(failures, 5)))
                 failures += 1
             }
         }
@@ -289,7 +301,7 @@ public actor ClientToolsStore {
         if call.confirm, !(call.attended && permissions.allows(tool.name, on: connection)) {
             // Said as soon as it waits its turn, not when it is shown.
             guard await report(.confirming, call) else { return }
-            let prompt = ClientToolPrompt(callId: call.id, connection: connection, tool: tool.name, question: tool.question(),
+            let prompt = ClientToolPrompt(callId: call.id, connection: connection, tool: tool.name, question: tool.question(), note: tool.note?(),
                                           agentId: call.agentId, attended: call.attended, details: details)
             let expiry = expire(call.id, after: call.confirmTime)
             let choice = await host.confirm(prompt)

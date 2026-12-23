@@ -5597,34 +5597,34 @@ extension JapaneseText {
     public var native_vaults_selected: String { "選択済み" }
     public var native_vaults_settingsLoading: String { "設定を読み取り中…" }
     public var native_vaults_saveFailed: String { "設定を保存できませんでした。" }
-    public var native_clientTools_question_getCurrentView: String { "画面に表示中の内容をエージェントに伝えますか？" }
-    public var native_clientTools_question_openLink: String { "このリンクを開きますか？" }
-    public var native_clientTools_question_switchTab: String { "このセクションに切り替えますか？" }
-    public var native_clientTools_question_createDraft: String { "この下書きを入力欄に入れますか？" }
+    public var native_clientTools_question_getCurrentView: String { "エージェントに画面の内容を見せますか？" }
+    public var native_clientTools_question_openLink: String { "Happyで開きますか？" }
+    public var native_clientTools_question_switchTab: String { "このタブに切り替えますか？" }
+    public var native_clientTools_question_createDraft: String { "下書きに追加しますか？" }
     public var native_clientTools_question_openWebPage: String { "このウェブページを開きますか？" }
-    public var native_clientTools_title_getCurrentView: String { "画面の内容を見る" }
-    public var native_clientTools_title_openLink: String { "リンクを開く" }
-    public var native_clientTools_title_switchTab: String { "セクションを切り替える" }
-    public var native_clientTools_title_createDraft: String { "下書きを書く" }
+    public var native_clientTools_note_getCurrentView: String { "ページの種類、タイトル、リンクが伝わります。" }
+    public var native_clientTools_note_createDraft: String { "自分で送信するまで何も送信されません。" }
+    public var native_clientTools_title_getCurrentView: String { "画面の内容を確認" }
+    public var native_clientTools_title_openLink: String { "Happyでページを開く" }
+    public var native_clientTools_title_switchTab: String { "タブを切り替える" }
+    public var native_clientTools_title_createDraft: String { "下書きに追加" }
     public var native_clientTools_title_openWebPage: String { "ウェブページを開く" }
+    public var native_clientTools_askedIn: String { "依頼元の会話" }
     public var native_clientTools_conversation: String { "会話" }
     public var native_clientTools_address: String { "アドレス" }
     public var native_clientTools_link: String { "リンク" }
-    public var native_clientTools_section: String { "セクション" }
-    public var native_clientTools_draftFor: String { "下書きの宛先" }
+    public var native_clientTools_tab: String { "タブ" }
     public var native_clientTools_text: String { "テキスト" }
     public var native_clientTools_newTask: String { "新しいタスク" }
-    public var native_clientTools_unknownConversation: String { "不明な会話" }
-    public var native_clientTools_unattended: String { "これはあなたが開始したものではありません。「常に許可」は、あなたが自分で開始した作業にのみ適用されます。" }
-    public var native_clientTools_allowOnce: String { "一度だけ許可" }
+    public var native_clientTools_untitledConversation: String { "無題の会話" }
+    public var native_clientTools_unattended: String { "これはあなたのメッセージから始まったものではありません。" }
+    public var native_clientTools_allowOnce: String { "今回のみ許可" }
     public var native_clientTools_alwaysAllow: String { "常に許可" }
     public var native_clientTools_dontAllow: String { "許可しない" }
-    public var native_clientTools_settings_title: String { "エージェントの操作" }
-    public var native_clientTools_settings_footer: String { "エージェントがこのアプリで確認なしに行える操作です。このサーバーで、あなたが自分で開始した作業にのみ適用されます。" }
-    public var native_clientTools_settings_empty: String { "まだありません" }
-    public var native_clientTools_settings_emptyFooter: String { "「常に許可」を選んだ操作がここに表示されます。" }
-    public var native_clientTools_settings_revoke: String { "毎回確認する" }
-    public var native_clientTools_settings_revokeQuestion: String { "再び毎回確認しますか？" }
+    public var native_clientTools_settings_title: String { "このアプリでのエージェントの操作" }
+    public var native_clientTools_settings_allowed: String { "常に許可" }
+    public var native_clientTools_settings_empty: String { "常に許可しているものはまだありません" }
+    public var native_clientTools_settings_footer: String { "オフにすると、次からまた確認します。ここで許可していても、あなたのメッセージなしにエージェントが操作するときは必ず確認します。" }
     public var native_viewers_title: String { "閲覧者" }
     public var native_viewers_someone: String { "誰か" }
     public func native_viewers_badge(minutes: Int) -> String {
