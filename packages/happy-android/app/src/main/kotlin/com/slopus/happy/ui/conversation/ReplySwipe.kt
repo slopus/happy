@@ -212,6 +212,8 @@ internal fun Modifier.swipedToReply(swipe: ReplySwipe?, row: ConversationRow, wa
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             swipe.touched(id, row.key, first.position.y)
             if (swipe.reply(id) == null) return@awaitEachGesture
+            // The finger coming down, which what is in the row takes for its tap.
+            awaitPointerEvent(PointerEventPass.Final)
             // A slow drag is no hold and no tap: last of all, so only what is in the row hears it and the list may still scroll.
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == first.id } ?: break
