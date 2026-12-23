@@ -402,7 +402,7 @@ actor ClusterServer: AgentTransport {
             if let index = arguments.firstIndex(of: "-refuseforward"), arguments.indices.contains(index + 1), arguments[index + 1] == channelId, refusedForwards.insert(channelId).inserted {
                 return refuse(403, "forbidden")
             }
-            guard let original = all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
+            guard let original = ClusterAgentForwards.source(source) ?? all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
             guard original.status == .active else { return refuse(409, "deleted") }
             message.text = original.text
             message.attachments = original.attachments
@@ -1077,7 +1077,7 @@ actor ClusterServer: AgentTransport {
                 if !bootstrap.contains(#""capabilities":{"#) {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
                 }
-                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"# : ""))
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"agentMessageForwards":true,"# : ""))
                 if servesAgentForwards {
                     // When each last worked, for the picker's times.
                     let now = Date().timeIntervalSince1970 * 1000
@@ -1122,7 +1122,7 @@ actor ClusterServer: AgentTransport {
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
-                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true"] : [])
+                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
                 + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
@@ -1794,6 +1794,9 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(0.6))
                     form.submit(element: "go")
                 }
+            case "forwardtask":
+                session.link.want(.online)
+                navigation.pushViewController(ChatViewController(session: session, agentId: "t1-agent", title: "Release notes", spaceId: nil, intro: nil), animated: false)
             case "ordinary":
                 // `-looks`: an agent's own conversation, with its work in sight.
                 session.link.want(.online)

@@ -220,6 +220,40 @@ final class ChannelRepliesUITests: XCTestCase {
         app.terminate()
     }
 
+    private func forwardTask(_ suffix: String, destination: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-messaging", "-shell", "-online", "-replies", "-open", "forwardtask"] + Self.agents + (suffix == "dark" ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let answer = element(app, "The release notes are ready for review.")
+        XCTAssertTrue(answer.waitForExistence(timeout: 20))
+        sleep(1)
+        answer.press(forDuration: 1.2)
+        let action = app.descendants(matching: .any)["Forward"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        if destination == "channel-general" { keep("task-menu-\(suffix)") }
+        action.tap()
+        let target = chat(app, destination)
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        sleep(1)
+        if destination == "channel-general" { keep("task-sheet-\(suffix)") }
+        target.tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        XCTAssertTrue(bar(app).label.contains("The release notes are ready for review."))
+        sleep(1)
+        let kind = destination == "channel-general" ? "channel" : "agent"
+        keep("task-\(kind)-bar-\(suffix)")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 8))
+        sleep(2)
+        keep("task-\(kind)-sent-\(suffix)")
+    }
+
+    func testTaskToChannelLight() { forwardTask("light", destination: "channel-general") }
+    func testTaskToChannelDark() { forwardTask("dark", destination: "channel-general") }
+    func testTaskToAgentLight() { forwardTask("light", destination: "agent-t1-agent") }
+    func testTaskToAgentDark() { forwardTask("dark", destination: "agent-t1-agent") }
+
     func testTheChatItIsInIsFoundAndTakesItThere() {
         let app = launch(["-sidebar", "-act", "rel40", "Forward"])
         XCTAssertTrue(picker(app).waitForExistence(timeout: 8))
