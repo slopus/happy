@@ -365,20 +365,15 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         navigationItem.rightBarButtonItems = [export] + (navigationItem.rightBarButtonItems ?? []).filter { $0.accessibilityIdentifier != "artifact-export" }
     }
 
-    /// Change Icon… and Remove Icon in the bar, desktop's viewer menu's,
-    /// where the person may write and the computer keeps pictures.
+    /// Edit in the bar, for its name and icon: greyed where the person
+    /// may not change them.
     private func offerIcon() {
-        guard session.gate.allows(.contentWrite) else { return }
         let actions = ArtifactActions(session: session, controller: self)
         iconActions = actions
-        let artifactId = artifact.id
-        Task { [weak self] in
-            guard await actions.iconsOffered(), let self else { return }
-            let icon = UIBarButtonItem(image: .icon(.ionicons("image-outline"), size: 22), menu: UIMenu(children: [actions.iconMenu(artifactId)]))
-            icon.accessibilityLabel = Strings.EntityIcons.change
-            icon.accessibilityIdentifier = "artifact-icon"
-            navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
-        }
+        let icon = UIBarButtonItem(image: .icon(.ionicons("create-outline"), size: 22), menu: UIMenu(children: [actions.menu(artifact.id)]))
+        icon.accessibilityLabel = Strings.EntityIcons.edit
+        icon.accessibilityIdentifier = "artifact-icon"
+        navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [icon]
     }
 
     private var iconActions: ArtifactActions?

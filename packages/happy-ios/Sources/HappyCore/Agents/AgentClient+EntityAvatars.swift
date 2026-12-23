@@ -359,6 +359,24 @@ extension AgentClient {
         }
     }
 
+    /// `PATCH /v0/automata/:id` `{name}` over its version as the server has
+    /// it now (`If-Match`), once more over a newer one on a race; a name
+    /// renames its agent too.
+    public func renameAutomaton(_ id: String, name: String) async throws {
+        let path = "/v0/automata/\(Self.escape(id))"
+        func version() async -> String? {
+            guard let response = try? await send("GET", path) else { return nil }
+            if let tag = response.headers["etag"] { return tag }
+            let value = try? JSONValue.decode(response.body)
+            return (value?["automaton"] ?? value)?["version"]?.stringValue
+        }
+        func patch() async throws {
+            let headers = await version().map { ["If-Match": $0] } ?? [:]
+            _ = try await send("PATCH", path, json: .object(["name": .string(name), "mutationId": .string(ClientID.make())]), headers: headers)
+        }
+        do { try await patch() } catch AgentClientError.status(409, _, _) { try await patch() }
+    }
+
     /// `PATCH /v0/spaces/:id` with its new `title` over its `version`
     /// (`If-Match`, `capabilities.entityPictures`): `{space}`, then
     /// `spaces.changed`. A stale version is refused (409).

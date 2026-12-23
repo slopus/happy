@@ -620,11 +620,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ultraKeyboard?.bent = fold.bent
         }
 
-        // The rows hear their own taps and presses; this one only ends a
-        // rename.
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        tap.cancelsTouchesInView = false
-        ultra.addGestureRecognizer(tap)
         // A tap away from a form's field lets its keyboard go, heard beside
         // the rows' own taps.
         formTap.addTarget(self, action: #selector(tappedAwayFromField(_:)))
@@ -807,8 +802,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             guard context.isCancelled, let self else { return }
             self.keyboardStayed()
         }
-        // Leaving keeps a name being typed, as a tap away does.
-        titleView.finishEditing()
         picker?.close(animated: false)
         giveBarBack(animated: animated)
         if !previewing {
@@ -3865,13 +3858,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let alert = UIAlertController(title: nil, message: Strings.fileUnavailable, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
         present(alert, animated: true)
-    }
-
-    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        // A tap away from the name being edited keeps it, as in the sidebar.
-        if titleView.isEditing {
-            titleView.finishEditing()
-        }
     }
 
     @objc private func tappedAwayFromField(_ recognizer: UITapGestureRecognizer) {

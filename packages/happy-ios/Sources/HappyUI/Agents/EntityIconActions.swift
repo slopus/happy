@@ -108,31 +108,89 @@ final class EntityIconActions {
 
     /// An artifact's Edit: its name, renamed as any rename is, and its
     /// picture, icon, art or emoji, read as the list has it now.
-    func editArtifact(_ id: String, name: String? = nil, mark: Row.Mark? = nil, tint: (ink: ColorToken, fill: ColorToken)? = nil) async {
+    func editArtifact(_ id: String, name: String? = nil, mark: Row.Mark? = nil, tint: (ink: ColorToken, fill: ColorToken)? = nil,
+                      renamed: ((String) -> Void)? = nil) async {
         let artifact = await session.engine.artifacts.current.items.first { $0.id == id }
         let look = artifact.map(ArtifactListItems.tile)
         let worn: Row.Mark? = artifact?.faceMark ?? artifact.flatMap { artifact in artifact.imagePath.map { .image(path: $0, thumbhash: artifact.imageThumbhash) } }
             ?? mark ?? .glyph("doc")
         let intents = session.engine.intents
-        let subject = Self.everywhere(Subject(target: .artifact(id), name: artifact?.title ?? name ?? "",
+        // Its picture where the server keeps artifacts' (an older one's a
+        // picture alone, `artifactImages`); its icons, art and emoji where
+        // it gives every kind an avatar.
+        let everywhere = Self.everywhere(session)
+        let pictures = everywhere ? true : await ArtifactActions.iconsOffered(session)
+        var subject = Self.everywhere(Subject(target: .artifact(id), name: artifact?.title ?? name ?? "",
                                               renamable: Self.may(session, artifact?.canEdit, else: session.gate.allows(.contentWrite)), mark: worn,
                                               markTint: tint ?? look.map { (ink: $0.ink, fill: $0.fill) }, pick: artifact?.pick,
                                               removable: artifact?.face != nil || artifact?.imagePath != nil,
-                                              editable: Self.may(session, artifact?.canEdit, else: session.gate.allows(.contentWrite)),
+                                              editable: pictures && Self.may(session, artifact?.canEdit, else: session.gate.allows(.contentWrite)),
                                               rename: { title in
+                                                  await MainActor.run { renamed?(title) }
                                                   _ = try await intents.enqueue(.rename, target: id, value: .object(["title": .string(title), "kind": .string("artifact")]))
                                               }), session: session)
+        if !everywhere { (subject.icons, subject.art, subject.emoji) = (false, false, false) }
         choose(subject)
     }
 
-    /// An automaton's Edit: its picture, icon, art or emoji; its name is
-    /// read-only here.
+    /// What a row's Edit opens: a task's (not a draft's or a subtask's), a
+    /// channel's, a bot's (the Chief of Staff's too) and, where the server
+    /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
+    /// automaton's. Its name where the person may rename it, its picture
+    /// where they may change it and the server keeps one; nil for a row
+    /// with no Edit. The picker is the one place any of them is renamed.
+    static func subject(_ row: Row, session: Session) -> Subject? {
+        guard let id = row.targetId else { return nil }
+        if row.targetKind == "bot" {
+            // A bot's picture or icon is its own: Remove Icon takes it away.
+            let worn = switch row.mark { case .image, .icon: true; default: false }
+            let pictures = Self.pictures(session)
+            // Its picture and its name apart, where the server says; else either from its own flags.
+            let guess = row.editable || row.canRename
+            return Subject(target: .bot(id), name: row.label, renamable: may(session, row.canRename, else: guess), mark: row.mark, markTint: MarkTint.of(row),
+                           pick: pictures ? row.avatarPick : nil, removable: worn,
+                           customColor: pictures ? row.customIconColor : nil,
+                           icons: pictures && icons(session), art: pictures && art(session), emoji: pictures && emoji(session),
+                           editable: may(session, row.canEdit, else: guess), restores: row.isHappy)
+        }
+        // Its picture where the server keeps one; its name either way.
+        let pictures = offered(session)
+        let faces = (icons: pictures && icons(session), art: pictures && art(session), emoji: pictures && emoji(session))
+        if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
+            let may = may(session, row.canEdit, else: session.gate.allows(.contentWrite))
+            return Subject(target: .task(id), name: row.label == Strings.untitled ? "" : row.label, renamable: may, mark: row.mark, markTint: MarkTint.of(row),
+                           pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
+                           icons: faces.icons, art: faces.art, emoji: faces.emoji, editable: may && pictures)
+        }
+        if row.isChannel {
+            let owner: Bool = switch session.gate {
+            case .open: true
+            case .cloud(let permissions): permissions?.owner == true
+            }
+            let may = may(session, row.canEdit, else: owner || row.channelAdmin)
+            return Subject(target: .channel(id), name: row.label, renamable: may, mark: row.mark, markTint: MarkTint.of(row),
+                           pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
+                           icons: faces.icons, art: faces.art, emoji: faces.emoji, editable: may && pictures)
+        }
+        guard everywhere(session), row.targetKind == "automaton" else { return nil }
+        if let automaton = session.home.automataListed?.first(where: { $0.id == id }) {
+            var subject = automatonSubject(automaton, session: session)
+            subject.markTint = MarkTint.of(row)
+            return subject
+        }
+        return Subject(target: .automaton(id), name: row.label, renamable: may(session, row.canRename ? true : nil, else: false), mark: row.mark,
+                       markTint: MarkTint.of(row), pick: row.avatarPick, removable: row.ownIcon, icons: icons(session), art: art(session), emoji: emoji(session),
+                       editable: may(session, row.canEdit, else: session.gate.allows(.contentWrite)))
+    }
+
+    /// An automaton's Edit: its picture, icon, art or emoji, and its name
+    /// where it may be renamed (`canRename`).
     func editAutomaton(_ automaton: Automaton) {
         choose(Self.automatonSubject(automaton, session: session))
     }
 
     static func automatonSubject(_ automaton: Automaton, session: Session) -> Subject {
-        everywhere(Subject(target: .automaton(automaton.id), name: automaton.name, renamable: false, mark: automaton.mark, pick: automaton.pick,
+        everywhere(Subject(target: .automaton(automaton.id), name: automaton.name, renamable: automaton.canRename == true, mark: automaton.mark, pick: automaton.pick,
                            removable: automaton.avatarPath != nil, editable: may(session, automaton.canEdit, else: session.gate.allows(.contentWrite))), session: session)
     }
 
@@ -203,7 +261,12 @@ final class EntityIconActions {
                     guard let version = subject.version else { break }
                     try await session.client.renameSpace(id, version: version, title: name)
                     changed?(subject.target)
-                case .automaton, .artifact, .repository, .server:
+                case .automaton(let id):
+                    try await session.client.renameAutomaton(id, name: name)
+                    changed?(subject.target)
+                case .artifact(let id):
+                    _ = try await session.engine.intents.enqueue(.rename, target: id, value: .object(["title": .string(name), "kind": .string("artifact")]))
+                case .repository, .server:
                     break
                 }
                 }
