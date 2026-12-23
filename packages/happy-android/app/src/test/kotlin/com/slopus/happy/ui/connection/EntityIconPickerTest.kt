@@ -57,7 +57,7 @@ class EntityIconPickerTest {
 
     private val pictures = AgentPictures("c1") { path -> drawn(path) }
 
-    private fun show(icon: EntityIcon?, dark: Boolean = false) {
+    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true) {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
             for (name in catalog.icons) pictures.read(EntityIcon.sized(EntityIconLook.Catalog(name, icon?.look?.color ?: catalog.colors.first()).path, 156), null)
@@ -66,7 +66,7 @@ class EntityIconPickerTest {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
                     EntityIconTarget("t1", "Launch plan", icon), { catalog },
-                    onRename = { names += it }, onIcon = { icons += it }, onUpload = {}, onRemove = {}, onDismiss = {},
+                    onRename = { names += it }, onIcon = if (builtIn) ({ icons += it }) else null, onUpload = {}, onRemove = {}, onDismiss = {},
                 ) }
             }
         }
@@ -131,8 +131,24 @@ class EntityIconPickerTest {
         assertEquals(listOf<EntityIconLook>(EntityIconLook.Custom("#1a73e8")), icons)
     }
 
+    /** Where the server takes pictures alone (a bot's avatar, or no `capabilities.entityIcons`): the name, Upload image and Remove icon, no colours or icons. */
+    @Test fun picturesOnly() {
+        show(EntityIcon("/v0/bots/b1/avatar", null), builtIn = false)
+        rule.node(EntityIconPickerTags.UPLOAD).assertExists()
+        rule.node(EntityIconPickerTags.REMOVE).assertExists()
+        rule.node(EntityIconPickerTags.color(0)).assertDoesNotExist()
+        rule.node(EntityIconPickerTags.icon("rocket")).assertDoesNotExist()
+        assertTrue("remove under upload", rule.node(EntityIconPickerTags.REMOVE).bounds.top > rule.node(EntityIconPickerTags.UPLOAD).bounds.bottom)
+    }
+
     @Test fun shot1Dark() = shot(dark = true)
     @Test fun shot2Light() = shot(dark = false)
+    @Test fun shot3PicturesOnly() {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        show(EntityIcon("/v0/bots/b1/avatar", null), builtIn = false)
+        settle()
+        save(dir, "entity-icon-picker-bot-light")
+    }
 
     private fun shot(dark: Boolean) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return

@@ -6,6 +6,7 @@
 -->
 <resources>
     <string name="entity_icon_change">Change icon…</string>
+    <string name="entity_icon_edit">Edit name and icon…</string>
     <string name="entity_icon_remove">Remove icon</string>
     <string name="entity_icon_failed">Could not change the icon of “%1$s”.</string>
     <string name="entity_icon_failed_unnamed">Could not change the icon.</string>

@@ -91,15 +91,15 @@ object EntityIconPickerSpec {
     val buttonRadius = 12.dp
 }
 
-/** What the picker is opened on: the task's, Space's or channel's [id], its [name] and its [icon] now. */
+/** What the picker is opened on: the task's, Space's, channel's or bot's [id], its [name] and its [icon] or picture now. */
 @Immutable
 data class EntityIconTarget(val id: String, val name: String, val icon: EntityIcon?)
 
 /**
- * Change icon… where the server offers its built-in icons (`capabilities.entityIcons`), as
- * desktop's picker: the current icon beside the name (editable where [onRename] is given), an
- * Upload image button (the photo picker, [onUpload]), the server's colours in one row, then its
- * icons in its order, and Remove icon at the bottom. The icons are drawn by the server in the chosen colour, two-tone as
+ * Edit name and icon…, one sheet for tasks, Spaces, channels and bots, as desktop's picker: the
+ * current icon beside the name (editable where [onRename] is given), an Upload image button (the
+ * photo picker, [onUpload]), then, where the server draws built-in icons for this kind of thing
+ * ([onIcon]), its colours in one row and its icons in its order, and Remove icon at the bottom. The icons are drawn by the server in the chosen colour, two-tone as
  * Material's (`GET /v0/entity-icons/{name}.png`), read again when the colour changes. Save hands the changes
  * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
  */
@@ -110,7 +110,8 @@ fun EntityIconPicker(
     target: EntityIconTarget,
     /** A new name; null where this kind of thing can't be renamed here. */
     onRename: ((String) -> Unit)?,
-    onIcon: (EntityIconLook) -> Unit,
+    /** A built-in icon or a re-tint; null where the server takes only pictures for this kind of thing. */
+    onIcon: ((EntityIconLook) -> Unit)?,
     onUpload: () -> Unit,
     /** Remove icon, offered where [target] has one. */
     onRemove: () -> Unit,
@@ -138,7 +139,7 @@ internal fun EntityIconPickerForm(
     target: EntityIconTarget,
     catalog: suspend () -> EntityIconCatalog,
     onRename: ((String) -> Unit)?,
-    onIcon: (EntityIconLook) -> Unit,
+    onIcon: ((EntityIconLook) -> Unit)?,
     onUpload: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -146,6 +147,7 @@ internal fun EntityIconPickerForm(
     val colors = HappyTheme.colors
     var attempt by rememberSaveable { mutableIntStateOf(0) }
     val read by produceState<Result<EntityIconCatalog>?>(null, attempt) {
+        if (onIcon == null) return@produceState
         value = try {
             Result.success(catalog())
         } catch (e: CancellationException) {
@@ -165,10 +167,10 @@ internal fun EntityIconPickerForm(
         name?.let { EntityIconLook.Catalog(it, c) } ?: if (now is EntityIconLook.Custom) EntityIconLook.Custom(c) else null
     }
     val renamed = onRename != null && title.isNotBlank() && title.trim() != target.name
-    val changed = look != null && look != now
+    val changed = onIcon != null && look != null && look != now
     fun save() {
         if (renamed) onRename?.invoke(title.trim())
-        if (changed && look != null) onIcon(look)
+        if (changed && look != null) onIcon?.invoke(look)
         onDismiss()
     }
 
@@ -225,7 +227,7 @@ internal fun EntityIconPickerForm(
             Text(stringResource(R.string.entity_icon_upload), style = EntityIconPickerSpec.action, color = colors.text)
         }
 
-        when {
+        if (onIcon != null) when {
             read == null -> Text(stringResource(R.string.common_loading), style = happyTextStyle(15, 20), color = colors.textSecondary)
             offered == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.entity_icon_catalog_failed), style = happyTextStyle(15, 20), color = colors.textSecondary, modifier = Modifier.weight(1f))

@@ -7,7 +7,6 @@
 <resources>
     <string name="sidebar_new_bot">Bot nou</string>
     <string name="sidebar_new_bot_ask">"Ajuda\'m a crear un bot nou. Pregunta\'m què necessito abans de configurar-lo. Vull un bot que "</string>
-    <string name="sidebar_rename_bot">Canvia el nom del bot</string>
     <string name="sidebar_ask_chief_picture">Demana a %1$s una imatge nova</string>
     <string name="sidebar_ask_chief_rename">Demana a %1$s que canviï el nom</string>
     <string name="sidebar_bot_change_failed">No s’ha pogut canviar el bot. Torna-ho a provar.</string>

@@ -217,7 +217,7 @@ class AgentHomeActions(
     val onDiscardDraft: ((taskId: String) -> Unit)? = null,
     /** Bots' +: asks the Chief of Staff for a new bot; null where the person may not make bots there. */
     val onNewBot: (() -> Unit)? = null,
-    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture; [TaskIconActions]: a task's icon). */
+    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's name and picture; [TaskIconActions]: a task's name and icon). */
     val holdActions: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
     /** Opens a conversation or channel on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
     val onOpenMessage: ((place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String) -> Unit)? = null,
@@ -1139,12 +1139,8 @@ private fun SignedInAgentHome(
     val receiptsAvailable = session.client.conversationFeatures.collectAsStateWithLifecycle().value.readReceipts
     val serverAvailable = receiptsAvailable && permissions.owner
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
-    // Every bot's asks of the Chief of Staff, where the person may write to it.
-    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(
-        session,
-        com.slopus.happy.ui.bots.rememberBotAsks(home.chiefOfStaffName()),
-        onAskChief?.takeIf { com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief) },
-    )
+    // A bot's name and picture, in the picker tasks, Spaces and channels open.
+    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(session)
     // A task's own icon, where the server keeps them.
     val taskIcons = rememberTaskIconActions(session, session.entityAvatarsAvailable.collectAsStateWithLifecycle().value, session.entityIconsAvailable.collectAsStateWithLifecycle().value)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()

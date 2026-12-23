@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">更換圖示…</string>
+    <string name="entity_icon_edit">編輯名稱和圖示…</string>
     <string name="entity_icon_remove">移除圖示</string>
     <string name="entity_icon_failed">無法變更「%1$s」的圖示。</string>
     <string name="entity_icon_failed_unnamed">無法變更圖示。</string>

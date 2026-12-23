@@ -174,7 +174,7 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
                     }
                 }
             },
-            onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
+            onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
             onUpload = { pickIcon(target.id) },
             onRemove = { setIcon(target.id, null) },
             onDismiss = { picking = null },
@@ -205,11 +205,10 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
             onHide = { id -> run { setHidden(id, true) } },
-            onChangeIcon = if (icons) { id, name ->
+            onEditIcon = if (icons) { id, name ->
                 iconNames[id] = name
-                if (iconPicker) picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, source.list.value[id]?.channel?.icon) else pickIcon(id)
+                picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, source.list.value[id]?.channel?.icon)
             } else null,
-            onRemoveIcon = if (icons) { id, name -> iconNames[id] = name; setIcon(id, null) } else null,
             owner = owner,
         )
     }

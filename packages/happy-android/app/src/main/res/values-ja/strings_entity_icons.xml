@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">アイコンを変更…</string>
+    <string name="entity_icon_edit">名前とアイコンを編集…</string>
     <string name="entity_icon_remove">アイコンを削除</string>
     <string name="entity_icon_failed">「%1$s」のアイコンを変更できませんでした。</string>
     <string name="entity_icon_failed_unnamed">アイコンを変更できませんでした。</string>

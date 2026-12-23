@@ -197,11 +197,10 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             if (joined) joinedDepth++ else discoverDepth++
         } },
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
-        onChangeIcon = if (icons) { space ->
+        onEditIcon = if (icons) { space ->
             iconNames[space.id] = space.title
-            if (iconPicker) picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon) else pickIcon(space.id)
+            picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon)
         } else null,
-        onRemoveIcon = if (icons) { space -> iconNames[space.id] = space.title; setIcon(space.id, null) } else null,
     ) }
     // A Space's name is its version's title, which no route renames: the picker shows it as it is.
     picking?.let { target ->
@@ -209,7 +208,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             session,
             target,
             onRename = null,
-            onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
+            onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
             onUpload = { pickIcon(target.id) },
             onRemove = { setIcon(target.id, null) },
             onDismiss = { picking = null },
