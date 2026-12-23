@@ -31,13 +31,26 @@ extension ChatPlanner {
             return layout.message
         }
         guard let layout = placed else { return body }
-        var items: [ChatDrawItem] = layout.bubbles.map { bubble in
+        let grounds: [ChatDrawItem] = layout.bubbles.map { bubble in
             // Next to a table's card it is as round as at the run's end.
             let corners = MessageLayout.Corners.run(own: false, opens: !(bubble.opens && item.continues), closes: !bubble.closes || item.endsRun)
             return .box(ChatBox(frame: bubble.frame, fill: Palette.agentBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
         }
-        if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
-        items += body.items
+        var marks: [ChatDrawItem] = []
+        if let name, let frame = layout.name { marks.append(.text(name.layout(for: frame), frame)) }
+        marks += body.items
+        // Each bubble right before what stands in it, not all of them first:
+        // a tall reply is cut into chunks in drawing order (`ChatChunks`).
+        var items: [ChatDrawItem] = []
+        var next = 0
+        for mark in marks {
+            while next < grounds.count, grounds[next].markFrame.minY <= mark.markFrame.minY {
+                items.append(grounds[next])
+                next += 1
+            }
+            items.append(mark)
+        }
+        items += grounds[next...]
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
         if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
