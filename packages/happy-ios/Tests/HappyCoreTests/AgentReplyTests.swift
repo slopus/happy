@@ -60,6 +60,17 @@ final class AgentReplyTests: XCTestCase {
         await engine.stop()
     }
 
+    func testChannelContextIsVisibleButUnreadableRepliesStayHidden() throws {
+        for (metadata, hidden) in [(#"{"quotedBlocks":1}"#, 0), (#"{"quotedBlocks":1,"replyTo":{"unknown":true}}"#, 1)] {
+            let json = #"{"id":"s1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":"r1","content":[{"type":"text","text":"Context https://example.org"},{"type":"text","text":"Yes"}],"metadata":\#(metadata)}"#
+            let message = try JSONDecoder().decode(AgentWire.Message.self, from: Data(json.utf8))
+            XCTAssertEqual(message.metadata?.hiddenBlocks, hidden)
+            XCTAssertEqual(Shared.of(messages: [message]).links.isEmpty, hidden > 0)
+            let cached = try JSONDecoder().decode(AgentWire.Message.self, from: JSONEncoder().encode(message))
+            XCTAssertEqual(cached.metadata?.hiddenBlocks, hidden)
+        }
+    }
+
     func testReceivedQuoteDoesNotLeakFramingOrDependOnLoadedHistory() async throws {
         let json = #"{"id":"s1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":"r1","content":[{"type":"text","text":"private framing https://example.org"},{"type":"text","text":"Yes"}],"metadata":{"userId":"person","quotedBlocks":1,"replyTo":{"messageId":"earlier","from":{"authorUserId":"u","agent":{"ownerUserId":"u","name":"Scout"},"createdAt":5},"text":"Deploy?","truncated":true,"blocks":1,"attachments":[{"type":"file","attachment":"abc","name":"photo.png","kind":"image"}],"embeds":[{"type":"genui","text":"visible"}]}}}"#
         let message = try JSONDecoder().decode(AgentWire.Message.self, from: Data(json.utf8))
