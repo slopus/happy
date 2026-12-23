@@ -383,9 +383,22 @@ class CloudRecoveryTest {
         val s = connect()
         val before = agent.streamCursors.size
         s.backgrounded()
+        assertEquals(SyncPhase.Offline, s.phase.value)
         s.foregrounded()
         eventually({ agent.streamCursors.size }) { it > before }
         assertEquals(AgentLinkStatus.Connecting, s.status.value)
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ s.phase.value }) { it == SyncPhase.Verified }
+        s.close()
+    }
+
+    @Test fun networkMoveClosesTheDeliveryGateBeforeRedial() = runBlocking {
+        val s = connect()
+        val before = agent.streamCursors.size
+        s.networkMoved()
+        assertTrue(s.phase.value != SyncPhase.Verified)
+        eventually({ agent.streamCursors.size }) { it > before }
+        assertTrue(s.phase.value != SyncPhase.Verified)
         agent.frames.send(Wire.hello("c0"))
         eventually({ s.phase.value }) { it == SyncPhase.Verified }
         s.close()
