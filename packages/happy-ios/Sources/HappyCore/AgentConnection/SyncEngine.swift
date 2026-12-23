@@ -2352,6 +2352,10 @@ public actor SyncEngine {
         guard message.failure != nil else { return }
         messageRetries[id] = nil
         message.failure = nil
+        if message.replyRefused == true {
+            message.replyTo = nil
+            message.replyRefused = nil
+        }
         if let mode { message.mode = mode }
         try await database().updateMessage(message)
         for listener in messageListeners.values where listener.agentID == message.agentID {
@@ -2529,6 +2533,7 @@ public actor SyncEngine {
                         return
                     } catch { /* Back off on a local write failure too. */ }
                 } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
+                    if latest.replyTo != nil, AgentReply.permanentlyRefused(error) { latest.replyRefused = true }
                     latest.failure = latest.replyTo.flatMap { _ in AgentReply.refusal(error) } ?? Store.describe(error)
                     do {
                         try await database.updateMessage(latest)
@@ -2536,7 +2541,8 @@ public actor SyncEngine {
                         messageRetries[latest.id] = nil
                         deliveryChanged(latest.id, .failed)
                         for listener in messageListeners.values where listener.agentID == latest.agentID {
-                            listener.continuation.yield(.failed(latest.id, latest.failure ?? ""))
+                            let reason = latest.failure ?? ""
+                            listener.continuation.yield(latest.replyRefused == true ? .replyRefused(latest.id, reason) : .failed(latest.id, reason))
                         }
                         return
                     } catch { /* Back off on a local write failure too. */ }
