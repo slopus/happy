@@ -257,10 +257,14 @@ final class ClientToolScreens: ClientToolHost {
         begin(in: shell)
         guard let prefill else { return true }
         try await prefilled(chat, within: .seconds(5))
-        await CallScreens.settle(chat.navigationController?.transitionCoordinator)
-        if chat.prefilled { return true }
+        if chat.prefilled { return sees(chat, in: shell) }
         await session.drafts.append(prefill, toAgent: chat.shownAgentId, at: Date().timeIntervalSince1970 * 1_000)
-        return chat.prefilled
+        return chat.prefilled && sees(chat, in: shell)
+    }
+
+    /// Whether `chat` is what the app shows: the person can have left it since.
+    private func sees(_ chat: ChatViewController, in shell: ShellViewController) -> Bool {
+        shell.topViewController === chat && chat.viewIfLoaded?.window != nil
     }
 
     /// Returns when `chat` has its prefill in the composer, at once if it
