@@ -91,10 +91,12 @@ import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.slopus.happy.ui.stickers.stickerRoutes
@@ -510,15 +512,17 @@ internal class ConversationHolder(
         hold.release()
     }
 
-    private companion object {
-        const val TASK = "taskId"
-        const val WORKSPACE = "workspaceId"
-        const val AGENT = "agentId"
-        const val MUTATION = "mutationId"
-        const val CREATED = "created"
-        const val KIND = "kind"
-        const val NAME = "name"
-        const val REUSED = "reusedDraft"
+    companion object {
+        /** Changes each time a page holds its conversation and has composed: from then on [shownConversation] finds it. */
+        val composed = MutableStateFlow(0)
+        private const val TASK = "taskId"
+        private const val WORKSPACE = "workspaceId"
+        private const val AGENT = "agentId"
+        private const val MUTATION = "mutationId"
+        private const val CREATED = "created"
+        private const val KIND = "kind"
+        private const val NAME = "name"
+        private const val REUSED = "reusedDraft"
     }
 }
 
@@ -603,7 +607,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val status by session.status.collectAsStateWithLifecycle()
     val draining by session.draining.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle()
-    DisposableEffect(holder) { onDispose { holder.hold.show(false) } }
+    DisposableEffect(holder) {
+        ConversationHolder.composed.update { it + 1 }
+        onDispose { holder.hold.show(false) }
+    }
     // A link in this chat browses through this chat's agent's workspace (iOS's openBrowser(session:agentID:)).
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current

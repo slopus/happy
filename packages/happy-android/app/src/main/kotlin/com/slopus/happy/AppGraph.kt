@@ -920,6 +920,7 @@ class AppGraph(
     fun setForeground(value: Boolean) {
         started = (started + if (value) 1 else -1).coerceAtLeast(0)
         val was = foreground.value
+        if (!was && started > 0) agentSessions.returning()
         foreground.value = started > 0
         if (!was && foreground.value) {
             Timing.foreground()
