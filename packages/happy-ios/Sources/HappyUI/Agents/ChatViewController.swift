@@ -431,6 +431,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showGround()
         introView.accessibilityIdentifier = "intro"
         ultra.host = self
+        pager.leave.require(toFail: ultra.replySwipe)
+        ultra.replySwipe.targetAt = { [weak self] id in
+            guard let self, presentedViewController == nil, let item = chat.items.first(where: { $0.id == id }),
+                  let action = replyItem(forPlan: id) else { return nil }
+            switch item.role {
+            case .agent, .user, .collaborator, .own: break
+            default: return nil
+            }
+            let mine = item.role == .user && (item.author == nil || item.author == session.home.userId)
+            return .init(own: mine, reply: { action.run() })
+        }
         ultra.onReachedOldest = { [weak self] in self?.loadOlder() }
         ultra.onRowShown = { [weak self] id in
             self?.reportFailure(id)
@@ -2686,7 +2697,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 },
             ]
         }
-        row.accessibilityCustomActions = (toggles ?? []) + pack + (selects ?? [])
+        let answer = replyItem(forPlan: id).map { item in
+            [UIAccessibilityCustomAction(name: item.title) { [weak self] _ in
+                guard let action = self?.replyItem(forPlan: id) else { return false }
+                action.run()
+                return true
+            }]
+        } ?? []
+        row.accessibilityCustomActions = (toggles ?? []) + answer + pack + (selects ?? [])
         let cardsHosted: [UIView] = plan.proposals.compactMap { proposalViews["\(id)#\($0.artifactId)"] }.filter { $0.superview === row }
         for card in cardsHosted { row.bringSubviewToFront(card) }
         // A row with media reads as its message, then each picture or
@@ -2712,7 +2730,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             #if DEBUG || HAPPY_FIXTURES
             message.accessibilityValue = evidence
             #endif
-            message.accessibilityCustomActions = toggles
+            message.accessibilityCustomActions = (toggles ?? []) + answer
             message.accessibilityFrameInContainerSpace = plan.items.reduce(CGRect.null) { frame, item in
                 item.wordsFrame.map { frame.union($0) } ?? frame
             }
