@@ -3165,6 +3165,25 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ?? link(forPlan: id)
     }
 
+    /// A reader can pass a completed message on, even in a read-only chat.
+    private func forwardItem(forPlan id: String) -> MenuItem? {
+        let agent = media.agentId
+        guard !agent.isEmpty, session.home.serves("agentMessageForwards"),
+              let item = chat.items.first(where: { $0.id == id }), let messageId = item.forwardMessageId else { return nil }
+        let speaker: String
+        if case .collaborator(let other, _) = item.role { speaker = other } else { speaker = agent }
+        let home = session.home
+        let row = home.allRows.first { $0.agentId == speaker }
+        let bot = row.flatMap { $0.targetKind == "bot" && !$0.isHappy && $0.titled ? $0.label : nil }
+        let name = home.automata[speaker]?.name ?? home.automataListed?.first { $0.agentId == speaker }?.name ?? bot
+        guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId, agentName: name) else { return nil }
+        return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
+            guard let self else { return }
+            let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
+            ShareSending.forward(message, link: link, session: session, from: self)
+        }
+    }
+
     /// A person's profile, where the server has profiles.
     private func openPerson(_ userId: String) {
         guard UserProfileViewController.offered(session) else { return }
@@ -4530,7 +4549,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let actions = [packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let actions = [forwardItem(forPlan: plan.id), packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
                 if !selection.hasWords, actions.isEmpty, reactions == nil { return }
@@ -4551,7 +4570,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             // The message's Share… (else its Copy link) first, then the file's own.
             let plan = previewing ? nil : (view as? ChatPlanView)?.plan
             let held = plan.flatMap { share(forPlan: $0.id) }
-            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: held)
+            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: held, forward: plan.flatMap { forwardItem(forPlan: $0.id) })
             present(sheet, animated: true)
             return
         }

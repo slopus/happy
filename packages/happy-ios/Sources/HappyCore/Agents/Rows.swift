@@ -133,6 +133,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var collapsed: Bool?
     /// Happy's own row, which never goes under another.
     public var isHappy: Bool
+    /// Whom an agent writes for, including in a shared task.
+    public var forwardOwnerUserId: String?
     /// Where the row opens: its conversation and the workspace it runs in.
     public var agentId: String?
     public var workspaceId: String?
