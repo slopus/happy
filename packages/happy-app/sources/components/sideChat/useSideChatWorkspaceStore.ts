@@ -251,7 +251,11 @@ type SideChatWorkspaceStoreState = {
         maxLeaves?: number,
     ) => void;
     reorderSidePane: (parentRootId: string, paneId: string, direction: -1 | 1, keepMainFixed?: boolean) => void;
-    closeSidePane: (parentRootId: string, paneId: string) => void;
+    closeSidePane: (
+        parentRootId: string,
+        paneId: string,
+        options?: { retainTabIds?: ReadonlySet<string> },
+    ) => { discardedDraftKeys: string[] };
     resizeSplit: (parentRootId: string, splitId: string, ratio: number, persist?: boolean) => void;
     resetSplitRatio: (parentRootId: string, splitId: string) => void;
     focusPane: (parentRootId: string, paneId: string) => void;
@@ -2150,7 +2154,8 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
         });
     },
 
-    closeSidePane: (parentRootId, paneId) => {
+    closeSidePane: (parentRootId, paneId, options) => {
+        const discardedDraftKeys: string[] = [];
         set((state) => {
             const { accountKey, workspaces } = resolveAccountWorkspaces(state);
             const current = workspaces[parentRootId];
@@ -2158,28 +2163,84 @@ export const useSideChatWorkspaceStore = create<SideChatWorkspaceStoreState>((se
             const sides = listLeaves(current.layout).filter(leaf => !leaf.tabIds.includes(MAIN_SESSION_TAB_ID));
             const index = sides.findIndex(leaf => leaf.id === paneId);
             if (index < 0 || sides.length < 2) return state;
+            const source = sides[index];
             const destination = sides[index + 1] ?? sides[index - 1];
-            const layout = mergeSidePane(current.layout, paneId, destination.id);
+            const tabById = new Map(current.tabs.map(tab => [tab.id, tab]));
+            const candidateDiscardIds = new Set<string>();
+            for (const tabId of source.tabIds) {
+                if (options?.retainTabIds?.has(tabId)) continue;
+                const tab = tabById.get(tabId);
+                if (!tab) continue;
+                const isPristineEmptyDraft = tab.kind === 'sidechat-draft'
+                    && tab.draftText.trim().length === 0
+                    && !tab.materializing
+                    && !tab.pendingTargetSessionId
+                    && !tab.pendingTargetAttached
+                    && !tab.firstTurnAccepted
+                    && !tab.acceptedFirstTurn
+                    && !tab.spawnOutcomeUnknown
+                    && !tab.error;
+                if (isPristineEmptyDraft || tab.kind === 'launcher') {
+                    candidateDiscardIds.add(tabId);
+                }
+            }
+            const remainingTabs = candidateDiscardIds.size > 0
+                ? current.tabs.filter(tab => !candidateDiscardIds.has(tab.id))
+                : current.tabs;
+            const discardTabIds = remainingTabs.length > 0 ? candidateDiscardIds : new Set<string>();
+            const nextTabs = discardTabIds.size > 0 ? remainingTabs : current.tabs;
+            for (const tabId of discardTabIds) {
+                const tab = tabById.get(tabId);
+                if (tab?.kind === 'sidechat-draft') {
+                    discardedDraftKeys.push(tab.draftKey);
+                }
+            }
+            const layout = mergeSidePane(
+                current.layout,
+                paneId,
+                destination.id,
+                discardTabIds.size > 0 ? discardTabIds : undefined,
+            );
             // Apply the same change before late live tabs are reconciled, including
             // any not yet loaded tabs that still belong to the retiring pane.
-            const pending = current.pendingPersistedLayout
-                ? mergeSidePane(current.pendingPersistedLayout, paneId, destination.id)
-                : null;
+            let pending: SplitPaneNode | null = null;
+            if (current.pendingPersistedLayout) {
+                let mergedPending = mergeSidePane(
+                    current.pendingPersistedLayout,
+                    paneId,
+                    destination.id,
+                    discardTabIds.size > 0 ? discardTabIds : undefined,
+                );
+                for (const tabId of discardTabIds) {
+                    if (findPaneByTabId(mergedPending, tabId)) {
+                        mergedPending = removeTabFromSplitTree(mergedPending, tabId, MAIN_SESSION_TAB_ID);
+                    }
+                }
+                pending = layoutReferencesUnloadedLiveTabs(mergedPending, nextTabs) ? mergedPending : null;
+            }
+            const fallbackActiveTabId = current.activeTabId && nextTabs.some(tab => tab.id === current.activeTabId)
+                ? current.activeTabId
+                : (nextTabs[0]?.id ?? null);
             const nextWs: SideChatParentWorkspace = {
                 ...current,
+                tabs: nextTabs,
                 layout,
                 pendingPersistedLayout: pending,
                 focusedPaneId: destination.id,
                 pendingPersistedFocusedPaneId: pending ? destination.id : null,
                 hasPersistedFocus: true,
-                activeTabId: resolveSideTabFromLeaf(layout, destination.id, current.tabs) ?? current.activeTabId,
+                activeTabId: resolveSideTabFromLeaf(layout, destination.id, nextTabs) ?? fallbackActiveTabId,
                 maximized: false,
                 maximizedPaneId: null,
                 pendingPersistedMaximizedPaneId: null,
             };
+            if (discardedDraftKeys.length > 0) {
+                savePersistedSideChatDrafts(parentRootId, toPersistedDrafts(parentRootId, nextTabs));
+            }
             persistWorkspaceState(parentRootId, nextWs);
             return { accountKey, workspaces: { ...workspaces, [parentRootId]: nextWs } };
         });
+        return { discardedDraftKeys };
     },
 
     resizeSplit: (parentRootId, splitId, ratio, persist = false) => {

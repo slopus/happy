@@ -367,6 +367,247 @@ export const SplitStageDivider = React.memo(function SplitStageDivider({
     );
 });
 
+export const StripColumnResizeHandle = React.memo(function StripColumnResizeHandle({
+    paneId,
+    left,
+    top,
+    width,
+    height,
+    paneWidth,
+    minWidth,
+    maxWidth,
+    onResize,
+    onReset,
+    onDragStateChange,
+}: {
+    paneId: string;
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    paneWidth: number;
+    minWidth: number;
+    maxWidth: number;
+    onResize: (paneId: string, nextWidth: number, persist: boolean) => void;
+    onReset: (paneId: string) => void;
+    onDragStateChange?: (dragging: boolean) => void;
+}) {
+    const { theme } = useUnistyles();
+    const c = theme.colors;
+    const [hovered, setHovered] = React.useState(false);
+    const [dragging, setDragging] = React.useState(false);
+    const [focused, setFocused] = React.useState(false);
+
+    const activePointerIdRef = React.useRef<number | null>(null);
+    const startOriginRef = React.useRef<{
+        pointerX: number;
+        startWidth: number;
+        moved: boolean;
+        latestWidth: number;
+    } | null>(null);
+    const fallbackCleanupRef = React.useRef<(() => void) | null>(null);
+    const onDragStateChangeRef = React.useRef(onDragStateChange);
+    onDragStateChangeRef.current = onDragStateChange;
+
+    const resizable = maxWidth > minWidth;
+
+    const releaseFallback = React.useCallback(() => {
+        fallbackCleanupRef.current?.();
+        fallbackCleanupRef.current = null;
+    }, []);
+
+    React.useEffect(() => () => {
+        const wasActive = activePointerIdRef.current !== null;
+        releaseFallback();
+        activePointerIdRef.current = null;
+        startOriginRef.current = null;
+        if (wasActive) {
+            onDragStateChangeRef.current?.(false);
+        }
+    }, [releaseFallback]);
+
+    const applyClientX = React.useCallback((clientX: number) => {
+        if (!resizable) return;
+        const session = startOriginRef.current;
+        if (!session) return;
+        const delta = clientX - session.pointerX;
+        if (delta === 0 && !session.moved) return;
+        session.moved = true;
+        const bounded = Math.max(minWidth, Math.min(maxWidth, Math.round(session.startWidth + delta)));
+        session.latestWidth = bounded;
+        onResize(paneId, bounded, false);
+    }, [maxWidth, minWidth, onResize, paneId, resizable]);
+
+    const finishDrag = React.useCallback((target?: HTMLDivElement | null, pointerId?: number) => {
+        if (activePointerIdRef.current === null) return;
+        if (pointerId !== undefined && activePointerIdRef.current !== pointerId) return;
+        const capturedId = activePointerIdRef.current;
+        const session = startOriginRef.current;
+        activePointerIdRef.current = null;
+        startOriginRef.current = null;
+        releaseFallback();
+        setDragging(false);
+        onDragStateChangeRef.current?.(false);
+        try {
+            if (target?.hasPointerCapture?.(capturedId)) {
+                target.releasePointerCapture?.(capturedId);
+            }
+        } catch {
+            // Ignore detach release errors.
+        }
+        if (session?.moved && resizable) {
+            onResize(paneId, session.latestWidth, true);
+        }
+    }, [onResize, paneId, releaseFallback, resizable]);
+
+    const handlePointerDown = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (!resizable) return;
+        if (event.isPrimary === false) return;
+        if (activePointerIdRef.current !== null) return;
+        if (event.button !== 0 && event.pointerType === 'mouse') return;
+        event.preventDefault();
+        event.stopPropagation();
+
+        const pointerId = event.pointerId;
+        activePointerIdRef.current = pointerId;
+        startOriginRef.current = {
+            pointerX: event.clientX,
+            startWidth: paneWidth,
+            moved: false,
+            latestWidth: paneWidth,
+        };
+        setDragging(true);
+        onDragStateChangeRef.current?.(true);
+
+        let captured = false;
+        try {
+            if (typeof event.currentTarget.setPointerCapture === 'function') {
+                event.currentTarget.setPointerCapture(pointerId);
+                captured = typeof event.currentTarget.hasPointerCapture === 'function'
+                    ? event.currentTarget.hasPointerCapture(pointerId)
+                    : true;
+            }
+        } catch {
+            captured = false;
+        }
+        if (!captured && typeof window !== 'undefined') {
+            const onWinMove = (nativeEvent: PointerEvent) => {
+                if (activePointerIdRef.current !== nativeEvent.pointerId) return;
+                applyClientX(nativeEvent.clientX);
+            };
+            const onWinEnd = (nativeEvent: Event) => {
+                if (nativeEvent.type !== 'blur' && (nativeEvent as PointerEvent).pointerId !== pointerId) return;
+                finishDrag(null, pointerId);
+            };
+            window.addEventListener('pointermove', onWinMove);
+            window.addEventListener('pointerup', onWinEnd);
+            window.addEventListener('pointercancel', onWinEnd);
+            window.addEventListener('blur', onWinEnd);
+            fallbackCleanupRef.current = () => {
+                window.removeEventListener('pointermove', onWinMove);
+                window.removeEventListener('pointerup', onWinEnd);
+                window.removeEventListener('pointercancel', onWinEnd);
+                window.removeEventListener('blur', onWinEnd);
+            };
+        }
+    }, [applyClientX, finishDrag, paneWidth, resizable]);
+
+    const handlePointerMove = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (activePointerIdRef.current !== event.pointerId) return;
+        applyClientX(event.clientX);
+    }, [applyClientX]);
+
+    const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!resizable) return;
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        const step = 20;
+        let next: number | null = null;
+        if (event.key === 'ArrowLeft') next = paneWidth - step;
+        else if (event.key === 'ArrowRight') next = paneWidth + step;
+        else if (event.key === 'Home') next = minWidth;
+        else if (event.key === 'End') next = maxWidth;
+        else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            onReset(paneId);
+            return;
+        }
+        if (next === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const bounded = Math.max(minWidth, Math.min(maxWidth, Math.round(next)));
+        onResize(paneId, bounded, true);
+    }, [maxWidth, minWidth, onReset, onResize, paneId, paneWidth, resizable]);
+
+    const isActive = resizable && (dragging || hovered || focused);
+    const gripColor = dragging || focused
+        ? c.accent
+        : hovered
+            ? c.textLink
+            : c.divider;
+
+    return (
+        <div
+            role="separator"
+            tabIndex={resizable ? 0 : -1}
+            aria-disabled={!resizable || undefined}
+            aria-orientation="vertical"
+            aria-valuemin={minWidth}
+            aria-valuemax={maxWidth}
+            aria-valuenow={Math.round(paneWidth)}
+            aria-label={t('sideChat.stripResizeColumnHint')}
+            title={t('sideChat.stripResizeColumnHint')}
+            data-testid={`strip-column-resize-${paneId}`}
+            data-resizable={String(resizable)}
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={event => finishDrag(event.currentTarget, event.pointerId)}
+            onPointerCancel={event => finishDrag(event.currentTarget, event.pointerId)}
+            onLostPointerCapture={event => finishDrag(event.currentTarget, event.pointerId)}
+            onDoubleClick={event => {
+                if (!resizable) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onReset(paneId);
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={handleKeyDown}
+            style={{
+                position: 'absolute',
+                left,
+                top,
+                width,
+                height,
+                zIndex: 12,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: resizable ? 'col-resize' : 'default',
+                touchAction: 'none',
+                userSelect: 'none',
+                outline: 'none',
+                pointerEvents: 'auto',
+            }}
+        >
+            <div
+                aria-hidden="true"
+                style={{
+                    width: isActive ? 4 : 3,
+                    height: isActive ? 60 : 40,
+                    borderRadius: 999,
+                    background: gripColor,
+                    opacity: isActive ? 1 : 0.48,
+                    pointerEvents: 'none',
+                    transition: 'background-color 120ms ease, width 120ms ease, height 120ms ease, opacity 120ms ease',
+                }}
+            />
+        </div>
+    );
+});
+
 function dropZoneLabel(zone: SplitDropZone): string {
     switch (zone) {
         case 'top': return t('sideChat.dropSplitTop');

@@ -1369,6 +1369,7 @@ export const en = {
         stripScrollRight: 'Scroll right one column (Alt+→)',
         stripWidenPane: 'Widen column for wide content (720px)',
         stripRestoreWidth: 'Restore uniform column width',
+        stripResizeColumnHint: 'Drag to resize column width (double-click to reset)',
         stripMovePaneLeft: 'Move column left',
         stripMovePaneRight: 'Move column right',
         stripStatusRunning: 'Running',

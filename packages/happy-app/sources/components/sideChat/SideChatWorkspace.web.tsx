@@ -33,7 +33,7 @@ import {
     useSessionAttachmentDraft,
 } from '@/hooks/useSessionAttachmentDraft.web';
 import { getAgentAttachmentCapability, supportsAgentAttachments } from '@/utils/newSessionExperience';
-import { runDraftExclusive, runDraftsExclusive } from './sideChatDraftLocks';
+import { isDraftOperationInFlight, runDraftExclusive, runDraftsExclusive } from './sideChatDraftLocks';
 import {
     doesSideChatReceiptMatchText,
     flushPersistedSideChatDrafts,
@@ -135,6 +135,7 @@ import {
     SplitPaneDropOverlay,
     SplitStageDivider,
     SplitVerticalIcon,
+    StripColumnResizeHandle,
     WidenPaneIcon,
 } from './SideChatSplitControls.web';
 import {
@@ -144,14 +145,22 @@ import {
     computeStripLayout,
     computeStripVisibility,
     getSplitStripPreferences,
+    getStripPaneWidthsSnapshot,
+    pruneStripPaneWidths,
     setSplitStripPreferences,
+    setStripPaneWidth,
     STRIP_APPEND_SLOT_WIDTH,
+    STRIP_WIDENED_TARGET_WIDTH,
     subscribeSplitStripPreferences,
+    subscribeStripPaneWidths,
     type SplitStageLayoutMode,
     type SplitStripPaneRect,
     type SplitStripPreferences,
     type StripPaneStatus,
 } from './splitStripLayout.web';
+
+const EMPTY_WIDENED_PANE_IDS: ReadonlySet<string> = new Set();
+const EMPTY_STRIP_PANE_WIDTHS: Readonly<Record<string, number>> = Object.freeze({});
 import { SideChatStripBar, type StripBarItem } from './SideChatStripBar.web';
 
 export function getSplitStripLayoutMode(): SplitStageLayoutMode {
@@ -3211,6 +3220,7 @@ export function SideChatSplitStage({
     const mainChromeRef = React.useRef<HTMLDivElement | null>(null);
     const scrollRafRef = React.useRef<number | null>(null);
     const snapSuspendTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const columnResizeActiveRef = React.useRef(false);
     const pinSnapGuardRaf1Ref = React.useRef<number | null>(null);
     const pinSnapGuardRaf2Ref = React.useRef<number | null>(null);
     const prevTrackOriginRef = React.useRef<{ pinActive: boolean; sideScrollLeft: number } | null>(null);
@@ -3232,7 +3242,18 @@ export function SideChatSplitStage({
     const [hoveredAction, setHoveredAction] = React.useState<string | null>(null);
     const [openOverflowPaneId, setOpenOverflowPaneId] = React.useState<string | null>(null);
     const [openAddMenuPaneId, setOpenAddMenuPaneId] = React.useState<string | null>(null);
-    const [widenedPaneIds, setWidenedPaneIds] = React.useState<ReadonlySet<string>>(() => new Set());
+    const [widenedPaneState, setWidenedPaneState] = React.useState<{
+        rootId: string;
+        ids: ReadonlySet<string>;
+    }>(() => ({ rootId: parentRootSessionId, ids: EMPTY_WIDENED_PANE_IDS }));
+    const widenedPaneIds = widenedPaneState.rootId === parentRootSessionId
+        ? widenedPaneState.ids
+        : EMPTY_WIDENED_PANE_IDS;
+    const stripPaneWidths = React.useSyncExternalStore(
+        subscribeStripPaneWidths,
+        React.useCallback(() => getStripPaneWidthsSnapshot(parentRootSessionId), [parentRootSessionId]),
+        () => EMPTY_STRIP_PANE_WIDTHS,
+    );
     const [stripScrollLeftState, setStripScrollLeftState] = React.useState(0);
 
     React.useEffect(() => {
@@ -3477,11 +3498,12 @@ export function SideChatSplitStage({
             sizing: stripPrefs.sizing,
             pinMain: stripPrefs.pinMain,
             widenedPaneIds,
+            paneWidthOverrides: stripPaneWidths,
             maximizedPaneId,
             showAppendSlot: !atMaxLeaves,
             showMinimap: true,
         }),
-        [atMaxLeaves, layoutRoot, maximizedPaneId, stageHeight, stageWidth, stripPrefs.columnWidth, stripPrefs.pinMain, stripPrefs.sizing, widenedPaneIds],
+        [atMaxLeaves, layoutRoot, maximizedPaneId, stageHeight, stageWidth, stripPaneWidths, stripPrefs.columnWidth, stripPrefs.pinMain, stripPrefs.sizing, widenedPaneIds],
     );
 
     const stripRectByPaneId = React.useMemo(() => {
@@ -3693,7 +3715,7 @@ export function SideChatSplitStage({
                 pinSnapGuardRaf1Ref.current = null;
                 pinSnapGuardRaf2Ref.current = requestAnimationFrame(() => {
                     pinSnapGuardRaf2Ref.current = null;
-                    if (stripScrollRef.current && snapSuspendTimerRef.current === null) {
+                    if (stripScrollRef.current && snapSuspendTimerRef.current === null && !columnResizeActiveRef.current) {
                         stripScrollRef.current.style.scrollSnapType = getSplitStripPreferences().snap ? 'x proximity' : 'none';
                     }
                 });
@@ -3760,7 +3782,7 @@ export function SideChatSplitStage({
         }
         snapSuspendTimerRef.current = setTimeout(() => {
             snapSuspendTimerRef.current = null;
-            if (stripScrollRef.current) {
+            if (stripScrollRef.current && !columnResizeActiveRef.current) {
                 stripScrollRef.current.style.scrollSnapType = getSplitStripPreferences().snap ? 'x proximity' : 'none';
             }
         }, 180);
@@ -3862,23 +3884,89 @@ export function SideChatSplitStage({
             if (validIds.has(id)) next.add(id);
             else changed = true;
         }
-        if (changed) setWidenedPaneIds(next);
-    }, [layoutRoot, widenedPaneIds]);
+        if (changed) {
+            setWidenedPaneState({ rootId: parentRootSessionId, ids: next });
+        }
+    }, [layoutRoot, parentRootSessionId, widenedPaneIds]);
+
+    // Prune persisted custom column widths only after draft & pending-layout hydration completes.
+    React.useEffect(() => {
+        if (!workspace?.restoredDrafts || workspace.pendingPersistedLayout !== null) return;
+        const validIds = new Set(listLeaves(layoutRoot).map(leaf => leaf.id));
+        const hasStale = Object.keys(stripPaneWidths).some(id => !validIds.has(id));
+        if (!hasStale) return;
+        pruneStripPaneWidths(parentRootSessionId, validIds);
+    }, [layoutRoot, parentRootSessionId, stripPaneWidths, workspace?.pendingPersistedLayout, workspace?.restoredDrafts]);
+
+    const handleResizeStripPane = React.useCallback((paneId: string, nextWidth: number, persist: boolean) => {
+        if (maximizedPaneId) setMaximizedPane(parentRootSessionId, null);
+        setWidenedPaneState(prev => {
+            const currIds = prev.rootId === parentRootSessionId ? prev.ids : EMPTY_WIDENED_PANE_IDS;
+            if (!currIds.has(paneId)) return prev;
+            const next = new Set(currIds);
+            next.delete(paneId);
+            return { rootId: parentRootSessionId, ids: next };
+        });
+        setStripPaneWidth(parentRootSessionId, paneId, nextWidth, persist);
+    }, [maximizedPaneId, parentRootSessionId, setMaximizedPane]);
+
+    const handleResetStripPaneWidth = React.useCallback((paneId: string) => {
+        setWidenedPaneState(prev => {
+            const currIds = prev.rootId === parentRootSessionId ? prev.ids : EMPTY_WIDENED_PANE_IDS;
+            if (!currIds.has(paneId)) return prev;
+            const next = new Set(currIds);
+            next.delete(paneId);
+            return { rootId: parentRootSessionId, ids: next };
+        });
+        setStripPaneWidth(parentRootSessionId, paneId, null, true);
+    }, [parentRootSessionId]);
+
+    const handleStripColumnResizeDragState = React.useCallback((dragging: boolean) => {
+        columnResizeActiveRef.current = dragging;
+        const scroller = stripScrollRef.current;
+        if (!scroller) return;
+        if (dragging) {
+            clearPinSnapGuard();
+            scroller.style.scrollSnapType = 'none';
+        } else if (
+            snapSuspendTimerRef.current === null
+            && pinSnapGuardRaf1Ref.current === null
+            && pinSnapGuardRaf2Ref.current === null
+        ) {
+            scroller.style.scrollSnapType = getSplitStripPreferences().snap ? 'x proximity' : 'none';
+        }
+    }, [clearPinSnapGuard]);
 
     const toggleWidenPane = React.useCallback((paneId: string) => {
         if (maximizedPaneId) setMaximizedPane(parentRootSessionId, null);
-        setWidenedPaneIds(prev => {
-            const next = new Set(prev);
-            if (next.has(paneId)) {
+        const currentLayout = stripLayoutRef.current;
+        const currentRect = currentLayout.orderedPanes.find(rect => rect.pane.id === paneId);
+        const shouldRestoreUniform = Boolean(
+            currentRect?.isWidened
+            || (currentRect?.hasCustomWidth && currentRect.width >= STRIP_WIDENED_TARGET_WIDTH),
+        );
+        const evenAdaptiveWidth = currentLayout.orderedPanes.length > 1 && stageWidth > 0
+            ? Math.floor((stageWidth - SPLIT_DEFAULT_GAP * (currentLayout.orderedPanes.length - 1)) / currentLayout.orderedPanes.length)
+            : 0;
+        const clearingCustomAlreadyWide = Boolean(
+            currentRect?.hasCustomWidth
+            && stripPrefs.sizing === 'adaptive'
+            && evenAdaptiveWidth >= STRIP_WIDENED_TARGET_WIDTH,
+        );
+        setStripPaneWidth(parentRootSessionId, paneId, null, true);
+        setWidenedPaneState(prev => {
+            const currIds = prev.rootId === parentRootSessionId ? prev.ids : EMPTY_WIDENED_PANE_IDS;
+            const next = new Set(currIds);
+            if (shouldRestoreUniform || clearingCustomAlreadyWide || next.has(paneId)) {
                 next.delete(paneId);
             } else {
                 next.add(paneId);
                 pendingScrollPaneRef.current = paneId;
             }
-            return next;
+            return { rootId: parentRootSessionId, ids: next };
         });
         focusPane(parentRootSessionId, paneId);
-    }, [focusPane, maximizedPaneId, parentRootSessionId, setMaximizedPane]);
+    }, [focusPane, maximizedPaneId, parentRootSessionId, setMaximizedPane, stageWidth, stripPrefs.sizing]);
 
     const handleAppendStripColumn = React.useCallback(() => {
         if (atMaxLeaves) return;
@@ -3991,8 +4079,36 @@ export function SideChatSplitStage({
             onCollapseSplit();
             return;
         }
+        const currentWs = useSideChatWorkspaceStore.getState().workspaces[parentRootSessionId];
+        const retainTabIds = new Set<string>();
+        if (currentWs) {
+            const wsTabById = new Map(currentWs.tabs.map(tab => [tab.id, tab]));
+            const livePane = findPaneById(currentWs.layout, pane.id);
+            for (const tabId of livePane?.tabIds ?? pane.tabIds) {
+                const tab = wsTabById.get(tabId);
+                if (tab?.kind !== 'sidechat-draft') continue;
+                const firstTurnSubmissionId = `sidechat-first-turn:${tab.launchRequestId}`;
+                if (
+                    dictatingTabIds.has(tabId)
+                    || annotationDraftStore.getSnapshot(tab.draftKey).length > 0
+                    || getSessionAttachmentDraft(tab.draftKey).length > 0
+                    || isDraftOperationInFlight(tab.draftKey)
+                    || hasSideChatFirstTurnReceipt(firstTurnSubmissionId)
+                ) {
+                    retainTabIds.add(tabId);
+                }
+            }
+        }
         pendingFocusRestoreRef.current = true;
-        closeSidePane(parentRootSessionId, pane.id);
+        const { discardedDraftKeys } = closeSidePane(
+            parentRootSessionId,
+            pane.id,
+            retainTabIds.size > 0 ? { retainTabIds } : undefined,
+        );
+        for (const draftKey of discardedDraftKeys) {
+            clearTransferredForTarget(parentRootSessionId, draftKey);
+            clearSessionAttachmentDraft(draftKey);
+        }
     };
 
     // Identify the top-rightmost visible pane for hosting the global "Collapse split" action.
@@ -4331,7 +4447,10 @@ export function SideChatSplitStage({
         const isPaneMaximized = maximizedPaneId === pane.id;
         const isMainOwner = pane.tabIds.includes(MAIN_SESSION_TAB_ID);
         const stripRect = isStripMode ? stripRectByPaneId.get(pane.id) ?? null : null;
-        const isPaneWidened = Boolean(stripRect?.isWidened);
+        const isPaneWidened = Boolean(
+            stripRect?.isWidened
+            || (stripRect?.hasCustomWidth && stripRect.width >= STRIP_WIDENED_TARGET_WIDTH),
+        );
         const canPaneWiden = Boolean(stripRect?.canWiden || isPaneWidened);
         const isPaneFusedMain = Boolean(
             fuseMainHeader
@@ -5113,6 +5232,29 @@ export function SideChatSplitStage({
                         </button>
                     )}
 
+                    {/* Layer 3 (scroll-host): Per-column right-edge drag resize handles in strip mode */}
+                    {stripStageActive && paneCount > 1 && stripLayout.orderedPanes.map(rect => {
+                        if (rect.isMain && stripLayout.pinMainActive) return null;
+                        const isRightmost = rect.orderIndex === stripLayout.orderedPanes.length - 1;
+                        if (isRightmost && stripLayout.appendSlotScrollX === null && !stripLayout.isOverflowing) return null;
+                        return (
+                            <StripColumnResizeHandle
+                                key={`strip-resize-${rect.pane.id}`}
+                                paneId={rect.pane.id}
+                                left={rect.scrollX + rect.width}
+                                top={0}
+                                width={SPLIT_DEFAULT_GAP}
+                                height={rect.height}
+                                paneWidth={rect.width}
+                                minWidth={rect.minResizeWidth}
+                                maxWidth={rect.maxResizeWidth}
+                                onResize={handleResizeStripPane}
+                                onReset={handleResetStripPaneWidth}
+                                onDragStateChange={handleStripColumnResizeDragState}
+                            />
+                        );
+                    })}
+
                     {/* Layer 4 (scroll-host): Tab Drop Overlay aligned inside scroll canvas */}
                     {stageVisible && scrollHostChromeLeaves.map(leaf => {
                         const sRect = stripStageActive ? stripRectByPaneId.get(leaf.pane.id) : null;
@@ -5153,6 +5295,24 @@ export function SideChatSplitStage({
                         pointerEvents: 'none',
                         background: `linear-gradient(90deg, ${c.shadow.color} 0%, transparent 100%)`,
                     }}
+                />
+            )}
+
+            {/* Layer 3 (pinned Main): Right-edge drag resize handle for pinned Main column in strip mode */}
+            {stripStageActive && paneCount > 1 && stripLayout.pinMainActive && stripLayout.mainRect && (
+                <StripColumnResizeHandle
+                    key={`strip-resize-${stripLayout.mainRect.pane.id}`}
+                    paneId={stripLayout.mainRect.pane.id}
+                    left={stripLayout.mainRect.x + stripLayout.mainRect.width}
+                    top={stripLayout.mainRect.y}
+                    width={SPLIT_DEFAULT_GAP}
+                    height={stripLayout.mainRect.height}
+                    paneWidth={stripLayout.mainRect.width}
+                    minWidth={stripLayout.mainRect.minResizeWidth}
+                    maxWidth={stripLayout.mainRect.maxResizeWidth}
+                    onResize={handleResizeStripPane}
+                    onReset={handleResetStripPaneWidth}
+                    onDragStateChange={handleStripColumnResizeDragState}
                 />
             )}
 
@@ -5430,7 +5590,10 @@ export function SideChatSplitStage({
                 const pane = openOverflowLeaf.pane;
                 const isPaneMaximized = maximizedPaneId === pane.id;
                 const stripRect = isStripMode ? stripRectByPaneId.get(pane.id) ?? null : null;
-                const isPaneWidened = Boolean(stripRect?.isWidened);
+                const isPaneWidened = Boolean(
+                    stripRect?.isWidened
+                    || (stripRect?.hasCustomWidth && stripRect.width >= STRIP_WIDENED_TARGET_WIDTH),
+                );
                 const canPaneWiden = Boolean(stripRect?.canWiden || isPaneWidened);
                 const isMainOwner = pane.tabIds.includes(MAIN_SESSION_TAB_ID);
                 const canReorderOverflow = Boolean(isStripMode && !maximizedPaneId && (!stripLayout.pinMainActive || !isMainOwner) && reorderCandidateIds.length > 1);

@@ -378,22 +378,22 @@ describe('SideChatSplitStage (Full-stage Orca horizontal & vertical free split)'
         act(() => { (document.querySelector('[data-testid=sidechat-collapse-split]') as HTMLButtonElement).click(); });
         expect(onCollapse).toHaveBeenCalledTimes(1);
 
-        // Closing one of several side panes leaves the live pane active and its tabs intact.
+        // Closing a side pane merges its real panels (Files) into the neighbor while pruning untouched empty drafts.
         const workspace = () => useSideChatWorkspaceStore.getState().workspaces['parent-1'];
-        const savedTabs = workspace().tabs;
+        const liveAndFilesTabs = workspace().tabs.filter(tab => tab.kind !== 'sidechat-draft');
         act(() => { document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${createdDraftPaneId}"]`)!.click(); });
         expect(listLeaves(workspace().layout)).toHaveLength(2);
-        expect(workspace().tabs).toEqual(savedTabs);
+        expect(workspace().tabs).toEqual(liveAndFilesTabs);
         expect(workspace().focusedPaneId).toBe(sidePaneId);
         expect(workspace().activeTabId).toBe('sc-session-side-live-1');
-        expect(findPaneByTabId(workspace().layout, 'sc-session-side-live-1')?.tabIds).toHaveLength(3);
+        expect(findPaneByTabId(workspace().layout, 'sc-session-side-live-1')?.tabIds).toHaveLength(2);
         expect(unmountCount).toBe(0);
         expect(onCollapse).toHaveBeenCalledTimes(1);
         act(() => { document.querySelector<HTMLButtonElement>(`[data-testid="split-pane-maximize-${sidePaneId}"]`)!.click(); });
         act(() => { document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${sidePaneId}"]`)!.click(); });
         expect(onCollapse).toHaveBeenCalledTimes(2);
         expect(workspace().maximizedPaneId).toBeNull();
-        expect(workspace().tabs).toEqual(savedTabs);
+        expect(workspace().tabs).toEqual(liveAndFilesTabs);
     });
 
     it('closes a bottom pane directly and restores its unsent draft on reopen', () => {

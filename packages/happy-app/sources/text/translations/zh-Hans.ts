@@ -1369,6 +1369,7 @@ export const zhHans: TranslationStructure = {
         stripScrollRight: '向右滚动一列（Alt+→）',
         stripWidenPane: '临时加宽该列（720px）',
         stripRestoreWidth: '恢复统一列宽',
+        stripResizeColumnHint: '左右拖动调节该列宽度（双击恢复统一列宽）',
         stripMovePaneLeft: '向左移动此列',
         stripMovePaneRight: '向右移动此列',
         stripStatusRunning: '执行中',

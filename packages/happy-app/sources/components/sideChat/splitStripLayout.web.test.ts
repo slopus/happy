@@ -1,5 +1,17 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const accountMocks = vi.hoisted(() => ({
+    accountKey: 'acct-strip-layout',
+    current: true,
+}));
+
+vi.mock('@/auth/accountRuntime', () => ({
+    getActiveAccountKey: () => accountMocks.accountKey,
+    accountRuntimeCurrent: () => accountMocks.current,
+    accountStorageId: (base: string) => `${base}:${accountMocks.accountKey}`,
+}));
+
 import {
     createInitialSplitTree,
     MAIN_SESSION_PANE_ID,
@@ -11,6 +23,7 @@ import {
 } from './splitPaneTree';
 import {
     buildVisibilityFingerprint,
+    clampCustomStripColumnWidth,
     clampStripColumnWidth,
     computeEdgeStepScrollTarget,
     computeScrollTargetForPane,
@@ -18,10 +31,17 @@ import {
     computeStripVisibility,
     DEFAULT_SPLIT_STRIP_PREFERENCES,
     getSplitStripPreferences,
+    getStripPaneWidths,
+    pruneStripPaneWidths,
     resetSplitStripPreferencesForTest,
+    resetStripPaneWidthsForTest,
     setSplitStripPreferences,
+    setStripPaneWidth,
     STRIP_APPEND_SLOT_WIDTH,
+    STRIP_COLUMN_WIDTH_PRESETS,
     STRIP_DEFAULT_COLUMN_WIDTH,
+    STRIP_HARD_MAX_CUSTOM_COLUMN_WIDTH,
+    STRIP_MAX_COLUMN_WIDTH,
     STRIP_MINIMAP_GAP,
     STRIP_MINIMAP_HEIGHT,
     STRIP_SCROLLBAR_GUTTER,
@@ -51,7 +71,10 @@ function buildChainTree(sideCount: number): { root: SplitPaneNode; sidePaneIds: 
 
 describe('splitStripLayout.web', () => {
     beforeEach(() => {
+        accountMocks.accountKey = 'acct-strip-layout';
+        accountMocks.current = true;
         resetSplitStripPreferencesForTest();
+        resetStripPaneWidthsForTest();
     });
 
     it('expands evenly in adaptive sizing when few panes fit, then locks to uniform columnWidth and overflows on more panes', () => {
@@ -161,20 +184,149 @@ describe('splitStripLayout.web', () => {
 
     it('persists and clamps strip preferences safely in localStorage', () => {
         expect(getSplitStripPreferences()).toEqual(DEFAULT_SPLIT_STRIP_PREFERENCES);
+        expect(STRIP_MAX_COLUMN_WIDTH).toBe(680);
+        expect(STRIP_COLUMN_WIDTH_PRESETS).toEqual([420, 540, 660]);
         expect(clampStripColumnWidth(200)).toBe(340);
-        expect(clampStripColumnWidth(999)).toBe(540);
+        expect(clampStripColumnWidth(999)).toBe(680);
         expect(clampStripColumnWidth(416)).toBe(420);
         expect(clampStripColumnWidth(Number.NaN)).toBe(STRIP_DEFAULT_COLUMN_WIDTH);
+        expect(clampCustomStripColumnWidth(200)).toBe(340);
+        expect(clampCustomStripColumnWidth(2000)).toBe(STRIP_HARD_MAX_CUSTOM_COLUMN_WIDTH);
 
-        const updated = setSplitStripPreferences({ mode: 'grid', columnWidth: 460, pinMain: false, snap: false });
+        const updated = setSplitStripPreferences({ mode: 'grid', columnWidth: 660, pinMain: false, snap: false });
         expect(updated).toEqual({
             mode: 'grid',
             sizing: 'adaptive',
-            columnWidth: 460,
+            columnWidth: 660,
             pinMain: false,
             snap: false,
         });
         expect(getSplitStripPreferences()).toEqual(updated);
+    });
+
+    it('overflows 3 columns smoothly at 660px on wide stages and supports independent per-column custom widths', () => {
+        const { root: threePaneRoot, sidePaneIds } = buildChainTree(2);
+
+        // At 1800px stage width, 3 columns at 660px exceed viewport width (3*660+20=2000) and scroll immediately.
+        const wideThree = computeStripLayout(threePaneRoot, 1800, 900, {
+            columnWidth: 660,
+            sizing: 'adaptive',
+            pinMain: true,
+            showAppendSlot: true,
+        });
+        expect(wideThree.isOverflowing).toBe(true);
+        expect(wideThree.mainRect?.width).toBe(660);
+        expect(wideThree.sideRects.map(r => r.width)).toEqual([660, 660]);
+
+        // Manually dragging Main wider (820px) and #2 narrower (480px) leaves #3 at uniform 660px.
+        const customThree = computeStripLayout(threePaneRoot, 1800, 900, {
+            columnWidth: 660,
+            sizing: 'adaptive',
+            pinMain: true,
+            paneWidthOverrides: {
+                [MAIN_SESSION_PANE_ID]: 820,
+                [sidePaneIds[0]]: 480,
+            },
+        });
+        expect(customThree.mainRect?.width).toBe(820);
+        expect(customThree.mainRect?.hasCustomWidth).toBe(true);
+        expect(customThree.sideRects[0]?.width).toBe(480);
+        expect(customThree.sideRects[0]?.hasCustomWidth).toBe(true);
+        expect(customThree.sideRects[1]?.width).toBe(660);
+        expect(customThree.sideRects[1]?.hasCustomWidth).toBe(false);
+
+        // On narrow 900px stages, pinned Main guards against crushing the scrollable side track even with 680px columnWidth.
+        const narrowGuard = computeStripLayout(threePaneRoot, 900, 700, {
+            columnWidth: 680,
+            sizing: 'adaptive',
+            pinMain: true,
+        });
+        expect(narrowGuard.mainRect?.width).toBe(540);
+        expect(narrowGuard.sideScrollWidth).toBe(900 - 540 - SPLIT_DEFAULT_GAP);
+
+        // Persisting, account-isolating, pruning, and resetting per-column widths in localStorage.
+        expect(getStripPaneWidths('root-a')).toEqual({});
+        setStripPaneWidth('root-a', MAIN_SESSION_PANE_ID, 815);
+        setStripPaneWidth('root-a', sidePaneIds[0], 490);
+        expect(getStripPaneWidths('root-a')).toEqual({
+            [MAIN_SESSION_PANE_ID]: 815,
+            [sidePaneIds[0]]: 490,
+        });
+        // Switching accounts isolates per-pane widths cleanly.
+        accountMocks.accountKey = 'acct-other';
+        expect(getStripPaneWidths('root-a')).toEqual({});
+        setStripPaneWidth('root-a', MAIN_SESSION_PANE_ID, 600);
+        expect(getStripPaneWidths('root-a')).toEqual({ [MAIN_SESSION_PANE_ID]: 600 });
+        resetStripPaneWidthsForTest();
+        accountMocks.accountKey = 'acct-strip-layout';
+        expect(getStripPaneWidths('root-a')).toEqual({
+            [MAIN_SESSION_PANE_ID]: 815,
+            [sidePaneIds[0]]: 490,
+        });
+        expect(pruneStripPaneWidths('root-a', new Set([MAIN_SESSION_PANE_ID]))).toEqual({
+            [MAIN_SESSION_PANE_ID]: 815,
+        });
+        expect(setStripPaneWidth('root-a', MAIN_SESSION_PANE_ID, null)).toEqual({});
+        expect(getStripPaneWidths('root-a')).toEqual({});
+
+        // P1-3: Dragging side #1 wider in 3-pane adaptive mode must keep Main Chat stationary (zero cursor drift).
+        const adaptiveSideDrag = computeStripLayout(threePaneRoot, 1800, 900, {
+            columnWidth: 420,
+            sizing: 'adaptive',
+            pinMain: true,
+            paneWidthOverrides: { [sidePaneIds[0]]: 793 },
+        });
+        const baselineEven = Math.floor((1800 - 2 * SPLIT_DEFAULT_GAP) / 3);
+        expect(adaptiveSideDrag.mainRect?.width).toBe(baselineEven);
+        expect(adaptiveSideDrag.sideRects[0]?.width).toBe(793);
+        expect(adaptiveSideDrag.sideRects[1]?.width).toBe(baselineEven);
+
+        // Narrowing side #1 in 3-pane adaptive mode fills slack via rightmost pane without shifting Main.
+        const adaptiveSideNarrow = computeStripLayout(threePaneRoot, 1800, 900, {
+            columnWidth: 420,
+            sizing: 'adaptive',
+            pinMain: true,
+            paneWidthOverrides: { [sidePaneIds[0]]: 450 },
+        });
+        expect(adaptiveSideNarrow.mainRect?.width).toBe(baselineEven);
+        expect(adaptiveSideNarrow.sideRects[0]?.width).toBe(450);
+        expect(adaptiveSideNarrow.sideRects[1]?.width).toBe(1800 - 2 * SPLIT_DEFAULT_GAP - baselineEven - 450);
+
+        // P1-2: Nearest-scroll target must NEVER overshoot past a column's start when rect.width > sideScrollWidth.
+        const tightLaptop = computeStripLayout(threePaneRoot, 1200, 800, {
+            columnWidth: 660,
+            sizing: 'adaptive',
+            pinMain: true,
+            showAppendSlot: true,
+        });
+        expect(tightLaptop.sideScrollWidth).toBe(1200 - 660 - SPLIT_DEFAULT_GAP);
+        const side2 = tightLaptop.sideRects[1]!;
+        expect(side2.width).toBeGreaterThan(tightLaptop.sideScrollWidth);
+        expect(computeScrollTargetForPane(tightLaptop, side2.pane.id, 0, 'nearest')).toBe(side2.scrollX);
+
+        // P2-1: Ultrawide 2-pane adaptive layout keeps paneWidth <= maxResizeWidth (valid ARIA, no snap-back).
+        const { root: twoPaneRoot } = buildChainTree(1);
+        const ultrawide = computeStripLayout(twoPaneRoot, 2320, 1000, {
+            columnWidth: 420,
+            sizing: 'adaptive',
+            pinMain: true,
+        });
+        expect(ultrawide.mainRect!.width).toBeLessThanOrEqual(ultrawide.mainRect!.maxResizeWidth);
+
+        // P2-2: Narrow stage with pinned Main dragged to 72% avoids visibility dead zone when gap crosses midpoint.
+        const narrowDragged = computeStripLayout(threePaneRoot, 900, 700, {
+            columnWidth: 420,
+            sizing: 'adaptive',
+            pinMain: true,
+            paneWidthOverrides: { [MAIN_SESSION_PANE_ID]: 648 },
+        });
+        const midScroll = narrowDragged.sideRects[0]!.width - Math.floor(narrowDragged.sideScrollWidth / 2);
+        const narrowVis = computeStripVisibility({
+            layout: narrowDragged,
+            scrollLeft: midScroll,
+            statusByPaneId: new Map(),
+        });
+        expect(narrowVis.visibleIndices.length).toBeGreaterThan(1);
     });
 
     it('never shrinks adaptive 2-pane columns when widening, bounds dual pinned widen, and omits scrollbar gutter without overflow', () => {

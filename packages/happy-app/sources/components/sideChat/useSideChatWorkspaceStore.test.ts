@@ -674,4 +674,44 @@ describe('useSideChatWorkspaceStore', () => {
         const wsWidened = useSideChatWorkspaceStore.getState().workspaces['parent-narrow-tile'];
         expect(listLeaves(wsWidened.layout)).toHaveLength(3);
     });
+
+    it('discards pristine empty drafts and launcher tabs on closeSidePane while preserving real drafts, retainTabIds, and late persisted sessions', () => {
+        const store = useSideChatWorkspaceStore.getState();
+        const id = 'parent-clean-close';
+        const workspace = () => useSideChatWorkspaceStore.getState().workspaces[id];
+
+        const baseDraft = store.ensureDefaultSidePane(id, { agent: 'claude', title: '侧聊' })!;
+        const basePaneId = findPaneByTabId(workspace().layout, baseDraft.id)!.id;
+
+        // Open 3 extra blank columns via splitPaneWithNewDraft
+        const empty1 = store.splitPaneWithNewDraft(id, basePaneId, 'horizontal', { agent: 'claude', title: '侧聊' })!;
+        const paneEmpty1 = findPaneByTabId(workspace().layout, empty1.id)!.id;
+        const retained = store.splitPaneWithNewDraft(id, paneEmpty1, 'horizontal', { agent: 'claude', title: '侧聊' })!;
+        const paneRetained = findPaneByTabId(workspace().layout, retained.id)!.id;
+        const nonEmpty = store.splitPaneWithNewDraft(id, paneRetained, 'horizontal', { agent: 'claude', title: '侧聊' })!;
+        const paneNonEmpty = findPaneByTabId(workspace().layout, nonEmpty.id)!.id;
+        store.updateDraft(id, nonEmpty.id, { draftText: 'important unsent text' });
+
+        // Close blank pane -> empty draft is dropped and does not pile up in neighbor
+        const r1 = store.closeSidePane(id, paneEmpty1);
+        expect(r1.discardedDraftKeys).toEqual([empty1.draftKey]);
+        expect(workspace().tabs.some(t => t.id === empty1.id)).toBe(false);
+
+        // Close blank pane marked in retainTabIds (e.g. has dragged annotations/attachments) -> preserved!
+        const r2 = store.closeSidePane(id, paneRetained, { retainTabIds: new Set([retained.id]) });
+        expect(r2.discardedDraftKeys).toEqual([]);
+        expect(workspace().tabs.some(t => t.id === retained.id)).toBe(true);
+
+        // Close pane with typed text (which also received retained from r2) -> both preserved into basePane!
+        const r3 = store.closeSidePane(id, paneNonEmpty, { retainTabIds: new Set([retained.id]) });
+        expect(r3.discardedDraftKeys).toEqual([]);
+        expect(workspace().tabs.map(t => t.id).sort()).toEqual([baseDraft.id, retained.id, nonEmpty.id].sort());
+        expect(listLeaves(workspace().layout)).toHaveLength(2);
+
+        // Simulate reload -> discarded empty1 does NOT resurrect from persisted drafts!
+        store.resetForTest();
+        store.syncPersistedSideChats(id, [], '打开面板');
+        expect(workspace().tabs.some(t => t.id === empty1.id)).toBe(false);
+        expect(workspace().tabs.some(t => t.id === nonEmpty.id)).toBe(true);
+    });
 });

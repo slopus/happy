@@ -183,9 +183,17 @@ vi.mock('./splitTabDrag', () => ({
 }));
 
 import { SideChatSplitStage } from './SideChatWorkspace.web';
-import { getSplitStripPreferences, resetSplitStripPreferencesForTest, setSplitStripPreferences } from './splitStripLayout.web';
+import {
+    getSplitStripPreferences,
+    getStripPaneWidths,
+    resetSplitStripPreferencesForTest,
+    resetStripPaneWidthsForTest,
+    setSplitStripPreferences,
+} from './splitStripLayout.web';
 import { useSideChatWorkspaceStore } from './useSideChatWorkspaceStore';
 import type { MainPaneBodyRect } from './SideChatWorkspace';
+import { annotationDraftStore } from '@/components/annotations/annotationRuntime';
+import { updateDictatingSplitTab } from '@/voice/dictatingSplitTabRegistry';
 
 function flushAnimationFrames(count = 2): Promise<void> {
     return new Promise((resolve) => {
@@ -239,6 +247,7 @@ beforeEach(() => {
     document.body.append(mount);
     root = createRoot(mount);
     resetSplitStripPreferencesForTest();
+    resetStripPaneWidthsForTest();
     useSideChatWorkspaceStore.getState().resetForTest();
     mocks.sessions = {
         'parent-1': makeSession('parent-1', undefined, { thinking: true, title: '主会话' }),
@@ -337,8 +346,8 @@ describe('SideChatSplitStage horizontal scrollable strip mode', () => {
         act(() => { settingsTrigger.click(); });
         expect(document.querySelector('[data-testid=split-strip-settings-popover]')).not.toBeNull();
 
-        act(() => { (document.querySelector('[data-testid=split-strip-width-preset-460]') as HTMLButtonElement).click(); });
-        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSidePaneId}"]`) as HTMLDivElement).style.width).toBe('460px');
+        act(() => { (document.querySelector('[data-testid=split-strip-width-preset-660]') as HTMLButtonElement).click(); });
+        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSidePaneId}"]`) as HTMLDivElement).style.width).toBe('660px');
 
         act(() => { (document.querySelector('[data-testid=split-strip-mode-grid]') as HTMLButtonElement).click(); });
         expect(stage.getAttribute('data-split-layout-mode')).toBe('grid');
@@ -636,5 +645,181 @@ describe('SideChatSplitStage horizontal scrollable strip mode', () => {
         expect(escapeBtn).not.toBeNull();
         act(() => { (escapeBtn as HTMLButtonElement).click(); });
         expect(stage.getAttribute('data-split-layout-mode')).toBe('strip');
+    });
+
+    it('supports manual drag/keyboard per-column width resizing on Main and side panes and double-click reset', () => {
+        setSplitStripPreferences({ columnWidth: 660, pinMain: true, sizing: 'adaptive' });
+        const reportedMainRects: MainPaneBodyRect[] = [];
+
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={id => <div>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1800}
+                stageHeight={900}
+                onMainPaneRectChange={rect => reportedMainRects.push(rect)}
+                onCollapseSplit={vi.fn()}
+            />,
+        ));
+
+        // Open a 3rd column so 3 columns at 660px overflow on an 1800px stage.
+        act(() => { (document.querySelector('[data-testid=split-strip-add-column]') as HTMLButtonElement).click(); });
+        const leaves = listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-1'].layout);
+        expect(leaves).toHaveLength(3);
+        const firstSideId = leaves.find(l => l.id !== MAIN_SESSION_PANE_ID)!.id;
+
+        expect(reportedMainRects.at(-1)?.width).toBe(660);
+        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSideId}"]`) as HTMLDivElement).style.width).toBe('660px');
+
+        // Drag Main column's right edge by +160px -> Main becomes 820px while side columns stay 660px.
+        const mainHandle = document.querySelector(`[data-testid="strip-column-resize-${MAIN_SESSION_PANE_ID}"]`) as HTMLDivElement;
+        expect(mainHandle).not.toBeNull();
+        act(() => {
+            mainHandle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 660, button: 0 }));
+            window.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 820 }));
+            window.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 820 }));
+        });
+        expect(reportedMainRects.at(-1)?.width).toBe(820);
+        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSideId}"]`) as HTMLDivElement).style.width).toBe('660px');
+        expect(getStripPaneWidths('parent-1')[MAIN_SESSION_PANE_ID]).toBe(820);
+
+        // Keyboard resize on side column (+20px -> 680px), Alt+ArrowRight must NOT swallow strip navigation,
+        // and double-click Main handle resets Main back to 660px.
+        const sideHandle = document.querySelector(`[data-testid="strip-column-resize-${firstSideId}"]`) as HTMLDivElement;
+        expect(sideHandle).not.toBeNull();
+        act(() => {
+            sideHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        });
+        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSideId}"]`) as HTMLDivElement).style.width).toBe('680px');
+        act(() => {
+            sideHandle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true }));
+        });
+        expect((document.querySelector(`[data-testid="split-pane-chrome-${firstSideId}"]`) as HTMLDivElement).style.width).toBe('680px');
+
+        // Switching parentRootSessionId must synchronously stop applying parent-1's 820px Main override on Render 1.
+        mocks.sessions['parent-2'] = makeSession('parent-2', undefined, { title: '主会话 2' });
+        mocks.sessions['side-live-2'] = makeSession('side-live-2', 'parent-2', { title: '侧会话 2' });
+        const reportedParent2Rects: MainPaneBodyRect[] = [];
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-2"
+                parentExecutionSessionId="parent-2"
+                parentConversationSessionIds={['parent-2']}
+                parentSession={mocks.sessions['parent-2']}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={id => <div>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1800}
+                stageHeight={900}
+                onMainPaneRectChange={rect => reportedParent2Rects.push(rect)}
+                onCollapseSplit={vi.fn()}
+            />,
+        ));
+        expect(reportedParent2Rects.every(rect => rect.width !== 820)).toBe(true);
+
+        // Switch back to parent-1 -> saved 820px Main width restores and double-click resets back to 660px.
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={id => <div>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1800}
+                stageHeight={900}
+                onMainPaneRectChange={rect => reportedMainRects.push(rect)}
+                onCollapseSplit={vi.fn()}
+            />,
+        ));
+        expect(reportedMainRects.at(-1)?.width).toBe(820);
+        const restoredMainHandle = document.querySelector(`[data-testid="strip-column-resize-${MAIN_SESSION_PANE_ID}"]`) as HTMLDivElement;
+        act(() => {
+            restoredMainHandle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        });
+        expect(reportedMainRects.at(-1)?.width).toBe(660);
+        expect(getStripPaneWidths('parent-1')[MAIN_SESSION_PANE_ID]).toBeUndefined();
+    });
+
+    it('drops untouched empty side-chat drafts when closing added columns while keeping drafts with text or annotations', () => {
+        act(() => root.render(
+            <SideChatSplitStage
+                parentRootSessionId="parent-1"
+                parentExecutionSessionId="parent-1"
+                parentConversationSessionIds={['parent-1']}
+                parentSession={mocks.sessions['parent-1']}
+                active
+                canShowFilePanel
+                onOpenFiles={vi.fn()}
+                onOpenCapabilities={vi.fn()}
+                renderEmbeddedSession={id => <div>{id}</div>}
+                onTransferAnnotationsToTarget={vi.fn(async () => true)}
+                stageWidth={1600}
+                stageHeight={900}
+                onMainPaneRectChange={vi.fn()}
+                onCollapseSplit={vi.fn()}
+            />,
+        ));
+
+        // Add 4 blank columns via "+ 新开列" (total 6 panes: Main + #2 live + #3..#6 empty drafts)
+        for (let i = 0; i < 4; i += 1) {
+            act(() => { (document.querySelector('[data-testid=split-strip-add-column]') as HTMLButtonElement).click(); });
+        }
+        const addedPanes = listLeaves(useSideChatWorkspaceStore.getState().workspaces['parent-1'].layout)
+            .filter(l => !l.tabIds.includes(MAIN_SESSION_TAB_ID) && !l.tabIds.includes('sc-session-side-live-1'));
+        expect(addedPanes).toHaveLength(4);
+
+        // Give one added column unsent text, one a dragged annotation, and one active voice dictation; leave the 4th blank.
+        const wsBefore = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+        const typedDraftTab = wsBefore.tabs.find(t => t.id === addedPanes[1].tabIds[0] && t.kind === 'sidechat-draft')!;
+        const annotatedDraftTab = wsBefore.tabs.find(t => t.id === addedPanes[2].tabIds[0] && t.kind === 'sidechat-draft')!;
+        const dictatingDraftTab = wsBefore.tabs.find(t => t.id === addedPanes[3].tabIds[0] && t.kind === 'sidechat-draft')!;
+        expect(typedDraftTab.kind).toBe('sidechat-draft');
+        expect(annotatedDraftTab.kind).toBe('sidechat-draft');
+        expect(dictatingDraftTab.kind).toBe('sidechat-draft');
+        act(() => {
+            useSideChatWorkspaceStore.getState().updateDraft('parent-1', typedDraftTab.id, { draftText: 'keep this note' });
+            if (annotatedDraftTab.kind === 'sidechat-draft') {
+                annotationDraftStore.add(
+                    annotatedDraftTab.draftKey,
+                    { messageId: 'm-1', quote: 'quote', anchorText: 'quote', start: 0, end: 5 },
+                    'comment',
+                );
+            }
+            updateDictatingSplitTab('parent-1', dictatingDraftTab.id, 1);
+        });
+
+        try {
+            // Close all 4 added panes via their pane close 'X' buttons.
+            for (const pane of [...addedPanes].reverse()) {
+                const closeBtn = document.querySelector<HTMLButtonElement>(`[data-split-close-pane="${pane.id}"]`)!;
+                expect(closeBtn).not.toBeNull();
+                act(() => { closeBtn.click(); });
+            }
+
+            const wsAfter = useSideChatWorkspaceStore.getState().workspaces['parent-1'];
+            expect(listLeaves(wsAfter.layout)).toHaveLength(2);
+            // Live session + typed + annotated + active-dictating drafts survive; the untouched blank draft is gone!
+            expect(wsAfter.tabs.map(t => t.id).sort()).toEqual(
+                ['sc-session-side-live-1', typedDraftTab.id, annotatedDraftTab.id, dictatingDraftTab.id].sort(),
+            );
+        } finally {
+            updateDictatingSplitTab('parent-1', dictatingDraftTab.id, -1);
+        }
     });
 });
