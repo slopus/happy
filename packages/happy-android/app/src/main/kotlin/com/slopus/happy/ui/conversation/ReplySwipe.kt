@@ -76,6 +76,9 @@ internal fun swipeStart(x: Float, y: Float, slop: Float): SwipeStart = when {
     else -> SwipeStart.Waiting
 }
 
+/** Whether a finger there (as [swipeStart] has it) is on its way to a reply, and so holds nothing: the slop past, sideways. */
+internal fun holdsNothing(x: Float, y: Float, slop: Float): Boolean = x >= slop && x > abs(y) * ReplySwipeSpec.STEEPNESS
+
 /**
  * Swipe to reply, in every chat ([ConversationTranscript]): a message dragged
  * toward the start side follows the finger, all its rows together, a round
@@ -131,45 +134,43 @@ internal class ReplySwipe(private val list: LazyListState, private val lift: Mes
             val (id, on, y) = down ?: return@awaitEachGesture
             if (scrolling || reply(id) == null) return@awaitEachGesture
             val slop = viewConfiguration.touchSlop.toDp().value
-            var from: Float? = null
+            var began = false
             var past = false
             var let = false
             try {
                 while (true) {
                     // Once the message is the finger's, before what is in the list, which then scrolls and takes no tap or hold.
-                    val change = awaitPointerEvent(if (from == null) PointerEventPass.Main else PointerEventPass.Initial).changes.firstOrNull { it.id == first.id } ?: break
+                    val change = awaitPointerEvent(if (!began) PointerEventPass.Main else PointerEventPass.Initial).changes.firstOrNull { it.id == first.id } ?: break
                     // Someone else's: the list scrolls, a table is dragged, the message was held; or the touch was cancelled.
                     if (change.isConsumed) break
                     if (!change.pressed) {
-                        let = from != null
+                        let = began
                         if (let) change.consume()
                         break
                     }
                     val moved = change.position - first.position
-                    val began = from
-                    if (began == null) {
+                    if (!began) {
                         if (list.isScrollInProgress || lift?.lifted != null) break
                         when (swipeStart((moved.x * side).toDp().value, moved.y.toDp().value, slop)) {
                             SwipeStart.Waiting -> continue
                             SwipeStart.Never -> break
                             SwipeStart.Begins -> Unit
                         }
-                        from = moved.x * side
+                        began = true
                         returning?.cancel()
                         touchY = y
                         messageId = id
                         row = on
-                        offset = 0f
-                    } else {
-                        offset = (moved.x * side - began).coerceIn(0f, ReplySwipeSpec.travel.toPx())
-                        val over = offset >= ReplySwipeSpec.replies.toPx()
-                        if (over && !past) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-                        past = over
                     }
+                    // From where it begins, not from the move that began it: a flick's few moves, or a slow frame's one, go far past that.
+                    offset = (moved.x * side - ReplySwipeSpec.begins.toPx()).coerceIn(0f, ReplySwipeSpec.travel.toPx())
+                    val over = offset >= ReplySwipeSpec.replies.toPx()
+                    if (over && !past) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+                    past = over
                     change.consume()
                 }
             } finally {
-                if (from != null) back()
+                if (began) back()
             }
             // Asked again: it may have been deleted meanwhile.
             if (let && past) reply(id)?.invoke()
@@ -206,8 +207,22 @@ internal fun Modifier.swipedToReply(swipe: ReplySwipe?, row: ConversationRow, wa
     val id = row.messageId
     if (swipe == null || id == null || !row.swiped) return this
     val side = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else -1f
-    val touch = Modifier.pointerInput(swipe, id, row.key) {
-        awaitEachGesture { swipe.touched(id, row.key, awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.y) }
+    val touch = Modifier.pointerInput(swipe, id, row.key, side) {
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            swipe.touched(id, row.key, first.position.y)
+            if (swipe.reply(id) == null) return@awaitEachGesture
+            // A slow drag is no hold and no tap: last of all, so only what is in the row hears it and the list may still scroll.
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == first.id } ?: break
+                if (change.isConsumed || !change.pressed) break
+                val moved = change.position - first.position
+                if (holdsNothing((moved.x * side).toDp().value, moved.y.toDp().value, viewConfiguration.touchSlop.toDp().value)) {
+                    change.consume()
+                    break
+                }
+            }
+        }
     }
     val colors = HappyTheme.colors
     // At rest a row costs nothing more than hearing the finger.
