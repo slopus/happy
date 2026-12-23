@@ -3621,7 +3621,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func sayForwardRefused() {
         guard chat.forwardRefusals != forwardRefusals, let reason = chat.forwardRefusal, view.window != nil, presentedViewController == nil else { return }
         forwardRefusals = chat.forwardRefusals
-        Alerts.show(Strings.Messaging.notSent, reason, on: self)
+        if chat.canRetryRefusal { Alerts.show(Strings.sendFailed, reason, on: self) }
+        else { Alerts.show(reason, on: self) }
     }
 
     /// A sticker goes at once as a message of its own; the draft and what
