@@ -4168,6 +4168,15 @@ the wire and state, `ui/viewers/` the slot; words are
   frames are read entry by entry, so a target type this build doesn't know
   drops alone. A 404 (standalone, older) hides the slot and asks nothing
   more until a hello with another `streamId`.
+- **Presence is said here.** Where health has `capabilities.viewersPresence`
+  (`Viewers.hearsPresence`, at each bootstrap) each send also says `active:
+  true` and `deviceKind` (`phone` or `tablet`; never `desktop`, the one kind
+  that holds pushes back), and the heartbeat goes on, targets or none, on
+  every screen while the app is in front. Going to the background says
+  `active: false` with no targets at once (`AgentSessions.leaving`, before
+  the foreground turns false and the link goes), waiting at most 1 s for a
+  send still out. A server without the flag refuses the fields, so it hears
+  of targets alone. See Presence and status.
 - **Tiers** (`ViewerTier`): Here, Recent (gone at most 10 minutes) and
   Seen; the slot redraws at the next badge minute or tier change
   (`ViewerTier.nextChange`), never on a fixed tick.
@@ -4191,6 +4200,36 @@ the wire and state, `ui/viewers/` the slot; words are
   chat|todo --es viewers.scene tiers|none|ten|live`). `LiveViewersTest`
   runs two people's sessions against a real team-mode daemon when
   `HAPPY_VIEWERS_ENV` names the JSON happy-agent's live fixture writes.
+
+### Presence and status
+
+Whether a person is online or when they last were, and the emoji and line
+they set (happy-cluster's `presence` and `status` on `GET /v0/users?ids=`,
+`GET /v0/users/:id/profile` and the caller's own profile). `presence/` is
+the wire and state, `ui/presence/` the words and the editor; strings are
+`strings_presence.xml` in every locale. Each shows only where health has
+`capabilities.presence` or `capabilities.userStatus`.
+
+- **Store** (`PeopleNow`, one per `AgentSession`): a page `follow`s the
+  person it shows while resumed (`rememberPersonNow`). They are read then,
+  again on `profile.updated` for them and on a hello that resumed nothing or
+  has a gap. `presence.updated` is applied as it comes, and stands over the
+  answer of a read that was out. Presence is the person's own, never who has
+  a chat open (Viewers).
+- **Words** (`LastSeen`, `presenceWords`): "online"; "last seen just now"
+  under a minute, "5 minutes ago" under an hour, then "at 3:42 PM",
+  "yesterday at 3:42 PM", "Dec 12" (with its year in another year) by the
+  reader's days, clock and language; never seen says nothing. Said again when
+  they change (`LastSeen.nextChange`), never on a tick.
+- **Where:** a one-to-one DM's bar has the status's emoji after the name
+  (never cut with it) and in its line the presence, then the status's words;
+  the link while it isn't live, then typing, take the line over, and the
+  Viewers slot isn't drawn there (the target is still held). Group DMs and
+  channels keep their own line. A member's profile says both under the title.
+- **The reader's own status** is a row of Settings › Profile
+  (`AgentProfileScreen(onStatus)`) opening `StatusEditor`: an emoji, a line
+  of at most 100 characters and the composer panel's `EmojiPane`. It shows at
+  once and is put back when refused (`AgentProfileSource.setStatus`).
 
 ### Client tools
 
@@ -5125,6 +5164,16 @@ pages; words are `strings_pipelines.xml` in every locale.
   uninstalling or installing it (`plugins.changed` and `features.updated`;
   with `--ez pipelines.feature.quiet true` no event, so the next read is
   refused 403).
+
+### Happy Messaging: a message sent with AI
+
+`ChannelMessage.viaAgent` (and `ForwardedFrom.viaAgent`) marks a message a
+person's agent wrote and sent as them. "with AI" always shows: before the
+time in every bubble, consecutive ones, photos and stickers included
+(`peerTime`), and after the author's name on a forward, a quote and the chat
+picker (`markedWithAi`). Never move it behind a tap. One sent as the reader
+isn't unread, and doesn't move their read position
+(`MessagingSource`).
 
 ### Happy Messaging: a channel's and a DM's page
 
