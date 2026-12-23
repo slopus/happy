@@ -3153,19 +3153,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
     }
 
-    /// A held message's Share: Copy link, Send to… and Share… with its
-    /// link; a photo or file in it is still shared as itself.
-    private func share(forPlan id: String) -> [MenuItem] {
+    /// A held message's Share (Copy link, Send to…, Share…) with its
+    /// link, else its Copy link alone.
+    private func share(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
-              !media.agentId.isEmpty else { return [] }
+              !media.agentId.isEmpty else { return nil }
         let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: String(id.prefix { $0 != "/" }))
-        return ShareActions.holdItems(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
-    }
-
-    /// Share's items where the message has a link, else its Copy link alone.
-    private func linkItems(forPlan id: String) -> [MenuItem] {
-        let shared = share(forPlan: id)
-        return shared.isEmpty ? [link(forPlan: id)].compactMap { $0 } : shared
+        return ShareActions.holdItem(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
+            ?? link(forPlan: id)
     }
 
     /// A person's profile, where the server has profiles.
@@ -4530,7 +4525,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let actions = [packItem(plan)].compactMap { $0 } + linkItems(forPlan: plan.id) + [pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let actions = [packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
                 if !selection.hasWords, actions.isEmpty, reactions == nil { return }
@@ -4548,13 +4543,16 @@ extension ChatViewController: AgentChatTranscriptHost {
         if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
             let label = media.media(key)?.item.name
             let media = media
-            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }
-            // Its link: the message it is in, which opens on it (Share anything).
-            if let plan = (view as? ChatPlanView)?.plan, !previewing {
-                // Its Share… is the file's, first; the link's would be a second one.
-                for item in linkItems(forPlan: plan.id) where item.title != Strings.Shares.share {
-                    sheet.addAction(UIAlertAction(title: item.title, style: .default) { _ in item.run() })
-                }
+            // Share first, its Share… the file's; else the message's Copy link after.
+            let plan = previewing ? nil : (view as? ChatPlanView)?.plan
+            let held = plan.flatMap { share(forPlan: $0.id) }
+            let share = held?.children.isEmpty == false ? held : nil
+            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) },
+                                          share: share.map { item in { [weak self, weak view] shareFile in
+                                              ShareActions.sheetAction(item, shareFile: shareFile, from: self ?? UIViewController(), source: view ?? UIView(), rect: frame)
+                                          } })
+            if share == nil, let held {
+                sheet.addAction(UIAlertAction(title: held.title, style: .default) { _ in held.run() })
             }
             present(sheet, animated: true)
             return

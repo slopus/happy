@@ -307,10 +307,31 @@ enum ShareActions {
         return item
     }
 
-    /// A held row's or message's Share: the menu's items as a group of
-    /// their own in the hold's menu, which has no submenus.
-    static func holdItems(_ subject: ShareSubject, session: Session, from host: UIViewController) -> [MenuItem] {
-        menuItems(subject, session: session, from: host)
+    /// A held row's or message's Share: one item whose submenu is the
+    /// Share menu; nil where there is no link. `share` stands in for
+    /// Share… (a photo's or file's, which shares the file itself).
+    static func holdItem(_ subject: ShareSubject, session: Session, from host: UIViewController, share: MenuItem? = nil) -> MenuItem? {
+        var items = menuItems(subject, session: session, from: host)
+        guard !items.isEmpty else { return nil }
+        if let share { items[items.count - 1] = share }
+        return MenuItem(title: Strings.Shares.title, icon: "share-outline", children: items)
+    }
+
+    /// A held photo's or file's Share in its action sheet: the Share
+    /// menu as a sheet of its own, Share… sharing the file itself.
+    static func sheetAction(_ item: MenuItem, shareFile: @escaping @MainActor () -> Void, from host: UIViewController, source: UIView, rect: CGRect) -> UIAlertAction {
+        UIAlertAction(title: item.title, style: .default) { [weak host, weak source] _ in
+            guard let host, let source else { return }
+            let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+            for (index, child) in item.children.enumerated() {
+                let last = index == item.children.count - 1
+                menu.addAction(UIAlertAction(title: child.title, style: .default) { _ in last ? shareFile() : child.run() })
+            }
+            menu.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+            menu.popoverPresentationController?.sourceView = source
+            menu.popoverPresentationController?.sourceRect = rect
+            (host.presentedViewController ?? host).present(menu, animated: true)
+        }
     }
 
     // MARK: A Space's or an automaton's

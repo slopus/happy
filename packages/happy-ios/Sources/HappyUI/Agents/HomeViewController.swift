@@ -1241,11 +1241,10 @@ final class HomeViewController: UIViewController {
         guard let session, let host = parent ?? navigationController?.topViewController else { return nil }
         if let share = row.share {
             let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
-            return items.isEmpty ? nil : [items]
+            return items.isEmpty ? nil : [[MenuItem(title: Strings.Shares.title, icon: "share-outline", children: items)]]
         }
-        guard let subject = Self.shareSubject(row) else { return nil }
-        let items = ShareActions.menuItems(subject, session: session, from: host)
-        return items.isEmpty ? nil : [items]
+        guard let subject = Self.shareSubject(row), let share = ShareActions.holdItem(subject, session: session, from: host) else { return nil }
+        return [[share]]
     }
 
     /// What a row's Share shares (desktop's and Android's "Share

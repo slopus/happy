@@ -1321,10 +1321,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             } : nil
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
-        // Share's Copy link, Send to… and Share… stand for the message's link.
-        let share = ShareActions.holdItems(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
-                                                        title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
-        return [reply, forward, pack, happy].compactMap { $0 } + (share.isEmpty ? [link].compactMap { $0 } : share) + [pin, info].compactMap { $0 } + ownActions(message)
+        // Share (Copy link, Send to…, Share…), its link the message's.
+        let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
+                                                       title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
+        return [reply, forward, pack, happy, share ?? link, pin, info].compactMap { $0 } + ownActions(message)
     }
 
     /// The reader's own @happy agent's conversation here: `agentId` when a
@@ -1575,9 +1575,12 @@ extension ChannelViewController: AgentChatTranscriptHost {
         // A held picture, recording or file: what it offers as a file, then the message's own.
         if case .openMedia(let key) = action, let offered = channelMedia.exportOffered(key) {
             let media = channelMedia
-            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame) { await media.shareable(key) }
-            // Its Share… is the file's, first; the link's would be a second one.
-            for item in actions where item.title != Strings.Shares.share {
+            let share = actions.first { !$0.children.isEmpty }
+            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame, file: { await media.shareable(key) },
+                                          share: share.map { item in { [weak self, weak view] shareFile in
+                                              ShareActions.sheetAction(item, shareFile: shareFile, from: self ?? UIViewController(), source: view ?? UIView(), rect: frame)
+                                          } })
+            for item in actions where item.children.isEmpty {
                 sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
             }
             present(sheet, animated: true)

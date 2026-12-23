@@ -83,7 +83,11 @@ final class ShareGalleryUITests: XCTestCase {
         }
         // A Share inside a held row's menu: opened too.
         if let submenu {
-            let item = exactly(app, submenu)
+            // In a held message's sheet or menu first: the header has a Share too.
+            sleep(1)
+            let sheet = app.sheets.buttons[submenu].firstMatch
+            let held = any(app, "hold-menu").descendants(matching: .any).matching(NSPredicate(format: "label == %@", submenu)).firstMatch
+            let item = sheet.exists ? sheet : held.exists ? held : exactly(app, submenu)
             if item.waitForExistence(timeout: 5) { item.tap() }
         }
         sleep(2)
@@ -104,11 +108,15 @@ final class ShareGalleryUITests: XCTestCase {
         entry("10-entry-vault", "share:vault", .menu("vault-more", "Share"))
         entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"), then: "Share")
         entry("12-entry-document", "share:document", .menu("document.more", "Share"))
-        entry("13-entry-message", "channel:general", .hold("The release notes are ready"), ["-up", "700"])
-        entry("14-entry-photo", "channel:general", .holdAt("Shall we launch on Monday", 0.5, 4))
-        entry("15-entry-video", "channel:general", .hold("The walkthrough"))
-        entry("16-entry-file", "channel:general", .hold("And the checklist"))
+        entry("13-entry-message", "channel:general", .hold("The release notes are ready"), ["-up", "700"], then: "Share")
+        entry("15-entry-video", "channel:general", .hold("The walkthrough"), then: "Share")
+        entry("16-entry-file", "channel:general", .hold("And the checklist"), then: "Share")
         entry("17-entry-settings", "share:members", .tap("settings-share"))
+    }
+
+    /// A held photo: the file's sheet, its message's Share items after.
+    func testAPhotosShare() {
+        entry("14-entry-photo", "channel:general", .holdAt("Shall we launch on Monday", 0.5, 4), ["-up", "500"], then: "Share")
     }
 
     /// The Q4 report's Share, then Send to…: its picker up.
