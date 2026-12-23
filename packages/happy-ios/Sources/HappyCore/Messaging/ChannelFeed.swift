@@ -674,7 +674,8 @@ public actor ChannelFeed {
                 refer(answer.referencedMessages)
                 if let merged = MessagingRules.merge([answer.message], into: state.messages) { state.messages = merged }
                 publish()
-            } catch AgentClientError.status(409, code: "deleted", _) where next.forward != nil {
+            } catch AgentClientError.status(409, code: "deleted", _) where next.forward != nil,
+                    AgentClientError.status(404, _, _) where next.forward != nil {
                 // There is nothing to forward any more: it goes, and what
                 // waits after it goes on.
                 state.pending.removeAll { $0.id == next.id }

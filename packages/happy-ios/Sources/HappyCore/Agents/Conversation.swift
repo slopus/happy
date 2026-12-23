@@ -163,22 +163,24 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var author: String
         /// A member's @happy agent wrote it, for `author`.
         public var byAgent: Bool
+        public var agentName: String?
         /// The original, where it was in a public channel: a tap goes there.
         public var channelId: String?
         public var messageId: String?
         /// That channel's name, where the reader's phone knows it.
         public var channelName: String?
 
-        public init(author: String, byAgent: Bool = false, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil) {
+        public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil) {
             self.author = author
             self.byAgent = byAgent
+            self.agentName = agentName
             self.channelId = channelId
             self.messageId = messageId
             self.channelName = channelName
         }
 
         public init(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String] = [:]) {
-            self.init(author: from.authorUserId, byAgent: from.agent != nil, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
+            self.init(author: from.authorUserId, byAgent: from.agent != nil, agentName: from.agent?.name, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
         }
     }
 
@@ -268,6 +270,12 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// A forwarded message's original, named over it.
     public var forwarded: Forwarded? { didSet { revision = 0 } }
 
+    /// A presentation row has a tool call's ID and a manager writes in
+    /// the user's lane. Keep those exceptions with the projected row.
+    var presentationMessageId: String? { didSet { revision = 0 } }
+    var fromManager = false { didSet { revision = 0 } }
+    var unfinished = false { didSet { revision = 0 } }
+
     /// One emoji's chip: how many, and whether the reader is among them.
     public struct Reaction: Equatable, Sendable {
         public var emoji: String
@@ -319,6 +327,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
+            && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished
             && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
 
@@ -2976,7 +2985,14 @@ public actor Conversation {
         for id in run.messageIds {
             guard let message = transcript[message: id] else { continue }
             let rows = madeMessage(message, shown: &shown, streaming: streaming, turn: run.id)
-            made.items += rows.items
+            // While this run is open only its last agent message can
+            // still change. A later message, even a hidden one, seals it.
+            if message.role == "agent", id == run.messageIds.last, transcript.times[run.id]?.endedAt == nil,
+               transcript.times[run.id]?.standalone != true {
+                made.items += rows.items.map { $0.derived(61) { $0.unfinished = true } }
+            } else {
+                made.items += rows.items
+            }
             made.shows.merge(rows.shows) { _, new in new }
             made.readsShown = made.readsShown || rows.readsShown
             made.produces = made.produces || rows.produces
@@ -3008,6 +3024,14 @@ public actor Conversation {
             made.tools = message.content.reduce(0) { if case .toolCall = $1 { $0 + 1 } else { $0 } }
         }
         items(message, old: old, made: &made, shown: &shown)
+        let manager = message.role == "agent" && message.metadata?.senderAgentId == parentAgentId && parentAgentId != nil
+        if manager {
+            for index in made.items.indices {
+                made.items[index] = made.items[index].derived(62) {
+                    $0.fromManager = manager
+                }
+            }
+        }
         madeMessages[message.id] = made
         return made
     }
@@ -3310,7 +3334,9 @@ public actor Conversation {
                 return nil
             }
             block.decided = true
-            block.row = (ChatItem(id: block.callId, role: role, pieces: showing, delivery: .sent, turn: turn, madeAt: message.createdAt).stamped(), showing)
+            var item = ChatItem(id: block.callId, role: role, pieces: showing, delivery: .sent, turn: turn, madeAt: message.createdAt)
+            if case .tool = role { item.presentationMessageId = message.id }
+            block.row = (item.stamped(), showing)
             return block.row?.item
         }
         // A message's pictures and videos are one gallery, its other files cards.
@@ -3328,12 +3354,24 @@ public actor Conversation {
         // model, are never shown.
         let forwarded = role == .user && manager == nil ? message.metadata?.forwarded : nil
         if let forwarded {
-            let files = message.content.prefix(max(0, forwarded.blocks)).compactMap { block -> Media? in if case .file(let file) = block { Media(file: file) } else { nil } }
-            let commented = message.content.dropFirst(forwarded.blocks).contains { block in
+            let quoted = message.content.prefix(max(0, forwarded.blocks))
+            var files: [Media] = []
+            var pictures: [ChatItem.Piece] = []
+            for (index, block) in quoted.enumerated() {
+                switch block {
+                case .file(let file): files.append(Media(file: file))
+                case .imageBlob(let mime, let blob): files.append(Media(messageId: message.id, index: index, mimeType: mime, blob: blob))
+                case .image(let mime, let data):
+                    if let bytes = Data(base64Encoded: data) { pictures.append(.picture(id: "\(message.id):\(index)", mimeType: mime, data: bytes)) }
+                default: break
+                }
+            }
+            pictures += MessageForward.embeds(forwarded.embeds, messageId: message.id, inAgent: true)
+            let commented = message.content.dropFirst(quoted.count).contains { block in
                 if case .text(let text) = block { return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 return true
             }
-            var item = ChatItem(id: commented ? ChatItem.forwardId(message.id) : message.id, role: role, pieces: MessageForward.pieces(text: forwarded.text, files: files), delivery: delivery,
+            var item = ChatItem(id: commented ? ChatItem.forwardId(message.id) : message.id, role: role, pieces: MessageForward.pieces(text: forwarded.text, files: files, cards: pictures), delivery: delivery,
                                 turn: turn, time: time, author: author)
             item.forwarded = .init(forwarded.from)
             // As it was made last: the row is planned again only when it changed.

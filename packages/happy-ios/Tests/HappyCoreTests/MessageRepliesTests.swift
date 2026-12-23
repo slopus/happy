@@ -85,9 +85,11 @@ final class MessageRepliesTests: XCTestCase {
         XCTAssertEqual(reply.message.replyToId, "q")
         XCTAssertEqual(reply.referencedMessages.map(\.id), ["q"])
         _ = try await client.postMessage("c", id: "p", text: "plain", mentions: [], mentionsChannel: false, attachments: [], replyToId: nil, mutationId: "mv")
-        _ = try await client.forwardMessage(.init(channelId: "c", messageId: "q"), to: "d 1", id: "f", mutationId: "mw")
+        _ = try await client.forwardMessage(.channel(channelId: "c", messageId: "q"), to: "d 1", id: "f", mutationId: "mw")
+        _ = try await client.forwardMessage(.agent(agentId: "task", messageId: "q"), to: "d 1", id: "a", mutationId: "mx")
         let posts = await server.posts
-        XCTAssertEqual(posts.map(\.channel), ["c", "c", "d%201"])
+        XCTAssertEqual(posts.map(\.channel), ["c", "c", "d%201", "d%201"])
+        XCTAssertEqual(posts[3].body, .object(["id": .string("a"), "mutationId": .string("mx"), "forward": .object(["agentId": .string("task"), "messageId": .string("q")])]))
         XCTAssertEqual(posts[0].body, .object(["id": .string("r"), "text": .string("yes"), "mutationId": .string("mu"), "replyToId": .string("q")]))
         XCTAssertNil(posts[1].body["replyToId"])
         XCTAssertEqual(posts[2].body, .object(["id": .string("f"), "mutationId": .string("mw"), "forward": .object(["channelId": .string("c"), "messageId": .string("q")])]))

@@ -79,6 +79,7 @@ public enum AutomatonTranscript {
                 guard tool.name == replyTool, !tool.failed, let text = replyText(tool), !text.isEmpty else { return nil }
                 return item.derived(2) { reply in
                     reply.role = .agent
+                    if tool.status != "completed" { reply.unfinished = true }
                     reply.pieces = Conversation.pieces(text, shown: [:], streaming: tool.running)
                     reply.turn = nil
                 }

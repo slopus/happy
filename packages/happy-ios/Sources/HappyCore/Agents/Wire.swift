@@ -538,6 +538,7 @@ extension AgentWire {
     }
 
     public struct Presentation: Equatable, Sendable, Codable {
+        public var read: Bool?
         public var type: String
         public var items: [MediaItem]?
         /// `columns` or a `tree`, kept as sent; `MediaLayout` reads it.
@@ -590,7 +591,7 @@ extension AgentWire {
         /// widgets, it is drawn live; `document` is its snapshot.
         public var widget: PresentedWidget?
         private enum CodingKeys: String, CodingKey {
-            case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
+            case type, read, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
             case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
         }
 
@@ -1097,20 +1098,32 @@ extension AgentWire {
     /// message's first blocks hold it. Of those only the files are shown;
     /// their text is the server's to the model.
     public struct ForwardedMessage: Equatable, Sendable, Codable {
-        public var from: MessagingWire.Message.ForwardedFrom { boxed.value }
-        private var boxed: Boxed<MessagingWire.Message.ForwardedFrom>
-        public var text: String
-        public var blocks: Int
+        private struct Snapshot: Equatable, Sendable, Codable {
+            var from: MessagingWire.Message.ForwardedFrom
+            var text: String
+            var blocks: Int
+            var embeds: [MessagingWire.Message.Embed]?
+        }
+        private var boxed: Boxed<Snapshot>
+        public var from: MessagingWire.Message.ForwardedFrom { boxed.value.from }
+        public var text: String { boxed.value.text }
+        public var blocks: Int { boxed.value.blocks }
+        public var embeds: [MessagingWire.Message.Embed] { boxed.value.embeds ?? [] }
 
-        private enum CodingKeys: String, CodingKey {
-            case boxed = "from", text, blocks
+        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int, embeds: [MessagingWire.Message.Embed] = []) {
+            boxed = .value(Snapshot(from: from, text: text, blocks: blocks, embeds: embeds.isEmpty ? nil : embeds))
         }
 
-        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int) {
-            boxed = .value(from)
-            self.text = text
-            self.blocks = blocks
+        private enum CodingKeys: String, CodingKey { case from, text, blocks, embeds }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let cards = (try? c.decode([Lossy<MessagingWire.Message.Embed>].self, forKey: .embeds)) ?? []
+            self.init(from: try c.decode(MessagingWire.Message.ForwardedFrom.self, forKey: .from), text: try c.decode(String.self, forKey: .text),
+                      blocks: try c.decode(Int.self, forKey: .blocks), embeds: cards.compactMap(\.value))
         }
+
+        public func encode(to encoder: Encoder) throws { try boxed.encode(to: encoder) }
     }
 
     /// The run a pipeline result notice tells of (`metadata.pipelineRun`):
