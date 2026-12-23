@@ -575,18 +575,22 @@ public enum MessagingWire {
     public struct MessageAnswer: Decodable, Equatable, Sendable {
         public var message: Message
         public var referencedMessages: [Message]
+        /// What the server read about the links the message holds, the
+        /// reader's own Happy links among them.
+        public var linkPreviews: [JSONValue] = []
 
         public init(message: Message, referencedMessages: [Message] = []) {
             self.message = message
             self.referencedMessages = referencedMessages
         }
 
-        enum CodingKeys: String, CodingKey { case message, referencedMessages }
+        enum CodingKeys: String, CodingKey { case message, referencedMessages, linkPreviews }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             message = try c.decode(Message.self, forKey: .message)
             referencedMessages = ((try? c.decodeIfPresent([Lossy<Message>].self, forKey: .referencedMessages)) ?? []).compactMap(\.value)
+            linkPreviews = (try? c.decodeIfPresent([JSONValue].self, forKey: .linkPreviews)) ?? []
         }
     }
 
