@@ -7,6 +7,7 @@
         <item quantity="other">%1$d Personen</item>
     </plurals>
     <string name="cloud_members_reading">Mitglieder werden gelesen…</string>
+    <string name="cloud_members_agents">Bots und Automatisierungen</string>
     <string name="cloud_teams_reading">Teams werden gelesen…</string>
     <string name="cloud_teams_built_in">Integriert</string>
     <string name="cloud_teams_everyone">Alle auf dem Server</string>

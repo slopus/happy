@@ -16,6 +16,7 @@ import com.slopus.happy.agent.BotEditForm
 import com.slopus.happy.agent.BotEditor
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.botCanEdit
+import com.slopus.happy.agent.botCanRename
 import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.agent.string
 import com.slopus.happy.ui.components.Alert
@@ -115,7 +116,8 @@ fun rememberBotRowActions(session: AgentSession, icons: Boolean): BotRowActions 
         EntityIconPicker(
             session,
             target,
-            onRename = { actions.renameProblem = actions.rename(target.id, it) },
+            // The name reads only where the person may change the picture alone (the Chief of Staff's after onboarding).
+            onRename = if (session.catalog.value.bots[target.id]?.let(::botCanRename) != false) ({ actions.renameProblem = actions.rename(target.id, it) }) else null,
             onIcon = if (icons) ({ actions.setIcon(target.id, it) }) else null,
             onUpload = { actions.photoFor = target.id },
             onRemove = { actions.removePhoto(target.id) },

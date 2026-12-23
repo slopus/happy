@@ -13,6 +13,7 @@
         <item quantity="other">%1$d people</item>
     </plurals>
     <string name="cloud_members_reading">Reading the members…</string>
+    <string name="cloud_members_agents">Bots and automata</string>
     <string name="cloud_teams_reading">Reading the teams…</string>
     <string name="cloud_teams_built_in">Built in</string>
     <string name="cloud_teams_everyone">Everyone on the server</string>

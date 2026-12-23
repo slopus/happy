@@ -120,6 +120,8 @@ sealed interface AgentFeedRow {
         val notifyInherited: Boolean = false,
         val icon: EntityIcon? = null,
         val admin: Boolean = false,
+        /** The server's `canEdit` for it; null from an older server, where [admin] and the person's ownership say. */
+        val canEdit: Boolean? = null,
     ) : AgentFeedRow {
         override val key get() = "channel-$channelId"
     }
@@ -316,7 +318,7 @@ data class AgentFeed(
             } else {
                 AgentFeedRow.Channel(
                     joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify,
-                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin,
+                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin, joined.channel.canEdit,
                 )
             }
         }

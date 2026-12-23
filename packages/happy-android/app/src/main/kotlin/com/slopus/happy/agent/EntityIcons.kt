@@ -136,7 +136,7 @@ sealed interface EntityIconLook {
     }
 }
 
-/** One of the server's full-colour art, by [name], in its [section]; null for art the server gives no section. */
+/** One of the server's full-colour art, by [name], under its section's title ([section]); null for art in none. */
 @Immutable
 data class EntityArt(val name: String, val section: String? = null)
 
@@ -171,11 +171,14 @@ data class EntityIconCatalog(
             icons = (o["icons"] as? JsonArray).strings(),
             colors = (o["colors"] as? JsonArray).strings(),
             darkColors = (o["darkColors"] as? JsonArray).strings(),
-            // A name, or `{ name, section }` once the server sorts its art into sections.
-            art = (o["art"] as? JsonArray).orEmpty().mapNotNull { e ->
-                (e as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.let { return@mapNotNull EntityArt(it.content) }
-                val entry = e as? JsonObject ?: return@mapNotNull null
-                EntityArt(entry.string("name") ?: return@mapNotNull null, entry.string("section")?.takeIf(String::isNotBlank))
+            // Its names in picker order, each under the title of the section (`artSections: [{ id, title, names }]`) that has it.
+            art = (o["art"] as? JsonArray).strings().let { names ->
+                val sections = HashMap<String, String>()
+                for (section in (o["artSections"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
+                    val title = section.string("title")?.takeIf(String::isNotBlank) ?: continue
+                    for (name in (section["names"] as? JsonArray).strings()) sections.putIfAbsent(name, title)
+                }
+                names.distinct().map { EntityArt(it, sections[it]) }
             },
             emoji = (o["emoji"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val entry = e as? JsonObject ?: return@mapNotNull null

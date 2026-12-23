@@ -113,8 +113,10 @@ data class AutomatonInfo(
     val version: String = "",
     /** Its picture, icon, art or emoji (`avatar`, every kind with `capabilities.entityAvatarsEverywhere`); null without one. */
     val icon: com.slopus.happy.agent.EntityIcon? = null,
-    /** Whether the person may change it (`canEdit`); null where the server doesn't say. */
+    /** Whether the person may change its picture (`canEdit`); null where the server doesn't say. */
     val canEdit: Boolean? = null,
+    /** Whether the person may change its name (`canRename`); null where the server doesn't say. */
+    val canRename: Boolean? = null,
 ) {
     val picturePath: String? get() = thumbhash?.let { com.slopus.happy.agent.EntityIcon.automatonPath(id) }
 
@@ -136,6 +138,7 @@ data class AutomatonInfo(
                 version = o["version"].str.orEmpty(),
                 icon = com.slopus.happy.agent.EntityIcon.pictured(com.slopus.happy.agent.EntityIcon.automatonPath(id), o["avatar"]),
                 canEdit = o["canEdit"].bool,
+                canRename = o["canRename"].bool,
             )
         }
     }

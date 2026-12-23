@@ -8,6 +8,7 @@
         <item quantity="other">%1$d persones</item>
     </plurals>
     <string name="cloud_members_reading">S\'estan llegint els membres…</string>
+    <string name="cloud_members_agents">Bots i automatitzacions</string>
     <string name="cloud_teams_reading">S\'estan llegint els equips…</string>
     <string name="cloud_teams_built_in">Integrat</string>
     <string name="cloud_teams_everyone">Tothom al servidor</string>

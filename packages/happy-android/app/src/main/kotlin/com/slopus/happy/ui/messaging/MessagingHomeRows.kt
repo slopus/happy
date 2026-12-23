@@ -134,7 +134,7 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         dm = false,
         actions = actions,
         // Greyed, never hidden, for whoever may not change it: a channel's admins and the server's owners may.
-        icon = if (actions?.onEditIcon != null) ChannelIconMenu(row.name, editable = actions.owner || row.admin) else null,
+        icon = if (actions?.onEditIcon != null) ChannelIconMenu(row.name, editable = row.canEdit ?: (actions.owner || row.admin)) else null,
         mark = { ChannelMark(row) },
     )
 }

@@ -58,8 +58,38 @@ class EntityAvatarsEverywhereTest {
     }
 
     @Test fun aBotsCanEditIsTheServersWhereItSaysIt() {
-        assertEquals(false, botCanEdit(json("""{"id":"b1","canRename":true,"canEdit":false}""")))
+        // The picture alone (the Chief of Staff after onboarding): Edit stands, its name reads only.
+        val chief = json("""{"id":"b1","canRename":false,"canEdit":true}""")
+        assertEquals(true, botCanEditPicture(chief))
+        assertEquals(false, botCanRename(chief))
+        assertEquals(true, botCanEdit(chief))
+        // The name alone: Edit stands too; neither greys it.
+        assertEquals(false, botCanEditPicture(json("""{"id":"b1","canRename":true,"canEdit":false}""")))
+        assertEquals(true, botCanEdit(json("""{"id":"b1","canRename":true,"canEdit":false}""")))
+        assertEquals(false, botCanEdit(json("""{"id":"b1","canRename":false,"canEdit":false,"editable":true}""")))
+        // An older server's: no `canEdit`, its other flags say.
         assertEquals(true, botCanEdit(json("""{"id":"b1","editable":true}""")))
         assertEquals(false, botCanEdit(json("""{"id":"b1"}""")))
+    }
+
+    @Test fun anAutomatonsNameAndPictureFlags() {
+        val automaton = AutomatonInfo.parse(json("""{"id":"a1","name":"Nightly","canEdit":false,"canRename":true}"""))!!
+        assertEquals(false, automaton.canEdit)
+        assertEquals(true, automaton.canRename)
+    }
+
+    @Test fun aSpacesAndAChannelsCanEdit() {
+        val space = com.slopus.happy.spaces.Space("s1", "html", "Board", "u1", "v", 1, null, sharing = com.slopus.happy.spaces.Space.Sharing("server"))
+        assertEquals(true, space.editable)
+        assertEquals(false, space.copy(canEdit = false).editable)
+        assertEquals(false, com.slopus.happy.messaging.Channel.parse(json("""{"id":"c1","kind":"channel","name":"general","canEdit":false}"""))!!.canEdit)
+    }
+
+    @Test fun theMembersSharedBotsAndAutomataInTheirAvatars() {
+        val bot = com.slopus.happy.agent.TeamAgent.bot(json("""{"botId":"b1","name":"Release","avatar":{"kind":"emoji","emoji":"🚢"}}"""))!!
+        assertEquals(EntityIconLook.Emoji("🚢"), bot.icon?.look)
+        val automaton = com.slopus.happy.agent.TeamAgent.automaton(json("""{"automatonId":"a1","name":"Nightly","avatar":{"kind":"image","thumbhash":"h","url":"/v0/automata/a1/avatar","digest":"d"}}"""))!!
+        assertEquals(EntityIcon("/v0/automata/a1/avatar", "h"), automaton.icon)
+        assertNull(com.slopus.happy.agent.TeamAgent.automaton(json("""{"automatonId":"a2","name":"Bare","avatar":null}"""))!!.icon)
     }
 }

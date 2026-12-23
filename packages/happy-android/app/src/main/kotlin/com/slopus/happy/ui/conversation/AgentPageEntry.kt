@@ -174,7 +174,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val projectId = workspace?.string("projectId") ?: agent?.workspaceId?.takeIf { it in catalog.projects }
     // The bot this is the conversation of, the person's own one with a personal bot included.
     val bot = remember(catalog, route.agentId) { catalog.bots.values.firstOrNull { (it["agent"] as? kotlinx.serialization.json.JsonObject)?.string("id") == route.agentId } }
-    val editableBot = bot?.takeIf { botEditable(it) || botCanRename(it) }?.string("id")
+    val editableBot = bot?.takeIf { botEditable(it) || com.slopus.happy.agent.botCanEdit(it) }?.string("id")
     val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     val receiptBoard = remember(session, route.agentId) { agentReceipts(session, route.agentId) }
     if (features.readReceipts) LaunchedEffect(receiptBoard) { receiptBoard.askPolicy() }

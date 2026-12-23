@@ -6,6 +6,7 @@
         <item quantity="other">%1$d 人</item>
     </plurals>
     <string name="cloud_members_reading">正在讀取成員…</string>
+    <string name="cloud_members_agents">機器人和自動化</string>
     <string name="cloud_teams_reading">正在讀取團隊…</string>
     <string name="cloud_teams_built_in">內建</string>
     <string name="cloud_teams_everyone">伺服器上的所有人</string>

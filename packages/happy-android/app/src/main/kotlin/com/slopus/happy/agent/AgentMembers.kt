@@ -67,6 +67,24 @@ data class ServerTeam(
     }
 }
 
+/**
+ * A shared bot or an automaton on the server (`GET /v0/members`' `bots` and `automata`): its [id],
+ * [name] and avatar ([icon], the union every entity's is), null without one.
+ */
+data class TeamAgent(val id: String, val name: String, val automaton: Boolean, val icon: EntityIcon? = null) {
+    companion object {
+        fun bot(o: JsonObject): TeamAgent? {
+            val id = o.string("botId") ?: return null
+            return TeamAgent(id, o.string("name").orEmpty(), false, EntityIcon.pictured(EntityIcon.botPath(id), o["avatar"]))
+        }
+
+        fun automaton(o: JsonObject): TeamAgent? {
+            val id = o.string("automatonId") ?: return null
+            return TeamAgent(id, o.string("name").orEmpty(), true, EntityIcon.pictured(EntityIcon.automatonPath(id), o["avatar"]))
+        }
+    }
+}
+
 /** A team's picture, at [url] on the server; [digest] changes with it. */
 @Serializable
 data class TeamImage(val url: String, val digest: String)
@@ -85,6 +103,8 @@ data class Team(
     val teams: List<ServerTeam> = emptyList(),
     val roles: List<TeamRole> = emptyList(),
     val photos: Map<String, String> = emptyMap(),
+    /** The shared bots and automata, in the server's order. */
+    val agents: List<TeamAgent> = emptyList(),
 ) {
     /** Team [id]'s name; null for one the server didn't list. */
     fun teamName(id: String): String? = teams.firstOrNull { it.id == id }?.name
@@ -98,7 +118,7 @@ data class Team(
 
 /** The Happy Cloud server's members, held by the cluster (docs/teams.md §7, `/v0/members`). */
 object TeamMembers {
-    @Serializable private class Members(val members: List<TeamMember>)
+    @Serializable private class Members(val members: List<TeamMember>, val bots: List<JsonObject> = emptyList(), val automata: List<JsonObject> = emptyList())
     @Serializable private class Teams(val teams: List<ServerTeam>)
     @Serializable private class Roles(val roles: List<TeamRole>)
 
@@ -113,9 +133,9 @@ object TeamMembers {
             val teams = quietly { teams(client) }
             teams to if (teams == null) quietly { roles(client) } else null
         }
-        val members = client.decode<Members>("GET", "/v0/members").members
+        val read = client.decode<Members>("GET", "/v0/members")
         val (teams, roles) = names.await()
-        Team(members, teams.orEmpty(), roles.orEmpty())
+        Team(read.members, teams.orEmpty(), roles.orEmpty(), agents = read.bots.mapNotNull(TeamAgent::bot) + read.automata.mapNotNull(TeamAgent::automaton))
     }
 
     /**

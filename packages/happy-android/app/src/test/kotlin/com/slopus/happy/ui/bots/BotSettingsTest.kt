@@ -111,26 +111,27 @@ class BotSettingsTest {
         rule.setHappyContent { BotSettingsScreen(state, null, {}, {}, {}, { done += "remove" }, {}) }
         rule.onNodeWithText("Remove Photo").performScrollTo().performClick()
         assertEquals(listOf("remove"), done)
-        state = state.copy(editable = false, renamable = false)
+        state = state.copy(editable = false, renamable = false, avatarEditable = false)
         rule.waitForIdle()
         rule.node(BotSettingsTags.SAVE).assertDoesNotExist()
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertDoesNotExist()
+        // Greyed, never hidden, as the menus' Edit is.
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsNotEnabled()
         rule.onNodeWithText("Remove Photo").assertDoesNotExist()
     }
 
     @Test
     fun eachFieldFollowsItsOwnPermission() {
-        var state by mutableStateOf(BotSettingsState("research", form, renamable = false))
+        var state by mutableStateOf(BotSettingsState("research", form, renamable = false, avatarEditable = false))
         rule.setHappyContent { BotSettingsScreen(state, null, { change -> state = state.copy(form = change(state.form!!)) }, {}, {}, {}, {}) }
-        // Instructions alone: Save stays for them, the name and picture are the bot's to keep.
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertDoesNotExist()
+        // Instructions alone: Save stays for them, the name and picture are the bot's to keep (Edit greyed).
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsNotEnabled()
         rule.node(BotSettingsTags.NAME).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
         rule.node(BotSettingsTags.INSTRUCTIONS).performTextReplacement("Cite them.")
         rule.node(BotSettingsTags.SAVE).assertIsEnabled()
         // The name and picture alone: the instructions read only.
         state = BotSettingsState("research", form, editable = false)
         rule.waitForIdle()
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertExists()
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsEnabled()
         rule.node(BotSettingsTags.INSTRUCTIONS).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
         rule.node(BotSettingsTags.NAME).performTextReplacement("Scholar")
         rule.node(BotSettingsTags.SAVE).assertIsEnabled()

@@ -36,7 +36,12 @@ data class Space(
     val canShare: Boolean = false,
     /** Its own icon (`capabilities.entityAvatars`); null for none, and on a server without them. */
     val avatar: Avatar? = null,
+    /** The reader may change its name and avatar (`capabilities.entityCanEdit`); null from an older server, where [managed] says. */
+    val canEdit: Boolean? = null,
 ) {
+    /** Whether its Edit is the reader's: the server's `canEdit`, else whether they manage it. */
+    val editable: Boolean get() = canEdit ?: managed
+
     @Serializable
     data class Sharing(val kind: String, val userIds: List<String> = emptyList())
 

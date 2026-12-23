@@ -2202,7 +2202,7 @@ class AgentSession internal constructor(
             val member = bootstrap.profile?.string("userId")
             connections.update(connectionId, info.avatar) {
                 val pairing = it.server == null && said
-                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, face = if (hasNode) info.face else it.face, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
+                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, face = if (hasNode) info.face else it.face, nodeCanEdit = if (hasNode) info.canEdit else it.nodeCanEdit, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
             }
         }
     }
