@@ -53,7 +53,7 @@ class EntityIconPickerTest {
         listOf("rocket", "star", "heart", "bolt", "flame", "house", "briefcase", "folder", "book", "bulb", "chat", "mail", "bell", "megaphone", "phone", "code", "terminal", "bug", "gear", "wrench"),
         listOf("#5f6368", "#d93025", "#e8710a", "#f9ab00", "#188038", "#12858a", "#1a73e8", "#9334e6", "#d01884"),
         darkColors = listOf("#bdc1c6", "#f28b82", "#fcad70", "#fdd663", "#81c995", "#78d9ec", "#8ab4f8", "#c58af9", "#ff8bcb"),
-        art = listOf("sunset", "ocean", "forest", "berry", "citrus", "aurora", "dune", "lagoon", "ember", "meadow", "dusk", "glacier"),
+        art = listOf("sunset", "ocean", "forest", "berry", "citrus", "aurora", "dune", "lagoon", "ember", "meadow", "dusk", "glacier").map { com.slopus.happy.agent.EntityArt(it) },
         emoji = listOf(
             com.slopus.happy.agent.EntityEmoji("😀", "grinning face", "smileys", listOf("happy", "smile")),
             com.slopus.happy.agent.EntityEmoji("😂", "face with tears of joy", "smileys", listOf("laugh")),
@@ -75,17 +75,19 @@ class EntityIconPickerTest {
     private val requested = java.util.Collections.synchronizedList(ArrayList<String>())
     private val pictures = AgentPictures("c1") { path -> requested += path; drawn(path) }
 
-    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan", tabs: Boolean = false) {
+    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan", tabs: Boolean = false, wears: Boolean = false) {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
             val color = (icon?.look as? EntityIconLook.Tinted)?.color ?: catalog.colors.first()
             for (name in catalog.icons) pictures.read(EntityIcon.themed(EntityIcon.sized(EntityIconLook.Catalog(name, color).path, 156), dark), null)
-            for (name in catalog.art) pictures.read(EntityIcon.sized(EntityIconLook.Art(name).path, 156), null)
+            for (art in catalog.art) pictures.read(EntityIcon.sized(EntityIconLook.Art(art.name).path, 156), null)
         }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
-                    EntityIconTarget("t1", title, icon), { catalog },
+                    EntityIconTarget("t1", title, icon, wears = if (wears) ({ size, radius ->
+                        ConversationMark(com.slopus.happy.agent.AgentFeedRow.Conversation("t1", title, com.slopus.happy.agent.ConversationKind.Task, 0, seed = "t1"), size, radius)
+                    }) else null), { catalog },
                     onRename = { names += it }, onIcon = if (builtIn) ({ icons += it }) else null, onUpload = {}, onRemove = {}, onDismiss = {},
                     art = tabs, emoji = tabs,
                 ) }
@@ -163,15 +165,38 @@ class EntityIconPickerTest {
         assertTrue("remove under upload", rule.node(EntityIconPickerTags.REMOVE).bounds.top > rule.node(EntityIconPickerTags.UPLOAD).bounds.bottom)
     }
 
-    /** With art and emoji: three tabs, opening on the one the avatar is; the colours only on Icons. */
+    /** With art and emoji: Icons, Minimal and Emoji, opening on the one the avatar is; the colours only on Minimal. */
     @Test fun tabsOpenOnTheAvatarsKind() {
         show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Art("ocean")), tabs = true)
-        rule.node(EntityIconPickerTags.tab(EntityIconTab.Art)).assertIsSelected()
+        rule.node(EntityIconPickerTags.tab(EntityIconTab.Icons)).assertIsSelected()
         rule.node(EntityIconPickerTags.art("ocean")).assertIsSelected()
         rule.node(EntityIconPickerTags.color(0)).assertDoesNotExist()
         rule.node(EntityIconPickerTags.art("dune")).performClick()
         rule.node(EntityIconPickerTags.SAVE).performClick()
         assertEquals(listOf<EntityIconLook>(EntityIconLook.Art("dune")), icons)
+    }
+
+    /** No avatar: opens on Icons, the art in one unlabelled section until the server sends sections; a tinted one opens on Minimal. */
+    @Test fun noAvatarOpensOnIcons() {
+        show(null, tabs = true)
+        rule.node(EntityIconPickerTags.tab(EntityIconTab.Icons)).assertIsSelected()
+        rule.node(EntityIconPickerTags.art("sunset")).assertExists()
+        rule.node(EntityIconPickerTags.color(0)).assertDoesNotExist()
+    }
+
+    @Test fun tintedAvatarOpensOnMinimal() {
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("gear", "#188038")), tabs = true)
+        rule.node(EntityIconPickerTags.tab(EntityIconTab.Minimal)).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(4)).assertIsSelected()
+    }
+
+    /** Without an avatar of its own, the preview is what the row wears now. */
+    @Test fun emptyPreviewIsWhatItWears() {
+        show(null, tabs = true, wears = true)
+        rule.node(EntityIconPickerTags.PREVIEW).assertExists()
+        rule.node(EntityIconPickerTags.art("ocean")).performClick()
+        rule.waitForIdle()
+        rule.node(EntityIconPickerTags.art("ocean")).assertIsSelected()
     }
 
     /** Emoji: searched by name or keyword, under its category; picking one saves it. */
@@ -194,15 +219,25 @@ class EntityIconPickerTest {
     @Test fun shot2Light() = shot(dark = false)
     @Test fun shot4TabsDark() = tabShots(dark = true)
     @Test fun shot5TabsLight() = tabShots(dark = false)
+    @Test fun shot6EmptyDark() = emptyShot(dark = true)
+    @Test fun shot7EmptyLight() = emptyShot(dark = false)
 
-    /** Each tab, `entity-icon-picker-{icons,art,emoji}-{light,dark}.png`. */
+    /** A task without an avatar: the preview is its row's mark, on Icons; `entity-icon-picker-empty-{light,dark}.png`. */
+    private fun emptyShot(dark: Boolean) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        show(null, dark, tabs = true, wears = true)
+        settle()
+        save(dir, "entity-icon-picker-empty-${if (dark) "dark" else "light"}")
+    }
+
+    /** Each tab, `entity-icon-picker-{icons,minimal,emoji}-{light,dark}.png`. */
     private fun tabShots(dark: Boolean) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("rocket", "#1a73e8"), "#8ab4f8"), dark, tabs = true)
         val theme = if (dark) "dark" else "light"
         // Each tab once first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
         for (tab in EntityIconTab.entries) { rule.node(EntityIconPickerTags.tab(tab)).performClick(); settle() }
-        for ((tab, name) in listOf(EntityIconTab.Icons to "icons", EntityIconTab.Art to "art", EntityIconTab.Emoji to "emoji")) {
+        for ((tab, name) in listOf(EntityIconTab.Icons to "icons", EntityIconTab.Minimal to "minimal", EntityIconTab.Emoji to "emoji")) {
             rule.node(EntityIconPickerTags.tab(tab)).performClick()
             settle()
             save(dir, "entity-icon-picker-$name-$theme")
