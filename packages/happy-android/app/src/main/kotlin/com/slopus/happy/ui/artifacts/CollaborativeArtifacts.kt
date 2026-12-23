@@ -251,7 +251,7 @@ internal fun ArtifactMenu(
                 val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
                 val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }
                 if (shareable != null) {
-                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                    HappyMenuItem(stringResource(R.string.media_export_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
                 } else {
                     HappyMenuItem(
                         stringResource(R.string.share_link_copy_artifact),

@@ -51,7 +51,7 @@ internal fun SpaceMenu(
         BarIconButton(Ionicon.EllipsisVertical, stringResource(R.string.cloud_team_more), { if (!busy) menu = true })
         HappyDropdownMenu(menu, { menu = false }) {
             if (shareWith != null) HappyMenuItem(stringResource(R.string.shares_share), { menu = false; shareWith() })
-            if (shareLink != null) HappyMenuItem(stringResource(R.string.share_sheet_share), { menu = false; shareLink() })
+            if (shareLink != null) HappyMenuItem(stringResource(R.string.media_export_share), { menu = false; shareLink() })
             if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_open_draft), { menu = false; preview() })
             if (hasLive) HappyMenuItem(stringResource(R.string.spaces_memory), { menu = false; memory(SpaceTarget(space, false)) })
             if (hasDraft) HappyMenuItem(stringResource(R.string.spaces_memory_preview), { menu = false; memory(SpaceTarget(space, true)) })

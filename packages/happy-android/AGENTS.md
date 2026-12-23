@@ -4571,26 +4571,32 @@ results are. Words are `strings_shares.xml` in every locale.
 
 ### Share anything (Steve, 2026-12-22)
 
-Everything with a link is shared through **one Share menu** (`ui/shares/ShareSheet.kt`,
-`LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "a simple menu
-share"). No sheet and no visible link: a plain dropdown (`ShareMenuHost`) dropped down where the
-person last touched (`ShareTouches`, fed by `MainActivity.dispatchTouchEvent`), so under a bar's
-Share it hangs from the button, and a Share picked inside another menu (a hold, More) opens where
-that menu was, as its submenu. Its rows, worded and ordered as on iOS and desktop: **Copy link**
-(copied, a brief "Link copied"), **Send to…**, **Share…** (the system's chooser, `shareLinkSheet`).
-Where a hold or More offers Share, it stands in for that menu's own Copy link (an artifact's bar Share replaces its Copy link icon; a Space's rows and window have one Share). A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held picture or video, a vault entry), kept apart from the menu's Share…. Send to… is
-`SendToRoute`/`SendToPage`
-(`ui/shares/SendTo.kt`): the chat picker (`rememberChatPickerContent`, `subtasks = true`) over
-the person's channels, DMs and people, and the bots, tasks, automata and subtasks their role
-writes to (`CONTENT_WRITE`), recent first. One pick, no note: the chat opens in the picker's
-place and `[Title](link)` (`ShareSheet.message`) goes at the **end** of its draft, after a space
-or a newline (`MessagingTextDrafts.after`), never in its place; the caret goes after it and the
-keyboard comes up. Nothing is sent. A channel's or a person's DM (opened or made with `openDm`)
-uses `MessagingSource.drafts.append` then `compose` (which focuses its composer); an agent's
-uses `AgentSession.sharedLinks.append`, which `SharedWords` hands to
-`Conversation.appendToDraft` as the chat opens (held on disk until the agent has it). Nothing
+Everything with a link is shared through **one share sheet** (`ui/shares/ShareSheet.kt`,
+`LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "share and then
+opens modal with ability to copy link or to send to a chat", the same on iOS and desktop). A
+bar's Share button, or a single **Share…** row in a hold or More (no submenu), puts up the
+bottom sheet (`ShareSheetHost`/`ShareSheetModal`; a Space's window puts up its own): the title
+"Share <name>" (`share_sheet_title`), a row of two actions, **Copy link** (copied; it reads
+"Copied" for a moment; the link is never shown) and **Share…** (the system's chooser,
+`shareLinkSheet`), then the chat picker's search and list (`ChatPickerBody`, the one
+`ChatPickerScreen` draws). An artifact row's More offers Copy link alone only outside an account's
+stack. A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held
+picture or video, a vault entry), kept apart from Share….
+
+**The chats come from one place**, `rememberShareChats` (`ui/shares/SendTo.kt`), on the sheet's
+own session, whatever opened it: what a Share passes is only its `Shareable` (link, title, role),
+so no entry point can leave the list empty (desktop's bot rows once did). It is
+`rememberChatPickerContent` (`subtasks = true`) over the person's channels, DMs and people, and
+the bots, tasks, automata and subtasks their role writes to (`CONTENT_WRITE`), recent first. One
+pick, no note: the sheet goes and `[Title](link)` (`ShareSheet.message`) goes at the **end** of the
+chat's draft, after a space or a newline (`MessagingTextDrafts.after`), never in its place, and
+the chat opens (`sendLinkTo`) with the caret after it and the keyboard up. Nothing is sent. A
+channel's or a person's DM (opened or made with `openDm`) uses `MessagingSource.drafts.append`
+then `compose` (which focuses its composer); an agent's uses `AgentSession.sharedLinks.append`,
+which `SharedWords` hands to `Conversation.appendToDraft` as the chat opens (held on disk until
+the agent has it). Nothing
 calls `POST /v0/shares`; Spaces and automata (`rememberShareLauncher`/`ShareTarget`) open the
-same menu. The link is `shareLink`: on a Happy Cloud server its web app link
+same sheet. The link is `shareLink`: on a Happy Cloud server its web app link
 (`https://<server>.happybases.com/<path>`, `CloudWebLinks`), elsewhere link.happy.page; a
 settings page is its own `happy://settings/<page>`, which has no share form.
 
@@ -4636,7 +4642,7 @@ per connection, never shared across accounts). The server's title and subtitle a
 capability, the phone's own fill (`LinkPreviews.of`) stands in. Tests: `HappyPreviewsTest`.
 
 Debug fixtures: `ui.shares.ShareUiFixturesActivity --es case <name>` (every case of the cross-platform review, one set of data: server Acme), and
-`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet|sendto`. Words are
+`ui.shares.ShareFixturesActivity --es fixture.scene cards`. In the first, `50-modal-bot` and `51-modal-task` put the sheet up over a bot's and a task's page. Words are
 `strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
 
 ### An automaton's chat and canvas

@@ -34,4 +34,5 @@
         <item quantity="other">%d membros</item>
     </plurals>
     <string name="share_sheet_share_file">Compartilhar arquivo…</string>
+    <string name="share_sheet_title">Compartilhar %1$s</string>
 </resources>

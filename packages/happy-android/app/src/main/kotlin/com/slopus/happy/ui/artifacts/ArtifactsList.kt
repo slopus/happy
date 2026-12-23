@@ -563,21 +563,24 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                     modifier = Modifier.testTag(ArtifactsTags.MENU_COPY),
                 )
                 shareLink(item.artifact)?.let { link ->
-                    HappyMenuItem(
-                        stringResource(R.string.share_link_copy_artifact),
-                        onClick = {
-                            menu = false
-                            if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        },
-                        leading = { Icon(Ionicon.LinkOutline, MenuSpec.icon, colors.text) },
-                        modifier = Modifier.testTag(ArtifactsTags.MENU_LINK),
-                    )
+                    // Share… puts up the share sheet (Copy link is in it); outside an account's stack, Copy link alone.
                     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
-                    com.slopus.happy.ui.shares.ShareSheet.shareableOf(link, item.title)?.takeIf { sheet != null }?.let { shareable ->
+                    val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(link, item.title)?.takeIf { sheet != null }
+                    if (sheet != null && shareable != null) {
                         HappyMenuItem(
-                            stringResource(R.string.share_sheet_share),
-                            onClick = { menu = false; sheet?.open(shareable) },
+                            stringResource(R.string.media_export_share),
+                            onClick = { menu = false; sheet.open(shareable) },
                             leading = { Icon(Ionicon.ShareOutline, MenuSpec.icon, colors.text) },
+                        )
+                    } else {
+                        HappyMenuItem(
+                            stringResource(R.string.share_link_copy_artifact),
+                            onClick = {
+                                menu = false
+                                if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            },
+                            leading = { Icon(Ionicon.LinkOutline, MenuSpec.icon, colors.text) },
+                            modifier = Modifier.testTag(ArtifactsTags.MENU_LINK),
                         )
                     }
                 }

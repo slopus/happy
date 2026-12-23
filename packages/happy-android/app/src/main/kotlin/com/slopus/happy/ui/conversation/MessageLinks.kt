@@ -85,7 +85,7 @@ internal fun copyLinkAction(link: HappyLink.Message, tag: String): CopyMenuActio
 internal fun shareMessageAction(link: HappyLink.Message, tag: String): CopyMenuAction? {
     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current ?: return null
     val title = stringResource(R.string.share_kind_message)
-    return CopyMenuAction(stringResource(R.string.share_sheet_share), Ionicon.ShareOutline, tag) { sheet.open(com.slopus.happy.ui.shares.Shareable(link, title)) }
+    return CopyMenuAction(stringResource(R.string.media_export_share), Ionicon.ShareOutline, tag) { sheet.open(com.slopus.happy.ui.shares.Shareable(link, title)) }
 }
 
 private const val FOCUS = "happy.focus"

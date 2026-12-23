@@ -32,4 +32,5 @@
         <item quantity="other">%d 位成員</item>
     </plurals>
     <string name="share_sheet_share_file">分享檔案…</string>
+    <string name="share_sheet_title">分享「%1$s」</string>
 </resources>

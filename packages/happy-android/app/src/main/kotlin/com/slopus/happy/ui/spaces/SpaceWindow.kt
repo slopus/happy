@@ -95,20 +95,17 @@ internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: 
     val shares by session.sharesAvailable.collectAsStateWithLifecycle()
     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(com.slopus.happy.shares.ShareItem.Space(space.id)) }
-    // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share…).
-    // Dropped down in this window, which the stack's own menu can't draw over.
+    // Share: the app's share sheet on the Space's link, put up from this window, which the stack's own can't draw over.
     val shareable = if (onShareLink != null && sheet != null) com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title) else null
     if (!shares && shareable == null) return
     SpaceControls {
         if (shares && !preview) com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.space(space.id))
         if (shareable != null && sheet != null) {
-            var menu by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
-                    Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
-                }
-                if (menu) com.slopus.happy.ui.shares.ShareMenu(sheet, shareable) { menu = false }
+            var open by remember { mutableStateOf(false) }
+            IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
+                Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
             }
+            if (open) com.slopus.happy.ui.shares.ShareSheetModal(sheet, shareable) { open = false }
         }
     }
 }

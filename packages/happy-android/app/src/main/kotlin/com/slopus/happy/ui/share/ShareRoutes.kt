@@ -105,7 +105,6 @@ object ShareTags {
 
 fun NavGraphBuilder.shareRoutes(graph: AppGraph, nav: NavHostController) {
     page<ShareRoute> { entry -> SharePage(graph, nav, entry, entry.toRoute<ShareRoute>().connectionId) }
-    page<com.slopus.happy.ui.shares.SendToRoute> { entry -> com.slopus.happy.ui.shares.SendToPage(graph, nav, entry.toRoute()) }
 }
 
 /**

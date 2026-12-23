@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The one share sheet (Copy link, Send to…, Share…) and the preview cards
+  The one share sheet (Copy link, Share…, then the chats to send to) and the preview cards
   of Happy links in messages. Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
@@ -33,4 +33,5 @@
         <item quantity="other">%d members</item>
     </plurals>
     <string name="share_sheet_share_file">Share file…</string>
+    <string name="share_sheet_title">Share %1$s</string>
 </resources>

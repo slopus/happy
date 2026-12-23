@@ -45,11 +45,10 @@ import com.slopus.happy.ui.theme.HappyTheme
 /**
  * "Share anything" over fixed data: a channel whose messages share a task, a channel, a person,
  * an artifact, a vault's file, a Space and another server's agent, each closing its bubble with
- * its preview card; the Share menu over it; and Send to…: the menu, then the chat picker, then
- * the task picked, open with the link at the end of its draft and the composer focused.
+ * its preview card. The share sheet's cases are [ShareUiFixturesActivity]'s.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.shares.ShareFixturesActivity
- * --es fixture.scene cards|sheet|sendto`
+ * --es fixture.scene cards`
  */
 class ShareFixturesActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -57,63 +56,16 @@ class ShareFixturesActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val scene = intent.getStringExtra(SCENE)
-        val sheet = scene == "sheet"
         setContent {
             HappyTheme {
-                if (scene == "sendto") ProvideWindowLayout { SendToScene() } else
                 ProvideWindowLayout {
                     CompositionLocalProvider(LocalHeldPreviews provides (HELD to { url -> url.instanceId == INSTANCE })) {
                         Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                             ChannelScreen(VIEW, ME, PEOPLE, remember { ChannelScreenActions() }, references = ChannelReferences(HELD.references) { it.instanceId == INSTANCE })
                         }
-                        if (sheet) Box(Modifier.fillMaxSize().padding(top = 120.dp, end = 16.dp), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
-                            Box { com.slopus.happy.ui.components.HappyDropdownMenu(true, onDismissRequest = ::finish) { ShareMenuItems("$SHARE/agents/a-task?as=task", {}, {}, {}) } }
-                        }
                     }
                 }
             }
-        }
-    }
-
-    /** The sheet's Send to…, as the app runs it: the sheet, the picker, then the task picked with the link at the end of its draft. */
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    private fun SendToScene() {
-        var step by remember { mutableIntStateOf(0) }
-        // What Send to… puts at the end: the Space's link on a Happy Cloud server, under its title.
-        val words = ShareSheet.message("Launch dashboard", "https://acme.happybases.com/spaces/$SPACE")
-        var draft by remember { mutableStateOf(TYPED) }
-        when (step) {
-            0, 1 -> {
-                Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
-                    ChannelScreen(VIEW, ME, PEOPLE, remember { ChannelScreenActions() })
-                }
-                if (step == 0) Box(Modifier.fillMaxSize().padding(top = 120.dp, end = 16.dp), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
-                    Box { com.slopus.happy.ui.components.HappyDropdownMenu(true, onDismissRequest = ::finish) { ShareMenuItems("https://acme.happybases.com/spaces/$SPACE", {}, { step = 1 }, {}) } }
-                }
-                if (step == 1) Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
-                    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides null) {
-                        com.slopus.happy.ui.picker.ChatPickerScreen(
-                            title = getString(com.slopus.happy.R.string.share_title),
-                            content = PICKER,
-                            onPick = { destination ->
-                                if (destination == TASK) {
-                                    draft = com.slopus.happy.messaging.MessagingTextDrafts.after(draft, words)
-                                    step = 2
-                                }
-                            },
-                            onBack = { step = 0 },
-                        )
-                    }
-                }
-            }
-            else -> com.slopus.happy.ui.conversation.ConversationScreen(
-                com.slopus.happy.conversation.ConversationState(
-                    created = true, loaded = true, synced = true, knownTitle = "Ship the January release",
-                    draft = draft, draftArrivals = 1, composerFocus = com.slopus.happy.conversation.ComposerFocus(1, draft.length),
-                ),
-                remember { com.slopus.happy.ui.conversation.ConversationScreenActions(onBack = { step = 1 }, onDraftChange = { draft = it }) },
-            )
         }
     }
 

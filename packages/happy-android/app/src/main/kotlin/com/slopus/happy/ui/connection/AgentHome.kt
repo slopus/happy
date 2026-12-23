@@ -1194,7 +1194,7 @@ private fun SignedInAgentHome(
     val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
     // Every conversation's hold shares it: the share sheet on its link, saying what it is.
     val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
-    val shareWord = stringResource(R.string.share_sheet_share)
+    val shareWord = stringResource(R.string.media_export_share)
     val shareHold: (AgentFeedRow.Conversation) -> HoldAction? = remember(shareSheet, shareWord) {
         { row ->
             shareSheet?.let { sheet ->
