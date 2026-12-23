@@ -519,6 +519,8 @@ internal fun strikeThrough(span: MarkdownSpan): TextDecoration? = when {
 
 internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
     SpanStyle.OwnMention in span.styles -> Color(0x40FFB020)
+    // On the reader's own filled bubble: its white ink, lightly.
+    SpanStyle.InkMention in span.styles -> Color(0x33FFFFFF)
     SpanStyle.Mention in span.styles -> Color(0x302BACCC)
     else -> Color.Unspecified
 }

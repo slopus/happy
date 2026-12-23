@@ -167,7 +167,8 @@ internal fun channelRows(
         val embeds = if (message.deleted) null else embedsOf(key, message.embeds, references)
         rows += ConversationRow.User(
             key = key, messageId = message.id, text = references.plain(words),
-            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, everyone = message.mentioning(me), nameOf = nameOf),
+            blocks = channelMarkdown(references.resolved(words), if (message.deleted) emptyList() else message.mentions, me, everyone = message.mentioning(me), nameOf = nameOf)
+                .let { if (own) com.slopus.happy.chat.markdown.inkMentions(it) else it },
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
             person = if (agent != null) {
@@ -197,7 +198,7 @@ internal fun channelRows(
         val key = "message:${pending.id}"
         rows += ConversationRow.User(
             key = key, messageId = pending.id, text = references.plain(pending.text),
-            blocks = channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf = nameOf), pictures = emptyList(),
+            blocks = com.slopus.happy.chat.markdown.inkMentions(channelMarkdown(references.resolved(pending.text), pending.mentions, me, nameOf = nameOf)), pictures = emptyList(),
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, pending.text, it.references, it.here) },
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
