@@ -2043,7 +2043,7 @@ final class ClusterHarness {
         guard open.hasPrefix("channel:") else {
             if open == "createchannel" { show([CreateChannelViewController(session: session)]) }
             // `-presence`: a person's profile, the reader's own and their status (`ClusterPresence`).
-            if let screens = ClusterPresence.screens(open, session: session) { show(screens) }
+            if let screens = await ClusterPresence.screens(open, session: session) { show(screens) }
             return
         }
         let id = String(open.dropFirst("channel:".count))

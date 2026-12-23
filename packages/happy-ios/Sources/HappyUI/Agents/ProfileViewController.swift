@@ -117,7 +117,8 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate, Analyt
         // Never under the person's fingers.
         if !nameField.isFirstResponder, nameField.text != state.name { nameField.text = state.name }
         var rows: [[SettingsRow]] = [[SettingsRow(id: "profile-name", title: "", accessory: .none, action: { [weak self] in self?.nameField.becomeFirstResponder() })]]
-        if source.servesStatus() {
+        // Once read, so it never offers to set one that is there.
+        if source.servesStatus(), state.profile != nil {
             rows.append([SettingsRow(id: "status", title: Strings.OwnStatus.title, value: Strings.OwnStatus.line(state.status) ?? Strings.OwnStatus.set, action: { [weak self] in self?.editStatus() })])
         }
         if state.hasPhoto {
@@ -129,11 +130,9 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate, Analyt
         while cards.count < rows.count { let card = SettingsCardView(); scroll.insertSubview(card, belowSubview: changePhoto); cards.append(card) }
         while cards.count > rows.count { cards.removeLast().removeFromSuperview() }
         if nameField.superview == nil { scroll.addSubview(nameField) }
-        if appeared {
-            UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }
-        } else {
-            view.setNeedsLayout()
-        }
+        // Asked for by itself: a value alone changes no subview.
+        view.setNeedsLayout()
+        if appeared { UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() } }
     }
 
     override func viewDidLayoutSubviews() {
@@ -209,6 +208,12 @@ final class ProfileViewController: UIViewController, UITextFieldDelegate, Analyt
     }
 
     private func fail(_ title: String, _ error: Error) {
+        // Refused before the editor has slid away: said once it has.
+        let waits = navigationController?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in self?.say(title, error) }
+        if waits != true { say(title, error) }
+    }
+
+    private func say(_ title: String, _ error: Error) {
         let message = Store.describe(error)
         // Gone back already: Settings is where it is said.
         let host = view.window != nil ? self : navigationController?.topViewController ?? self
