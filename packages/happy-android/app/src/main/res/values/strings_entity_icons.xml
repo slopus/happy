@@ -15,6 +15,4 @@
     <string name="entity_icon_catalog_failed">Could not load the icons.</string>
     <string name="entity_icon_crop_title">Move and scale</string>
     <string name="entity_icon_crop_use">Use</string>
-    <string name="entity_icon_upload_icon">Upload icon</string>
-    <string name="entity_icon_artwork_hint">Icons: dark artwork on a transparent background; mid-grey becomes the lighter shade.</string>
 </resources>

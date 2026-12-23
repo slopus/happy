@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">Nie udało się wczytać ikon.</string>
     <string name="entity_icon_crop_title">Przesuń i powiększ</string>
     <string name="entity_icon_crop_use">Użyj</string>
-    <string name="entity_icon_upload_icon">Prześlij ikonę</string>
-    <string name="entity_icon_artwork_hint">Ikony: ciemny rysunek na przezroczystym tle; średnia szarość staje się jaśniejszym odcieniem.</string>
 </resources>

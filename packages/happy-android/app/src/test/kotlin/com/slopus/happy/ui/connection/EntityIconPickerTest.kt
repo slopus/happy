@@ -54,7 +54,6 @@ class EntityIconPickerTest {
     )
     private var icons = ArrayList<EntityIconLook>()
     private var names = ArrayList<String>()
-    private val artwork = ArrayList<String>()
 
     private val pictures = AgentPictures("c1") { path -> drawn(path) }
 
@@ -67,7 +66,7 @@ class EntityIconPickerTest {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
                     EntityIconTarget("t1", "Launch plan", icon), { catalog },
-                    onRename = { names += it }, onIcon = { icons += it }, onUpload = {}, onUploadIcon = { artwork += it }, onRemove = {}, onDismiss = {},
+                    onRename = { names += it }, onIcon = { icons += it }, onUpload = {}, onRemove = {}, onDismiss = {},
                 ) }
             }
         }
@@ -88,10 +87,10 @@ class EntityIconPickerTest {
         assertDp("inset", EntityIconPickerSpec.inset, first.left)
         val swatch = rule.node(EntityIconPickerTags.color(0)).bounds
         assertDp("swatch", EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3, swatch.right - swatch.left)
-        // Title row, then Upload image (the row's first half), the colours, the icons.
+        // Title row, then Upload image across the column, the colours, the icons.
         val upload = rule.node(EntityIconPickerTags.UPLOAD).bounds
         assertDp("upload left", EntityIconPickerSpec.inset, upload.left)
-        assertDp("upload right", (PHONE_WIDTH.dp - EntityIconPickerSpec.buttonGap) / 2, upload.right)
+        assertDp("upload right", PHONE_WIDTH.dp - EntityIconPickerSpec.inset, upload.right)
         assertTrue("upload under the title", upload.top >= rule.node(EntityIconPickerTags.PREVIEW).bounds.bottom)
         assertTrue("colours under upload", swatch.top > upload.bottom)
         assertTrue("icons under the colours", first.top > swatch.bottom)
@@ -122,34 +121,6 @@ class EntityIconPickerTest {
     }
 
     // Dark first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
-    /** Upload image and Upload icon share their row; Upload icon asks for artwork in the colour chosen. */
-    @Test fun uploadRow() {
-        show(null)
-        val image = rule.node(EntityIconPickerTags.UPLOAD).bounds
-        val icon = rule.node(EntityIconPickerTags.UPLOAD_ICON).bounds
-        assertDp("same top", image.top, icon.top)
-        assertDp("half each", image.right - image.left, icon.right - icon.left)
-        assertDp("gap", EntityIconPickerSpec.buttonGap, icon.left - image.right)
-        assertDp("row end", PHONE_WIDTH.dp - EntityIconPickerSpec.inset, icon.right)
-        assertTrue("hint under them", rule.node(EntityIconPickerTags.HINT).bounds.top >= image.bottom)
-        rule.node(EntityIconPickerTags.color(7)).performClick()
-        rule.node(EntityIconPickerTags.UPLOAD_ICON).performClick()
-        assertEquals(listOf("#9334e6"), artwork)
-    }
-
-    /** Artwork goes as a PNG, transparency kept, its long side at most 1024. */
-    @Test fun artworkPrepared() {
-        val big = Bitmap.createBitmap(3000, 1500, Bitmap.Config.ARGB_8888)
-        Canvas(big).drawCircle(1500f, 750f, 600f, Paint().apply { color = 0xFF202020.toInt() })
-        val png = ByteArrayOutputStream().also { big.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        val out = com.slopus.happy.agent.EntityIconArtwork.prepare { png.inputStream() }
-        val decoded = android.graphics.BitmapFactory.decodeByteArray(out, 0, out.size)
-        assertEquals(1024, decoded.width)
-        assertEquals(512, decoded.height)
-        assertTrue("transparent corner", decoded.getPixel(0, 0) ushr 24 == 0)
-        assertTrue("PNG", out[1] == 'P'.code.toByte() && out[2] == 'N'.code.toByte())
-    }
-
     /** A custom icon: no catalog icon picked, its colour is; a new colour retints it, sent without a name. */
     @Test fun customIconRetinted() {
         show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Custom("#188038")))

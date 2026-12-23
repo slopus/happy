@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">아이콘을 불러오지 못했습니다.</string>
     <string name="entity_icon_crop_title">이동 및 크기 조절</string>
     <string name="entity_icon_crop_use">사용</string>
-    <string name="entity_icon_upload_icon">아이콘 업로드</string>
-    <string name="entity_icon_artwork_hint">아이콘: 투명한 배경에 어두운 그림. 중간 회색은 더 밝은 색조가 됩니다.</string>
 </resources>

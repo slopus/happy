@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">Impossible de charger les icônes.</string>
     <string name="entity_icon_crop_title">Déplacer et redimensionner</string>
     <string name="entity_icon_crop_use">Utiliser</string>
-    <string name="entity_icon_upload_icon">Importer une icône</string>
-    <string name="entity_icon_artwork_hint">Icônes : dessin foncé sur fond transparent ; le gris moyen devient la teinte plus claire.</string>
 </resources>

@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">無法載入圖示。</string>
     <string name="entity_icon_crop_title">移動和縮放</string>
     <string name="entity_icon_crop_use">使用</string>
-    <string name="entity_icon_upload_icon">上傳圖示</string>
-    <string name="entity_icon_artwork_hint">圖示：透明背景上的深色圖案；中灰色會變成較淺的色調。</string>
 </resources>

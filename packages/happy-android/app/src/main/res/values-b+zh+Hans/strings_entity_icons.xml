@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">无法加载图标。</string>
     <string name="entity_icon_crop_title">移动和缩放</string>
     <string name="entity_icon_crop_use">使用</string>
-    <string name="entity_icon_upload_icon">上传图标</string>
-    <string name="entity_icon_artwork_hint">图标：透明背景上的深色图案；中灰色会变成较浅的色调。</string>
 </resources>

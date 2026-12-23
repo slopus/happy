@@ -99,13 +99,6 @@ sealed interface EntityAvatarChange {
 
     data class Icon(val look: EntityIconLook) : EntityAvatarChange
 
-    /**
-     * Artwork of the person's as a custom icon in [color]: the server trims it to its ink, scales
-     * and pads it, then tints it (dark ink the colour, mid-grey its lighter shade). [png] is
-     * prepared by [EntityIconArtwork.prepare].
-     */
-    class Artwork(val png: ByteArray, val color: String) : EntityAvatarChange
-
     /** Puts it at [path], or takes the icon away there with null: the server's answer. */
     companion object {
         suspend fun send(client: AgentClient, path: String, change: EntityAvatarChange?): com.slopus.happy.connection.TransportResponse = when (change) {
@@ -117,51 +110,6 @@ sealed interface EntityAvatarChange {
                 (change.look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
                 put("color", JsonPrimitive(change.look.color))
             }, headers = mapOf("Content-Type" to "application/json"))
-            is Artwork -> client.send("PUT", path, buildJsonObject {
-                put("kind", JsonPrimitive("icon"))
-                put("artwork", JsonPrimitive(java.util.Base64.getEncoder().encodeToString(change.png)))
-                put("color", JsonPrimitive(change.color))
-            }, headers = mapOf("Content-Type" to "application/json"))
         }
-    }
-}
-
-/** Artwork for a custom icon as it is sent: upright, its long side at most [MAX_SIDE], a PNG (transparency kept) of at most [MAX_BYTES]. */
-object EntityIconArtwork {
-    const val MAX_SIDE = 1024
-    const val MAX_BYTES = 8 * 1024 * 1024
-
-    /** [open] is called more than once (bounds, orientation, pixels). Throws [java.io.IOException] when it isn't an image or comes out too large. */
-    fun prepare(open: () -> java.io.InputStream): ByteArray {
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open().use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw java.io.IOException("Not an image")
-        val orientation = try {
-            open().use { androidx.exifinterface.media.ExifInterface(it).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL) }
-        } catch (_: java.io.IOException) {
-            androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
-        }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        val decoded = open().use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: throw java.io.IOException("Not an image")
-        val scale = minOf(1f, MAX_SIDE.toFloat() / maxOf(decoded.width, decoded.height))
-        val matrix = android.graphics.Matrix().apply {
-            postScale(scale, scale)
-            when (orientation) {
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
-                androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
-            }
-        }
-        val upright = if (matrix.isIdentity) decoded else android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        val bytes = java.io.ByteArrayOutputStream().use { stream ->
-            if (!upright.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)) throw java.io.IOException("PNG encode failed")
-            stream.toByteArray()
-        }
-        if (upright !== decoded) upright.recycle()
-        decoded.recycle()
-        if (bytes.size > MAX_BYTES) throw java.io.IOException("Artwork too large")
-        return bytes
     }
 }

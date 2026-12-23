@@ -10,6 +10,4 @@
     <string name="entity_icon_catalog_failed">Die Symbole konnten nicht geladen werden.</string>
     <string name="entity_icon_crop_title">Verschieben und skalieren</string>
     <string name="entity_icon_crop_use">Verwenden</string>
-    <string name="entity_icon_upload_icon">Symbol hochladen</string>
-    <string name="entity_icon_artwork_hint">Symbole: dunkle Grafik auf transparentem Hintergrund; Mittelgrau wird zum helleren Ton.</string>
 </resources>

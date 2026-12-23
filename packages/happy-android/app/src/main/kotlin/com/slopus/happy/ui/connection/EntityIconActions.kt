@@ -104,7 +104,6 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
         actions.offered = offered
         actions.icons = icons
     }
-    val artwork = rememberArtworkPicker(onPicked = { taskId, color, png -> actions.set(taskId, EntityAvatarChange.Artwork(png, color)) }, onFailed = { actions.failure = EntityIconFailure("", null) })
     val choose = rememberSquarePhotoPicker(onPicked = { taskId, jpeg -> actions.set(taskId, EntityAvatarChange.Image(jpeg)) }, onFailed = { actions.failure = EntityIconFailure("", null) })
     LaunchedEffect(actions.photoFor) {
         val taskId = actions.photoFor ?: return@LaunchedEffect
@@ -118,7 +117,6 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
             onRename = { actions.rename(target.id, it) },
             onIcon = { actions.set(target.id, EntityAvatarChange.Icon(it)) },
             onUpload = { actions.photoFor = target.id },
-            onUploadIcon = { color -> artwork(target.id, color) },
             onRemove = { actions.set(target.id, null) },
             onDismiss = { actions.picking = null },
         )
