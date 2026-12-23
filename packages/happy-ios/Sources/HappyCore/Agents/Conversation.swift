@@ -141,6 +141,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A member's @happy agent wrote it, for `author`.
         public var byAgent: Bool
         public var agentName: String?
+        /// Its author's agent wrote it, as them.
+        public var withAI: Bool
         /// Its words on one line; empty when it isn't held or has none.
         public var text: String
         /// Its first picture or recording, small beside its words.
@@ -148,7 +150,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// It was deleted: `text` says so, and a tap goes nowhere.
         public var deleted: Bool
 
-        public init(messageId: String, author: String?, byAgent: Bool = false, agentName: String? = nil, text: String, media: Media? = nil, deleted: Bool = false) {
+        public init(messageId: String, author: String?, byAgent: Bool = false, agentName: String? = nil, withAI: Bool = false, text: String, media: Media? = nil, deleted: Bool = false) {
+            self.withAI = withAI
             self.agentName = agentName
             self.media = media
             self.deleted = deleted

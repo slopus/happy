@@ -55,6 +55,8 @@ extension Strings {
     /// On what a person's agent wrote as them; safe off the main thread.
     enum WithAI {
         static var mark: String { L.native_messaging_withAI }
+        /// Who wrote a message quoted or forwarded. On one line it is cut in
+        /// its middle, so a long name gives way before the mark.
         static func name(_ name: String) -> String { L.native_messaging_nameWithAI(name: name) }
     }
 }

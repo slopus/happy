@@ -25,8 +25,8 @@ struct ChannelLead {
         let mark = marksAI && item.withAI ? Strings.WithAI.mark : nil
         guard item.replyTo != nil || item.forwarded != nil || mark != nil else { return nil }
         let quiet = filled ? Palette.ownBubbleQuiet : Palette.textSecondary
-        func line(_ words: String, _ style: ChatTextStyle, _ ink: ColorToken) -> MeasuredText {
-            MeasuredText(style.string(words, color: ink, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+        func line(_ words: String, _ style: ChatTextStyle, _ ink: ColorToken, cut: NSLineBreakMode = .byTruncatingTail) -> MeasuredText {
+            MeasuredText(style.string(words, color: ink, lineBreakMode: cut, in: environment), maxLines: 1)
         }
         var labels: [String] = []
         source = item.forwarded
@@ -47,13 +47,14 @@ struct ChannelLead {
             let name = quote.author.map { id in
                 if quote.byAgent, people?.messaging != true { return quote.agentName ?? Strings.Messaging.happy }
                 let person = id == people?.me && !quote.byAgent ? Strings.Messaging.you : people?.name(id) ?? Strings.Messaging.someone
-                return Strings.Messaging.quoted(person, byAgent: quote.byAgent)
+                let named = Strings.Messaging.quoted(person, byAgent: quote.byAgent)
+                return quote.withAI ? Strings.WithAI.name(named) : named
             }
             let tone = quote.byAgent ? Palette.agentName : Palette.personName(hue: MessagingRules.nameHue(quote.author ?? ""))
             // One that is gone, or isn't here, is only that, quietly.
             accent = filled ? Palette.ownBubbleInk : quote.author == nil ? Palette.textSecondary : tone
             fill = filled ? Palette.ownLinkCard : quote.byAgent ? Palette.replyQuoteFill : Palette.otherLinkCard
-            author = name.map { line($0, ChatTextStyles.personName, filled ? Palette.ownBubbleInk : tone) }
+            author = name.map { line($0, ChatTextStyles.personName, filled ? Palette.ownBubbleInk : tone, cut: quote.withAI ? .byTruncatingMiddle : .byTruncatingTail) }
             let said = quote.deleted ? Strings.Messaging.deletedMessage : quote.author == nil ? Strings.Messaging.earlierMessage : quote.text
             words = line(said, ChatTextStyles.replyQuote, quiet)
             labels.append(name.map { Strings.Messaging.inReplyTo($0, words: said) } ?? said)
