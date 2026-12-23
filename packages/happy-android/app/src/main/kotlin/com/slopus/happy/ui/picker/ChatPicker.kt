@@ -133,7 +133,7 @@ internal fun SidebarSpace.unsplit(): SidebarSpace {
 /**
  * What a picker of [kinds] offers. [feed] is home's rows and [space] the
  * sidebar space shown, null where the server lays none out: then the latest
- * chat first. [leftOut] isn't listed, and is still found by its name.
+ * chat first.
  * Hidden chats and those only in other spaces are found alone too.
  */
 internal fun chatPickerContent(
@@ -144,12 +144,11 @@ internal fun chatPickerContent(
     people: Map<String, TeamUser>,
     me: String?,
     words: ChatPickerWords,
-    leftOut: ChatDestination? = null,
     /** The sidebar's layout has been read, or there is none to wait for. */
     laidOut: Boolean = true,
     /** The automata the person sees; home has only those shared with them, and the others are found by their name. */
     automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
-    /** The subtasks under them too (the share sheet's Send to…), where a forward has only the sidebar's own. */
+    /** The subtasks under them too (the share sheet's Send to…), where what another app shares has only the sidebar's own. */
     subtasks: Boolean = false,
 ): ChatPickerContent {
     val chats = LinkedHashMap<ChatDestination, ChatPickerChat>()
@@ -204,7 +203,7 @@ internal fun chatPickerContent(
     val others = people.values.filter { it.id != me && it.id !in met && it.name.isNotBlank() }.sortedBy { it.name.lowercase() }
     return ChatPickerContent(
         chats,
-        if (leftOut == null) order else ChatPickerOrder(order.pinned - leftOut, order.recent - leftOut),
+        order,
         if (messaging.available == true) others.map { ChatPickerChat(ChatDestination.Person(it.id), it.name, person = it) } else emptyList(),
         settled = laidOut && (messaging.loaded || messaging.available == false) && (feed.loaded || !kinds.agents),
     )

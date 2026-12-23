@@ -138,6 +138,7 @@ object ConversationScreenTags {
     const val OLDER = "conversation.older"
     const val NEWER = "conversation.newer"
     const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_FORWARD = "conversation.menu.forward"
     const val MENU_SHARE = "conversation.menu.share"
     const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
@@ -224,6 +225,8 @@ class ConversationScreenActions(
     val onJumpToLatest: () -> Unit = {},
     /** What a held message offers besides Copy and Select, by its ID and whether it is the reader's own. */
     val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
+    /** What a held picture, file or card of a message offers for it, by its ID ([ConversationRowActions.cardMenu]). */
+    val cardMenu: @Composable (messageId: String) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     /** What reaction chips do; null where the server keeps no reactions. */
     val reactions: ReactionActions? = null,
     /** The reader's own messages the server holds, on screen now: their receipts are asked for ([com.slopus.happy.conversation.ReceiptBoard.show]). */
@@ -438,6 +441,8 @@ fun ConversationScreen(
             onReportUndisplayable = actions.onReportUndisplayable,
             onOpenForwarded = actions.onOpenForwarded,
             messageExtras = actions.messageExtras,
+            cardMenu = actions.cardMenu,
+            tileMenu = { row -> actions.cardMenu(row.messageId) },
             wallpaper = bubbles,
             reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },

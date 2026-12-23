@@ -256,43 +256,21 @@ internal fun replyQuote(
     return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull())
 }
 
-/** Whose words a forwarded message holds; its channel only where the reader is in it. */
+/** Whose words a forwarded message holds: a bot's or an automaton's by its name, else the person's or their Happy's; its channel only where the reader is in it. */
 internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?): ConversationRow.Forwarded {
     val agent = from.agent
     val channel = from.channelId?.let(channelName)
     return ConversationRow.Forwarded(
-        author = if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.let { nameOf(it.ownerUserId) },
+        author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
         channelId = from.channelId, messageId = from.messageId, channelName = channel,
     )
 }
 
 private const val REPLY_QUOTE_CHARS = 160
 
-/**
- * What an agent posted beside its words, as the row shows it: an artifact
- * under its live title where [references] read it (with its summary for the
- * card), a Space, and each Gen UI card with its pictures' messaging files.
- * A card naming a picture it didn't post keeps only its fallback.
- */
-internal fun embedsOf(key: String, embeds: List<MessageEmbed>, references: ChannelReferences?): ConversationRow.Embeds? {
-    if (embeds.isEmpty()) return null
-    val artifacts = embeds.filterIsInstance<MessageEmbed.Artifact>().mapIndexed { index, embed ->
-        val read = references?.references?.artifacts?.get(embed.artifactId) as? com.slopus.happy.references.References.Artifact.Active
-        val summary = references?.references?.summaries?.get(embed.artifactId)?.takeIf { embed.version == null || embed.version == it.latestVersion }
-        ConversationRow.Artifact(
-            "$key:artifact:$index", embed.artifactId, read?.title?.trim()?.ifEmpty { null } ?: embed.title,
-            read?.type?.ifEmpty { null } ?: embed.artifactKind, embed.version ?: read?.latestVersion,
-            shows = if (embed.version == null) "latest" else null, preview = summary,
-        )
-    }
-    val spaces = embeds.filterIsInstance<MessageEmbed.Space>().map { com.slopus.happy.spaces.SpaceResult(it.spaceId, it.title, preview = false, number = null) }
-    val cards = embeds.filterIsInstance<MessageEmbed.GenUi>().mapIndexed { index, embed ->
-        val digests = embed.media.associate { "media/${it.index}" to it.digest }
-        ConversationRow.EmbeddedCard("$key:genui:$index", com.slopus.happy.genui.GenUiMessage.document(embed.document, digests.keys), digests)
-    }
-    if (artifacts.isEmpty() && spaces.isEmpty() && cards.isEmpty()) return null
-    return ConversationRow.Embeds(artifacts, spaces, cards)
-}
+/** What an agent posted beside its words, as the row shows it ([com.slopus.happy.conversation.shownEmbeds]). */
+internal fun embedsOf(key: String, embeds: List<MessageEmbed>, references: ChannelReferences?): ConversationRow.Embeds? =
+    com.slopus.happy.conversation.shownEmbeds(key, embeds, references?.references)
 
 /**
  * What the Happy references in a channel's messages read as, as an agent

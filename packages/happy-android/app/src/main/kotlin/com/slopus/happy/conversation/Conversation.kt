@@ -150,6 +150,8 @@ data class ConversationState(
     val actionResults: List<GenUiActionResult> = emptyList(),
     /** A message to bring on screen and flash ([Conversation.goTo]); its rows are in [rows] by then. */
     val focus: MessageFocus? = null,
+    /** The messages that can be forwarded ([AgentForwards.carries]), by ID: none still being written. */
+    val forwardable: Set<String> = emptySet(),
     /** The rows are a window around an older message: the newest aren't held, and are read as the reader scrolls down ([Conversation.loadNewer]). */
     val newerHidden: Boolean = false,
     val loadingNewer: Boolean = false,
@@ -1304,6 +1306,28 @@ class Conversation(
     fun reactionsOf(messageId: String): Reactions? =
         state.value.rows.firstNotNullOfOrNull { row -> (row as? ConversationRow.ReactionBar)?.takeIf { it.messageId == messageId }?.reactions }
 
+    /** Message [messageId] as a forward of it will read ([AgentForwards.of]); null where it can't be forwarded (any more). */
+    suspend fun forward(messageId: String, nameOf: (userId: String) -> String, writer: (agentId: String) -> com.slopus.happy.messaging.MessageAgent): PendingForward? = withContext(lane) {
+        val message = messages[messageId]?.takeIf { messageId in forwardable() } ?: return@withContext null
+        AgentForwards.of(message, agentId, display, self(), nameOf, writer)
+    }
+
+    /** Each message as it was last asked whether it can be forwarded, and the answer. */
+    private val carried = HashMap<String, Pair<Message, Boolean>>()
+
+    /** The messages that can be forwarded. An agent's still being written can't: the last of a run that hasn't ended. */
+    private fun forwardable(): Set<String> {
+        carried.keys.retainAll(messages.keys)
+        val writing = runs.mapNotNullTo(HashSet()) { (run, ids) ->
+            ids.lastOrNull()?.takeIf { runInfo[run]?.let { it.endedAt == null && !it.standalone && it.status == "running" } ?: true }
+        }
+        return messages.values.filterTo(ArrayList()) { message ->
+            if (message.role == "agent" && message.id in writing) return@filterTo false
+            carried[message.id]?.takeIf { it.first === message }?.second
+                ?: AgentForwards.carries(message, agentId, display).also { carried[message.id] = message to it }
+        }.mapTo(HashSet()) { it.id }
+    }
+
     /** The way down from a window: the newest, read whole. */
     fun jumpToLatest() {
         scope.launch(lane) { if (detached) attach() }
@@ -2145,12 +2169,15 @@ class Conversation(
                 } catch (e: Exception) {
                     if (next.accepted) continue
                     uploads.clear(next.id)
-                    if (next.forward != null && e is ConversationApiException && e.status == 409 && e.code == "deleted") {
+                    // An agent's message is deleted outright, and then isn't found.
+                    if (next.forward != null && e is ConversationApiException && (e.status == 409 && e.code == "deleted" || e.status == 404 && e.code != "attachment_not_found")) {
                         originalGone(next)
                         continue
                     }
                     // A server that no longer has stickers answers 404: this one can't be had.
-                    next.failure = if (next.sticker != null && (e as? ConversationApiException)?.status == 404) Problem.StickerGone else describe(e)
+                    next.failure = if (next.sticker != null && (e as? ConversationApiException)?.status == 404) Problem.StickerGone
+                        else if (next.forward != null && (e as? ConversationApiException)?.code == com.slopus.happy.messaging.ClusterMessaging.UNFINISHED) Problem.ForwardUnfinished
+                        else describe(e)
                     next.retryable = retryable(e)
                     if (outbox != null) {
                         next.delivery?.changed(if (next.retryable) Outcome.Pending else Outcome.Failed)
@@ -2872,6 +2899,7 @@ class Conversation(
             unsettledSends = outgoing.any { !it.accepted && it.action == null },
             newerHidden = detached,
             actionResults = actionResults(),
+            forwardable = forwardable(),
             log = AutomatonTranscript.log(ordered),
             thinkingSince = since,
         )
@@ -3002,6 +3030,7 @@ class Conversation(
             unsettledSends = outgoing.any { !it.accepted && it.action == null },
             newerHidden = detached,
             actionResults = actionResults(),
+            forwardable = forwardable(),
         )
     }
 
@@ -3013,11 +3042,22 @@ class Conversation(
         val forward = send.forward ?: return row
         val original = forward.message
         val files = original.attachments.mapIndexed { index, file ->
-            MediaRef("forward/${original.channelId}/${original.id}", index, file.mediaItem(), channelFile = MediaRef.ChannelFile(original.channelId, file.digest))
+            when (val source = forward.source) {
+                is com.slopus.happy.messaging.ForwardSource.Channel ->
+                    MediaRef("forward/${source.channelId}/${source.messageId}", index, file.mediaItem(), channelFile = MediaRef.ChannelFile(source.channelId, file.digest))
+                is com.slopus.happy.messaging.ForwardSource.Agent -> AgentForwards.ref(source, file.digest, index, file.mediaItem())
+            }
+        }
+        val embeds = shownEmbeds("${send.id}:user", original.embeds, builder.references) { picture ->
+            when (val source = forward.source) {
+                is com.slopus.happy.messaging.ForwardSource.Channel ->
+                    MediaRef("forward/${source.channelId}/${source.messageId}", picture.index, MediaItem("image", "", ""), channelFile = MediaRef.ChannelFile(source.channelId, picture.digest))
+                is com.slopus.happy.messaging.ForwardSource.Agent -> AgentForwards.ref(source, picture.digest, picture.index)
+            }
         }
         val words = original.text.trim()
-        return if (own.isEmpty() && pictures.isEmpty()) row.copy(text = words, blocks = parsed(words), files = files, forwardedFrom = forward.from)
-        else row.copy(forwardedFrom = forward.from, original = ConversationRow.Original(words, parsed(words), files))
+        return if (own.isEmpty() && pictures.isEmpty()) row.copy(text = words, blocks = parsed(words), files = files, forwardedFrom = forward.from, embeds = embeds)
+        else row.copy(forwardedFrom = forward.from, original = ConversationRow.Original(words, parsed(words), files, embeds))
     }
 
     companion object {

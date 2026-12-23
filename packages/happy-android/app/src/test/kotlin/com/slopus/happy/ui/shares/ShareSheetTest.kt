@@ -83,6 +83,29 @@ class ShareSheetTest {
         assertNull(sheet.shown)
     }
 
+    private val forward = com.slopus.happy.messaging.PendingForward.of(com.slopus.happy.messaging.ChannelMessage("m1", "c-general", 1, "u-ann", "Hi"), public = true)
+
+    @Test
+    fun forwardIsTheSameSheetUnderItsOwnTitle() {
+        var picked: Pair<Shareable, ChatDestination>? = null
+        val sheet = ShareSheet(null, null, null, fixedLink = { shareable -> link.takeIf { shareable.link != null } }, fixedChats = chats, fixedPick = { shareable, destination -> picked = shareable to destination })
+        rule.setHappyContent { ShareSheetHost(sheet) }
+        rule.runOnIdle { sheet.open(Shareable.forward(forward, linked = true)) }
+        rule.onNodeWithText("Forward message").assertIsDisplayed()
+        rule.onNodeWithTag(ShareSheetTags.COPY, useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag(ShareSheetTags.SYSTEM, useUnmergedTree = true).assertIsDisplayed()
+        rule.runOnIdle { sheet.close() }
+        // With no link of its own, only the chats.
+        val unlinked = Shareable.forward(forward, linked = false)
+        rule.runOnIdle { sheet.open(unlinked) }
+        rule.onNodeWithTag(ShareSheetTags.COPY, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("This has no link on this server.").assertDoesNotExist()
+        rule.onNodeWithTag(ChatPickerTags.chat(general), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(unlinked to general, picked)
+        assertNull(sheet.shown)
+    }
+
     @Test
     fun copyLinkSaysCopied() {
         val sheet = ShareSheet(null, null, null, fixedLink = { link }, fixedChats = chats)

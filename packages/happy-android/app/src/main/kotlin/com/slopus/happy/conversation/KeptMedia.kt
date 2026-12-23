@@ -44,6 +44,10 @@ class KeptMedia(
     /** The file's ID in the library: a tool call's media is never another's; an attachment is its bytes'. */
     fun id(ref: MediaRef): String = when {
         ref.channelFile != null -> "channel/${ref.channelFile.channelId}/${ref.channelFile.digest}"
+        else -> idIn(ref.agentId ?: agentId, ref)
+    }
+
+    private fun idIn(agentId: String, ref: MediaRef): String = when {
         ref.imageBlob != null -> "image/$agentId/${ref.toolCallId}/${ref.imageBlob}"
         ref.attachment != null -> attachmentId(agentId, ref.attachment)
         else -> "tool/$agentId/${ref.toolCallId}/${ref.index}"

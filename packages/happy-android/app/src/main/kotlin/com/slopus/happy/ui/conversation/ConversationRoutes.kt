@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.conversation
 
 import com.slopus.happy.conversation.messageId
+import com.slopus.happy.ui.messaging.forwardedFile
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.analytics.Analytics
@@ -749,7 +750,8 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             )
         }
     }
-    // A channel message picked to be forwarded here waits over the composer, and goes with the next send.
+    val memberName = remember(session, someone) { { id: String -> session.team.users.value[id]?.name?.takeIf(String::isNotBlank) ?: someone } }
+    // A message picked to be forwarded here waits over the composer, and goes with the next send.
     val messaging = session.messaging?.takeIf { features.agentForwards }
     val forwardKey = com.slopus.happy.messaging.MessagingSource.agentDraft(conversation.agentId)
     val takeForward = { messaging?.drafts?.forwards?.value?.get(forwardKey) }
@@ -850,10 +852,16 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     messageExtras = { messageId, own ->
                         val link = if (LocalConversationFeatures.current.messageWindow) copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK) else null
                         val share = if (LocalConversationFeatures.current.messageWindow) shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_SHARE) else null
+                        val forward = forwardMessageAction(session, conversation, messageId, memberName, scope)
                         val pin = pinAction(messageId, pinList, ConversationScreenTags.MENU_PIN, setPinned)
                         val info = receiptsInfo(receiptBoard, messageId, own) { readsOf = it }
                         val reactions = liftReactions(messageId, conversation::reactionsOf, conversation::toggleReaction)
-                        if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(share ?: link, pin, info), reactions)
+                        if (forward == null && link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(forward, share ?: link, pin, info), reactions)
+                    },
+                    cardMenu = { messageId ->
+                        val forward = forwardMessageAction(session, conversation, messageId, memberName, scope)
+                        val share = if (forward != null && LocalConversationFeatures.current.messageWindow) shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_SHARE) else null
+                        listOfNotNull(forward, share)
                     },
                     onOwnShown = receiptBoard::show,
                     reactions = if (features.reactions) ReactionActions(conversation::toggleReaction, reactorNames(session, you, someone)) else null,
@@ -937,10 +945,12 @@ private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happ
     val forward = forwards[key] ?: return null
     val names = remember(people) { people.associate { it.id to it.name } }
     val nameOf = { id: String -> names[id]?.takeIf(String::isNotBlank) ?: someone }
-    val author = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+    val author = forwardedName(com.slopus.happy.ui.messaging.forwardedLine(forward.from, nameOf) { null })
     val picture = com.slopus.happy.ui.messaging.barFile(forward.message)
-    val media = remember(session, forward.message.channelId) {
-        messaging.files?.let { com.slopus.happy.ui.messaging.MessagingMediaAccess(it, forward.message.channelId, session.connectionId) }
+    val media = remember(session, forward.source) {
+        messaging.files?.let { files ->
+            com.slopus.happy.ui.messaging.MessagingMediaAccess(forward.message.channelId, session.connectionId) { digest, variant, range -> session.forwardedFile(files, forward.source, digest, variant, range) }
+        }
     }
     return ForwardingShown(
         com.slopus.happy.ui.messaging.ComposerAttached(

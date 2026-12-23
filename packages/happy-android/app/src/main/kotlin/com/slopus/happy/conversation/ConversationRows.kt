@@ -41,10 +41,16 @@ data class MediaRef(
     val imageBlob: String? = null,
     /** A forwarded original's file, read from the channel it is in until the forward is posted. */
     val channelFile: ChannelFile? = null,
+    /** The conversation it is read from, where it isn't the one that shows it: a forwarded original's, until the forward is posted. */
+    val agentId: String? = null,
 ) {
     @Immutable data class ChannelFile(val channelId: String, val digest: String)
 
-    val key: String get() = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
+    val key: String get() {
+        val key = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
+        // Beside the original itself, in its own chat, the two are apart.
+        return if (agentId != null) "forward/$agentId/$key" else key
+    }
 }
 
 /**
@@ -170,7 +176,7 @@ sealed interface ConversationRow {
 
     /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
     @Immutable
-    data class Original(val text: String, val blocks: List<MarkdownBlock>, val files: List<MediaRef> = emptyList())
+    data class Original(val text: String, val blocks: List<MarkdownBlock>, val files: List<MediaRef> = emptyList(), val embeds: Embeds? = null)
 
     /**
      * The message a channel's message answers ([messageId]), as its quote
@@ -216,9 +222,9 @@ sealed interface ConversationRow {
         val cards: List<EmbeddedCard> = emptyList(),
     )
 
-    /** One Gen UI card an agent posted: its document, and the messaging file each of its `media/<n>` is ([digests]). */
+    /** One Gen UI card an agent posted: its document, and the messaging file each of its `media/<n>` is ([digests]); in an agent's conversation, the media it is ([refs]). */
     @Immutable
-    data class EmbeddedCard(val key: String, val document: com.slopus.happy.genui.RenderDocument, val digests: Map<String, String> = emptyMap())
+    data class EmbeddedCard(val key: String, val document: com.slopus.happy.genui.RenderDocument, val digests: Map<String, String> = emptyMap(), val refs: Map<String, MediaRef> = emptyMap())
 
     /** A member's @happy agent ([agentId]), signing a message as Happy for [ownerName]. */
     @Immutable
@@ -758,6 +764,7 @@ class ConversationRowBuilder(
                 val alone = forwarded != null && said.isEmpty() && pictures.isEmpty() && own.isEmpty()
                 val written = if (alone) forwarded!!.text.trim() else said
                 val files = if (alone) carried else own
+                val embeds = forwarded?.let { shownEmbeds("$id:user", it.embeds, references) { picture -> MediaRef(id, picture.index, MediaItem("image", "", ""), attachment = attachmentOf(picture.digest)) } }
                 val text = plain(written, references)
                 if (text.isEmpty() && pictures.isEmpty() && files.isEmpty() && forwarded == null) return emptyList()
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
@@ -769,9 +776,10 @@ class ConversationRowBuilder(
                         artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
                         link = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written),
                         preview = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written)?.let(message.linkPreviews::get),
+                        embeds = embeds.takeIf { alone },
                         forwardedFrom = forwarded?.from,
                         original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
-                            ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead })
+                            ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead }, embeds)
                         },
                     ),
                 )

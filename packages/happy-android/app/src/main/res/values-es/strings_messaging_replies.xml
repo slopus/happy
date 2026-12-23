@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy (para %1$s)</string>
     <string name="messaging_forwarded_from">Reenviado de %1$s</string>
     <string name="messaging_forwarded_from_in">Reenviado de %1$s en #%2$s</string>
-    <string name="messaging_forward_to">Reenviar a…</string>
+    <string name="messaging_forward_title">Reenviar mensaje</string>
     <string name="messaging_forwarding_from">Reenviando de %1$s</string>
     <string name="messaging_forward_cancel">Cancelar reenvío</string>
     <string name="messaging_forward_gone">El mensaje se eliminó.</string>
+    <string name="messaging_forward_unfinished">Ese mensaje aún se está escribiendo. Inténtalo de nuevo cuando esté terminado.</string>
 </resources>

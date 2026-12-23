@@ -120,7 +120,12 @@ sealed interface Presentation {
         data class Source(val title: String, val url: String)
     }
     /** [columns] is the grid the producer asked for (`layout` `{type: "columns", columns}`, 1 or 2), else 0: justified rows. */
-    data class Media(val items: List<MediaItem>, val columns: Int = 0) : Presentation
+    data class Media(
+        val items: List<MediaItem>,
+        val columns: Int = 0,
+        /** The agent only looked at them (`read`): a forward of the message leaves them out. */
+        val read: Boolean = false,
+    ) : Presentation
     data class Artifact(val artifactId: String, val artifactType: String?, val title: String?, val version: Int?, val shows: String? = null) : Presentation
     /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
     data class GenUi(
@@ -197,7 +202,7 @@ sealed interface Presentation {
                         Search.Source(source["title"].str.orEmpty(), source["url"].str ?: return@mapNotNull null)
                     },
                 )
-                "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]))
+                "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]), read = o["read"].bool == true)
                 "artifact" -> Artifact(o["artifactId"].str ?: return null, o["artifactType"].str, o["title"].str, o["version"].num?.toInt(), o["shows"].str)
                 "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]), PresentedWidget.parse(o["widget"]))
                 "user_input" -> UserInput(

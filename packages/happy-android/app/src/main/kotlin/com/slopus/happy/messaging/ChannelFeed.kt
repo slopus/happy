@@ -84,9 +84,9 @@ data class ChannelView(
     /** What the reader's next send forwards here, kept with their draft ([MessagingSource.attachForward]); null for none. */
     val forward: PendingForward? = null,
 ) {
-    /** The chat file [digest] is read from while the forward that brings it here isn't posted; null for this one. */
-    fun forwardedFileChannel(digest: String): String? =
-        (listOfNotNull(forward) + pending.mapNotNull { it.forward }).firstOrNull { it.holds(digest) }?.message?.channelId
+    /** The message whose file [digest] is, while the forward that brings it here isn't posted: it is read from there. Null for this chat's own. */
+    fun forwardedFileSource(digest: String): ForwardSource? =
+        (listOfNotNull(forward) + pending.mapNotNull { it.forward }).firstOrNull { it.holds(digest) }?.source
 
     val channel: Channel? get() = joined?.channel ?: preview
 
@@ -496,8 +496,8 @@ class ChannelFeed internal constructor(
             var resent = false
             while (true) {
                 try {
-                    val forwarded = outgoing.forward?.message
-                    val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded.channelId, forwarded.id, outgoing.mutationId)
+                    val forwarded = outgoing.forward?.source
+                    val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded, outgoing.mutationId)
                     else if (outgoing.stickerId != null) backend.sendSticker(channelId, outgoing.id, outgoing.stickerId, outgoing.mutationId, outgoing.replyToId)
                     else backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
                     state.update { it.lay(listOf(sent.message), sent.referenced).copy(pending = it.pending.filter { p -> p.id != outgoing.id }) }
@@ -533,8 +533,8 @@ class ChannelFeed internal constructor(
                         attempt++
                         continue
                     }
-                    // What it forwards is gone: there is nothing to send again.
-                    if (outgoing.forward != null && (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED) {
+                    // What it forwards is gone (an agent's message is deleted outright): there is nothing to send again.
+                    if (outgoing.forward != null && (refusal == MessagingRefusal.NotFound || (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED)) {
                         discard(outgoing.id)
                         gone.trySend(Unit)
                         return@launch

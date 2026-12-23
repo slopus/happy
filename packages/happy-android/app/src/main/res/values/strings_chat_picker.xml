@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The chat picker (ui/picker/): where a forwarded message or what another app shared goes, picked from
+  The chat picker (ui/picker/): where a shared link, a forwarded message or what another app shared goes, picked from
   the person's own sidebar. preview: a chat's last message under its name, "Ann: See you at five".
 -->
 <resources>

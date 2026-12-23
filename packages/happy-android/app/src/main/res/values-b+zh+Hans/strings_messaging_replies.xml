@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy（为 %1$s）</string>
     <string name="messaging_forwarded_from">转发自 %1$s</string>
     <string name="messaging_forwarded_from_in">转发自 #%2$s 中的 %1$s</string>
-    <string name="messaging_forward_to">转发到…</string>
+    <string name="messaging_forward_title">转发消息</string>
     <string name="messaging_forwarding_from">正在转发 %1$s 的消息</string>
     <string name="messaging_forward_cancel">取消转发</string>
     <string name="messaging_forward_gone">该消息已被删除。</string>
+    <string name="messaging_forward_unfinished">该消息仍在生成中，请在完成后重试。</string>
 </resources>

@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy(%1$s 님의 에이전트)</string>
     <string name="messaging_forwarded_from">%1$s에게서 전달됨</string>
     <string name="messaging_forwarded_from_in">%1$s에게서 전달됨(#%2$s)</string>
-    <string name="messaging_forward_to">전달 대상…</string>
+    <string name="messaging_forward_title">메시지 전달</string>
     <string name="messaging_forwarding_from">%1$s의 메시지 전달</string>
     <string name="messaging_forward_cancel">전달 취소</string>
     <string name="messaging_forward_gone">메시지가 삭제되었습니다.</string>
+    <string name="messaging_forward_unfinished">메시지가 아직 작성 중입니다. 완료되면 다시 시도하세요.</string>
 </resources>

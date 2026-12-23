@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy (pour %1$s)</string>
     <string name="messaging_forwarded_from">Transféré de %1$s</string>
     <string name="messaging_forwarded_from_in">Transféré de %1$s dans #%2$s</string>
-    <string name="messaging_forward_to">Transférer à…</string>
+    <string name="messaging_forward_title">Transférer le message</string>
     <string name="messaging_forwarding_from">Transfert de %1$s</string>
     <string name="messaging_forward_cancel">Annuler le transfert</string>
     <string name="messaging_forward_gone">Le message a été supprimé.</string>
+    <string name="messaging_forward_unfinished">Ce message est encore en cours de rédaction. Réessayez quand il sera terminé.</string>
 </resources>

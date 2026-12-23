@@ -79,8 +79,8 @@ interface MessagingBackend {
      * [replyToId]: the message of this channel it answers (`capabilities.channelReplies`).
      */
     suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList(), mentionsChannel: Boolean = false, replyToId: String? = null): PostedMessage
-    /** Posts [messageId] of [fromChannelId] in [channelId], as it reads now (`capabilities.channelForwards`). */
-    suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
+    /** Posts the message [source] names in [channelId], as it reads now (`capabilities.channelForwards`, `agentMessageForwards`). */
+    suspend fun forward(channelId: String, id: String, source: ForwardSource, mutationId: String): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
     /** Sends one of the member's stickers, a message of its own, in answer to [replyToId]: the server fills in what it is. */
     suspend fun sendSticker(channelId: String, id: String, stickerId: String, mutationId: String, replyToId: String? = null): PostedMessage = throw MessagingException(MessagingRefusal.Failed)
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): PostedMessage
@@ -247,13 +247,10 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
     }
 
-    override suspend fun forward(channelId: String, id: String, fromChannelId: String, messageId: String, mutationId: String): PostedMessage = refusals {
+    override suspend fun forward(channelId: String, id: String, source: ForwardSource, mutationId: String): PostedMessage = refusals {
         val body = buildJsonObject {
             put("id", id)
-            put("forward", buildJsonObject {
-                put("channelId", fromChannelId)
-                put("messageId", messageId)
-            })
+            put("forward", source.toJson())
             put("mutationId", mutationId)
         }
         posted(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
@@ -319,6 +316,8 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         const val REPLY_DELETED = "reply_deleted"
         /** The code of a forward whose original is gone, or a change to a deleted message (`409`). */
         const val DELETED = "deleted"
+        /** What it forwards is still being written (`409`): it can go once that is done. */
+        const val UNFINISHED = "unfinished"
 
         /** An answer's or an event's `referencedMessages`; none from a server that sends none. */
         fun referenced(answer: JsonObject): List<ChannelMessage> = answer["referencedMessages"].arr.orEmpty().mapNotNull(ChannelMessage::parse)
