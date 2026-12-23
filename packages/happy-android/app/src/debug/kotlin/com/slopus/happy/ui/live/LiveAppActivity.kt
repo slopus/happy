@@ -120,7 +120,7 @@ class LiveAppActivity : ComponentActivity() {
 }
 
 /** HTTP/1.1 in clear to a loopback [port], one socket per request. */
-private class LoopbackHttpTransport(private val port: Int) : Transport {
+internal class LoopbackHttpTransport(private val port: Int) : Transport {
     private val open = ConcurrentHashMap.newKeySet<Socket>()
 
     /** Ends every request and stream under way, as a lost network does. */
