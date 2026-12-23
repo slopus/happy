@@ -154,6 +154,8 @@ object HappyReferences {
             if (match.image || (labels && label(match.label).isNotEmpty())) return@replace null
             val title = if (match.button) " \"button\"" else ""
             fun link(name: String) = "[$name](${match.url}$title)"
+            // What a reference link opens here, under its live name, is a mention chip (Steve), as a person's is.
+            fun chip(name: String) = if (labels || match.button || !HappyMarkdownLinks.isHappyUrl(match.url)) link(name) else "[$name](${match.url} \"$MENTION_TITLE\")"
             // What opens nothing: a share or web app link still says so when tapped, a Happy URL is its words.
             fun unresolved(words: String) = if (match.button || !HappyMarkdownLinks.isHappyUrl(match.url)) link(words) else words
             val url = match.link ?: return@replace if (match.button) null else unresolved(label(references.words.unavailableReference))
@@ -162,8 +164,8 @@ object HappyReferences {
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
                 // No URL names a channel; parsing never makes one.
                 is HappyLink.Channel, is HappyLink.Message -> null
-                // A Space the reader joined reads as its title now; any other keeps its words.
-                is HappyLink.Space -> references.spaces[target.id]?.let(::label)?.takeIf { it.isNotEmpty() && !(url.locked && here?.invoke(url) != true) }?.let(::link)
+                // A Space the reader joined reads as its title now, a chip; any other keeps its words.
+                is HappyLink.Space -> references.spaces[target.id]?.let(::label)?.takeIf { it.isNotEmpty() && !(url.locked && here?.invoke(url) != true) }?.let(::chip)
                 is HappyLink.Reference -> {
                     val reference = target.tagReference()
                     val placeholder = label(references.placeholder(reference))
@@ -175,7 +177,9 @@ object HappyReferences {
                     if (url.locked && here?.invoke(url) != true) return@replace unresolved(placeholder)
                     val name = label(shown.label).ifEmpty { placeholder }
                     when {
-                        shown !is References.View.Text -> link(name)
+                        // An agent the reader may not see stays the link that says so.
+                        shown is References.View.Link && (shown.noAccess || shown.reading) -> link(name)
+                        shown !is References.View.Text -> chip(name)
                         name == placeholder -> unresolved(name)
                         // Named, not offered: a deleted artifact's last title, a hidden subagent's.
                         else -> if (match.button) link(name) else name
@@ -259,6 +263,12 @@ object HappyReferences {
     }
 
     private val BARE_LINK = Regex("https://[^\\s<>()\\[\\]`\"]+")
+
+    /**
+     * The title [markdown] gives a Happy reference link it resolved, which the
+     * message's Markdown reads as a mention chip ([com.slopus.happy.chat.markdown.SpanStyle.Mention]).
+     */
+    const val MENTION_TITLE = "mention"
 
     /** What a settings link with no words reads as (desktop's). */
     private const val SETTINGS = "Settings"

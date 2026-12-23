@@ -256,8 +256,8 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             textDecoration = com.slopus.happy.ui.chat.strikeThrough(span),
         )
         val url = span.url
-        if (url != null && (HappyReferences.mention(url) || HappyReferences.channel(url) != null) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
-            // A channel's @mention or #channel: highlighted as it was, and a link that opens the person or the channel.
+        if (url != null && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
+            // A mention chip (a person, a channel, a task, bot, chat, artifact, Space or Surface): highlighted, no underline, and a link that opens it.
             withLink(LinkAnnotation.Url(url)) { withStyle(style) { append(span.text) } }
         } else if (url != null && HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing (desktop's MessageMention).

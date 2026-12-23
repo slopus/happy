@@ -257,8 +257,10 @@ private fun link(text: String, target: String, styles: Set<SpanStyle> = emptySet
     val button = title == "button" && HappyUrls.owns(url)
     val inert = (button && link == null) || (SETTINGS_HOST.containsMatchIn(url) && (link == null || text.isBlank()))
     if (inert) return MarkdownSpan(styles, text)
+    // A Happy reference the reader's references resolved (HappyReferences.MENTION_TITLE) is a mention chip.
+    val chip = title == com.slopus.happy.references.HappyReferences.MENTION_TITLE && link != null && text.isNotEmpty()
     // A link with no words of its own (`[](url)` that nothing named) shows its address.
-    return MarkdownSpan(styles, text.ifEmpty { url }, url, button = button)
+    return MarkdownSpan(if (chip) styles + SpanStyle.Mention else styles, text.ifEmpty { url }, url, button = button)
 }
 
 /**

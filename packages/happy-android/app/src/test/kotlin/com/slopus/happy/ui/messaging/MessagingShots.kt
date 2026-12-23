@@ -198,30 +198,45 @@ class MessagingShots {
         save("channel-hash")
     }
 
-    @Test fun channelChannelChip() {
-        val view = MessagingFixtures.general.let { original ->
-            original.copy(
-                messages = original.messages.dropLast(1) + original.messages.last().copy(
-                    text = "Moved to [ops](happy://channels/c-ops) for [Plan the launch](happy://agents/at1): see [Launch notes](happy://artifacts/a1) and [board](happy://spaces/$spaceId), old ones in [old-room](happy://channels/c-gone), cc [Katherine Johnson](happy://users/u-kj).",
-                    mentions = emptyList(),
-                ),
-                pending = emptyList(), dividerSeq = null,
-            )
-        }
-        val read = com.slopus.happy.references.References(
-            agents = mapOf("at1" to com.slopus.happy.references.References.Entity("Plan the launch", "at1")),
-            artifacts = mapOf("a1" to com.slopus.happy.references.References.Artifact.Active("Launch notes", "markdown", 1)),
-            channels = mapOf("c-ops" to "ops"),
-            spaces = mapOf(spaceId to "Launch board"),
-            users = team.mapValues { it.value.name },
+    /** A reference to each kind the picker writes, live, and one the reader can't open. */
+    private val chipWords = "[Plan the launch](happy://agents/at1), [Launch bot](happy://agents/ab1), [Launch page layout](happy://agents/ap1), " +
+        "[Standup robot](happy://agents/aa1), [Launch notes](happy://artifacts/a1), [board](happy://spaces/$spaceId), [Launch files](happy://surfaces/s1), " +
+        "[ops](happy://channels/c-ops) and [Katherine Johnson](happy://users/u-kj); [old-room](happy://channels/c-gone) is gone."
+
+    private val chipReferences = com.slopus.happy.references.References(
+        agents = listOf("at1" to "Plan the launch", "ab1" to "Launch bot", "ap1" to "Launch page layout", "aa1" to "Standup robot")
+            .associate { (id, name) -> id to com.slopus.happy.references.References.Entity(name, id) },
+        artifacts = mapOf("a1" to com.slopus.happy.references.References.Artifact.Active("Launch notes", "markdown", 1)),
+        channels = mapOf("c-ops" to "ops"),
+        spaces = mapOf(spaceId to "Launch board"),
+        surfaces = mapOf("s1" to "Launch files"),
+        users = team.mapValues { it.value.name },
+    )
+
+    private fun chipView(): com.slopus.happy.messaging.ChannelView = MessagingFixtures.general.let { original ->
+        val theirs = original.messages.last()
+        original.copy(
+            messages = original.messages.dropLast(1) + theirs.copy(text = "Every kind: $chipWords", mentions = emptyList()) +
+                theirs.copy(id = "own-chips", seq = theirs.seq + 1, authorUserId = MessagingFixtures.ME, text = "Mine too: $chipWords", mentions = emptyList(), createdAt = theirs.createdAt + 60_000),
+            pending = emptyList(), dividerSeq = null,
         )
+    }
+
+    @Test fun channelChannelChip() {
         show(content = withPlaces {
-            ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(read) { _: com.slopus.happy.agent.HappyUrl -> true })
+            ChannelScreen(chipView(), MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(chipReferences) { _: com.slopus.happy.agent.HappyUrl -> true })
         })
         typeThenLoad("Read @notes")
         rule.waitForIdle()
         rule.onAllNodesWithTag(com.slopus.happy.ui.autocomplete.AutocompleteTags.ROW, useUnmergedTree = true)[0].performClick()
         save("channel-chip")
+    }
+
+    @Test fun channelChipsDark() {
+        show(dark = true, content = withPlaces {
+            ChannelScreen(chipView(), MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), references = ChannelReferences(chipReferences) { _: com.slopus.happy.agent.HappyUrl -> true })
+        })
+        save("channel-chip-dark")
     }
 
     @Test fun channelMedia() {
