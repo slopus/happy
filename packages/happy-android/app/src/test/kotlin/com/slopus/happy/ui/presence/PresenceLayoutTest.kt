@@ -102,7 +102,7 @@ class PresenceLayoutTest {
         rule.onNode(hasTestTag(ConversationScreenTags.STATUS) and hasText("Grace", substring = true), useUnmergedTree = true).assertExists()
         link = LinkState.Connecting
         rule.waitForIdle()
-        rule.onNode(hasText("Connecting", substring = true) and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR)), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("connecting…") and hasAnyAncestor(hasTestTag(ConversationScreenTags.BAR)), useUnmergedTree = true).assertExists()
         link = LinkState.Online
         typing = emptyList()
         rule.waitForIdle()

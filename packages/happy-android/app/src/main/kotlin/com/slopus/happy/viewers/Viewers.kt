@@ -286,7 +286,8 @@ class Viewers(
             if (event == null) expire() else handle(event)
             val after = wanted().toSet()
             // Each change restarts the settle; a target left for good already waited out its handoff.
-            if (after != before && streamId != null) {
+            // Leaving the app and coming back to it aren't: each is said at once ([handle]).
+            if (after != before && streamId != null && event !is Event.Front) {
                 changeAt = if (event == null) now() else now() + settleMillis
             }
             if (sending == null) sendIfDue()
