@@ -61,6 +61,14 @@ class ShareStartTest {
         assertEquals("anything else leaves it", "warm", waiting())
     }
 
+    @Test
+    fun aPluginsSignInComingBackOpensNothing() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).create()
+        val before = com.slopus.happy.ui.connect.DeepLinks.pending.value
+        controller.newIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("happy://plugins/done")))
+        assertSame("only the front, where it was", before, com.slopus.happy.ui.connect.DeepLinks.pending.value)
+    }
+
     private fun left(name: String, days: Int) = java.io.File(context.cacheDir, "shares/$name").apply {
         java.io.File(this, "0").mkdirs()
         java.io.File(this, "0/a.txt").writeText("x")

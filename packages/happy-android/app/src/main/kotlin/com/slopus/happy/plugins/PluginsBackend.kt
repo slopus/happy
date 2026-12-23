@@ -126,7 +126,16 @@ class ClusterPlugins(
     }
 
     override suspend fun connect(installationId: String, methodId: String): String = refusals {
-        val answer = client.decode<JsonObject>("POST", "${installation(installationId)}/connect", buildJsonObject { put("method", methodId) })
+        // Its last page sends the person back by [RETURN]; a server without that refuses to be asked.
+        val comesBack = try {
+            client.healthNow()["capabilities"].obj?.get("pluginConnectMobile").bool == true
+        } catch (_: AgentApiException) {
+            false
+        }
+        val answer = client.decode<JsonObject>("POST", "${installation(installationId)}/connect", buildJsonObject {
+            put("method", methodId)
+            if (comesBack) put("finish", "mobile")
+        })
         answer["authorizeUrl"].str?.takeIf { it.startsWith("https://") } ?: throw PluginsException(PluginRefusal.Failed)
     }
 
@@ -178,6 +187,9 @@ class ClusterPlugins(
 
     internal companion object {
         const val INSTALLATIONS = "/v0/plugins/installations"
+
+        /** The link a phone's sign-in comes back by. It says nothing of how it went: the server does. */
+        const val RETURN = "happy://plugins/done"
 
         /** happy-cluster API.md, "Feature plugins": `kind` of one of Happy's own features; any other is an integration. */
         const val FEATURE = "feature"

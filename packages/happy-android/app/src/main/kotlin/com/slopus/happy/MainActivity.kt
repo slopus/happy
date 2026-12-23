@@ -234,6 +234,8 @@ class MainActivity : ComponentActivity() {
         if (uri == com.slopus.happy.agent.LoopbackServer.RETURN) return true
         // Stripe's page done: coming to the front closes it, and the step reads what the server says.
         if (com.slopus.happy.ui.browser.StripePage.returned(uri)) return true
+        // A plugin's sign-in done: the same, and the screen in front reads the plugins or its gates again as it resumes.
+        if (uri.startsWith(com.slopus.happy.plugins.ClusterPlugins.RETURN, ignoreCase = true)) return true
         if (!ServerSignInFlow.isRedirect(uri)) return false
         val ready = (application as HappyApplication).graphReady
         if (ready.isCompleted && ready.getCompletionExceptionOrNull() == null) ready.getCompleted().oauthCallback(uri)

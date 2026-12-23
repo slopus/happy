@@ -177,6 +177,7 @@ class PluginsTest {
             listOf(
                 """POST /v0/plugins/installations {"plugin":"github"}""",
                 """POST /v0/plugins/installations/i9/configure {"method":"token","values":{"token":"ghp_x"}}""",
+                "GET /v0/health",
                 """POST /v0/plugins/installations/i9/connect {"method":"install"}""",
                 """POST /v0/plugins/installations/i9/disconnect {"secretId":"s1"}""",
                 """POST /v0/plugins/installations/i9/disconnect {}""",
@@ -184,6 +185,26 @@ class PluginsTest {
             ),
             server.asked,
         )
+    }
+
+    @Test
+    fun aSignInAsksToComeBackOnlyWhereTheServerCan() = runBlocking {
+        suspend fun asked(health: String): List<String> {
+            val server = Server(
+                mapOf(
+                    "GET /v0/health" to listOf(200 to health),
+                    "POST /v0/plugins/installations/i9/connect" to listOf(200 to """{"authorizeUrl":"https://github.com/x"}"""),
+                ),
+            )
+            backend(server).connect("i9", "install")
+            return server.asked.filter { it.startsWith("POST") }
+        }
+        assertEquals(
+            listOf("""POST /v0/plugins/installations/i9/connect {"method":"install","finish":"mobile"}"""),
+            asked("""{"capabilities":{"pluginConnectMobile":true}}"""),
+        )
+        // A server without it refuses the field, so it is never sent there.
+        assertEquals(listOf("""POST /v0/plugins/installations/i9/connect {"method":"install"}"""), asked("""{"capabilities":{}}"""))
     }
 
     @Test
