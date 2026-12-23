@@ -42,6 +42,10 @@
         <activity
             android:name=".ui.shares.ShareFixturesActivity"
             android:exported="true" />
+        <!-- Share anything across the apps, one case at a time over one set of fixed data (ui/shares/ShareUiFixturesActivity). -->
+        <activity
+            android:name=".ui.shares.ShareUiFixturesActivity"
+            android:exported="true" />
         <!-- A channel naming an artifact, and the 3D model viewer, over fixed data (ui/messaging/ReferencesFixturesActivity). -->
         <activity
             android:name=".ui.messaging.ReferencesFixturesActivity"
