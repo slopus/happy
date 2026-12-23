@@ -81,6 +81,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
         for item in items {
             if item.revision != 0, registered[item.id] == item.revision { continue }
             registered[item.id] = item.revision
+            if let media = item.replyTo?.media { tools[media.key] = media }
             for piece in item.pieces {
                 switch piece {
                 case .picture(let id, _, let data): sent[Self.sentKey(id)] = data

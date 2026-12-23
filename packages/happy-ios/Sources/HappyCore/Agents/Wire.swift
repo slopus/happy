@@ -1067,6 +1067,11 @@ extension AgentWire {
         /// The channel message a person forwarded here, which the message's
         /// first blocks hold.
         public var forwarded: ForwardedMessage?
+        public var replyTo: AgentReply?
+        public var quotedBlocks: Int?
+        /// Even if a future snapshot cannot be read, never expose the
+        /// server's instructions to the model as a person's own words.
+        var hiddenBlocks: Int { max(0, quotedBlocks ?? 0, replyTo?.blocks ?? 0, forwarded?.blocks ?? 0) }
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -1076,7 +1081,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded, replyTo, quotedBlocks
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -1089,6 +1094,8 @@ extension AgentWire {
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
             genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
+            replyTo = try? container.decodeIfPresent(AgentReply.self, forKey: .replyTo)
+            quotedBlocks = try? container.decodeIfPresent(Int.self, forKey: .quotedBlocks)
             forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
         }
     }
