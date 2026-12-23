@@ -50,6 +50,11 @@ class BotRowActions internal constructor(
     internal var photoFor by mutableStateOf<String?>(null)
     internal var failed by mutableStateOf(false)
 
+    /** Opens the picker on [botId], as its row's Edit does: its page's picture opens it too. */
+    fun edit(botId: String, name: String, icon: com.slopus.happy.agent.EntityIcon?) {
+        picking = EntityIconTarget(botId, name, icon)
+    }
+
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot && row.canRename } ?: return emptyList()
         return listOf(

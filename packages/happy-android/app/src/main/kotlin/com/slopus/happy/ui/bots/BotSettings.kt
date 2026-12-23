@@ -67,7 +67,6 @@ import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.rememberPhoto
-import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -420,15 +419,21 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
     val context = LocalContext.current
     val ok = stringResource(R.string.common_ok)
     val couldNotChange = stringResource(R.string.settings_could_not_change_photo)
-    var unreadable by remember { mutableStateOf<String?>(null) }
-    val choosePhoto = rememberProfilePhotoPicker(onPicked = model::setPhoto, onFailed = { unreadable = it.message.orEmpty() })
+    // Its picture opens the picker home's Edit opens, the built-in icons in it where the server draws them for bots.
+    val picker = rememberBotRowActions(
+        session,
+        session.entityPicturesAvailable.collectAsStateWithLifecycle().value && session.entityIconsAvailable.collectAsStateWithLifecycle().value,
+    )
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         BotSettingsScreen(
             state = state,
             photo = photo,
             onEdit = model::edit,
             onSave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save() },
-            onChangePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar); choosePhoto() },
+            onChangePhoto = {
+                com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar)
+                picker.edit(state.botId, state.form?.name.orEmpty(), state.icon)
+            },
             onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); model.removePhoto() },
             onBack = { nav.popBackStack() },
         )
@@ -441,5 +446,4 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
         }
         HappyAlert(Alert(title, if (failed.forbidden) context.getString(R.string.problem_forbidden) else failed.message.orEmpty(), listOf(AlertButton(ok))), onDismiss = model::dismissFailure)
     }
-    unreadable?.let { HappyAlert(Alert(couldNotChange, it, listOf(AlertButton(ok))), onDismiss = { unreadable = null }) }
 }
