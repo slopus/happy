@@ -333,7 +333,13 @@ sealed interface ConversationRow {
         val form: com.slopus.happy.genui.GenUiForm? = null,
         /** A presented widget, drawn live where the server keeps widgets; [document] is the card as it was presented. */
         val widget: Presentation.PresentedWidget? = null,
-    ) : ConversationRow
+    ) : ConversationRow {
+        /**
+         * The final card of an activity the agent finished: the server shows it with the `python` call that finished
+         * it, and no other card comes with that call.
+         */
+        val activity: Boolean get() = tool.name == "python" && widget == null
+    }
 
     /**
      * An artifact a call made or changed, only ever as its card and alone (the call is its own [Tool] row, a step of the

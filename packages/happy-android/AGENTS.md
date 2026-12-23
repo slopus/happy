@@ -3130,6 +3130,9 @@ conversation its face (28, round) is beside the last of its bubbles, which
 all start after its lane (48 in); a column under 380 wide has neither
 (`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
 together). No other agent's face shows.
+A finished activity's card (`ConversationRow.GenUi.activity`, the `python`
+call's) is a card of its own in no bubble, with no time (`ActivityCardLane`,
+iOS `AgentCardLayout`); any other Gen UI card stays in the words' bubble.
 
 **Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
 `MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),

@@ -351,6 +351,7 @@ private fun RowBody(row: ConversationRow, bubble: BubblePalette, actions: Conver
             run == null -> RowContent(row, bubble, actions, content)
             row is ConversationRow.Text -> TextRow(row, actions, content, run)
             run.sticker && row is ConversationRow.Media -> StickerRun(row, bubble, actions, content, run)
+            run.activity -> ActivityCardLane(run, content) { RowContent(row, bubble, actions, Modifier) }
             run.work -> WorkBubble(run, content, hugs = !(row is ConversationRow.Section && row.live)) { RowContent(row, bubble, actions, Modifier) }
             else -> CardBubble(run, content) { RowContent(row, bubble, actions, Modifier) }
         }

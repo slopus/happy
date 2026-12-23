@@ -237,6 +237,35 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(plan.revealMap?.size, plan.size)
     }
 
+    /// A finished activity's card is a card of its own, in no bubble and with
+    /// no time; the words around it keep theirs. Any other Gen UI card stays
+    /// in the words' bubble.
+    func testAFinishedActivitysCardIsInNoBubble() async throws {
+        let json = #"{"version":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed"}}},"fallback":"Landed"}"#
+        let document = GenUIMessage.document(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
+        func card(_ id: String, _ name: String) -> ChatItem {
+            ChatItem(id: id, role: .tool(.init(name: name, status: "completed", presentation: .init(type: "gen_ui"))),
+                     pieces: [.genUI(toolCallId: id, document: document)], delivery: .sent, turn: "r", madeAt: Self.start)
+        }
+        func words(_ id: String) -> ChatItem { ChatItem(id: id, role: .agent, pieces: [.text("Done \(id).")], delivery: .sent, turn: "r", madeAt: Self.start) }
+        let items = [words("a"), card("activity", "python"), words("b"), card("shown", "gen_ui")]
+        XCTAssertEqual(items.map(\.isActivityCard), [false, true, false, false])
+        let runs = ChatPlanner.runs(items, me: "steve", agents: true)
+        XCTAssertEqual(runs.map(\.endsRun), [true, true, false, true])
+        XCTAssertEqual(runs.map { $0.time != nil }, [true, false, false, true])
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        func bubbles(_ plan: ChatRowPlan) -> [ChatBox] { plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } } }
+        func embed(_ plan: ChatRowPlan) -> CGRect? { plan.items.lazy.compactMap { if case .embed(_, let frame) = $0 { frame } else { nil } }.first }
+        XCTAssertEqual(plans.map { bubbles($0).count }, [1, 0, 1, 1])
+        XCTAssertFalse(plans[1].items.contains { if case .text = $0 { true } else { false } }, "no time")
+        let alone = try XCTUnwrap(embed(plans[1])), held = try XCTUnwrap(embed(plans[3]))
+        XCTAssertEqual(alone.minX, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
+        XCTAssertEqual(alone.maxX, bubbles(plans[3])[0].frame.maxX, accuracy: 0.01)
+        XCTAssertGreaterThan(held.minX, alone.minX)
+    }
+
     func testAnAgentsReplyEndsTheRun() {
         var items = items()
         items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)
