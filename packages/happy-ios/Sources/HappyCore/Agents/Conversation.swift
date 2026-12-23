@@ -613,6 +613,7 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// moves with each.
     public var forwardRefusal: String?
     public var forwardRefusals = 0
+    public var canRetryRefusal = false
     /// The provider's latest measurement of the conversation's context
     /// (the bootstrap's, then each `agent.context.updated`); nil until one.
     public var context: AgentWire.ContextUsage?
@@ -2581,6 +2582,7 @@ public actor Conversation {
         if replyRefused, outgoingReplies[id] != nil {
             refusedReplies.insert(id)
             snapshot.forwardRefusal = reason
+            snapshot.canRetryRefusal = true
             snapshot.forwardRefusals += 1
         }
         publish()
@@ -2592,7 +2594,8 @@ public actor Conversation {
         guard let index = outgoing.firstIndex(where: { $0.id == id }), outgoingForwards.removeValue(forKey: id) != nil else { return }
         snapshot.forwardRefusal = reason
         snapshot.forwardRefusals += 1
-        if queuedMessage(id: id, text: outgoing[index].text, pictures: outgoing[index].pictures).isEmpty {
+        snapshot.canRetryRefusal = !queuedMessage(id: id, text: outgoing[index].text, pictures: outgoing[index].pictures).isEmpty
+        if !snapshot.canRetryRefusal {
             outgoing.remove(at: index)
             outgoingModes.removeValue(forKey: id)
             outgoingTimes.removeValue(forKey: id)
