@@ -432,7 +432,10 @@ internal fun BotSettingsEntry(graph: AppGraph, nav: NavHostController, route: Bo
             onSave = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); model.save() },
             onChangePhoto = {
                 com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.AgentEditAvatar)
-                picker.edit(state.botId, state.form?.name.orEmpty(), state.icon)
+                // Without an icon of its own, it wears its placeholder, as its page shows it.
+                picker.edit(state.botId, state.form?.name.orEmpty(), state.icon) { size, radius ->
+                    com.slopus.happy.ui.components.avatar.PlaceholderAvatar(state.botId, size, shape = RoundedCornerShape(radius))
+                }
             },
             onRemovePhoto = { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Remove); model.removePhoto() },
             onBack = { nav.popBackStack() },

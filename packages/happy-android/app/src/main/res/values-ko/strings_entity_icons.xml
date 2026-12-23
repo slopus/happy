@@ -9,7 +9,7 @@
     <string name="entity_icon_upload">이미지 업로드</string>
     <string name="entity_icon_color">색상</string>
     <string name="entity_icon_tab_icons">아이콘</string>
-    <string name="entity_icon_tab_art">컬러</string>
+    <string name="entity_icon_tab_minimal">미니멀</string>
     <string name="entity_icon_tab_emoji">이모지</string>
     <string name="entity_icon_emoji_search">이모지 검색</string>
     <string name="entity_icon_emoji_none">이모지를 찾을 수 없음</string>

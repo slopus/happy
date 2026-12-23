@@ -9,7 +9,7 @@
     <string name="entity_icon_upload">Importer une image</string>
     <string name="entity_icon_color">Couleur</string>
     <string name="entity_icon_tab_icons">Icônes</string>
-    <string name="entity_icon_tab_art">Couleur</string>
+    <string name="entity_icon_tab_minimal">Minimal</string>
     <string name="entity_icon_tab_emoji">Emoji</string>
     <string name="entity_icon_emoji_search">Rechercher un emoji</string>
     <string name="entity_icon_emoji_none">Aucun emoji trouvé</string>

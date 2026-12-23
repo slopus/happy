@@ -69,7 +69,9 @@ class TaskIconActions internal constructor(
         names[taskId] = row.title.orEmpty()
         return listOf(
             HoldAction(words.edit, Ionicon.CreateOutline) {
-                picking = EntityIconTarget(taskId, row.title.orEmpty(), session.catalog.value.tasks[taskId]?.let(EntityIcon::task))
+                picking = EntityIconTarget(taskId, row.title.orEmpty(), session.catalog.value.tasks[taskId]?.let(EntityIcon::task)) { size, radius ->
+                    ConversationMark(row.copy(icon = null), size, radius)
+                }
             },
         )
     }

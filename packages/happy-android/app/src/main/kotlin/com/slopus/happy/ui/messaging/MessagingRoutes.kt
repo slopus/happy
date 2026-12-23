@@ -202,7 +202,13 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onHide = { id -> run { setHidden(id, true) } },
             onEditIcon = if (icons) { id, name ->
                 iconNames[id] = name
-                picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, source.list.value[id]?.channel?.icon)
+                val channel = source.list.value[id]?.channel
+                // Without an icon of its own, its # mark (a lock when private), as its row draws it.
+                picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, channel?.icon) { size, _ ->
+                    com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.connection.AgentHomeSpec.mark) {
+                        ChannelMark(com.slopus.happy.agent.AgentFeedRow.Channel(id, name, private = channel?.isPrivate == true))
+                    }
+                }
             } else null,
             owner = owner,
         )

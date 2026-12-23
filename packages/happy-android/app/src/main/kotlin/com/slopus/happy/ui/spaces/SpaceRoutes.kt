@@ -202,7 +202,10 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
         onEditIcon = if (icons) { space ->
             iconNames[space.id] = space.title
             pickingSpace = space
-            picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon)
+            // Without an icon of its own, the Spaces glyph its row wears.
+            picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon) { size, _ ->
+                com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.cards.CardListSpec.tile) { SpaceTile(space.copy(avatar = null)) }
+            }
         } else null,
     ) }
     // Its name where the server renames Spaces (`capabilities.entityPictures`), else shown as it is.

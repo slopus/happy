@@ -51,15 +51,17 @@ class BotRowActions internal constructor(
     internal var failed by mutableStateOf(false)
 
     /** Opens the picker on [botId], as its row's Edit does: its page's picture opens it too. */
-    fun edit(botId: String, name: String, icon: com.slopus.happy.agent.EntityIcon?) {
-        picking = EntityIconTarget(botId, name, icon)
+    fun edit(botId: String, name: String, icon: com.slopus.happy.agent.EntityIcon?, wears: (@androidx.compose.runtime.Composable (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit)? = null) {
+        picking = EntityIconTarget(botId, name, icon, wears)
     }
 
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot && row.canRename } ?: return emptyList()
         return listOf(
             HoldAction(edit, Ionicon.CreateOutline) {
-                picking = EntityIconTarget(botId, row.title.orEmpty(), row.icon)
+                picking = EntityIconTarget(botId, row.title.orEmpty(), row.icon) { size, radius ->
+                    com.slopus.happy.ui.connection.ConversationMark(row.copy(icon = null), size, radius)
+                }
             },
         )
     }

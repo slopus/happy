@@ -9,7 +9,7 @@
     <string name="entity_icon_upload">Загрузить изображение</string>
     <string name="entity_icon_color">Цвет</string>
     <string name="entity_icon_tab_icons">Значки</string>
-    <string name="entity_icon_tab_art">Цвет</string>
+    <string name="entity_icon_tab_minimal">Минимал</string>
     <string name="entity_icon_tab_emoji">Эмодзи</string>
     <string name="entity_icon_emoji_search">Поиск эмодзи</string>
     <string name="entity_icon_emoji_none">Эмодзи не найдены</string>

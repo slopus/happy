@@ -9,7 +9,7 @@
     <string name="entity_icon_upload">上传图片</string>
     <string name="entity_icon_color">颜色</string>
     <string name="entity_icon_tab_icons">图标</string>
-    <string name="entity_icon_tab_art">彩色</string>
+    <string name="entity_icon_tab_minimal">简约</string>
     <string name="entity_icon_tab_emoji">表情</string>
     <string name="entity_icon_emoji_search">搜索表情</string>
     <string name="entity_icon_emoji_none">未找到表情</string>

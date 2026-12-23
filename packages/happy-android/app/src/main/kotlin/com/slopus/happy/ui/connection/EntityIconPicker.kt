@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -80,6 +82,7 @@ object EntityIconPickerTags {
     const val SEARCH = "entityIconPicker.search"
     fun icon(name: String) = "entityIconPicker.icon.$name"
     fun art(name: String) = "entityIconPicker.art.$name"
+    fun section(name: String) = "entityIconPicker.section.$name"
     fun emoji(emoji: String) = "entityIconPicker.emoji.$emoji"
     fun tab(tab: EntityIconTab) = "entityIconPicker.tab.${tab.name.lowercase()}"
     fun color(index: Int) = "entityIconPicker.color.$index"
@@ -102,16 +105,26 @@ object EntityIconPickerSpec {
     val buttonRadius = 12.dp
 }
 
-/** What the picker is opened on: the task's, Space's, channel's or bot's [id], its [name] and its [icon] or picture now. */
+/**
+ * What the picker is opened on: the task's, Space's, channel's or bot's [id], its [name], its [icon]
+ * of its own now, and what it [wears] without one, drawn as its row draws it at a size and radius
+ * (its placeholder, its author's face, a bot's picture, the # mark).
+ */
 @Immutable
-data class EntityIconTarget(val id: String, val name: String, val icon: EntityIcon?)
+data class EntityIconTarget(
+    val id: String,
+    val name: String,
+    val icon: EntityIcon?,
+    val wears: (@Composable (size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) -> Unit)? = null,
+)
 
 /**
  * Edit name and icon…, one sheet for tasks, Spaces, channels and bots, as desktop's picker: the
  * current icon beside the name (editable where [onRename] is given), an Upload image button (the
  * photo picker, [onUpload]), then, where the server draws built-in icons for this kind of thing
- * ([onIcon]), its tabs: Icons (its colours in one row over its icons), Colour (its art,
- * `capabilities.entityArt`) and Emoji (searched, by category, `capabilities.entityEmoji`); and
+ * ([onIcon]), its tabs: Icons (its full-colour art in its sections, `capabilities.entityArt`),
+ * Minimal (its colours in one row over its tinted icons) and Emoji (searched, by category,
+ * `capabilities.entityEmoji`); and
  * Remove icon at the bottom. In dark mode the icons and colours are drawn in their dark tones. The icons are drawn by the server in the chosen colour, two-tone as
  * Material's (`GET /v0/entity-icons/{name}.png`), read again when the colour changes. Save hands the changes
  * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
@@ -147,8 +160,16 @@ fun EntityIconPicker(
     }
 }
 
-/** The picker's tabs: the tinted icons with their colours, the server's coloured art, its emoji. */
-enum class EntityIconTab { Icons, Art, Emoji }
+/** [content], a mark drawn at [base], at [size] instead: the picker's preview of what a row wears. */
+@Composable
+internal fun ScaledMark(size: androidx.compose.ui.unit.Dp, base: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.requiredSize(base).graphicsLayer { scaleX = size / base; scaleY = size / base }, contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** The picker's tabs, in order: Icons, the server's full-colour art; Minimal, its tinted icons with their colours; its emoji. */
+enum class EntityIconTab { Icons, Minimal, Emoji }
 
 /** [EntityIconPicker]'s content, apart from its sheet. */
 @Composable
@@ -160,9 +181,9 @@ internal fun EntityIconPickerForm(
     onUpload: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
-    /** Colour, the server's art, beside Icons (`capabilities.entityArt`). */
+    /** Icons, the server's full-colour art, before Minimal (`capabilities.entityArt`). */
     art: Boolean = false,
-    /** Emoji, the server's emoji, beside Icons (`capabilities.entityEmoji`). */
+    /** Emoji, the server's emoji, after Minimal (`capabilities.entityEmoji`). */
     emoji: Boolean = false,
 ) {
     val colors = HappyTheme.colors
@@ -180,12 +201,17 @@ internal fun EntityIconPickerForm(
     }
     val offered = read?.getOrNull()
     val now = target.icon?.look
-    val tabs = if (onIcon == null) emptyList() else listOfNotNull(EntityIconTab.Icons, EntityIconTab.Art.takeIf { art }, EntityIconTab.Emoji.takeIf { emoji })
-    // Open on the tab of what it wears now.
+    val tabs = if (onIcon == null) emptyList() else listOfNotNull(EntityIconTab.Icons.takeIf { art }, EntityIconTab.Minimal, EntityIconTab.Emoji.takeIf { emoji })
+    // Open on the tab of what it wears now; with nothing of its own, on Icons.
     var tab by rememberSaveable(target.id) {
-        mutableStateOf(when (now) { is EntityIconLook.Art -> EntityIconTab.Art; is EntityIconLook.Emoji -> EntityIconTab.Emoji; else -> EntityIconTab.Icons })
+        mutableStateOf(when (now) {
+            is EntityIconLook.Art -> EntityIconTab.Icons
+            is EntityIconLook.Emoji -> EntityIconTab.Emoji
+            is EntityIconLook.Tinted -> EntityIconTab.Minimal
+            null -> EntityIconTab.Icons
+        })
     }
-    if (tab !in tabs) tab = EntityIconTab.Icons
+    if (tab !in tabs) tab = tabs.firstOrNull() ?: EntityIconTab.Minimal
     var title by rememberSaveable(target.id) { mutableStateOf(target.name) }
     // What is picked, as `icon:`, `art:` or `emoji:` and its name; a custom icon picks nothing, its colour retints it until something is.
     var picked by rememberSaveable(target.id) {
@@ -253,7 +279,10 @@ internal fun EntityIconPickerForm(
                         is EntityIconLook.Emoji -> EntityIcon(target.icon?.path.orEmpty(), null, look)
                         null -> target.icon
                     }
+                    // Nothing picked and nothing of its own: what it wears now, as its row draws it.
+                    val wears = target.wears
                     if (shown != null) EntityIconMark(shown, EntityIconPickerSpec.preview, EntityIconPickerSpec.previewRadius)
+                    else if (wears != null) wears(EntityIconPickerSpec.preview, EntityIconPickerSpec.previewRadius)
                     else Box(Modifier.size(EntityIconPickerSpec.preview).clip(RoundedCornerShape(EntityIconPickerSpec.previewRadius)).background(colors.surfaceHigh))
                 }
                 HappyTextField(
@@ -302,7 +331,7 @@ internal fun EntityIconPickerForm(
                     Text(stringResource(R.string.common_retry), style = EntityIconPickerSpec.action, color = colors.textLink,
                         modifier = Modifier.clickable(role = Role.Button) { attempt++ }.padding(8.dp))
                 } }
-                tab == EntityIconTab.Icons -> {
+                tab == EntityIconTab.Minimal -> {
                     // The colours in dark mode's tones there (`darkColors`); the light one is what is saved.
                     line("colors") { Box(section) {
                         Swatches(stringResource(R.string.entity_icon_color), offered.colors, color, { hex -> offered.darkOf(hex)?.takeIf { dark } ?: hex }, EntityIconPickerTags::color) { index ->
@@ -314,8 +343,16 @@ internal fun EntityIconPickerForm(
                         tile("icon:$icon", picked == "icon:$icon", EntityIconPickerTags.icon(icon), drawn) { picked = "icon:$icon" }
                     }
                 }
-                tab == EntityIconTab.Art -> for (name in offered.art) {
-                    tile("art:$name", picked == "art:$name", EntityIconPickerTags.art(name), EntityIcon.sized(EntityIconLook.Art(name).path, tilePx)) { picked = "art:$name" }
+                // In the server's sections, each under its title; art it gives no section is one untitled section, first.
+                tab == EntityIconTab.Icons -> for ((section, entries) in offered.art.groupBy { it.section }) {
+                    if (section != null) line("section:$section") {
+                        Text(section.replaceFirstChar { it.uppercase() }, style = EntityIconPickerSpec.section, color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).testTag(EntityIconPickerTags.section(section)))
+                    }
+                    for (entry in entries) {
+                        val name = entry.name
+                        tile("art:$name", picked == "art:$name", EntityIconPickerTags.art(name), EntityIcon.sized(EntityIconLook.Art(name).path, tilePx)) { picked = "art:$name" }
+                    }
                 }
                 else -> {
                     line("search") { HappyTextField(
@@ -375,8 +412,8 @@ private fun Tabs(tabs: List<EntityIconTab>, chosen: EntityIconTab, modifier: Mod
             ) {
                 Text(
                     stringResource(when (tab) {
+                        EntityIconTab.Minimal -> R.string.entity_icon_tab_minimal
                         EntityIconTab.Icons -> R.string.entity_icon_tab_icons
-                        EntityIconTab.Art -> R.string.entity_icon_tab_art
                         EntityIconTab.Emoji -> R.string.entity_icon_tab_emoji
                     }),
                     style = happyTextStyle(14, 18, weight = FontWeight.SemiBold),

@@ -127,6 +127,10 @@ sealed interface EntityIconLook {
     }
 }
 
+/** One of the server's full-colour art, by [name], in its [section]; null for art the server gives no section. */
+@Immutable
+data class EntityArt(val name: String, val section: String? = null)
+
 /** One emoji the server draws: its [name], [category] and [keywords] for the picker's search. */
 @Immutable
 data class EntityEmoji(val emoji: String, val name: String, val category: String, val keywords: List<String>) {
@@ -145,7 +149,7 @@ data class EntityIconCatalog(
     val icons: List<String>,
     val colors: List<String>,
     val darkColors: List<String> = emptyList(),
-    val art: List<String> = emptyList(),
+    val art: List<EntityArt> = emptyList(),
     val emoji: List<EntityEmoji> = emptyList(),
 ) {
     /** [color]'s dark-mode tone, where the server gives one. */
@@ -158,7 +162,12 @@ data class EntityIconCatalog(
             icons = (o["icons"] as? JsonArray).strings(),
             colors = (o["colors"] as? JsonArray).strings(),
             darkColors = (o["darkColors"] as? JsonArray).strings(),
-            art = (o["art"] as? JsonArray).strings(),
+            // A name, or `{ name, section }` once the server sorts its art into sections.
+            art = (o["art"] as? JsonArray).orEmpty().mapNotNull { e ->
+                (e as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.let { return@mapNotNull EntityArt(it.content) }
+                val entry = e as? JsonObject ?: return@mapNotNull null
+                EntityArt(entry.string("name") ?: return@mapNotNull null, entry.string("section")?.takeIf(String::isNotBlank))
+            },
             emoji = (o["emoji"] as? JsonArray).orEmpty().mapNotNull { e ->
                 val entry = e as? JsonObject ?: return@mapNotNull null
                 EntityEmoji(

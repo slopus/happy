@@ -9,7 +9,7 @@
     <string name="entity_icon_upload">画像をアップロード</string>
     <string name="entity_icon_color">色</string>
     <string name="entity_icon_tab_icons">アイコン</string>
-    <string name="entity_icon_tab_art">カラー</string>
+    <string name="entity_icon_tab_minimal">ミニマル</string>
     <string name="entity_icon_tab_emoji">絵文字</string>
     <string name="entity_icon_emoji_search">絵文字を検索</string>
     <string name="entity_icon_emoji_none">絵文字が見つかりません</string>
