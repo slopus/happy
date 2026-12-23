@@ -238,6 +238,37 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(plan.revealMap?.size, plan.size)
     }
 
+    /// A reply many screens tall, parted by tables, shows its words at its
+    /// top when the reader scrolls up to it from its foot, and still has
+    /// views only for the part near the screen.
+    func testATallReplyWithTablesShowsItsWordsAtItsTop() async throws {
+        let paragraph = "The example is an issue tracker backend. Its definitions generate its types, its schema, its service and its client, and both versions pass the same tests."
+        let long = Array(repeating: paragraph, count: 8).joined(separator: "\n\n")
+        let table = "| Change | By hand |\n|---|---|\n| Add a due date | 4 |\n| Add labels | 56 |"
+        let text = ["First words.", long, table, long, table, long, "Last words."].joined(separator: "\n\n")
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let item = ChatItem(id: "a", role: .agent, pieces: [.text(text)], delivery: .sent, time: Self.start)
+        let plan = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        XCTAssertGreaterThan(plan.size.height, 3000)
+        let view = ChatPlanView(frame: CGRect(origin: .zero, size: plan.size))
+        view.cutsTallPlans = true
+        func words() -> String {
+            func texts(_ view: UIView) -> [ChatTextView] {
+                view.isHidden ? [] : ((view as? ChatTextView).map { [$0] } ?? []) + view.subviews.flatMap(texts)
+            }
+            return texts(view).compactMap { $0.layout?.string.string }.joined(separator: "\n")
+        }
+        let screen: CGFloat = 600
+        view.band = CGRect(x: 0, y: plan.size.height - screen, width: 393, height: screen)
+        view.apply(plan)
+        XCTAssertTrue(words().contains("Last words."))
+        XCTAssertFalse(words().contains("First words."), "the whole reply has views")
+        view.band = CGRect(x: 0, y: 0, width: 393, height: screen)
+        XCTAssertTrue(words().contains("First words."), "its top is an empty bubble")
+        XCTAssertFalse(words().contains("Last words."), "the whole reply has views")
+    }
+
     /// A finished activity's card is a card of its own, in no bubble and with
     /// no time; the words around it keep theirs. Any other Gen UI card stays
     /// in the words' bubble.
