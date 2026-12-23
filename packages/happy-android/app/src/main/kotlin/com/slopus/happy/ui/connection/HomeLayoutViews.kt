@@ -31,7 +31,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,8 +69,6 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.Prompt
-import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.components.StatusDot
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.UnreadDotColor
@@ -199,7 +196,6 @@ internal fun SpaceStrip(layout: HomeLayout, adds: HomeSectionAdds?, modifier: Mo
     val rtl = layoutRtl()
     var spaceMenu by remember { mutableStateOf(false) }
     var newMenu by remember { mutableStateOf(false) }
-    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     val defaultName = stringResource(R.string.sidebar_layout_space_default, state.spaces.size + 1)
     Row(
         modifier
@@ -222,7 +218,7 @@ internal fun SpaceStrip(layout: HomeLayout, adds: HomeSectionAdds?, modifier: Mo
                 Text(state.space.name, style = HomeLayoutSpec.name, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Icon(Ionicon.ChevronDown, 16.dp, colors.textSecondary, modifier = Modifier.padding(start = 4.dp))
             }
-            SpaceMenu(layout, spaceMenu, { spaceMenu = false }, onRename = { renaming = state.space.id })
+            SpaceMenu(layout, spaceMenu, { spaceMenu = false })
         }
         Spacer(Modifier.weight(1f))
         if (state.spaces.size > 1) {
@@ -265,27 +261,14 @@ internal fun SpaceStrip(layout: HomeLayout, adds: HomeSectionAdds?, modifier: Mo
             }
         }
     }
-    renaming?.let { spaceId ->
-        PromptModal(
-            Prompt(
-                title = stringResource(R.string.sidebar_layout_rename_space),
-                placeholder = stringResource(R.string.sidebar_layout_space_name),
-                defaultValue = state.spaces.firstOrNull { it.id == spaceId }?.name,
-                confirmText = stringResource(R.string.common_save),
-                allowBlank = false,
-                onResult = { text -> if (text != null) layout.store.renameSpace(spaceId, text) },
-            ),
-        ) { renaming = null }
-    }
 }
 
 /** The shown space's own menu (desktop's sidebarLayoutSpaceMenuItems). */
 @Composable
-private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Unit, onRename: () -> Unit) {
+private fun SpaceMenu(layout: HomeLayout, expanded: Boolean, onDismiss: () -> Unit) {
     val colors = HappyTheme.colors
     val state = layout.state
     HappyDropdownMenu(expanded = expanded, onDismissRequest = onDismiss, modifier = Modifier.testTag(HomeLayoutTags.SPACE_MENU)) {
-        HappyMenuItem(stringResource(R.string.sidebar_layout_rename_space), { onDismiss(); onRename() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_list), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.List) }, leading = { Icon(Ionicon.ListOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_icons), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Icons) }, leading = { Icon(Ionicon.AppsOutline, 20.dp, colors.text) })
         HappyMenuItem(stringResource(R.string.sidebar_layout_add_avatars), { onDismiss(); layout.store.addWidget(SidebarWidgetKind.Avatars) }, leading = { Icon(Ionicon.PersonCircleOutline, 20.dp, colors.text) })

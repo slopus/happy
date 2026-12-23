@@ -731,14 +731,12 @@ class AgentHomeLayoutTest {
 
         rule.node(AgentSearchTags.FIELD).performTextReplacement("privacy")
         rule.node(AgentSearchTags.result("entry-${SettingsTags.PRIVACY}")).performClick()
-        rule.node(AgentSearchTags.FIELD).performTextReplacement("change agent name")
-        rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.ASK_NAME}")).performClick()
         rule.waitForIdle()
-        assertEquals(
-            listOf(SettingsTags.PRIVACY to AgentSettingsPlace.Settings, AgentSettingsTags.ASK_NAME to AgentSettingsPlace.Ask),
-            settingsRows.drop(1).map { it.id to it.place },
-        )
-        assertEquals("Change your name to ", settingsRows.last().ask)
+        assertEquals(listOf(SettingsTags.PRIVACY to AgentSettingsPlace.Settings), settingsRows.drop(1).map { it.id to it.place })
+        // The name is changed in the server's Edit alone: search offers no ask for it.
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("change agent name")
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.ASK_NAME}")).assertDoesNotExist()
         assertEquals(0, settings)
     }
 

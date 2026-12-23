@@ -141,8 +141,8 @@ class EntityAvatarEdits internal constructor(private val scope: CoroutineScope) 
     internal var failure by mutableStateOf<EntityIconFailure?>(null)
 
     /** Opens the picker on [target]. */
-    fun edit(target: EntityIconTarget, change: suspend (EntityAvatarChange?) -> Unit, rename: (suspend (String) -> Unit)? = null) {
-        open = EntityAvatarEdit(target, change, rename)
+    fun edit(target: EntityIconTarget, change: suspend (EntityAvatarChange?) -> Unit, rename: (suspend (String) -> Unit)? = null, icons: Boolean = true) {
+        open = EntityAvatarEdit(target, change, rename, icons)
     }
 
     internal fun run(edit: EntityAvatarEdit, call: suspend () -> Unit) {
@@ -159,7 +159,7 @@ class EntityAvatarEdits internal constructor(private val scope: CoroutineScope) 
 }
 
 /** What [EntityAvatarEdits] has the picker open on. */
-internal class EntityAvatarEdit(val target: EntityIconTarget, val change: suspend (EntityAvatarChange?) -> Unit, val rename: (suspend (String) -> Unit)?)
+internal class EntityAvatarEdit(val target: EntityIconTarget, val change: suspend (EntityAvatarChange?) -> Unit, val rename: (suspend (String) -> Unit)?, val icons: Boolean = true)
 
 /** [EntityAvatarEdits] for [session], with the picker, the photo picker and the refusal it opens. */
 @Composable
@@ -176,7 +176,7 @@ fun rememberEntityAvatarEdits(session: AgentSession): EntityAvatarEdits {
             session,
             edit.target,
             onRename = edit.rename?.let { rename -> { name: String -> edits.run(edit) { rename(name) } } },
-            onIcon = if (icons) ({ look -> edits.run(edit) { edit.change(EntityAvatarChange.Icon(look)) } }) else null,
+            onIcon = if (icons && edit.icons) ({ look -> edits.run(edit) { edit.change(EntityAvatarChange.Icon(look)) } }) else null,
             onUpload = { edits.photoFor = edit; choose(edit.target.id) },
             onRemove = { edits.run(edit) { edit.change(null) } },
             onDismiss = { edits.open = null },

@@ -157,7 +157,7 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
             session.artifacts.known(artifact)
             artifact["id"].str?.let { nav.navigate(ArtifactRoute(route.connectionId, it, type = type, title = title)) }
         },
-        onEdit = if (everywhere && session != null && edits != null) ({ artifact -> editArtifact(session, edits, ArtifactClient(session.client), artifact.id, artifact.title, artifact) }) else null,
+        onEdit = if (session != null && edits != null) ({ artifact -> editArtifact(session, edits, ArtifactClient(session.client), artifact.id, artifact.title, artifact, icons = everywhere) }) else null,
         editable = { it.canEdit ?: writes },
     ) }
 }

@@ -1526,6 +1526,12 @@ class AgentSession internal constructor(
         connections.update(connectionId, picture) { it.copy(thumbhash = avatar?.string("thumbhash"), face = face) }
     }
 
+    /** Renames the server itself (`PATCH /v0/config`, `node.name`; a Happy Cloud server's owner's): its connection is called so at once. */
+    suspend fun renameNode(name: String) {
+        client.send("PATCH", "/v0/config", buildJsonObject { put("node", buildJsonObject { put("name", name) }) })
+        connections.update(connectionId) { it.copy(name = name) }
+    }
+
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })

@@ -249,14 +249,13 @@ fun BotSettingsScreen(
     val focus = LocalFocusManager.current
     val form = state.form
     val editable = state.editable && !state.saving
-    val renamable = state.renamable && !state.saving
     var asking by remember { mutableStateOf(false) }
     val dirty = form?.changed == true
     BackHandler(enabled = dirty) { asking = true }
     Screen(
         header = {
             StackHeader(stringResource(R.string.bot_settings_title), { if (dirty) asking = true else onBack() }) {
-                if (form != null && (state.renamable || state.editable)) {
+                if (form != null && state.editable) {
                     TextButton(onClick = onSave, enabled = form.canSave && !state.saving, modifier = Modifier.testTag(BotSettingsTags.SAVE)) {
                         Text(stringResource(R.string.common_save))
                     }
@@ -311,7 +310,8 @@ fun BotSettingsScreen(
                     value = form.name,
                     onValueChange = { name -> onEdit { it.copy(name = name) } },
                     placeholder = stringResource(R.string.settings_account_name),
-                    readOnly = !renamable,
+                    // Its name is changed in Edit's picker alone; here it reads only.
+                    readOnly = true,
                     singleLine = true,
                     tag = BotSettingsTags.NAME,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Next),
