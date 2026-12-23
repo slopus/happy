@@ -90,7 +90,10 @@ public enum BrowserDestinations: Equatable, Sendable {
 
 extension AgentClient {
     /// The computer's recorder, when the client's transport counts.
-    var metrics: ConnectionMetrics? { (transport as? MeteredAgentTransport)?.metrics ?? (transport as? AgentEndpointTransport)?.metrics }
+    var metrics: ConnectionMetrics? {
+        let transport = (transport as? ClientIdTransport)?.base ?? transport
+        return (transport as? MeteredAgentTransport)?.metrics ?? (transport as? AgentEndpointTransport)?.metrics
+    }
 
     /// Authentication is injected here and never returned to the web process.
     public func browserTunnel(workspaceID: String, target: BrowserPolicy.Authority) async throws -> any BrowserStream {

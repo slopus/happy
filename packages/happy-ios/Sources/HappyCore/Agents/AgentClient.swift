@@ -43,7 +43,7 @@ public final class AgentClient: Sendable {
     /// Whether the computer was lately found without attachments.
     public let attachmentSupport = AttachmentSupport()
     /// What the computer serves, as its account's bootstrap says.
-    let servedHealth = ServedHealth()
+    let servedHealth: ServedHealth
     /// Chat history reads on their way: what waits for home waits for them
     /// (`SyncEngine`'s P2 stages, a picture's bytes).
     public let chatReads = ChatReads()
@@ -60,9 +60,14 @@ public final class AgentClient: Sendable {
     /// The link previews pages of messages carried.
     public let carriedLinkPreviews = CarriedLinkPreviews()
 
-    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard) {
+    /// `clientId` names the process whose tools the server may call
+    /// (`ClientIdTransport`): the app's own clients have it, the share
+    /// extension, which registers none, doesn't.
+    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard, clientId: String? = nil) {
         self.eventLiveness = eventLiveness
-        self.transport = transport
+        let servedHealth = ServedHealth()
+        self.servedHealth = servedHealth
+        self.transport = clientId.map { ClientIdTransport(base: transport, clientId: $0, health: servedHealth) } ?? transport
         self.token = token
         self.signsIn = signsIn
     }
@@ -997,7 +1002,7 @@ extension AgentConnections {
     public func agentClient(for accountID: String, startup: StartupLink? = nil) -> AgentClient? {
         guard let credential = credential(for: accountID) else { return nil }
         let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil,
-                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard)
+                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard, clientId: ClientToolsStore.processClientId)
         client.pushClears.listen { [weak self] agentId, notificationIds in
             Task { @MainActor in self?.pushesCleared(on: accountID, agentId: agentId, notificationIds: notificationIds) }
         }
@@ -1015,12 +1020,16 @@ final class ServedHealth: @unchecked Sendable {
     private var followed = false
     private var ended = false
     private var health: JSONValue?
+    /// What the computer last said when asked, no engine having told.
+    private var asked: JSONValue?
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
 
     func follow() { lock.withLock { followed = true } }
 
     /// The health already had, without asking.
     var known: JSONValue? { lock.withLock { health } }
+    /// `known`, else what it last answered.
+    var said: JSONValue? { lock.withLock { health ?? asked } }
 
     func take(_ health: JSONValue?) {
         let health = health ?? .object([:])
@@ -1067,7 +1076,7 @@ final class ServedHealth: @unchecked Sendable {
         let (known, follows, over) = lock.withLock { (health, followed, ended) }
         if let known { return known }
         guard !over else { throw CancellationError() }
-        guard follows else { return try await ask() }
+        guard follows else { return try await answered(ask) }
         let taken: JSONValue? = try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<JSONValue?, Error>) in
             lock.withLock {
                 if let health { waiter.resume(returning: health) }
@@ -1077,7 +1086,13 @@ final class ServedHealth: @unchecked Sendable {
             }
         }
         if let taken { return taken }
-        return try await ask()
+        return try await answered(ask)
+    }
+
+    private func answered(_ ask: () async throws -> JSONValue) async throws -> JSONValue {
+        let value = try await ask()
+        lock.withLock { asked = value }
+        return value
     }
 }
 

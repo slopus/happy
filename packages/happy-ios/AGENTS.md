@@ -679,6 +679,10 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   `ClientToolPromptPresenter` asks first.
   - Only the server on screen, with the app in front, offers any. Nothing is
     done before the server takes `running`, nor twice for one call ID.
+  - Every API request to a server with the capability names this process
+    (`X-Happy-Client-Id`, `ClientIdTransport` under `AgentClient.transport`),
+    so an agent knows which app a message came from. The share extension
+    registers no tools and sends none.
   - Always allow is kept per server and tool (Settings › Privacy › Agent
     actions) and never covers a run the person did not start.
   - No tool approves a permission, answers a question, sends a message, reads
