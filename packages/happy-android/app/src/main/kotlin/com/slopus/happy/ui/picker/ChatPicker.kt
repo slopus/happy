@@ -118,7 +118,8 @@ internal class ChatPickerWords(private val resources: Resources, private val me:
             // The first name alone; one with no spaces is whole.
             else -> name(message.authorUserId).trim().substringBefore(' ')
         }
-        return resources.getString(R.string.chat_picker_preview, author, said)
+        val signed = if (message.viaAgent != null) resources.getString(R.string.messaging_name_with_ai, author) else author
+        return resources.getString(R.string.chat_picker_preview, signed, said)
     }
 }
 

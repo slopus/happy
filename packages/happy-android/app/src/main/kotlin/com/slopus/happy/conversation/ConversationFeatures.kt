@@ -42,6 +42,10 @@ data class ConversationFeatures(
     val stickers: Boolean = false,
     /** `happyLinkPreviews`: message pages carry Happy links' previews (`linkPreviews`, `kind: "happy"`), and `GET /v0/link-previews` answers one. */
     val happyLinkPreviews: Boolean = false,
+    /** `presence`: whether each person is online, and when they last were (`presence` on a user, `presence.updated`). */
+    val presence: Boolean = false,
+    /** `userStatus`: each person's emoji and line of text (`status` on a user, `PUT /v0/profile/status`). */
+    val userStatus: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -52,6 +56,7 @@ data class ConversationFeatures(
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
                 agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), agentReplies = flag("agentReplies"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
+                presence = flag("presence"), userStatus = flag("userStatus"),
             )
         }
     }

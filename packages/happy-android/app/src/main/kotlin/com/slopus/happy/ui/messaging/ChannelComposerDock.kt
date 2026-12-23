@@ -247,7 +247,7 @@ internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.
             Text(
                 when {
                     forward -> stringResource(R.string.messaging_forwarding_from, quote.author.orEmpty())
-                    quote.author != null -> stringResource(R.string.messaging_replying_to, quote.author)
+                    quote.author != null -> stringResource(R.string.messaging_replying_to, com.slopus.happy.ui.conversation.markedWithAi(quote.author, quote.withAi))
                     else -> stringResource(R.string.messaging_replying_to_message)
                 },
                 style = ChannelSpec.replyName, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,

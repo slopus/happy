@@ -108,4 +108,4 @@ data class RepliedMessage(
 
 /** [this] quote with its author as the chat names them: a bot or an automaton by its name, any other agent as Happy, a person by theirs. */
 internal fun ConversationRow.ReplyQuote.named(from: ForwardedFrom, nameOf: (userId: String) -> String): ConversationRow.ReplyQuote =
-    copy(author = from.agent?.let { it.name ?: HappyAgent.NAME } ?: nameOf(from.authorUserId))
+    copy(author = from.agent?.let { it.name ?: HappyAgent.NAME } ?: nameOf(from.authorUserId), withAi = from.viaAgent != null)

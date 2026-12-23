@@ -233,6 +233,8 @@ class PeerBubble(
     val onOpen: (() -> Unit)? = null,
     /** After the name, in the quiet colour: whom an @happy agent acts for ("for Ann"). */
     val note: String? = null,
+    /** Sent as this person by their agent: "with AI" stands before the time, in every bubble of the run. */
+    val withAi: Boolean = false,
 ) {
     val shape: RoundedCornerShape get() = PeerSpec.shape(own, startsRun, endsRun)
 }
@@ -283,10 +285,12 @@ internal fun PeerDeleted() {
     )
 }
 
-/** What a bubble's foot says: [time], after "(edited)" on an edited message. */
+/** What a bubble's foot says: [time], after "(edited)" on an edited message, all after "with AI" on one an agent sent as its author. */
 @Composable
-internal fun peerTime(time: String, peer: PeerBubble?): String =
-    if (peer?.edited == true && !peer.deleted) stringResource(R.string.messaging_edited) + " " + time else time
+internal fun peerTime(time: String, peer: PeerBubble?): String {
+    val said = if (peer?.edited == true && !peer.deleted) stringResource(R.string.messaging_edited) + " " + time else time
+    return if (peer?.withAi == true) stringResource(R.string.messaging_with_ai) + " · " + said else said
+}
 
 /**
  * Another person's bubble's foot: the time alone, as [MessageStatus] sets

@@ -126,6 +126,7 @@ object ConversationScreenTags {
     const val TITLE = "conversation.bar.title"
     /** A private task's lock before the title. */
     const val TITLE_LOCK = "conversation.bar.titleLock"
+    const val TITLE_MARK = "conversation.title.mark"
     /** The title and status together: a tap opens the agent page. */
     const val TITLE_BUTTON = "conversation.bar.titleButton"
     const val SUBTITLE = "conversation.bar.subtitle"

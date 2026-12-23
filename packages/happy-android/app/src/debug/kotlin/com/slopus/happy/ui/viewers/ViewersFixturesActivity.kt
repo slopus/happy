@@ -65,7 +65,7 @@ class ViewersFixturesActivity : ComponentActivity() {
         val scene = intent.getStringExtra(SCENE) ?: "tiers"
         val target = if (screen == "todo") ViewerTarget.surface("launch") else ViewerTarget.agent("a1")
         truth.value = mapOf(target to Viewers.ordered(start(scene)))
-        val backend = ViewersBackend { streamId, targets ->
+        val backend = ViewersBackend { streamId, targets, _ ->
             Log.i(TAG, "PUT /v0/viewers/streams/$streamId ${targets.map { "${it.type}:${it.id}" }}")
             targets.associateWith { truth.value[it].orEmpty() }
         }

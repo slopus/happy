@@ -233,8 +233,9 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     page<AgentProfileRoute> { entry ->
         com.slopus.happy.ui.shares.SettingsPageShare("account") {
             val id = entry.toRoute<AgentProfileRoute>().connectionId
-            val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@SettingsPageShare
-            AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+            val session = remember(id) { graph.agentSessions.session(id) } ?: return@SettingsPageShare
+            val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+            AgentProfile(session.profile, rememberPersonSeed(graph, id), statuses = features.userStatus, onBack = { nav.popBackStack() })
         }
     }
 }
@@ -302,6 +303,7 @@ object AgentPagesTags {
     const val CHANGE_PHOTO = "agentPages.changePhoto"
     const val NAME = "agentPages.name"
     const val REMOVE_PHOTO = "agentPages.removePhoto"
+    const val STATUS = "agentPages.status"
 }
 
 /** A page under an agent connection's Settings: its bar on the page's own grey, as Settings' is. */
@@ -620,7 +622,7 @@ object AgentProfileSpec {
  * centred 16 under the bar, "Change Photo" in the link colour 8 under it
  * (the system photo picker; a tap on the picture does the same), then the
  * name as a field in a card, saved when it is done (an empty one shows the
- * name again), and "Remove Photo" in a card of its own while there is a
+ * name again), their status or "Set a status" in the next ([onStatus]), and "Remove Photo" in a card of its own while there is a
  * picture. A change shows at once; a failure says so.
  */
 @Composable
@@ -632,6 +634,8 @@ fun AgentProfileScreen(
     onChangePhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
     onBack: () -> Unit,
+    /** Opens the status editor; null where the server keeps no statuses, and none shows. */
+    onStatus: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val focus = LocalFocusManager.current
@@ -692,6 +696,15 @@ fun AgentProfileScreen(
                 },
             )
         }
+        if (onStatus != null) ItemGroup {
+            val status = state.status
+            Item(
+                title = status?.line ?: stringResource(R.string.presence_status_set),
+                subtitle = if (status == null) null else stringResource(R.string.profile_status),
+                onClick = onStatus,
+                modifier = Modifier.testTag(AgentPagesTags.STATUS),
+            )
+        }
         if (state.hasPhoto) {
             ItemGroup {
                 Item(
@@ -707,7 +720,7 @@ fun AgentProfileScreen(
 }
 
 @Composable
-private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed: String, onBack: () -> Unit) {
+private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed: String, statuses: Boolean, onBack: () -> Unit) {
     val state by source.state.collectAsStateWithLifecycle()
     val photo = rememberPhoto(source.photo.collectAsStateWithLifecycle().value)
     // Every time it shows, not only when the agent says so.
@@ -733,7 +746,15 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
         onPicked = { jpeg -> attempt(couldNotChange, com.slopus.happy.analytics.ConfigAction.ProfilePhotoChange) { source.setPhoto(jpeg) } },
         onFailed = { e -> alert = Alert(couldNotChange, e.message ?: "", listOf(AlertButton(ok))) },
     )
+    val couldNotSet = stringResource(R.string.presence_status_failed)
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) com.slopus.happy.ui.presence.StatusEditor(
+        state.status,
+        onSave = { status -> com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Save); attempt(couldNotSet, com.slopus.happy.analytics.ConfigAction.ProfileSave) { source.setStatus(status) } },
+        onDismiss = { editing = false },
+    )
     AgentProfileScreen(
+        onStatus = if (statuses) ({ editing = true }) else null,
         seed = seed,
         state = state,
         photo = photo,

@@ -148,7 +148,11 @@ data class WireProfilePhoto(val thumbhash: String? = null)
 
 /** `GET /v0/profile`'s person: [email] is a team member's, as the server has it. */
 @Serializable
-data class WireProfile(val userId: String? = null, val name: String? = null, val photo: WireProfilePhoto? = null, val version: String? = null, val email: String? = null)
+data class WireProfile(
+    val userId: String? = null, val name: String? = null, val photo: WireProfilePhoto? = null, val version: String? = null, val email: String? = null,
+    /** Their own status (`capabilities.userStatus`); null for none. */
+    val status: com.slopus.happy.presence.UserStatus? = null,
+)
 
 /**
  * `GET /v0/bootstrap/desktop`, the part home reads: everything is kept as
