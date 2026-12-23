@@ -27,6 +27,9 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         /// The colour of the custom icon it wears, if it does: chosen at
         /// the start, and a colour chosen re-tints it.
         var customColor: String? = nil
+        /// Whether the server has icons for it: its grid and colours. A
+        /// bot's are pictures alone until the server has icons for bots.
+        var icons = false
     }
 
     /// What Done asks for: a new name, and a catalog icon or the custom

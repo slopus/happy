@@ -11487,12 +11487,6 @@ public protocol AppText: Sendable {
     func native_sidebarArrangementStore_tooManyAvatars(max: Int) -> String
     /// native.sidebarArrangementStore.notABot: Only bots can be pinned as large avatars.
     var native_sidebarArrangementStore_notABot: String { get }
-    /// native.chatPrefill.botPicture: Change the picture of the bot ${bot} to 
-    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
-    func native_chatPrefill_botPicture(bot: String) -> String
-    /// native.chatPrefill.botRename: Rename the bot ${bot} to 
-    /// - Note: Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space.
-    func native_chatPrefill_botRename(bot: String) -> String
     /// native.messaging.yourAgent: Your agent
     /// - Note: Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent.
     var native_messaging_yourAgent: String { get }
@@ -11628,12 +11622,6 @@ public protocol AppText: Sendable {
     /// native.newTab.sendFailed: Couldn’t send
     /// - Note: Error notice.
     var native_newTab_sendFailed: String { get }
-    /// native.botAsks.picture: Ask ${name} for a new picture
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else
-    func native_botAsks_picture(name: String) -> String
-    /// native.botAsks.rename: Ask ${name} to rename
-    /// - Note: Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words f
-    func native_botAsks_rename(name: String) -> String
     /// native.widgets.title: Widgets
     /// - Note: Page and sidebar item name. A widget is a live card an agent makes and keeps up to date.
     var native_widgets_title: String { get }
@@ -11695,6 +11683,9 @@ public protocol AppText: Sendable {
     var native_entityIcons_change: String { get }
     /// native.entityIcons.remove: Remove Icon
     var native_entityIcons_remove: String { get }
+    /// native.entityIcons.edit: Edit name and icon…
+    /// - Note: Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon.
+    var native_entityIcons_edit: String { get }
     /// native.entityIcons.failed: Could not change the icon of “${name}”.
     func native_entityIcons_failed(name: String) -> String
     /// native.entityIcons.failedUnnamed: Could not change the icon.
@@ -12078,7 +12069,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5253)
+        index.reserveCapacity(5250)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17885,8 +17876,6 @@ extension TranslationCatalog {
             return text.native_sidebarArrangementStore_tooManyAvatars(max: max)
         }
         index["native.sidebarArrangementStore.notABot"] = { text, _ in text.native_sidebarArrangementStore_notABot }
-        index["native.chatPrefill.botPicture"] = { text, values in text.native_chatPrefill_botPicture(bot: values.text("bot")) }
-        index["native.chatPrefill.botRename"] = { text, values in text.native_chatPrefill_botRename(bot: values.text("bot")) }
         index["native.messaging.yourAgent"] = { text, _ in text.native_messaging_yourAgent }
         index["native.messaging.notifyChannel"] = { text, _ in text.native_messaging_notifyChannel }
         index["native.messaging.openMyHappy"] = { text, _ in text.native_messaging_openMyHappy }
@@ -17932,8 +17921,6 @@ extension TranslationCatalog {
         index["native.newTab.notAvailable"] = { text, _ in text.native_newTab_notAvailable }
         index["native.newTab.picturesInThreads"] = { text, _ in text.native_newTab_picturesInThreads }
         index["native.newTab.sendFailed"] = { text, _ in text.native_newTab_sendFailed }
-        index["native.botAsks.picture"] = { text, values in text.native_botAsks_picture(name: values.text("name")) }
-        index["native.botAsks.rename"] = { text, values in text.native_botAsks_rename(name: values.text("name")) }
         index["native.widgets.title"] = { text, _ in text.native_widgets_title }
         index["native.widgets.create"] = { text, _ in text.native_widgets_create }
         index["native.widgets.createDetail"] = { text, values in text.native_widgets_createDetail(name: values.text("name")) }
@@ -17958,6 +17945,7 @@ extension TranslationCatalog {
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
         index["native.entityIcons.change"] = { text, _ in text.native_entityIcons_change }
         index["native.entityIcons.remove"] = { text, _ in text.native_entityIcons_remove }
+        index["native.entityIcons.edit"] = { text, _ in text.native_entityIcons_edit }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
         index["native.entityIcons.title"] = { text, _ in text.native_entityIcons_title }
@@ -18036,12 +18024,12 @@ extension TranslationCatalog {
         index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
         index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
         index["native.chatPicker.nothingFound"] = { text, _ in text.native_chatPicker_nothingFound }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
         index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
         index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }

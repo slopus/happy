@@ -6395,12 +6395,6 @@ extension GermanText {
         Plural.german(max, one: "Große Bot-Avatare fassen höchstens \(TextNumber.format(max, "de")) Bot.", other: "Große Bot-Avatare fassen höchstens \(TextNumber.format(max, "de")) Bots.")
     }
     public var native_sidebarArrangementStore_notABot: String { "Nur Bots können als große Avatare angeheftet werden." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "Ändere das Bild des Bots \(bot) in "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "Benenne den Bot \(bot) um in "
-    }
     public var native_messaging_yourAgent: String { "Dein Agent" }
     public var native_messaging_notifyChannel: String { "Alle in diesem Kanal benachrichtigen" }
     public var native_messaging_openMyHappy: String { "Meine Happy-Unterhaltung öffnen" }
@@ -6452,12 +6446,6 @@ extension GermanText {
     public var native_newTab_notAvailable: String { "Auf diesem Server nicht verfügbar" }
     public var native_newTab_picturesInThreads: String { "Bilder gehen vorerst in einen Thread. Entferne sie, um hier zu senden, oder wähle Thread." }
     public var native_newTab_sendFailed: String { "Senden fehlgeschlagen" }
-    public func native_botAsks_picture(name: String) -> String {
-        "\(name) um ein neues Bild bitten"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "\(name) um Umbenennen bitten"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Widget erstellen" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension GermanText {
     public var native_pipelines_startedByAgent: String { "von einem Agenten" }
     public var native_entityIcons_change: String { "Symbol ändern…" }
     public var native_entityIcons_remove: String { "Symbol entfernen" }
+    public var native_entityIcons_edit: String { "Name und Symbol bearbeiten…" }
     public func native_entityIcons_failed(name: String) -> String {
         "Das Symbol von „\(name)“ konnte nicht geändert werden."
     }

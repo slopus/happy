@@ -6395,12 +6395,6 @@ extension TraditionalChineseText {
         Plural.chinese(max, other: "機器人大頭像最多容納 \(TextNumber.format(max, "zh-Hant")) 個機器人。")
     }
     public var native_sidebarArrangementStore_notABot: String { "只有機器人可以釘選為大頭像。" }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "把機器人 \(bot) 的圖片換成："
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "把機器人 \(bot) 重新命名為："
-    }
     public var native_messaging_yourAgent: String { "你的代理" }
     public var native_messaging_notifyChannel: String { "通知此頻道中的所有人" }
     public var native_messaging_openMyHappy: String { "開啟我的 Happy 對話" }
@@ -6452,12 +6446,6 @@ extension TraditionalChineseText {
     public var native_newTab_notAvailable: String { "此伺服器不提供" }
     public var native_newTab_picturesInThreads: String { "圖片目前只能在對話中傳送。請移除圖片後再傳送到這裡，或選擇「對話」。" }
     public var native_newTab_sendFailed: String { "無法傳送" }
-    public func native_botAsks_picture(name: String) -> String {
-        "請 \(name) 換一張新圖片"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "請 \(name) 重新命名"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "建立 Widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension TraditionalChineseText {
     public var native_pipelines_startedByAgent: String { "由代理" }
     public var native_entityIcons_change: String { "更換圖示…" }
     public var native_entityIcons_remove: String { "移除圖示" }
+    public var native_entityIcons_edit: String { "編輯名稱和圖示…" }
     public func native_entityIcons_failed(name: String) -> String {
         "無法變更「\(name)」的圖示。"
     }

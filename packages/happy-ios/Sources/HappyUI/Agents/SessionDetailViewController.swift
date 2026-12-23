@@ -454,7 +454,6 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
         if row?.isHappy == true, session.isCloud { shownSections.append(ProfileSection(id: "providers", rows: [providersRow()])) }
         if let row, row.targetKind == "bot" {
             var rows = row.editable || row.canRename ? row.targetId.map { [editBotRow($0, mark: row.mark)] } ?? [] : []
-            rows += botAskRows(row)
             if !rows.isEmpty { shownSections.append(ProfileSection(id: "bot", rows: rows)) }
         }
         if let row = receipts?.switchRow(host: self, relaid: { [weak self] in self?.view.setNeedsLayout() }) {
@@ -540,17 +539,6 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
             guard let self else { return }
             navigationController?.pushViewController(BotSettingsViewController(session: session, botId: botId, mark: mark), animated: true)
         })
-    }
-
-    /// A bot's asks of the Chief of Staff, under its settings: its
-    /// conversation opens with the ask typed in (`ChiefOfStaffAsk.botAsks`).
-    private func botAskRows(_ row: Row) -> [SettingsRow] {
-        ChiefOfStaffAsk.botAsks(row, session: session).map { each in
-            SettingsRow(id: each.id, title: each.title, icon: (each.glyph, .blue), accessory: .chevron, action: { [weak self] in
-                guard let self else { return }
-                ChiefOfStaffAsk.open(each.ask, session: session, from: self)
-            })
-        }
     }
 
     /// The Chief of Staff's, on a Happy Cloud server: where its greeting

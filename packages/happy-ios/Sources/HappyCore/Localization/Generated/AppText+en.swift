@@ -6395,12 +6395,6 @@ extension EnglishText {
         Plural.english(max, one: "Large bot avatars hold at most \(TextNumber.format(max, "en")) bot.", other: "Large bot avatars hold at most \(TextNumber.format(max, "en")) bots.")
     }
     public var native_sidebarArrangementStore_notABot: String { "Only bots can be pinned as large avatars." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "Change the picture of the bot \(bot) to "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "Rename the bot \(bot) to "
-    }
     public var native_messaging_yourAgent: String { "Your agent" }
     public var native_messaging_notifyChannel: String { "Notify everyone in this channel" }
     public var native_messaging_openMyHappy: String { "Open my Happy conversation" }
@@ -6452,12 +6446,6 @@ extension EnglishText {
     public var native_newTab_notAvailable: String { "Not available on this server" }
     public var native_newTab_picturesInThreads: String { "Pictures go in a thread for now. Remove them to send here, or pick Thread." }
     public var native_newTab_sendFailed: String { "Couldn’t send" }
-    public func native_botAsks_picture(name: String) -> String {
-        "Ask \(name) for a new picture"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "Ask \(name) to rename"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Create a widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension EnglishText {
     public var native_pipelines_startedByAgent: String { "by an agent" }
     public var native_entityIcons_change: String { "Change Icon…" }
     public var native_entityIcons_remove: String { "Remove Icon" }
+    public var native_entityIcons_edit: String { "Edit name and icon…" }
     public func native_entityIcons_failed(name: String) -> String {
         "Could not change the icon of “\(name)”."
     }

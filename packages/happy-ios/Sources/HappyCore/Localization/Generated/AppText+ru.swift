@@ -6395,12 +6395,6 @@ extension RussianText {
         Plural.russian(max, one: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.", few: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", many: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) ботов.", other: "В крупных аватарах помещается не больше \(TextNumber.format(max, "ru")) бота.")
     }
     public var native_sidebarArrangementStore_notABot: String { "Закрепить крупным аватаром можно только бота." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "Смени картинку бота \(bot) на "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "Переименуй бота \(bot) в "
-    }
     public var native_messaging_yourAgent: String { "Ваш агент" }
     public var native_messaging_notifyChannel: String { "Уведомить всех в этом канале" }
     public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
@@ -6452,12 +6446,6 @@ extension RussianText {
     public var native_newTab_notAvailable: String { "Недоступно на этом сервере" }
     public var native_newTab_picturesInThreads: String { "Картинки пока можно отправлять только в ветке. Удалите их, чтобы отправить сюда, или выберите «Ветка»." }
     public var native_newTab_sendFailed: String { "Не удалось отправить" }
-    public func native_botAsks_picture(name: String) -> String {
-        "Попросить \(name) сменить картинку"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "Попросить \(name) переименовать"
-    }
     public var native_widgets_title: String { "Виджеты" }
     public var native_widgets_create: String { "Создать виджет" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension RussianText {
     public var native_pipelines_startedByAgent: String { "агентом" }
     public var native_entityIcons_change: String { "Изменить значок…" }
     public var native_entityIcons_remove: String { "Удалить значок" }
+    public var native_entityIcons_edit: String { "Изменить название и значок…" }
     public func native_entityIcons_failed(name: String) -> String {
         "Не удалось изменить значок «\(name)»."
     }

@@ -236,6 +236,7 @@ enum ClusterEntityIcons {
 
     /// Kept while the sheet is up: its actions hold the sheet's callbacks.
     @MainActor private static var actions: EntityIconActions?
+    @MainActor static func keep(_ actions: EntityIconActions) { self.actions = actions }
 
     /// Change Icon… for #release over `host`, as its row's menu opens it.
     @MainActor static func open(session: Session, host: UIViewController) async {
@@ -244,7 +245,7 @@ enum ClusterEntityIcons {
         for _ in 0..<40 where !session.snapshot.references.servesEntityIcons { try? await Task.sleep(for: .milliseconds(250)) }
         let mark: Row.Mark = wornCustom.map { .icon(path: "/v0/messaging/channels/stickers/avatar", color: $0) } ?? .glyph("hash")
         actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: mark, icon: worn,
-                             removable: worn != nil || wornCustom != nil, customColor: wornCustom))
+                             removable: worn != nil || wornCustom != nil, customColor: wornCustom, icons: true))
         try? await Task.sleep(for: .seconds(1.5))
         guard let navigation = host.presentedViewController as? UINavigationController,
               let picker = navigation.viewControllers.first as? EntityIconPickerViewController else { return }

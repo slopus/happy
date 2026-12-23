@@ -4,14 +4,14 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// Change Icon… and Remove Icon for a task, a Space or a channel, as
-/// desktop's menus offer them where the server keeps icons
-/// (`capabilities.entityAvatars`), through the picker where it has icons
-/// of its own (`capabilities.entityIcons`). Nothing is drawn changed before the
-/// server answers: a channel's answer goes to the messaging list at once,
-/// a task's comes back as `task.updated`, and a Space's screen reads its
-/// list again (`changed`). A refusal is said in an alert naming what the
-/// icon was for, with the server's own reason.
+/// Edit name and icon… for a task, a Space, a channel or a bot: one item
+/// in its menu, opening one picker for its name, a picture of its own and,
+/// where the server has icons for it, its icons and colours; Remove is in
+/// the picker. Nothing is drawn changed before the server answers: a
+/// channel's answer goes to the messaging list at once, a task's comes
+/// back as `task.updated`, a bot's as its bot changed, and a Space's screen
+/// reads its list again (`changed`). A refusal is said in an alert naming
+/// what it was for, with the server's own reason.
 @MainActor
 final class EntityIconActions {
     typealias Subject = EntityIconPickerViewController.Subject
@@ -19,7 +19,9 @@ final class EntityIconActions {
     private let session: Session
     private weak var controller: UIViewController?
     private var picking: Subject?
-    private lazy var picker = ProfilePhotoPicker(maxSide: ProfilePhotoPicker.entityMaxSide) { [weak self] in self?.picked($0) }
+    /// The photo picker of the upload under way: a bot's picture is a
+    /// person's size, the rest's up to `ProfilePhotoPicker.entityMaxSide`.
+    private var picker: ProfilePhotoPicker?
     /// The server's icons and palette, read once the picker first opens.
     private var catalog: EntityIconCatalog?
     /// The server took a change to `target`'s icon.
@@ -38,11 +40,15 @@ final class EntityIconActions {
         session.snapshot.references.servesEntityAvatars
     }
 
-    /// A held row's items: Change Icon…, and Remove Icon where it has one.
+    /// Whether the server has icons for a task's, Space's or channel's
+    /// picker (`capabilities.entityIcons`).
+    static func icons(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityIcons
+    }
+
+    /// A held row's one item, the same for every kind: Edit name and icon….
     func menuItems(_ subject: Subject) -> [MenuItem] {
-        var items = [MenuItem(title: Strings.EntityIcons.change, icon: "image-outline") { [weak self] in self?.choose(subject) }]
-        if subject.removable { items.append(MenuItem(title: Strings.EntityIcons.remove, icon: "trash-outline") { [weak self] in self?.remove(subject) }) }
-        return items
+        [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline") { [weak self] in self?.choose(subject) }]
     }
 
     /// The same, for a native menu.
@@ -52,18 +58,13 @@ final class EntityIconActions {
         }
     }
 
-    /// The picker where the server has icons of its own
-    /// (`capabilities.entityIcons`), else a photo as before.
+    /// The picker: its icons and colours where the subject takes them
+    /// (`Subject.icons`), else its name, Upload image and Remove alone.
     func choose(_ subject: Subject) {
-        guard let controller else { return }
-        guard session.snapshot.references.servesEntityIcons else {
-            picking = subject
-            picker.present(from: controller)
-            return
-        }
-        guard controller.presentedViewController == nil else { return }
+        guard let controller, controller.presentedViewController == nil else { return }
         weak var sheet: UIViewController?
-        let picker = EntityIconPickerViewController(subject, images: session.images, catalog: { [weak self] in await self?.readCatalog() },
+        let picker = EntityIconPickerViewController(subject, images: session.images,
+            catalog: { [weak self] in subject.icons ? await self?.readCatalog() : nil },
             commit: { [weak self] change in
                 guard let self, let host = sheet else { return false }
                 return await commit(subject, change, on: host)
@@ -71,7 +72,10 @@ final class EntityIconActions {
             upload: { [weak self] in
                 guard let self, let controller = self.controller else { return }
                 picking = subject
-                self.picker.present(from: controller)
+                let side = if case .bot = subject.target { ProfilePhotoCrop.maxSide } else { ProfilePhotoPicker.entityMaxSide }
+                let photos = ProfilePhotoPicker(maxSide: side) { [weak self] in self?.picked($0) }
+                self.picker = photos
+                photos.present(from: controller)
             },
             remove: { [weak self] in
                 guard let self, let host = sheet else { return false }
@@ -86,11 +90,6 @@ final class EntityIconActions {
         }
         sheet = navigation
         controller.present(navigation, animated: true)
-    }
-
-    func remove(_ subject: Subject) {
-        guard let controller else { return }
-        Task { await apply(subject, jpeg: nil, on: controller) }
     }
 
     private func readCatalog() async -> EntityIconCatalog? {
@@ -119,6 +118,8 @@ final class EntityIconActions {
                 case .channel(let id):
                     let channel = MessagingRules.finishedName(name)
                     if !channel.isEmpty { _ = try await session.engine.messaging.update(id, .init(name: channel)) }
+                case .bot(let id):
+                    try await saveBot(id) { $0.name = name }
                 case .space:
                     break
                 }
@@ -136,6 +137,18 @@ final class EntityIconActions {
     /// answer on; whether it took it.
     @discardableResult
     private func apply(_ subject: Subject, jpeg: Data? = nil, icon: EntityIcon? = nil, retint: String? = nil, on host: UIViewController) async -> Bool {
+        if case .bot(let id) = subject.target {
+            do {
+                try await saveBot(id) { edit in
+                    if let jpeg { edit.photo = jpeg } else { edit.removesPhoto = true }
+                }
+                changed?(subject.target)
+                return true
+            } catch {
+                Alerts.show(Strings.EntityIcons.failed(Self.shown(subject)), Store.describe(error), on: host)
+                return false
+            }
+        }
         do {
             let answer = if let icon { try await session.client.setEntityIcon(subject.target, icon: icon) }
                          else if let retint { try await session.client.retintEntityIcon(subject.target, color: retint) }
@@ -150,6 +163,15 @@ final class EntityIconActions {
             Alerts.show(Strings.EntityIcons.failed(Self.shown(subject)), Store.describe(error), on: host)
             return false
         }
+    }
+
+    /// A bot changed as `change` says, over the bot as the server has it now
+    /// (`BotEdit`, which names its version and tries once more on a race).
+    private func saveBot(_ id: String, _ change: (inout BotEdit) -> Void) async throws {
+        var edit = BotEdit(try await session.client.bot(id))
+        change(&edit)
+        guard edit.isDirty else { return }
+        _ = try await edit.save(with: session.client)
     }
 
     /// Its name as an alert says it: a channel's with its hash.

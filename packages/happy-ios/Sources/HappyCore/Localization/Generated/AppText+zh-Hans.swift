@@ -6395,12 +6395,6 @@ extension SimplifiedChineseText {
         Plural.chinese(max, other: "机器人大头像最多容纳 \(TextNumber.format(max, "zh-Hans")) 个机器人。")
     }
     public var native_sidebarArrangementStore_notABot: String { "只有机器人可以固定为大头像。" }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "把机器人 \(bot) 的图片换成："
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "把机器人 \(bot) 重命名为："
-    }
     public var native_messaging_yourAgent: String { "你的智能体" }
     public var native_messaging_notifyChannel: String { "通知此频道中的所有人" }
     public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
@@ -6452,12 +6446,6 @@ extension SimplifiedChineseText {
     public var native_newTab_notAvailable: String { "此服务器不提供" }
     public var native_newTab_picturesInThreads: String { "图片暂时只能在对话中发送。请移除图片后再在此发送，或选择“对话”。" }
     public var native_newTab_sendFailed: String { "无法发送" }
-    public func native_botAsks_picture(name: String) -> String {
-        "请 \(name) 换一张新图片"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "请 \(name) 重命名"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "创建 Widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension SimplifiedChineseText {
     public var native_pipelines_startedByAgent: String { "由智能体启动" }
     public var native_entityIcons_change: String { "更改图标…" }
     public var native_entityIcons_remove: String { "移除图标" }
+    public var native_entityIcons_edit: String { "编辑名称和图标…" }
     public func native_entityIcons_failed(name: String) -> String {
         "无法更改“\(name)”的图标。"
     }

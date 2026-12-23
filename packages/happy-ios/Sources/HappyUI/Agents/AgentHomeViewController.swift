@@ -29,6 +29,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private let id: String
     var connectionID: String { id }
     private let v2: HomeViewController
+    #if DEBUG || HAPPY_FIXTURES
+    var home: HomeViewController { v2 }
+    #endif
     private(set) lazy var search = BarSearch(host: self, placeholder: Strings.search, fieldIdentifier: "search-field")
     /// Search and the bar at the foot, as the iPad's sidebar has them.
     private(set) lazy var sidebarSearch = SidebarSearchField(placeholder: Strings.search)

@@ -1688,6 +1688,23 @@ final class ClusterHarness {
                 if arguments.contains("-scrolled"), let scroll = store.view.subviews.compactMap({ $0 as? UIScrollView }).first {
                     scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height) * 0.5), animated: false)
                 }
+            case "hold":
+                // `-holdrow <title>`: the hold on that row, its menu up; `-holdbot`: on the helper bot.
+                try? await Task.sleep(for: .seconds(2))
+                if arguments.contains("-holdbot") {
+                    var bot = Row(id: "bot:helper", nodeId: "bot:helper", kind: .space, label: "Release helper", mark: .placeholder(seed: "helper"), targetKind: "bot")
+                    bot.targetId = "helper"
+                    bot.editable = true
+                    home.home.holdMenu(label: bot.label, row: bot)
+                } else if let label = value("-holdrow", in: arguments) {
+                    home.home.holdMenu(label: label)
+                }
+            case "botpicker":
+                // Edit name and picture… for the helper bot.
+                try? await Task.sleep(for: .seconds(1))
+                let actions = EntityIconActions(session: session, controller: navigation)
+                ClusterEntityIcons.keep(actions)
+                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: .placeholder(seed: "helper"), icon: nil, removable: false))
             case "iconpicker":
                 session.link.want(.online)
                 await ClusterEntityIcons.open(session: session, host: navigation)

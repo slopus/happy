@@ -6395,12 +6395,6 @@ extension SpanishText {
         Plural.spanish(max, one: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) bot.", many: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) de bots.", other: "Los avatares grandes de bots admiten como máximo \(TextNumber.format(max, "es")) bots.")
     }
     public var native_sidebarArrangementStore_notABot: String { "Solo los bots se pueden fijar como avatares grandes." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "Cambia la imagen del bot \(bot) por "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "Cambia el nombre del bot \(bot) a "
-    }
     public var native_messaging_yourAgent: String { "Tu agente" }
     public var native_messaging_notifyChannel: String { "Notificar a todos en este canal" }
     public var native_messaging_openMyHappy: String { "Abrir mi conversación con Happy" }
@@ -6452,12 +6446,6 @@ extension SpanishText {
     public var native_newTab_notAvailable: String { "No disponible en este servidor" }
     public var native_newTab_picturesInThreads: String { "Por ahora, las imágenes van en un hilo. Quítalas para enviar aquí o elige Hilo." }
     public var native_newTab_sendFailed: String { "No se pudo enviar" }
-    public func native_botAsks_picture(name: String) -> String {
-        "Pedir a \(name) una imagen nueva"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "Pedir a \(name) que le cambie el nombre"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Crear un widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension SpanishText {
     public var native_pipelines_startedByAgent: String { "por un agente" }
     public var native_entityIcons_change: String { "Cambiar icono…" }
     public var native_entityIcons_remove: String { "Quitar icono" }
+    public var native_entityIcons_edit: String { "Editar nombre e icono…" }
     public func native_entityIcons_failed(name: String) -> String {
         "No se pudo cambiar el icono de “\(name)”."
     }

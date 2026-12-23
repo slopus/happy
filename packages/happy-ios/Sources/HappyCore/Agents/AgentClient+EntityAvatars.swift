@@ -8,6 +8,9 @@ public enum EntityIconTarget: Equatable, Sendable {
     case space(String)
     /// A channel; a DM has none.
     case channel(String)
+    /// A bot: its picture is set through its own route, over its version
+    /// (`BotEdit`).
+    case bot(String)
 
     /// Where its picture is read, set and taken away.
     public var path: String {
@@ -15,6 +18,7 @@ public enum EntityIconTarget: Equatable, Sendable {
         case .task(let id): "/v0/tasks/\(AgentClient.escape(id))/avatar"
         case .space(let id): "/v0/spaces/\(AgentClient.escape(id))/avatar"
         case .channel(let id): "/v0/messaging/channels/\(AgentClient.escape(id))/avatar"
+        case .bot(let id): "/v0/bots/\(AgentClient.escape(id))/avatar"
         }
     }
 }

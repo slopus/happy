@@ -301,7 +301,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         if space.sharing != nil, EntityIconActions.offered(session) {
             options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title, renamable: false, mark: space.icon,
                                                                                              icon: space.avatar?.builtIn, removable: space.icon != nil,
-                                                                                             customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil))))
+                                                                                             customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil,
+                                                                                             icons: EntityIconActions.icons(session)))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

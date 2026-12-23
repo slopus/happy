@@ -1022,7 +1022,7 @@ final class HomeViewController: UIViewController {
     /// Unpin, Remove from sidebar, as desktop's), then what else it has; an
     /// empty widget's takes the widget away.
     private func menu(_ row: Row) -> [[MenuItem]]? {
-        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + botMenu(row) + iconMenu(row)
+        let groups = (messagingMenu(row) ?? []) + (sharedMenu(row) ?? []) + iconMenu(row)
         let messaging = groups.isEmpty ? nil : groups
         guard arrangement != nil, let store = session?.engine.arrangement else { return messaging }
         typealias S = Strings.SidebarArrangement
@@ -1255,15 +1255,22 @@ final class HomeViewController: UIViewController {
         return nil
     }
 
-    /// A task's or channel's Change Icon… and, with one, Remove Icon, as
-    /// desktop's menus offer them: a task's to anyone in it (not a draft's
-    /// or a subtask's), a channel's to its admins and the server's owners.
+    /// Edit name and icon…: a task's to anyone in it (not a draft's or a
+    /// subtask's), a channel's to its admins and the server's owners, a
+    /// bot's (Edit name and picture…) to whoever may change or rename it.
     /// The server refuses whoever may not, and says why.
     private func iconMenu(_ row: Row) -> [[MenuItem]] {
-        guard let entityIcons, let session, EntityIconActions.offered(session), let id = row.targetId else { return [] }
+        guard let entityIcons, let session, let id = row.targetId else { return [] }
+        if row.targetKind == "bot", row.editable || row.canRename {
+            // A bot's picture is its own icon: Remove Icon takes it away.
+            let pictured = if case .image = row.mark { true } else { false }
+            return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark, icon: nil, removable: pictured))]
+        }
+        guard EntityIconActions.offered(session) else { return [] }
+        let icons = EntityIconActions.icons(session)
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
             return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor))]
+                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor, icons: icons))]
         }
         if row.isChannel {
             let owner: Bool = switch session.gate {
@@ -1272,23 +1279,23 @@ final class HomeViewController: UIViewController {
             }
             guard owner || row.channelAdmin else { return [] }
             return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor))]
+                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor, icons: icons))]
         }
         return []
     }
 
-    /// A bot's asks of the Chief of Staff, typed into its conversation
-    /// for the person to finish (`ChiefOfStaffAsk.botAsks`).
-    private func botMenu(_ row: Row) -> [[MenuItem]] {
-        guard let session else { return [] }
-        let items = ChiefOfStaffAsk.botAsks(row, session: session).map { each in
-            MenuItem(title: each.title, icon: each.glyph) { [weak self] in
-                guard let self, let session = self.session, let host = parent ?? navigationController?.topViewController else { return }
-                ChiefOfStaffAsk.open(each.ask, session: session, from: host)
-            }
-        }
-        return items.isEmpty ? [] : [items]
+    #if DEBUG || HAPPY_FIXTURES
+    private var harnessHold: HoldOverlay?
+    /// The harness's hold: the row titled `label` (or `row`), its menu up.
+    func holdMenu(label: String, row given: Row? = nil) {
+        guard let window = view.window, let session,
+              let row = given ?? (session.snapshot.allRows + session.home.allRows).first(where: { $0.label == label }) else { return }
+        let source = CGRect(x: 16, y: 180, width: window.bounds.width - 32, height: 52)
+        let overlay = HoldOverlay(window: window, items: menu(row) ?? [], preview: nil, source: source, snapshot: nil)
+        harnessHold = overlay
+        overlay.present()
     }
+    #endif
 
     /// Whether the computer serves Spaces, so a Space found can open.
     private var servesSpacesNow: Bool { session?.snapshot.references.servesSpaces == true }

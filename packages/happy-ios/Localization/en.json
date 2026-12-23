@@ -9157,14 +9157,6 @@
     "other": "Large bot avatars hold at most ${max} bots."
   },
   "native.sidebarArrangementStore.notABot": "Only bots can be pinned as large avatars.",
-  "native.chatPrefill.botPicture": {
-    "t": "Change the picture of the bot ${bot} to ",
-    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
-  },
-  "native.chatPrefill.botRename": {
-    "t": "Rename the bot ${bot} to ",
-    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
-  },
   "native.messaging.yourAgent": {
     "t": "Your agent",
     "note": "Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent."
@@ -9345,14 +9337,6 @@
     "t": "Couldn’t send",
     "note": "Error notice."
   },
-  "native.botAsks.picture": {
-    "t": "Ask ${name} for a new picture",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
-  },
-  "native.botAsks.rename": {
-    "t": "Ask ${name} to rename",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
-  },
   "native.widgets.title": {
     "t": "Widgets",
     "note": "Page and sidebar item name. A widget is a live card an agent makes and keeps up to date."
@@ -9436,6 +9420,10 @@
   },
   "native.entityIcons.change": "Change Icon…",
   "native.entityIcons.remove": "Remove Icon",
+  "native.entityIcons.edit": {
+    "t": "Edit name and icon…",
+    "note": "Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon."
+  },
   "native.entityIcons.failed": "Could not change the icon of “${name}”.",
   "native.entityIcons.failedUnnamed": "Could not change the icon.",
   "native.entityIcons.title": "Icon",

@@ -9,6 +9,8 @@ extension Strings {
     enum EntityIcons {
         static var change: String { L.native_entityIcons_change }
         static var remove: String { L.native_entityIcons_remove }
+        /// The one menu item opening the picker, for every kind.
+        static var edit: String { L.native_entityIcons_edit }
         /// The picker's sheet (`capabilities.entityIcons`).
         static var title: String { L.native_entityIcons_title }
         static var name: String { L.native_entityIcons_name }

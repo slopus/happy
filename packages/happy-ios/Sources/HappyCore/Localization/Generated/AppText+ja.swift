@@ -6395,12 +6395,6 @@ extension JapaneseText {
         Plural.japanese(max, other: "ボットの大きなアバターに入れられるのは最大 \(TextNumber.format(max, "ja")) 個までです。")
     }
     public var native_sidebarArrangementStore_notABot: String { "大きなアバターとしてピン留めできるのはボットだけです。" }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "ボット \(bot) の画像を次に変更して: "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "ボット \(bot) の名前を次に変更して: "
-    }
     public var native_messaging_yourAgent: String { "あなたのエージェント" }
     public var native_messaging_notifyChannel: String { "このチャンネルの全員に通知" }
     public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
@@ -6452,12 +6446,6 @@ extension JapaneseText {
     public var native_newTab_notAvailable: String { "このサーバーでは利用できません" }
     public var native_newTab_picturesInThreads: String { "画像は今のところスレッドで送れます。ここで送るには画像を外すか、スレッドを選んでください。" }
     public var native_newTab_sendFailed: String { "送信できませんでした" }
-    public func native_botAsks_picture(name: String) -> String {
-        "\(name) に新しい画像を頼む"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "\(name) に名前の変更を頼む"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Widget を作成" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension JapaneseText {
     public var native_pipelines_startedByAgent: String { "エージェントによる" }
     public var native_entityIcons_change: String { "アイコンを変更…" }
     public var native_entityIcons_remove: String { "アイコンを削除" }
+    public var native_entityIcons_edit: String { "名前とアイコンを編集…" }
     public func native_entityIcons_failed(name: String) -> String {
         "「\(name)」のアイコンを変更できませんでした。"
     }

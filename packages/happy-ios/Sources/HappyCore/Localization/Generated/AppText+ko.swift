@@ -6395,12 +6395,6 @@ extension KoreanText {
         Plural.korean(max, other: "큰 봇 아바타에는 봇을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다.")
     }
     public var native_sidebarArrangementStore_notABot: String { "봇만 큰 아바타로 고정할 수 있습니다." }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "봇 \(bot)의 사진을 다음으로 바꿔 줘: "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "봇 \(bot)의 이름을 다음으로 바꿔 줘: "
-    }
     public var native_messaging_yourAgent: String { "내 에이전트" }
     public var native_messaging_notifyChannel: String { "이 채널의 모든 사람에게 알림" }
     public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
@@ -6452,12 +6446,6 @@ extension KoreanText {
     public var native_newTab_notAvailable: String { "이 서버에서는 사용할 수 없어요" }
     public var native_newTab_picturesInThreads: String { "사진은 지금은 스레드에서만 보낼 수 있어요. 사진을 제거하고 여기서 보내거나 스레드를 선택하세요." }
     public var native_newTab_sendFailed: String { "보내지 못했어요" }
-    public func native_botAsks_picture(name: String) -> String {
-        "\(name)에게 새 사진 요청"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "\(name)에게 이름 변경 요청"
-    }
     public var native_widgets_title: String { "위젯" }
     public var native_widgets_create: String { "위젯 만들기" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,6 +6475,7 @@ extension KoreanText {
     public var native_pipelines_startedByAgent: String { "에이전트가 시작" }
     public var native_entityIcons_change: String { "아이콘 변경…" }
     public var native_entityIcons_remove: String { "아이콘 삭제" }
+    public var native_entityIcons_edit: String { "이름 및 아이콘 편집…" }
     public func native_entityIcons_failed(name: String) -> String {
         "‘\(name)’의 아이콘을 바꾸지 못했어요."
     }
