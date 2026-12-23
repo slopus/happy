@@ -35,7 +35,7 @@ private struct MentionsServer: AgentTransport {
 
     static var bootstrap: String {
         #"""
-        {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],
+        {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],"health":{"ok":true,"capabilities":{"spaces":true}},
          "projects":[],"workspaces":[],
          "bots":[{"id":"scout","name":"Scout","agent":{"id":"scout-agent","workspaceId":"w3","status":"idle"}}],
          "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}},
@@ -121,6 +121,9 @@ private struct MentionsServer: AgentTransport {
             {"artifacts":[{"id":"art-plan","type":"markdown","title":"Launch plan","latestVersion":2,"createdAt":1000,"updatedAt":3000},
                           {"id":"art-pricing","type":"html","title":"Pricing page","latestVersion":1,"createdAt":1000,"updatedAt":2000}]}
             """#)
+        }
+        if path.hasPrefix("/v0/artifacts/art-pricing") {
+            return ok(#"{"artifact":{"id":"art-pricing","type":"html","title":"Pricing page","latestVersion":1,"createdAt":1000,"updatedAt":2000}}"#)
         }
         if path.hasPrefix("/v0/spaces?") {
             return ok(#"""
