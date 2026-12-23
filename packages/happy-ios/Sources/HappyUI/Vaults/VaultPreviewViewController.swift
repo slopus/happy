@@ -152,7 +152,7 @@ final class VaultPreviewViewController: UIViewController, QLPreviewControllerDat
                 done(ShareActions.actions(ShareSubject(target, title: entry.shownName), session: session, from: self))
             }
         }
-        return UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: [deferred])
+        return UIMenu(options: .displayInline, children: [deferred])
     }
 
     private func menuItems() -> [UIMenuElement] {

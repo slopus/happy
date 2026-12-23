@@ -4449,6 +4449,8 @@
   "native.shares.sendTo": "发送到…",
   "native.shares.fileGoneTitle": "无法打开文件",
   "native.shares.fileGone": "此文件已不在保险库中，或者你无法打开它。",
+  "native.shares.shareNamed": "共享 ${name}",
+  "native.shares.shareFile": "共享文件…",
   "native.happyCards.noAccess": "无访问权限",
   "native.happyCards.noAccessDetail": "你无权访问此内容。",
   "native.happyCards.loading": "正在加载…",

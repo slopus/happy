@@ -6614,6 +6614,10 @@ extension RussianText {
     public var native_shares_sendTo: String { "Отправить в…" }
     public var native_shares_fileGoneTitle: String { "Не удаётся открыть файл" }
     public var native_shares_fileGone: String { "Этого файла больше нет в хранилище, или у вас нет к нему доступа." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Поделиться: \(name)"
+    }
+    public var native_shares_shareFile: String { "Поделиться файлом…" }
     public var native_happyCards_noAccess: String { "Нет доступа" }
     public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }
     public var native_happyCards_loading: String { "Загрузка…" }

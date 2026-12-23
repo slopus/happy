@@ -6614,6 +6614,10 @@ extension EnglishText {
     public var native_shares_sendTo: String { "Send to…" }
     public var native_shares_fileGoneTitle: String { "Can’t Open File" }
     public var native_shares_fileGone: String { "This file is no longer in the vault, or you can’t open it." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Share \(name)"
+    }
+    public var native_shares_shareFile: String { "Share file…" }
     public var native_happyCards_noAccess: String { "No access" }
     public var native_happyCards_noAccessDetail: String { "You don’t have access to this." }
     public var native_happyCards_loading: String { "Loading…" }

@@ -4618,6 +4618,8 @@
   "native.shares.sendTo": "Envoyer à…",
   "native.shares.fileGoneTitle": "Impossible d’ouvrir le fichier",
   "native.shares.fileGone": "Ce fichier n’est plus dans le coffre, ou vous ne pouvez pas l’ouvrir.",
+  "native.shares.shareNamed": "Partager ${name}",
+  "native.shares.shareFile": "Partager le fichier…",
   "native.happyCards.noAccess": "Aucun accès",
   "native.happyCards.noAccessDetail": "Vous n’avez pas accès à ceci.",
   "native.happyCards.loading": "Chargement…",

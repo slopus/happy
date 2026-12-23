@@ -4683,6 +4683,8 @@
   "native.shares.sendTo": "Отправить в…",
   "native.shares.fileGoneTitle": "Не удаётся открыть файл",
   "native.shares.fileGone": "Этого файла больше нет в хранилище, или у вас нет к нему доступа.",
+  "native.shares.shareNamed": "Поделиться: ${name}",
+  "native.shares.shareFile": "Поделиться файлом…",
   "native.happyCards.noAccess": "Нет доступа",
   "native.happyCards.noAccessDetail": "У вас нет доступа к этому.",
   "native.happyCards.loading": "Загрузка…",

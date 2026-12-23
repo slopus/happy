@@ -6614,6 +6614,10 @@ extension GermanText {
     public var native_shares_sendTo: String { "Senden an…" }
     public var native_shares_fileGoneTitle: String { "Datei kann nicht geöffnet werden" }
     public var native_shares_fileGone: String { "Diese Datei ist nicht mehr im Tresor, oder du kannst sie nicht öffnen." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "\(name) teilen"
+    }
+    public var native_shares_shareFile: String { "Datei teilen…" }
     public var native_happyCards_noAccess: String { "Kein Zugriff" }
     public var native_happyCards_noAccessDetail: String { "Du hast keinen Zugriff darauf." }
     public var native_happyCards_loading: String { "Wird geladen…" }

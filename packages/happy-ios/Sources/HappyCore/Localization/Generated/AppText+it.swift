@@ -6614,6 +6614,10 @@ extension ItalianText {
     public var native_shares_sendTo: String { "Invia a…" }
     public var native_shares_fileGoneTitle: String { "Impossibile aprire il file" }
     public var native_shares_fileGone: String { "Questo file non è più nella cassaforte o non puoi aprirlo." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Condividi \(name)"
+    }
+    public var native_shares_shareFile: String { "Condividi file…" }
     public var native_happyCards_noAccess: String { "Nessun accesso" }
     public var native_happyCards_noAccessDetail: String { "Non hai accesso a questo contenuto." }
     public var native_happyCards_loading: String { "Caricamento…" }

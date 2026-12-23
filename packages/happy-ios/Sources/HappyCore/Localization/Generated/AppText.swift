@@ -11997,6 +11997,10 @@ public protocol AppText: Sendable {
     var native_shares_fileGoneTitle: String { get }
     /// native.shares.fileGone: This file is no longer in the vault, or you can’t open it.
     var native_shares_fileGone: String { get }
+    /// native.shares.shareNamed: Share ${name}
+    func native_shares_shareNamed(name: String) -> String
+    /// native.shares.shareFile: Share file…
+    var native_shares_shareFile: String { get }
     /// native.happyCards.noAccess: No access
     var native_happyCards_noAccess: String { get }
     /// native.happyCards.noAccessDetail: You don’t have access to this.
@@ -12069,7 +12073,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5250)
+        index.reserveCapacity(5252)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18068,6 +18072,8 @@ extension TranslationCatalog {
         index["native.shares.sendTo"] = { text, _ in text.native_shares_sendTo }
         index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
         index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }
+        index["native.shares.shareNamed"] = { text, values in text.native_shares_shareNamed(name: values.text("name")) }
+        index["native.shares.shareFile"] = { text, _ in text.native_shares_shareFile }
         index["native.happyCards.noAccess"] = { text, _ in text.native_happyCards_noAccess }
         index["native.happyCards.noAccessDetail"] = { text, _ in text.native_happyCards_noAccessDetail }
         index["native.happyCards.loading"] = { text, _ in text.native_happyCards_loading }

@@ -6614,6 +6614,10 @@ extension CatalanText {
     public var native_shares_sendTo: String { "Envia a…" }
     public var native_shares_fileGoneTitle: String { "No es pot obrir el fitxer" }
     public var native_shares_fileGone: String { "Aquest fitxer ja no és a la caixa forta o no el pots obrir." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Comparteix \(name)"
+    }
+    public var native_shares_shareFile: String { "Comparteix el fitxer…" }
     public var native_happyCards_noAccess: String { "Sense accés" }
     public var native_happyCards_noAccessDetail: String { "No hi tens accés." }
     public var native_happyCards_loading: String { "S’està carregant…" }

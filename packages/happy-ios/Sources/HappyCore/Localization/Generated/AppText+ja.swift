@@ -6614,6 +6614,10 @@ extension JapaneseText {
     public var native_shares_sendTo: String { "送信先…" }
     public var native_shares_fileGoneTitle: String { "ファイルを開けません" }
     public var native_shares_fileGone: String { "このファイルは保管庫にないか、開く権限がありません。" }
+    public func native_shares_shareNamed(name: String) -> String {
+        "\(name)を共有"
+    }
+    public var native_shares_shareFile: String { "ファイルを共有…" }
     public var native_happyCards_noAccess: String { "アクセス権がありません" }
     public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }
     public var native_happyCards_loading: String { "読み込み中…" }

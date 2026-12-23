@@ -6614,6 +6614,10 @@ extension FrenchText {
     public var native_shares_sendTo: String { "Envoyer à…" }
     public var native_shares_fileGoneTitle: String { "Impossible d’ouvrir le fichier" }
     public var native_shares_fileGone: String { "Ce fichier n’est plus dans le coffre, ou vous ne pouvez pas l’ouvrir." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Partager \(name)"
+    }
+    public var native_shares_shareFile: String { "Partager le fichier…" }
     public var native_happyCards_noAccess: String { "Aucun accès" }
     public var native_happyCards_noAccessDetail: String { "Vous n’avez pas accès à ceci." }
     public var native_happyCards_loading: String { "Chargement…" }

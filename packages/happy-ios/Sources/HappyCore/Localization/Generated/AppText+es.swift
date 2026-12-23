@@ -6614,6 +6614,10 @@ extension SpanishText {
     public var native_shares_sendTo: String { "Enviar a…" }
     public var native_shares_fileGoneTitle: String { "No se puede abrir el archivo" }
     public var native_shares_fileGone: String { "Este archivo ya no está en la bóveda o no puedes abrirlo." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Compartir \(name)"
+    }
+    public var native_shares_shareFile: String { "Compartir archivo…" }
     public var native_happyCards_noAccess: String { "Sin acceso" }
     public var native_happyCards_noAccessDetail: String { "No tienes acceso a esto." }
     public var native_happyCards_loading: String { "Cargando…" }

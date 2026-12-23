@@ -6614,6 +6614,10 @@ extension PolishText {
     public var native_shares_sendTo: String { "Wyślij do…" }
     public var native_shares_fileGoneTitle: String { "Nie można otworzyć pliku" }
     public var native_shares_fileGone: String { "Tego pliku nie ma już w sejfie albo nie masz do niego dostępu." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Udostępnij \(name)"
+    }
+    public var native_shares_shareFile: String { "Udostępnij plik…" }
     public var native_happyCards_noAccess: String { "Brak dostępu" }
     public var native_happyCards_noAccessDetail: String { "Nie masz do tego dostępu." }
     public var native_happyCards_loading: String { "Wczytywanie…" }

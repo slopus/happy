@@ -287,7 +287,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         }
         // Share… where the person may share it, and its link.
         let shares = ShareActions.actions(.space(id), title: space.title, canShare: space.canShare, preview: space.publishedVersion == nil, session: session, from: self)
-        if !shares.isEmpty { options.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)) }
+        if !shares.isEmpty { options.append(UIMenu(options: .displayInline, children: shares)) }
         if let joined = space.joined {
             options.append(UIAction(title: joined ? W.leave : W.join) { [weak self] _ in self?.change(id) })
         }

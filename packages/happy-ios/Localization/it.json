@@ -4598,6 +4598,8 @@
   "native.shares.sendTo": "Invia a…",
   "native.shares.fileGoneTitle": "Impossibile aprire il file",
   "native.shares.fileGone": "Questo file non è più nella cassaforte o non puoi aprirlo.",
+  "native.shares.shareNamed": "Condividi ${name}",
+  "native.shares.shareFile": "Condividi file…",
   "native.happyCards.noAccess": "Nessun accesso",
   "native.happyCards.noAccessDetail": "Non hai accesso a questo contenuto.",
   "native.happyCards.loading": "Caricamento…",

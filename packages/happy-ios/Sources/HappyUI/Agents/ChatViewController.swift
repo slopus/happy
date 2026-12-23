@@ -3155,7 +3155,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
     }
 
-    /// A held message's Share (Copy link, Send to…, Share…) with its
+    /// A held message's Share… (Share's sheet) with its
     /// link, else its Copy link alone.
     private func share(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
@@ -4548,17 +4548,10 @@ extension ChatViewController: AgentChatTranscriptHost {
         if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
             let label = media.media(key)?.item.name
             let media = media
-            // Share first, its Share… the file's; else the message's Copy link after.
+            // The message's Share… (else its Copy link) first, then the file's own.
             let plan = previewing ? nil : (view as? ChatPlanView)?.plan
             let held = plan.flatMap { share(forPlan: $0.id) }
-            let share = held?.children.isEmpty == false ? held : nil
-            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) },
-                                          share: share.map { item in { [weak self, weak view] shareFile in
-                                              ShareActions.sheetAction(item, shareFile: shareFile, from: self ?? UIViewController(), source: view ?? UIView(), rect: frame)
-                                          } })
-            if share == nil, let held {
-                sheet.addAction(UIAlertAction(title: held.title, style: .default) { _ in held.run() })
-            }
+            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: held)
             present(sheet, animated: true)
             return
         }

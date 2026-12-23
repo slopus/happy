@@ -4451,6 +4451,8 @@
   "native.shares.sendTo": "送信先…",
   "native.shares.fileGoneTitle": "ファイルを開けません",
   "native.shares.fileGone": "このファイルは保管庫にないか、開く権限がありません。",
+  "native.shares.shareNamed": "${name}を共有",
+  "native.shares.shareFile": "ファイルを共有…",
   "native.happyCards.noAccess": "アクセス権がありません",
   "native.happyCards.noAccessDetail": "これにアクセスする権限がありません。",
   "native.happyCards.loading": "読み込み中…",

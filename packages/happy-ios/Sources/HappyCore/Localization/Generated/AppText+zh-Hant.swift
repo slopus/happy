@@ -6614,6 +6614,10 @@ extension TraditionalChineseText {
     public var native_shares_sendTo: String { "傳送到…" }
     public var native_shares_fileGoneTitle: String { "無法開啟檔案" }
     public var native_shares_fileGone: String { "此檔案已不在保險庫中，或你無法開啟它。" }
+    public func native_shares_shareNamed(name: String) -> String {
+        "分享 \(name)"
+    }
+    public var native_shares_shareFile: String { "分享檔案…" }
     public var native_happyCards_noAccess: String { "無存取權限" }
     public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }
     public var native_happyCards_loading: String { "正在載入…" }

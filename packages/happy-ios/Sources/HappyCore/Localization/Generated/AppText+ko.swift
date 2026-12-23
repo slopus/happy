@@ -6614,6 +6614,10 @@ extension KoreanText {
     public var native_shares_sendTo: String { "보내기…" }
     public var native_shares_fileGoneTitle: String { "파일을 열 수 없음" }
     public var native_shares_fileGone: String { "이 파일이 더 이상 보관함에 없거나 열 수 없습니다." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "\(name) 공유"
+    }
+    public var native_shares_shareFile: String { "파일 공유…" }
     public var native_happyCards_noAccess: String { "접근 권한 없음" }
     public var native_happyCards_noAccessDetail: String { "이 항목에 접근할 수 없습니다." }
     public var native_happyCards_loading: String { "불러오는 중…" }

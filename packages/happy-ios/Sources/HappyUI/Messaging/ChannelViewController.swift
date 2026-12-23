@@ -1377,7 +1377,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             } : nil
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
-        // Share (Copy link, Send to…, Share…), its link the message's.
+        // Share… (Share's sheet), its link the message's.
         let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
                                                        title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
         return [reply, forward, pack, happy, share ?? link, pin, info].compactMap { $0 } + ownActions(message)
@@ -1631,12 +1631,9 @@ extension ChannelViewController: AgentChatTranscriptHost {
         // A held picture, recording or file: what it offers as a file, then the message's own.
         if case .openMedia(let key) = action, let offered = channelMedia.exportOffered(key) {
             let media = channelMedia
-            let share = actions.first { !$0.children.isEmpty }
-            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame, file: { await media.shareable(key) },
-                                          share: share.map { item in { [weak self, weak view] shareFile in
-                                              ShareActions.sheetAction(item, shareFile: shareFile, from: self ?? UIViewController(), source: view ?? UIView(), rect: frame)
-                                          } })
-            for item in actions where item.children.isEmpty {
+            let share = actions.first { $0.title == Strings.Shares.share }
+            let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: share)
+            for item in actions where item.title != Strings.Shares.share {
                 sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
             }
             present(sheet, animated: true)

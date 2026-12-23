@@ -4449,6 +4449,8 @@
   "native.shares.sendTo": "傳送到…",
   "native.shares.fileGoneTitle": "無法開啟檔案",
   "native.shares.fileGone": "此檔案已不在保險庫中，或你無法開啟它。",
+  "native.shares.shareNamed": "分享 ${name}",
+  "native.shares.shareFile": "分享檔案…",
   "native.happyCards.noAccess": "無存取權限",
   "native.happyCards.noAccessDetail": "你無權存取此內容。",
   "native.happyCards.loading": "正在載入…",

@@ -4669,6 +4669,8 @@
   "native.shares.sendTo": "Wyślij do…",
   "native.shares.fileGoneTitle": "Nie można otworzyć pliku",
   "native.shares.fileGone": "Tego pliku nie ma już w sejfie albo nie masz do niego dostępu.",
+  "native.shares.shareNamed": "Udostępnij ${name}",
+  "native.shares.shareFile": "Udostępnij plik…",
   "native.happyCards.noAccess": "Brak dostępu",
   "native.happyCards.noAccessDetail": "Nie masz do tego dostępu.",
   "native.happyCards.loading": "Wczytywanie…",

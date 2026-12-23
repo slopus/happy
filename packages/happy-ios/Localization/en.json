@@ -9817,6 +9817,8 @@
   "native.shares.sendTo": "Send to…",
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
+  "native.shares.shareNamed": "Share ${name}",
+  "native.shares.shareFile": "Share file…",
   "native.happyCards.noAccess": "No access",
   "native.happyCards.noAccessDetail": "You don’t have access to this.",
   "native.happyCards.loading": "Loading…",

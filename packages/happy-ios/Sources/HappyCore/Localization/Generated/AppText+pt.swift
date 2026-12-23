@@ -6614,6 +6614,10 @@ extension PortugueseText {
     public var native_shares_sendTo: String { "Enviar para…" }
     public var native_shares_fileGoneTitle: String { "Não foi possível abrir o arquivo" }
     public var native_shares_fileGone: String { "Este arquivo não está mais no cofre ou você não pode abri-lo." }
+    public func native_shares_shareNamed(name: String) -> String {
+        "Compartilhar \(name)"
+    }
+    public var native_shares_shareFile: String { "Compartilhar arquivo…" }
     public var native_happyCards_noAccess: String { "Sem acesso" }
     public var native_happyCards_noAccessDetail: String { "Você não tem acesso a isto." }
     public var native_happyCards_loading: String { "Carregando…" }

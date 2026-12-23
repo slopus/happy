@@ -2,20 +2,46 @@
 import HappyCore
 import UIKit
 
-/// Send to…: the chat picker (people, channels, DMs, tasks, subtasks, bots
-/// and automata, the recent first) over the screen sharing, and the one
-/// chat chosen there opened with the link at the end of its draft, the
-/// keyboard up. Nothing is sent until the person sends it there.
+/// Share's one sheet, the same on every platform: "Share <name>", Copy
+/// link and Share… (the system's sheet) at the top, then the chat picker
+/// (people, channels, DMs, tasks, subtasks, bots and automata, the recent
+/// first). The one chat chosen there opens with the link at the end of
+/// its draft, the keyboard up. Nothing is sent until the person sends it
+/// there. Every Share comes here, so every one lists the same chats.
 @MainActor
 enum ShareSending {
-    static func start(_ prefill: ChatPrefill, session: Session, from host: UIViewController) {
+    /// Share's sheet for `title`'s `link`.
+    static func share(title: String, link: String, session: Session, from host: UIViewController) {
+        let copy = ChatPickerViewController.Action(title: Strings.Shares.copyLink, image: Glyphs.image("link-outline", size: 22), identifier: "share-copy-link") { button in
+            CopyLinkItem.copy(link)
+            // Said where it was tapped; the link itself is never shown.
+            button.configuration?.title = Strings.InstanceLinks.copied
+            Task { @MainActor [weak button] in
+                try? await Task.sleep(for: .seconds(2))
+                button?.configuration?.title = Strings.Shares.copyLink
+            }
+        }
+        var sheet: UIViewController?
+        let system = ChatPickerViewController.Action(title: Strings.Shares.share, image: Glyphs.image("share-outline", size: 22), identifier: "share-system") { button in
+            guard let sheet else { return }
+            ShareActions.shareLink(link, from: sheet, view: button)
+        }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        sheet = start(.sharedLink(title: title, link: link), session: session, from: host,
+                      title: trimmed.isEmpty ? Strings.Shares.title : Strings.Shares.shareNamed(trimmed), actions: [copy, system])
+    }
+
+    @discardableResult
+    static func start(_ prefill: ChatPrefill, session: Session, from host: UIViewController, title: String = Strings.Shares.sendTo,
+                      actions: [ChatPickerViewController.Action] = []) -> UIViewController {
         let top = host.presentedViewController ?? host
         var picker: ChatPickerViewController?
-        let chosen = ChatPickerViewController(title: Strings.Shares.sendTo, images: session.images, close: { [weak top] in top?.dismiss(animated: true) }) { [weak top] chat in
+        let chosen = ChatPickerViewController(title: title, images: session.images, close: { [weak top] in top?.dismiss(animated: true) }) { [weak top] chat in
             guard let top else { return }
             choose(chat, prefill: prefill, session: session, host: top) { picker?.chooseAgain() }
         }
-        chosen.view.accessibilityIdentifier = "share-send-to"
+        chosen.actions = actions
+        chosen.view.accessibilityIdentifier = "share-modal"
         picker = chosen
         let navigation = ForwardNavigation(rootViewController: chosen)
         navigation.closed = { picker = nil }
@@ -44,6 +70,7 @@ enum ShareSending {
             }
             for await state in await messaging.states() { await show(state) }
         }
+        return chosen
     }
 
     /// `chat` chosen: opened with `prefill`; `failed` lets the picker choose again.

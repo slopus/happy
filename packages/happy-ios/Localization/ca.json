@@ -4597,6 +4597,8 @@
   "native.shares.sendTo": "Envia a…",
   "native.shares.fileGoneTitle": "No es pot obrir el fitxer",
   "native.shares.fileGone": "Aquest fitxer ja no és a la caixa forta o no el pots obrir.",
+  "native.shares.shareNamed": "Comparteix ${name}",
+  "native.shares.shareFile": "Comparteix el fitxer…",
   "native.happyCards.noAccess": "Sense accés",
   "native.happyCards.noAccessDetail": "No hi tens accés.",
   "native.happyCards.loading": "S’està carregant…",
