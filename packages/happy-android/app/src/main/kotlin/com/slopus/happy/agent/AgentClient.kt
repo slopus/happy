@@ -240,7 +240,7 @@ class AgentClient private constructor(
         observeAsk?.invoke("STREAM", path)
         onAsked()
         // Cloud sends a comment every 15 seconds. Leave ten seconds of jitter.
-        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = 25_000)
+        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = JournalReader.SILENCE_LIMIT)
             else link.transport.stream(path, token, headers)
         var stream = open(link.token)
         if (stream.status == 401 && link.renew != null) {

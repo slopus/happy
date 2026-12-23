@@ -103,7 +103,7 @@ enum class SyncPhase { Offline, P0Connecting, P0Live, Verified }
  * then the journal; the journal itself as [events] for the open chat; and
  * [status]. The live link runs while [active] is true (the connection is
  * open, or its server's onboarding chat is on screen, and the app in the foreground): `/v0/events/stream`, then the snapshot
- * unless resuming a recent cursor, reconnecting with backoff (1 to 5 s, jitter 0.5)
+ * unless resuming a recent cursor, reconnecting with backoff (Cloud gets one fast retry)
  * and resuming from the last cursor within 30 seconds of stream bytes.
  * A resumed `hello` with `gap` reads the snapshot again. The catalog is kept in [cacheFile] and read off the main
  * thread as the session starts, so home shows from disk, offline too, and
@@ -1886,7 +1886,7 @@ class AgentSession internal constructor(
     }
 
     private suspend fun live() {
-        var backoff = INITIAL_BACKOFF
+        var retry = LinkRetry(client.cloud, random)
         var firstConnect = true
         while (true) {
             val alreadyWarmed = firstConnect
@@ -1924,7 +1924,7 @@ class AgentSession internal constructor(
                         chat?.asked?.forEach { it.await() }
                         if (cursor == null) readSnapshot()
                     }
-                    follow(stream, snapshot, resumed = cursor != null) { backoff = INITIAL_BACKOFF }
+                    follow(stream, snapshot, resumed = cursor != null) { retry.verified(clock()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1945,7 +1945,7 @@ class AgentSession internal constructor(
                         stopHealth()
                         val profile = e.reason == AgentConnectionException.Reason.ProfileRequired
                         connections.signedOut(connectionId, profile, grant)
-                        backoff = INITIAL_BACKOFF
+                        retry = LinkRetry(client.cloud, random)
                         continue
                     }
                     else -> reconnecting()
@@ -1962,8 +1962,7 @@ class AgentSession internal constructor(
                 synchronized(chatLock) { chatScope = null }
                 phaseState.value = SyncPhase.Offline
             }
-            delay(backoff + (backoff * JITTER * (random.nextDouble() * 2 - 1)).toLong())
-            backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
+            delay(retry.next(clock()))
         }
     }
 
@@ -2082,12 +2081,14 @@ class AgentSession internal constructor(
             delay(15_000)
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } else null
+        val reader = JournalReader(stream) { cursor -> client.events(cursor) }
         try {
-            val parser = ServerSentEventParser()
             while (true) {
-                val bytes = stream.read() ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                val probeCursor = if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified)
+                    catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
+                val frames = reader.read(probeCursor)
                 lastHeard = clock()
-                for (frame in parser.append(bytes)) {
+                for (frame in frames) {
                     // Live document frames go to their documents, never to the journal.
                     if (DocumentStreams.isDocumentFrame(frame.event)) {
                         documents.frame(frame.event, frame.data)
@@ -2169,7 +2170,7 @@ class AgentSession internal constructor(
             documents.closed()
             viewers.closed()
             feedLibrary.disconnected()
-            stream.close()
+            reader.close()
         }
     }
 
@@ -2493,8 +2494,6 @@ class AgentSession internal constructor(
 
         /** How long a refusal stays in home's notice (iOS SyncEngine's 5 s). */
         const val NOTICE_MILLIS = 5_000L
-        const val MAX_BACKOFF = 5_000L
-        const val JITTER = 0.5
     }
 }
 
