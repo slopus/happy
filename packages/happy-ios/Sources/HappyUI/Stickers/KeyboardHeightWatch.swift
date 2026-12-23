@@ -21,6 +21,14 @@ final class KeyboardHeightWatch: NSObject {
     /// The composer's panel, while it is in the keyboard's place: what is
     /// announced is it. Weak, so one gone with its screen is not still up.
     weak var panel: UIView?
+    /// The panel and the keyboard are taking each other's place: the system
+    /// says so with no duration, and where their heights differ the screen
+    /// eases to the new one (`ChatUltraKeyboard`). Long enough for the
+    /// suggestions, which can come a moment after the keys.
+    var isSwapping: Bool { CACurrentMediaTime() < swapEnds }
+    private var swapEnds: CFTimeInterval = 0
+    /// The keyboard's own time.
+    static let swapDuration: TimeInterval = 0.25
     private let fold = FoldWatch()
     private weak var window: UIWindow?
     /// The keyboard last announced, until it has settled there.
@@ -40,6 +48,8 @@ final class KeyboardHeightWatch: NSObject {
         self.window = window
         fold.watch(window)
     }
+
+    func swaps() { swapEnds = CACurrentMediaTime() + 0.6 }
 
     func height(in window: UIWindow) -> CGFloat? { heights[shape(window)] }
 
@@ -73,7 +83,11 @@ final class KeyboardHeightWatch: NSObject {
     }
 
     private func learn(_ end: CGRect, in window: UIWindow) {
-        guard let height = KeyboardHeights.docked(end, screen: window.screen.bounds), heights.learn(height, for: shape(window)) else { return }
+        if let height = KeyboardHeights.docked(end, screen: window.screen.bounds) { learn(height, in: window) }
+    }
+
+    func learn(_ height: CGFloat, in window: UIWindow) {
+        guard heights.learn(height, for: shape(window)) else { return }
         UserDefaults.standard.set(heights.kept, forKey: Self.defaultsKey)
     }
 }

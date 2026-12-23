@@ -362,6 +362,15 @@ final class ChatUltraKeyboard: NSObject {
             openOnceSettled(duration: duration)
             return
         }
+        // The composer's panel and the keyboard took each other's place: at
+        // the same height nothing moves, else one move, whatever time the
+        // system gives it. The keyboard isn't leaving, so the card keeps
+        // its shape.
+        if before > 0.5, notifiedHeight > 0.5, KeyboardHeightWatch.shared.isSwapping {
+            notified(height: notifiedHeight, Change(transition: .keyboard(max(duration, KeyboardHeightWatch.swapDuration)), compensates: !held))
+            watchKeys(for: max(0.3, duration))
+            return
+        }
         notified(height: notifiedHeight, Change(
             transition: duration > 0 ? .keyboard(duration) : eases ? .easeInOut(0.3) : .immediate,
             compensates: eases ? !held : nil,
