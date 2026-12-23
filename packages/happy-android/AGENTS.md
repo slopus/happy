@@ -5333,6 +5333,17 @@ shows it as a "#name" chip in the mention's face with the live name
 (`References.channels`, which a link to an unknown channel fills by reading
 the public ones) that opens the channel, and one the reader can't see as
 "#label", inert. A Space link reads as the Space's title now where the reader joined it
-(`References.spaces`). `MessagingShots`' `channel-at`, `channel-places`,
+(`References.spaces`). In a message, agent chat or channel alike, every
+Happy reference link the reader's references resolve (a person, task, bot,
+chat, automaton, artifact, Space, Surface or channel) is a mention chip
+(Steve): `HappyReferences.markdown` titles it `"mention"` (`MENTION_TITLE`,
+never in an artifact's document, where labels stand), the Markdown parser
+reads that as `SpanStyle.Mention`, and the row draws it in the mention's
+semibold and tint, with no underline, opening what it names. A share or web
+link, a file link, an agent the reader may not see and anything unavailable
+keep their own look; an artifact keeps its card too. In the reader's own
+filled bubble a chip is tinted with the bubble's white ink instead
+(`inkMentions`, `SpanStyle.InkMention`). `MentionChipShots` and
+`MessagingShots`' `channel-chip` show each kind. `MessagingShots`' `channel-at`, `channel-places`,
 `channel-hash` and `channel-chip` show it, the places derived from a loaded
 connection and arriving after the picker opens.
