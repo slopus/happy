@@ -919,6 +919,21 @@ final class GroupedHomeHarness {
             let arguments = ProcessInfo.processInfo.arguments
             // The open server's themes, as `AppCoordinator` follows them.
             ThemeController.follow(context)
+            // `-openSearch <scope>`: the bar's search open on that scope, as a
+            // tap on its tab chooses it; `-searchQuery <words>` typed into it.
+            if let index = arguments.firstIndex(of: "-openSearch"), arguments.indices.contains(index + 1), let scope = HappyCore.Search.Scope(rawValue: arguments[index + 1]) {
+                try? await Task.sleep(for: .seconds(2))
+                home.search.begin()
+                try? await Task.sleep(for: .milliseconds(500))
+                if let query = arguments.firstIndex(of: "-searchQuery").flatMap({ arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }) {
+                    home.search.bar.text = query
+                    home.search.updateSearchResults(for: home.search.controller)
+                }
+                if let results = home.view.firstSubview(of: HomeSearchResultsView.self) {
+                    results.scope = scope
+                    results.scopes.sendActions(for: .valueChanged)
+                }
+            }
             // `-openAutomations`: the Automations screen over home, as its row
             // opens it; `-select <row>` then as a tap on that row.
             if arguments.contains("-openAutomations") {
