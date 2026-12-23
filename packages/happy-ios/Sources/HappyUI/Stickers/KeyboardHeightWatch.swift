@@ -21,6 +21,9 @@ final class KeyboardHeightWatch: NSObject {
     /// The composer's panel, while it is in the keyboard's place: what is
     /// announced is it. Weak, so one gone with its screen is not still up.
     weak var panel: UIView?
+    /// How tall the panel asked to be, until it was announced taller once
+    /// and what stood over it is on its way out (`StickerComposer`).
+    var asks: CGFloat?
     /// The panel and the keyboard are taking each other's place: the system
     /// says so with no duration, and where their heights differ the screen
     /// eases to the new one (`ChatUltraKeyboard`). Long enough for the
