@@ -79,6 +79,11 @@ class EntityIconSidebarShots {
         return pic(out)
     }
 
+    private fun lighter(rgb: Int): Int {
+        fun up(c: Int) = c + (255 - c) * 45 / 100
+        return (up(rgb shr 16 and 255) shl 16) or (up(rgb shr 8 and 255) shl 8) or up(rgb and 255)
+    }
+
     private fun photo(): Pic {
         val out = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
         Canvas(out).drawRect(0f, 0f, 160f, 160f, Paint().apply { shader = LinearGradient(0f, 0f, 160f, 160f, 0xFFFF7A59.toInt(), 0xFF5B3FD9.toInt(), Shader.TileMode.CLAMP) })
@@ -108,12 +113,20 @@ class EntityIconSidebarShots {
             EntityIcon.taskPath("t6") to photo(),
             EntityIcon.taskPath("t7") to icon("star", 0xf9ab00),
         )
+        // Dark mode's tones (`theme=dark`, `darkColor`): each tinted icon a lighter one of its colour.
+        val tones = mapOf(
+            EntityIcon.taskPath("t1") to ("rocket" to 0x1a73e8), EntityIcon.taskPath("t2") to ("bug" to 0xd93025), EntityIcon.taskPath("t3") to ("chart" to 0x188038),
+            EntityIcon.channelPath("c1") to ("megaphone" to 0xe8710a), EntityIcon.spacePath("s1") to ("calendar" to 0x9334e6),
+            EntityIcon.taskPath("t5") to ("brain" to 0x12858a), EntityIcon.botPath("b1") to ("star" to 0xd01884),
+        )
+        val darkPics = tones.mapValues { (_, t) -> icon(t.first, lighter(t.second)) }
+        fun darkOf(path: String) = tones[path]?.let { "#%06x".format(lighter(it.second)) }
         val looks = mapOf("t1" to EntityIconLook.Catalog("rocket", "#1a73e8"), "t2" to EntityIconLook.Catalog("bug", "#d93025"), "t3" to EntityIconLook.Catalog("chart", "#188038"), "t5" to EntityIconLook.Custom("#12858a"))
-        val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else pics.getValue(path.substringBefore('?')).bytes }
+        val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else (darkPics[path.substringBefore('?')]?.takeIf { "theme=dark" in path } ?: pics.getValue(path.substringBefore('?'))).bytes }
         fun task(id: String, title: String) = AgentFeedRow.Conversation(
             agentId = "a-$id", title = title, kind = ConversationKind.Task, depth = 0,
             picture = EntityIcon.taskPath(id), thumbhash = null, seed = id, taskId = id, ownIcon = true,
-            icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, looks.getValue(id)),
+            icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, looks.getValue(id), darkOf(EntityIcon.taskPath(id))),
         )
         val plain = AgentFeedRow.Conversation(agentId = "a-t4", title = "No icon of its own", kind = ConversationKind.Task, depth = 0, seed = "t4", taskId = "t4")
         // Art and an emoji: drawn as they are, on a neutral tile.
@@ -125,15 +138,15 @@ class EntityIconSidebarShots {
         val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), task("t5", "Research notes (custom icon)"),
             drawnAsIs("t6", "Moodboard (art)", EntityIconLook.Art("sunset")), drawnAsIs("t7", "Celebrations (emoji)", EntityIconLook.Emoji("🎉")), plain)
         val channels = listOf(
-            AgentFeedRow.Channel("c1", "announcements", icon = EntityIcon(EntityIcon.channelPath("c1"), pics.getValue(EntityIcon.channelPath("c1")).hash, EntityIconLook.Catalog("megaphone", "#e8710a"))),
+            AgentFeedRow.Channel("c1", "announcements", icon = EntityIcon(EntityIcon.channelPath("c1"), pics.getValue(EntityIcon.channelPath("c1")).hash, EntityIconLook.Catalog("megaphone", "#e8710a"), darkOf(EntityIcon.channelPath("c1")))),
             AgentFeedRow.Channel("c2", "general"),
             AgentFeedRow.Channel("c3", "design", icon = EntityIcon(EntityIcon.channelPath("c3"), pics.getValue(EntityIcon.channelPath("c3")).hash)),
         )
-        val space = AgentFeedRow.OpenSpace("s1", "Team calendar", false, EntityIcon(EntityIcon.spacePath("s1"), pics.getValue(EntityIcon.spacePath("s1")).hash, EntityIconLook.Catalog("calendar", "#9334e6")))
+        val space = AgentFeedRow.OpenSpace("s1", "Team calendar", false, EntityIcon(EntityIcon.spacePath("s1"), pics.getValue(EntityIcon.spacePath("s1")).hash, EntityIconLook.Catalog("calendar", "#9334e6"), darkOf(EntityIcon.spacePath("s1"))))
         // Bots as the feed reads them (`capabilities.entityPictures`): a built-in icon, and a picture from before kinds.
         fun bot(id: String, title: String, avatar: kotlinx.serialization.json.JsonObject): AgentFeedRow.Conversation {
             val icon = EntityIcon.bot(kotlinx.serialization.json.buildJsonObject { put("id", kotlinx.serialization.json.JsonPrimitive(id)); put("avatar", avatar) })!!
-                .let { it.copy(thumbhash = pics.getValue(it.path).hash) }
+                .let { it.copy(thumbhash = pics.getValue(it.path).hash, darkColor = darkOf(it.path)) }
             return AgentFeedRow.Conversation(agentId = "a-$id", title = title, kind = ConversationKind.Bot, depth = 0, picture = icon.path, thumbhash = icon.thumbhash, seed = id, botId = id, icon = icon)
         }
         val bots = listOf(
@@ -180,6 +193,8 @@ class EntityIconSidebarShots {
 
     // The image loader's first decodes in a JVM don't land under Robolectric's held clock: one throwaway render first.
     @Test fun a0Warm() { if (dir == null || masks == null) return; show(dark = false, loading = false) }
+    // Dark mode's tones are their own pictures: warmed too.
+    @Test fun a0aWarmDark() { if (dir == null || masks == null) return; show(dark = true, loading = false) }
     @Test fun a1Dark() { if (dir == null || masks == null) return; show(dark = true, loading = false); save("sidebar-icons-dark") }
     @Test fun a2Light() { if (dir == null || masks == null) return; show(dark = false, loading = false); save("sidebar-icons-light") }
     @Test fun a3LoadingLight() { if (dir == null || masks == null) return; show(dark = false, loading = true); save("sidebar-icons-loading-light") }

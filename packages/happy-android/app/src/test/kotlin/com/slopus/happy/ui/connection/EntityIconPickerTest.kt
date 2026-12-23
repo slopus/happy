@@ -103,7 +103,8 @@ class EntityIconPickerTest {
         // Six to a row on the phone, spread to both 24 insets.
         // Six to a row on the phone, spread to both 24 insets (the gap in whole pixels, so within one).
         val gap = (PHONE_WIDTH.dp - EntityIconPickerSpec.inset * 2 - EntityIconPickerSpec.tile * 6) / 5
-        assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0f)
+        // The lazy grid shares the row's spare pixels among its cells, so a gap is within a pixel of even.
+        assertTrue("tile gap", (second.left - first.right - gap).value in -0.34f..0.34f)
         assertTrue("row end", rule.node(EntityIconPickerTags.icon("house")).bounds.right.value in 385f..387f)
         assertDp("inset", EntityIconPickerSpec.inset, first.left)
         val swatch = rule.node(EntityIconPickerTags.color(0)).bounds
@@ -197,6 +198,8 @@ class EntityIconPickerTest {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("rocket", "#1a73e8"), "#8ab4f8"), dark, tabs = true)
         val theme = if (dark) "dark" else "light"
+        // Each tab once first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
+        for (tab in EntityIconTab.entries) { rule.node(EntityIconPickerTags.tab(tab)).performClick(); settle() }
         for ((tab, name) in listOf(EntityIconTab.Icons to "icons", EntityIconTab.Art to "art", EntityIconTab.Emoji to "emoji")) {
             rule.node(EntityIconPickerTags.tab(tab)).performClick()
             settle()
@@ -255,6 +258,14 @@ class EntityIconPickerTest {
         paint.color = (0x4D shl 24) or rgb
         canvas.drawRoundRect(RectF(27f, 27f, 133f, 133f), 24f, 24f, paint)
         paint.color = (0xFF shl 24) or rgb
+        // An emoji stand-in: a round face, full-tile as the server's.
+        if ("/emoji/" in path) {
+            canvas.drawCircle(80f, 80f, 62f, paint.apply { color = (0xFF shl 24) or rgb })
+            paint.color = 0xFF5D4037.toInt()
+            canvas.drawCircle(58f, 68f, 8f, paint); canvas.drawCircle(102f, 68f, 8f, paint)
+            canvas.drawRect(RectF(55f, 100f, 105f, 108f), paint)
+            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
         val turn = (path.substringBefore('?').hashCode() and 3) * 90f
         canvas.rotate(turn, 80f, 80f)
         canvas.drawRoundRect(RectF(60f, 50f, 100f, 110f), 10f, 10f, paint)
