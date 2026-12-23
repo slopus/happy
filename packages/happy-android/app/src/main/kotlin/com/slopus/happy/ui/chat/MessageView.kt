@@ -278,7 +278,7 @@ fun UserMessage(
                     else Modifier.padding(horizontal = MessageSpec.bubblePaddingHorizontal, vertical = MessageSpec.bubblePaddingVertical),
                 ),
         ) {
-            com.slopus.happy.ui.theme.WithHappyColors(if (bubble.filled) com.slopus.happy.ui.theme.OnFillColors else colors) {
+            com.slopus.happy.ui.theme.WithHappyColors(if (bubble.filled) remember(bubble.ink) { com.slopus.happy.ui.theme.onFillColors(bubble.ink) } else colors) {
             val colors = HappyTheme.colors
             // The foot stacks these: the name, the files, the words.
             val words = @Composable {
@@ -307,13 +307,13 @@ fun UserMessage(
                 val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
                 val closed = closing != null && !selectable && !deleted
                 val trimBottom = if (peer != null && !closed && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
-                val ink = if (bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
+                val ink = if (bubble.filled) bubble.ink.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
                     status = {
                         val before = if (peer != null) PeerSpec.timeGap else DeliverySpec.gap
-                        // Read by a person (§5): the checks in the bubble's accent, white on a filled one.
-                        val accent = if (bubble.filled) Color.White else bubble.indicator
+                        // Read by a person (§5): the checks in the bubble's accent, its words' ink on a filled one.
+                        val accent = if (bubble.filled) bubble.ink else bubble.indicator
                         DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before, accent = accent) else PeerTime(time, ink, before = before) }
                     },
                     modifier = if (selectable) Modifier else lands,
@@ -442,7 +442,7 @@ fun UserMessage(
                             .border(1.dp, colors.divider, chipShape)
                             .padding(horizontal = MessageSpec.chipPaddingHorizontal, vertical = MessageSpec.chipPaddingVertical),
                     ) {
-                        Text("/${display.commandName}", style = MessageSpec.chipText, color = if (bubble.filled) Color.White else colors.input.text)
+                        Text("/${display.commandName}", style = MessageSpec.chipText, color = if (bubble.filled) bubble.ink else colors.input.text)
                     }
                 }
             }

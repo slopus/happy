@@ -226,7 +226,7 @@ fun SettingsSearchBar(search: SettingsSearchState, tag: String) {
     val focus = LocalFocusManager.current
     AgentTopBar(
         tag = tag,
-        container = HappyTheme.colors.grouped.background,
+        container = HappyTheme.colors.surface,
         navigationIcon = {
             BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), {
                 Analytics.control(Control.Back)

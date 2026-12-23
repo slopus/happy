@@ -469,7 +469,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     Spacer(Modifier.height(AgentPageSpec.cardGap))
 }
 
-/** One card: the page's surface, rounded 26, on the content column's 16 inset. */
+/** One card: home's card colour, rounded 26, on the content column's 16 inset. */
 @Composable
 internal fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -478,7 +478,7 @@ internal fun Card(tag: String, content: @Composable ColumnScope.() -> Unit) {
             .fillMaxWidth()
             .testTag(tag)
             .clip(RoundedCornerShape(AgentPageSpec.radius))
-            .background(HappyTheme.colors.surface),
+            .background(HappyTheme.colors.surfaceHigh),
         content = content,
     )
 }

@@ -233,12 +233,12 @@ private fun BubbleLane(run: AgentRun, modifier: Modifier, content: @Composable (
     }
 }
 
-/** The agent's words' bubble: another person's ([PeerSpec]), with its foot. */
+/** The agent's words' bubble: shaped as another person's ([PeerSpec]), in the agent's colour, with its foot. */
 @Composable
 private fun WordsGround(run: AgentRun, lift: LiftSource? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = HappyTheme.colors
     val shape = PeerSpec.shape(own = false, startsRun = run.starts, endsRun = run.ends)
-    val ground = peerBubblePalette(colors).background
+    val ground = peerBubblePalette(colors, agent = true).background
     Box(
         modifier
             .liftSource(lift)
@@ -434,7 +434,7 @@ private fun WordsParts(prose: Prose, run: AgentRun, callbacks: MessageCallbacks,
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val face = LocalAgentFace.current != null
     val colors = HappyTheme.colors
-    val ground = peerBubblePalette(colors).background
+    val ground = peerBubblePalette(colors, agent = true).background
     val hasFoot = run.time != null || run.ended != null
     val parts = remember(prose, hasFoot) { WordsPart.of(prose, hasFoot) }
     Layout(

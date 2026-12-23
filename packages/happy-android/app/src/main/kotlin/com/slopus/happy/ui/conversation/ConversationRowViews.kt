@@ -621,9 +621,9 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     // Between people the reader's own bubbles are filled and everyone else's neutral.
     val bubble = when {
         person == null || person.own -> own
-        actions.wallpaper -> peerBubblePalette(HappyTheme.colors)
+        actions.wallpaper -> peerBubblePalette(HappyTheme.colors, agent = person.agent != null)
         // On the agent chat's plain page, white in the light, another member's bubble is the gray one: a DM's shape and depth on it.
-        else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors)
+        else -> com.slopus.happy.ui.chat.plainPeerBubblePalette(HappyTheme.colors)
     }
     val delivery = deliveryOf(row)
     val message = remember(row) {
@@ -676,7 +676,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val density = LocalDensity.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // Every member's Happy wears one colour: it is told apart by whom it is for.
-    val nameColor = if (person != null) PersonColors.of(if (agent != null) com.slopus.happy.messaging.HappyAgent.COLOR_KEY else person.id, colors.dark) else colors.text
+    val nameColor = if (person != null) PersonColors.of(if (agent != null) com.slopus.happy.messaging.HappyAgent.COLOR_KEY else person.id, colors, agent = agent != null) else colors.text
     val peer = person?.let {
         PeerBubble(
             name = it.name.takeIf { named },
@@ -723,10 +723,10 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         StickerBubble(
                             stickers, sticker, place = row.key, play = stickerPlay, load = actions.loadMedia, own = mine,
                             name = peer?.name, nameColor = nameColor, onOpenName = peer?.onOpen, nameNote = peer?.note,
-                            ground = if (actions.wallpaper) peerBubblePalette(colors).background else com.slopus.happy.ui.chat.userMessageBubblePalette("gray", colors).background,
+                            ground = if (actions.wallpaper) peerBubblePalette(colors, agent = agent != null).background else com.slopus.happy.ui.chat.userMessageBubblePalette("gray", colors).background,
                             forwarded = row.forwarded?.let { from -> { ForwardedLine(from, actions.onOpenForwarded) } },
                             reply = row.reply?.let { quote ->
-                                { ReplyQuoteLine(quote, quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor, actions.onOpenReply, actions.loadMedia) }
+                                { ReplyQuoteLine(quote, quote.colorKey?.let { PersonColors.of(it, colors, agent = agent != null) } ?: nameColor, actions.onOpenReply, actions.loadMedia) }
                             },
                         ) {
                             if (mine) MessageStatus(time, delivery, Color.White, deliveryScale(), accent = com.slopus.happy.ui.chat.DeliverySpec.readOnMedia) else PeerTime(time, Color.White)
@@ -754,7 +754,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                         }
                         // An agent's Gen UI cards, display-only, under its words and pictures.
                         embeds?.cards?.forEach { card ->
-                            EmbeddedGenUiCard(card, peerBubblePalette(colors).background, actions.loadDigest, Modifier.padding(top = MessageEmbedSpec.cardGap))
+                            EmbeddedGenUiCard(card, peerBubblePalette(colors, agent = true).background, actions.loadDigest, Modifier.padding(top = MessageEmbedSpec.cardGap))
                         }
                     } }
                 },
@@ -774,9 +774,9 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                                     }
                                 }
                             }
-                            // The quoted author's own colour; white on the reader's own filled bubble.
+                            // The quoted author's own colour; the words' ink on the reader's own filled bubble.
                             row.reply?.let { quote ->
-                                val accent = if (person?.own != false) Color.White else quote.colorKey?.let { PersonColors.of(it, colors.dark) } ?: nameColor
+                                val accent = if (person?.own != false) bubble.ink else quote.colorKey?.let { PersonColors.of(it, colors, agent = agent != null) } ?: nameColor
                                 ReplyQuoteLine(quote, accent, actions.onOpenReply, actions.loadMedia)
                             }
                             docs.forEach { ref -> PresentedFile(ref, actions, bare = true) }

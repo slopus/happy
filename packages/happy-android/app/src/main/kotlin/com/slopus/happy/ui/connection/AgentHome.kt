@@ -56,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -144,7 +145,11 @@ import com.slopus.happy.ui.home.AccountMenuButton
 import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.theme.DarkColors
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.LightColors
+import com.slopus.happy.ui.theme.RoleToken
+import com.slopus.happy.ui.theme.themed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -801,6 +806,13 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
     }
 }
 
+/** What a library theme recolours of compose; left out, it is Material's button in Happy's neutrals. */
+internal object ComposeFabTokens {
+    val fill = RoleToken("ComposeFab.container", "fab-background", LightColors.surfaceHighest, DarkColors.surfaceHighest)
+    val icon = RoleToken("ComposeFab.icon", "fab-icon", LightColors.text, DarkColors.text)
+    val all = listOf(fill, icon)
+}
+
 /**
  * A home's compose: a floating button at the bottom end of the content
  * column (so on a tablet it stays with the rows), clear of the navigation
@@ -828,7 +840,9 @@ internal fun BoxScope.ComposeFab(onClick: () -> Unit, tag: String, label: String
             // The call's press of compose ([VoiceTouch]): its light inside the button, and the button's own press.
             val voice = rememberVoiceTouchSource()
             val shape = FloatingActionButtonDefaults.shape
-            FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag), shape = shape, interactionSource = voice) {
+            FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag), shape = shape, interactionSource = voice,
+                containerColor = HappyTheme.colors.themed("fab-background") ?: FloatingActionButtonDefaults.containerColor,
+                contentColor = HappyTheme.colors.themed("fab-icon") ?: contentColorFor(FloatingActionButtonDefaults.containerColor)) {
                 Box(Modifier.size(56.dp).voiceTouch(CallControl.Compose, shape, voice), contentAlignment = Alignment.Center) {
                     Icon(Ionicon.Add, 24.dp, LocalContentColor.current, contentDescription = label)
                 }
@@ -1376,7 +1390,7 @@ private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Convers
     val state by conversation.state.collectAsStateWithLifecycle()
     val actions = remember(conversation, bubbles) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media, wallpaper = bubbles) }
     CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalAgentFace provides face.takeIf { bubbles }, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt) {
-        ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.OwnPeerBubble else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
+        ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.ownPeerBubble(colors) else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
     }
 }
 

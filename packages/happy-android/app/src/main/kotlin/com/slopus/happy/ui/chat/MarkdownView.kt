@@ -885,7 +885,7 @@ private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>, head: Color 
 internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier, lane: Density.(Int) -> Pair<Int, Int>) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(PeerSpec.radius)
-    val ground = peerBubblePalette(colors).background
+    val ground = peerBubblePalette(colors, agent = true).background
     Box(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).layout { measurable, constraints ->
             // Inside the scroll only the least width is the strip's own.

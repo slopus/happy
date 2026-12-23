@@ -344,7 +344,7 @@ fun ConversationScreen(
         text = state.draft
     }
     // The reader's own bubble is the filled accent a channel's is ([OwnPeerBubble]), in both themes: [bubbleColor] no longer colours it.
-    val bubble = com.slopus.happy.ui.chat.OwnPeerBubble
+    val bubble = remember(colors) { com.slopus.happy.ui.chat.ownPeerBubble(colors) }
     val workspaceId = state.agent?.workspaceId
     val workspace = remember(actions, workspaceId) { workspaceId?.let { id -> actions.workspace?.invoke(id) } }
     // "/" opens the agent's commands over the composer, as desktop's palette does; a new chat's, the computer's skills.
@@ -459,7 +459,7 @@ fun ConversationScreen(
     // dock's height free at its newest end, so the last message is never left under it. The bar
     // is glass too, over the same recording: older messages scroll on under it, softened.
     val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
-    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors.dark) else null
+    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors) else null
     val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     var dock by remember { mutableIntStateOf(0) }
@@ -877,7 +877,7 @@ fun ConversationScreen(
                         }
                     }
                     SendFlightOverlay(
-                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        flight, bubble, remember(bubble.ink) { ProsePalette.of(com.slopus.happy.ui.theme.onFillColors(bubble.ink)) },
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )

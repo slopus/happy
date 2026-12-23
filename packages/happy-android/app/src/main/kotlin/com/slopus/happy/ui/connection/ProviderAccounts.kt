@@ -302,7 +302,7 @@ private fun AccountIcon(type: String, dot: AccountDot?, tag: String) {
         ProviderIcon(providerIconKind(type), size = 24.dp)
         if (dot != null) {
             Box(
-                Modifier.align(Alignment.BottomEnd).testTag(tag).size(12.dp).clip(CircleShape).background(colors.surface)
+                Modifier.align(Alignment.BottomEnd).testTag(tag).size(12.dp).clip(CircleShape).background(colors.surfaceHigh)
                     .padding(2.dp).clip(CircleShape).background(dot.color()),
             )
         }

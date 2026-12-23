@@ -410,7 +410,7 @@ private fun Badge(text: String, color: Color) {
         text,
         style = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.Medium),
         color = color,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HappyTheme.colors.surfaceHigh).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(HappyTheme.colors.surfaceHighest).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 

@@ -300,7 +300,7 @@ private fun Card(tag: String, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .testTag(tag)
             .clip(RoundedCornerShape(MemberProfileSpec.radius))
-            .background(HappyTheme.colors.surface),
+            .background(HappyTheme.colors.surfaceHigh),
     ) { content() }
 }
 

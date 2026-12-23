@@ -311,7 +311,7 @@ internal fun AgentPage(title: String, onBack: () -> Unit, listModifier: Modifier
         header = {
             AgentTopBar(
                 tag = AgentPagesTags.BAR,
-                container = HappyTheme.colors.grouped.background,
+                container = HappyTheme.colors.surface,
                 navigationIcon = { BackOrSidebarToggle { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), onBack) } },
                 title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1) },
             )

@@ -45,6 +45,7 @@ import com.slopus.happy.ui.chat.MessageLiftSpec
 import com.slopus.happy.ui.chat.liftBackdrop
 import com.slopus.happy.ui.chat.liftClear
 import com.slopus.happy.ui.chat.OwnPeerBubble
+import com.slopus.happy.ui.chat.ownPeerBubble
 import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.Icon
@@ -296,7 +297,7 @@ internal fun ChannelScreen(
     val panel = rememberComposerPanel(keyboard)
     // Everything here is a bubble, so the page has a wallpaper under them ([ChannelWallpaperSpec]); the glass tints with its ground.
     val ground = ChannelWallpaperSpec.ground(colors)
-    val wallpaper = rememberChannelWallpaper(colors.dark)
+    val wallpaper = rememberChannelWallpaper(colors)
     val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     glass.travel = keyboard.travel
@@ -306,7 +307,7 @@ internal fun ChannelScreen(
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     val flight = remember { SendFlight() }
     // The reader's own bubbles are filled, everyone else's gray ([OwnPeerBubble]).
-    val bubble = OwnPeerBubble
+    val bubble = remember(colors) { ownPeerBubble(colors) }
     val phase = when {
         view.missing -> ChannelPhase.Missing
         view.failed && view.messages.isEmpty() -> ChannelPhase.Failed
@@ -459,7 +460,7 @@ internal fun ChannelScreen(
                         }
                     }
                     SendFlightOverlay(
-                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        flight, bubble, remember(bubble.ink) { ProsePalette.of(com.slopus.happy.ui.theme.onFillColors(bubble.ink)) },
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )

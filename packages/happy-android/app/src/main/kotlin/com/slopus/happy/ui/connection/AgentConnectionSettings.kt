@@ -534,7 +534,7 @@ fun AgentConnectionSettingsScreen(
             } else {
                 AgentTopBar(
                     tag = AgentSettingsTags.BAR,
-                    container = HappyTheme.colors.grouped.background,
+                    container = HappyTheme.colors.surface,
                     navigationIcon = { BackOrSidebarToggle { BarIconButton(Ionicon.ArrowBack, stringResource(R.string.common_back), actions.onBack) } },
                     title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, maxLines = 1) },
                     actions = { SettingsSearchButton(search) },

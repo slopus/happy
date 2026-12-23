@@ -440,7 +440,7 @@ internal fun ConversationComposer(
         Column(
             Modifier
                 .fillMaxWidth()
-                .glass(backdrop, shape, GlassColors.of(colors.dark), blurs)
+                .glass(backdrop, shape, GlassColors.of(colors), blurs)
                 .clip(shape)
                 .testTag(ConversationComposerTags.PILL),
         ) {

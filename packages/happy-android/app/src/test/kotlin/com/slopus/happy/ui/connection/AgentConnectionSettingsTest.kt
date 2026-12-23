@@ -90,7 +90,7 @@ class AgentConnectionSettingsTest {
     )
 
     private fun show(dark: Boolean = false, daemonVersion: String? = null, voice: AgentVoiceSummary = AgentVoiceSummary(com.slopus.happy.call.CallAllowance.FREE_MILLIS)) = rule.setHappyContent(dark) {
-        page = HappyTheme.colors.grouped.background.toArgb()
+        page = HappyTheme.colors.surface.toArgb()
         AgentConnectionSettingsScreen(
             profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
             accounts = accounts,
@@ -397,7 +397,7 @@ class AgentConnectionSettingsTest {
     }
 
     @Test
-    fun theBarIsThePagesOwnGreyInLight() {
+    fun theBarIsThePagesOwnColourInLight() {
         show(dark = false)
         assertGround(page, barCorner())
     }

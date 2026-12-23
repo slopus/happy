@@ -437,7 +437,7 @@ fun ChatPreviewTranscript(title: String, state: ConversationState, bubble: Bubbl
                 .align(Alignment.TopCenter)
                 .padding(top = ChatPreviewSpec.pillTop, start = ChatPreviewSpec.pillMargin, end = ChatPreviewSpec.pillMargin)
                 .height(ChatPreviewSpec.pillHeight)
-                .glass(glass, CircleShape, GlassColors.of(colors.dark), blurs)
+                .glass(glass, CircleShape, GlassColors.of(colors), blurs)
                 .padding(horizontal = ChatPreviewSpec.pillPadding)
                 .semantics { heading() }
                 .testTag(ChatPreviewTags.TITLE),

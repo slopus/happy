@@ -197,7 +197,7 @@ fun SettingsHeader(profile: SettingsProfile, edit: List<SettingsEditItem>? = nul
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .size(SettingsPageSpec.badge)
-                        .glass(picture, CircleShape, GlassColors.of(colors.dark), blurs)
+                        .glass(picture, CircleShape, GlassColors.of(colors), blurs)
                         .testTag(SettingsPageTags.EDIT),
                     contentAlignment = Alignment.Center,
                 ) {

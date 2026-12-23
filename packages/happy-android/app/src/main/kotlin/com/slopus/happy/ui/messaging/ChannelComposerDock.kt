@@ -234,7 +234,7 @@ internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.
     Row(
         Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = ConversationComposerSpec.inset, end = ConversationComposerSpec.inset, top = 8.dp)
             .testTag(attached.kind.tag)
-            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors.dark), com.slopus.happy.ui.components.rememberGlassBlur())
+            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors), com.slopus.happy.ui.components.rememberGlassBlur())
             .clip(shape)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
