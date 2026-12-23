@@ -4240,8 +4240,9 @@ voice call's `CallTool`s are another feature.
   `ClientToolsFixture`. `ClientToolsFlowTest` runs the whole app over it.
 - **Against a real server:** `LiveAppActivity` (debug) runs the whole app
   over a happy-cluster on the computer, such as its `scripts/onboarding-gym`,
-  through `adb reverse`; `--ez live.drop true` cuts its connections. Its KDoc
-  has the command.
+  through `adb reverse`; `--ez live.drop true` cuts its connections, and
+  `--ez live.keep true` reopens it as the same phone. Its KDoc has the
+  command.
 
 ### Documents, todo lists and calendars are artifacts
 
