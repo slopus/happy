@@ -91,6 +91,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** How an agent connection's live link stands, as its home and chats show it. */
@@ -199,6 +200,8 @@ class AgentSession internal constructor(
     @Volatile private var linking = false
     /** Kept through the last background, its tunnels not resumed since ([backgrounded]). */
     private val suspended = AtomicBoolean(false)
+    /** The app went to the background and has not been back since, whatever the link did meanwhile. */
+    private val redialOnReturn = AtomicBoolean(false)
     val status: StateFlow<AgentLinkStatus> = statusState.asStateFlow()
     private val phaseState = MutableStateFlow(SyncPhase.Offline)
     private val healthLock = Any()
@@ -1974,7 +1977,9 @@ class AgentSession internal constructor(
      * resumed first ([Transport.resumed]). Not on a cold start.
      */
     fun backgrounded() {
+        clientTools?.suspended()
         suspended.set(true)
+        redialOnReturn.set(true)
         cloudMetrics?.paused()
         if (client.cloud) {
             phaseState.value = SyncPhase.Offline
@@ -1982,9 +1987,12 @@ class AgentSession internal constructor(
         }
     }
 
-    /** A fast background/foreground pair can be conflated by the active state flow. */
+    /** The app is about to be in front: before the link can open a stream there, so its calls count ([ClientTools.Stream]). */
+    fun returning() { clientTools?.returned() }
+
+    /** A fast background/foreground pair can be conflated by the active state flow. The stream from before is never kept. */
     fun foregrounded() {
-        if (client.cloud && suspended.get() && linking) redials.update { it + 1 }
+        if (redialOnReturn.getAndSet(false) && client.cloud && linking) redials.update { it + 1 }
     }
 
     /** Stops the link and lets go of the tunnel. */
@@ -2023,6 +2031,8 @@ class AgentSession internal constructor(
                     }
                     if (cursor == null) resumeAllowed = false
                     val owner = this
+                    // Before the stream is asked for: a background from here on ends its calls.
+                    val toolCalls = clientTools?.stream()
                     val streamAsked = CompletableDeferred<Unit>()
                     val opening = async {
                         val span = Timing.begin("link.stream")
@@ -2043,7 +2053,7 @@ class AgentSession internal constructor(
                         chat?.asked?.forEach { it.await() }
                         if (cursor == null) readSnapshot()
                     }
-                    follow(stream, snapshot, resumed = cursor != null) { retry.verified(clock()) }
+                    follow(stream, toolCalls, snapshot, resumed = cursor != null) { retry.verified(clock()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2199,8 +2209,13 @@ class AgentSession internal constructor(
         }
     }
 
-    /** The journal from the catalog's cursor until the stream ends or fails. */
-    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
+    /**
+     * The journal from the catalog's cursor until the stream ends or fails.
+     * It is read apart from being handled: a client tool's frame acts as it
+     * is read ([toolCalls]), while the rest wait their turn in order, behind
+     * a snapshot or a burst of events.
+     */
+    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
         var secondary: Job? = null
         // A proxy can keep the socket busy with comments but never deliver the hello.
         val greeting = if (client.cloud) launch {
@@ -2208,19 +2223,37 @@ class AgentSession internal constructor(
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } else null
         val reader = JournalReader(stream) { cursor -> client.events(cursor) }
+        // Bounded, so a stream that outruns the app is held up as before.
+        val waiting = Channel<ServerSentEventParser.Frame>(WAITING_FRAMES)
+        /** Read and not handled yet: the catalog's cursor is behind the stream while there are any. */
+        val unhandled = AtomicInteger()
+        val reading = launch {
+            try {
+                while (true) {
+                    val frames = reader.read {
+                        if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified && unhandled.get() == 0)
+                            catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
+                    }
+                    lastHeard = clock()
+                    for (frame in frames) {
+                        if (toolCalls?.frame(frame.event, frame.data) == true) continue
+                        unhandled.incrementAndGet()
+                        waiting.send(frame)
+                    }
+                }
+            } catch (e: Throwable) {
+                // Handled below, after what was read before it.
+                waiting.close(e)
+            }
+        }
         try {
-            while (true) {
-                val probeCursor = if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified)
-                    catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
-                val frames = reader.read(probeCursor)
-                lastHeard = clock()
-                for (frame in frames) {
+            for (frame in waiting) {
+                try {
                     // Live document frames go to their documents, never to the journal.
                     if (DocumentStreams.isDocumentFrame(frame.event)) {
                         documents.frame(frame.event, frame.data)
                         continue
                     }
-                    if (clientTools?.frame(frame.event, frame.data) == true) continue
                     if (frame.event == Viewers.FRAME) {
                         viewers.frame(frame.data)
                         continue
@@ -2295,9 +2328,12 @@ class AgentSession internal constructor(
                     val listed = { agentId: String -> feed.value.conversations.any { it.agentId == agentId } }
                     if (completions.finished(event, catalogState.value, listed, System.currentTimeMillis()) != null) chime()
                     eventFlow.emit(event)
+                } finally {
+                    unhandled.decrementAndGet()
                 }
             }
         } finally {
+            reading.cancel()
             greeting?.cancel()
             secondary?.cancel()
             documents.closed()
@@ -2627,6 +2663,8 @@ class AgentSession internal constructor(
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L
+        /** Frames read from the stream and not handled yet, at most. */
+        const val WAITING_FRAMES = 256
         const val INITIAL_BACKOFF = 1_000L
 
         /** How long a refusal stays in home's notice (iOS SyncEngine's 5 s). */

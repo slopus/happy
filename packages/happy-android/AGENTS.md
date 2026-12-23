@@ -4220,15 +4220,34 @@ voice call's `CallTool`s are another feature.
   locked, the live link itself is closed (`AppGraph.setForeground`), so the
   registration ends with its stream. The effect hears the lifecycle itself,
   as a stopped activity composes nothing. `active` is resumed.
-- **A call** posts `received`, `confirming` where the person is asked (at
-  once, also behind another prompt), then `running`, and acts only on its
-  204, on the main thread. `ClientToolLedger` holds the call IDs this process
-  has seen and their answers, so a listed or repeated call is ignored, or
-  answered again when its answer was lost. What a call has left to say
-  outlives the stream: opening a web page puts the app behind the browser.
-- **`create_draft`** says `shown: false` when the text is saved for a
-  conversation whose page hasn't shown it within 6 s: completed, as the
-  draft exists, but the agent must not say it is on screen.
+- **A call acts the moment its frame is read**: no answer from the server
+  is waited for first, and nothing is put between the two. `AgentSession.follow`
+  reads the stream apart from handling it, so a frame isn't behind a snapshot
+  or the events before it; `ClientTools.Stream.frame` starts the call there,
+  one step to the main thread, where it acts. Then the result is posted, the
+  only post there is without `confirm`. With it, the prompt is up at once and
+  on Allow (or a standing Always allow) `running` goes beside the act: its
+  answer is never waited for and it isn't sent again, but a 409 to it is a
+  cancel. `confirmMs` and `timeoutMs` run from the arrival, on a clock that
+  counts sleep; past them nothing is started and nothing said.
+- **Once per call ID**: `ClientToolLedger` holds the IDs this process has seen,
+  cancelled ones too, with their answers, so a listed or repeated call is
+  ignored, or answered the same again once it has ended. What a call has left
+  to say outlives the stream: opening a web page puts the app behind the
+  browser.
+- **A suspended app's old stream runs nothing.** The app may be frozen with
+  calls unread in it, long over by the time it wakes. `AppGraph.setForeground`
+  says so on the main thread before it can be frozen (`ClientTools.suspended`):
+  from then on calls from a `ClientTools.Stream` made before, or from a
+  registration answered before, are dropped unseen. The return always opens a
+  new stream, whose registration lists what is still open. Cancels count
+  whenever they are read.
+- **Actions wait on what changes, never on a timer**: `AppClientToolsScreen.shown`
+  looks at once and then as the page on top, its conversation or the
+  catalog changes. Overlays are put away without their exit animation.
+  `create_draft` says `shown: false` when the text is saved for a conversation
+  whose page hasn't shown it within 6 s: completed, as the draft exists, but
+  the agent must not say it is on screen.
 - **Asked** when the call says `confirm` or the tool is always confirmed.
   Always allow (`ClientToolAllowances`, on this phone, per connection and
   tool) passes over it for attended runs alone, so an unattended run's prompt
