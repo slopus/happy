@@ -199,6 +199,37 @@ class ReplySwipeTest {
         assertEquals(emptyList<String>(), answered)
     }
 
+    @Test fun aFlickOfTwoMovesAnswers() {
+        show()
+        words("Three things").performTouchInput { down(center); by(-160, steps = 1); up() }
+        rule.waitForIdle()
+        assertEquals("all of it in one slow frame", listOf("a1"), answered)
+        words("What is left").performTouchInput { down(center); by(-100, steps = 2); up() }
+        rule.waitForIdle()
+        assertEquals(listOf("a1", "u1"), answered)
+    }
+
+    @Test fun aSlowDragIsNoHold() {
+        show()
+        for (text in listOf("Three things", "What is left")) {
+            // 4 dp each 80 ms: a hold's time goes by before the message is the finger's.
+            words(text).performTouchInput { down(center); repeat(25) { moveBy(Offset(-4.dp.toPx(), 0f), delayMillis = 80) }; up() }
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("a1", "u1"), answered)
+        assertTrue(rule.onAllNodes(hasTestTag(com.slopus.happy.ui.chat.MessageLiftTags.SELECT), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertEquals("nor a tap", 0, toggled)
+    }
+
+    @Test fun aDragThatTurnsStillScrollsTheList() {
+        show()
+        val at = words("Three things").fetchSemanticsNode().positionInRoot.y
+        words("Three things").performTouchInput { down(center); by(-12, steps = 4); by(0, 100, steps = 20); up() }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), answered)
+        assertTrue(words("Three things").fetchSemanticsNode().positionInRoot.y > at + 20)
+    }
+
     @Test fun aHoldThatLiftedItIsNoSwipe() {
         show()
         words("Three things").performTouchInput { down(center); advanceEventTime(700); by(-120); up() }
