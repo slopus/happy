@@ -53,10 +53,12 @@ import kotlin.coroutines.resumeWithException
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.live.LiveAppActivity --es live.url http://127.0.0.1:<port>
  * --es live.token <access token>`.
  *
- * It keeps its own accounts and files, apart from the app's, and signs in anew each time a token is given; the token is
- * never refreshed. `--ez live.drop true` cuts every connection it has open, as a network that changed does. Requests are
- * logged as `LiveApp` by method, path and status, never their bodies or token. The plain sockets are this fixture's alone, to
- * a loopback address only; the app's transports stay TLS-only.
+ * It keeps its own accounts and files, apart from the app's, and starts as a new phone, unless `--ez live.keep true` opens
+ * what the last run left, as a killed app reopened does: the same device, conversations and queued messages, signed in again
+ * with the token given, as the token is never refreshed. `--ez live.drop true` cuts every connection it has open, as a
+ * network that changed does. Requests are logged as `LiveApp` by method, path, status, and the client and device they
+ * named, never their bodies or token. The plain sockets are this fixture's alone, to a loopback address only; the app's
+ * transports stay TLS-only.
  */
 class LiveAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +92,7 @@ class LiveAppActivity : ComponentActivity() {
         const val URL = "live.url"
         const val TOKEN = "live.token"
         const val DROP = "live.drop"
+        const val KEEP = "live.keep"
         /** What the app takes the server for: Happy Cloud's servers are recognized by their address. */
         const val ORIGIN = "https://live-fixture.happy-clusters.com"
 
@@ -101,7 +104,7 @@ class LiveAppActivity : ComponentActivity() {
             val token = requireNotNull(intent.getStringExtra(TOKEN)) { "$TOKEN is missing" }
             require(url.scheme == "http" && url.host == "127.0.0.1" && url.port > 0) { "$URL must be http://127.0.0.1:<port>" }
             val live = LoopbackHttpTransport(url.port).also { transport = it }
-            val apart = ApartContext(context, "live-app").also { it.clear() }
+            val apart = ApartContext(context, "live-app").also { if (!intent.getBooleanExtra(KEEP, false)) it.clear() }
             // The accounts service, and a refresh, which would go to Happy Cloud's own: neither is this server's.
             val http = OkHttpClient.Builder().addInterceptor { throw IOException("The live fixture has only its own server") }.build()
             val graph = AppGraph(apart, "android/live-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys("live-app"), databaseName = null, cloudHttp = http, agentTransport = { live })
@@ -161,6 +164,8 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
 
     override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
         val route = path.substringBefore('?')
+        val device = body?.takeIf { it.size < 65536 }?.decodeToString()?.let(DEVICE::find)?.groupValues?.get(1)
+        val from = "client=${headers[AgentClient.CLIENT_ID_HEADER]?.take(8)} device=${device?.take(8)}"
         try {
             val socket = connect(35_000, TailcatHttp.requestHead(method, path, port, credential, body, headers, "127.0.0.1:$port"), body)
             try {
@@ -168,7 +173,7 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
                 while (true) {
                     val bytes = read(socket)
                     parser.append(bytes, eof = bytes.isEmpty())?.let {
-                        Log.i(TAG, "$method $route ${it.status}")
+                        Log.i(TAG, "$method $route ${it.status} $from")
                         return it
                     }
                 }
@@ -176,7 +181,7 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
                 end(socket)
             }
         } catch (e: AgentConnectionException) {
-            Log.i(TAG, "$method $route ${e.reason}")
+            Log.i(TAG, "$method $route ${e.reason} $from")
             throw e
         }
     }
@@ -184,7 +189,7 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
     override suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
         val head = TailcatHttp.requestHead("GET", path, port, credential, null, headers + ("Accept" to "text/event-stream"), "127.0.0.1:$port")
         val socket = connect(silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()).toInt(), head, null)
-        Log.i(TAG, "stream opened")
+        Log.i(TAG, "stream opened client=${headers[AgentClient.CLIENT_ID_HEADER]?.take(8)}")
         return TransportStream.open(object : ByteSource {
             override suspend fun read(): ByteArray = this@LoopbackHttpTransport.read(socket)
             override fun close() {
@@ -204,5 +209,6 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
 
     private companion object {
         const val TAG = "LiveApp"
+        val DEVICE = Regex("\"deviceId\":\"([^\"]+)\"")
     }
 }
