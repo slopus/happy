@@ -2,6 +2,7 @@ package com.slopus.happy.conversation
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.chat.arr
+import com.slopus.happy.chat.markdown.markdownFirstLine
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.messaging.ForwardSource
@@ -49,7 +50,7 @@ data class RepliedMessage(
         val item = file?.ref("", 0)?.item
         val sticker = item?.sticker
         val embed = embeds.firstOrNull()
-        val named = line(ConversationRowBuilder.plain(text, references)) ?: when {
+        val named = markdownFirstLine(ConversationRowBuilder.plain(text, references), LINE) ?: when {
             file != null -> file.name.takeIf { sticker == null && item?.kind != "image" && item?.kind != "video" }
             else -> embed?.words?.let(::line)
         }?.ifBlank { null }

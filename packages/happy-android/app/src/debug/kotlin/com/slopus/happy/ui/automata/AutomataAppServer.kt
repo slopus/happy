@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * A Happy Cloud server in memory, as far as the whole app needs one to open an automaton from every place that leads to
  * one, and an ordinary task beside it: home, the automata and shares, the inbox, search, viewers, both conversations and
- * the canvas, with one direct message to forward from. No model is set up on it. [offline] refuses every request; [automataFail] only the automata's list;
+ * the canvas, with one direct message to forward from. No model is set up on it but the task's own. [offline] refuses every request; [automataFail] only the automata's list;
  * [automataAfter] holds that list back.
  */
 class AutomataAppServer(private val now: Long) : Transport {
@@ -105,7 +105,7 @@ class AutomataAppServer(private val now: Long) : Transport {
                 ok("""{"message":$message,"runId":null}""")
             }
             "bootstrap" -> if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query) else ok(
-                """{"agent":${agentJson(id, if (id == TASK_AGENT) "Fix the checkout total" else "Market Scout")},"mode":null,"draft":{"value":null,"updatedAt":null},"pending":[]}""",
+                """{"agent":${agentJson(id, if (id == TASK_AGENT) "Fix the checkout total" else "Market Scout")},"mode":${if (id == TASK_AGENT) """{"providerId":"codex","modelId":"m","effort":"low","permissionMode":"auto"}""" else "null"},"draft":{"value":null,"updatedAt":null},"pending":[]}""",
             )
             "messages" -> {
                 val page = if (id == AutomataFixtures.CAPTAIN_AGENT) captain(method, path, null, RequestCategory.Query).body.decodeToString() else page(id)

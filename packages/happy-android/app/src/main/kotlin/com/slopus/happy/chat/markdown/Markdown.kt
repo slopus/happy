@@ -61,6 +61,31 @@ fun isHttpMarkdownLink(url: String): Boolean = HTTP_URL.containsMatchIn(url.trim
 
 fun parseMarkdown(markdown: String): List<MarkdownBlock> = parseMarkdownBlocks(markdown)
 
+/** The first line of [markdown] with words, as it reads without its marks: what a quote of it says in one line. Null for none. */
+fun markdownFirstLine(markdown: String, limit: Int = 160): String? {
+    fun line(text: String) = text.lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }
+    fun line(spans: List<MarkdownSpan>) = line(spans.joinToString("") { it.text })
+    fun line(blocks: List<MarkdownBlock>): String? = blocks.firstNotNullOfOrNull { block ->
+        when (block) {
+            is MarkdownBlock.Text -> line(block.content)
+            is MarkdownBlock.Header -> line(block.content)
+            is MarkdownBlock.BulletList -> block.items.firstNotNullOfOrNull { line(it.spans) }
+            is MarkdownBlock.NumberedList -> block.items.firstNotNullOfOrNull { line(it.spans) }
+            is MarkdownBlock.CodeBlock -> line(block.content)
+            is MarkdownBlock.Mermaid -> line(block.content)
+            is MarkdownBlock.Options -> block.items.firstNotNullOfOrNull(::line)
+            is MarkdownBlock.Table -> block.headers.mapNotNull { line(it) }.joinToString(" ").ifEmpty { null }
+            is MarkdownBlock.Image -> line(block.alt)
+            is MarkdownBlock.Buttons -> line(block.links)
+            is MarkdownBlock.Quote -> line(block.blocks)
+            MarkdownBlock.HorizontalRule -> null
+        }
+    }
+    // A quote needs the start alone, and a message may hold 100,000 characters.
+    val start = markdown.trimStart().take(limit * 12)
+    return (line(parseMarkdown(start)) ?: line(start))?.take(limit)
+}
+
 /** Chat Markdown, with math as opaque spans. Documents, editors and diffs keep their existing parser. */
 fun parseMessageMarkdown(markdown: String, hasPage: ((String) -> Boolean)? = null): List<MarkdownBlock> {
     val mask = MessageMathMask.read(markdown)
