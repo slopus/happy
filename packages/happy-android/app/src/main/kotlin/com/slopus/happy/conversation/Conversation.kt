@@ -315,6 +315,8 @@ class Conversation(
         var failure: Problem? = null,
         /** [failure] was the computer's or the link's for now (a 5xx, no answer): it goes again on the next (re)connect. */
         var retryable: Boolean = false,
+        /** [CloudSend.refused]. */
+        var refused: Boolean = false,
         var stored: CloudSend? = null,
         /** Only a locally minted ID still in this process is known never to have reached the wire. */
         var attempted: Boolean = voice,
@@ -541,6 +543,7 @@ class Conversation(
             }
             val send = outgoingOf(record).also { it.attempted = true }
             if (record.failed) send.failure = Problem.Unknown
+            send.refused = record.refused
             if (send.pictureFiles.isNotEmpty()) {
                 try {
                     send.images = withContext(io) { InlinePictures.read(send.pictureFiles.map { it.file }) }
@@ -2035,11 +2038,12 @@ class Conversation(
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { return@launch }
             }
-            try { send.stored?.let { outbox?.revise(it.copy(failed = false)) } }
+            try { send.stored?.let { it.copy(failed = false, refused = false).let { again -> outbox?.revise(again); if (!send.accepted) send.stored = again } } }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { return@launch }
             send.failure = null
             send.retryable = false
+            send.refused = false
             deferredDelivery?.cancel()
             publish()
             pump()
@@ -2091,8 +2095,8 @@ class Conversation(
                     if (joiningTask === join) joiningTask = null
                     continue
                 }
-                // A refused message stays at the head until it is retried or discarded.
-                val next = outgoing.firstOrNull { !it.accepted && it.action == null && (outbox != null || it.failure == null) } ?: break
+                // A failed message stays at the head until it is retried or discarded; one that only lost its reply or forward holds up nothing.
+                val next = outgoing.firstOrNull { !it.accepted && it.action == null && !it.refused && (outbox != null || it.failure == null) } ?: break
                 if (next.failure != null) break
                 // Its photos still being read: it and everything after it wait ([prepared]).
                 if (next.waiting != null) break
@@ -2194,9 +2198,14 @@ class Conversation(
                 } catch (e: Exception) {
                     if (next.accepted) continue
                     uploads.clear(next.id)
-                    // An agent's message is deleted outright, and then isn't found.
-                    if (next.forward != null && e is ConversationApiException && (e.status == 409 && e.code == "deleted" || e.status == 404 && e.code != "attachment_not_found")) {
-                        originalGone(next)
+                    val unforwardable = if (next.forward == null || e !is ConversationApiException) null else when {
+                        e.status == 404 && e.code != "attachment_not_found" -> Problem.ForwardUnavailable
+                        e.status == 409 && e.code == com.slopus.happy.messaging.ClusterMessaging.DELETED -> Problem.ForwardGone
+                        e.status == 409 && e.code in com.slopus.happy.messaging.ClusterMessaging.NOTHING_TO_PASS_ON -> describe(e)
+                        else -> null
+                    }
+                    if (unforwardable != null) {
+                        unforwarded(next, unforwardable)
                         continue
                     }
                     val unanswerable = next.replyTo?.let { (e as? ConversationApiException)?.takeIf { it.status == 409 }?.code }?.let(REPLY_REFUSALS::get)
@@ -2209,6 +2218,9 @@ class Conversation(
                         else if ((next.forward != null || next.replyTo != null) && (e as? ConversationApiException)?.code == com.slopus.happy.messaging.ClusterMessaging.UNFINISHED) Problem.ForwardUnfinished
                         else describe(e)
                     next.retryable = retryable(e)
+                    // It keeps its forward, to send again once there is room; what comes after it needn't wait for that.
+                    val noRoom = next.forward != null && e is ConversationApiException && e.status == 409 && e.code in com.slopus.happy.messaging.ClusterMessaging.NO_ROOM
+                    next.refused = noRoom
                     if (outbox != null) {
                         next.delivery?.changed(if (next.retryable) Outcome.Pending else Outcome.Failed)
                         if (next.retryable) {
@@ -2227,13 +2239,13 @@ class Conversation(
                                 }
                             }
                         } else {
-                            try { next.stored?.let { outbox.revise(it.copy(failed = true)) } }
+                            try { next.stored?.let { outbox.revise(it.copy(failed = true, refused = noRoom)) } }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { /* The original payload is still recoverable. */ }
                         }
                     }
                     // The failed bubble has only a delivery mark; explain a file refusal as well.
-                    if (e is FilesUnavailable || e is FileTooLarge || next.failure == Problem.StickerGone) publish { it.copy(alert = next.failure) }
+                    if (noRoom || e is FilesUnavailable || e is FileTooLarge || next.failure == Problem.StickerGone) publish { it.copy(alert = next.failure) }
                     if (next.failure == Problem.StickerGone) onStickerGone()
                     if (made) errorShown(ErrorArea.MessageSend, AnalyticsReasons.error(e))
                 } finally {
@@ -2254,33 +2266,35 @@ class Conversation(
         snapshot.synced && !snapshot.syncing && preloadCovers(generation)
 
     /**
-     * The message [send] forwards was deleted: nothing went, and nothing
+     * The message [send] forwards can't be forwarded, for good: nothing went, and nothing
      * goes on its own. Its words go back to the composer when that is empty;
      * a send that can't (words over a newer draft, files) stays as a failed
      * one without the forward, to send again or discard.
      */
-    private suspend fun originalGone(send: Outgoing) {
+    private suspend fun unforwarded(send: Outgoing, problem: Problem) {
         send.forward = null
+        send.refused = true
         val words = send.text
         val returns = send.images.isEmpty() && send.files.isEmpty() && send.toolRequest == null && (words.isEmpty() || draft.isBlank())
         try {
             if (returns) outbox?.remove(agentId, send.id)
-            else send.stored?.copy(forward = null, failed = true)?.let { outbox?.revise(it); send.stored = it }
+            else send.stored?.copy(forward = null, failed = true, refused = true)?.let { outbox?.revise(it); send.stored = it }
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* The next open asks the server again. */ }
-        if (returns) outgoing.remove(send) else send.failure = Problem.ForwardGone
+        if (returns) outgoing.remove(send) else send.failure = problem
         send.retryable = false
         if (returns && words.isNotEmpty()) setDraftNow(words)
-        publish { it.copy(alert = Problem.ForwardGone, draftArrivals = it.draftArrivals + if (returns && words.isNotEmpty()) 1 else 0) }
+        publish { it.copy(alert = problem, draftArrivals = it.draftArrivals + if (returns && words.isNotEmpty()) 1 else 0) }
     }
 
     /** The message [send] answers can't be answered: nothing went, and [send] stays as a failed one that answers nothing, to send again or discard. */
     private suspend fun unanswered(send: Outgoing, problem: Problem) {
         send.replyTo = null
+        send.refused = true
         send.failure = problem
         send.retryable = false
         send.delivery?.changed(Outcome.Failed)
-        try { send.stored?.copy(replyTo = null, failed = true)?.let { outbox?.revise(it); send.stored = it } }
+        try { send.stored?.copy(replyTo = null, failed = true, refused = true)?.let { outbox?.revise(it); send.stored = it } }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* The next open asks the server again. */ }
         publish { it.copy(alert = problem) }

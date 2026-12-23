@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Reenviant de %1$s</string>
     <string name="messaging_forward_cancel">Cancel·la el reenviament</string>
     <string name="messaging_forward_gone">El missatge s\'ha suprimit.</string>
+    <string name="messaging_forward_unavailable">El missatge o el xat de destinació no està disponible.</string>
     <string name="messaging_forward_unfinished">Aquest missatge encara s’està escrivint. Torna-ho a provar quan estigui acabat.</string>
 </resources>

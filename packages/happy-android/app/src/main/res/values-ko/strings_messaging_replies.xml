@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">%1$s의 메시지 전달</string>
     <string name="messaging_forward_cancel">전달 취소</string>
     <string name="messaging_forward_gone">메시지가 삭제되었습니다.</string>
+    <string name="messaging_forward_unavailable">메시지 또는 대상 채팅을 사용할 수 없습니다.</string>
     <string name="messaging_forward_unfinished">메시지가 아직 작성 중입니다. 완료되면 다시 시도하세요.</string>
 </resources>

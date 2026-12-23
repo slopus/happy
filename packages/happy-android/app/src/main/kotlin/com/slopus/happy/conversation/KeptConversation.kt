@@ -106,6 +106,11 @@ data class KeptConversation(
                 message.genUiForm?.let { put("genUiForm", it) }
                 message.forwarded?.let { put("forwarded", it.toJson()) }
                 message.replyTo?.let { put("replyTo", it.toJson()) }
+                // A reply that couldn't be read stays one, its framing out of sight.
+                if (message.forwarded == null && message.replyTo == null && message.framing > 0) {
+                    put("replyTo", JsonObject(emptyMap()))
+                    put("quotedBlocks", message.framing)
+                }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }

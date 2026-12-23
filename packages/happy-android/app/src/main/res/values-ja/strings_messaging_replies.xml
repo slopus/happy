@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">%1$s のメッセージを転送</string>
     <string name="messaging_forward_cancel">転送をキャンセル</string>
     <string name="messaging_forward_gone">メッセージは削除されました。</string>
+    <string name="messaging_forward_unavailable">メッセージまたは送信先のチャットは利用できません。</string>
     <string name="messaging_forward_unfinished">そのメッセージはまだ作成中です。完了してからもう一度お試しください。</string>
 </resources>

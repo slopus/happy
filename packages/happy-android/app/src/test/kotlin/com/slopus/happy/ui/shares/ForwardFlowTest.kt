@@ -202,7 +202,7 @@ class ForwardFlowTest {
     }
 
     @Test
-    fun oneDeletedMeanwhileIsSaidAndTheWordsGo() {
+    fun oneGoneMeanwhileIsSaidAndTheWordsGo() {
         team.forwardable.clear()
         open()
         forward("Three things")
@@ -210,7 +210,7 @@ class ForwardFlowTest {
         waitFor("the bar") { exists(ChannelTags.FORWARDING) }
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("See this")
         tap(ConversationComposerTags.PRIMARY)
-        waitFor("said") { shows("The message was deleted.") }
+        waitFor("said") { shows("The message or destination chat is unavailable.") }
         assertFalse(exists(ChannelTags.FORWARDING))
         assertEquals("the comment was sent on its own", "See this", team.messages["general"]!!.last().text)
     }

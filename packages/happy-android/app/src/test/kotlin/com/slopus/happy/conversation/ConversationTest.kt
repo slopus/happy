@@ -890,13 +890,13 @@ class ConversationTest {
         assertEquals("""{"agentId":"launch","messageId":"m9"}""", agent.requests.single { it.second.endsWith("/send") }.third!!["forward"].toString())
     }
 
-    @Test fun `an agent's message that isn't found was deleted`() = runTest {
+    @Test fun `an agent's message that isn't found, or a chat that isn't, is unavailable`() = runTest {
         val agent = FakeAgent().apply { sendStatus = 404; sendRefusal = """{"error":"Not found.","code":"not_found"}""" }
         val chat = conversation(agent)
         advanceUntilIdle()
         chat.send("Look at this", forward = answer)
         advanceUntilIdle()
-        assertEquals(Problem.ForwardGone, chat.state.value.alert)
+        assertEquals(Problem.ForwardUnavailable, chat.state.value.alert)
         assertEquals("Look at this", chat.state.value.draft)
     }
 
@@ -950,6 +950,21 @@ class ConversationTest {
             advanceUntilIdle()
             assertNull(agent.requests.last { it.second.endsWith("/send") }.third!!["replyToId"])
         }
+    }
+
+    @Test fun `quoted blocks are hidden only with a forward or a reply`() {
+        fun row(metadata: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement("""{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,
+                "content":[{"type":"text","text":"Said before"},{"type":"text","text":"Yes"}],"metadata":$metadata}"""), "x")
+            val kept = Message.parse(KeptConversation.messageJson(read))!!
+            assertEquals(read.text, kept.text)
+            return ConversationRowBuilder.build(kept, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        assertEquals("a channel's mention of Happy", "Said before\nYes", row("""{"quotedBlocks":1}""").text)
+        assertEquals("Said before\nYes", row("""{"quotedBlocks":1,"replyTo":null}""").text)
+        val unreadable = row("""{"quotedBlocks":1,"replyTo":{"messageId":7}}""")
+        assertEquals("Yes", unreadable.text)
+        assertNull(unreadable.reply)
     }
 
     @Test fun `one still being written keeps the reply to send again`() = runTest {
@@ -1022,8 +1037,8 @@ class ConversationTest {
         assertEquals(1, over.original!!.embeds!!.cards.size)
     }
 
-    @Test fun `another refusal keeps the forward to send again under the same id`() = runTest {
-        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This can't be forwarded.","code":"service_message"}""" }
+    @Test fun `a refusal that is not for good keeps the forward to send again under the same id`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This can't be forwarded.","code":"conflict"}""" }
         val chat = conversation(agent)
         advanceUntilIdle()
         chat.send("", forward = budget)

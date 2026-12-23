@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Reenviando de %1$s</string>
     <string name="messaging_forward_cancel">Cancelar reenvío</string>
     <string name="messaging_forward_gone">El mensaje se eliminó.</string>
+    <string name="messaging_forward_unavailable">El mensaje o el chat de destino no está disponible.</string>
     <string name="messaging_forward_unfinished">Ese mensaje aún se está escribiendo. Inténtalo de nuevo cuando esté terminado.</string>
 </resources>

@@ -130,15 +130,19 @@ class ChannelRepliesTest {
     }
 
     @Test fun aReplyWhoseOriginalWentStaysUnsentAndGoesOutAsAnOrdinaryMessageAgain() {
+        for (code in listOf("reply_deleted", "empty", "service_message")) unanswered(code)
+    }
+
+    private fun unanswered(code: String) {
         var refuse = true
         val server = server { body ->
-            if (refuse) throw AgentApiException(409, "reply_deleted", "Gone.")
+            if (refuse) throw AgentApiException(409, code, "Gone.")
             message(body.id(), 43, "Yes")
         }
         opened(server) { feed, _, _ ->
             feed.send("Yes", emptyList(), replyToId = "m42")
             val failed = feed.until { it.pending.singleOrNull()?.failed != null }.pending.single()
-            assertEquals(ClusterMessaging.REPLY_DELETED, (failed.failed as MessagingRefusal.Conflict).code)
+            assertEquals(code, (failed.failed as MessagingRefusal.Conflict).code)
             assertEquals("Yes", failed.text)
             assertNull(failed.replyToId)
             refuse = false
@@ -360,11 +364,23 @@ class ChannelRepliesTest {
         }
     }
 
-    @Test fun anAgentsMessageThatIsNotFoundWasDeleted() {
+    @Test fun aForwardRefusedForGoodIsGoneAndLaterMessagesGo() {
+        for (code in listOf("empty", "service_message")) {
+            val server = server { body -> if ("forward" in body) throw AgentApiException(409, code, "No.") else message(body.id(), 43, "Later") }
+            opened(server) { feed, _, _ ->
+                feed.send("", emptyList(), forward = agents)
+                assertEquals(code, (withTimeout(5_000) { feed.forwardGone.first() } as MessagingRefusal.Conflict).code)
+                feed.send("Later", emptyList())
+                assertEquals("Later", feed.until { it.pending.isEmpty() && it.messages.size == 3 }.messages.last().text)
+            }
+        }
+    }
+
+    @Test fun anAgentsMessageThatIsNotFoundIsUnavailable() {
         val server = server { body -> if ("forward" in body) throw AgentApiException(404, "not_found", "Not found.") else message(body.id(), 43, "Look") }
         opened(server) { feed, _, _ ->
             feed.send("Look", emptyList(), forward = agents)
-            withTimeout(5_000) { feed.forwardGone.first() }
+            assertEquals(MessagingRefusal.NotFound, withTimeout(5_000) { feed.forwardGone.first() })
             assertEquals("Look", feed.until { it.pending.isEmpty() }.messages.last().text)
         }
     }

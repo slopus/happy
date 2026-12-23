@@ -318,6 +318,10 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         const val DELETED = "deleted"
         /** What it forwards is still being written (`409`): it can go once that is done. */
         const val UNFINISHED = "unfinished"
+        /** The codes of a reply to, or a forward of, a message that never takes one: nothing to see in it, or a service line (`409`). */
+        val NOTHING_TO_PASS_ON = setOf("empty", "service_message")
+        /** The codes of a forward an agent's folder has no room for (`409`), whose words name the limit: it can go once there is. */
+        val NO_ROOM = setOf("too_many_files", "local_full", "local_uploads_not_a_folder")
 
         /** An answer's or an event's `referencedMessages`; none from a server that sends none. */
         fun referenced(answer: JsonObject): List<ChannelMessage> = answer["referencedMessages"].arr.orEmpty().mapNotNull(ChannelMessage::parse)

@@ -5365,8 +5365,9 @@ way.
   `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
   over the composer; which message is answered is kept with the channel's
   draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
-  sent, closed or its original is deleted. `409 reply_deleted` leaves the
-  message unsent with its words and no reply, so sending again works.
+  sent, closed or its original is deleted. `409 reply_deleted`, `empty` and
+  `service_message` leave the message unsent with its words and no reply, so
+  sending again works.
 - **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
   and is never editable: a bot's or automaton's `agent.name`, else "Happy (for
   Ann)", else the person (`forwardedName`, which the bar uses too). Forward in
@@ -5380,9 +5381,9 @@ way.
   message, then the forward (`OutgoingMessage.afterId`): the forward never
   goes before its comment, and a retry repeats neither. The bar is kept with
   the chat's draft (`MessagingTextDrafts.forwards`, on disk too); a reply and
-  a forward take each other's place. `409 deleted`, or `404` for an agent's
-  message, says so and drops the forward (`ChannelFeed.forwardGone`); `409
-  unfinished` leaves it to send again. Until it is posted its files are read
+  a forward take each other's place. `409 deleted`, `empty` and
+  `service_message`, and `404` (the message or the chat it goes to), say so
+  and drop the forward (`ChannelFeed.forwardGone`); `409 unfinished` leaves it to send again. Until it is posted its files are read
   from where the original is (`ChannelView.forwardedFileSource`,
   `forwardedFile`). A picture sent alone has no bubble to hold: its tile's
   menu has Reply and Forward too (`ConversationRowActions.tileMenu`). Neither
@@ -5404,7 +5405,8 @@ way.
   the reader can write in. All this phone knows of `metadata.replyTo` is
   `RepliedMessage`: a snapshot, so the quote reads the same with the original
   held, unread or gone, and the first `blocks` of the message are never shown
-  (`Message.text` leaves them out). The one waiting is kept whole with the
+  (`Message.framing`; `quotedBlocks` alone hides nothing, a channel's mention
+  of Happy sets it too, and only stands in for a reply it can't read). The one waiting is kept whole with the
   chat's draft (`MessagingTextDrafts.answers`), made by
   `AgentForwards.answered` until the server's comes; it goes as `replyToId`,
   never with a forward. A skill goes with it, a command leaves it waiting,
@@ -5412,8 +5414,12 @@ way.
   `ConversationState.answerable`: those that can be forwarded, and one with
   something to show that already holds a tool call, though the call still
   runs (its words are final by then). `409 reply_deleted`, `service_message`
-  and `empty` leave the message unsent, answering nothing; `unfinished` keeps
-  the reply to send again. A tap on the quote goes to the original
+  and `empty` leave the message unsent, answering nothing, and what a forward
+  is refused for good with leaves its words so: `CloudSend.refused`, on disk,
+  keeps such a message from holding up those after it, as any other failed one
+  does. `unfinished` keeps the reply to send again. A forward the agent's
+  folder has no room for (`ClusterMessaging.NO_ROOM`) says the server's own
+  words and stays whole, to send again. A tap on the quote goes to the original
   (`goTo(quietly)`), and does nothing when it is gone.
 - **Swipe to reply** (`ReplySwipe`, in `ConversationTranscript`, so in every
   chat at once): a message dragged toward the start side does what its menu's

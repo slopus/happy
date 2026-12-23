@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Inoltro da %1$s</string>
     <string name="messaging_forward_cancel">Annulla inoltro</string>
     <string name="messaging_forward_gone">Il messaggio è stato eliminato.</string>
+    <string name="messaging_forward_unavailable">Il messaggio o la chat di destinazione non è disponibile.</string>
     <string name="messaging_forward_unfinished">Il messaggio è ancora in fase di scrittura. Riprova quando sarà completo.</string>
 </resources>

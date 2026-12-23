@@ -23,5 +23,6 @@
     <string name="messaging_forwarding_from">Forwarding from %1$s</string>
     <string name="messaging_forward_cancel">Cancel forward</string>
     <string name="messaging_forward_gone">The message was deleted.</string>
+    <string name="messaging_forward_unavailable">The message or destination chat is unavailable.</string>
     <string name="messaging_forward_unfinished">That message is still being written. Try again when it’s done.</string>
 </resources>

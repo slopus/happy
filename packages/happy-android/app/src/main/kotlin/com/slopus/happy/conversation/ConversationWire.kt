@@ -528,6 +528,11 @@ data class Message(
     val forwarded: ForwardedMessage? = null,
     /** The message of this conversation it answers (`metadata.replyTo`); null for none. */
     val replyTo: RepliedMessage? = null,
+    /**
+     * How many of its first blocks are the server's framing of what it forwards or answers, for the agent to read alone.
+     * `metadata.quotedBlocks` by itself hides nothing: a channel's mention of Happy sets it for context people see too.
+     */
+    val framing: Int = forwarded?.blocks ?: replyTo?.blocks ?: 0,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -549,7 +554,7 @@ data class Message(
     val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
 ) {
     /** Its words; never the framing a reply comes with, which is the agent's to read. */
-    val text: String get() = content.drop(replyTo?.blocks ?: 0).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+    val text: String get() = content.drop(if (forwarded == null) framing else 0).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
     /** The ID the computer knows this message by; null for one it sent without. */
     val serverId: String? get() = id.takeUnless { localId }
@@ -580,6 +585,13 @@ data class Message(
             )
         }
 
+        /** [Message.framing] as [metadata] says it; of a reply this phone can't read, by `quotedBlocks`. */
+        private fun framing(metadata: JsonObject?): Int {
+            ForwardedMessage.parse(metadata?.get("forwarded"))?.let { return it.blocks }
+            val replyTo = metadata?.get("replyTo")?.takeUnless { it is kotlinx.serialization.json.JsonNull } ?: return 0
+            return RepliedMessage.parse(replyTo)?.blocks ?: metadata["quotedBlocks"].num?.toInt()?.coerceAtLeast(0) ?: 0
+        }
+
         /** A message as this phone kept it, or one already checked: read as far as it goes. */
         fun parse(value: JsonElement?): Message? {
             val o = value.obj ?: return null
@@ -597,6 +609,7 @@ data class Message(
                 genUiForm = o["metadata"].obj?.get("genUiForm").obj,
                 forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
                 replyTo = RepliedMessage.parse(o["metadata"].obj?.get("replyTo")),
+                framing = framing(o["metadata"].obj),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,

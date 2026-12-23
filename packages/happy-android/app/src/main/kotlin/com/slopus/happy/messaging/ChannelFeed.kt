@@ -122,9 +122,9 @@ class ChannelFeed internal constructor(
     @Volatile private var holdRead = false
     @Volatile private var readAsked = 0L
 
-    private val gone = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    /** A forward didn't go because its original was deleted: said once, and nothing of it stays. */
-    val forwardGone: kotlinx.coroutines.flow.Flow<Unit> = gone.receiveAsFlow()
+    private val gone = kotlinx.coroutines.channels.Channel<MessagingRefusal>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A forward was refused for good, and why: said once, and nothing of it stays. */
+    val forwardGone: kotlinx.coroutines.flow.Flow<MessagingRefusal> = gone.receiveAsFlow()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { source.events.collect(::receive) }
@@ -533,14 +533,15 @@ class ChannelFeed internal constructor(
                         attempt++
                         continue
                     }
-                    // What it forwards is gone (an agent's message is deleted outright): there is nothing to send again.
-                    if (outgoing.forward != null && (refusal == MessagingRefusal.NotFound || (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED)) {
+                    val code = (refusal as? MessagingRefusal.Conflict)?.code
+                    // What it forwards can't be, now or later: there is nothing to send again.
+                    if (outgoing.forward != null && (refusal == MessagingRefusal.NotFound || code == ClusterMessaging.DELETED || code in ClusterMessaging.NOTHING_TO_PASS_ON)) {
                         discard(outgoing.id)
-                        gone.trySend(Unit)
+                        gone.trySend(refusal)
                         return@launch
                     }
-                    // Its original is gone: it keeps its words and answers nothing, so sending it again can work.
-                    val orphaned = (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
+                    // Its original is gone, or takes no reply: it keeps its words and answers nothing, so sending it again can work.
+                    val orphaned = code == ClusterMessaging.REPLY_DELETED || code in ClusterMessaging.NOTHING_TO_PASS_ON
                     state.update {
                         it.copy(pending = it.pending.map { p ->
                             when {

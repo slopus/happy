@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Weiterleiten von %1$s</string>
     <string name="messaging_forward_cancel">Weiterleiten abbrechen</string>
     <string name="messaging_forward_gone">Die Nachricht wurde gelöscht.</string>
+    <string name="messaging_forward_unavailable">Die Nachricht oder der Zielchat ist nicht verfügbar.</string>
     <string name="messaging_forward_unfinished">Diese Nachricht wird noch geschrieben. Versuche es erneut, wenn sie fertig ist.</string>
 </resources>
