@@ -144,7 +144,7 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
 @Composable
 internal fun ChannelMark(row: AgentFeedRow.Channel) {
     val icon = row.icon
-    if (icon != null) com.slopus.happy.ui.connection.AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
+    if (icon != null) com.slopus.happy.ui.connection.EntityIconMark(icon, AgentHomeSpec.mark)
     else MarkTile {
         if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = stringResource(R.string.messaging_private_channel))
         else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)

@@ -534,7 +534,7 @@ private fun EntryMark(row: AgentFeedRow) {
             is AgentFeedRow.Conversation -> ConversationMark(row, AgentHomeSpec.mark)
             is AgentFeedRow.Channel -> {
                 val icon = row.icon
-                if (icon != null) AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
+                if (icon != null) EntityIconMark(icon, AgentHomeSpec.mark)
                 else MarkTile { ink ->
                     if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, ink)
                     else Text("#", style = MessagingHomeSpec.markGlyph, color = ink, textAlign = TextAlign.Center)

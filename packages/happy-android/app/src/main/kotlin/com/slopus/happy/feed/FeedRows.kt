@@ -52,7 +52,7 @@ enum class FeedSubjectKind {
  */
 @Immutable
 sealed interface FeedFace {
-    data class Mark(val seed: String, val round: Boolean, val picture: String? = null, val thumbhash: String? = null, val happy: Boolean = false) : FeedFace
+    data class Mark(val seed: String, val round: Boolean, val picture: String? = null, val thumbhash: String? = null, val happy: Boolean = false, val icon: com.slopus.happy.agent.EntityIcon? = null) : FeedFace
     data class Tile(val kind: FeedSubjectKind, val artifactType: String? = null) : FeedFace
 }
 
@@ -322,6 +322,7 @@ object FeedRows {
             picture = icon?.path ?: if (kind == "bot" && avatar != null) "/v0/bots/${AgentClient.escape(id)}/avatar" else null,
             thumbhash = if (kind == "task") icon?.thumbhash else avatar?.string("thumbhash"),
             happy = kind == "bot" && owner.string("systemKey") == "chief_of_staff",
+            icon = icon,
         )
     }
 

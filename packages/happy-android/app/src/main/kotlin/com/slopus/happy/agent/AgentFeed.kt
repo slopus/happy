@@ -192,6 +192,8 @@ sealed interface AgentFeedRow {
         val canRename: Boolean = false,
         /** A task's [picture] is an icon of its own (happy-cluster's `avatar`), not its author's face: Remove icon is offered. */
         val ownIcon: Boolean = false,
+        /** A task's own icon, drawn as a built-in icon's tinted tile ([EntityIcon.look]) or as a picture. */
+        val icon: EntityIcon? = null,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
         /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
@@ -392,7 +394,7 @@ data class AgentFeed(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
                 seed: String? = null, happy: Boolean = false, taskId: String? = null, draft: Boolean = false,
-                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false,
+                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false, icon: EntityIcon? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
@@ -427,6 +429,7 @@ data class AgentFeed(
                     botId = botId,
                     canRename = canRename,
                     ownIcon = ownIcon,
+                    icon = icon,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
                 )
                 var delegating = false
@@ -510,7 +513,7 @@ data class AgentFeed(
                     agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
-                    taskId = id, ownIcon = icon != null,
+                    taskId = id, ownIcon = icon != null, icon = icon,
                     draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                     mentions = id?.let(taskMentions::get) ?: 0,
                 )

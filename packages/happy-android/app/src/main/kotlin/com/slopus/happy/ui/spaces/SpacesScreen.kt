@@ -67,7 +67,7 @@ internal fun SpaceCard(result: SpaceResult, open: (SpaceResult) -> Unit, modifie
 @Composable
 internal fun SpaceTile(space: Space) {
     val icon = space.icon
-    if (icon != null) AgentPicture(icon.path, icon.thumbhash, CardListSpec.tile, CardListSpec.tileRadius)
+    if (icon != null) com.slopus.happy.ui.connection.EntityIconMark(icon, CardListSpec.tile, CardListSpec.tileRadius)
     else CardTile(Ionicon.LayersOutline, if (space.previewOnly) RowTile.Indigo else RowTile.Blue)
 }
 

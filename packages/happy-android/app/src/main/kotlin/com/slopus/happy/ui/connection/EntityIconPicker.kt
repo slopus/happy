@@ -177,8 +177,8 @@ internal fun EntityIconPickerForm(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(EntityIconPickerSpec.preview).testTag(EntityIconPickerTags.PREVIEW)) {
-                val shown = look?.let { it.path to null } ?: target.icon?.let { it.path to it.thumbhash }
-                if (shown != null) AgentPicture(shown.first, shown.second, Modifier.size(EntityIconPickerSpec.preview), RoundedCornerShape(EntityIconPickerSpec.previewRadius), background = Color.Transparent)
+                val shown = look?.let { EntityIcon(it.path, null, it) } ?: target.icon
+                if (shown != null) EntityIconMark(shown, EntityIconPickerSpec.preview, EntityIconPickerSpec.previewRadius)
                 else Box(Modifier.size(EntityIconPickerSpec.preview).clip(RoundedCornerShape(EntityIconPickerSpec.previewRadius)).background(colors.surfaceHigh))
             }
             HappyTextField(

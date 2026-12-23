@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.sp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.EntityIcon
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.ui.messaging.ChannelHomeRow
 import com.slopus.happy.ui.messaging.DirectMessageHomeRow
@@ -267,7 +268,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         is AgentFeedRow.Feed -> TileMark(Octicon.Pulse, RowTile.Red)
         is AgentFeedRow.Inbox -> TileMark(Ionicon.FileTrayOutline, RowTile.Blue)
         AgentFeedRow.Artifacts -> TileMark(Ionicon.DocumentTextOutline, RowTile.Purple)
-        is AgentFeedRow.OpenSpace -> row.icon?.let { AgentPicture(it.path, it.thumbhash, AgentHomeSpec.mark) } ?: TileMark(Ionicon.LayersOutline, RowTile.Blue)
+        is AgentFeedRow.OpenSpace -> row.icon?.let { EntityIconMark(it, AgentHomeSpec.mark) } ?: TileMark(Ionicon.LayersOutline, RowTile.Blue)
         AgentFeedRow.Plugins -> TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange)
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
         AgentFeedRow.Automations -> TileMark(Ionicon.FlashOutline, RowTile.Orange)
@@ -338,12 +339,40 @@ val LocalSubtasksHighlighted = compositionLocalOf { false }
 @Composable
 internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
     val picture = row.picture
+    val icon = row.icon
     when {
+        icon != null -> EntityIconMark(icon, size, radius)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
         row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
     }
 }
+
+/**
+ * A task's, Space's or channel's own icon at [size]. A built-in icon ([EntityIcon.look]) is a mark of
+ * its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the icon's colour at
+ * 14% (22% dark), and the server's PNG inset at two thirds of the side (20 in a 30 tile), the same
+ * proportion in rows, tiles and headers. The tile is its placeholder; no ThumbHash. A picture fills
+ * its tile over its ThumbHash, as any picture the agent serves.
+ */
+@Composable
+internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+    val look = icon.look ?: return AgentPicture(icon.path, icon.thumbhash, size, radius)
+    val dark = HappyTheme.colors.dark
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(radius)).background(entityIconTint(look.color).copy(alpha = if (dark) 0.22f else 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        AgentPicture(icon.path, null, Modifier.size(size * ENTITY_ICON_INK), RoundedCornerShape(0.dp), background = Color.Transparent)
+    }
+}
+
+/** A built-in icon's ink: two thirds of its tile's side. */
+internal const val ENTITY_ICON_INK = 2f / 3f
+
+/** A built-in icon's colour as the server wrote it, `#rrggbb`. */
+internal fun entityIconTint(hex: String): Color =
+    hex.removePrefix("#").takeIf { hex.length == 7 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color.Gray
 
 /** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [picture], else its own. */
 internal fun chiefFace(picture: String?, thumbhash: String?): @Composable (Dp) -> Unit = { size ->
