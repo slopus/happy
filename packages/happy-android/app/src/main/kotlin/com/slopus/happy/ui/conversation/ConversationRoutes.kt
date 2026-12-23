@@ -266,6 +266,10 @@ internal fun AgentSession.conversationRequest(agentId: String? = null): AgentReq
         else if (method == "GET" && agentId != null && (path.endsWith("/bootstrap") || "/messages?" in path)) {
             readChat(agentId) { client.send(method, path, body, category = category) }
         }
+        else if (agentId != null && cloudOutbox != null && method == "POST" && (path.endsWith("/send") || path == "/v0/tasks" || path == "/v0/bots")) {
+            val generation = chatGeneration
+            client.send(method, path, body, category = category, onAsked = { checkChatWrite(generation) })
+        }
         else client.send(method, path, body, category = category)
     } catch (e: AgentApiException) {
         throw ConversationApiException(e.status, e.code, e.message, e.body as? kotlinx.serialization.json.JsonObject)
@@ -305,62 +309,66 @@ internal fun AgentSession.makeConversation(
     /** A new chat is made at once as a draft task ([Conversation]'s `draftTask`). */
     draftTask: Boolean = false,
     created: () -> Unit = {},
-): Conversation = Conversation(
-    api = ConversationApi(
-        bytesRequest = conversationBytesRequest(), request = conversationRequest(agentId), cloud = client.cloud, fileRequest = conversationFileRequest(),
-        sendingDevice = { client.environment.sendingDeviceId },
-        mentions = { client.conversationFeatures.value.mentions },
-    ),
-    signals = events.signalsFor(agentId, { event -> chatNeedsResync(agentId, event.data.string("cursor")) }),
-    initialRead = { takeChatRead(agentId) },
-    // No screen's or call's: a send or draft save in flight finishes after they go.
-    scope = if (cloudOutbox != null) conversationScope else CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    outbox = cloudOutbox,
-    cloudMetrics = cloudMetrics,
-    deliveryPhase = phase.takeIf { cloudOutbox != null },
-    agentId = agentId,
-    newTask = newTask,
-    initialDraft = initialDraft,
-    // The row that was tapped already had a name: the bar has it from the first frame.
-    knownTitle = feed.value.title(agentId),
-    initialChoice = initialChoice,
-    makesBots = makesBots,
-    draftTask = draftTask,
-    privateTasks = { privateTasksAvailable.value },
-    onTaskCreated = { answer ->
-        created()
-        answer["task"].obj?.let { upsertTask(it, answer["membership"].obj) }
-        answer["bot"].obj?.let(::upsertBot)
-    },
-    keeper = conversationKeeper(agentId),
-    typesetter = typesetter,
-    read = ::markRead,
-    references = references,
-    hasSettingsPage = settingsPages(),
-    cloudFiles = client.cloud,
-    attachmentRoute = attachmentRoute,
-    keepAttachment = { id, file -> media?.store?.keep(com.slopus.happy.conversation.KeptMedia.attachmentId(agentId, id), file) },
-    here = ::isHere,
-    preferences = modelPreferences,
-    onStarted = ::recordStart,
-    onStickerGone = stickers::refresh,
-    address = { ChatAddress.of(catalog.value, agentId) },
-    // The conversation's account, whichever is on screen when it sends.
-    record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
-    grouped = toolCallsGrouped,
-    thinking = thinkingShown,
-    partials = { client.messagePartials },
-    self = { catalog.value.userId },
-    sent = {
-        onUserMessage()
-        sentToAgents.tryEmit(agentId)
-        clearPushes(agentId, emptyList())
-    },
-    // An automaton's shows its replies alone from the first row; one found out later is switched by its screen.
-    initialDisplay = if (newTask == null && automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found) com.slopus.happy.conversation.TranscriptDisplay.AutomatonReplies
-        else com.slopus.happy.conversation.TranscriptDisplay.Full,
-    automaton = { automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found },
-)
+): Conversation {
+    val history = ChatReader(agentId)
+    return Conversation(
+        api = ConversationApi(
+            bytesRequest = conversationBytesRequest(), request = conversationRequest(agentId), cloud = client.cloud, fileRequest = conversationFileRequest(),
+            sendingDevice = { client.environment.sendingDeviceId },
+            mentions = { client.conversationFeatures.value.mentions },
+        ),
+        signals = events.signalsFor(agentId, history::needsResync),
+        initialRead = history::take,
+        // No screen's or call's: a send or draft save in flight finishes after they go.
+        scope = if (cloudOutbox != null) conversationScope else CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        outbox = cloudOutbox,
+        cloudMetrics = cloudMetrics,
+        deliveryPhase = phase.takeIf { cloudOutbox != null },
+        deliveryGeneration = { chatGeneration },
+        agentId = agentId,
+        newTask = newTask,
+        initialDraft = initialDraft,
+        // The row that was tapped already had a name: the bar has it from the first frame.
+        knownTitle = feed.value.title(agentId),
+        initialChoice = initialChoice,
+        makesBots = makesBots,
+        draftTask = draftTask,
+        privateTasks = { privateTasksAvailable.value },
+        onTaskCreated = { answer ->
+            created()
+            answer["task"].obj?.let { upsertTask(it, answer["membership"].obj) }
+            answer["bot"].obj?.let(::upsertBot)
+        },
+        keeper = conversationKeeper(agentId),
+        typesetter = typesetter,
+        read = ::markRead,
+        references = references,
+        hasSettingsPage = settingsPages(),
+        cloudFiles = client.cloud,
+        attachmentRoute = attachmentRoute,
+        keepAttachment = { id, file -> media?.store?.keep(com.slopus.happy.conversation.KeptMedia.attachmentId(agentId, id), file) },
+        here = ::isHere,
+        preferences = modelPreferences,
+        onStarted = ::recordStart,
+        onStickerGone = stickers::refresh,
+        address = { ChatAddress.of(catalog.value, agentId) },
+        // The conversation's account, whichever is on screen when it sends.
+        record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
+        grouped = toolCallsGrouped,
+        thinking = thinkingShown,
+        partials = { client.messagePartials },
+        self = { catalog.value.userId },
+        sent = {
+            onUserMessage()
+            sentToAgents.tryEmit(agentId)
+            clearPushes(agentId, emptyList())
+        },
+        // An automaton's shows its replies alone from the first row; one found out later is switched by its screen.
+        initialDisplay = if (newTask == null && automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found) com.slopus.happy.conversation.TranscriptDisplay.AutomatonReplies
+            else com.slopus.happy.conversation.TranscriptDisplay.Full,
+        automaton = { automatonLookupNow(agentId) is com.slopus.happy.automata.AutomatonLookup.Found },
+    )
+}
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */
 internal fun AgentSession.settingsPages(): (String) -> Boolean {

@@ -14,6 +14,8 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.agentTransport
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.conversation.AccountUsage
+import com.slopus.happy.conversation.Bootstrap
+import com.slopus.happy.conversation.MessagesPage
 import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsAccounts
@@ -215,12 +217,15 @@ class AgentSession internal constructor(
     @Volatile private var resumeAllowed = false
     private var bootstrapConfig: JsonObject? = null
     private val configLock = Mutex()
-    private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<com.slopus.happy.conversation.Bootstrap, com.slopus.happy.conversation.MessagesPage>>>, val asked: List<Deferred<Unit>>, var taken: Boolean = false) {
-        var cursor: String? = null
-        var helloSeen = false
+    private class ChatRead(val agentId: String, val result: Deferred<Result<Pair<Bootstrap, MessagesPage>>>, val asked: List<Deferred<Unit>>) {
+        var takenBy: ChatReader? = null
+        var hello: AgentEvent? = null
     }
     private val chatLock = Any()
     private var chatRead: ChatRead? = null
+    private var chatHello: AgentEvent? = null
+    @Volatile internal var chatGeneration = 0L
+        private set
     private var chatScope: CoroutineScope? = null
     // Ordering only. An inactive session must never hold a conversation's own reads.
     private val chatStarting = MutableStateFlow(initiallyActive)
@@ -307,28 +312,73 @@ class AgentSession internal constructor(
         healthReady = null
     }
 
-    suspend fun takeChatRead(agentId: String): Pair<com.slopus.happy.conversation.Bootstrap, com.slopus.happy.conversation.MessagesPage>? {
-        checkChatAllowed()
-        chatStarting.first { !it }
-        checkChatAllowed()
-        val read = synchronized(chatLock) { chatRead?.takeIf { it.agentId == agentId && !it.taken }?.also { it.taken = true } } ?: return null
-        return try { read.result.await().getOrThrow().also { (bootstrap, messages) ->
-            synchronized(chatLock) { read.cursor = if (bootstrap.cursor != null && messages.cursor != null) minOf(bootstrap.cursor, messages.cursor) else null }
-        } }
-        catch (error: CancellationException) {
-            // The engine can pause while this independently held conversation still wants history.
-            currentCoroutineContext().ensureActive()
-            checkChatAllowed()
-            null
-        }
+    // Record the boundary before Verified wakes delivery, even when the chat isn't collecting yet.
+    private fun noteChatHello(event: AgentEvent) = synchronized(chatLock) {
+        chatHello = event
+        chatGeneration++
+        val read = chatRead ?: return@synchronized
+        val hello = AgentHello.of(event)
+        if (read.hello != null || hello.gap || hello.cursor.isNullOrBlank()) chatRead = null
+        else read.hello = event
     }
 
-    fun chatNeedsResync(agentId: String, streamStart: String?): Boolean = synchronized(chatLock) {
-        val read = chatRead?.takeIf { it.agentId == agentId } ?: return@synchronized true
-        val firstHello = !read.helloSeen
-        read.helloSeen = true
-        // Only this opening's successfully delivered read can suppress its hello, with proven coverage.
-        !(firstHello && streamStart != null && read.cursor?.let { streamStart <= it } == true)
+    /** Recheck after resolving the transport and on each OAuth retry, just before sending. */
+    internal fun checkChatWrite(generation: Long) {
+        checkSessionAllowed()
+        if (phase.value != SyncPhase.Verified || generation != chatGeneration) throw CancellationException("Chat link changed")
+    }
+
+    /** One conversation's claim. Only its own read can stand in for this exact opening hello. */
+    internal inner class ChatReader(private val agentId: String) {
+        private var startedAfter: AgentEvent? = null
+        private var waiting = false
+        private var through: String? = null
+
+        fun needsResync(event: AgentEvent): Boolean = synchronized(chatLock) {
+            // A read started by delivery after verification is already catching up this hello.
+            if (startedAfter === event) return@synchronized false
+            val read = chatRead?.takeIf { it.takenBy === this && it.hello === event } ?: return@synchronized true
+            // An in-flight claim checks both cursors on return, falling back to an ordinary read.
+            !waiting && !covers(read)
+        }
+
+        private fun covers(read: ChatRead): Boolean {
+            val start = read.hello?.data?.string("cursor") ?: return false
+            return through?.let { start <= it } == true
+        }
+
+        suspend fun take(): Pair<Bootstrap, MessagesPage>? {
+            checkChatAllowed()
+            chatStarting.first { !it }
+            checkChatAllowed()
+            val read = synchronized(chatLock) {
+                startedAfter = chatHello
+                through = null
+                chatRead?.takeIf { it.agentId == agentId && it.takenBy == null && chatScope != null && openChat() == agentId }
+                    ?.also { it.takenBy = this; waiting = true }
+            } ?: return null
+            try {
+                val result = read.result.await()
+                checkChatAllowed()
+                return synchronized(chatLock) {
+                    if (chatRead !== read || chatScope == null || openChat() != agentId) return@synchronized null
+                    result.getOrNull()?.let { (bootstrap, page) ->
+                        if (bootstrap.cursor != null && page.cursor != null) through = minOf(bootstrap.cursor, page.cursor)
+                    }
+                    if (read.hello != null && !covers(read)) {
+                        startedAfter = read.hello
+                        null
+                    } else result.getOrThrow()
+                }
+            } catch (error: CancellationException) {
+                // The engine can pause while this independently held conversation still wants history.
+                currentCoroutineContext().ensureActive()
+                checkChatAllowed()
+                return null
+            } finally {
+                synchronized(chatLock) { waiting = false }
+            }
+        }
     }
 
     suspend fun configuration(): com.slopus.happy.connection.TransportResponse {
@@ -2113,6 +2163,7 @@ class AgentSession internal constructor(
                         if (replace) readSnapshot()
                         // A background or path change can revoke the delivery gate during a read.
                         currentCoroutineContext().ensureActive()
+                        noteChatHello(event)
                         if (!phaseState.compareAndSet(SyncPhase.P0Live, SyncPhase.Verified)) {
                             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
                         }
