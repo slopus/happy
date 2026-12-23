@@ -43,7 +43,7 @@ enum ClusterShares {
 
     /// Each card's link, as written in the message, and what the server
     /// says it names (`kind: "happy"`).
-    static let cards: [String: (url: String, happy: [String: Any])] = [
+    static var cards: [String: (url: String, happy: [String: Any])] { [
         "task": ("\(web)/agents/\(task)", happy("agent", "Fix login crash", "Task · Working", role: "task", status: "working")),
         "bot": ("\(web)/agents/\(bot)", happy("agent", "Release Bot", "Bot · Idle", role: "bot", status: "idle", image: "/v0/bots/release/avatar")),
         "channel": ("\(web)/surfaces/general", happy("channel", "#general", "Channel · 14 members")),
@@ -58,7 +58,7 @@ enum ClusterShares {
         "settings": ("\(web)/settings/members", happy("settings", "Members", "Settings")),
         "no-access": ("\(web)/agents/a-hidden", ["type": "agent", "access": false, "title": NSNull(), "subtitle": NSNull(), "agentRole": NSNull(),
                                                    "status": NSNull(), "image": NSNull(), "snippet": NSNull()]),
-    ]
+    ] }
 
     private static func happy(_ type: String, _ title: String, _ subtitle: String, role: String? = nil, status: String? = nil,
                               snippet: String? = nil, image: String? = nil) -> [String: Any] {
@@ -92,13 +92,16 @@ enum ClusterShares {
         switch route {
         case "/v0/bootstrap/desktop": return ok(bootstrap)
         case "/v0/health": return ok(["ready": true, "capabilities": capabilities])
+        case "/v0/config":
+            return raw(#"{"config":{"defaults":{"providerId":"claude-code","modelId":"anthropic/opus-5","effort":"high","permissionMode":"auto"},"models":{"anthropic/opus-5":{"name":"Opus 5","efforts":["low","medium","high"],"defaultEffort":"high","serviceTiers":[]}},"providers":{"claude-code":{"name":"Claude","type":"claude","enabled":true,"models":[{"id":"anthropic/opus-5","enabled":true}]}}}}"#)
         case "/v0/members":
             return ok(["members": people.map { ["accountId": $0.id, "userId": $0.id, "name": $0.name, "owner": $0.id == "steve", "teams": [] as [String]] }])
         case "/v0/users": return ok(["users": users])
         case "/v0/users/ann/profile", "/v0/users/steve/profile":
             let ann = route.contains("ann")
-            return ok(["user": ["id": ann ? "ann" : "steve", "name": ann ? "Ann Lee" : "Steve", "role": ann ? "Admin" : NSNull()],
-                       "stats": ["tasks": ["total": 12, "active": 2], "activeDays": 18, "lastActivityAt": now - 600_000], "recentTasks": [] as [Any]])
+            let user: [String: Any] = ["id": ann ? "ann" : "steve", "name": ann ? "Ann Lee" : "Steve", "role": ann ? "Admin" : NSNull()]
+            let stats: [String: Any] = ["tasks": ["total": 12, "active": 2], "activeDays": 18, "lastActivityAt": now - 600_000]
+            return ok(["user": user, "stats": stats, "recentTasks": [] as [Any]] as [String: Any])
         case "/v0/users/ann/photo": return png([.systemPink, .systemOrange])
         case "/v0/bots/release/avatar": return png([.systemPurple, .systemTeal])
         case "/v0/artifacts/\(artifact)/cover": return png([.systemBlue, .systemIndigo], CGSize(width: 512, height: 360))

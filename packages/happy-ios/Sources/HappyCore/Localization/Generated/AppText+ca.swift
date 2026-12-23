@@ -6613,6 +6613,7 @@ extension CatalanText {
         "Elimina \(name)"
     }
     public var native_shares_copyLink: String { "Copia l’enllaç" }
+    public var native_shares_access: String { "Persones amb accés…" }
     public var native_shares_sendTo: String { "Envia a…" }
     public var native_shares_fileGoneTitle: String { "No es pot obrir el fitxer" }
     public var native_shares_fileGone: String { "Aquest fitxer ja no és a la caixa forta o no el pots obrir." }

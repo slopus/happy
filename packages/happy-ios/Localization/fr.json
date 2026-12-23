@@ -4611,6 +4611,7 @@
   "native.share.tryAgain": "Réessayer",
   "native.share.remove": "Retirer ${name}",
   "native.shares.copyLink": "Copier le lien",
+  "native.shares.access": "Personnes ayant accès…",
   "native.shares.sendTo": "Envoyer à…",
   "native.shares.fileGoneTitle": "Impossible d’ouvrir le fichier",
   "native.shares.fileGone": "Ce fichier n’est plus dans le coffre, ou vous ne pouvez pas l’ouvrir.",

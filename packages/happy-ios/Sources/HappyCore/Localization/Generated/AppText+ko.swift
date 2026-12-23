@@ -6613,6 +6613,7 @@ extension KoreanText {
         "\(name) 제거"
     }
     public var native_shares_copyLink: String { "링크 복사" }
+    public var native_shares_access: String { "액세스 권한이 있는 사람…" }
     public var native_shares_sendTo: String { "보내기…" }
     public var native_shares_fileGoneTitle: String { "파일을 열 수 없음" }
     public var native_shares_fileGone: String { "이 파일이 더 이상 보관함에 없거나 열 수 없습니다." }

@@ -6613,6 +6613,7 @@ extension GermanText {
         "\(name) entfernen"
     }
     public var native_shares_copyLink: String { "Link kopieren" }
+    public var native_shares_access: String { "Personen mit Zugriff…" }
     public var native_shares_sendTo: String { "Senden an…" }
     public var native_shares_fileGoneTitle: String { "Datei kann nicht geöffnet werden" }
     public var native_shares_fileGone: String { "Diese Datei ist nicht mehr im Tresor, oder du kannst sie nicht öffnen." }

@@ -4600,6 +4600,7 @@
   "native.share.tryAgain": "Tentar novamente",
   "native.share.remove": "Remover ${name}",
   "native.shares.copyLink": "Copiar link",
+  "native.shares.access": "Pessoas com acesso…",
   "native.shares.sendTo": "Enviar para…",
   "native.shares.fileGoneTitle": "Não foi possível abrir o arquivo",
   "native.shares.fileGone": "Este arquivo não está mais no cofre ou você não pode abri-lo.",

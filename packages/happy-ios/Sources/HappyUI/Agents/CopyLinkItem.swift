@@ -30,10 +30,13 @@ enum CopyLinkItem {
         return reference.kind == .artifact ? Strings.InstanceLinks.copyLink(to: "artifact") : Strings.InstanceLinks.copyLink
     }
 
-    static func copy(_ link: String) {
+    /// `said`: "Link copied" shows a moment too (Share's Copy link, whose
+    /// menu shows no link).
+    static func copy(_ link: String, said: Bool = false) {
         UIPasteboard.general.string = link
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        UIAccessibility.post(notification: .announcement, argument: Strings.InstanceLinks.copied)
+        if said { CopiedPill.show(Strings.InstanceLinks.copied) }
+        else { UIAccessibility.post(notification: .announcement, argument: Strings.InstanceLinks.copied) }
     }
 
     /// The bar's button.
@@ -59,6 +62,46 @@ enum CopyLinkItem {
     static func message(_ message: HappyLink.Message, in session: Session) -> MenuItem? {
         guard let link = link(.message(message), in: session) ?? HappyLink(.message(message)).url else { return nil }
         return MenuItem(title: Strings.InstanceLinks.copyMessageLink, icon: "link-outline") { copy(link) }
+    }
+}
+/// A pill low on the key window saying what was just done, gone after a
+/// moment; it takes no touches.
+@MainActor
+enum CopiedPill {
+    private static weak var shown: UILabel?
+
+    static func show(_ text: String) {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        shown?.removeFromSuperview()
+        let pill = PaddedLabel()
+        pill.text = text
+        pill.font = .preferredFont(forTextStyle: .subheadline)
+        pill.adjustsFontForContentSizeCategory = true
+        pill.textColor = .systemBackground
+        pill.backgroundColor = UIColor.label.withAlphaComponent(0.88)
+        pill.layer.cornerCurve = .continuous
+        pill.clipsToBounds = true
+        pill.isUserInteractionEnabled = false
+        pill.accessibilityIdentifier = "copied-pill"
+        let size = pill.sizeThatFits(CGSize(width: window.bounds.width - 48, height: .greatestFiniteMagnitude))
+        pill.frame = CGRect(x: (window.bounds.width - size.width) / 2, y: window.bounds.height - window.safeAreaInsets.bottom - size.height - 96,
+                            width: size.width, height: size.height)
+        pill.layer.cornerRadius = size.height / 2
+        pill.alpha = 0
+        window.addSubview(pill)
+        shown = pill
+        UIAccessibility.post(notification: .announcement, argument: text)
+        UIView.animate(withDuration: 0.2) { pill.alpha = 1 }
+        UIView.animate(withDuration: 0.3, delay: 1.4, options: []) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
+    }
+
+    private final class PaddedLabel: UILabel {
+        private let inset = UIEdgeInsets(top: 10, left: 18, bottom: 10, right: 18)
+        override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: inset)) }
+        override func sizeThatFits(_ size: CGSize) -> CGSize {
+            let fit = super.sizeThatFits(CGSize(width: size.width - inset.left - inset.right, height: size.height))
+            return CGSize(width: ceil(fit.width) + inset.left + inset.right, height: ceil(fit.height) + inset.top + inset.bottom)
+        }
     }
 }
 #endif

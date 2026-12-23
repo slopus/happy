@@ -4590,6 +4590,7 @@
   "native.share.tryAgain": "Torna-ho a provar",
   "native.share.remove": "Elimina ${name}",
   "native.shares.copyLink": "Copia l’enllaç",
+  "native.shares.access": "Persones amb accés…",
   "native.shares.sendTo": "Envia a…",
   "native.shares.fileGoneTitle": "No es pot obrir el fitxer",
   "native.shares.fileGone": "Aquest fitxer ja no és a la caixa forta o no el pots obrir.",

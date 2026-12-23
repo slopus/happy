@@ -4511,6 +4511,7 @@
   "native.share.tryAgain": "Erneut versuchen",
   "native.share.remove": "${name} entfernen",
   "native.shares.copyLink": "Link kopieren",
+  "native.shares.access": "Personen mit Zugriff…",
   "native.shares.sendTo": "Senden an…",
   "native.shares.fileGoneTitle": "Datei kann nicht geöffnet werden",
   "native.shares.fileGone": "Diese Datei ist nicht mehr im Tresor, oder du kannst sie nicht öffnen.",

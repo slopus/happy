@@ -956,7 +956,7 @@ final class GroupedHomeHarness {
                 }
             }
             // `-openShare sheet|sendTo|sendToTask`: the crash task's Share
-            // sheet over home; or Landing page copy's Send to… picker, and
+            // menu's items over home; or Landing page copy's Send to… picker, and
             // with `sendToTask` Fix login crash then chosen there, its
             // draft holding words already (Share anything's screenshots).
             if let index = arguments.firstIndex(of: "-openShare"), arguments.indices.contains(index + 1) {
@@ -964,8 +964,13 @@ final class GroupedHomeHarness {
                 if let session = Session.session(for: connection.id, context: context), let top = navigation.topViewController {
                     switch arguments[index + 1] {
                     case "sheet":
+                        // The task's Share menu, as its header's button opens it.
                         let subject = ShareSubject(.reference(.init(kind: .agent, id: "crash-agent")), as: .task, title: "Fix login crash")
-                        ShareActions.sheet(subject, session: session, from: top)
+                        let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+                        for item in ShareActions.menuItems(subject, session: session, from: top) {
+                            menu.addAction(UIAlertAction(title: item.title, style: .default) { _ in item.run() })
+                        }
+                        top.present(menu, animated: true)
                     default:
                         let subject = ShareSubject(.reference(.init(kind: .agent, id: "landing-agent")), as: .task, title: "Landing page copy")
                         guard let link = ShareActions.link(subject, session: session) else { break }
