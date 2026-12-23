@@ -108,6 +108,13 @@ extension References {
                     return card(L.native_happyCards_artifact, Self.trimmed(title), type.isEmpty ? nil : type.capitalized)
                 }
                 return noAccess(L.native_happyCards_surface)
+            case .channel:
+                let kind = L.native_happyCards_channel
+                if let channel = chats[named.id], !channel.isDM {
+                    return card(kind, "# " + Self.trimmed(channel.name), channel.memberCount.map { L.native_happyCards_members(count: $0) })
+                }
+                guard let name = channels[named.id].map(Self.trimmed), !name.isEmpty else { return noAccess(kind) }
+                return card(kind, "# " + name)
             case .workspace, .project, .service:
                 return nil
             }
