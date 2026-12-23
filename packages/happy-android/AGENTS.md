@@ -4181,6 +4181,51 @@ the wire and state, `ui/viewers/` the slot; words are
   runs two people's sessions against a real team-mode daemon when
   `HAPPY_VIEWERS_ENV` names the JSON happy-agent's live fixture writes.
 
+### Client tools
+
+Agents acting in the person's own app: see what is on screen, open a link,
+switch tab, add to a draft, open a web page. The contract is happy-cluster's
+`docs/client-tools.md`; change it there first. `clienttools/` is the wire,
+store and registry, `ui/clienttools/` the screens' side, the prompt and
+Settings' page; words are `strings_client_tools.xml` in every locale. The
+voice call's `CallTool`s are another feature.
+
+- **A new tool is one entry** in `ClientToolRegistry.tools`: name,
+  description, schema and reader (`ClientToolInput`), effect, confirmation,
+  time limit, its words (`label`, `ask`, `note`, `details`) and `run`, over
+  what `ClientToolsScreen` can do. Every tool needs its `ask`: an unattended
+  run is asked about whatever it calls. No tool sends a message, approves a
+  permission, answers a question, reads a secret or changes a setting. Schemas
+  hold no `$ref`s, `unevaluated…` or look-arounds: one refuses the whole
+  registration.
+- **Store** (`ClientTools`, one per `AgentSession`): one owner coroutine,
+  as `Viewers`. It registers after every hello, 250 ms after what is offered
+  changes, and every 60 s; nothing without `capabilities.clientTools`. A 404
+  or 409 waits for the next of those.
+- **When there are tools:** while a stack is on screen to act on
+  (`ClientToolsEffect`): the activity started, the connection usable and its
+  onboarding not over home. Else the list is empty. Behind another app or
+  locked, the live link itself is closed (`AppGraph.setForeground`), so the
+  registration ends with its stream. The effect hears the lifecycle itself,
+  as a stopped activity composes nothing. `active` is resumed.
+- **A call** posts `received`, `confirming` where the person is asked (at
+  once, also behind another prompt), then `running`, and acts only on its
+  204, on the main thread. `ClientToolLedger` holds the call IDs this process
+  has seen and their answers, so a listed or repeated call is ignored, or
+  answered again when its answer was lost. What a call has left to say
+  outlives the stream: opening a web page puts the app behind the browser.
+- **Asked** when the call says `confirm` or the tool is always confirmed.
+  Always allow (`ClientToolAllowances`, on this phone, per connection and
+  tool) passes over it for attended runs alone.
+- **Prompt** (`ClientToolPromptDialog`): the app's words for the question;
+  the conversation's title and the arguments in boxes, whole. Its buttons
+  take no tap for the first 500 ms. It isn't a `TrackOverlay`, as a link from
+  outside puts those away, which would answer Don't allow for the person.
+- **Fixture:** `AutomataAppActivity --es app.tool open_web_page --es
+  app.arguments '{"url":"https://example.com"}'` has the in-memory server
+  call a tool (`ClientToolsAppServer`); answers are logged as
+  `ClientToolsFixture`. `ClientToolsFlowTest` runs the whole app over it.
+
 ### Documents, todo lists and calendars are artifacts
 
 happy-agent API.md, "Collaborative artifacts" (desktop 52d4dab55): a
