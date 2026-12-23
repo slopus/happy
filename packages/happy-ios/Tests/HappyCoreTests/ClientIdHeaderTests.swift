@@ -169,6 +169,7 @@ final class ClientIdHeaderTests: XCTestCase {
         let server = NamingServer(capable: true)
         let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in server })
         await manager.setForeground(false)
+        manager.environment = UserEnvironmentSource(deviceId: { "device-1" }, current: { .current(kind: .phone) })
         let account = try await manager.add(
             AgentConnectionCredentials(address: "tcAddress", port: 24781, deviceID: "device", deviceToken: CanonicalBase64URL.encode(Data(repeating: 7, count: 32))), name: "Mac")
         let client = try XCTUnwrap(manager.agentClient(for: account.id))
@@ -176,6 +177,8 @@ final class ClientIdHeaderTests: XCTestCase {
         try await client.sendMessage("a1", id: "m1", text: "Hi", images: [], mode: Self.mode)
         let heard = await server.last("/v0/agents/a1/send")
         XCTAssertEqual(heard?.clientId, ClientToolsStore.processClientId)
+        // Nothing was reported or registered yet: the device is what the agent finds the app by.
+        XCTAssertEqual(heard?.body?["deviceId"], .string("device-1"))
         // Its recorder is still found under the name.
         XCTAssertNotNil(client.metrics)
     }

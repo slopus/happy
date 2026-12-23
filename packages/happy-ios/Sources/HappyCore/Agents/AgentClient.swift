@@ -39,7 +39,7 @@ public final class AgentClient: Sendable {
     /// How the artifact pages read through it ask to be shown.
     public let pageModes = ArtifactPageModes()
     /// Whether the computer takes this device's environment, and what it was last told.
-    public let environment = UserEnvironmentReports()
+    public let environment: UserEnvironmentReports
     /// Whether the computer was lately found without attachments.
     public let attachmentSupport = AttachmentSupport()
     /// What the computer serves, as its account's bootstrap says.
@@ -62,11 +62,14 @@ public final class AgentClient: Sendable {
 
     /// `clientId` names the process whose tools the server may call
     /// (`ClientIdTransport`): the app's own clients have it, the share
-    /// extension, which registers none, doesn't.
-    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard, clientId: String? = nil) {
+    /// extension, which registers none, doesn't. `device` reads this
+    /// device's id, for a message sent before its environment is told.
+    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard, clientId: String? = nil,
+         device: (@Sendable () -> String?)? = nil) {
         self.eventLiveness = eventLiveness
         let servedHealth = ServedHealth()
         self.servedHealth = servedHealth
+        environment = UserEnvironmentReports(health: servedHealth, device: device)
         self.transport = clientId.map { ClientIdTransport(base: transport, clientId: $0, health: servedHealth) } ?? transport
         self.token = token
         self.signsIn = signsIn
@@ -1002,7 +1005,8 @@ extension AgentConnections {
     public func agentClient(for accountID: String, startup: StartupLink? = nil) -> AgentClient? {
         guard let credential = credential(for: accountID) else { return nil }
         let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil,
-                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard, clientId: ClientToolsStore.processClientId)
+                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard, clientId: ClientToolsStore.processClientId,
+                                 device: environment?.deviceId)
         client.pushClears.listen { [weak self] agentId, notificationIds in
             Task { @MainActor in self?.pushesCleared(on: accountID, agentId: agentId, notificationIds: notificationIds) }
         }

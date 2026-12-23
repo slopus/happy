@@ -12,7 +12,8 @@ import XCTest
 /// `{"tree": "<name>"}` (the accessibility tree, as a missing element writes it too),
 /// `{"swipe": "up" | "down" | "left" | "right"}`, `{"run": "<shell line>"}` (written to
 /// `<out>/pending` and waited for: the host runs it and removes the file),
-/// `{"background": "<shell line>"}` (the app away while the host runs it, then back), and
+/// `{"background": "<shell line>"}` (the app away while the host runs it, then back),
+/// `{"relaunch": "<shell line>"}` (the app ended while the host runs it, then launched anew), and
 /// `{"record": "start" | "stop"}` (the host records the screen while `<out>/recording` exists).
 /// Unset, the test is skipped: it is a tool, not part of the suite.
 @MainActor
@@ -77,6 +78,11 @@ final class LiveDriverUITests: XCTestCase {
                 try handOff(line, file: out.appendingPathComponent("pending"))
                 app.activate()
                 Thread.sleep(forTimeInterval: 3)
+            }
+            if let line = step["relaunch"] as? String {
+                app.terminate()
+                try handOff(line, file: out.appendingPathComponent("pending"))
+                app.launch()
             }
             if let record = step["record"] as? String {
                 let marker = out.appendingPathComponent("recording")
