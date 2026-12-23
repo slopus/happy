@@ -38,7 +38,7 @@ class HttpsTransport internal constructor(
     private val socketFactory: SSLSocketFactory = SSLSocketFactory.getDefault() as SSLSocketFactory,
     private val requestTimeoutMillis: Long = 35_000,
     private val fileTimeoutMillis: Long = 15 * 60_000,
-    private val webSockets: okhttp3.OkHttpClient = WebSocketTunnel.client,
+    private val webSockets: OkHttpClient = WebSocketTunnel.client,
     private val attachmentIdleMillis: Long = 30_000,
     cloudClient: OkHttpClient? = null,
 ) : Transport {
@@ -184,6 +184,10 @@ class HttpsTransport internal constructor(
 
     override suspend fun reset() {
         cloud?.reset()
+        closeSockets()
+    }
+
+    private fun closeSockets() {
         val old = synchronized(lock) { sockets.toList().also { sockets.clear() } }
         old.forEach { it.close() }
         synchronized(lock) { tunnels.toList().also { tunnels.clear() } }.forEach { it.close() }
@@ -192,7 +196,7 @@ class HttpsTransport internal constructor(
     override suspend fun close() {
         synchronized(lock) { closed = true }
         cloud?.close()
-        reset()
+        closeSockets()
     }
 
     private inner class TlsSocket(private val raw: Socket, val category: RequestCategory) : TransportSocket {
