@@ -3,6 +3,7 @@ package com.slopus.happy.conversation
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.chat.markdown.inkMentions
 import com.slopus.happy.chat.markdown.markOwnMentions
 import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.num
@@ -588,6 +589,7 @@ class ConversationRowBuilder(
         val rows = try {
             build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog, display)
                 .let { built -> self?.invoke()?.let { me -> ownMentions(built, me) } ?: built }
+                .let { built -> inkOwnBubbles(built, self?.invoke()) }
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
         }
@@ -605,6 +607,12 @@ class ConversationRowBuilder(
         if (!streaming) lives.keys.removeAll { it.startsWith(message.id + ":") }
         cache[message.id] = Built(message, streaming, rows, references, names, catalog)
         return rows
+    }
+
+    /** The reader's own bubbles' mention chips in the bubble's ink ([inkMentions]): a message with no other author, or [me]'s. */
+    private fun inkOwnBubbles(rows: List<ConversationRow>, me: String?): List<ConversationRow> = rows.map { row ->
+        if (row !is ConversationRow.User || (me != null && row.author != null && row.author != me)) row
+        else inkMentions(row.blocks).let { if (it === row.blocks) row else row.copy(blocks = it) }
     }
 
     private fun ownMentions(rows: List<ConversationRow>, me: String): List<ConversationRow> {

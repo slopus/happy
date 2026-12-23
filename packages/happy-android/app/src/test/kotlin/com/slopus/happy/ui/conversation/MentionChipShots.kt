@@ -52,7 +52,11 @@ class MentionChipShots {
         val rows = listOf(
             Message("m1", "user", 1, listOf(Block.Text("Mine: $words"))),
             Message("m2", "agent", 2, listOf(Block.Text("Theirs: $words"))),
-        ).flatMap { ConversationRowBuilder.build(it, "a1", null, false, references = references, here = { true }) }.asReversed()
+        ).let { messages ->
+            // The builder the screen uses, so the reader's own bubble's chips wear its ink.
+            val builder = ConversationRowBuilder().also { it.references = references; it.here = { true }; it.self = { "u-ada" } }
+            messages.flatMap { builder.rows(it, "a1", null, false) }
+        }.asReversed()
         rule.setHappyContent(dark) {
             ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent), ConversationScreenActions())
         }
