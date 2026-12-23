@@ -993,7 +993,7 @@ private fun CloudClaudePage(graph: AppGraph, nav: NavHostController, connectionI
         vendors = emptyList(),
         add = { _, secret, to ->
             configuring(ConfigAction.ProviderConnect, providerKind(CloudProviders.CLAUDE_CODE)) {
-                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret)
+                CloudProviders.addCredential(session.client, CloudProviders.container(to, CloudProviders.CLAUDE_CODE), CloudProviders.CLAUDE_CODE, "oauth_token", secret.filterNot(Char::isWhitespace))
             }
         },
         nav = nav,
