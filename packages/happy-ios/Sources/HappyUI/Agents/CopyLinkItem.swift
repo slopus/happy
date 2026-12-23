@@ -71,7 +71,8 @@ enum CopiedPill {
     private static weak var shown: UILabel?
 
     static func show(_ text: String) {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.filter { $0.activationState == .foregroundActive }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first(where: { !$0.isHidden }) else { return }
         shown?.removeFromSuperview()
         let pill = PaddedLabel()
         pill.text = text
@@ -92,7 +93,7 @@ enum CopiedPill {
         shown = pill
         UIAccessibility.post(notification: .announcement, argument: text)
         UIView.animate(withDuration: 0.2) { pill.alpha = 1 }
-        UIView.animate(withDuration: 0.3, delay: 1.4, options: []) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
+        UIView.animate(withDuration: 0.3, delay: 2, options: []) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
     }
 
     private final class PaddedLabel: UILabel {

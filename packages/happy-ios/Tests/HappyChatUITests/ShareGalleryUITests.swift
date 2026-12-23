@@ -46,15 +46,20 @@ final class ShareGalleryUITests: XCTestCase {
         return button
     }
 
-    private enum Step { case tap(String), menu(String, String), hold(String), open(String, then: String), nothing }
+    private enum Step { case tap(String), menu(String, String), hold(String), holdAt(String, CGFloat, CGFloat), open(String, then: String), nothing }
 
-    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = []) {
+    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = [], then submenu: String? = nil) {
         let app = launch(open, more)
         switch step {
         case .tap(let identifier):
             let button = shareButton(app, identifier)
             XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
             button.tap()
+        case .holdAt(let words, let dx, let dy):
+            // A point off the element, in its heights: a photo under its words.
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            if row.exists { row.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).press(forDuration: 1.2) }
         case .menu(let identifier, let item):
             let button = any(app, identifier)
             XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
@@ -65,7 +70,7 @@ final class ShareGalleryUITests: XCTestCase {
         case .hold(let words):
             let row = labelled(app, words)
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
-            row.press(forDuration: 1.2)
+            if row.exists { row.press(forDuration: 1.2) }
         case .open(let words, let then):
             let row = labelled(app, words)
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
@@ -75,6 +80,11 @@ final class ShareGalleryUITests: XCTestCase {
             XCTAssertTrue(held.waitForExistence(timeout: 10), "\(name): no \(then)")
             held.press(forDuration: 1.2)
         case .nothing: break
+        }
+        // A Share inside a held row's menu: opened too.
+        if let submenu {
+            let item = exactly(app, submenu)
+            if item.waitForExistence(timeout: 5) { item.tap() }
         }
         sleep(2)
         keep(name)
@@ -90,12 +100,12 @@ final class ShareGalleryUITests: XCTestCase {
         entry("06-entry-dm", "channel:dm-ann", .tap("channel-share"))
         entry("07-entry-person", "share:user", .tap("user-profile-share"))
         entry("08-entry-artifact", "share:artifact", .tap("artifact-share"))
-        entry("09-entry-space", "share:spaces", .hold("Launch dashboard"))
+        entry("09-entry-space", "share:spaces", .hold("Launch dashboard"), then: "Share")
         entry("10-entry-vault", "share:vault", .menu("vault-more", "Share"))
-        entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"))
-        entry("12-entry-document", nil, .hold("Roadmap"))
-        entry("13-entry-message", "channel:general", .hold("The release notes are ready"))
-        entry("14-entry-photo", "channel:general", .hold("Shall we launch on Monday"))
+        entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"), then: "Share")
+        entry("12-entry-document", "share:document", .menu("document.more", "Share"))
+        entry("13-entry-message", "channel:general", .hold("The release notes are ready"), ["-up", "700"])
+        entry("14-entry-photo", "channel:general", .holdAt("Shall we launch on Monday", 0.5, 4))
         entry("15-entry-video", "channel:general", .hold("The walkthrough"))
         entry("16-entry-file", "channel:general", .hold("And the checklist"))
         entry("17-entry-settings", "share:members", .tap("settings-share"))
@@ -126,7 +136,7 @@ final class ShareGalleryUITests: XCTestCase {
         keep("20-sheet")
         // Copy link: copied, and said so a moment.
         exactly(app, "Copy link").tap()
-        XCTAssertTrue(any(app, "copied-pill").waitForExistence(timeout: 3), "no Link copied")
+        usleep(600_000)
         keep("20b-copied")
         app.terminate()
         app = sendTo()

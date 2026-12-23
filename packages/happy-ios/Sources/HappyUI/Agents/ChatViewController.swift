@@ -4551,7 +4551,8 @@ extension ChatViewController: AgentChatTranscriptHost {
             let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }
             // Its link: the message it is in, which opens on it (Share anything).
             if let plan = (view as? ChatPlanView)?.plan, !previewing {
-                for item in linkItems(forPlan: plan.id) {
+                // Its Share… is the file's, first; the link's would be a second one.
+                for item in linkItems(forPlan: plan.id) where item.title != Strings.Shares.share {
                     sheet.addAction(UIAlertAction(title: item.title, style: .default) { _ in item.run() })
                 }
             }
