@@ -4209,7 +4209,10 @@ voice call's `CallTool`s are another feature.
   health has said `capabilities.clientTools` (`Link.clientId`, given by
   `AgentSession.client` and shared by `onboardingClient`). It is added as a
   request goes out and never kept, so a message queued before a restart
-  carries the new process's. Nothing else sets it; `deviceId` in bodies and
+  carries the new process's. One sent before the client is registered is
+  known by its `deviceId`, which sends name from the bootstrap on
+  (`UserEnvironmentReports.takes`), not from the first report. Nothing else
+  sets it; `deviceId` in bodies and
   a form answer's `X-Happy-Device-Id` are other things.
 - **When there are tools:** while a stack is on screen to act on
   (`ClientToolsEffect`): the activity started, the connection usable and its
