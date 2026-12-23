@@ -17,5 +17,6 @@ extension AgentWire.Bot {
         instructions = (try? container.decodeIfPresent(String.self, forKey: .instructions)) ?? nil
         revision = (try? container.decodeIfPresent(Int.self, forKey: .revision)) ?? nil
         canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
+        canEdit = (try? container.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
     }
 }

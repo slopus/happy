@@ -36,6 +36,9 @@ public enum MessagingWire {
         /// event's channel without it), which keeps what was held.
         public var agentsWorking: [AgentWorking]?
         /// Its own icon (`capabilities.entityAvatars`); nil for none, a DM's always.
+        /// The reader may change its name and avatar
+        /// (`capabilities.entityCanEdit`); a DM's is always false.
+        public var canEdit: Bool? = nil
         public var avatar: AgentWire.Avatar?
 
         /// The agents at work, none where nothing was said.
@@ -67,7 +70,7 @@ public enum MessagingWire {
 
         enum CodingKeys: String, CodingKey {
             case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault, defaultNotify,
-                 agentsWorking, avatar
+                 agentsWorking, avatar, canEdit
         }
 
         public init(from decoder: Decoder) throws {
@@ -90,6 +93,7 @@ public enum MessagingWire {
             defaultNotify = try? c.decodeIfPresent(Notify.self, forKey: .defaultNotify)
             agentsWorking = (try? c.decodeIfPresent([Lossy<AgentWorking>].self, forKey: .agentsWorking))?.map { $0.compactMap(\.value) }
             avatar = (try? c.decodeIfPresent(AgentWire.Avatar.self, forKey: .avatar)) ?? nil
+            canEdit = (try? c.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
         }
     }
 

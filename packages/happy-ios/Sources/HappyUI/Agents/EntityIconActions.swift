@@ -68,11 +68,21 @@ final class EntityIconActions {
         session.snapshot.references.servesEntityAvatarsEverywhere
     }
 
+    /// The server's word where it gives one (`capabilities.entityCanEdit`),
+    /// missing being no; `fallback`, the app's own guess, from an older server.
+    static func may(_ session: Session, _ flag: Bool?, else fallback: Bool) -> Bool {
+        session.snapshot.references.servesEntityCanEdit ? flag == true : fallback
+    }
+
+    /// Whether Edit opens: it may change the picture or the name.
+    static func opens(_ subject: Subject) -> Bool { subject.editable || subject.renamable }
+
     /// A held row's one item, the same for every kind: Edit, greyed where
-    /// the person may not change it.
+    /// the person may change neither its picture nor its name.
     func menuItems(_ subject: Subject) -> [MenuItem] {
-        [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline", disabled: !subject.editable) { [weak self] in
-            guard subject.editable else { return }
+        let opens = Self.opens(subject)
+        return [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline", disabled: !opens) { [weak self] in
+            guard opens else { return }
             self?.choose(subject)
         }]
     }
@@ -104,20 +114,26 @@ final class EntityIconActions {
         let worn: Row.Mark? = artifact?.faceMark ?? artifact.flatMap { artifact in artifact.imagePath.map { .image(path: $0, thumbhash: artifact.imageThumbhash) } }
             ?? mark ?? .glyph("doc")
         let intents = session.engine.intents
-        let subject = Self.everywhere(Subject(target: .artifact(id), name: artifact?.title ?? name ?? "", renamable: true, mark: worn,
+        let subject = Self.everywhere(Subject(target: .artifact(id), name: artifact?.title ?? name ?? "",
+                                              renamable: Self.may(session, artifact?.canEdit, else: session.gate.allows(.contentWrite)), mark: worn,
                                               markTint: tint ?? look.map { (ink: $0.ink, fill: $0.fill) }, pick: artifact?.pick,
                                               removable: artifact?.face != nil || artifact?.imagePath != nil,
-                                              editable: session.gate.allows(.contentWrite),
+                                              editable: Self.may(session, artifact?.canEdit, else: session.gate.allows(.contentWrite)),
                                               rename: { title in
                                                   _ = try await intents.enqueue(.rename, target: id, value: .object(["title": .string(title), "kind": .string("artifact")]))
                                               }), session: session)
         choose(subject)
     }
 
-    /// An automaton's Edit: its picture, icon, art or emoji alone.
+    /// An automaton's Edit: its picture, icon, art or emoji; its name is
+    /// read-only here.
     func editAutomaton(_ automaton: Automaton) {
-        choose(Self.everywhere(Subject(target: .automaton(automaton.id), name: automaton.name, renamable: false, mark: automaton.mark, pick: automaton.pick,
-                                       removable: automaton.avatarPath != nil, editable: session.gate.allows(.contentWrite)), session: session))
+        choose(Self.automatonSubject(automaton, session: session))
+    }
+
+    static func automatonSubject(_ automaton: Automaton, session: Session) -> Subject {
+        everywhere(Subject(target: .automaton(automaton.id), name: automaton.name, renamable: false, mark: automaton.mark, pick: automaton.pick,
+                           removable: automaton.avatarPath != nil, editable: may(session, automaton.canEdit, else: session.gate.allows(.contentWrite))), session: session)
     }
 
     /// The picker: its icons and colours where the subject takes them
@@ -126,7 +142,7 @@ final class EntityIconActions {
         guard let controller, controller.presentedViewController == nil else { return }
         weak var sheet: UIViewController?
         let picker = EntityIconPickerViewController(subject, images: session.images,
-            catalog: { [weak self] in subject.icons || subject.art || subject.emoji ? await self?.readCatalog() : nil },
+            catalog: { [weak self] in subject.editable && (subject.icons || subject.art || subject.emoji) ? await self?.readCatalog() : nil },
             commit: { [weak self] change in
                 guard let self, let host = sheet else { return false }
                 return await commit(subject, change, on: host)

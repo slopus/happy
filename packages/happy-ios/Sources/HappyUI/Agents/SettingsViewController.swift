@@ -1134,7 +1134,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         agentButton.nameable = nameable(profile.id)
         if everywhere, let session {
             let run: @MainActor () -> Void = { [weak self] in self?.editServer() }
-            agentButton.edit = (enabled: session.gate.allows(.configManage), run: run)
+            let canEdit = context.account.agentConnections.accounts.first { $0.id == profile.id }?.canEdit
+            agentButton.edit = (enabled: EntityIconActions.may(session, canEdit, else: session.gate.allows(.configManage)), run: run)
         } else {
             agentButton.edit = nil
         }

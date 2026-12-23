@@ -77,6 +77,7 @@ public enum SidebarRows {
             row.forwardOwnerUserId = owner?.ownerUserId
             // The Chief of Staff never, whatever an older server says.
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
+            row.canEdit = owner?.canEdit
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
             row.isSubtask = subtask

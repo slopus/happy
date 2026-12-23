@@ -6511,6 +6511,7 @@ extension RussianText {
     public var native_pipelines_startedByAgent: String { "агентом" }
     public var native_entityIcons_change: String { "Изменить значок…" }
     public var native_entityIcons_remove: String { "Удалить значок" }
+    public var native_entityIcons_restore: String { "Восстановить стандартное изображение" }
     public var native_entityIcons_edit: String { "Изменить" }
     public func native_entityIcons_failed(name: String) -> String {
         "Не удалось изменить значок «\(name)»."

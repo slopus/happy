@@ -224,12 +224,24 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
     /// server has none, or where it doesn't pair with `colors`.
     public var darkColors: [String] = []
     public var art: [String] = []
-    /// Each art's section, where the server names one: the Icons tab's
-    /// labelled runs, in the order they first come.
-    public var artSections: [String: String] = [:]
+    /// The art in the server's sections, in order (`artSections`): the
+    /// Icons tab's labelled runs. Empty from a server without them.
+    public var artSections: [ArtSection] = []
+
+    public struct ArtSection: Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var names: [String]
+
+        public init(id: String, title: String, names: [String]) {
+            self.id = id
+            self.title = title
+            self.names = names
+        }
+    }
     public var emoji: [EntityEmoji] = []
 
-    public init(icons: [String], colors: [String], darkColors: [String] = [], art: [String] = [], artSections: [String: String] = [:], emoji: [EntityEmoji] = []) {
+    public init(icons: [String], colors: [String], darkColors: [String] = [], art: [String] = [], artSections: [ArtSection] = [], emoji: [EntityEmoji] = []) {
         self.icons = icons
         self.colors = colors
         self.darkColors = darkColors.count == colors.count ? darkColors : []
@@ -238,14 +250,19 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
         self.emoji = emoji
     }
 
-    /// The art in runs by section, in the catalog's order; one run with no
-    /// name where the server names none.
+    /// The art in runs under their section's title, in the server's
+    /// order; one untitled run where it names none. Art in no section
+    /// follows, untitled, so none is lost.
     public var artBySection: [(section: String?, names: [String])] {
-        var runs: [(section: String?, names: [String])] = []
-        for name in art {
-            let section = artSections[name]
-            if let index = runs.firstIndex(where: { $0.section == section }) { runs[index].names.append(name) } else { runs.append((section, [name])) }
+        guard !artSections.isEmpty else { return art.isEmpty ? [] : [(nil, art)] }
+        let known = Set(art)
+        var placed = Set<String>()
+        var runs: [(section: String?, names: [String])] = artSections.compactMap { section in
+            let names = section.names.filter { known.contains($0) && placed.insert($0).inserted }
+            return names.isEmpty ? nil : (section.title.isEmpty ? nil : section.title, names)
         }
+        let rest = art.filter { !placed.contains($0) }
+        if !rest.isEmpty { runs.append((nil, rest)) }
         return runs
     }
 
@@ -274,23 +291,23 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
         }
         darkColors = dark.count == colors.count ? dark : []
         var artSeen = Set<String>()
-        // A name, or `{name, section}`.
-        let entries = ((try? c.decode([FailableArt].self, forKey: .art)) ?? []).compactMap(\.value).filter { !$0.name.isEmpty && artSeen.insert($0.name).inserted }
-        art = entries.map(\.name)
-        artSections = Dictionary(entries.compactMap { entry in entry.section.map { (entry.name, $0) } }, uniquingKeysWith: { first, _ in first })
+        art = ((try? c.decode([String?].self, forKey: .art)) ?? []).compactMap { $0 }.filter { !$0.isEmpty && artSeen.insert($0).inserted }
+        artSections = ((try? c.decode([FailableSection].self, forKey: .artSections)) ?? []).compactMap(\.value)
         var emojiSeen = Set<String>()
         emoji = ((try? c.decode([FailableEmoji].self, forKey: .emoji)) ?? []).compactMap(\.value).filter { !$0.emoji.isEmpty && emojiSeen.insert($0.emoji).inserted }
     }
 
-    enum CodingKeys: String, CodingKey { case icons, colors, darkColors, art, emoji }
+    enum CodingKeys: String, CodingKey { case icons, colors, darkColors, art, artSections, emoji }
 
-    /// An art entry: its name alone, or with its section.
-    private struct FailableArt: Decodable {
-        let value: (name: String, section: String?)?
+    /// A section, or nothing where it can't be read: the rest stay.
+    private struct FailableSection: Decodable {
+        let value: ArtSection?
         init(from decoder: Decoder) throws {
-            if let name = try? decoder.singleValueContainer().decode(String.self) { value = (name, nil); return }
-            struct Entry: Decodable { var name: String; var section: String? }
-            value = (try? Entry(from: decoder)).map { ($0.name, $0.section.flatMap { $0.isEmpty ? nil : $0 }) }
+            struct Entry: Decodable { var id: String?; var title: String?; var names: [String?]? }
+            value = (try? Entry(from: decoder)).flatMap { entry in
+                let names = (entry.names ?? []).compactMap { $0 }
+                return names.isEmpty ? nil : ArtSection(id: entry.id ?? "", title: entry.title ?? "", names: names)
+            }
         }
     }
 

@@ -6511,6 +6511,7 @@ extension SpanishText {
     public var native_pipelines_startedByAgent: String { "por un agente" }
     public var native_entityIcons_change: String { "Cambiar icono…" }
     public var native_entityIcons_remove: String { "Quitar icono" }
+    public var native_entityIcons_restore: String { "Restaurar imagen predeterminada" }
     public var native_entityIcons_edit: String { "Editar" }
     public func native_entityIcons_failed(name: String) -> String {
         "No se pudo cambiar el icono de “\(name)”."

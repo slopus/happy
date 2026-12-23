@@ -6511,6 +6511,7 @@ extension SimplifiedChineseText {
     public var native_pipelines_startedByAgent: String { "由智能体启动" }
     public var native_entityIcons_change: String { "更改图标…" }
     public var native_entityIcons_remove: String { "移除图标" }
+    public var native_entityIcons_restore: String { "恢复默认图片" }
     public var native_entityIcons_edit: String { "编辑" }
     public func native_entityIcons_failed(name: String) -> String {
         "无法更改“\(name)”的图标。"

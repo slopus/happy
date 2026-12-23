@@ -147,6 +147,9 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     /// stands on its tile, and what the picker starts from.
     public var face: EntityFace? = nil
     public var pick: EntityPick? = nil
+    /// The reader may change its name and avatar
+    /// (`capabilities.entityCanEdit`); nil from an older server.
+    public var canEdit: Bool? = nil
 
     public init(id: String, type: String, title: String, latestVersion: Int, entry: Entry?, fileCount: Int = 1, live: Bool = false, createdAt: Double, updatedAt: Double, deleted: Bool = false, cover: Cover? = nil, summary: String? = nil, background: String? = nil, image: String? = nil, version: String? = nil) {
         self.id = id
@@ -185,6 +188,7 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
         background = Self.background(json["background"])
         image = Self.image(json["image"])
         (face, pick) = Self.avatar(json["avatar"])
+        canEdit = json["canEdit"]?.boolValue
         version = json["version"]?.stringValue
     }
 

@@ -4368,6 +4368,7 @@
   "native.pipelines.startedByAgent": "에이전트가 시작",
   "native.entityIcons.change": "아이콘 변경…",
   "native.entityIcons.remove": "아이콘 삭제",
+  "native.entityIcons.restore": "기본 사진으로 복원",
   "native.entityIcons.edit": "편집",
   "native.entityIcons.failed": "‘${name}’의 아이콘을 바꾸지 못했어요.",
   "native.entityIcons.failedUnnamed": "아이콘을 바꾸지 못했어요.",

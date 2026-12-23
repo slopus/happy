@@ -78,6 +78,8 @@ public final class TeamDirectory {
     public private(set) var invites: [ServerInvite]?
     /// Pictures and names by user ID (`GET /v0/users`), kept for the page's life.
     public private(set) var users: [String: TeamUser] = [:]
+    /// Shared bots' and automata's faces, by user ID (`GET /v0/members`).
+    public private(set) var faces: [String: Row.Mark] = [:]
     public private(set) var failure: Failure?
     /// How many reads have been shown: a page that wrote trusts what is
     /// read only from a read started after its write (`reread`).
@@ -182,24 +184,27 @@ public final class TeamDirectory {
         let client = client, page = page, known = users, readsInvites = readsInvites
         reading = Task { [weak self] in
             do {
-                var members: [ServerMember]?, teams: [Team]?, team: TeamPage?, invites: [ServerInvite]?
+                var members: [ServerMember]?, faces: [String: Row.Mark]?, teams: [Team]?, team: TeamPage?, invites: [ServerInvite]?
                 switch page {
                 case .members:
-                    async let listed = client.members()
+                    async let listed = client.membersAndFaces()
                     async let all = client.teams()
-                    (members, teams) = try await (listed, all)
+                    let read = try await listed
+                    (members, faces) = (read.members, read.faces)
+                    teams = try await all
                     // A failed read shows no count rather than an old one.
                     if readsInvites { invites = (try? await client.invites()) ?? [] }
                 case .teams:
                     teams = try await client.teams()
                 case .team(let id):
                     async let read = client.teamPage(id)
-                    async let listed = client.members()
+                    async let listed = client.membersAndFaces()
                     async let all = client.teams()
                     team = try await read
                     // Who could be added, and the names of the teams people
                     // are in it through: a failed read only hides those.
-                    members = try? await listed
+                    let people = try? await listed
+                    (members, faces) = (people?.members, people?.faces)
                     teams = try? await all
                 case .invites:
                     async let listed = client.invites()
@@ -212,6 +217,7 @@ public final class TeamDirectory {
                 let before = shown
                 users = named
                 if let members { self.members = members }
+                if let faces { self.faces = faces }
                 if let teams { self.teams = teams }
                 if let team { self.team = team }
                 if page == .members, !readsInvites { self.invites = nil } else if let invites { self.invites = invites }

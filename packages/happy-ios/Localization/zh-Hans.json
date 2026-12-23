@@ -4370,6 +4370,7 @@
   "native.pipelines.startedByAgent": "由智能体启动",
   "native.entityIcons.change": "更改图标…",
   "native.entityIcons.remove": "移除图标",
+  "native.entityIcons.restore": "恢复默认图片",
   "native.entityIcons.edit": "编辑",
   "native.entityIcons.failed": "无法更改“${name}”的图标。",
   "native.entityIcons.failedUnnamed": "无法更改图标。",

@@ -174,12 +174,15 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         guard let edit, !saving else { return }
         let bot = edit.base
         let pictures = EntityIconActions.pictures(session)
+        // What it wears now, as its header draws it.
         let worn = avatar.mark
-        icons.choose(.init(target: .bot(botId), name: bot.name, renamable: true, mark: worn,
+        let guess = bot.editable == true || bot.canRename == true
+        icons.choose(.init(target: .bot(botId), name: bot.name, renamable: EntityIconActions.may(session, bot.canRename, else: guess), mark: worn,
                            pick: pictures ? bot.avatar?.pick : nil, removable: bot.avatar != nil,
                            customColor: pictures && bot.avatar?.isCustomIcon == true ? bot.avatar?.iconColor : nil,
                            icons: pictures && EntityIconActions.icons(session),
-                           art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session)))
+                           art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session),
+                           editable: EntityIconActions.may(session, bot.canEdit, else: guess), restores: bot.systemKey == "chief_of_staff"))
     }
 
     /// The bot again after the picker changed it: its face, and its version
