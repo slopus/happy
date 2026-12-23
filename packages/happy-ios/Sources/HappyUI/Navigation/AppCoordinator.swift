@@ -69,6 +69,7 @@ public final class AppCoordinator {
         window.rootViewController = shell
         window.tintColor = UIColor(Palette.headerTint)
         window.makeKeyAndVisible()
+        KeyboardHeightWatch.shared.start(in: window)
         context.account.onChange = { [weak self] state in
             self?.show(state)
         }

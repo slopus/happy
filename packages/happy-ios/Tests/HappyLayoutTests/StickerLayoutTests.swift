@@ -58,10 +58,8 @@ final class StickerLayoutTests: XCTestCase {
     }
 
     func testItIsAsTallAsTheKeyboardItReplaces() {
-        XCTAssertEqual(StickerPanelLayout.height(keyboard: 336, safeBottom: 34, screen: 874), 336)
-        XCTAssertEqual(StickerPanelLayout.height(keyboard: nil, safeBottom: 34, screen: 874), 328)
-        XCTAssertEqual(StickerPanelLayout.height(keyboard: 69, safeBottom: 20, screen: 1194), 314)
-        XCTAssertEqual(StickerPanelLayout.height(keyboard: nil, safeBottom: 21, screen: 402), 241)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 402, height: 874), safeBottom: 34), 328)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 874, height: 402), safeBottom: 21), 241)
     }
 
     func testTheStripKeepsItsLitIconInView() {
@@ -149,32 +147,76 @@ final class StickerLayoutTests: XCTestCase {
         AgentInputCardLayout(.init(width: 386, textContentHeight: lines * 22 + 8, hasText: true, showsAdd: true, offersExpand: true, compact: compact, showsEmoji: emoji))
     }
 
-    func testTheSmileyStandsAtTheEndOfTheText() throws {
-        for compact in [false, true] {
-            let without = composer(compact: compact, emoji: false)
-            let with = composer(compact: compact, emoji: true)
-            XCTAssertNil(without.emoji)
-            let emoji = try XCTUnwrap(with.emoji)
-            XCTAssertEqual(emoji.size, CGSize(width: 42, height: 42))
-            XCTAssertLessThanOrEqual(with.text.maxX, emoji.minX)
-            XCTAssertLessThan(with.text.width, without.text.width)
-            XCTAssertEqual(with.size, without.size)
-            XCTAssertEqual(with.primary, without.primary)
-            XCTAssertEqual(with.middle, without.middle)
-            XCTAssertEqual(with.text.width, AgentInputCardLayout.textWidth(.init(width: 386, textContentHeight: 30, hasText: true, showsAdd: true, compact: compact, showsEmoji: true)))
+    /// In the buttons' row, before send, the same place in both shapes:
+    /// from the card's right and from its foot, however many lines, with
+    /// the shapes' button, pictures and the full-screen button, dictating.
+    func testTheSmileyStaysInItsPlace() throws {
+        for metrics in [MobileComposerMetrics.mobile, .glass] {
+            for width: CGFloat in [304, 359, 386, 414, 858, 1000] {
+                for toggles in [false, true] {
+                    for dictating in [false, true] {
+                        func card(compact: Bool, emoji: Bool = true, lines: CGFloat = 1, pictures: Int = 0) -> AgentInputCardLayout {
+                            AgentInputCardLayout(.init(width: width, metrics: metrics, attachmentCount: pictures, textContentHeight: lines * 22 + 8, hasText: true, showsAdd: true,
+                                                       model: .init(labelSize: CGSize(width: 90, height: 17)), offersExpand: true, compact: compact, offersRowToggle: toggles, recording: dictating, showsEmoji: emoji))
+                        }
+                        let cards = [card(compact: true), card(compact: true, lines: 2), card(compact: true, lines: 9), card(compact: false), card(compact: false, lines: 2),
+                                     card(compact: false, lines: 12), card(compact: false, lines: 2, pictures: 3)]
+                        let first = try XCTUnwrap(cards[0].emoji)
+                        for card in cards {
+                            let emoji = try XCTUnwrap(card.emoji)
+                            XCTAssertEqual(emoji.minX, first.minX, "the same x")
+                            XCTAssertEqual(emoji.midY, card.primary.midY, "in send's row")
+                            XCTAssertEqual(emoji.size, CGSize(width: metrics.actionSize, height: metrics.actionSize))
+                            XCTAssertEqual((card.options ?? card.collapse)?.minX ?? card.primary.minX - metrics.primaryActionMarginLeft, emoji.maxX, "as far from send")
+                            XCTAssertLessThanOrEqual(card.middle.maxX, emoji.minX, "the chips stop before it")
+                            if let expand = card.expand { XCTAssertFalse(emoji.intersects(expand)) }
+                        }
+                        // The full card's text has the width it has without it, and the card its height.
+                        let (full, without) = (card(compact: false), card(compact: false, emoji: false))
+                        XCTAssertNil(without.emoji)
+                        XCTAssertEqual(full.text, without.text)
+                        XCTAssertEqual(full.size, without.size)
+                        XCTAssertEqual(full.primary, without.primary)
+                        let row = card(compact: true)
+                        XCTAssertLessThanOrEqual(row.text.maxX, first.minX)
+                        XCTAssertEqual(row.size, card(compact: true, emoji: false).size)
+                    }
+                }
+            }
         }
-        // Over send on the full card, before it on the one row.
-        XCTAssertEqual(composer(compact: false, emoji: true).emoji?.midX, composer(compact: false, emoji: true).primary.midX)
-        let row = composer(compact: true, emoji: true)
-        XCTAssertEqual(row.emoji?.midY, row.primary.midY)
-        XCTAssertLessThanOrEqual(try XCTUnwrap(row.emoji).maxX, row.primary.minX)
+        // The chat's: as far from the foot too, so the fold moves nothing.
+        func chat(_ compact: Bool, _ lines: CGFloat) throws -> CGFloat {
+            let card = AgentInputCardLayout(.init(width: 386, metrics: .glass, textContentHeight: lines * 22 + 8, hasText: true, showsAdd: true, compact: compact, showsEmoji: true))
+            return card.size.height - (try XCTUnwrap(card.emoji)).midY
+        }
+        for (compact, lines) in [(true, 2), (false, 1), (false, 2), (false, 12)] as [(Bool, CGFloat)] { XCTAssertEqual(try chat(compact, lines), try chat(true, 1)) }
     }
 
-    func testTheSmileyStaysAtTheFootUnderTheFullScreenButton() throws {
-        let tall = composer(compact: false, emoji: true, lines: 12)
-        let (emoji, expand) = (try XCTUnwrap(tall.emoji), try XCTUnwrap(tall.expand))
-        XCTAssertFalse(emoji.intersects(expand))
-        XCTAssertLessThanOrEqual(emoji.maxY, tall.inputContainer.maxY)
-        XCTAssertEqual(tall.textTrailingInset, 0)
+    // MARK: The keyboard's height
+
+    func testEachShapeOfScreenKeepsItsLastKeyboard() {
+        var heights = KeyboardHeights()
+        let upright = KeyboardHeights.Shape(CGSize(width: 402, height: 874)), sideways = KeyboardHeights.Shape(CGSize(width: 874, height: 402))
+        let bent = KeyboardHeights.Shape(CGSize(width: 402, height: 874), bent: true)
+        XCTAssertNil(heights[upright])
+        XCTAssertTrue(heights.learn(336, for: upright))
+        XCTAssertFalse(heights.learn(336, for: upright), "nothing new")
+        XCTAssertTrue(heights.learn(183, for: sideways))
+        XCTAssertTrue(heights.learn(420, for: bent))
+        XCTAssertTrue(heights.learn(291, for: upright), "the last one, shorter too")
+        XCTAssertFalse(heights.learn(69, for: upright), "a hardware keyboard's strip")
+        XCTAssertFalse(heights.learn(874, for: upright))
+        let again = KeyboardHeights(kept: heights.kept)
+        XCTAssertEqual(again, heights)
+        XCTAssertEqual([again[upright], again[sideways], again[bent]], [291, 183, 420])
+    }
+
+    func testOnlyADockedKeyboardCounts() {
+        let screen = CGRect(x: 0, y: 0, width: 834, height: 1194)
+        XCTAssertEqual(KeyboardHeights.docked(CGRect(x: 0, y: 781, width: 834, height: 413), screen: screen), 413)
+        XCTAssertNil(KeyboardHeights.docked(CGRect(x: 0, y: 600, width: 834, height: 413), screen: screen), "undocked")
+        XCTAssertNil(KeyboardHeights.docked(CGRect(x: 500, y: 934, width: 320, height: 260), screen: screen), "floating")
+        XCTAssertNil(KeyboardHeights.docked(CGRect(x: 0, y: 1194, width: 834, height: 413), screen: screen), "away")
+        XCTAssertNil(KeyboardHeights.docked(.zero, screen: screen))
     }
 }
