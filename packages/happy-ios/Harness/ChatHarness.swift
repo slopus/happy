@@ -84,6 +84,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var members: MembersHarness?
     private var usageParity: UsageParityHarness?
     private var viewers: ViewersHarness?
+    private var clientTools: ClientToolsHarness?
     private var mentions: MentionsHarness?
     private var providerSignIn: ProviderSignInHarness?
     private var customProvider: CustomProviderHarness?
@@ -275,6 +276,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "viewers" {
             viewers = ViewersHarness(window: window, arguments: arguments)
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "clientTools" {
+            clientTools = ClientToolsHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "mentions" {
