@@ -6613,6 +6613,7 @@ extension FrenchText {
         "Retirer \(name)"
     }
     public var native_shares_copyLink: String { "Copier le lien" }
+    public var native_shares_access: String { "Personnes ayant accès…" }
     public var native_shares_sendTo: String { "Envoyer à…" }
     public var native_shares_fileGoneTitle: String { "Impossible d’ouvrir le fichier" }
     public var native_shares_fileGone: String { "Ce fichier n’est plus dans le coffre, ou vous ne pouvez pas l’ouvrir." }

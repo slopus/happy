@@ -39,15 +39,29 @@ final class ShareGalleryUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
     }
 
-    private enum Step { case tap(String), hold(String), open(String, then: String), nothing }
+    /// The screen's Share; an artifact's page shows it as its browser's.
+    private func shareButton(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        let button = any(app, identifier)
+        if identifier == "artifact-share", !button.waitForExistence(timeout: 6) { return any(app, "browser-share") }
+        return button
+    }
+
+    private enum Step { case tap(String), menu(String, String), hold(String), open(String, then: String), nothing }
 
     private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = []) {
         let app = launch(open, more)
         switch step {
         case .tap(let identifier):
+            let button = shareButton(app, identifier)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
+            button.tap()
+        case .menu(let identifier, let item):
             let button = any(app, identifier)
             XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
             button.tap()
+            let submenu = exactly(app, item)
+            XCTAssertTrue(submenu.waitForExistence(timeout: 5), "\(name): no \(item)")
+            submenu.tap()
         case .hold(let words):
             let row = labelled(app, words)
             XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
@@ -77,7 +91,7 @@ final class ShareGalleryUITests: XCTestCase {
         entry("07-entry-person", "share:user", .tap("user-profile-share"))
         entry("08-entry-artifact", "share:artifact", .tap("artifact-share"))
         entry("09-entry-space", "share:spaces", .hold("Launch dashboard"))
-        entry("10-entry-vault", "share:vault", .tap("vault-share"))
+        entry("10-entry-vault", "share:vault", .menu("vault-more", "Share"))
         entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"))
         entry("12-entry-document", nil, .hold("Roadmap"))
         entry("13-entry-message", "channel:general", .hold("The release notes are ready"))
@@ -90,7 +104,7 @@ final class ShareGalleryUITests: XCTestCase {
     /// The Q4 report's Share, then Send to…: its picker up.
     private func sendTo() -> XCUIApplication {
         let app = launch("share:artifact")
-        let share = any(app, "artifact-share")
+        let share = shareButton(app, "artifact-share")
         XCTAssertTrue(share.waitForExistence(timeout: 10), "no artifact Share")
         share.tap()
         let send = exactly(app, "Send to…")
@@ -102,9 +116,18 @@ final class ShareGalleryUITests: XCTestCase {
     }
 
     func testTheSheetAndThePicker() {
-        var app = launch("channel:general", ["-act", "m-notes", "Share Link…"])
-        sleep(2)
+        // The Share menu as a header's Share opens it.
+        var app = launch("share:chat:a-crash")
+        let share = any(app, "chat-share")
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "no chat Share")
+        share.tap()
+        XCTAssertTrue(exactly(app, "Copy link").waitForExistence(timeout: 5), "no Copy link")
+        sleep(1)
         keep("20-sheet")
+        // Copy link: copied, and said so a moment.
+        exactly(app, "Copy link").tap()
+        XCTAssertTrue(any(app, "copied-pill").waitForExistence(timeout: 3), "no Link copied")
+        keep("20b-copied")
         app.terminate()
         app = sendTo()
         keep("21-sendto-picker")
@@ -144,3 +167,4 @@ final class ShareGalleryUITests: XCTestCase {
         app.terminate()
     }
 }
+

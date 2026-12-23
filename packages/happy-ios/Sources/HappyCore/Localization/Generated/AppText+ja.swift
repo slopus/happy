@@ -6613,6 +6613,7 @@ extension JapaneseText {
         "\(name)を削除"
     }
     public var native_shares_copyLink: String { "リンクをコピー" }
+    public var native_shares_access: String { "アクセスできるメンバー…" }
     public var native_shares_sendTo: String { "送信先…" }
     public var native_shares_fileGoneTitle: String { "ファイルを開けません" }
     public var native_shares_fileGone: String { "このファイルは保管庫にないか、開く権限がありません。" }

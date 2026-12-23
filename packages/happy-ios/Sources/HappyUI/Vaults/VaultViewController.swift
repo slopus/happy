@@ -172,18 +172,18 @@ final class VaultViewController: UIViewController {
         more.accessibilityLabel = Strings.Vaults.more
         more.accessibilityIdentifier = "vault-more"
         guard !state.inTrash, state.status != .missing, writable else {
-            navigationItem.rightBarButtonItems = [more, shareItem] + viewers
+            navigationItem.rightBarButtonItems = [more] + viewers
             return
         }
         let add = UIBarButtonItem(image: .icon(.ionicons("add"), size: 26), menu: addMenu())
         add.accessibilityLabel = Strings.Vaults.add
         add.accessibilityIdentifier = "vault-add"
-        navigationItem.rightBarButtonItems = [more, shareItem, add] + viewers
+        navigationItem.rightBarButtonItems = [more, add] + viewers
     }
 
-    /// The vault's or this folder's Share: its link, sent or copied.
-    private lazy var shareItem: UIBarButtonItem = ShareActions.barItem(identifier: "vault-share", session: session, from: self) { [weak self] in
-        guard let self else { return nil }
+    /// The vault's or this folder's Share, in its "…" menu: the bar has
+    /// no room for a button of its own beside the viewers on a phone.
+    private var shareSubject: ShareSubject {
         guard let folder else { return ShareSubject(.reference(.init(kind: .surface, id: surfaceId)), title: vaultName) }
         return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: ancestors.map(\.name), entry: folder), title: folder.shownName)
     }
@@ -221,7 +221,8 @@ final class VaultViewController: UIViewController {
         ])
         let zipTitle = folder == nil ? Strings.Vaults.downloadVault : Strings.Vaults.downloadFolder
         let folder = folder
-        return [
+        let shares = ShareActions.actions(shareSubject, session: session, from: self, item: navigationItem.rightBarButtonItems?.first)
+        return (shares.isEmpty ? [] : [UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)]) + [
             sortMenu,
             UIMenu(options: .displayInline, children: [
                 UIAction(title: zipTitle, image: Glyphs.image("download-outline", size: 20)) { [weak self] _ in self?.actions.share(folder, from: self?.navigationItem.rightBarButtonItems?.first) },
@@ -437,7 +438,7 @@ final class VaultViewController: UIViewController {
             self?.actions.share(entry, view: view)
         })
         let links = ShareActions.actions(shareSubject(entry), session: session, from: self, source: view)
-        if !links.isEmpty { open.append(UIMenu(title: Strings.Shares.shareLink, image: Glyphs.image("link-outline", size: 20), children: links)) }
+        if !links.isEmpty { open.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: links)) }
         if !entry.isFolder {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }

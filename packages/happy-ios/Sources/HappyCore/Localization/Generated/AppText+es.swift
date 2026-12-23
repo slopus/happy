@@ -6613,6 +6613,7 @@ extension SpanishText {
         "Quitar \(name)"
     }
     public var native_shares_copyLink: String { "Copiar enlace" }
+    public var native_shares_access: String { "Personas con acceso…" }
     public var native_shares_sendTo: String { "Enviar a…" }
     public var native_shares_fileGoneTitle: String { "No se puede abrir el archivo" }
     public var native_shares_fileGone: String { "Este archivo ya no está en la bóveda o no puedes abrirlo." }

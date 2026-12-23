@@ -810,6 +810,13 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private func showBrowser(_ browser: BrowserViewController) {
         spinner.stopAnimating()
         browser.fileActions = filesMenu
+        if vault == nil, opened == nil {
+            let subject = ShareSubject(.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil)), title: artifact.title)
+            browser.linkActions = { [weak self, weak browser] in
+                guard let self, let browser else { return [] }
+                return ShareActions.actions(subject, session: session, from: self, item: browser.shareItem)
+            }
+        }
         addChild(browser)
         view.addSubview(browser.view)
         browser.didMove(toParent: self)

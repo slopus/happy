@@ -1377,9 +1377,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             } : nil
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
-        let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
-                                                       title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
-        return [reply, forward, pack, happy, link, share, pin, info].compactMap { $0 } + ownActions(message)
+        // Share's Copy link, Send to… and Share… stand for the message's link.
+        let share = ShareActions.holdItems(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
+                                                        title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
+        return [reply, forward, pack, happy].compactMap { $0 } + (share.isEmpty ? [link].compactMap { $0 } : share) + [pin, info].compactMap { $0 } + ownActions(message)
     }
 
     /// The reader's own @happy agent's conversation here: `agentId` when a

@@ -11984,8 +11984,10 @@ public protocol AppText: Sendable {
     /// native.share.remove: Remove ${name}
     /// - Note: VoiceOver label of the button that takes an attachment out of the message. name is its file name.
     func native_share_remove(name: String) -> String
-    /// native.shares.copyLink: Copy Link
+    /// native.shares.copyLink: Copy link
     var native_shares_copyLink: String { get }
+    /// native.shares.access: People with Access…
+    var native_shares_access: String { get }
     /// native.shares.sendTo: Send to…
     var native_shares_sendTo: String { get }
     /// native.shares.fileGoneTitle: Can’t Open File
@@ -12064,7 +12066,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5246)
+        index.reserveCapacity(5247)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18056,6 +18058,7 @@ extension TranslationCatalog {
         index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }
         index["native.share.remove"] = { text, values in text.native_share_remove(name: values.text("name")) }
         index["native.shares.copyLink"] = { text, _ in text.native_shares_copyLink }
+        index["native.shares.access"] = { text, _ in text.native_shares_access }
         index["native.shares.sendTo"] = { text, _ in text.native_shares_sendTo }
         index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
         index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }

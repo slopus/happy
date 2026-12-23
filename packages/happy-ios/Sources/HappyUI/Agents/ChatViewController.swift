@@ -3155,13 +3155,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
     }
 
-    /// A held message's Share…: its link sent, copied or shared, as the
-    /// sheet every Share opens; a photo or file in it is shared as it.
-    private func share(forPlan id: String) -> MenuItem? {
+    /// A held message's Share: Copy link, Send to… and Share… with its
+    /// link; a photo or file in it is still shared as itself.
+    private func share(forPlan id: String) -> [MenuItem] {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
-              !media.agentId.isEmpty else { return nil }
+              !media.agentId.isEmpty else { return [] }
         let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: String(id.prefix { $0 != "/" }))
-        return ShareActions.holdItem(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
+        return ShareActions.holdItems(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
+    }
+
+    /// Share's items where the message has a link, else its Copy link alone.
+    private func linkItems(forPlan id: String) -> [MenuItem] {
+        let shared = share(forPlan: id)
+        return shared.isEmpty ? [link(forPlan: id)].compactMap { $0 } : shared
     }
 
     /// A person's profile, where the server has profiles.
@@ -4529,7 +4535,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let actions = [packItem(plan), link(forPlan: plan.id), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let actions = [packItem(plan)].compactMap { $0 } + linkItems(forPlan: plan.id) + [pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
                 if !selection.hasWords, actions.isEmpty, reactions == nil { return }
@@ -4550,7 +4556,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame) { await media.shareable(key) }
             // Its link: the message it is in, which opens on it (Share anything).
             if let plan = (view as? ChatPlanView)?.plan, !previewing {
-                for item in [link(forPlan: plan.id), share(forPlan: plan.id)].compactMap({ $0 }) {
+                for item in linkItems(forPlan: plan.id) {
                     sheet.addAction(UIAlertAction(title: item.title, style: .default) { _ in item.run() })
                 }
             }

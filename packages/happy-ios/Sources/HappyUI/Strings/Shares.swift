@@ -7,8 +7,10 @@ extension Strings {
     /// `TranslationCatalog.nativeSources` (`sharesSources`).
     enum Shares {
 
-        /// The menu's item that opens the people picker.
+        /// Every Share menu's last item: the system share sheet with the link.
         static var share: String { L.native_shares_share }
+        /// A Space's or an automaton's item that opens the people picker.
+        static var access: String { L.native_shares_access }
         /// The system share sheet with the item's link.
         static var shareLink: String { L.native_shares_shareLink }
         /// Every Share sheet's: the link copied, and the chat picker that

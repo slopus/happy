@@ -9818,7 +9818,8 @@
     "t": "Remove ${name}",
     "note": "VoiceOver label of the button that takes an attachment out of the message. name is its file name."
   },
-  "native.shares.copyLink": "Copy Link",
+  "native.shares.copyLink": "Copy link",
+  "native.shares.access": "People with Access…",
   "native.shares.sendTo": "Send to…",
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",

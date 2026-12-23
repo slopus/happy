@@ -6612,7 +6612,8 @@ extension EnglishText {
     public func native_share_remove(name: String) -> String {
         "Remove \(name)"
     }
-    public var native_shares_copyLink: String { "Copy Link" }
+    public var native_shares_copyLink: String { "Copy link" }
+    public var native_shares_access: String { "People with Access…" }
     public var native_shares_sendTo: String { "Send to…" }
     public var native_shares_fileGoneTitle: String { "Can’t Open File" }
     public var native_shares_fileGone: String { "This file is no longer in the vault, or you can’t open it." }

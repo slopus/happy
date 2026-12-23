@@ -4442,6 +4442,7 @@
   "native.share.tryAgain": "再試一次",
   "native.share.remove": "移除 ${name}",
   "native.shares.copyLink": "複製連結",
+  "native.shares.access": "有權存取的人…",
   "native.shares.sendTo": "傳送到…",
   "native.shares.fileGoneTitle": "無法開啟檔案",
   "native.shares.fileGone": "此檔案已不在保險庫中，或你無法開啟它。",
