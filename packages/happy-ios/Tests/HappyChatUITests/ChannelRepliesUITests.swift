@@ -284,6 +284,41 @@ final class ChannelRepliesUITests: XCTestCase {
     func testReplyAutomatonLight() { replyToAgent(automation: true, dark: false) }
     func testReplyAutomatonDark() { replyToAgent(automation: true, dark: true) }
 
+    private func swipeReply(_ kind: String, dark: Bool) {
+        let app = XCUIApplication()
+        var target = ["-messaging", "-shell", "-online", "-open", "channel:release"]
+        var words = "See you at the demo."
+        if kind == "task" {
+            target = ["-messaging", "-shell", "-online", "-open", "forwardtask", "-pages"]
+            words = "The release notes are ready for review."
+        } else if kind == "automaton" {
+            target = ["-automata", "-looks", "-open", "automaton"]
+            words = "Where should Android go?"
+        }
+        app.launchArguments = ["-screen", "cluster", "-replies"] + Self.agents + target + (dark ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let row = element(app, words)
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+        sleep(1)
+        let start = kind == "channel" ? row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) :
+            row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 155, dy: kind == "task" ? 18 : 45))
+        start.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: -27, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.15)
+        XCTAssertFalse(bar(app).exists)
+        start.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: -115, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.7)
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(bar(app).label.contains(words))
+        XCTAssertFalse(app.otherElements["hold-menu"].exists)
+        keep("swipe-" + kind + (dark ? "-dark" : "-light") + "-released")
+    }
+
+    func testSwipeChannelLight() { swipeReply("channel", dark: false) }
+    func testSwipeChannelDark() { swipeReply("channel", dark: true) }
+    func testSwipeTaskLight() { swipeReply("task", dark: false) }
+    func testSwipeTaskDark() { swipeReply("task", dark: true) }
+    func testSwipeAutomatonLight() { swipeReply("automaton", dark: false) }
+    func testSwipeAutomatonDark() { swipeReply("automaton", dark: true) }
+
     func testTaskToChannelLight() { forwardTask("light", destination: "channel-general") }
     func testTaskToChannelDark() { forwardTask("dark", destination: "channel-general") }
     func testTaskToAgentLight() { forwardTask("light", destination: "agent-t1-agent") }

@@ -39,6 +39,7 @@ protocol AgentChatTranscriptHost: AnyObject {
 /// (`revealNextSend`).
 @MainActor
 final class AgentChatUltraList: UIView {
+    let replySwipe = ReplySwipe()
     let list = UltraListView(engineMode: .keyframe)
     weak var host: AgentChatTranscriptHost?
     /// The reader reached the oldest row the conversation has read: there
@@ -165,6 +166,12 @@ final class AgentChatUltraList: UIView {
             onReachedOldest?()
         }
         addSubview(list)
+        addGestureRecognizer(replySwipe)
+        func deferPan(_ view: UIView) {
+            for case let pan as UIPanGestureRecognizer in view.gestureRecognizers ?? [] { pan.require(toFail: replySwipe) }
+            view.subviews.forEach(deferPan)
+        }
+        deferPan(list)
         reveal.host = self
     }
 
@@ -776,7 +783,10 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
 
     func apply(_ row: AgentChatRow) {
         // A view taken for another row leaves the last one's growth behind.
-        if row.identity != self.row.identity {
+        if row.identity != self.row.identity || row.plan.id != plan.id {
+            self.row.transcript?.replySwipe.losing(self)
+            canvas.layer.removeAnimation(forKey: "transform")
+            slideReply(0)
             for layer in [canvas.layer, reveal.overlay, reveal.ground.layer] {
                 layer.removeAnimation(forKey: "arrival")
                 layer.removeAnimation(forKey: "arrival.fade")
@@ -908,6 +918,15 @@ final class AgentChatRowView: ListRowView, UIGestureRecognizerDelegate {
 
     /// What a long press at `point` holds: a picture or file for its Share
     /// menu first, else the row's own hold.
+    func permitsReply(at point: CGPoint) -> Bool {
+        guard row.transcript?.isActive == true, row.transcript?.liftedId == nil, !canvas.scrollsSideways(at: point) else { return false }
+        return heldHit(at: point) != nil
+    }
+
+    func slideReply(_ x: CGFloat) {
+        canvas.transform = CGAffineTransform(translationX: x, y: 0)
+    }
+
     private func heldHit(at point: CGPoint) -> ChatHit? {
         canvas.mediaHold(at: point) ?? canvas.hold(at: point)
     }

@@ -486,6 +486,8 @@ final class ChatPlanView: UIView {
     }
 
     /// The sideways strip under `point`; what it shows is in front.
+    func scrollsSideways(at point: CGPoint) -> Bool { scroller(at: point) != nil }
+
     private func scroller(at point: CGPoint) -> ChatScrollerView? {
         // A chunk lies over the whole row: its points are the row's.
         scrollers.first { !$0.isHidden && $0.frame.contains(point) } ?? chunkViews.values.lazy.compactMap { $0.scroller(at: point) }.first

@@ -213,6 +213,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         view.accessibilityIdentifier = "channel"
         transcript.accessibilityIdentifier = "channel-list"
         transcript.host = self
+        transcript.replySwipe.targetAt = { [weak self] id in
+            guard let self, presentedViewController == nil, let message = feedState.messages.first(where: { $0.id == id }),
+                  let action = replyAction(message) else { return nil }
+            return .init(own: message.isOwn(session.home.userId), reply: { action.run() })
+        }
         transcript.onReachedOldest = { [weak self] in self?.loadOlder() }
         transcript.onRowShown = { [weak self] _ in self?.wantReceipts() }
         view.addSubview(transcript)
@@ -1104,6 +1109,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Replies and forwards
 
     /// The next message answers `message`, kept with the draft.
+    private func replyAction(_ message: MessagingWire.Message) -> MenuItem? {
+        guard message.isAnswerable, joined != nil, session.home.serves("channelReplies") else { return nil }
+        return MenuItem(title: Strings.Messaging.reply, icon: "arrow-undo-outline") { [weak self] in self?.reply(to: message) }
+    }
+
     private func reply(to message: MessagingWire.Message) {
         guard message.id != replyTo?.id else { return card.focus() }
         show(reply: message, forward: nil, animated: true)
@@ -1367,8 +1377,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let happy = message.isAgent && message.agent?.ownerUserId == session.home.userId
             ? MenuItem(title: Strings.Messaging.openMyHappy, icon: "chatbubbles-outline") { [weak self] in self?.openMyHappy(message.agent?.agentId) } : nil
         // Answered where the reader may post; forwarded from a preview too.
-        let reply = message.isAnswerable && joined != nil && session.home.serves("channelReplies")
-            ? MenuItem(title: Strings.Messaging.reply, icon: "arrow-undo-outline") { [weak self] in self?.reply(to: message) } : nil
+        let reply = replyAction(message)
         let forward = message.isAnswerable && session.home.serves("channelForwards")
             ? MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
                 guard let self else { return }
