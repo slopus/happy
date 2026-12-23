@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -115,6 +116,7 @@ import com.slopus.happy.ui.page
 import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
+import com.slopus.happy.ui.browser.SignInTab
 import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.browser.tryOpenCustomTab
 import com.slopus.happy.ui.theme.HappyTheme
@@ -453,6 +455,13 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                         PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
                     }
                     val dark = HappyTheme.colors.dark
+                    val watch = remember { SignInWatch() }
+                    // Back from the tab, closed by the app or by the person: nothing left to watch.
+                    LifecycleResumeEffect(watch) {
+                        watch.stop()
+                        onPauseOrDispose {}
+                    }
+                    DisposableEffect(watch) { onDispose(watch::stop) }
                     PluginsHost(
                         plugins.state,
                         open = { key ->
@@ -467,9 +476,13 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                                     runCatching {
                                         plugins.write {
                                             val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id ?: install(plugin)
-                                            connect(id, method.id)
+                                            id to connect(id, method.id)
                                         }
-                                    }.onSuccess { openCustomTab(context, it, dark) }.onFailure { nav.navigate(PluginRoute(connectionId, key)) }
+                                    }.onSuccess { (id, url) ->
+                                        // Watching before the tab takes the screen, which a service can't start behind.
+                                        watch.start(context, scope, plugins, id, plugin.name) { SignInTab.close(context) }
+                                        if (!SignInTab.open(context, url, dark)) watch.stop()
+                                    }.onFailure { nav.navigate(PluginRoute(connectionId, key)) }
                                 }
                             }
                         },

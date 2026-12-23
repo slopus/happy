@@ -35,6 +35,7 @@
     <string name="cloud_loopback_return">返回 Happy</string>
     <string name="cloud_loopback_channel">登入</string>
     <string name="cloud_loopback_notification">正在等待 ChatGPT 登入</string>
+    <string name="cloud_plugin_sign_in_notification">正在等待 %1$s 登入</string>
     <string name="cloud_providers_chatgpt_unavailable">無法開始登入，請再試一次。</string>
     <string name="cloud_providers_chatgpt_expired">登入已過期，請再試一次。</string>
     <string name="cloud_providers_chatgpt_failed_title">無法登入</string>

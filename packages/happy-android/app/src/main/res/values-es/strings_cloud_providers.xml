@@ -37,6 +37,7 @@
     <string name="cloud_loopback_return">Volver a Happy</string>
     <string name="cloud_loopback_channel">Inicio de sesión</string>
     <string name="cloud_loopback_notification">Esperando el inicio de sesión de ChatGPT</string>
+    <string name="cloud_plugin_sign_in_notification">Esperando el inicio de sesión de %1$s</string>
     <string name="cloud_providers_chatgpt_unavailable">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
     <string name="cloud_providers_chatgpt_expired">El inicio de sesión caducó. Inténtalo de nuevo.</string>
     <string name="cloud_providers_chatgpt_failed_title">No se pudo iniciar sesión</string>

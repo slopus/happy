@@ -38,6 +38,7 @@
     <string name="cloud_loopback_return">Вернуться в Happy</string>
     <string name="cloud_loopback_channel">Вход</string>
     <string name="cloud_loopback_notification">Ждём входа в ChatGPT</string>
+    <string name="cloud_plugin_sign_in_notification">Ждём входа в %1$s</string>
     <string name="cloud_providers_chatgpt_unavailable">Не удалось начать вход. Попробуйте ещё раз.</string>
     <string name="cloud_providers_chatgpt_expired">Время входа истекло. Попробуйте ещё раз.</string>
     <string name="cloud_providers_chatgpt_failed_title">Не удалось войти</string>

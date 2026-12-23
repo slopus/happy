@@ -37,6 +37,7 @@
     <string name="cloud_loopback_return">Torna a Happy</string>
     <string name="cloud_loopback_channel">Accesso</string>
     <string name="cloud_loopback_notification">In attesa dell\'accesso a ChatGPT</string>
+    <string name="cloud_plugin_sign_in_notification">In attesa dell\'accesso a %1$s</string>
     <string name="cloud_providers_chatgpt_unavailable">Impossibile avviare l\'accesso. Riprova.</string>
     <string name="cloud_providers_chatgpt_expired">L\'accesso è scaduto. Riprova.</string>
     <string name="cloud_providers_chatgpt_failed_title">Impossibile accedere</string>

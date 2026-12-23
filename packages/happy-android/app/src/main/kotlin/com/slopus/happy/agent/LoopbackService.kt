@@ -46,7 +46,9 @@ class AndroidLoopbackCallbacks(context: Context) : LoopbackCallbacks {
  * otherwise freeze it, and the browser's call would go unanswered. A short
  * service (Android 14+), started from the sign-in on screen and stopped as
  * its listener closes. Past its few minutes Android ends it; the listener
- * stays, and the pasted address still finishes the sign-in.
+ * stays, and the pasted address still finishes the sign-in. A plugin's
+ * sign-in in a tab ([com.slopus.happy.ui.browser.SignInTab]) holds it the
+ * same way, while the app watches for the plugin to connect.
  */
 class LoopbackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -61,7 +63,7 @@ class LoopbackService : Service() {
         }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.notification_icon)
-            .setContentTitle(getString(R.string.cloud_loopback_notification))
+            .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.cloud_loopback_notification))
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
@@ -89,13 +91,15 @@ class LoopbackService : Service() {
         private const val TAG = "LoopbackService"
         private const val CHANNEL = "sign_in"
         private const val ID = 0x5160
+        private const val EXTRA_TITLE = "title"
         /** Listeners open: a retry's new one may bind before the old one has closed. */
         private val holds = AtomicInteger(0)
 
-        fun hold(context: Context) {
+        /** Holds the app up; [title] is what its notification says, ChatGPT's sign-in by default. */
+        fun hold(context: Context, title: String? = null) {
             holds.incrementAndGet()
             try {
-                ContextCompat.startForegroundService(context, Intent(context, LoopbackService::class.java))
+                ContextCompat.startForegroundService(context, Intent(context, LoopbackService::class.java).putExtra(EXTRA_TITLE, title))
             } catch (e: Exception) {
                 // In the background already (ForegroundServiceStartNotAllowedException): it listens unheld.
                 android.util.Log.w(TAG, "Couldn't start: ${e.javaClass.simpleName}")

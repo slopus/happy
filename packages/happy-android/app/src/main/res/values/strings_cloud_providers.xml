@@ -41,6 +41,7 @@
     <string name="cloud_loopback_return">Return to Happy</string>
     <string name="cloud_loopback_channel">Sign-in</string>
     <string name="cloud_loopback_notification">Waiting for ChatGPT sign-in</string>
+    <string name="cloud_plugin_sign_in_notification">Waiting for %1$s sign-in</string>
     <string name="cloud_providers_chatgpt_unavailable">Couldn\'t start the sign-in. Try again.</string>
     <string name="cloud_providers_chatgpt_expired">The sign-in expired. Try again.</string>
     <string name="cloud_providers_chatgpt_failed_title">Couldn\'t sign in</string>
