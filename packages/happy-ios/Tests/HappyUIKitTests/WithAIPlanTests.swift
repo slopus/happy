@@ -58,8 +58,8 @@ final class WithAIPlanTests: XCTestCase {
             for authors in [true, false] {
                 let plans = plans([
                     message("first", seq: 1, author: author), message("next", seq: 2, author: author), message("edited", seq: 3, author: author, edited: true),
-                    message("photo", seq: 4, author: author, text: "", files: [file(.photo)]), message("file", seq: 5, author: author, text: "", files: [file(.file)]),
-                    message("both", seq: 6, author: author, text: "Look", files: [file(.photo), file(.file)]),
+                    message("photo", seq: 4, author: author, text: "", files: [file(.photo)]), message("file", seq: 5, author: author, text: "", files: [file(.document)]),
+                    message("both", seq: 6, author: author, text: "Look", files: [file(.photo), file(.document)]),
                     message("sticker", seq: 7, author: author, text: "", files: [file(.photo, sticker: true)]),
                     message("card", seq: 8, author: author, text: "", embeds: [.space(id: "s", title: "Desk")]),
                     message("long", seq: 9, author: author, text: String(repeating: "word ", count: 80)),
