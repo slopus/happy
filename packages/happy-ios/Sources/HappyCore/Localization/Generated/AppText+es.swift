@@ -6513,6 +6513,18 @@ extension SpanishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No se pudo cambiar el nombre de «\(name)»."
     }
+    public var native_entityIcons_tabArt: String { "Color" }
+    public var native_entityIcons_tabEmoji: String { "Emoji" }
+    public var native_entityIcons_searchEmoji: String { "Buscar emoji" }
+    public var native_entityIcons_category_smileys: String { "Emoticonos" }
+    public var native_entityIcons_category_people: String { "Personas" }
+    public var native_entityIcons_category_animals: String { "Animales y naturaleza" }
+    public var native_entityIcons_category_food: String { "Comida y bebida" }
+    public var native_entityIcons_category_travel: String { "Viajes y lugares" }
+    public var native_entityIcons_category_activities: String { "Actividades" }
+    public var native_entityIcons_category_objects: String { "Objetos" }
+    public var native_entityIcons_category_symbols: String { "Símbolos" }
+    public var native_entityIcons_category_flags: String { "Banderas" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Buscar en el manual" }
     public var native_handbook_private: String { "Privado" }

@@ -103,6 +103,8 @@ public final class MarkPicture: NSObject {
     private var missing = false
     private var failed: (@MainActor () -> Void)?
     private var shown: (@MainActor () -> Void)?
+    /// An icon read in the appearance's tone, read again when it changes.
+    private var themeWatch: (view: UIImageView, registration: UITraitChangeRegistration)?
 
     public override init() {
         super.init()
@@ -115,6 +117,7 @@ public final class MarkPicture: NSObject {
     public func load(_ path: String, thumbhash: String?, pixels: Int, images: Images?, into view: UIImageView,
               failed: (@MainActor () -> Void)? = nil, shown: (@MainActor () -> Void)? = nil) {
         cancel()
+        unwatchTheme()
         wanted = (path, thumbhash, pixels)
         self.images = images
         self.view = view
@@ -161,6 +164,17 @@ public final class MarkPicture: NSObject {
         read(fade: true)
     }
 
+    private func unwatchTheme() {
+        if let themeWatch { themeWatch.view.unregisterForTraitChanges(themeWatch.registration) }
+        themeWatch = nil
+    }
+
+    /// Reads `again` when `view`'s appearance turns light or dark.
+    fileprivate func watchTheme(_ view: UIImageView, again: @escaping @MainActor () -> Void) {
+        let registration = view.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (_: UIImageView, previous: UITraitCollection) in again() }
+        themeWatch = (view, registration)
+    }
+
     deinit { job?.cancel() }
 }
 #endif
@@ -170,11 +184,24 @@ extension MarkPicture {
     /// An icon's picture (`Row.Mark.icon`, a picker's tile): asked for at
     /// the size it is drawn, `points` at the screen's `scale`
     /// (`EntityIcon.sized`), with no thumbhash; its tinted tile stands in.
-    public func loadIcon(_ path: String, points: CGFloat, scale: CGFloat, images: Images?, into view: UIImageView) {
+    /// A `themed` one is asked for in its dark tone in dark mode
+    /// (`theme=dark`), and read again when the appearance changes.
+    public func loadIcon(_ path: String, points: CGFloat, scale: CGFloat, themed: Bool = false, images: Images?, into view: UIImageView) {
         // Before it is on a screen a view's scale is 0: a phone's 3 then.
         let pixels = Int((points * (scale > 0 ? scale : 3)).rounded(.up))
+        let dark = themed && view.traitCollection.userInterfaceStyle == .dark
         view.contentMode = .scaleAspectFit
-        load(EntityIcon.sized(path, pixels: pixels), thumbhash: nil, pixels: pixels, images: images, into: view)
+        load(EntityIcon.themed(EntityIcon.sized(path, pixels: pixels), dark: dark), thumbhash: nil, pixels: pixels, images: images, into: view)
+        guard themed else { return }
+        watchTheme(view) { [weak self, weak view, weak images] in
+            guard let self, let view, (view.traitCollection.userInterfaceStyle == .dark) != dark else { return }
+            loadIcon(path, points: points, scale: scale, themed: true, images: images, into: view)
+        }
+    }
+
+    /// A face (`Row.Mark.icon`): themed where it has a dark tone.
+    public func loadIcon(_ path: String, face: EntityFace, points: CGFloat, scale: CGFloat, images: Images?, into view: UIImageView) {
+        loadIcon(path, points: points, scale: scale, themed: face.themed, images: images, into: view)
     }
 }
 #endif

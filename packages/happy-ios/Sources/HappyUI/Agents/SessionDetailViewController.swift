@@ -1090,11 +1090,11 @@ final class DetailMarkView: UIView {
         case .image(let path, let thumbhash):
             picture.contentMode = .scaleAspectFill
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(SessionDetailLayout.Metrics.mark * 3), images: images, into: picture)
-        case .icon(let path, let color):
-            // On its tinted tile, two thirds of it, as a glyph's is drawn.
+        case .icon(let path, let face):
+            // On its tinted tile, as a glyph's is drawn.
             tile.isHidden = false
-            tile.backgroundColor = UIColor(MarkTint.icon(color))
-            markPicture.loadIcon(path, points: SessionDetailLayout.Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
+            tile.backgroundColor = UIColor(MarkTint.tile(face))
+            markPicture.loadIcon(path, face: face, points: SessionDetailLayout.Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .placeholder(let seed):
             picture.contentMode = .scaleAspectFill
             placeholder.show(seed: seed, side: SessionDetailLayout.Metrics.mark) { [weak self] in self?.picture.image = $0 }

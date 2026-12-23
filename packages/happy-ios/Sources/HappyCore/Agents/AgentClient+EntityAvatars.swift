@@ -47,6 +47,11 @@ public struct EntityIcon: Equatable, Hashable, Sendable, Codable {
         "/v0/entity-icons/\(AgentClient.escape(name)).png?color=\(AgentClient.escape(color))"
     }
 
+    /// `path` in its dark tone (`theme=dark`), where `dark`.
+    public static func themed(_ path: String, dark: Bool) -> String {
+        dark ? path + (path.contains("?") ? "&" : "?") + "theme=dark" : path
+    }
+
     /// The sizes an avatar route and a tile are served at (`?size=N`): the
     /// smallest that is at least `pixels`, so one size is read once.
     public static let sizes = [64, 128, 256, 512]
@@ -64,15 +69,126 @@ public struct EntityIcon: Equatable, Hashable, Sendable, Codable {
     }
 }
 
-/// The server's icons and colours in the picker's order
+/// How a face the server renders stands on its tile: an icon's tile is its
+/// colour, faint, and in dark mode its lighter `darkColor` where the server
+/// has one (asked for with `theme=dark`); art and emoji (no colour) stand on
+/// a neutral tile.
+public struct EntityFace: Equatable, Hashable, Sendable, Codable {
+    public var color: String?
+    public var darkColor: String?
+
+    public init(color: String? = nil, darkColor: String? = nil) {
+        self.color = color?.lowercased()
+        self.darkColor = darkColor?.lowercased()
+    }
+
+    /// Art or an emoji: a neutral tile.
+    public static let neutral = EntityFace()
+
+    /// Whether its picture has a dark tone of its own (`theme=dark`).
+    public var themed: Bool { darkColor != nil }
+}
+
+/// What the picker sets: one of the server's icons in a colour, a piece of
+/// its colour art (`capabilities.entityArt`), or an emoji
+/// (`capabilities.entityEmoji`).
+public enum EntityPick: Equatable, Hashable, Sendable {
+    case icon(EntityIcon)
+    case art(String)
+    case emoji(String)
+
+    /// The body that sets it (`PUT …/avatar`, `application/json`).
+    public var body: JSONValue {
+        switch self {
+        case .icon(let icon): icon.body
+        case .art(let name): .object(["kind": .string("art"), "name": .string(name)])
+        case .emoji(let emoji): .object(["kind": .string("emoji"), "emoji": .string(emoji)])
+        }
+    }
+
+    /// Where the server serves it rendered, light (`EntityIcon.themed`).
+    public var path: String {
+        switch self {
+        case .icon(let icon): icon.path
+        case .art(let name): EntityArt.path(name)
+        case .emoji(let emoji): EntityEmoji.path(emoji)
+        }
+    }
+}
+
+/// The server's colour art (`capabilities.entityArt`).
+public enum EntityArt {
+    public static func path(_ name: String) -> String { "/v0/entity-icons/art/\(AgentClient.escape(name)).png" }
+}
+
+/// An emoji as the server serves it (`capabilities.entityEmoji`): Twemoji's
+/// picture, named by its code points.
+public struct EntityEmoji: Equatable, Hashable, Sendable, Decodable {
+    public var emoji: String
+    public var name: String
+    public var category: String
+    public var keywords: [String]
+
+    public init(emoji: String, name: String, category: String, keywords: [String] = []) {
+        self.emoji = emoji
+        self.name = name
+        self.category = category
+        self.keywords = keywords
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        emoji = try c.decode(String.self, forKey: .emoji)
+        name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        category = (try? c.decode(String.self, forKey: .category)) ?? ""
+        keywords = ((try? c.decode([String?].self, forKey: .keywords)) ?? []).compactMap { $0 }
+    }
+
+    enum CodingKeys: String, CodingKey { case emoji, name, category, keywords }
+
+    /// `/v0/entity-icons/emoji/<code points>.png`, lower-case hex joined by `-`.
+    public static func path(_ emoji: String) -> String {
+        "/v0/entity-icons/emoji/\(codepoints(emoji)).png"
+    }
+
+    public static func codepoints(_ emoji: String) -> String {
+        emoji.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: "-")
+    }
+
+    /// Whether `query` finds it: by its name or a keyword, any case.
+    public func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return true }
+        return emoji == query || name.lowercased().contains(query) || keywords.contains { $0.lowercased().contains(query) }
+    }
+
+    /// The categories in the server's order.
+    public static let categories = ["smileys", "people", "animals", "food", "travel", "activities", "objects", "symbols", "flags"]
+}
+
+/// The server's icons, colours, art and emoji in the picker's order
 /// (`GET /v0/entity-icons`).
 public struct EntityIconCatalog: Equatable, Sendable, Decodable {
     public var icons: [String]
     public var colors: [String]
+    /// The lighter tone of each colour, for dark mode; empty where the
+    /// server has none, or where it doesn't pair with `colors`.
+    public var darkColors: [String] = []
+    public var art: [String] = []
+    public var emoji: [EntityEmoji] = []
 
-    public init(icons: [String], colors: [String]) {
+    public init(icons: [String], colors: [String], darkColors: [String] = [], art: [String] = [], emoji: [EntityEmoji] = []) {
         self.icons = icons
         self.colors = colors
+        self.darkColors = darkColors.count == colors.count ? darkColors : []
+        self.art = art
+        self.emoji = emoji
+    }
+
+    /// `color`'s dark tone, if the server has one.
+    public func darkColor(_ color: String) -> String? {
+        guard let index = colors.firstIndex(of: color.lowercased()), darkColors.indices.contains(index) else { return nil }
+        return darkColors[index]
     }
 
     /// Unknown or malformed entries are left out, so the grid and the row
@@ -82,11 +198,30 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
         var seen = Set<String>()
         icons = ((try? c.decode([String?].self, forKey: .icons)) ?? []).compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
         var colorsSeen = Set<String>()
-        colors = ((try? c.decode([String?].self, forKey: .colors)) ?? []).compactMap { $0?.lowercased() }
-            .filter { EntityIcon.isColor($0) && colorsSeen.insert($0).inserted }
+        let rawColors = ((try? c.decode([String?].self, forKey: .colors)) ?? []).map { $0?.lowercased() }
+        let rawDark = ((try? c.decode([String?].self, forKey: .darkColors)) ?? []).map { $0?.lowercased() }
+        // Each colour with its dark tone, kept or dropped together.
+        var dark: [String] = []
+        colors = []
+        for (index, value) in rawColors.enumerated() {
+            guard let value, EntityIcon.isColor(value), colorsSeen.insert(value).inserted else { continue }
+            colors.append(value)
+            if rawDark.count == rawColors.count, let tone = rawDark[index], EntityIcon.isColor(tone) { dark.append(tone) }
+        }
+        darkColors = dark.count == colors.count ? dark : []
+        var artSeen = Set<String>()
+        art = ((try? c.decode([String?].self, forKey: .art)) ?? []).compactMap { $0 }.filter { !$0.isEmpty && artSeen.insert($0).inserted }
+        var emojiSeen = Set<String>()
+        emoji = ((try? c.decode([FailableEmoji].self, forKey: .emoji)) ?? []).compactMap(\.value).filter { !$0.emoji.isEmpty && emojiSeen.insert($0.emoji).inserted }
     }
 
-    enum CodingKeys: String, CodingKey { case icons, colors }
+    enum CodingKeys: String, CodingKey { case icons, colors, darkColors, art, emoji }
+
+    /// One entry, or nothing where it can't be read: the rest stay.
+    private struct FailableEmoji: Decodable {
+        let value: EntityEmoji?
+        init(from decoder: Decoder) throws { value = try? EntityEmoji(from: decoder) }
+    }
 }
 
 extension AgentClient {
@@ -109,11 +244,17 @@ extension AgentClient {
         try await putEntityIcon(target, .object(["kind": .string("icon"), "color": .string(color.lowercased())]))
     }
 
-    /// A bot's icon (`capabilities.entityPictures`): `icon`, or a re-tint of
-    /// its custom one in `color`, over its `version` (`If-Match`). The bot
-    /// as saved, or nil when the version was stale (409).
-    public func setBotIcon(_ botId: String, version: String, icon: EntityIcon?, retint color: String? = nil) async throws -> AgentWire.Bot? {
-        let body: JSONValue = icon?.body ?? .object(["kind": .string("icon"), "color": .string((color ?? "").lowercased())])
+    /// Sets `pick` on `target` (`PUT …/avatar` with a JSON body).
+    @discardableResult
+    public func setEntityPick(_ target: EntityIconTarget, _ pick: EntityPick) async throws -> JSONValue {
+        try await putEntityIcon(target, pick.body)
+    }
+
+    /// A bot's icon, art or emoji (`capabilities.entityPictures`): `pick`,
+    /// or a re-tint of its custom icon in `color`, over its `version`
+    /// (`If-Match`). The bot as saved, or nil when the version was stale (409).
+    public func setBotIcon(_ botId: String, version: String, pick: EntityPick?, retint color: String? = nil) async throws -> AgentWire.Bot? {
+        let body: JSONValue = pick?.body ?? .object(["kind": .string("icon"), "color": .string((color ?? "").lowercased())])
         do {
             let response = try await send("PUT", EntityIconTarget.bot(botId).path, json: body, headers: ["If-Match": version])
             guard let value = try? JSONValue.decode(response.body), let bot = value["bot"],

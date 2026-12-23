@@ -54,6 +54,7 @@ fun widgetHost(
     onOpenLink: (String) -> Boolean = { false },
     opensLink: (String) -> Boolean = { false },
     onOpenPlugin: (String) -> Unit = {},
+    onOpenBilling: (() -> Unit)? = null,
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
     load = { path -> runCatching { session.client.send("GET", path, category = com.slopus.happy.connection.RequestCategory.File).body }.getOrNull() },
@@ -62,6 +63,7 @@ fun widgetHost(
     opensLink = opensLink,
     plugins = session.pluginsAvailable,
     onOpenPlugin = onOpenPlugin,
+    onOpenBilling = onOpenBilling,
 )
 
 /** The screen's [WidgetHost]: an agent connection's home and conversations provide one. */

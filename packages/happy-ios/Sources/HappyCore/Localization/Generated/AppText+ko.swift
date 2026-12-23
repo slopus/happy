@@ -6513,6 +6513,18 @@ extension KoreanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "“\(name)”의 이름을 바꿀 수 없습니다."
     }
+    public var native_entityIcons_tabArt: String { "컬러" }
+    public var native_entityIcons_tabEmoji: String { "이모지" }
+    public var native_entityIcons_searchEmoji: String { "이모지 검색" }
+    public var native_entityIcons_category_smileys: String { "스마일리" }
+    public var native_entityIcons_category_people: String { "사람" }
+    public var native_entityIcons_category_animals: String { "동물 및 자연" }
+    public var native_entityIcons_category_food: String { "음식 및 음료" }
+    public var native_entityIcons_category_travel: String { "여행 및 장소" }
+    public var native_entityIcons_category_activities: String { "활동" }
+    public var native_entityIcons_category_objects: String { "사물" }
+    public var native_entityIcons_category_symbols: String { "기호" }
+    public var native_entityIcons_category_flags: String { "깃발" }
     public var native_handbook_title: String { "핸드북" }
     public var native_handbook_search: String { "핸드북 검색" }
     public var native_handbook_private: String { "비공개" }

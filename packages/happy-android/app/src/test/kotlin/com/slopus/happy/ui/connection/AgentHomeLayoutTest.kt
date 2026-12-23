@@ -432,7 +432,8 @@ class AgentHomeLayoutTest {
             }
         }
         rule.waitForIdle()
-        assertEquals(listOf("/v0/bots/b1/avatar"), read)
+        // At the rendition its mark is drawn at (`?size=`), as every entity's picture.
+        assertEquals(listOf("/v0/bots/b1/avatar?size=128"), read)
         // Artifacts and the two bots.
         rule.onAllNodesWithTag(AgentHomeTags.ROW_MARK, useUnmergedTree = true).assertCountEquals(3)
     }

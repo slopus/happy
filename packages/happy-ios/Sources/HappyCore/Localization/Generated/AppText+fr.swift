@@ -6513,6 +6513,18 @@ extension FrenchText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossible de renommer « \(name) »."
     }
+    public var native_entityIcons_tabArt: String { "Couleur" }
+    public var native_entityIcons_tabEmoji: String { "Emoji" }
+    public var native_entityIcons_searchEmoji: String { "Rechercher un emoji" }
+    public var native_entityIcons_category_smileys: String { "Smileys" }
+    public var native_entityIcons_category_people: String { "Personnes" }
+    public var native_entityIcons_category_animals: String { "Animaux et nature" }
+    public var native_entityIcons_category_food: String { "Nourriture et boissons" }
+    public var native_entityIcons_category_travel: String { "Voyages et lieux" }
+    public var native_entityIcons_category_activities: String { "Activités" }
+    public var native_entityIcons_category_objects: String { "Objets" }
+    public var native_entityIcons_category_symbols: String { "Symboles" }
+    public var native_entityIcons_category_flags: String { "Drapeaux" }
     public var native_handbook_title: String { "Manuel" }
     public var native_handbook_search: String { "Rechercher dans le manuel" }
     public var native_handbook_private: String { "Privé" }

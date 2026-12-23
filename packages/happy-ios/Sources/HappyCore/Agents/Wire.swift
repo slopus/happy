@@ -161,6 +161,10 @@ extension AgentWire {
             /// the same bodies), and a Space renamed (`PATCH /v0/spaces/:id`);
             /// missing is none.
             public var entityPictures: Bool?
+            /// The server's colour art (`{"kind":"art"}`); missing is none.
+            public var entityArt: Bool?
+            /// Emoji as avatars (`{"kind":"emoji"}`); missing is none.
+            public var entityEmoji: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -327,19 +331,41 @@ extension AgentWire {
         /// An `icon`'s name (a catalog one's) and colour (`#rrggbb`), as
         /// the server keeps them: the picker starts from them. The server
         /// renders it at its avatar route.
+        /// An `art`'s name too.
         public var name: String?
         public var color: String?
+        /// An icon's lighter tone for dark mode, where the server has one.
+        public var darkColor: String?
+        /// An `emoji`'s character.
+        public var emoji: String?
 
-        public init(thumbhash: String? = nil, kind: String? = nil, source: String? = nil, name: String? = nil, color: String? = nil) {
+        public init(thumbhash: String? = nil, kind: String? = nil, source: String? = nil, name: String? = nil, color: String? = nil,
+                    darkColor: String? = nil, emoji: String? = nil) {
             self.thumbhash = thumbhash
             self.kind = kind
             self.source = source
             self.name = name
             self.color = color
+            self.darkColor = darkColor
+            self.emoji = emoji
         }
 
-        /// A picture or an icon a person set, which Remove Icon takes away.
-        public var isOwn: Bool { kind == "image" || kind == "icon" }
+        /// A picture, an icon, art or an emoji a person set, which Remove Icon takes away.
+        public var isOwn: Bool { kind == "image" || kind == "icon" || kind == "art" || kind == "emoji" }
+
+        /// The art or emoji it is, as the picker picks it.
+        public var pick: EntityPick? {
+            if let builtIn { return .icon(builtIn) }
+            if kind == "art", let name { return .art(name) }
+            if kind == "emoji", let emoji { return .emoji(emoji) }
+            return nil
+        }
+
+        /// How it stands on its tile, where it is an icon, art or an emoji.
+        public var face: EntityFace? {
+            if let color = iconColor { return EntityFace(color: color, darkColor: darkColor) }
+            return kind == "art" || kind == "emoji" ? .neutral : nil
+        }
 
         /// The catalog icon it is, if it is one.
         public var builtIn: EntityIcon? {
@@ -353,12 +379,12 @@ extension AgentWire {
         /// Artwork of its own in a colour: the picker re-tints it.
         public var isCustomIcon: Bool { kind == "icon" && source == "custom" }
 
-        /// A task's, Space's or channel's icon as the row draws it, read
-        /// from `path`: a picture over its ThumbHash, a built-in icon on
-        /// its tinted tile. Nil for anything else.
+        /// A task's, Space's, channel's or bot's icon as the row draws it,
+        /// read from `path`: a picture over its ThumbHash, an icon on its
+        /// tinted tile, art or an emoji on a neutral one. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
             guard let avatar else { return nil }
-            if let color = avatar.iconColor { return .icon(path: path, color: color) }
+            if let face = avatar.face { return .icon(path: path, face: face) }
             return avatar.kind == "image" ? .image(path: path, thumbhash: avatar.thumbhash) : nil
         }
     }

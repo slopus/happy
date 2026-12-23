@@ -6513,6 +6513,18 @@ extension SimplifiedChineseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "无法重命名“\(name)”。"
     }
+    public var native_entityIcons_tabArt: String { "彩色" }
+    public var native_entityIcons_tabEmoji: String { "表情" }
+    public var native_entityIcons_searchEmoji: String { "搜索表情" }
+    public var native_entityIcons_category_smileys: String { "笑脸" }
+    public var native_entityIcons_category_people: String { "人物" }
+    public var native_entityIcons_category_animals: String { "动物与自然" }
+    public var native_entityIcons_category_food: String { "食物与饮料" }
+    public var native_entityIcons_category_travel: String { "旅行与地点" }
+    public var native_entityIcons_category_activities: String { "活动" }
+    public var native_entityIcons_category_objects: String { "物品" }
+    public var native_entityIcons_category_symbols: String { "符号" }
+    public var native_entityIcons_category_flags: String { "旗帜" }
     public var native_handbook_title: String { "手册" }
     public var native_handbook_search: String { "搜索手册" }
     public var native_handbook_private: String { "私人" }

@@ -52,6 +52,16 @@ final class EntityIconActions {
         session.snapshot.references.servesEntityPictures
     }
 
+    /// Whether the server has colour art and emoji for a picker with icons
+    /// (`capabilities.entityArt`, `.entityEmoji`).
+    static func art(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityArt
+    }
+
+    static func emoji(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityEmoji
+    }
+
     /// A held row's one item, the same for every kind: Edit.
     func menuItems(_ subject: Subject) -> [MenuItem] {
         [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline") { [weak self] in self?.choose(subject) }]
@@ -70,7 +80,7 @@ final class EntityIconActions {
         guard let controller, controller.presentedViewController == nil else { return }
         weak var sheet: UIViewController?
         let picker = EntityIconPickerViewController(subject, images: session.images,
-            catalog: { [weak self] in subject.icons ? await self?.readCatalog() : nil },
+            catalog: { [weak self] in subject.icons || subject.art || subject.emoji ? await self?.readCatalog() : nil },
             commit: { [weak self] change in
                 guard let self, let host = sheet else { return false }
                 return await commit(subject, change, on: host)
@@ -136,19 +146,19 @@ final class EntityIconActions {
                 return false
             }
         }
-        if let icon = change.icon { return await apply(subject, icon: icon, on: host) }
+        if let pick = change.pick { return await apply(subject, pick: pick, on: host) }
         if let color = change.retint { return await apply(subject, retint: color, on: host) }
         return true
     }
 
-    /// Sets `jpeg` (nil takes the icon away) or `icon` and hands the server's
-    /// answer on; whether it took it.
+    /// Sets `jpeg` (nil takes the icon away), or an icon, art or emoji
+    /// (`pick`), and hands the server's answer on; whether it took it.
     @discardableResult
-    private func apply(_ subject: Subject, jpeg: Data? = nil, icon: EntityIcon? = nil, retint: String? = nil, on host: UIViewController) async -> Bool {
+    private func apply(_ subject: Subject, jpeg: Data? = nil, pick: EntityPick? = nil, retint: String? = nil, on host: UIViewController) async -> Bool {
         if case .bot(let id) = subject.target {
             do {
-                if icon != nil || retint != nil {
-                    try await setBotIcon(id, icon: icon, retint: retint)
+                if pick != nil || retint != nil {
+                    try await setBotIcon(id, pick: pick, retint: retint)
                 } else {
                     try await saveBot(id) { edit in
                         if let jpeg { edit.photo = jpeg } else { edit.removesPhoto = true }
@@ -162,7 +172,7 @@ final class EntityIconActions {
             }
         }
         do {
-            let answer = if let icon { try await session.client.setEntityIcon(subject.target, icon: icon) }
+            let answer = if let pick { try await session.client.setEntityPick(subject.target, pick) }
                          else if let retint { try await session.client.retintEntityIcon(subject.target, color: retint) }
                          else { try await session.client.setEntityIcon(subject.target, jpeg: jpeg) }
             if case .channel = subject.target, let value = answer["channel"],
@@ -188,10 +198,10 @@ final class EntityIconActions {
 
     /// A bot's icon or re-tint over its version as the server has it now,
     /// once more over a newer one on a race.
-    private func setBotIcon(_ id: String, icon: EntityIcon?, retint: String?) async throws {
+    private func setBotIcon(_ id: String, pick: EntityPick?, retint: String?) async throws {
         let client = session.client
-        if try await client.setBotIcon(id, version: client.bot(id).version ?? "", icon: icon, retint: retint) != nil { return }
-        guard try await client.setBotIcon(id, version: client.bot(id).version ?? "", icon: icon, retint: retint) != nil else { throw AgentClientError.status(409, code: "version_conflict", message: nil) }
+        if try await client.setBotIcon(id, version: client.bot(id).version ?? "", pick: pick, retint: retint) != nil { return }
+        guard try await client.setBotIcon(id, version: client.bot(id).version ?? "", pick: pick, retint: retint) != nil else { throw AgentClientError.status(409, code: "version_conflict", message: nil) }
     }
 
     /// Its name as an alert says it: a channel's with its hash.

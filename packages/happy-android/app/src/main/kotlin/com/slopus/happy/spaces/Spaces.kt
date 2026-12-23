@@ -48,6 +48,9 @@ data class Space(
         /** An icon's (`kind: "icon"`): its name (a `catalog` one's) and colour; `source` says catalog or custom. */
         val name: String? = null,
         val color: String? = null,
+        /** An icon's dark-mode tone; an emoji's (`kind: "emoji"`) emoji. */
+        val darkColor: String? = null,
+        val emoji: String? = null,
     )
 
     /** What it wears in place of the Spaces glyph: its own picture or built-in icon, served at `GET /v0/spaces/:id/avatar`. */
@@ -61,8 +64,10 @@ data class Space(
                     "custom" -> com.slopus.happy.agent.EntityIconLook.Custom(color)
                     else -> return@let null
                 }
-                EntityIcon(EntityIcon.spacePath(id), a.thumbhash, look)
+                EntityIcon(EntityIcon.spacePath(id), a.thumbhash, look, a.darkColor)
             }
+            "art" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Art(a.name ?: return@let null))
+            "emoji" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Emoji(a.emoji ?: return@let null))
             else -> null
         }
     }

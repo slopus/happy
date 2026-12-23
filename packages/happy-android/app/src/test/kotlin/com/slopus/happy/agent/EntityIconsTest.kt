@@ -30,6 +30,36 @@ class EntityIconsTest {
         assertNull(EntityIcon.bot(bot(null)))
     }
 
+    @Test fun artAndEmojiAndADarkTone() {
+        val art = EntityIcon.bot(bot(buildJsonObject { put("kind", "art"); put("name", "ocean"); put("thumbhash", "h") }))
+        assertEquals(EntityIcon("/v0/bots/b1/avatar", "h", EntityIconLook.Art("ocean")), art)
+        assertEquals(EntityIconLook.Emoji("👍🏽"), EntityIcon.bot(bot(buildJsonObject { put("kind", "emoji"); put("emoji", "👍🏽") }))?.look)
+        val icon = EntityIcon.of("/v0/tasks/t1/avatar", buildJsonObject { put("kind", "icon"); put("source", "catalog"); put("name", "rocket"); put("color", "#1a73e8"); put("darkColor", "#8ab4f8") })
+        assertEquals("#8ab4f8", icon?.darkColor)
+        assertNull(EntityIcon.of("/v0/tasks/t1/avatar", buildJsonObject { put("kind", "icon"); put("source", "catalog"); put("name", "rocket") }))
+    }
+
+    @Test fun tilePaths() {
+        assertEquals("/v0/entity-icons/emoji/1f44d-1f3fd.png", EntityIconLook.Emoji("👍🏽").path)
+        assertEquals("/v0/entity-icons/art/ocean.png?size=64", EntityIcon.sized(EntityIconLook.Art("ocean").path, 50))
+        assertEquals("/v0/tasks/t1/avatar?size=128&theme=dark", EntityIcon.themed(EntityIcon.sized("/v0/tasks/t1/avatar", 100), true))
+        assertEquals("/v0/tasks/t1/avatar?size=128", EntityIcon.themed(EntityIcon.sized("/v0/tasks/t1/avatar", 100), false))
+    }
+
+    @Test fun theCatalogsDarkTonesAndEmoji() {
+        val catalog = EntityIconCatalog.of(kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"icons":["rocket"],"colors":["#1a73e8","#d93025"],"darkColors":["#8ab4f8"],"art":["ocean"],"emoji":[{"emoji":"🚀","name":"rocket","category":"travel","keywords":["launch"]}]}""",
+        ) as JsonObject)
+        assertEquals("#8ab4f8", catalog.darkOf("#1a73e8"))
+        // A colour the server gives no dark tone falls back to itself where it's drawn.
+        assertNull(catalog.darkOf("#d93025"))
+        assertEquals(listOf("ocean"), catalog.art)
+        assertEquals(true, catalog.emoji.single().matches("launch"))
+        assertEquals(false, catalog.emoji.single().matches("pizza"))
+        // An older server's catalog: no tones, art or emoji.
+        assertEquals(EntityIconCatalog(listOf("rocket"), listOf("#1a73e8")), EntityIconCatalog.of(kotlinx.serialization.json.Json.parseToJsonElement("""{"icons":["rocket"],"colors":["#1a73e8"]}""") as JsonObject))
+    }
+
     @Test fun aRenditionIsTheSmallestServedAtLeastAsBig() {
         assertEquals("/v0/bots/b1/avatar?size=128", EntityIcon.sized(EntityIcon.botPath("b1"), 100))
     }

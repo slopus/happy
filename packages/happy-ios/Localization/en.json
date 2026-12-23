@@ -9466,6 +9466,18 @@
   "native.entityIcons.icons": "Icons",
   "native.entityIcons.upload": "Upload image",
   "native.entityIcons.renameFailed": "Could not rename “${name}”.",
+  "native.entityIcons.tabArt": "Color",
+  "native.entityIcons.tabEmoji": "Emoji",
+  "native.entityIcons.searchEmoji": "Search emoji",
+  "native.entityIcons.category.smileys": "Smileys",
+  "native.entityIcons.category.people": "People",
+  "native.entityIcons.category.animals": "Animals & Nature",
+  "native.entityIcons.category.food": "Food & Drink",
+  "native.entityIcons.category.travel": "Travel & Places",
+  "native.entityIcons.category.activities": "Activities",
+  "native.entityIcons.category.objects": "Objects",
+  "native.entityIcons.category.symbols": "Symbols",
+  "native.entityIcons.category.flags": "Flags",
   "native.handbook.title": {
     "t": "Handbook",
     "note": "Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow."

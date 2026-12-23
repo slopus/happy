@@ -558,6 +558,14 @@ class AgentSession internal constructor(
     private val entityPicturesAvailability = keptCapability(ENTITY_PICTURES_AVAILABLE)
     val entityPicturesAvailable: StateFlow<Boolean> get() = entityPicturesAvailability.available
 
+    /** Whether the picker offers the server's coloured art (`kind: "art"`): bootstrap health's `capabilities.entityArt`. */
+    private val entityArtAvailability = keptCapability(ENTITY_ART_AVAILABLE)
+    val entityArtAvailable: StateFlow<Boolean> get() = entityArtAvailability.available
+
+    /** Whether the picker offers the server's emoji (`kind: "emoji"`): bootstrap health's `capabilities.entityEmoji`. */
+    private val entityEmojiAvailability = keptCapability(ENTITY_EMOJI_AVAILABLE)
+    val entityEmojiAvailable: StateFlow<Boolean> get() = entityEmojiAvailability.available
+
     @Volatile private var entityIconCatalog: EntityIconCatalog? = null
 
     /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
@@ -2121,6 +2129,8 @@ class AgentSession internal constructor(
         entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
         entityIconsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityIcons") == JsonPrimitive(true))
         entityPicturesAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityPictures") == JsonPrimitive(true))
+        entityArtAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityArt") == JsonPrimitive(true))
+        entityEmojiAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityEmoji") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2606,6 +2616,8 @@ class AgentSession internal constructor(
         const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
         const val ENTITY_ICONS_AVAILABLE = "entity-icons-available"
         const val ENTITY_PICTURES_AVAILABLE = "entity-pictures-available"
+        const val ENTITY_ART_AVAILABLE = "entity-art-available"
+        const val ENTITY_EMOJI_AVAILABLE = "entity-emoji-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"

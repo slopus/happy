@@ -6513,6 +6513,18 @@ extension RussianText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Не удалось переименовать «\(name)»."
     }
+    public var native_entityIcons_tabArt: String { "Цвет" }
+    public var native_entityIcons_tabEmoji: String { "Эмодзи" }
+    public var native_entityIcons_searchEmoji: String { "Поиск эмодзи" }
+    public var native_entityIcons_category_smileys: String { "Смайлики" }
+    public var native_entityIcons_category_people: String { "Люди" }
+    public var native_entityIcons_category_animals: String { "Животные и природа" }
+    public var native_entityIcons_category_food: String { "Еда и напитки" }
+    public var native_entityIcons_category_travel: String { "Путешествия и места" }
+    public var native_entityIcons_category_activities: String { "Занятия" }
+    public var native_entityIcons_category_objects: String { "Предметы" }
+    public var native_entityIcons_category_symbols: String { "Символы" }
+    public var native_entityIcons_category_flags: String { "Флаги" }
     public var native_handbook_title: String { "Справочник" }
     public var native_handbook_search: String { "Поиск по справочнику" }
     public var native_handbook_private: String { "Личное" }

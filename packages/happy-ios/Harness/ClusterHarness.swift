@@ -1124,7 +1124,7 @@ actor ClusterServer: AgentTransport {
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
                 + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
-                + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true"] : [])
+                + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1704,7 +1704,9 @@ final class ClusterHarness {
                     var bot = Row(id: "bot:helper", nodeId: "bot:helper", kind: .space, label: "Release helper", mark: .placeholder(seed: "helper"), targetKind: "bot")
                     bot.targetId = "helper"
                     bot.editable = true
-                    if let worn = ClusterEntityIcons.botIcon { bot.mark = .icon(path: EntityIconTarget.bot("helper").path, color: worn.color) }
+                    if let worn = ClusterEntityIcons.botIcon {
+                        bot.mark = .icon(path: EntityIconTarget.bot("helper").path, face: EntityFace(color: worn.color, darkColor: ClusterEntityIcons.dark(worn.color)))
+                    }
                     home.home.holdMenu(label: bot.label, row: bot)
                 } else if let label = value("-holdrow", in: arguments) {
                     home.home.holdMenu(label: label)
@@ -1715,15 +1717,17 @@ final class ClusterHarness {
                 let actions = EntityIconActions(session: session, controller: navigation)
                 ClusterEntityIcons.keep(actions)
                 let worn = ClusterEntityIcons.botIcon
-                let mark: Row.Mark = worn == nil ? .placeholder(seed: "helper") : .icon(path: EntityIconTarget.bot("helper").path, color: worn!.color)
-                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: mark, icon: worn, removable: worn != nil, icons: true))
+                let mark: Row.Mark = worn.map { .icon(path: EntityIconTarget.bot("helper").path, face: EntityFace(color: $0.color, darkColor: ClusterEntityIcons.dark($0.color))) }
+                    ?? .placeholder(seed: "helper")
+                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: mark, pick: worn.map(EntityPick.icon), removable: worn != nil,
+                                     icons: true, art: true, emoji: true))
             case "spacepicker":
                 // Edit for a Space, its name editable.
                 try? await Task.sleep(for: .seconds(1))
                 let actions = EntityIconActions(session: session, controller: navigation)
                 ClusterEntityIcons.keep(actions)
-                actions.choose(.init(target: .space("s1"), name: "Launch board", renamable: true, mark: .glyph("layers"), icon: nil, removable: false,
-                                     icons: true, version: "v1"))
+                actions.choose(.init(target: .space("s1"), name: "Launch board", renamable: true, mark: .glyph("layers"), pick: nil, removable: false,
+                                     icons: true, version: "v1", art: true, emoji: true))
             case "iconpicker":
                 session.link.want(.online)
                 await ClusterEntityIcons.open(session: session, host: navigation)

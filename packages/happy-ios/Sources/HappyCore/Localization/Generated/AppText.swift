@@ -11755,6 +11755,30 @@ public protocol AppText: Sendable {
     var native_entityIcons_upload: String { get }
     /// native.entityIcons.renameFailed: Could not rename “${name}”.
     func native_entityIcons_renameFailed(name: String) -> String
+    /// native.entityIcons.tabArt: Color
+    var native_entityIcons_tabArt: String { get }
+    /// native.entityIcons.tabEmoji: Emoji
+    var native_entityIcons_tabEmoji: String { get }
+    /// native.entityIcons.searchEmoji: Search emoji
+    var native_entityIcons_searchEmoji: String { get }
+    /// native.entityIcons.category.smileys: Smileys
+    var native_entityIcons_category_smileys: String { get }
+    /// native.entityIcons.category.people: People
+    var native_entityIcons_category_people: String { get }
+    /// native.entityIcons.category.animals: Animals & Nature
+    var native_entityIcons_category_animals: String { get }
+    /// native.entityIcons.category.food: Food & Drink
+    var native_entityIcons_category_food: String { get }
+    /// native.entityIcons.category.travel: Travel & Places
+    var native_entityIcons_category_travel: String { get }
+    /// native.entityIcons.category.activities: Activities
+    var native_entityIcons_category_activities: String { get }
+    /// native.entityIcons.category.objects: Objects
+    var native_entityIcons_category_objects: String { get }
+    /// native.entityIcons.category.symbols: Symbols
+    var native_entityIcons_category_symbols: String { get }
+    /// native.entityIcons.category.flags: Flags
+    var native_entityIcons_category_flags: String { get }
     /// native.handbook.title: Handbook
     /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
     var native_handbook_title: String { get }
@@ -12138,7 +12162,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5281)
+        index.reserveCapacity(5293)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18048,6 +18072,18 @@ extension TranslationCatalog {
         index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
+        index["native.entityIcons.tabArt"] = { text, _ in text.native_entityIcons_tabArt }
+        index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
+        index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
+        index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }
+        index["native.entityIcons.category.people"] = { text, _ in text.native_entityIcons_category_people }
+        index["native.entityIcons.category.animals"] = { text, _ in text.native_entityIcons_category_animals }
+        index["native.entityIcons.category.food"] = { text, _ in text.native_entityIcons_category_food }
+        index["native.entityIcons.category.travel"] = { text, _ in text.native_entityIcons_category_travel }
+        index["native.entityIcons.category.activities"] = { text, _ in text.native_entityIcons_category_activities }
+        index["native.entityIcons.category.objects"] = { text, _ in text.native_entityIcons_category_objects }
+        index["native.entityIcons.category.symbols"] = { text, _ in text.native_entityIcons_category_symbols }
+        index["native.entityIcons.category.flags"] = { text, _ in text.native_entityIcons_category_flags }
         index["native.handbook.title"] = { text, _ in text.native_handbook_title }
         index["native.handbook.search"] = { text, _ in text.native_handbook_search }
         index["native.handbook.private"] = { text, _ in text.native_handbook_private }
@@ -18084,6 +18120,9 @@ extension TranslationCatalog {
         index["native.memory.bySystem"] = { text, _ in text.native_memory_bySystem }
         index["native.memory.byAgent"] = { text, _ in text.native_memory_byAgent }
         index["native.memory.byPerson"] = { text, _ in text.native_memory_byPerson }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.memory.entityFailed"] = { text, _ in text.native_memory_entityFailed }
         index["native.memory.entityGone"] = { text, _ in text.native_memory_entityGone }
         index["native.memory.disabled"] = { text, _ in text.native_memory_disabled }
@@ -18096,9 +18135,6 @@ extension TranslationCatalog {
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.computerHandoff.cardTitle"] = { text, _ in text.native_computerHandoff_cardTitle }
         index["native.computerHandoff.cardBody"] = { text, _ in text.native_computerHandoff_cardBody }
         index["native.computerHandoff.continue"] = { text, _ in text.native_computerHandoff_continue }
