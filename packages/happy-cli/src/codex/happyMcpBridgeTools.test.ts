@@ -111,13 +111,13 @@ describe('registerHappyBridgeTools', () => {
         expect(callTool).toHaveBeenNthCalledWith(1, { name: 'list_previews', arguments: {} });
         expect(callTool).toHaveBeenNthCalledWith(2, { name: 'close_preview', arguments: args });
     });
-    it('registers every first-party Happy bridge tool, including media delivery and finance_chart', () => {
+    it('registers every first-party Happy bridge tool, including media delivery', () => {
         const { server, registrations } = createServerMock();
 
         registerHappyBridgeTools(server, async () => ({}) as Client);
 
         expect(registrations.map((registration) => registration.name)).toEqual([...HAPPY_MCP_BRIDGE_TOOL_NAMES]);
-        expect(HAPPY_MCP_BRIDGE_TOOL_NAMES).toContain('finance_chart');
+        expect(HAPPY_MCP_BRIDGE_TOOL_NAMES).not.toContain('finance_chart');
         expect(registrations.find((registration) => registration.name === 'send_image')?.config).toMatchObject({
             title: 'Send Image To Chat',
         });
@@ -132,11 +132,6 @@ describe('registerHappyBridgeTools', () => {
         });
         expect(registrations.find((registration) => registration.name === 'send_file')?.config.inputSchema)
             .toHaveProperty('path');
-        expect(registrations.find((registration) => registration.name === 'finance_chart')?.config).toMatchObject({
-            title: 'Fetch Finance Chart',
-        });
-        expect(registrations.find((registration) => registration.name === 'finance_chart')?.config.inputSchema)
-            .toHaveProperty('query');
     });
 
     it('forwards send_file calls to the per-session HTTP MCP server', async () => {
@@ -204,30 +199,6 @@ describe('registerHappyBridgeTools', () => {
         });
         expect(result).toMatchObject({
             content: [{ type: 'text', text: 'ok report_browser_step' }],
-            isError: false,
-        });
-    });
-
-    it('forwards finance_chart calls to the HTTP MCP client', async () => {
-        const { server, registrations } = createServerMock();
-        const callTool = vi.fn(async (params: { name: string; arguments?: Record<string, unknown> }) => ({
-            content: [{ type: 'text' as const, text: `ok ${params.name}` }],
-            isError: false,
-        }));
-
-        registerHappyBridgeTools(server, async () => ({ callTool }) as unknown as Client);
-
-        const financeChart = registrations.find((registration) => registration.name === 'finance_chart');
-        expect(financeChart).toBeDefined();
-
-        const result = await financeChart?.handler({ query: '上证指数', range: '1mo' });
-
-        expect(callTool).toHaveBeenCalledWith({
-            name: 'finance_chart',
-            arguments: { query: '上证指数', range: '1mo' },
-        });
-        expect(result).toMatchObject({
-            content: [{ type: 'text', text: 'ok finance_chart' }],
             isError: false,
         });
     });

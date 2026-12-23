@@ -16,7 +16,6 @@ import { useLocalSetting } from '@/sync/storage';
 import { storeTempText } from '@/sync/persistence';
 import { imageViewer } from '@/sync/imageViewer';
 import { OtaPreviewCard } from '@/components/OtaPreviewCard';
-import { FinanceChartCard } from '@/components/FinanceChartCard';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { MermaidRenderer } from './MermaidRenderer';
@@ -175,8 +174,6 @@ export const MarkdownView = React.memo((props: {
                     return <RenderOtaPreviewBlock preview={block.preview} key={index} first={first} last={last} />;
                 } else if (block.type === 'session-link') {
                     return <IndependentSessionCard link={block.link} key={index} />;
-                } else if (block.type === 'finance-chart') {
-                    return <RenderFinanceChartBlock chart={block.chart} key={index} first={first} last={last} />;
                 } else {
                     return null;
                 }
@@ -438,14 +435,6 @@ function RenderOtaPreviewBlock(props: { preview: import('@/utils/sessionOtaPrevi
     return (
         <View style={[style.otaPreviewBlock, props.first && style.first, props.last && style.last]}>
             <OtaPreviewCard preview={props.preview} variant="message" />
-        </View>
-    );
-}
-
-function RenderFinanceChartBlock(props: { chart: import('@/utils/sessionFinanceCharts').SessionFinanceChart, first: boolean, last: boolean }) {
-    return (
-        <View style={[style.otaPreviewBlock, props.first && style.first, props.last && style.last]}>
-            <FinanceChartCard chart={props.chart} />
         </View>
     );
 }

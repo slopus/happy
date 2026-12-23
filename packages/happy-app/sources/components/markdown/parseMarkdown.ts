@@ -1,6 +1,5 @@
 import { parseMarkdownBlock } from "./parseMarkdownBlock"
 import type { SessionOtaPreview } from '@/utils/sessionOtaPreviews';
-import type { SessionFinanceChart } from '@/utils/sessionFinanceCharts';
 
 export type MarkdownAlertKind = 'note' | 'tip' | 'important' | 'warning' | 'caution';
 
@@ -45,9 +44,6 @@ export type MarkdownBlock = { type: 'session-link'; link: import('@/utils/sessio
 } | {
     type: 'ota-preview',
     preview: SessionOtaPreview
-} | {
-    type: 'finance-chart',
-    chart: SessionFinanceChart
 }
 
 export type MarkdownSpan = {
@@ -71,7 +67,6 @@ function sanitizeReadOnlyBlock(block: MarkdownBlock, options: { allowImages?: bo
         case 'options': return { type: 'text', content: [{ text: block.items.join('\n'), styles: [], url: null }] };
         case 'ota-preview': return { type: 'code-block', language: null, content: JSON.stringify(block.preview, null, 2) };
         case 'session-link': return { type: 'code-block', language: null, content: JSON.stringify(block.link, null, 2) };
-        case 'finance-chart': return { type: 'code-block', language: null, content: JSON.stringify(block.chart, null, 2) };
     }
 }
 

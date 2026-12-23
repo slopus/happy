@@ -11,7 +11,7 @@ Paws is an independently maintained remote-control surface for AI coding agents.
 - End-to-end encrypted session sync with a self-hostable Fastify/Socket.IO server.
 - Image attachments, HEIC normalization, generated-image recovery, galleries, and style agents.
 - Direct Android FCM notifications and foreground notification handling.
-- Session management, capability panel, skills discovery, screenshots, finance cards, health-agent surfaces, and Agent spaces.
+- Session management, capability panel, skills discovery, screenshots, health-agent surfaces, and Agent spaces.
 - Self-hosted Android OTA with isolated preview/production channels and per-PR version targeting.
 - npm, GitHub Release, preview OTA, and production OTA delivery paths.
 

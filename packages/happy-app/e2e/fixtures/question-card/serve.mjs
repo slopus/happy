@@ -10,7 +10,7 @@ const app = resolve(here, '../../..');
 const root = resolve(app, '../..');
 const output = await mkdtemp(join(tmpdir(), 'paws-question-card-e2e-'));
 const icons = resolve(root, 'node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons');
-const emptyComponents = ['SimpleSyntaxHighlighter', 'OtaPreviewCard', 'FinanceChartCard', 'MermaidRenderer', 'CodeBlockCopyButton'];
+const emptyComponents = ['SimpleSyntaxHighlighter', 'OtaPreviewCard', 'MermaidRenderer', 'CodeBlockCopyButton'];
 for (const before of [false, true]) {
     await build({ entryPoints: [resolve(here, 'main.tsx')], outfile: resolve(output, before ? 'before.js' : 'after.js'), bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic',
         resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.js', '.json'],
@@ -34,7 +34,8 @@ for (const before of [false, true]) {
             b.onResolve({ filter: /.*/ }, args => {
                 if (args.path in modules) return { path: args.path, namespace: 'boundary' };
                 const name = args.path.split('/').pop();
-                if (emptyComponents.includes(name)) return { path: name, namespace: 'empty' };
+                // Historical before revision (7c57bc20) still imports the retired FinanceChartCard component.
+                if (emptyComponents.includes(name) || (before && name === 'FinanceChartCard')) return { path: name, namespace: 'empty' };
                 if (name === 'HorizontalScrollView') return { path: name, namespace: 'scroll' };
                 if (name === 'haptics') return { path: name, namespace: 'haptics' };
             });

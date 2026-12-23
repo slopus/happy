@@ -68,12 +68,6 @@ const COMPACT_PAYLOAD_TOOLS: Record<string, { description: string; payloadDescri
     payloadDescription:
       'JSON: {path, label, runId, skillName:"ego-browser"|"ego-ops"}.',
   },
-  finance_chart: {
-    description:
-      'Fetch OHLC market chart data for stock, index, ETF, or crypto.',
-    payloadDescription:
-      'JSON: {query, range?:"5d"|"1mo"|"3mo"|"6mo"|"1y", interval?:"1d"}.',
-  },
   project_canvas_save_scene: {
     description:
       'Save edited tldraw project scene with scene revision.',

@@ -146,33 +146,27 @@ describe('parseMarkdownBlock - table parsing', () => {
         expect(blocks[0].preview.manifestUrl).toContain('/preview/latest.json');
     });
 
-    it('parses tagged happy finance chart blocks into a dedicated markdown block', () => {
+    it('falls back to plain text for retired finance chart tags without swallowing following options', () => {
         const md = [
             '<happy-finance-chart>',
-            JSON.stringify({
-                symbol: '000001.SS',
-                name: '上证指数',
-                market: 'Shanghai',
-                currency: 'CNY',
-                range: '1mo',
-                interval: '1d',
-                asOf: '2026-07-03T16:00:00.000Z',
-                source: 'Yahoo Finance',
-                latest: { date: '2026-07-03', close: 4043.64, change: 14.74, changePercent: 0.37 },
-                points: [
-                    { date: '2026-07-02', open: 4028.21, high: 4094.44, low: 4018.22, close: 4028.90, volume: 397100 },
-                    { date: '2026-07-03', open: 4031.33, high: 4073.88, low: 4027.25, close: 4043.64, volume: 601100 },
-                ],
-            }, null, 2),
+            '{"symbol":"000001.SS"}',
             '</happy-finance-chart>',
+            '<options>',
+            '<option>Continue</option>',
+            '</options>',
         ].join('\n');
 
         const blocks = parseMarkdown(md);
-        expect(blocks).toHaveLength(1);
-        expect(blocks[0].type).toBe('finance-chart');
-        if (blocks[0].type !== 'finance-chart') throw new Error('not a finance chart block');
-        expect(blocks[0].chart.symbol).toBe('000001.SS');
-        expect(blocks[0].chart.latest.close).toBe(4043.64);
+        expect(blocks).toEqual([
+            {
+                type: 'text',
+                content: spans('<happy-finance-chart>\n{"symbol":"000001.SS"}\n</happy-finance-chart>'),
+            },
+            {
+                type: 'options',
+                items: ['Continue'],
+            },
+        ]);
     });
 
     it('converts <br> tags in table cells into newlines while keeping inline code literal', () => {

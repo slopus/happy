@@ -6,11 +6,6 @@ import {
     looksLikeOtaPreviewLegacyStart,
     parseOtaPreviewSection,
 } from '@/utils/sessionOtaPreviews';
-import {
-    getFinanceChartCloseTag,
-    isHappyFinanceChartBlock,
-    parseFinanceChartSection,
-} from '@/utils/sessionFinanceCharts';
 
 const OTA_BLOCK_CLOSE = '</happy-ota-preview>';
 const BLOCKQUOTE_LINE = /^ {0,3}> ?([^\r]*)\r?$/;
@@ -108,9 +103,6 @@ function isMarkdownBlockStart(lines: string[], index: number, depth: number): bo
         return true;
     }
     if (trimmed === '<happy-session>') return true;
-    if (isHappyFinanceChartBlock(trimmed)) {
-        return true;
-    }
     if (looksLikeOtaPreviewLegacyStart(trimmed)) {
         return true;
     }
@@ -255,26 +247,6 @@ export function parseMarkdownBlock(markdown: string, depth = 0): MarkdownBlock[]
             const link = closed ? parseSessionLink(content.join('\n')) : null;
             if (link) blocks.push({ type: 'session-link', link });
             else blocks.push({ type: 'text', content: parseMarkdownSpans([line, ...content, ...(closed ? ['</happy-session>'] : [])].join('\n'), false) });
-            continue;
-        }
-
-        // Happy finance chart block
-        if (isHappyFinanceChartBlock(trimmed)) {
-            const content: string[] = [];
-            const closeTag = getFinanceChartCloseTag();
-            while (index < lines.length) {
-                const nextLine = lines[index];
-                if (nextLine.trim() === closeTag) {
-                    index++;
-                    break;
-                }
-                content.push(nextLine);
-                index++;
-            }
-            const chart = parseFinanceChartSection(content.join('\n'));
-            if (chart) {
-                blocks.push({ type: 'finance-chart', chart });
-            }
             continue;
         }
 

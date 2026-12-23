@@ -20,4 +20,9 @@ describe('systemPrompt image handling', () => {
     it('keeps OTA preview metadata aligned with the preview runtime source of truth', () => {
         expect(systemPrompt).toContain(`runtimeVersion: ${otaRuntimeVersions.preview}`);
     });
+
+    it('omits retired finance chart metadata instructions', () => {
+        expect(systemPrompt).not.toContain('happy-finance-chart');
+        expect(systemPrompt).not.toContain('finance_chart');
+    });
 });
