@@ -2391,7 +2391,6 @@ extension RussianText {
     public var native_bots_name: String { "Имя" }
     public var native_bots_instructions: String { "Инструкции" }
     public var native_bots_instructionsPlaceholder: String { "Что делает этот бот и как" }
-    public var native_bots_changePhoto: String { "Сменить фото" }
     public var native_bots_renameAbout: String { "Название и картинка изменятся для всех на сервере." }
     public var native_bots_save: String { "Сохранить" }
     public var native_bots_tryAgain: String { "Повторить" }

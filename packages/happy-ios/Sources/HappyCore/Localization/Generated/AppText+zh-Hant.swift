@@ -2391,7 +2391,6 @@ extension TraditionalChineseText {
     public var native_bots_name: String { "名稱" }
     public var native_bots_instructions: String { "指示" }
     public var native_bots_instructionsPlaceholder: String { "此機器人的用途與做法" }
-    public var native_bots_changePhoto: String { "更換相片" }
     public var native_bots_renameAbout: String { "它的名稱和圖片會對伺服器上的所有人變更。" }
     public var native_bots_save: String { "儲存" }
     public var native_bots_tryAgain: String { "再試一次" }

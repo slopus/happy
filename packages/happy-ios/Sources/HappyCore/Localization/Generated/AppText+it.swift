@@ -2391,7 +2391,6 @@ extension ItalianText {
     public var native_bots_name: String { "Nome" }
     public var native_bots_instructions: String { "Istruzioni" }
     public var native_bots_instructionsPlaceholder: String { "Cosa fa questo bot e come" }
-    public var native_bots_changePhoto: String { "Cambia foto" }
     public var native_bots_renameAbout: String { "Nome e immagine cambiano per tutti sul server." }
     public var native_bots_save: String { "Salva" }
     public var native_bots_tryAgain: String { "Riprova" }

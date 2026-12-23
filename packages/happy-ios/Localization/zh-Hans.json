@@ -991,7 +991,6 @@
   "native.bots.name": "名称",
   "native.bots.instructions": "指令",
   "native.bots.instructionsPlaceholder": "这个机器人做什么，以及怎么做",
-  "native.bots.changePhoto": "更换照片",
   "native.bots.renameAbout": "它的名称和头像会对服务器上的所有人生效。",
   "native.bots.save": "保存",
   "native.bots.tryAgain": "重试",

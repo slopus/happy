@@ -2391,7 +2391,6 @@ extension PolishText {
     public var native_bots_name: String { "Nazwa" }
     public var native_bots_instructions: String { "Instrukcje" }
     public var native_bots_instructionsPlaceholder: String { "Co robi ten bot i jak" }
-    public var native_bots_changePhoto: String { "Zmień zdjęcie" }
     public var native_bots_renameAbout: String { "Jego nazwa i zdjęcie zmienią się dla wszystkich na serwerze." }
     public var native_bots_save: String { "Zapisz" }
     public var native_bots_tryAgain: String { "Spróbuj ponownie" }

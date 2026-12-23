@@ -2391,7 +2391,6 @@ extension KoreanText {
     public var native_bots_name: String { "이름" }
     public var native_bots_instructions: String { "지침" }
     public var native_bots_instructionsPlaceholder: String { "이 봇이 하는 일과 방식" }
-    public var native_bots_changePhoto: String { "사진 변경" }
     public var native_bots_renameAbout: String { "이름과 사진이 서버의 모든 사람에게 바뀌어 표시됩니다." }
     public var native_bots_save: String { "저장" }
     public var native_bots_tryAgain: String { "다시 시도" }

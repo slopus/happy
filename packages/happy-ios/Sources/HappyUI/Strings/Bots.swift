@@ -9,7 +9,6 @@ extension Strings {
         static var name: String { L.native_bots_name }
         static var instructions: String { L.native_bots_instructions }
         static var instructionsPlaceholder: String { L.native_bots_instructionsPlaceholder }
-        static var changePhoto: String { L.native_bots_changePhoto }
         /// A bot the person may only rename: its name and picture (not in en.ts).
         static var renameAbout: String { L.native_bots_renameAbout }
         static var save: String { L.native_bots_save }

@@ -991,7 +991,6 @@
   "native.bots.name": "名前",
   "native.bots.instructions": "指示",
   "native.bots.instructionsPlaceholder": "このボットの役割と進め方",
-  "native.bots.changePhoto": "写真を変更",
   "native.bots.renameAbout": "名前と画像の変更は、サーバー上のすべての人に反映されます。",
   "native.bots.save": "保存",
   "native.bots.tryAgain": "もう一度試す",

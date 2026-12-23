@@ -2391,7 +2391,6 @@ extension SpanishText {
     public var native_bots_name: String { "Nombre" }
     public var native_bots_instructions: String { "Instrucciones" }
     public var native_bots_instructionsPlaceholder: String { "Qué hace este bot y cómo" }
-    public var native_bots_changePhoto: String { "Cambiar foto" }
     public var native_bots_renameAbout: String { "Su nombre y su imagen cambian para todos en el servidor." }
     public var native_bots_save: String { "Guardar" }
     public var native_bots_tryAgain: String { "Reintentar" }

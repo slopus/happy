@@ -1048,7 +1048,6 @@
   "native.bots.name": "Имя",
   "native.bots.instructions": "Инструкции",
   "native.bots.instructionsPlaceholder": "Что делает этот бот и как",
-  "native.bots.changePhoto": "Сменить фото",
   "native.bots.renameAbout": "Название и картинка изменятся для всех на сервере.",
   "native.bots.save": "Сохранить",
   "native.bots.tryAgain": "Повторить",

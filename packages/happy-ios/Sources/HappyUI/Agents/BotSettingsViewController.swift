@@ -86,7 +86,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         avatar.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pickPhoto)))
         photoButton.titleLabel?.font = Self.captionFont
         photoButton.tintColor = UIColor(Palette.settingsPrimary)
-        photoButton.setTitle(Strings.Bots.changePhoto, for: .normal)
+        photoButton.setTitle(Strings.EntityIcons.edit, for: .normal)
         photoButton.accessibilityIdentifier = "bot-settings-photo"
         photoButton.addTarget(self, action: #selector(pickPhoto), for: .touchUpInside)
 

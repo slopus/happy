@@ -1029,7 +1029,6 @@
   "native.bots.name": "Nom",
   "native.bots.instructions": "Instruccions",
   "native.bots.instructionsPlaceholder": "Què fa aquest bot i com",
-  "native.bots.changePhoto": "Canvia la foto",
   "native.bots.renameAbout": "El nom i la imatge canvien per a tothom al servidor.",
   "native.bots.save": "Desa",
   "native.bots.tryAgain": "Torna-ho a provar",

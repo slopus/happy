@@ -1007,7 +1007,6 @@
   "native.bots.name": "Name",
   "native.bots.instructions": "Anweisungen",
   "native.bots.instructionsPlaceholder": "Was dieser Bot tut und wie",
-  "native.bots.changePhoto": "Foto ändern",
   "native.bots.renameAbout": "Name und Bild ändern sich für alle auf dem Server.",
   "native.bots.save": "Speichern",
   "native.bots.tryAgain": "Erneut versuchen",

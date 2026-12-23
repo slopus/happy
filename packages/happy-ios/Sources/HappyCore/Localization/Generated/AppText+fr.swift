@@ -2391,7 +2391,6 @@ extension FrenchText {
     public var native_bots_name: String { "Nom" }
     public var native_bots_instructions: String { "Instructions" }
     public var native_bots_instructionsPlaceholder: String { "Ce que fait ce bot, et comment" }
-    public var native_bots_changePhoto: String { "Changer la photo" }
     public var native_bots_renameAbout: String { "Son nom et son image changent pour l’ensemble du serveur." }
     public var native_bots_save: String { "Enregistrer" }
     public var native_bots_tryAgain: String { "Réessayer" }
