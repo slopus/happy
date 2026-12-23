@@ -139,12 +139,12 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         panel.show(recentEmoji: session.localSettings.recentEmoji)
         panel.showsStickers = session.localSettings.composerPanelStickers
         panel.scrollToTop()
-        panel.frame = CGRect(x: 0, y: 0, width: host.view.bounds.width, height: height(in: host.view))
+        size(panel, in: host.view)
         isOpen = true
         KeyboardHeightWatch.shared.panel = panel
         card.configuration.emojiPanelUp = true
         card.textView.inputView = panel
-        if card.textView.isFirstResponder { card.textView.reloadInputViews() } else { card.focus() }
+        if card.textView.isFirstResponder { swap() } else { card.focus() }
         // It wouldn't focus: nothing is up.
         if !card.textView.isFirstResponder { close() }
     }
@@ -158,7 +158,12 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         held(nil)
         card.configuration.emojiPanelUp = false
         card.textView.inputView = nil
-        if card.textView.isFirstResponder { card.textView.reloadInputViews() }
+        if card.textView.isFirstResponder { swap() }
+    }
+
+    private func swap() {
+        KeyboardHeightWatch.shared.swaps()
+        card.textView.reloadInputViews()
     }
 
     /// The card's caret came or went: the panel goes with it.
@@ -187,10 +192,19 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         return KeyboardHeightWatch.shared.height(in: window) ?? StickerPanelLayout.estimate(size: window.bounds.size, safeBottom: window.safeAreaInsets.bottom)
     }
 
-    /// The screen turned: the panel takes its new height.
+    /// What the panel was last given; its own frame is the system's to set.
+    private var given = CGSize.zero
+
+    private func size(_ panel: StickerPanelView, in view: UIView) {
+        given = CGSize(width: view.bounds.width, height: height(in: view))
+        panel.frame = CGRect(origin: .zero, size: given)
+        panel.height = given.height
+    }
+
+    /// The screen turned, or its hinge moved: the panel takes its new height.
     private func resize(in view: UIView) {
-        guard isOpen, let panel, panel.frame.width > 0, abs(panel.frame.width - view.bounds.width) > 1 else { return }
-        panel.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height(in: view))
+        guard isOpen, let panel, view.window != nil, abs(given.width - view.bounds.width) > 1 || abs(given.height - height(in: view)) > 1 else { return }
+        size(panel, in: view)
         card.textView.reloadInputViews()
     }
 

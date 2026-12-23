@@ -46,8 +46,17 @@ final class StickerPanelView: UIInputView {
         }
     }
 
+    /// Its height, safe area included. Told to the system as its own size
+    /// too: one shown before keeps the frame it had there otherwise.
+    var height: CGFloat = 0 {
+        didSet { if height != oldValue { invalidateIntrinsicContentSize() } }
+    }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: height) }
+
     init(images: Images) {
         super.init(frame: .zero, inputViewStyle: .keyboard)
+        allowsSelfSizing = true
         autoresizingMask = [.flexibleWidth]
         accessibilityIdentifier = "sticker-panel"
         for grid in [emoji, stickers] {

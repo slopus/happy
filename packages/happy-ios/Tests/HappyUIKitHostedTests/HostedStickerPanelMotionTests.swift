@@ -51,6 +51,10 @@ private actor PanelComputer: AgentTransport {
 /// other's place. It needs the software keyboard.
 @MainActor
 final class HostedStickerPanelMotionTests: XCTestCase {
+    override func setUp() async throws {
+        KeyboardHeightWatch.shared.forget()
+    }
+
     private func until(seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
@@ -130,6 +134,18 @@ final class HostedStickerPanelMotionTests: XCTestCase {
         return try read(label, sampler)
     }
 
+    private func heights(_ chat: ChatViewController) -> String {
+        let panel = chat.stickers.panel
+        return "PANEL heights kept=\(KeyboardHeightWatch.shared.heights.kept) panel frame=\(panel?.frame.height ?? 0) asked=\(panel?.height ?? 0) offered=\(StickerPanelLayout.estimate(size: chat.view.window?.bounds.size ?? .zero, safeBottom: chat.view.window?.safeAreaInsets.bottom ?? 0))"
+    }
+
+    /// A move that differs in height is one ease, never a step.
+    private func assertEases(_ move: Move, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertLessThanOrEqual(move.composerStray, 0.5, "one way only\n\(move.line)", file: file, line: line)
+        XCTAssertLessThanOrEqual(move.newestStray, 0.5, "one way only\n\(move.line)", file: file, line: line)
+        if move.travel > 4 { XCTAssertLessThan(move.step, move.travel * 0.5, "it eases\n\(move.line)", file: file, line: line) }
+    }
+
     private func read(_ label: String, _ sampler: KeyboardMotionSampler) throws -> Move {
         let frames = sampler.frames
         let (first, last) = (try XCTUnwrap(frames.first), try XCTUnwrap(frames.last))
@@ -181,10 +197,35 @@ final class HostedStickerPanelMotionTests: XCTestCase {
         _ = try await move("panel first", sampler, settle: 1.5) { chat.stickers.toggle() }
         XCTAssertTrue(chat.stickers.isOpen)
         let first = try await move("then keyboard", sampler) { chat.stickers.toggle() }
-        XCTAssertLessThanOrEqual(first.composerStray, 0.5, "one way only\n\(first.line)")
+        assertEases(first)
+        print(heights(chat))
         for index in 0..<4 {
             let next = try await move("after \(index + 1)", sampler) { chat.stickers.toggle() }
             XCTAssertLessThanOrEqual(max(next.travel, next.composerStray, next.newestStray), 0.5, next.line)
+            print(heights(chat))
+        }
+    }
+
+    /// The height kept is another keyboard's, 40 shorter and then 40
+    /// taller: the panel eases there, the keyboard eases back, and from
+    /// then on they match.
+    func testAnotherHeightEasesOnceThenMatches() async throws {
+        let (chat, window, sampler) = try await screen()
+        _ = try await move("keyboard up", sampler, settle: 1.5) { chat.card.focus() }
+        let own = try XCTUnwrap(KeyboardHeightWatch.shared.height(in: window), "the keyboard's height was kept as it came up")
+        for other in [own - 40, own + 40] {
+            KeyboardHeightWatch.shared.learn(other, in: window)
+            let there = try await move("panel \(other) over \(own)", sampler) { chat.stickers.toggle() }
+            XCTAssertEqual(there.travel, 40, accuracy: 0.5, "\(there.line)\n\(heights(chat))")
+            assertEases(there)
+            let back = try await move("back to \(own)", sampler) { chat.stickers.toggle() }
+            XCTAssertEqual(back.travel, 40, accuracy: 0.5, back.line)
+            assertEases(back)
+            XCTAssertEqual(KeyboardHeightWatch.shared.height(in: window), own)
+            for _ in 0..<2 {
+                let next = try await move("matched", sampler) { chat.stickers.toggle() }
+                XCTAssertLessThanOrEqual(max(next.travel, next.composerStray, next.newestStray), 0.5, next.line)
+            }
         }
     }
 }
