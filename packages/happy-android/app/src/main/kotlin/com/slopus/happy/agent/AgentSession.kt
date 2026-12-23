@@ -1837,6 +1837,7 @@ class AgentSession internal constructor(
      */
     fun networkMoved() {
         Timing.mark("net.moved")
+        if (client.cloud) phaseState.value = SyncPhase.Offline
         scope.launch {
             val transport = linkLock.withLock { route?.second }
             val status = statusState.value
@@ -1860,7 +1861,10 @@ class AgentSession internal constructor(
     fun backgrounded() {
         suspended.set(true)
         cloudMetrics?.paused()
-        if (client.cloud && statusState.value == AgentLinkStatus.Connected) statusState.value = AgentLinkStatus.Connecting
+        if (client.cloud) {
+            phaseState.value = SyncPhase.Offline
+            if (statusState.value == AgentLinkStatus.Connected) statusState.value = AgentLinkStatus.Connecting
+        }
     }
 
     /** A fast background/foreground pair can be conflated by the active state flow. */
@@ -2120,8 +2124,12 @@ class AgentSession internal constructor(
                         viewers.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()
+                        // A background or path change can revoke the delivery gate during a read.
+                        currentCoroutineContext().ensureActive()
+                        if (!phaseState.compareAndSet(SyncPhase.P0Live, SyncPhase.Verified)) {
+                            throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
+                        }
                         resumeAllowed = true
-                        phaseState.value = SyncPhase.Verified
                         statusState.value = AgentLinkStatus.Connected
                         cloudMetrics?.verified()
                         Timing.mark("link.verified", "resumed=$resumed")
@@ -2301,7 +2309,7 @@ class AgentSession internal constructor(
     private fun missedRefresh() {
         if (!client.cloud) return
         resumeAllowed = false
-        if (linking && phaseState.value == SyncPhase.Verified) {
+        if (linking && phaseState.compareAndSet(SyncPhase.Verified, SyncPhase.Offline)) {
             statusState.value = AgentLinkStatus.Connecting
             redials.update { it + 1 }
         }
