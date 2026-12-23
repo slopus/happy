@@ -3093,6 +3093,10 @@ extension PortugueseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Seu computador já pode entrar em \(server). Confirme a conta nele para concluir."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Ele vai entrar em \(server) como você."
+    }
+    public var native_computerSignIn_chooseServer: String { "Escolha em qual servidor ele vai entrar" }
     public var native_computerSignIn_rejectedTitle: String { "Nada foi conectado" }
     public var native_computerSignIn_rejected: String { "O login foi cancelado no seu computador. Se não foi você quem o iniciou, pode ignorá-lo." }
     public var native_computerSignIn_failedTitle: String { "Não foi possível conectar o seu computador" }

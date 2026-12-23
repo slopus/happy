@@ -3,6 +3,7 @@
     <string name="computer_sign_in_title">登入你的電腦</string>
     <string name="computer_sign_in_compare">請確認電腦上顯示相同的四個表情符號，且順序一致。</string>
     <string name="computer_sign_in_server">它將以你的身分登入 %1$s。</string>
+    <string name="computer_sign_in_choose_server">選擇要登入的伺服器</string>
     <string name="computer_sign_in_finish_title">在電腦上完成</string>
     <string name="computer_sign_in_finish_body">在電腦上確認你的帳號以完成登入。</string>
     <string name="computer_sign_in_failed">無法登入你的電腦</string>

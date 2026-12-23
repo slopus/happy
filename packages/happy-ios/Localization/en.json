@@ -3505,6 +3505,10 @@
     "t": "Your computer can now sign in to ${server}. Confirm the account there to finish.",
     "note": "screen's are."
   },
+  "native.computerSignIn.server": {
+    "t": "It will be signed in to ${server} as you."
+  },
+  "native.computerSignIn.chooseServer": "Choose which server to sign it in to",
   "native.computerSignIn.rejectedTitle": "Nothing was signed in",
   "native.computerSignIn.rejected": "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it.",
   "native.computerSignIn.failedTitle": "Couldn’t sign in your computer",

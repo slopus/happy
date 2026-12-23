@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -19,8 +20,11 @@ import com.slopus.happy.agent.CloudWire
 import com.slopus.happy.agent.FakeAgent
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.connection.AccessToken
+import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentOrigin
 import com.slopus.happy.connection.CloudAccount
+import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.connection.CloudProvider
 import com.slopus.happy.connection.FakeComputer
 import com.slopus.happy.connection.FakeSignInServers
 import com.slopus.happy.connection.HappyCloud
@@ -46,9 +50,15 @@ import com.slopus.happy.ui.gates.assertNoSkip
 import com.slopus.happy.ui.gates.barSkip
 import com.slopus.happy.ui.gates.skipInTheBar
 import com.slopus.happy.ui.start.StartTags
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,9 +68,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * This phone signing a computer in: the computer's code from the system,
@@ -181,6 +188,102 @@ class ComputerFlowTest {
         rule.onNodeWithTag(ComputerSignInTags.DONE).performClick()
         settle { rule.onAllNodes(hasTestTag(ComputerSignInTags.DONE)).fetchSemanticsNodes().isEmpty() }
         assertEquals(0, count(FakeSignInServers.CANCEL))
+    }
+
+    private val orchardToken = jwt(orchardOrigin.value, tag = "sam")
+
+    /**
+     * acme open and orchard signed in to but not open, as a server is while its onboarding chat goes on; the Happy
+     * Cloud account signed in, its list naming [chats] as the servers whose chat is open (null: the list isn't read).
+     */
+    private fun settingUp(chats: List<String>?) {
+        onboarding("""{"finished":true,"gates":[]}""")
+        signedIn()
+        orchard.frames.trySend(Wire.hello("c0"))
+        runBlocking {
+            connections.addServer(orchardOrigin,
+                OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "orchard-refresh", "${orchardOrigin.value}/", "sam"),
+                AccessToken(orchardToken, System.currentTimeMillis() + 3_600_000), "Orchard")
+        }
+        fun server(name: String, origin: String) = """{"id":"$name","name":"$name","url":"$origin","onboarding_chat_open":${name in chats.orEmpty()}}"""
+        val happy = FakeSignInServers.happy(computer)
+        servers.answer = { path, auth ->
+            when (path) {
+                "/token" -> Triple(200, """{"id_token":"${jwt("happy", tag = "id1")}","expires_in":300}""", null)
+                "/v1/session" -> Triple(200, """{"access_token":"${jwt(HappyCloud.api!!.value, tag = "a1")}","refresh_token":"r1","expires_in":3600}""", null)
+                "/v1/me" -> Triple(200, """{"account":{"id":"sam","name":"Sam","email":"sam@example.com"}}""", null)
+                "/v1/servers" -> if (chats == null) Triple(500, "{}", null)
+                    else Triple(200, """{"servers":[${server("acme", tenantOrigin.value)},${server("orchard", orchardOrigin.value)}]}""", null)
+                else -> happy(path, auth)
+            }
+        }
+        val account = graph.cloudAccount!!
+        val state = account.browserUrl(CloudProvider.GitHub).toHttpUrl().queryParameter("state")
+        graph.oauthCallback("happy://oauth/callback?code=c1&state=$state")
+        runBlocking { withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } } }
+        show()
+        offer()
+        awaitTag(ComputerSignInTags.EMOJI)
+    }
+
+    private fun grantedTo(token: String) {
+        settle { count(FakeSignInServers.RESULT) == 1 }
+        assertEquals("Bearer $token", servers.asked.single { it.path == FakeSignInServers.GRANTS }.auth)
+        await("Finish on your computer")
+    }
+
+    /** Scanned outside the chat, with another server open: the one being set up, as the chat's own card asks for it. */
+    @Test fun aScanOutsideTheChatGoesToTheServerBeingSetUpNotTheOpenOne() {
+        settingUp(listOf("orchard"))
+        rule.onNodeWithText("It will be signed in to New server as you.").assertExists()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(orchardToken)
+        assertEquals("pair", servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
+    }
+
+    @Test fun withNoChatOpenItIsTheOpenServers() {
+        settingUp(emptyList())
+        rule.onNodeWithText("It will be signed in to @acme as you.").assertExists()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
+        assertEquals(null, servers.asked.single { it.path == FakeSignInServers.GRANTS }.onboarding)
+    }
+
+    private fun picks(orchard: String) {
+        rule.onNodeWithText("Choose which server to sign it in to").assertExists()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).assertIsNotEnabled()
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        rule.waitForIdle()
+        assertEquals(0, count(FakeSignInServers.GRANTS))
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await(orchard)
+        rule.onNodeWithText(orchard).performClick()
+        await("It will be signed in to $orchard as you.")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(orchardToken)
+    }
+
+    @Test fun withTwoChatsOpenThePersonPicks() {
+        settingUp(listOf("acme", "orchard"))
+        picks("New server · @orchard")
+    }
+
+    @Test fun withTheListUnreadThePersonPicks() {
+        settingUp(null)
+        picks("@orchard")
+    }
+
+    @Test fun theServerIsTheOneBeingSetUpOrThePersonsPick() {
+        fun kept(name: String) = AgentConnection(id = name, name = name, addedAt = 0, server = "https://$name.test")
+        val core = kept("core")
+        val new = kept("new")
+        assertEquals("new", computerServerId(listOf(core, new), "core", listOf("https://new.test")))
+        assertEquals("core", computerServerId(listOf(core, new), "core", emptyList()))
+        assertEquals("core", computerServerId(listOf(core), "core", null))
+        assertEquals(null, computerServerId(listOf(core, new), "core", null))
+        assertEquals(null, computerServerId(listOf(core), "core", listOf("https://new.test")))
+        assertEquals(null, computerServerId(listOf(core, new), "core", listOf("https://new.test", "https://core.test")))
+        assertEquals(null, computerServerId(listOf(core), null, emptyList()))
     }
 
     @Test fun theyDontMatchCancelsAndGrantsNothing() {

@@ -3093,6 +3093,10 @@ extension JapaneseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "コンピューターが \(server) にサインインできるようになりました。完了するには、コンピューターでアカウントを確認してください。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "あなたとして \(server) にサインインします。"
+    }
+    public var native_computerSignIn_chooseServer: String { "サインインするサーバーを選択" }
     public var native_computerSignIn_rejectedTitle: String { "サインインされませんでした" }
     public var native_computerSignIn_rejected: String { "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。" }
     public var native_computerSignIn_failedTitle: String { "コンピューターからのサインインを承認できませんでした" }

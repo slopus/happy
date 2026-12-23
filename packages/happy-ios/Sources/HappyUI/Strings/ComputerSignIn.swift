@@ -18,6 +18,8 @@ extension Strings {
         static func doneBody(_ server: String) -> String {
             L.native_computerSignIn_doneBody(server: server)
         }
+        static func server(_ name: String) -> String { L.native_computerSignIn_server(server: name) }
+        static var chooseServer: String { L.native_computerSignIn_chooseServer }
         static var rejectedTitle: String { L.native_computerSignIn_rejectedTitle }
         static var rejected: String { L.native_computerSignIn_rejected }
         static var failedTitle: String { L.native_computerSignIn_failedTitle }

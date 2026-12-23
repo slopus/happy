@@ -1574,6 +1574,8 @@
   "native.computerSignIn.approving": "Iniciando sesión en tu ordenador…",
   "native.computerSignIn.doneTitle": "Termina en tu ordenador",
   "native.computerSignIn.doneBody": "Tu ordenador ya puede iniciar sesión en ${server}. Confirma la cuenta allí para terminar.",
+  "native.computerSignIn.server": "Iniciará sesión en ${server} como tú.",
+  "native.computerSignIn.chooseServer": "Elige en qué servidor iniciará sesión",
   "native.computerSignIn.rejectedTitle": "No se inició ninguna sesión",
   "native.computerSignIn.rejected": "El inicio de sesión se canceló en tu ordenador. Si no lo iniciaste tú, puedes ignorarlo.",
   "native.computerSignIn.failedTitle": "No se pudo iniciar sesión en tu ordenador",

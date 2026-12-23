@@ -7,8 +7,9 @@ import UIKit
 
 /// A computer's request to be signed in (`SignInRequestLink`), read by the
 /// scanner, typed into Enter link or opened as an app link: the phone
-/// approves it for the Happy Cloud server open here, or the one onboarding
-/// just set up. The step claims the request (`ComputerSignIn`), verified
+/// approves it for the server onboarding just set up, the one whose
+/// onboarding chat is open, or the Happy Cloud server open here; where that
+/// isn't certain, the person picks (`Found`). The step claims the request (`ComputerSignIn`), verified
 /// against the scanned key, and shows the computer's name, what it runs
 /// and four emoji derived on the phone, with They match and They don't
 /// match. They match asks the cluster for the computer's grant with the
@@ -28,16 +29,38 @@ final class ComputerSignInViewController: CloudStageViewController {
         case failed(String)
     }
 
+    /// A server this phone can sign the computer in to.
+    struct Server {
+        let connection: String
+        /// The server as the person knows it.
+        let name: String
+        let bearer: ComputerSignIn.Bearer
+        var intent: ComputerSignIn.Intent?
+    }
+
+    /// The servers a code scanned outside setup may be for, and the one it
+    /// goes to unless the person picks another; `chosen` nil: they must pick.
+    struct Found {
+        var servers: [Server]
+        var chosen: Server?
+    }
+
     private let signIn: ComputerSignIn
-    private let bearer: ComputerSignIn.Bearer?
-    private let connection: String?
+    private var bearer: ComputerSignIn.Bearer?
+    private var connection: String?
     /// The server as the person knows it, for what goes wrong with it.
-    private let serverName: String
+    private var serverName: String
+    /// Finds the servers of a code scanned outside setup, whose they are
+    /// `servers` then; nil for setup's own, which is for one server.
+    private let find: (@MainActor () async -> Found)?
+    private var servers: [Server] = []
     /// Only an approval from the last onboarding step has a driver.
     private let onboarding: OnboardingDriver?
     /// The onboarding handoff the grant asks for without a driver (the
     /// onboarding chat's computer step): the server chooses pair or inference.
-    private let intent: ComputerSignIn.Intent?
+    private var intent: ComputerSignIn.Intent?
+    /// The server it joins, or that one must be picked: a menu of `servers`.
+    private let serverButton = UIButton(configuration: .plain())
     private let computer = CloudStageViewController.bodyLabel("")
     private let emoji = PairingEmojiLabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -72,15 +95,56 @@ final class ComputerSignInViewController: CloudStageViewController {
         let name = server.flatMap(OnboardingCache.title) ?? HappyCloud.handle(server: server) ?? HappyCloud.name
         let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: connection.flatMap { connections.cloudBearer(for: $0, whileActive: whileActive) },
                                                 connection: connection, serverName: name, context: context, onboarding: onboarding, intent: intent)
+        return navigation(step)
+    }
+
+    private static func navigation(_ step: ComputerSignInViewController) -> CloudNavigationController {
         let navigation = CloudNavigationController(rootViewController: step)
         navigation.modalPresentationStyle = .fullScreen
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         return navigation
     }
 
+    /// The step for a code scanned outside setup: its server is found, or
+    /// the person picks it, before anything is approved.
+    static func flow(_ link: SignInRequestLink, context: AppContext) -> CloudNavigationController {
+        let connections = context.account.agentConnections
+        // None to sign it in to: said at once, and nothing claimed.
+        guard connections.usable.contains(where: { connections.cloudBearer(for: $0.id) != nil }) else { return flow(link, connection: nil, context: context) }
+        let step = ComputerSignInViewController(connections.computerSignIn(link), bearer: nil, connection: nil, serverName: HappyCloud.name, context: context,
+                                                find: { await found(context) })
+        return navigation(step)
+    }
+
+    /// The servers this phone can sign a computer in to, the likeliest
+    /// first (`ComputerSignIn.server`). A chat's is asked for the chat's
+    /// handoff, as its own card asks.
+    private static func found(_ context: AppContext) async -> Found {
+        var chats: [CloudServer]?
+        if let account = CloudScreens.account {
+            chats = try? await CloudScreens.inTime(HappyCloud.name, limit: .seconds(5)) { try await account.home() }.servers.filter { $0.onboardingChatOpen == true }
+        }
+        let connections = context.account.agentConnections
+        let open: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
+        let kept = connections.usable.filter { connections.cloudBearer(for: $0.id) != nil }
+        let chosen = ComputerSignIn.server(among: kept, open: open, chats: chats?.map { $0.origin ?? $0.url })
+        let servers = kept.compactMap { each -> Server? in
+            let origin = connections.server(for: each.id)
+            let chat = chats?.contains { $0.origin == origin } == true
+            guard let bearer = connections.cloudBearer(for: each.id, whileActive: each.id == open && !chat) else { return nil }
+            let handle = HappyCloud.handle(server: origin) ?? each.name
+            // A chat's server may have no name of its own yet: as Your servers lists it, with its handle where two are.
+            let name = chat ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : origin.flatMap(OnboardingCache.title) ?? handle
+            return Server(connection: each.id, name: name, bearer: bearer, intent: chat ? .pair : nil)
+        }
+        let first = servers.first { $0.connection == chosen }
+        return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first)
+    }
+
     init(_ signIn: ComputerSignIn, bearer: ComputerSignIn.Bearer?, connection: String?, serverName: String, context: AppContext,
-         onboarding: OnboardingDriver? = nil, intent: ComputerSignIn.Intent? = nil) {
+         onboarding: OnboardingDriver? = nil, intent: ComputerSignIn.Intent? = nil, find: (@MainActor () async -> Found)? = nil) {
         self.signIn = signIn
+        self.find = find
         self.intent = intent
         self.bearer = bearer
         self.connection = connection
@@ -107,8 +171,11 @@ final class ComputerSignInViewController: CloudStageViewController {
         spinner.color = StartViewController.Colors.text
         content.addSubview(computer)
         content.addSubview(emoji)
+        content.addSubview(serverButton)
         content.addSubview(spinner)
-        guard bearer != nil else {
+        serverButton.accessibilityIdentifier = "computer-sign-in-server"
+        serverButton.showsMenuAsPrimaryAction = true
+        guard bearer != nil || find != nil else {
             // Nothing claimed: another phone, signed in to a server, may still take it.
             Analytics.shared.computerSignInFailed(nil, connection: nil)
             stage = .failed(Strings.ComputerSignIn.noServer)
@@ -119,8 +186,20 @@ final class ComputerSignInViewController: CloudStageViewController {
     }
 
     private func start() {
-        work = Task { [weak self, signIn] in
+        work = Task { [weak self, signIn, find] in
             do {
+                if let find {
+                    let found = await find()
+                    try Task.checkCancellation()
+                    guard let self else { return }
+                    guard !found.servers.isEmpty else {
+                        Analytics.shared.computerSignInFailed(nil, connection: nil)
+                        stage = .failed(Strings.ComputerSignIn.noServer)
+                        return
+                    }
+                    servers = found.servers
+                    if let chosen = found.chosen { choose(chosen) }
+                }
                 let request = try await signIn.claim()
                 self?.computerName = request.computer.name
                 self?.stage = .confirming(request)
@@ -130,6 +209,36 @@ final class ComputerSignInViewController: CloudStageViewController {
                 self?.fail(error, claimed: false)
             }
         }
+    }
+
+    /// The server it is approved for, until They match.
+    func choose(_ server: Server) {
+        switch stage {
+        case .claiming, .confirming: break
+        case .approving, .done, .rejected, .failed: return
+        }
+        (connection, serverName, bearer, intent) = (server.connection, server.name, server.bearer, server.intent)
+        show()
+    }
+
+    /// What `serverButton` says and lists.
+    private func showServer() {
+        typealias Text = Strings.ComputerSignIn
+        let several = servers.count > 1 || bearer == nil
+        var configuration = UIButton.Configuration.plain()
+        var title = AttributedString(bearer == nil ? Text.chooseServer : Text.server(serverName))
+        title.font = Fonts.ui(.semiBold, size: 16)
+        configuration.attributedTitle = title
+        configuration.titleAlignment = .center
+        configuration.baseForegroundColor = UIColor(Palette.startText)
+        configuration.image = several ? UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)) : nil
+        configuration.imagePlacement = .trailing
+        configuration.imagePadding = 6
+        serverButton.configuration = configuration
+        serverButton.isUserInteractionEnabled = several
+        serverButton.menu = UIMenu(children: servers.map { server in
+            UIAction(title: server.name, state: server.connection == connection ? .on : .off) { [weak self] _ in self?.choose(server) }
+        })
     }
 
     private func primaryTapped() {
@@ -253,6 +362,10 @@ final class ComputerSignInViewController: CloudStageViewController {
         case .failed(let reason): (titleLabel.string, bodyLabel.string) = (Text.failedTitle, reason)
         }
         let confirming = if case .confirming = stage { true } else { false }
+        serverButton.isHidden = !confirming || servers.isEmpty
+        if !serverButton.isHidden { showServer() }
+        // Never approved for a server the person hasn't seen: with none chosen, They match waits.
+        primary.isEnabled = !confirming || bearer != nil
         primary.isHidden = !(confirming || stage == .done)
         primary.title = stage == .done ? Text.done : Text.match
         secondary?.isHidden = stage == .done
@@ -271,9 +384,12 @@ final class ComputerSignInViewController: CloudStageViewController {
         let fits = CGSize(width: width, height: .greatestFiniteMagnitude)
         let name = computer.string.isEmpty ? 0 : computer.sizeThatFits(fits).height
         let words = emoji.string.isEmpty ? 0 : emoji.sizeThatFits(fits).height
+        let server = serverButton.isHidden ? 0 : max(44, serverButton.systemLayoutSizeFitting(
+            CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height)
         return [
             .init(height: name, gap: 0),
             .init(height: words, gap: name > 0 ? 12 : 0),
+            .init(height: server, gap: server > 0 ? 12 : 0),
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
         ]
     }
@@ -284,7 +400,8 @@ final class ComputerSignInViewController: CloudStageViewController {
         let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
         computer.setLayoutFrame(frames[0])
         emoji.setLayoutFrame(frames[1])
-        spinner.setLayoutFrame(frames[2])
+        serverButton.setLayoutFrame(frames[2])
+        spinner.setLayoutFrame(frames[3])
     }
 }
 #endif

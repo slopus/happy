@@ -328,3 +328,18 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         }
     }
 }
+
+extension ComputerSignIn {
+    /// Which of `kept`, the Happy Cloud servers signed in to here, a code
+    /// scanned outside setup is for: the server whose onboarding chat is open
+    /// (`chats`, the account's, by origin), never the one that happens to be
+    /// `open` behind it; with no chat open, the open one. Nil where that isn't
+    /// certain, and the person picks: more than one chat, a chat's server not
+    /// signed in to here, or the list not read (nil) with other servers to
+    /// mistake it for.
+    public static func server(among kept: [AgentConnection], open: String?, chats: [String]?) -> String? {
+        guard let chats else { return kept.count == 1 && kept[0].id == open ? open : nil }
+        guard !chats.isEmpty else { return kept.contains { $0.id == open } ? open : nil }
+        return chats.count == 1 ? InstanceLinkRoute.connection(server: chats[0], in: kept, active: open) : nil
+    }
+}

@@ -3093,6 +3093,10 @@ extension PolishText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Twój komputer może teraz zalogować się do \(server). Potwierdź tam konto, aby zakończyć."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Zostanie zalogowany do \(server) jako Ty."
+    }
+    public var native_computerSignIn_chooseServer: String { "Wybierz serwer, do którego ma się zalogować" }
     public var native_computerSignIn_rejectedTitle: String { "Nie zalogowano żadnego urządzenia" }
     public var native_computerSignIn_rejected: String { "Logowanie na komputerze zostało anulowane. Jeśli to nie Twoja próba logowania, możesz zignorować ten komunikat." }
     public var native_computerSignIn_failedTitle: String { "Nie udało się zalogować komputera" }

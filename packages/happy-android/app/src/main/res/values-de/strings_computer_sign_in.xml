@@ -3,6 +3,7 @@
     <string name="computer_sign_in_title">Computer anmelden</string>
     <string name="computer_sign_in_compare">Prüfe, ob dein Computer dieselben vier Emojis in derselben Reihenfolge zeigt.</string>
     <string name="computer_sign_in_server">Er wird mit deinem Konto bei %1$s angemeldet.</string>
+    <string name="computer_sign_in_choose_server">Wähle aus, bei welchem Server er angemeldet wird</string>
     <string name="computer_sign_in_finish_title">Auf deinem Computer abschließen</string>
     <string name="computer_sign_in_finish_body">Bestätige dein Konto auf deinem Computer, um die Anmeldung abzuschließen.</string>
     <string name="computer_sign_in_failed">Computer konnte nicht angemeldet werden</string>

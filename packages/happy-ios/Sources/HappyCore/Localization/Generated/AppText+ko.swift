@@ -3093,6 +3093,10 @@ extension KoreanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "이제 컴퓨터에서 \(server)에 로그인할 수 있습니다. 컴퓨터에서 계정을 확인하여 마무리하십시오."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "내 계정으로 \(server)에 로그인됩니다."
+    }
+    public var native_computerSignIn_chooseServer: String { "로그인할 서버 선택" }
     public var native_computerSignIn_rejectedTitle: String { "로그인되지 않았습니다" }
     public var native_computerSignIn_rejected: String { "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다." }
     public var native_computerSignIn_failedTitle: String { "컴퓨터 로그인을 승인할 수 없습니다" }

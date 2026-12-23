@@ -3093,6 +3093,10 @@ extension EnglishText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Your computer can now sign in to \(server). Confirm the account there to finish."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "It will be signed in to \(server) as you."
+    }
+    public var native_computerSignIn_chooseServer: String { "Choose which server to sign it in to" }
     public var native_computerSignIn_rejectedTitle: String { "Nothing was signed in" }
     public var native_computerSignIn_rejected: String { "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it." }
     public var native_computerSignIn_failedTitle: String { "Couldn’t sign in your computer" }

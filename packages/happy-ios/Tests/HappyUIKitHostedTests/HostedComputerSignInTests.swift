@@ -28,6 +28,7 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
     var grant: (Int, String) = (200, #"{"sealed":"c2VhbGVk","expiresAt":4102444800000}"#)
     var issuingGrant: (@MainActor @Sendable () async throws -> Void)?
     var loseResult = false
+    var servers: String?
     let requester = Requester()
     var requests: [HTTPRequest] { lock.withLock { _requests } }
     /// The sign-in's own requests, in order.
@@ -52,8 +53,17 @@ private final class CloudNetwork: HTTPTransport, @unchecked Sendable {
             }
             return HTTPResponse(status: 204, body: Data())
         case "POST /v2/auth/sign-in-request/cancel": return HTTPResponse(status: 204, body: Data())
+        case "GET /v1/servers":
+            guard let servers else { throw URLError(.notConnectedToInternet) }
+            return HTTPResponse(status: 200, body: Data(servers.utf8))
         default: throw URLError(.notConnectedToInternet)
         }
+    }
+
+    /// The account's list: `chats` are the servers whose onboarding chat is open.
+    static func list(_ names: [String], chats: [String]) -> String {
+        let servers = names.map { #"{"id":"\#($0)","name":"\#($0)","url":"\#(HappyCloud.server(named: $0))","onboarding_chat_open":\#(chats.contains($0))}"# }
+        return #"{"servers":[\#(servers.joined(separator: ","))]}"#
     }
 
     /// An access token for the Happy Cloud server `name`, as its member.
@@ -674,6 +684,72 @@ final class HostedComputerSignInTests: XCTestCase {
         approval.secondary?.tapped()
         try await until("cancelled") { network.paths().last == "/v2/auth/sign-in-request/cancel" }
         XCTAssertFalse(network.paths().contains("/v1/device-grants"))
+    }
+
+    /// acme open, globex being set up, the code scanned outside its chat:
+    /// `chats` are the open chats the account's list names, nil: not read.
+    private func scannedOutsideTheChat(chats: [String]?) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        let acme = try await signedIn(to: "acme", app)
+        try await signedIn(to: "globex", app)
+        try await app.account.switchAccount(to: acme)
+        try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        let home = try XCTUnwrap(home(app))
+        network.servers = chats.map { CloudNetwork.list(["acme", "globex"], chats: $0) }
+        CloudScreens.account = CloudAccount.preview(token: "account", http: network)
+        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: home, start: .scan)
+        try await until("confirming") { self.approval(over: home).map(self.confirming) == true }
+        let approval = try XCTUnwrap(approval(over: home))
+        approval.view.layoutIfNeeded()
+        return (app, network, approval, home)
+    }
+
+    private func serverButton(_ approval: ComputerSignInViewController) throws -> UIButton {
+        try XCTUnwrap(approval.view.firstDescendant { $0.accessibilityIdentifier == "computer-sign-in-server" } as? UIButton)
+    }
+
+    func testAScanOutsideTheChatGoesToTheServerBeingSetUpNotTheOpenOne() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: ["globex"])
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to New server as you.")
+        XCTAssertTrue(approval.primary.isEnabled)
+        try await shot(app, "computer-sign-in-new-server")
+        approval.primary.tapped()
+        try await until("Finish on your computer") { approval.stage == .done }
+        let grant = try XCTUnwrap(network.requests.first { $0.url.path == "/v1/device-grants" })
+        XCTAssertEqual(grant.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "globex"))
+        XCTAssertEqual(grant.headers["Happy-Onboarding"], "pair", "as the chat's own card asks")
+    }
+
+    func testWithNoChatOpenItIsTheOpenServersAndSaysSo() async throws {
+        let (_, network, approval, _) = try await scannedOutsideTheChat(chats: [])
+        XCTAssertTrue(try XCTUnwrap(serverButton(approval).configuration?.title).contains("acme"))
+        approval.primary.tapped()
+        try await until("Finish on your computer") { approval.stage == .done }
+        XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme"))
+    }
+
+    func testUnsureItWaitsForThePersonsPick() async throws {
+        for chats in [nil, ["acme", "globex"]] as [[String]?] {
+            let (app, network, approval, home) = try await scannedOutsideTheChat(chats: chats)
+            let button = try serverButton(approval)
+            XCTAssertEqual(button.configuration?.title, "Choose which server to sign it in to")
+            XCTAssertEqual(button.menu?.children.count, 2)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertFalse(approval.primary.isEnabled)
+            approval.primary.tapped()
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertTrue(confirming(approval), "nothing approved without a server")
+            XCTAssertFalse(network.paths().contains("/v1/device-grants"))
+            try await shot(app, "computer-sign-in-choose-server")
+            let pick = try XCTUnwrap(button.menu?.children.compactMap { $0 as? UIAction }.first { $0.title.contains("globex") })
+            pick.performWithSender(nil, target: nil)
+            XCTAssertTrue(approval.primary.isEnabled)
+            approval.primary.tapped()
+            try await until("Finish on your computer") { approval.stage == .done }
+            XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "globex"))
+            home.dismiss(animated: false)
+        }
     }
 
     /// Entered or scanned anywhere else, the code goes to the server on

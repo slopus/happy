@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,22 +13,27 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,11 +48,13 @@ import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.Control
-import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.ClaimSecret
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.ComputerCode
 import com.slopus.happy.connection.ComputerDelivery
 import com.slopus.happy.connection.ComputerFailure
@@ -62,6 +70,10 @@ import com.slopus.happy.onboarding.Event
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.Screen
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.components.HappyDropdownMenu
+import com.slopus.happy.ui.components.HappyMenuItem
+import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PageProgressIndicator
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.start.HeroActionsTop
@@ -78,13 +90,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 /**
  * Signing a computer in from this phone. Only this entry's ViewModel holds
  * the code and the claim's secret, in memory. [connectionId]: the Happy
  * Cloud server to sign the computer in to (onboarding's, the one just set
- * up); null for the one open now. [onboarding]: opened from onboarding's
+ * up); null for a code scanned anywhere else, whose server is found or
+ * chosen ([scannedComputerServers]). [onboarding]: opened from onboarding's
  * Continue on your computer, which goes on by itself once it is done.
  */
 @Serializable internal data class ComputerSignInRoute(
@@ -111,6 +125,25 @@ internal sealed interface ComputerStep {
     data object Finished : ComputerStep
     /** [retry]: it may go through if asked again (out of reach, or asked too often). */
     class Failed(val issue: ComputerIssue, val retry: Boolean) : ComputerStep
+}
+
+/**
+ * The servers on this phone a code scanned outside setup may be for, and the
+ * one it goes to unless the person picks another; [chosen] null: they must pick.
+ */
+internal class ComputerServers(val all: List<ComputerTarget>, val chosen: ComputerTarget?)
+
+/**
+ * Which of [kept] a code scanned outside setup is for: the server whose
+ * onboarding chat is open ([chats], the account's, by origin), never the one
+ * that happens to be [open] behind it; with no chat open, the open one. Null
+ * where that isn't certain: more than one chat, a chat's server not signed in
+ * to here, or the list not read (null) with other servers to mistake it for.
+ */
+internal fun computerServerId(kept: List<AgentConnection>, open: String?, chats: List<String>?): String? = when {
+    chats == null -> kept.singleOrNull()?.id?.takeIf { it == open }
+    chats.isEmpty() -> open?.takeIf { id -> kept.any { it.id == id } }
+    else -> chats.singleOrNull()?.let { HappyCloud.connection(kept, it, open)?.id }
 }
 
 /** The Happy Cloud server a computer is signed in to, and how its access token is had. */
@@ -156,6 +189,7 @@ object ComputerSignInTags {
     const val MISMATCH = "computerSignIn.mismatch"
     const val DONE = "computerSignIn.done"
     const val RETRY = "computerSignIn.retry"
+    const val SERVER = "computerSignIn.server"
 }
 
 /**
@@ -169,7 +203,13 @@ internal class ComputerSignInRequest : ViewModel() {
         private set
     private var secret: ClaimSecret? = null
     private var api: ComputerSignInApi? = null
-    private var target: ComputerTarget? = null
+    /** Where the code was scanned outside setup: the servers it may go to, and how they are found, until they are. */
+    var servers by mutableStateOf(emptyList<ComputerTarget>())
+        private set
+    private var find: (suspend () -> ComputerServers)? = null
+    /** The server the computer is signed in to; null until the person picks one of [servers]. */
+    var target by mutableStateOf<ComputerTarget?>(null)
+        private set
     private var request: ComputerRequest? = null
     private var matched = false
     private var grant: SealedGrant? = null
@@ -180,14 +220,27 @@ internal class ComputerSignInRequest : ViewModel() {
     private var job: Job? = null
     val started: Boolean get() = job != null || step is ComputerStep.Failed
 
-    fun start(api: ComputerSignInApi?, target: ComputerTarget?) {
+    /** For [target], or for one of the servers [find] answers. */
+    fun start(api: ComputerSignInApi?, target: ComputerTarget?, find: (suspend () -> ComputerServers)? = null) {
         val code = code ?: return fail(ComputerIssue.Invalid)
         // Never claimed when there is no server to sign the computer in to: the computer's code stays good for one.
-        if (target == null) return fail(ComputerIssue.NoServer)
+        if (target == null && find == null) return fail(ComputerIssue.NoServer)
         if (api == null) return fail(ComputerIssue.Unavailable)
         this.api = api
         this.target = target
+        this.find = find
+        claim(api, code)
+    }
+
+    private fun claim(api: ComputerSignInApi, code: ComputerCode) {
         work {
+            find?.let { look ->
+                val found = look()
+                if (found.all.isEmpty()) throw ComputerFailure(ComputerIssue.NoServer)
+                servers = found.all
+                target = found.chosen
+                find = null
+            }
             val mine = secret ?: ClaimSecret.random().also { secret = it }
             // The same secret again is the same claim: a retry after a lost answer is answered as the first was.
             val claimed = request ?: api.claim(code, mine).also { request = it }
@@ -195,8 +248,14 @@ internal class ComputerSignInRequest : ViewModel() {
         }
     }
 
+    /** The person's pick of [servers], until they say the emoji match. */
+    fun choose(server: ComputerTarget) {
+        if (step is ComputerStep.Compare && server in servers) target = server
+    }
+
     /** They match: the grant, then the computer is given it. */
     fun confirm() {
+        if (target == null) return
         val claimed = (step as? ComputerStep.Compare)?.request ?: return
         matched = true
         work { deliver(claimed) }
@@ -213,7 +272,7 @@ internal class ComputerSignInRequest : ViewModel() {
         val code = code
         val api = api
         if (code == null || api == null || (step as? ComputerStep.Failed)?.retry != true) return
-        start(api, target)
+        claim(api, code)
     }
 
     private suspend fun deliver(claimed: ComputerRequest) {
@@ -340,13 +399,12 @@ internal class ComputerSignInRequest : ViewModel() {
 }
 
 /**
- * The server a computer is signed in to: onboarding's ([connectionId]),
- * else the one open, if it is a Happy Cloud server signed in here; null
- * when there is none.
+ * The server [connectionId] to sign a computer in to, if it is a Happy Cloud
+ * server signed in here; null when it isn't. [title]: what the person knows
+ * it by, else its handle.
  */
-internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false, chat: Boolean = false): ComputerTarget? {
-    // From the chat only its own server will do: never the one open under it.
-    val id = connectionId ?: graph.openAgentId.value.takeUnless { chat } ?: return null
+internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false, chat: Boolean = false, title: String? = null): ComputerTarget? {
+    val id = connectionId ?: return null
     val connections = graph.agentConnections
     val account = connections.accounts.value.firstOrNull { it.id == id } ?: return null
     if (!HappyCloud.isServer(account.server) || account.revoked || account.signInRequired) return null
@@ -358,9 +416,11 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
         session?.onboarding?.answered?.value?.desktopHandoff?.sessionBinding == binding &&
         connections.accounts.value.any { it.id == id && it.server == account.server && it.userId == account.userId &&
             it.signIn == account.signIn && !it.signInRequired && !it.revoked && it.access == ServerAccess.Active }
-    // The chat's server is signed in to but not opened until the chat completes.
-    fun current() = (chat || graph.openAgentId.value == id) && sameLogin()
-    return ComputerTarget(HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
+    // The open server only while it stays open. Another (the chat's, not opened until the chat completes, or one the
+    // person picked) was never open to begin with.
+    val elsewhere = chat || !onboarding && graph.openAgentId.value != id
+    fun current() = (elsewhere || graph.openAgentId.value == id) && sameLogin()
+    return ComputerTarget(title ?: HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
         val token = if (stale == null) connections.bearer(id, credentials) else connections.renew(id, stale)
         if (!current()) throw ComputerFailure(ComputerIssue.Unauthorized)
@@ -368,17 +428,46 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
     }
 }
 
+/** How long a scanned code waits for the account's list, which says whose onboarding chat is open. */
+private const val SERVERS_LIMIT_MS = 5_000L
+
+/** The servers a code scanned outside setup may be for ([computerServerId]), the likeliest first. */
+internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
+    fun kept() = graph.agentConnections.accounts.value.filter {
+        HappyCloud.isServer(it.server) && !it.revoked && !it.signInRequired && it.access == ServerAccess.Active
+    }
+    if (kept().isEmpty()) return ComputerServers(emptyList(), null)
+    val account = graph.cloudAccount?.takeIf { it.signedIn() }
+    val chats = account?.let {
+        withTimeoutOrNull(SERVERS_LIMIT_MS) { try { it.home().chats } catch (_: CloudException) { null } }
+    }
+    val kept = kept()
+    val chosen = computerServerId(kept, graph.openAgentId.value, chats?.map { it.origin ?: it.url })
+    val all = kept.sortedByDescending { it.id == chosen }.mapNotNull { connection ->
+        // A chat's server may have no name of its own yet: listed as Your servers lists it, with its handle where two are.
+        val chat = chats?.firstOrNull { it.origin == connection.server }
+        val title = chat?.let { graph.string(R.string.cloud_server_onboarding_title) + if (chats.size > 1) " · ${HappyCloud.handle(connection.server)}" else "" }
+        computerTarget(graph, connection.id, chat = chat != null, title = title)?.let { connection.id to it }
+    }
+    return ComputerServers(all.map { it.second }, all.firstOrNull { it.first == chosen }?.second)
+}
+
 @Composable
 internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry: NavBackStackEntry) {
     val route = entry.toRoute<ComputerSignInRoute>()
     val request = viewModel<ComputerSignInRequest>(entry)
-    val target = computerTarget(graph, route.connectionId, route.onboarding, route.chat)
     val leave = { if (nav.currentBackStackEntry == entry) nav.popBackStack() }
     val close = {
         request.cancel()
         leave()
     }
-    LaunchedEffect(request) { if (!request.started) request.start(graph.computerSignIn, target) }
+    LaunchedEffect(request) {
+        if (request.started) return@LaunchedEffect
+        val target = computerTarget(graph, route.connectionId, route.onboarding, route.chat)
+        // Only a code scanned outside setup looks for its server: setup's is the one it was scanned for, or none.
+        val scanned = route.connectionId == null && !route.onboarding && !route.chat
+        request.start(graph.computerSignIn, target, if (scanned) suspend { scannedComputerServers(graph) } else null)
+    }
     val step = request.step
     // From onboarding there is no Finish page: the walk goes on (or home waits while AI is set up on the computer).
     if (route.onboarding && step is ComputerStep.Finished) {
@@ -399,7 +488,9 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
     BackHandler(onBack = back)
     ComputerSignInScreen(
         step,
-        server = target?.handle,
+        server = request.target?.handle,
+        servers = request.servers,
+        onChoose = request::choose,
         onConfirm = {
             Analytics.control(Control.PairEmojiMatch)
             request.confirm()
@@ -441,7 +532,8 @@ private suspend fun handedOver(graph: AppGraph, nav: NavHostController, session:
  * ([HeroStep]) as the pairing is ([PairingScreen]): "Sign in your
  * computer", the computer's name right under it and its platform under
  * that; "Check that your computer shows the same four emoji", the four
- * emoji at 40 and which server it joins, with "They match" and "They don't
+ * emoji at 40 and which server it joins (with several to choose from, a menu
+ * of them; They match waits until one is picked), with "They match" and "They don't
  * match" as the pairing's two equal pills; a spinner while it is claimed
  * and again while the server grants; then "Finish on your computer" with
  * Done. A failure says why, with Try again where asking again may help.
@@ -456,6 +548,8 @@ internal fun ComputerSignInScreen(
     onClose: () -> Unit,
     onboarding: Boolean,
     onBack: () -> Unit = onClose,
+    servers: List<ComputerTarget> = emptyList(),
+    onChoose: (ComputerTarget) -> Unit = {},
 ) {
     val ink = heroText()
     val secondaryInk = heroText(secondary = true)
@@ -472,6 +566,35 @@ internal fun ComputerSignInScreen(
     @Composable
     fun Spinner() = PageProgressIndicator(color = secondaryInk, strokeWidth = 2.dp, modifier = Modifier.size(24.dp).testTag(ComputerSignInTags.SPINNER))
 
+    /** The server it joins, or that one must be picked; a tap lists them. */
+    @Composable
+    fun ServerChoice(enabled: Boolean) {
+        var open by remember { mutableStateOf(false) }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button) { open = true }
+                    .heightIn(min = 48.dp).padding(horizontal = 12.dp).testTag(ComputerSignInTags.SERVER),
+            ) {
+                Text(
+                    if (server != null) stringResource(R.string.computer_sign_in_server, server) else stringResource(R.string.computer_sign_in_choose_server),
+                    style = StartGallerySpec.body.copy(fontWeight = FontWeight.SemiBold), color = ink, textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(Ionicon.ChevronDown, 16.dp, ink)
+            }
+            HappyDropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
+                servers.forEach { each ->
+                    HappyMenuItem(each.handle, selected = each.handle == server, onClick = {
+                        open = false
+                        onChoose(each)
+                    })
+                }
+            }
+        }
+    }
+
     @Composable
     fun ColumnScope.Request(request: ComputerRequest) {
         HeroTitle(stringResource(R.string.computer_sign_in_title))
@@ -486,7 +609,10 @@ internal fun ComputerSignInScreen(
         ) {
             request.emoji.forEach { Text(it, style = happyTextStyle(fontSize = 40, lineHeight = 52)) }
         }
-        if (server != null) {
+        if (servers.size > 1 || server == null && servers.isNotEmpty()) {
+            Spacer(Modifier.height(PairingSpec.gap))
+            ServerChoice(enabled = step is ComputerStep.Compare)
+        } else if (server != null) {
             Spacer(Modifier.height(PairingSpec.gap))
             Line(stringResource(R.string.computer_sign_in_server, server))
         }
@@ -505,7 +631,7 @@ internal fun ComputerSignInScreen(
             actions = {
                 HeroActionsTop()
                 // Neither is the default: the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(ComputerSignInTags.MATCH))
+                NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty())
                 Spacer(Modifier.height(PairingSpec.actionGap))
                 NeutralAction(stringResource(R.string.pairing_mismatch), onReject, ink, Modifier.testTag(ComputerSignInTags.MISMATCH))
             }

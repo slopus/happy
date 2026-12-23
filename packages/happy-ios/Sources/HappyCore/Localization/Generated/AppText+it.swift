@@ -3093,6 +3093,10 @@ extension ItalianText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Ora il tuo computer può accedere a \(server). Conferma l’account lì per terminare."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Accederà a \(server) come te."
+    }
+    public var native_computerSignIn_chooseServer: String { "Scegli a quale server farlo accedere" }
     public var native_computerSignIn_rejectedTitle: String { "Nessun accesso effettuato" }
     public var native_computerSignIn_rejected: String { "L’accesso è stato annullato sul computer. Se non l’hai avviato tu, puoi ignorarlo." }
     public var native_computerSignIn_failedTitle: String { "Impossibile far accedere il computer" }

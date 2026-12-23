@@ -3093,6 +3093,10 @@ extension SpanishText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Tu ordenador ya puede iniciar sesión en \(server). Confirma la cuenta allí para terminar."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Iniciará sesión en \(server) como tú."
+    }
+    public var native_computerSignIn_chooseServer: String { "Elige en qué servidor iniciará sesión" }
     public var native_computerSignIn_rejectedTitle: String { "No se inició ninguna sesión" }
     public var native_computerSignIn_rejected: String { "El inicio de sesión se canceló en tu ordenador. Si no lo iniciaste tú, puedes ignorarlo." }
     public var native_computerSignIn_failedTitle: String { "No se pudo iniciar sesión en tu ordenador" }

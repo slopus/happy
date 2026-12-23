@@ -3,6 +3,7 @@
     <string name="computer_sign_in_title">Inicia la sessió a l\'ordinador</string>
     <string name="computer_sign_in_compare">Comprova que l\'ordinador mostra els mateixos quatre emojis, en el mateix ordre.</string>
     <string name="computer_sign_in_server">Iniciarà la sessió a %1$s com a tu.</string>
+    <string name="computer_sign_in_choose_server">Tria a quin servidor ha d’iniciar la sessió</string>
     <string name="computer_sign_in_finish_title">Acaba a l\'ordinador</string>
     <string name="computer_sign_in_finish_body">Confirma el compte a l\'ordinador per acabar d\'iniciar la sessió.</string>
     <string name="computer_sign_in_failed">No s\'ha pogut iniciar la sessió a l\'ordinador</string>

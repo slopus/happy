@@ -3093,6 +3093,10 @@ extension TraditionalChineseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "你的電腦現在可以登入 \(server)。請在電腦上確認帳戶以完成。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "它將以你的身分登入 \(server)。"
+    }
+    public var native_computerSignIn_chooseServer: String { "選擇要登入的伺服器" }
     public var native_computerSignIn_rejectedTitle: String { "沒有任何裝置登入" }
     public var native_computerSignIn_rejected: String { "已在你的電腦上取消登入。如果不是你發起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "無法授權電腦登入" }

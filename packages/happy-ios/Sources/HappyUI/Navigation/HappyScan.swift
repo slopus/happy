@@ -21,7 +21,8 @@ enum HappyScan {
         case pairing
         /// Signing in to a team server opened.
         case signingIn
-        /// A computer's sign-in request opened, for the server open here.
+        /// A computer's sign-in request opened, for the server being set up,
+        /// the one open here, or the one the person picks.
         case signingComputerIn
         /// The team server a code named was already here, and is now shown.
         case serverShown
@@ -179,11 +180,10 @@ enum HappyScan {
                 step.approve(link)
                 return .signingComputerIn
             }
-            // The server on screen signs the computer in; with none, the step says so.
-            let connection: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
+            // The step finds whose it is, or asks; with no server, it says so.
             var presenter = controller
             while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
-            presenter.present(ComputerSignInViewController.flow(link, connection: connection, context: context), animated: true)
+            presenter.present(ComputerSignInViewController.flow(link, context: context), animated: true)
             return .signingComputerIn
         case .connectAgent:
             guard let text else { return .ended }

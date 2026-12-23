@@ -3093,6 +3093,10 @@ extension RussianText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Ваш компьютер теперь может войти в \(server). Подтвердите учётную запись на нём, чтобы закончить."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Он войдёт в \(server) от вашего имени."
+    }
+    public var native_computerSignIn_chooseServer: String { "Выберите сервер, в который он войдёт" }
     public var native_computerSignIn_rejectedTitle: String { "Вход не выполнен" }
     public var native_computerSignIn_rejected: String { "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать." }
     public var native_computerSignIn_failedTitle: String { "Не удалось подтвердить вход на компьютере" }

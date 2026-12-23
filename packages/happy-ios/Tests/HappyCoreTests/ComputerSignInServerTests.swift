@@ -1,0 +1,27 @@
+import Foundation
+import HappyCore
+import XCTest
+
+/// Whose a computer's code is when it is scanned outside setup.
+final class ComputerSignInServerTests: XCTestCase {
+    private func kept(_ name: String) -> AgentConnection {
+        var connection = AgentConnection(id: name, name: name)
+        connection.server = "https://\(name).test"
+        return connection
+    }
+
+    func testTheServerBeingSetUpAndNeverAGuess() {
+        let core = kept("core"), new = kept("new"), other = kept("other")
+        func server(_ kept: [AgentConnection], _ chats: [String]?, open: String? = "core") -> String? {
+            ComputerSignIn.server(among: kept, open: open, chats: chats)
+        }
+        XCTAssertEqual(server([core, new], ["https://new.test"]), "new", "the one being set up, not the open one")
+        XCTAssertEqual(server([core, new], []), "core", "nothing being set up: the open one, as ever")
+        XCTAssertNil(server([core, new, other], ["https://new.test", "https://other.test"]), "two being set up")
+        XCTAssertNil(server([core], ["https://new.test"]), "being set up, but not signed in to here")
+        XCTAssertNil(server([core, new], nil), "the list not read")
+        XCTAssertEqual(server([core], nil), "core", "nothing else it could be")
+        XCTAssertNil(server([core], nil, open: nil), "none open")
+        XCTAssertNil(server([core], [], open: nil), "none open")
+    }
+}

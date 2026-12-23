@@ -3093,6 +3093,10 @@ extension CatalanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "El teu ordinador ja pot iniciar la sessió a \(server). Confirma-hi el compte per acabar."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Iniciarà la sessió a \(server) com a tu."
+    }
+    public var native_computerSignIn_chooseServer: String { "Tria a quin servidor ha d’iniciar la sessió" }
     public var native_computerSignIn_rejectedTitle: String { "No s’ha iniciat cap sessió" }
     public var native_computerSignIn_rejected: String { "L’inici de sessió s’ha cancel·lat a l’ordinador. Si no l’has iniciat tu, el pots ignorar." }
     public var native_computerSignIn_failedTitle: String { "No s’ha pogut iniciar la sessió de l’ordinador" }

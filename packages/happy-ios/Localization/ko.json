@@ -1523,6 +1523,8 @@
   "native.computerSignIn.approving": "컴퓨터 로그인을 승인하는 중…",
   "native.computerSignIn.doneTitle": "컴퓨터에서 마무리하십시오",
   "native.computerSignIn.doneBody": "이제 컴퓨터에서 ${server}에 로그인할 수 있습니다. 컴퓨터에서 계정을 확인하여 마무리하십시오.",
+  "native.computerSignIn.server": "내 계정으로 ${server}에 로그인됩니다.",
+  "native.computerSignIn.chooseServer": "로그인할 서버 선택",
   "native.computerSignIn.rejectedTitle": "로그인되지 않았습니다",
   "native.computerSignIn.rejected": "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다.",
   "native.computerSignIn.failedTitle": "컴퓨터 로그인을 승인할 수 없습니다",

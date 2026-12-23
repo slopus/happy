@@ -3093,6 +3093,10 @@ extension FrenchText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Votre ordinateur peut maintenant se connecter à \(server). Confirmez le compte sur celui-ci pour terminer."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Il sera connecté à \(server) avec votre compte."
+    }
+    public var native_computerSignIn_chooseServer: String { "Choisissez le serveur auquel le connecter" }
     public var native_computerSignIn_rejectedTitle: String { "Aucune connexion effectuée" }
     public var native_computerSignIn_rejected: String { "La connexion a été annulée sur votre ordinateur. Si vous ne l’avez pas lancée, vous pouvez l’ignorer." }
     public var native_computerSignIn_failedTitle: String { "Impossible de connecter votre ordinateur" }

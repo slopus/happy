@@ -3093,6 +3093,10 @@ extension GermanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Dein Computer kann sich jetzt bei \(server) anmelden. Bestätige dort den Account, um den Vorgang abzuschließen."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Er wird mit deinem Konto bei \(server) angemeldet."
+    }
+    public var native_computerSignIn_chooseServer: String { "Wähle aus, bei welchem Server er angemeldet wird" }
     public var native_computerSignIn_rejectedTitle: String { "Kein Gerät wurde angemeldet" }
     public var native_computerSignIn_rejected: String { "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren." }
     public var native_computerSignIn_failedTitle: String { "Computer konnte nicht angemeldet werden" }

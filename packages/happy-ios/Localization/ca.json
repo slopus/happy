@@ -1569,6 +1569,8 @@
   "native.computerSignIn.approving": "Iniciant la sessió de l’ordinador…",
   "native.computerSignIn.doneTitle": "Acaba a l’ordinador",
   "native.computerSignIn.doneBody": "El teu ordinador ja pot iniciar la sessió a ${server}. Confirma-hi el compte per acabar.",
+  "native.computerSignIn.server": "Iniciarà la sessió a ${server} com a tu.",
+  "native.computerSignIn.chooseServer": "Tria a quin servidor ha d’iniciar la sessió",
   "native.computerSignIn.rejectedTitle": "No s’ha iniciat cap sessió",
   "native.computerSignIn.rejected": "L’inici de sessió s’ha cancel·lat a l’ordinador. Si no l’has iniciat tu, el pots ignorar.",
   "native.computerSignIn.failedTitle": "No s’ha pogut iniciar la sessió de l’ordinador",

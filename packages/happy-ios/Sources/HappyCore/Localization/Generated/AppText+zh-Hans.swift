@@ -3093,6 +3093,10 @@ extension SimplifiedChineseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "你的电脑现在可以登录 \(server)。请在电脑上确认账户以完成。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "它将以你的身份登录 \(server)。"
+    }
+    public var native_computerSignIn_chooseServer: String { "选择要登录的服务器" }
     public var native_computerSignIn_rejectedTitle: String { "没有设备登录" }
     public var native_computerSignIn_rejected: String { "此次登录已在你的电脑上取消。如果不是你发起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "无法授权电脑登录" }
