@@ -240,6 +240,9 @@ final class MarkdownLayoutTests: XCTestCase {
         XCTAssertEqual(MarkdownLayout.columnWidths(lengths: [[1, 6], [3, 40]]), [80, 360])
         XCTAssertEqual(MarkdownLayout.columnWidths(lengths: [[10]]), [109])
         XCTAssertEqual(MarkdownLayout.columnWidths(lengths: []), [])
+        // A word wider than the estimate widens its column, up to the most
+        // one may be; a narrower one changes nothing.
+        XCTAssertEqual(MarkdownLayout.columnWidths(lengths: [[7, 40, 10, 50]], words: [62.4, 90, 40, 500]), [88, 360, 109, 360])
     }
 
     func testNaturalWidthIsTheWidestBlock() {

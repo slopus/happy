@@ -176,6 +176,7 @@ final class HostedAgentTranscriptRendererTests: XCTestCase {
         | --- | --- |
         | **Server** | 7,100 of 7,103 tests passed in the full run. The other 3 aren't client tools tests, and each passed 5 out of 5 reruns. |
         | **Desktop** | Types, formatting, build, and the state tests pass. |
+        | **Android** | The debug build and related tests pass. |
 
         **Server failures:** the machine was very busy.
         """
