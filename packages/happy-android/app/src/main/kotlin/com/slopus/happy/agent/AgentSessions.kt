@@ -83,6 +83,8 @@ class AgentSessions(
     private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
     /** A session started ([AgentSession.calls] is followed from here) or, with null, closed. */
     private val sessionChanged: (connectionId: String, AgentSession?) -> Unit = { _, _ -> },
+    /** This process as every server's agents reach it ([AgentSession.clientTools]). */
+    private val clientToolsProcess: com.slopus.happy.clienttools.ClientToolsProcess? = null,
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -146,6 +148,8 @@ class AgentSessions(
                     if (known == null) sweep(ids)
                     if (newlyEnded.isNotEmpty()) stagedFiles?.deleteRecursively()
                 }
+                // Loaded by now: a connection gone takes what its agents were always allowed with it.
+                clientToolsProcess?.allowances?.keepOnly(ids)
                 known = ids
                 endedBefore = ended
             }
@@ -268,6 +272,7 @@ class AgentSessions(
                     notificationConsent = { notificationConsent(connectionId, it) },
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
                     callAudio = callAudio,
+                    clientToolsProcess = clientToolsProcess,
                 ).also { sessionChanged(connectionId, it) }
             }
         }

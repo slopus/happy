@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">智能体在此应用中的操作</string>
+    <string name="client_tools_name_get_current_view">查看屏幕内容</string>
+    <string name="client_tools_name_open_link">在 Happy 中打开页面</string>
+    <string name="client_tools_name_switch_tab">切换标签页</string>
+    <string name="client_tools_name_create_draft">添加到草稿</string>
+    <string name="client_tools_name_open_web_page">打开网页</string>
+    <string name="client_tools_ask_get_current_view">允许智能体查看屏幕内容吗？</string>
+    <string name="client_tools_ask_open_link">在 Happy 中打开吗？</string>
+    <string name="client_tools_ask_switch_tab">切换到此标签页吗？</string>
+    <string name="client_tools_ask_create_draft">添加到草稿吗？</string>
+    <string name="client_tools_ask_open_web_page">打开此网页吗？</string>
+    <string name="client_tools_note_get_current_view">智能体会得知页面的类型、标题和链接。</string>
+    <string name="client_tools_note_create_draft">在你发送之前，不会发送任何内容。</string>
+    <string name="client_tools_from">请求来自对话</string>
+    <string name="client_tools_untitled">无标题对话</string>
+    <string name="client_tools_unattended">这不是由你的消息发起的。</string>
+    <string name="client_tools_detail_link">链接</string>
+    <string name="client_tools_detail_tab">标签页</string>
+    <string name="client_tools_detail_text">文本</string>
+    <string name="client_tools_detail_conversation">对话</string>
+    <string name="client_tools_detail_address">地址</string>
+    <string name="client_tools_allow_once">允许一次</string>
+    <string name="client_tools_always_allow">始终允许</string>
+    <string name="client_tools_settings_allowed">始终允许</string>
+    <string name="client_tools_settings_empty">尚未始终允许任何操作</string>
+    <string name="client_tools_settings_footer">关闭后，Happy 会再次询问你。即使在此允许，当智能体在没有你的消息的情况下操作时，Happy 仍会询问。</string>
+</resources>

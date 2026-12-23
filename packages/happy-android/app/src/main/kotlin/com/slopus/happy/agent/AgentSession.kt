@@ -1,5 +1,8 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.clienttools.AgentClientToolsBackend
+import com.slopus.happy.clienttools.ClientTools
+import com.slopus.happy.clienttools.ClientToolsProcess
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
@@ -128,6 +131,8 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
     opened: Flow<Boolean> = active,
+    /** This process as every server's agents reach it ([clientTools]). */
+    clientToolsProcess: ClientToolsProcess? = null,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
@@ -1418,7 +1423,13 @@ class AgentSession internal constructor(
     /** Who else is on the conversations and Surfaces this phone shows. */
     val viewers = Viewers(scope, AgentViewersBackend(client))
 
+    /** What this server's agents may do in the app; null where nothing is offered (a session apart from the app). */
+    val clientTools: ClientTools? = clientToolsProcess?.let { ClientTools(scope, AgentClientToolsBackend(client), it, connectionId) }
+
     val pictures = AgentPictures(connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }) { path -> client.send("GET", path, category = RequestCategory.File).body }
+
+    /** The installation this connection is to, as health last named it. */
+    internal fun instanceId(): String? = connections.accounts.value.firstOrNull { it.id == connectionId }?.instanceId
 
     /** One conversation as the catalog knows it, live; null while unknown. */
     fun agent(agentId: String): Flow<WireAgent?> = catalogState
@@ -2122,6 +2133,7 @@ class AgentSession internal constructor(
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
+        clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
@@ -2203,6 +2215,7 @@ class AgentSession internal constructor(
                         documents.frame(frame.event, frame.data)
                         continue
                     }
+                    if (clientTools?.frame(frame.event, frame.data) == true) continue
                     if (frame.event == Viewers.FRAME) {
                         viewers.frame(frame.data)
                         continue
@@ -2227,6 +2240,7 @@ class AgentSession internal constructor(
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
                         viewers.opened(event.data.string("streamId"))
+                        clientTools?.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()
                         // A background or path change can revoke the delivery gate during a read.
@@ -2283,6 +2297,7 @@ class AgentSession internal constructor(
             secondary?.cancel()
             documents.closed()
             viewers.closed()
+            clientTools?.closed()
             feedLibrary.disconnected()
             reader.close()
         }

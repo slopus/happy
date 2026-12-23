@@ -133,7 +133,7 @@ internal fun ShareEffect(graph: AppGraph, nav: NavHostController, open: OpenAcco
 }
 
 /** Signed in, let in and set up: its chats can be shared to. */
-private val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
+internal val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
 
 /**
  * What is said of a share: that nothing of it can be opened, which ends it;

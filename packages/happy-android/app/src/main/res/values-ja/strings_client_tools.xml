@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">このアプリでのエージェントの操作</string>
+    <string name="client_tools_name_get_current_view">画面の内容を確認</string>
+    <string name="client_tools_name_open_link">Happyでページを開く</string>
+    <string name="client_tools_name_switch_tab">タブを切り替える</string>
+    <string name="client_tools_name_create_draft">下書きに追加</string>
+    <string name="client_tools_name_open_web_page">ウェブページを開く</string>
+    <string name="client_tools_ask_get_current_view">エージェントに画面の内容を見せますか？</string>
+    <string name="client_tools_ask_open_link">Happyで開きますか？</string>
+    <string name="client_tools_ask_switch_tab">このタブに切り替えますか？</string>
+    <string name="client_tools_ask_create_draft">下書きに追加しますか？</string>
+    <string name="client_tools_ask_open_web_page">このウェブページを開きますか？</string>
+    <string name="client_tools_note_get_current_view">ページの種類、タイトル、リンクが伝わります。</string>
+    <string name="client_tools_note_create_draft">自分で送信するまで何も送信されません。</string>
+    <string name="client_tools_from">依頼元の会話</string>
+    <string name="client_tools_untitled">無題の会話</string>
+    <string name="client_tools_unattended">これはあなたのメッセージから始まったものではありません。</string>
+    <string name="client_tools_detail_link">リンク</string>
+    <string name="client_tools_detail_tab">タブ</string>
+    <string name="client_tools_detail_text">テキスト</string>
+    <string name="client_tools_detail_conversation">会話</string>
+    <string name="client_tools_detail_address">アドレス</string>
+    <string name="client_tools_allow_once">今回のみ許可</string>
+    <string name="client_tools_always_allow">常に許可</string>
+    <string name="client_tools_settings_allowed">常に許可</string>
+    <string name="client_tools_settings_empty">常に許可しているものはまだありません</string>
+    <string name="client_tools_settings_footer">オフにすると、次からまた確認します。ここで許可していても、あなたのメッセージなしにエージェントが操作するときは必ず確認します。</string>
+</resources>

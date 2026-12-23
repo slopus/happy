@@ -27,6 +27,7 @@ import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.push.CloudPushNotification
 import com.slopus.happy.push.cloudPushTapIntent
 import com.slopus.happy.ui.HappyApp
+import com.slopus.happy.ui.clienttools.ClientToolsAppServer
 import com.slopus.happy.ui.connect.DeepLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -49,6 +50,9 @@ import java.io.IOException
  * `--ez app.fresh true` starts signed in anew; without it, a start has what the last one kept. `--ez app.offline true`,
  * `--ez app.automataFail true` and `--el app.automataAfter <ms>` are the server's. `--es app.notify <agentId>` posts
  * the notification a push would, whose tap comes back here. A `happy://` VIEW intent opens as a link.
+ *
+ * `--es app.tool <name>` with `--es app.arguments <json>` and `--ez app.attended false` has its task's agent call one of the
+ * app's client tools ([ClientToolsAppServer]); what the app answers is logged as `ClientToolsFixture`.
  */
 class AutomataAppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +92,10 @@ class AutomataAppActivity : ComponentActivity() {
     }
 
     private fun take(intent: Intent) {
+        intent.getStringExtra(TOOL)?.let { tool ->
+            tools.call(AutomataAppServer.TASK_AGENT, tool, intent.getStringExtra(ARGUMENTS) ?: "{}", intent.getBooleanExtra(ATTENDED, true))
+            return
+        }
         intent.getStringExtra(NOTIFY)?.let(::notify) ?: DeepLinks.offer(intent)
     }
 
@@ -136,9 +144,13 @@ class AutomataAppActivity : ComponentActivity() {
         const val FAIL = "app.automataFail"
         const val AFTER = "app.automataAfter"
         const val NOTIFY = "app.notify"
+        const val TOOL = "app.tool"
+        const val ARGUMENTS = "app.arguments"
+        const val ATTENDED = "app.attended"
         const val CHANNEL = "automata-fixture"
 
         val server = AutomataAppServer(System.currentTimeMillis())
+        val tools = ClientToolsAppServer(server)
         @Volatile var graph: AppGraph? = null
 
         const val ORIGIN = "https://acme.happy-clusters.com"
@@ -156,7 +168,7 @@ class AutomataAppActivity : ComponentActivity() {
             val apart = Apart(context)
             if (fresh) apart.clear()
             val http = OkHttpClient.Builder().addInterceptor(::refreshed).build()
-            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys(), databaseName = null, cloudHttp = http, agentTransport = { server })
+            val graph = AppGraph(apart, "android/automata-fixture", "http://127.0.0.1:9", secureStoreKeys = ApartKeys(), databaseName = null, cloudHttp = http, agentTransport = { tools })
             val connections = graph.agentConnections
             val id = connections.accounts.value.firstOrNull()?.id ?: run {
                 val origin = AgentOrigin.parse(ORIGIN)

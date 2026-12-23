@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">Działania agentów w tej aplikacji</string>
+    <string name="client_tools_name_get_current_view">Podgląd tego, co jest na ekranie</string>
+    <string name="client_tools_name_open_link">Otwieranie stron w Happy</string>
+    <string name="client_tools_name_switch_tab">Przełączanie kart</string>
+    <string name="client_tools_name_create_draft">Dodawanie do szkicu</string>
+    <string name="client_tools_name_open_web_page">Otwieranie stron internetowych</string>
+    <string name="client_tools_ask_get_current_view">Pozwolić agentowi zobaczyć, co jest na ekranie?</string>
+    <string name="client_tools_ask_open_link">Otworzyć to w Happy?</string>
+    <string name="client_tools_ask_switch_tab">Przełączyć na tę kartę?</string>
+    <string name="client_tools_ask_create_draft">Dodać to do szkicu?</string>
+    <string name="client_tools_ask_open_web_page">Otworzyć tę stronę internetową?</string>
+    <string name="client_tools_note_get_current_view">Agent otrzyma rodzaj strony, jej tytuł i link.</string>
+    <string name="client_tools_note_create_draft">Nic nie zostanie wysłane, dopóki nie wyślesz tego samodzielnie.</string>
+    <string name="client_tools_from">Prośba z rozmowy</string>
+    <string name="client_tools_untitled">Rozmowa bez tytułu</string>
+    <string name="client_tools_unattended">To nie zaczęło się od twojej wiadomości.</string>
+    <string name="client_tools_detail_link">Link</string>
+    <string name="client_tools_detail_tab">Karta</string>
+    <string name="client_tools_detail_text">Tekst</string>
+    <string name="client_tools_detail_conversation">Rozmowa</string>
+    <string name="client_tools_detail_address">Adres</string>
+    <string name="client_tools_allow_once">Zezwól raz</string>
+    <string name="client_tools_always_allow">Zawsze zezwalaj</string>
+    <string name="client_tools_settings_allowed">Zawsze dozwolone</string>
+    <string name="client_tools_settings_empty">Nic nie jest jeszcze zawsze dozwolone</string>
+    <string name="client_tools_settings_footer">Po wyłączeniu Happy znów zapyta. Nawet jeśli tu na coś zezwolisz, Happy zapyta, gdy agent działa bez twojej wiadomości.</string>
+</resources>

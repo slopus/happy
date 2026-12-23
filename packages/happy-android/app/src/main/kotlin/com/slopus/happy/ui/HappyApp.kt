@@ -106,6 +106,7 @@ import com.slopus.happy.ui.conversation.openChiefOfStaff
 import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.conversation.conversationRoutes
 import com.slopus.happy.ui.share.shareRoutes
+import com.slopus.happy.ui.share.takesShares
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.session.SessionInfoRoute
 import com.slopus.happy.ui.start.InstallDesktop
@@ -325,6 +326,12 @@ fun HappyApp(
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
+                    // Agents act on this stack once its home may show ([com.slopus.happy.ui.share.ShareEffect] waits for the same).
+                    val steps = onboarding?.onboarding?.flow?.collectAsStateWithLifecycle()?.value
+                    com.slopus.happy.ui.clienttools.ClientToolsEffect(
+                        graph, nav, agent, ready = opened?.takesShares == true && (steps == null || !steps.covered && !steps.stepping),
+                        route = { row -> agent?.let { agentPlaceRoute(it, row) } },
+                    )
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
                     com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, onboarding)

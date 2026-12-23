@@ -158,6 +158,7 @@ fun TabletShell(
         LaunchedEffect(entry, drawing, drawerState.targetValue) { shortcuts?.revealed = null }
         val scope = rememberCoroutineScope()
         panel.onOpenDrawer = { if (panel.drawer) scope.launch { drawerState.open() } }
+        panel.onCloseDrawer = { if (drawerState.isOpen) scope.launch { drawerState.close() } }
         LaunchedEffect(drawing) { if (!drawing) drawerState.snapTo(DrawerValue.Closed) }
         // Back shuts the open drawer, and nothing under it: composed as it opens, so it is the newest handler, before the pages' own.
         if (drawing && drawerState.targetValue == DrawerValue.Open) BackHandler { scope.launch { drawerState.close() } }
