@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Address</string>
     <string name="client_tools_allow_once">Allow once</string>
     <string name="client_tools_always_allow">Always allow</string>
+    <string name="client_tools_dont_allow">Don\'t allow</string>
     <string name="client_tools_settings_allowed">Always allowed</string>
     <string name="client_tools_settings_empty">Nothing is always allowed yet</string>
     <string name="client_tools_settings_footer">Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.</string>

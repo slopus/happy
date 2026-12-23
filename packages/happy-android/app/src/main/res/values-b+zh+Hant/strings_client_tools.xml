@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">網址</string>
     <string name="client_tools_allow_once">允許一次</string>
     <string name="client_tools_always_allow">一律允許</string>
+    <string name="client_tools_dont_allow">不允許</string>
     <string name="client_tools_settings_allowed">一律允許</string>
     <string name="client_tools_settings_empty">尚未一律允許任何操作</string>
     <string name="client_tools_settings_footer">關閉後，Happy 會再次詢問你。即使在此允許，當代理程式在沒有你的訊息的情況下操作時，Happy 仍會詢問。</string>

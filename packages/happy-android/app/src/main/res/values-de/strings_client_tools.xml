@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Adresse</string>
     <string name="client_tools_allow_once">Einmal erlauben</string>
     <string name="client_tools_always_allow">Immer erlauben</string>
+    <string name="client_tools_dont_allow">Nicht erlauben</string>
     <string name="client_tools_settings_allowed">Immer erlaubt</string>
     <string name="client_tools_settings_empty">Noch ist nichts immer erlaubt</string>
     <string name="client_tools_settings_footer">Schaltest du etwas aus, fragt Happy dich wieder. Auch bei Erlaubtem fragt Happy weiterhin, wenn ein Agent ohne eine Nachricht von dir handelt.</string>

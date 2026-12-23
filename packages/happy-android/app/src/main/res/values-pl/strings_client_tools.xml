@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Adres</string>
     <string name="client_tools_allow_once">Zezwól raz</string>
     <string name="client_tools_always_allow">Zawsze zezwalaj</string>
+    <string name="client_tools_dont_allow">Nie zezwalaj</string>
     <string name="client_tools_settings_allowed">Zawsze dozwolone</string>
     <string name="client_tools_settings_empty">Nic nie jest jeszcze zawsze dozwolone</string>
     <string name="client_tools_settings_footer">Po wyłączeniu Happy znów zapyta. Nawet jeśli tu na coś zezwolisz, Happy zapyta, gdy agent działa bez twojej wiadomości.</string>
