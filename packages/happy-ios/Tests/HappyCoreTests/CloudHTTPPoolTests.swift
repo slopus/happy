@@ -80,6 +80,10 @@ final class CloudHTTPPoolTests: XCTestCase {
         for path in ["/v0/workspaces/one/proxy", "/v0/workspaces/one/proxy/child", "/v0/events/stream", "//other.test/v0/health"] {
             XCTAssertFalse(CloudHTTPPool.eligible(method: "GET", path: path, category: .query, body: nil, progress: false))
         }
+        for path in ["/v0/agents/one/send", "/v0/client-tools/calls/one/status", "/v0/client-tools/calls/one/result"] {
+            XCTAssertTrue(CloudHTTPPool.eligible(method: "POST", path: path, category: .query, body: Data(), progress: false), path)
+        }
+        XCTAssertFalse(CloudHTTPPool.eligible(method: "PUT", path: "/v0/client-tools/streams/one", category: .query, body: Data(), progress: false))
         for path in ["/v0/agents//send", "/v0/agents/one/x/send", "/v0/tasks"] {
             XCTAssertFalse(CloudHTTPPool.eligible(method: "POST", path: path, category: .query, body: Data(), progress: false))
         }

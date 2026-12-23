@@ -40,6 +40,13 @@ public struct ClientToolCall: Equatable, Sendable {
         self.timeout = timeout
     }
 
+    /// The call as it stands `time` after it was told: with less time left.
+    func after(_ time: Duration) -> ClientToolCall {
+        var call = self
+        if confirm { call.confirmTime -= time } else { call.timeout -= time }
+        return call
+    }
+
     init?(_ json: JSONValue) {
         guard let id = json["id"]?.stringValue, !id.isEmpty, let tool = json["tool"]?.stringValue else { return nil }
         func time(_ key: String, _ otherwise: Double) -> Duration {
@@ -72,7 +79,7 @@ public struct ClientToolRegistration: Equatable, Sendable {
     }
 }
 
-public enum ClientToolStatus: String, Sendable { case received, confirming, running }
+public enum ClientToolStatus: String, Sendable { case running }
 
 public enum ClientToolOutcome: Equatable, Sendable {
     case completed(JSONValue)

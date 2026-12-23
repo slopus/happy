@@ -798,7 +798,10 @@ public actor SyncEngine {
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
                 let client = client
                 let reader = UUID()
-                let events = EventStreamRace(id: reader) { [weak self] cursor in
+                // An agent's act in this app never waits behind the events before it.
+                let events = EventStreamRace(id: reader, direct: { [clientTools] frame in
+                    if ClientToolWire.isFrame(frame.event) { await clientTools.frame(frame.event, data: frame.data) }
+                }) { [weak self] cursor in
                     try await EventStreamPolicy.$resetsTunnel.withValue(false) { [weak self] in
                         try await client.events(after: cursor, resetOnSilence: false, onHeartbeat: { [weak self] in
                             await self?.heartbeat(reader)
@@ -925,10 +928,8 @@ public actor SyncEngine {
                         await viewers.frame(frame.data)
                         continue
                     }
-                    if ClientToolWire.isFrame(frame.event) {
-                        await clientTools.frame(frame.event, data: frame.data)
-                        continue
-                    }
+                    // Taken as it arrived (`EventStreamRace.direct`).
+                    if ClientToolWire.isFrame(frame.event) { continue }
                     guard let event = try? JSONValue.decode(Data(frame.data.utf8)) else { continue }
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
