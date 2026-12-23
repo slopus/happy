@@ -57,7 +57,7 @@ class EntityIconPickerTest {
 
     private val pictures = AgentPictures("c1") { path -> drawn(path) }
 
-    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true) {
+    private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan") {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
             for (name in catalog.icons) pictures.read(EntityIcon.sized(EntityIconLook.Catalog(name, icon?.look?.color ?: catalog.colors.first()).path, 156), null)
@@ -65,7 +65,7 @@ class EntityIconPickerTest {
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(com.slopus.happy.ui.theme.HappyTheme.colors.surface)) { EntityIconPickerForm(
-                    EntityIconTarget("t1", "Launch plan", icon), { catalog },
+                    EntityIconTarget("t1", title, icon), { catalog },
                     onRename = { names += it }, onIcon = if (builtIn) ({ icons += it }) else null, onUpload = {}, onRemove = {}, onDismiss = {},
                 ) }
             }
@@ -146,7 +146,8 @@ class EntityIconPickerTest {
     @Test fun shot3PicturesOnly() {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
         // A bot wearing a built-in icon (`capabilities.entityPictures`): the same picker as a task's.
-        show(EntityIcon("/v0/bots/b1/avatar", null, EntityIconLook.Catalog("star", "#9334e6")))
+        // In the light shot's colour: tiles decoded once in this JVM land under Robolectric's held clock.
+        show(EntityIcon("/v0/bots/b1/avatar", null, EntityIconLook.Catalog("star", "#1a73e8")), title = "Release bot")
         settle()
         save(dir, "entity-icon-picker-bot-light")
     }
