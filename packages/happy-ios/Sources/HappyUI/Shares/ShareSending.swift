@@ -25,8 +25,9 @@ enum ShareSending {
             async let read = Forwarding.members(session)
             var teammates = Array(await session.engine.teammates().values)
             let messaging = session.engine.messaging
+            // Tasks, bots and automata at once; channels and people as
+            // messaging reads them, on a server that has it.
             @MainActor func show(_ state: MessagingLibrary.State) async {
-                guard state.loaded else { return }
                 let (home, references, people) = (session.home, session.snapshot.references, teammates)
                 let next = await Task.detached(priority: .userInitiated) {
                     ChatPicker.make(home: home, messaging: state, teammates: people, agents: true, subtasks: true) {
