@@ -176,6 +176,15 @@ public actor Store {
         self.intents = intents
         self.labels = labels
         (updates, continuation) = AsyncStream.makeStream(of: Snapshot.self, bufferingPolicy: .bufferingNewest(1))
+        // The previews pages of messages carry are held as they come.
+        client.carriedLinkPreviews.listen { [weak self] values in
+            Task { await self?.linkPreviewsCarried(values) }
+        }
+    }
+
+    private func linkPreviewsCarried(_ values: [JSONValue]) {
+        guard linkPreviews.carried(values) else { return }
+        publish()
     }
 
     // MARK: Life
@@ -975,6 +984,7 @@ public actor Store {
         references.linkPreviews = linkPreviews.ready
         references.genUIServed = GenUIServed(capabilities)
         references.servesSpaces = capabilities.spaces == true
+        references.happyPreviews = capabilities.happyLinkPreviews == true
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing

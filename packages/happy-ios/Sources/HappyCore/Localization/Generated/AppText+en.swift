@@ -6613,7 +6613,7 @@ extension EnglishText {
         "Remove \(name)"
     }
     public var native_shares_copyLink: String { "Copy Link" }
-    public var native_shares_sendToPeople: String { "Send to People…" }
+    public var native_shares_sendTo: String { "Send to…" }
     public var native_shares_fileGoneTitle: String { "Can’t Open File" }
     public var native_shares_fileGone: String { "This file is no longer in the vault, or you can’t open it." }
     public var native_happyCards_noAccess: String { "No access" }

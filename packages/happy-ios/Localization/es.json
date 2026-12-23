@@ -4620,7 +4620,7 @@
   "native.share.tryAgain": "Reintentar",
   "native.share.remove": "Quitar ${name}",
   "native.shares.copyLink": "Copiar enlace",
-  "native.shares.sendToPeople": "Enviar a personas…",
+  "native.shares.sendTo": "Enviar a…",
   "native.shares.fileGoneTitle": "No se puede abrir el archivo",
   "native.shares.fileGone": "Este archivo ya no está en la bóveda o no puedes abrirlo.",
   "native.happyCards.noAccess": "Sin acceso",

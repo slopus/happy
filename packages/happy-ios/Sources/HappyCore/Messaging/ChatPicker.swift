@@ -77,8 +77,9 @@ public struct ChatPicker: Codable, Equatable, Sendable {
     // MARK: Making
 
     /// From what the app holds. `agents`: agent conversations are places
-    /// too. `plain`: a message's words as they read, tags and links named.
-    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, plain: (String) -> String = { $0 }) -> ChatPicker {
+    /// too; `subtasks`: those under a task as well (Send to…'s).
+    /// `plain`: a message's words as they read, tags and links named.
+    public static func make(home: HomeSnapshot, messaging: MessagingLibrary.State, teammates: [TeamUser], agents: Bool, subtasks: Bool = false, plain: (String) -> String = { $0 }) -> ChatPicker {
         let me = home.userId
         var people = messaging.people
         for user in teammates where people[user.id] == nil { people[user.id] = user }
@@ -97,7 +98,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         }
         let arranged = (home.arranged ?? []).filter { $0.depth == 0 && $0.arranged != nil }
         if agents {
-            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 {
+            for row in home.allRows + arranged.flatMap({ [$0] + $0.tiles }) where row.depth == 0 || subtasks {
                 guard let chat = chat(row, archiving: home.archivingTasks) else { continue }
                 // An archived automaton takes no messages.
                 if let agentId = row.agentId, home.automataArchived[agentId] != nil { continue }

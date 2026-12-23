@@ -145,6 +145,10 @@ public struct References: Equatable, Sendable {
     /// Surface, so `happy://surfaces/<id>` names one too and opens it.
     public var chats: [String: Channel] = [:]
     public var servesSpaces = false
+    /// The server previews Happy links for the reader
+    /// (`capabilities.happyLinkPreviews`): their cards are its, and the
+    /// phone's own fill (`happyCard`) only stands in where it doesn't.
+    public var happyPreviews = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?
@@ -273,7 +277,7 @@ public struct References: Equatable, Sendable {
     /// The card a person's message closes with for its first web link
     /// (desktop's `linkPreviewOf`), once the server has one; nil otherwise.
     public func linkPreview(in text: String) -> LinkPreview? {
-        guard !linkPreviews.isEmpty, let url = LinkPreview.url(in: text) else { return nil }
+        guard !linkPreviews.isEmpty, let url = LinkPreview.url(in: text, happy: happyPreviews) else { return nil }
         return linkPreviews[url]
     }
 

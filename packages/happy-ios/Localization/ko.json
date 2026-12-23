@@ -4440,7 +4440,7 @@
   "native.share.tryAgain": "다시 시도",
   "native.share.remove": "${name} 제거",
   "native.shares.copyLink": "링크 복사",
-  "native.shares.sendToPeople": "사람들에게 보내기…",
+  "native.shares.sendTo": "보내기…",
   "native.shares.fileGoneTitle": "파일을 열 수 없음",
   "native.shares.fileGone": "이 파일이 더 이상 보관함에 없거나 열 수 없습니다.",
   "native.happyCards.noAccess": "접근 권한 없음",

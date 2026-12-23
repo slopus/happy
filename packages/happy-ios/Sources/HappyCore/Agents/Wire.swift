@@ -173,6 +173,10 @@ extension AgentWire {
             public var genuiForms: Bool?
             /// Stickers (`/v0/stickers`, `sticker` blocks); missing is none.
             public var stickers: Bool?
+            /// Links to the server's own things (and `happy://` links) are
+            /// previewed for the reader (`kind: "happy"`); missing is none,
+            /// and the phone fills their cards from what it holds.
+            public var happyLinkPreviews: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -1176,6 +1180,8 @@ extension AgentWire {
         public var hasMoreBefore: Bool?
         public var hasMoreAfter: Bool?
         public var anchorPending: Bool?
+        /// The previews of the page's links, as the server wrote them.
+        public var linkPreviews: [JSONValue]?
     }
 
     /// One version of an artifact (`GET /v0/artifacts/:id/versions/:number`).

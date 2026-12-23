@@ -4676,7 +4676,7 @@
   "native.share.tryAgain": "Повторить",
   "native.share.remove": "Убрать ${name}",
   "native.shares.copyLink": "Скопировать ссылку",
-  "native.shares.sendToPeople": "Отправить людям…",
+  "native.shares.sendTo": "Отправить в…",
   "native.shares.fileGoneTitle": "Не удаётся открыть файл",
   "native.shares.fileGone": "Этого файла больше нет в хранилище, или у вас нет к нему доступа.",
   "native.happyCards.noAccess": "Нет доступа",

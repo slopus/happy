@@ -955,14 +955,28 @@ final class GroupedHomeHarness {
                     navigation.pushViewController(chat, animated: false)
                 }
             }
-            // `-openShare sheet|people`: the crash task's Share sheet, or its
-            // Send to People page, over home (Share anything's screenshots).
+            // `-openShare sheet|sendTo|sendToTask`: the crash task's Share
+            // sheet over home; or Landing page copy's Send to… picker, and
+            // with `sendToTask` Fix login crash then chosen there, its
+            // draft holding words already (Share anything's screenshots).
             if let index = arguments.firstIndex(of: "-openShare"), arguments.indices.contains(index + 1) {
                 try? await Task.sleep(for: .seconds(2))
                 if let session = Session.session(for: connection.id, context: context), let top = navigation.topViewController {
-                    let subject = ShareSubject(.reference(.init(kind: .agent, id: "crash-agent")), as: .task, title: "Fix login crash")
-                    if arguments[index + 1] == "people" { ShareActions.present(subject, session: session, from: top) }
-                    else { ShareActions.sheet(subject, session: session, from: top) }
+                    switch arguments[index + 1] {
+                    case "sheet":
+                        let subject = ShareSubject(.reference(.init(kind: .agent, id: "crash-agent")), as: .task, title: "Fix login crash")
+                        ShareActions.sheet(subject, session: session, from: top)
+                    default:
+                        let subject = ShareSubject(.reference(.init(kind: .agent, id: "landing-agent")), as: .task, title: "Landing page copy")
+                        guard let link = ShareActions.link(subject, session: session) else { break }
+                        let prefill = ChatPrefill.sharedLink(title: subject.title, link: link)
+                        await session.drafts.keep("crash-agent", Draft(text: "Before the release, compare with", updatedAt: Date().timeIntervalSince1970 * 1000, synced: true))
+                        ShareSending.start(prefill, session: session, from: top)
+                        guard arguments[index + 1] == "sendToTask" else { break }
+                        try? await Task.sleep(for: .seconds(4))
+                        let task = ChatPicker.Chat(destination: .agent("crash-agent"), kind: .task, title: "Fix login crash", mark: .placeholder(seed: "crash-agent"))
+                        ShareSending.choose(task, prefill: prefill, session: session, host: top) {}
+                    }
                 }
             }
             // `-openArtifact <id>`: that Markdown artifact over home, the same way.

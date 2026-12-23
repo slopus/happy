@@ -9819,7 +9819,7 @@
     "note": "VoiceOver label of the button that takes an attachment out of the message. name is its file name."
   },
   "native.shares.copyLink": "Copy Link",
-  "native.shares.sendToPeople": "Send to People…",
+  "native.shares.sendTo": "Send to…",
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
   "native.happyCards.noAccess": "No access",

@@ -6613,7 +6613,7 @@ extension TraditionalChineseText {
         "移除 \(name)"
     }
     public var native_shares_copyLink: String { "複製連結" }
-    public var native_shares_sendToPeople: String { "傳送給成員…" }
+    public var native_shares_sendTo: String { "傳送到…" }
     public var native_shares_fileGoneTitle: String { "無法開啟檔案" }
     public var native_shares_fileGone: String { "此檔案已不在保險庫中，或你無法開啟它。" }
     public var native_happyCards_noAccess: String { "無存取權限" }
