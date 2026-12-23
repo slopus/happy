@@ -6,7 +6,8 @@ import UIKit
 
 /// Someone's profile on a Happy Cloud server, opened from a person search
 /// found: their picture large, their name, job title and whether they are
-/// an owner; what they have done as tiles (tasks, active tasks, active
+/// an owner; whether they are online or when they were last, and their
+/// status, kept current while it shows; what they have done as tiles (tasks, active tasks, active
 /// days in the last 30, when they were last active); the teams they are
 /// in; their tokens over the past hour, day, week and month, summed
 /// across providers and models; then the tasks they were last at, each
@@ -24,6 +25,7 @@ final class UserProfileViewController: UIViewController {
     private var standing: TeamStanding?
     private var failure: String?
     private var loading: Task<Void, Never>?
+    private lazy var presence = PresenceFollower(session: session, userId: userId)
 
     private let scroll = DetailScrollView()
     let header = ProfileHeaderView()
@@ -71,12 +73,26 @@ final class UserProfileViewController: UIViewController {
             guard let self else { return nil }
             return ShareSubject(.reference(.init(kind: .user, id: userId)), title: user.name)
         }
+        presence.changed = { [weak self] in self?.applyPresence() }
         apply()
         load()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if PresenceFollower.served(session.home) { presence.start() }
+        applyPresence()
+    }
+
+    private func applyPresence() {
+        header.presence.text = presence.words
+        header.status.text = Strings.OwnStatus.line(presence.status)
+        view.setNeedsLayout()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        presence.stop()
         if isMovingFromParent || navigationController == nil { loading?.cancel() }
     }
 
@@ -93,6 +109,7 @@ final class UserProfileViewController: UIViewController {
                 self.standing = standing
                 profile = read
                 user = read.user
+                presence.seed(PersonPresence(id: userId, presence: read.user.presence, status: read.user.status))
                 failure = nil
             } catch {
                 guard let self, !Task.isCancelled else { return }
@@ -179,7 +196,7 @@ final class UserProfileViewController: UIViewController {
         if scroll.frame != view.bounds { scroll.frame = view.bounds }
         let width = scroll.readableColumn(width: view.bounds.width)
         let layout = SessionDetailLayout(
-            width: width, nameHeight: header.nameHeight, nameWidth: header.nameWidth, subtitleHeight: header.subtitleHeight,
+            width: width, nameHeight: header.nameHeight, nameWidth: header.nameWidth, subtitleHeight: header.subtitleHeight, lineHeights: header.lineHeights(width: width),
             tiles: tiles.count, sections: sections.specs(width: width), family: nil, running: tasks.count, completed: 0, open: false
         )
         header.place(layout.header, width: width)

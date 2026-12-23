@@ -6696,4 +6696,28 @@ extension CatalanText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")
     }
+    public var native_presence_lastSeenJustNow: String { "última connexió ara mateix" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.catalan(count, one: "última connexió fa \(TextNumber.format(count, "ca")) minut", many: "última connexió fa \(TextNumber.format(count, "ca")) minuts", other: "última connexió fa \(TextNumber.format(count, "ca")) minuts")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "última connexió a les \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "última connexió ahir a les \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "última connexió el \(date)"
+    }
+    public var native_status_title: String { "Estat" }
+    public var native_status_set: String { "Defineix un estat" }
+    public var native_status_placeholder: String { "Què estàs fent?" }
+    public var native_status_save: String { "Desa" }
+    public var native_status_clear: String { "Esborra l’estat" }
+    public var native_status_removeEmoji: String { "Treu l’emoji" }
+    public var native_status_couldNotSave: String { "No s’ha pogut canviar l’estat" }
+    public var native_messaging_withAI: String { "amb IA" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (amb IA)"
+    }
 }

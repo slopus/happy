@@ -4522,5 +4522,21 @@
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "${count} 位成員"
-  }
+  },
+  "native.presence.lastSeenJustNow": "剛剛上線",
+  "native.presence.lastSeenMinutes": {
+    "other": "${count} 分鐘前上線"
+  },
+  "native.presence.lastSeenToday": "${time} 上線",
+  "native.presence.lastSeenYesterday": "昨天 ${time} 上線",
+  "native.presence.lastSeenDay": "${date}上線",
+  "native.status.title": "狀態",
+  "native.status.set": "設定狀態",
+  "native.status.placeholder": "你在做什麼？",
+  "native.status.save": "儲存",
+  "native.status.clear": "清除狀態",
+  "native.status.removeEmoji": "移除表情符號",
+  "native.status.couldNotSave": "無法變更狀態",
+  "native.messaging.withAI": "使用 AI",
+  "native.messaging.nameWithAI": "${name}（使用 AI）"
 }

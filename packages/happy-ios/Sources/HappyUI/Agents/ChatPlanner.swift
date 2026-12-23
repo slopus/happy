@@ -448,7 +448,7 @@ actor ChatPlanner {
             let delivery = Self.mark(item)
             let onMedia = body == nil
             let ink = onMedia ? Palette.deliveryOnMedia : other ? Palette.textSecondary : own ? Palette.ownBubbleQuiet : Palette.deliveryInk
-            let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
+            let time = MessageTime.of(item, ink: ink, in: environment)
             // Another person's time has no mark after it.
             let status = other ? MessageStatusLayout(time: MessageTime.status(time, in: environment).time.size, marks: false) : MessageTime.status(time, in: environment)
             let showsAuthor = other && people?.showsAuthors == true
@@ -459,7 +459,7 @@ actor ChatPlanner {
                                                                 lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
                 : nil
             // What it answers, and where it was forwarded from.
-            let lead = ChannelLead(item, people: people, filled: own, in: environment)
+            let lead = ChannelLead(item, people: people, filled: own, marksAI: body == nil && pictures.isEmpty, in: environment)
             // A run's bubbles sit close, and runs apart.
             let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(
@@ -596,7 +596,7 @@ actor ChatPlanner {
                 hits.append(ChatHit(frame: blocksShown.reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
             }
             let cardTitle = linked.map { $0.artifact.title.isEmpty ? Strings.untitledArtifact : $0.artifact.title }
-            let label = ([other ? people?.name(item.author) ?? "" : ""] + (lead?.labels ?? []) + [text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let label = ([other ? people?.name(item.author) ?? "" : "", item.withAI ? Strings.WithAI.mark : ""] + (lead?.labels ?? []) + [text] + files.map(\.item.name) + [cardTitle ?? "", web?.label ?? "", failure ? Strings.sendFailed : "", other ? "" : item.receipt.map(Strings.Receipts.label) ?? ""]).filter { !$0.isEmpty }.joined(separator: ", ")
             let shape = (layout.bubble ?? layout.mediaBubble).map { bubbleBox($0, block: 0) }
                 ?? ChatBox(frame: blocksShown.reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)

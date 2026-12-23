@@ -239,7 +239,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         followReceipts()
         followTyping()
         calls.host = self
-        calls.title = { [weak self] in self?.header.titleView.text ?? "" }
+        calls.title = { [weak self] in self?.title ?? "" }
         calls.onHeader = { [weak self] in self?.showHeader(animated: true) }
         calls.onEntries = { [weak self] in self?.replan() }
         calls.onStrip = { [weak self] in self?.view.setNeedsLayout() }
@@ -402,6 +402,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             pinned?.stop()
             receipts?.stop()
             typing?.stop()
+            presence?.stop()
             // A window read far back is let go: the channel opens on its newest next time.
             Task { [feed] in await feed.returnToNewest() }
         }
@@ -556,7 +557,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let channel = joined.channel
         let name = MessagingRules.title(channel, me: session.home.userId, names: names)
         if title != name { title = name }
-        if header.titleView.text != name { header.titleView.text = name; header.resize() }
         updateHeaderStatus()
         var configuration = card.configuration
         configuration.placeholder = Strings.Messaging.placeholder(channel, title: name)
@@ -567,7 +567,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// is `surfaces/<id>`, opening its conversation on every client.
     private lazy var shareItem: UIBarButtonItem = ShareActions.barItem(identifier: "channel-share", session: session, from: self) { [weak self] in
         guard let self else { return nil }
-        return ShareSubject(.reference(.init(kind: .surface, id: channelId)), title: header.titleView.text ?? "")
+        return ShareSubject(.reference(.init(kind: .surface, id: channelId)), title: title ?? "")
     }
 
     /// The call button at the bar's right, as an agent conversation's;
@@ -581,12 +581,19 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// The header's grey line, where an agent conversation says what its
     /// agent is at: the link while it is on its way ("connecting…",
-    /// "updating…" until the messages are read), then who is here.
+    /// "updating…" until the messages are read), then who is here: in a DM
+    /// with one other person, whether they are online or when they were
+    /// last, and what they say they are at.
     private func updateHeaderStatus() {
+        followPresence()
+        // Their status's emoji stands after their name, here alone: what
+        // the title is said in elsewhere is the name.
+        let shown = [title, presence?.status?.emoji].compactMap { $0 }.joined(separator: " ")
+        if header.titleView.text != shown { header.titleView.text = shown; header.resize() }
         let state = LinkState.chat(home: linkState, historyRead: feedState.loaded || feedState.failed)
         let spins = Strings.HeaderStatus.spins(state)
         header.status = spins ? Strings.HeaderStatus.text(state)
-            : typing?.words ?? thinking ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
+            : typing?.words ?? thinking ?? presence?.line ?? joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
         header.statusSpins = spins
     }
 
@@ -767,6 +774,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var pinned: PinnedMessages?
     private var receipts: ReceiptsFollower?
     private var typing: TypingFollower?
+    private var presence: PresenceFollower?
 
     /// Who else is typing, in the header, where the server relays it.
     private func followTyping() {
@@ -775,6 +783,20 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         typing.changed = { [weak self] in self?.updateHeaderStatus() }
         self.typing = typing
         typing.start()
+    }
+
+    /// The one other person a DM is with, where the server says who is
+    /// online: asked for as soon as both are known.
+    private func followPresence() {
+        let partner = joined.flatMap { MessagingRules.partner($0.channel, me: session.home.userId) }
+        guard presence?.userId != partner else { return }
+        presence?.stop()
+        presence = nil
+        guard let partner, PresenceFollower.served(session.home) else { return }
+        let presence = PresenceFollower(session: session, userId: partner)
+        presence.changed = { [weak self] in self?.updateHeaderStatus() }
+        self.presence = presence
+        presence.start()
     }
 
     /// Read receipts, where the server keeps them.
@@ -1390,7 +1412,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)
         // Share… (Share's sheet), its link the message's.
         let share = ShareActions.holdItem(ShareSubject(.message(.init(conversation: .channel(channelId), messageId: message.id)),
-                                                       title: Strings.Shares.messageIn(header.titleView.text ?? "")), session: session, from: self)
+                                                       title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
         return [reply, forward, pack, happy, share ?? link, pin, info].compactMap { $0 } + ownActions(message)
     }
 

@@ -4520,5 +4520,21 @@
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "멤버 ${count}명"
-  }
+  },
+  "native.presence.lastSeenJustNow": "방금 전 접속",
+  "native.presence.lastSeenMinutes": {
+    "other": "${count}분 전 접속"
+  },
+  "native.presence.lastSeenToday": "${time}에 접속",
+  "native.presence.lastSeenYesterday": "어제 ${time}에 접속",
+  "native.presence.lastSeenDay": "${date}에 접속",
+  "native.status.title": "상태",
+  "native.status.set": "상태 설정",
+  "native.status.placeholder": "지금 무엇을 하고 있나요?",
+  "native.status.save": "저장",
+  "native.status.clear": "상태 지우기",
+  "native.status.removeEmoji": "이모지 제거",
+  "native.status.couldNotSave": "상태를 변경할 수 없음",
+  "native.messaging.withAI": "AI 사용",
+  "native.messaging.nameWithAI": "${name}(AI 사용)"
 }

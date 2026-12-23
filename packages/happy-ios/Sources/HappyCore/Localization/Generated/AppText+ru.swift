@@ -6696,4 +6696,28 @@ extension RussianText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")
     }
+    public var native_presence_lastSeenJustNow: String { "был(а) только что" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.russian(count, one: "был(а) \(TextNumber.format(count, "ru")) минуту назад", few: "был(а) \(TextNumber.format(count, "ru")) минуты назад", many: "был(а) \(TextNumber.format(count, "ru")) минут назад", other: "был(а) \(TextNumber.format(count, "ru")) минуты назад")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "был(а) в \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "был(а) вчера в \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "был(а) \(date)"
+    }
+    public var native_status_title: String { "Статус" }
+    public var native_status_set: String { "Указать статус" }
+    public var native_status_placeholder: String { "Чем вы заняты?" }
+    public var native_status_save: String { "Сохранить" }
+    public var native_status_clear: String { "Убрать статус" }
+    public var native_status_removeEmoji: String { "Убрать эмодзи" }
+    public var native_status_couldNotSave: String { "Не удалось изменить статус" }
+    public var native_messaging_withAI: String { "с ИИ" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (с ИИ)"
+    }
 }

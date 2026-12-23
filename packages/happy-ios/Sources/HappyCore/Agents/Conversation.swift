@@ -171,8 +171,11 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var messageId: String?
         /// That channel's name, where the reader's phone knows it.
         public var channelName: String?
+        /// Its author's agent wrote the original, as them.
+        public var withAI: Bool
 
-        public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil) {
+        public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil, withAI: Bool = false) {
+            self.withAI = withAI
             self.author = author
             self.byAgent = byAgent
             self.agentName = agentName
@@ -182,7 +185,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         }
 
         public init(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String] = [:]) {
-            self.init(author: from.authorUserId, byAgent: from.agent != nil, agentName: from.agent?.name, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] })
+            self.init(author: from.authorUserId, byAgent: from.agent != nil, agentName: from.agent?.name, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] },
+                      withAI: from.viaAgent != nil)
         }
     }
 
@@ -264,6 +268,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// A message a member's @happy agent posted in a channel: the member it
     /// acts for, by user ID. Drawn as Happy's, "for" them.
     public var agentOwner: String? { didSet { revision = 0 } }
+    /// A person's message their agent wrote, as them: "with AI" always
+    /// stands by its time.
+    public var withAI = false { didSet { revision = 0 } }
     /// The message it answers, quoted over it; a tap goes there.
     // A quote can carry a full Media value. Keep it off the stack when a
     // background transcript rebuild compares and stamps many ChatItems.
@@ -341,7 +348,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
             && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished && lhs.canAnswerWhileWorking == rhs.canAnswerWhileWorking
-            && lhs.agentOwner == rhs.agentOwner && lhs.quoted == rhs.quoted && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
+            && lhs.agentOwner == rhs.agentOwner && lhs.withAI == rhs.withAI && lhs.quoted == rhs.quoted && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
 
     /// Stamps unique across the app, so items of two conversations are never

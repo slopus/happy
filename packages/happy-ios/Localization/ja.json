@@ -4524,5 +4524,21 @@
   "native.happyCards.surface": "Happy",
   "native.happyCards.members": {
     "other": "メンバー ${count} 人"
-  }
+  },
+  "native.presence.lastSeenJustNow": "たった今オンライン",
+  "native.presence.lastSeenMinutes": {
+    "other": "${count} 分前にオンライン"
+  },
+  "native.presence.lastSeenToday": "${time} にオンライン",
+  "native.presence.lastSeenYesterday": "昨日 ${time} にオンライン",
+  "native.presence.lastSeenDay": "${date}にオンライン",
+  "native.status.title": "ステータス",
+  "native.status.set": "ステータスを設定",
+  "native.status.placeholder": "今何をしていますか？",
+  "native.status.save": "保存",
+  "native.status.clear": "ステータスを消去",
+  "native.status.removeEmoji": "絵文字を削除",
+  "native.status.couldNotSave": "ステータスを変更できませんでした",
+  "native.messaging.withAI": "AI使用",
+  "native.messaging.nameWithAI": "${name}（AI使用）"
 }

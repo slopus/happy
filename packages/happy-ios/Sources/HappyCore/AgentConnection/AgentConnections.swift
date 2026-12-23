@@ -70,7 +70,10 @@ public final class AgentConnections {
     /// its engine starts, back in the foreground, and when the time zone or
     /// locale changes (`AgentClient.reportEnvironment`). Nil tells none.
     public var environment: UserEnvironmentSource? {
-        didSet { if environment != nil { observeEnvironment() } }
+        didSet {
+            if environment != nil { observeEnvironment() }
+            for engine in engines.values { sayDevice(to: engine) }
+        }
     }
     private var environmentObservers: [NSObjectProtocol] = []
     /// The open connection's tunnel, connecting since launch: its engine
@@ -396,6 +399,7 @@ public final class AgentConnections {
         let engine = SyncEngine(client: client, directory: OfflineFile.directory(for: id), cloud: HappyCloud.isCloud(server(for: id)), connectionID: id, streamHold: streamHold,
                                 heard: { [weak self] news in await self?.heard(news, from: id) })
         engines[id] = engine
+        sayDevice(to: engine)
         engineMade(engine)
         if foreground && activeID == id {
             Task { await engine.start() }
@@ -814,6 +818,13 @@ public final class AgentConnections {
         if suspended.remove(id) != nil { let client = engine.client; Task { await client.resumed() } }
         await engine.foreground()
         reportEnvironment(to: engine.client)
+    }
+
+    /// Which kind of device the person is on, said with their being in the
+    /// app (`ViewerActivity`); nothing where no environment is told.
+    private func sayDevice(to engine: SyncEngine) {
+        guard let kind = environment?.current().deviceKind else { return }
+        Task { await engine.viewers.setDevice(kind) }
     }
 
     /// Tells `client`'s computer this device's environment, if it changed

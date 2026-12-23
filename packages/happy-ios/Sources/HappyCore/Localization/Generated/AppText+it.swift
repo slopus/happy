@@ -6696,4 +6696,28 @@ extension ItalianText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.italian(count, one: "\(TextNumber.format(count, "it")) membro", many: "\(TextNumber.format(count, "it")) di membri", other: "\(TextNumber.format(count, "it")) membri")
     }
+    public var native_presence_lastSeenJustNow: String { "ultimo accesso poco fa" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.italian(count, one: "ultimo accesso \(TextNumber.format(count, "it")) minuto fa", many: "ultimo accesso \(TextNumber.format(count, "it")) minuti fa", other: "ultimo accesso \(TextNumber.format(count, "it")) minuti fa")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "ultimo accesso alle \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "ultimo accesso ieri alle \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "ultimo accesso il \(date)"
+    }
+    public var native_status_title: String { "Stato" }
+    public var native_status_set: String { "Imposta uno stato" }
+    public var native_status_placeholder: String { "Cosa stai facendo?" }
+    public var native_status_save: String { "Salva" }
+    public var native_status_clear: String { "Cancella stato" }
+    public var native_status_removeEmoji: String { "Rimuovi emoji" }
+    public var native_status_couldNotSave: String { "Impossibile cambiare il tuo stato" }
+    public var native_messaging_withAI: String { "con IA" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (con IA)"
+    }
 }

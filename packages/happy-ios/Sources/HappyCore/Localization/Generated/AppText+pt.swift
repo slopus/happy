@@ -6696,4 +6696,28 @@ extension PortugueseText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) membro", many: "\(TextNumber.format(count, "pt")) de membros", other: "\(TextNumber.format(count, "pt")) membros")
     }
+    public var native_presence_lastSeenJustNow: String { "visto por último agora mesmo" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.portuguese(count, one: "visto por último há \(TextNumber.format(count, "pt")) minuto", many: "visto por último há \(TextNumber.format(count, "pt")) minutos", other: "visto por último há \(TextNumber.format(count, "pt")) minutos")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "visto por último às \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "visto por último ontem às \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "visto por último em \(date)"
+    }
+    public var native_status_title: String { "Status" }
+    public var native_status_set: String { "Definir um status" }
+    public var native_status_placeholder: String { "O que você está fazendo?" }
+    public var native_status_save: String { "Salvar" }
+    public var native_status_clear: String { "Limpar status" }
+    public var native_status_removeEmoji: String { "Remover emoji" }
+    public var native_status_couldNotSave: String { "Não foi possível alterar seu status" }
+    public var native_messaging_withAI: String { "com IA" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (com IA)"
+    }
 }

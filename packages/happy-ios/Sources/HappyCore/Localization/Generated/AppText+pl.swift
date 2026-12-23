@@ -6696,4 +6696,28 @@ extension PolishText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.polish(count, one: "\(TextNumber.format(count, "pl")) członek", few: "\(TextNumber.format(count, "pl")) członków", many: "\(TextNumber.format(count, "pl")) członków", other: "\(TextNumber.format(count, "pl")) członka")
     }
+    public var native_presence_lastSeenJustNow: String { "ostatnio przed chwilą" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.polish(count, one: "ostatnio \(TextNumber.format(count, "pl")) minutę temu", few: "ostatnio \(TextNumber.format(count, "pl")) minuty temu", many: "ostatnio \(TextNumber.format(count, "pl")) minut temu", other: "ostatnio \(TextNumber.format(count, "pl")) minuty temu")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "ostatnio o \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "ostatnio wczoraj o \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "ostatnio \(date)"
+    }
+    public var native_status_title: String { "Status" }
+    public var native_status_set: String { "Ustaw status" }
+    public var native_status_placeholder: String { "Czym się zajmujesz?" }
+    public var native_status_save: String { "Zapisz" }
+    public var native_status_clear: String { "Wyczyść status" }
+    public var native_status_removeEmoji: String { "Usuń emoji" }
+    public var native_status_couldNotSave: String { "Nie udało się zmienić statusu" }
+    public var native_messaging_withAI: String { "z AI" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (z AI)"
+    }
 }

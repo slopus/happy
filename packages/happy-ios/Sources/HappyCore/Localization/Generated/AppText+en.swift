@@ -6696,4 +6696,28 @@ extension EnglishText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.english(count, one: "\(TextNumber.format(count, "en")) member", other: "\(TextNumber.format(count, "en")) members")
     }
+    public var native_presence_lastSeenJustNow: String { "last seen just now" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.english(count, one: "last seen \(TextNumber.format(count, "en")) minute ago", other: "last seen \(TextNumber.format(count, "en")) minutes ago")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "last seen at \(time)"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "last seen yesterday at \(time)"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "last seen \(date)"
+    }
+    public var native_status_title: String { "Status" }
+    public var native_status_set: String { "Set a status" }
+    public var native_status_placeholder: String { "What are you up to?" }
+    public var native_status_save: String { "Save" }
+    public var native_status_clear: String { "Clear Status" }
+    public var native_status_removeEmoji: String { "Remove emoji" }
+    public var native_status_couldNotSave: String { "Couldn’t change your status" }
+    public var native_messaging_withAI: String { "with AI" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name) (with AI)"
+    }
 }

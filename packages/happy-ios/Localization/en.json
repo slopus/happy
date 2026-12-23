@@ -9920,5 +9920,66 @@
     "plural": "count",
     "one": "${count} member",
     "other": "${count} members"
+  },
+  "native.presence.lastSeenJustNow": {
+    "t": "last seen just now",
+    "note": "A person's last time in the app, under their name: less than a minute ago. Lower case, like \"online\"."
+  },
+  "native.presence.lastSeenMinutes": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "last seen ${count} minute ago",
+    "other": "last seen ${count} minutes ago",
+    "note": "A person's last time in the app, under their name: less than an hour ago."
+  },
+  "native.presence.lastSeenToday": {
+    "t": "last seen at ${time}",
+    "note": "Earlier today; ${time} is a clock time such as 3:42 PM."
+  },
+  "native.presence.lastSeenYesterday": {
+    "t": "last seen yesterday at ${time}",
+    "note": "Yesterday; ${time} is a clock time such as 3:42 PM."
+  },
+  "native.presence.lastSeenDay": {
+    "t": "last seen ${date}",
+    "note": "Before yesterday; ${date} is a day such as Dec 12."
+  },
+  "native.status.title": {
+    "t": "Status",
+    "note": "The person's own status, an emoji and a few words others see: the row and its page."
+  },
+  "native.status.set": {
+    "t": "Set a status",
+    "note": "The Status row's value while the person has none."
+  },
+  "native.status.placeholder": {
+    "t": "What are you up to?",
+    "note": "The empty field for a status's words."
+  },
+  "native.status.save": {
+    "t": "Save",
+    "note": "Saves the status being written."
+  },
+  "native.status.clear": {
+    "t": "Clear Status",
+    "note": "Removes the person's status."
+  },
+  "native.status.removeEmoji": {
+    "t": "Remove emoji",
+    "note": "VoiceOver, on the chosen emoji beside the status's words: a tap takes it out."
+  },
+  "native.status.couldNotSave": {
+    "t": "Couldn’t change your status",
+    "note": "An alert's title."
+  },
+  "native.messaging.withAI": {
+    "t": "with AI",
+    "note": "Beside the time of a message a person's agent wrote as them, always shown. Short."
+  },
+  "native.messaging.nameWithAI": {
+    "t": "${name} (with AI)",
+    "note": "Who a forwarded message came from, when their agent wrote it as them."
   }
 }

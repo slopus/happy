@@ -6696,4 +6696,28 @@ extension TraditionalChineseText {
     public func native_happyCards_members(count: Int) -> String {
         Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 位成員")
     }
+    public var native_presence_lastSeenJustNow: String { "剛剛上線" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 分鐘前上線")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "\(time) 上線"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "昨天 \(time) 上線"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "\(date)上線"
+    }
+    public var native_status_title: String { "狀態" }
+    public var native_status_set: String { "設定狀態" }
+    public var native_status_placeholder: String { "你在做什麼？" }
+    public var native_status_save: String { "儲存" }
+    public var native_status_clear: String { "清除狀態" }
+    public var native_status_removeEmoji: String { "移除表情符號" }
+    public var native_status_couldNotSave: String { "無法變更狀態" }
+    public var native_messaging_withAI: String { "使用 AI" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name)（使用 AI）"
+    }
 }

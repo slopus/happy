@@ -51,7 +51,7 @@ extension ChatPlanner {
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own)
         let lead = ChannelLead(item, people: key.people, filled: false, in: environment)
         let ink = own ? Palette.deliveryInk : Palette.textSecondary
-        let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
+        let time = MessageTime.of(item, ink: ink, in: environment)
         // The reader's own has its mark after the time.
         let status = own ? MessageTime.status(time, in: environment) : nil
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
@@ -89,7 +89,7 @@ extension ChatPlanner {
         if own, case .failed = item.delivery { hits.append(ChatHit(frame: layout.bubble, action: .retry(localId: item.id))) }
         // A hold anywhere on it lifts it with the channel's actions.
         hits.append(ChatHit(frame: layout.bubble, action: .copyMenu(item.text), hold: true))
-        let label = ([said] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+        let label = ([said, item.withAI ? Strings.WithAI.mark : ""] + (lead?.labels ?? []) + [body.accessibilityLabel ?? "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
         let selection = body.selection.flatMap { $0.texts.isEmpty ? nil : ChatSelectable(texts: $0.texts, whole: item.text, frame: layout.bubble, card: false) }
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, proposals: body.proposals, mine: true, fromAnotherPerson: !own,
                            selection: selection)

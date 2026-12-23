@@ -290,6 +290,22 @@ public enum MessagingWire {
             }
         }
 
+        /// Set on a message a member's agent wrote as them: theirs, and
+        /// marked "with AI" wherever it is drawn.
+        public struct ViaAgent: Codable, Equatable, Sendable {
+            public var agentId: String?
+
+            public init(agentId: String? = nil) { self.agentId = agentId }
+            private enum CodingKeys: String, CodingKey { case agentId }
+
+            /// Anything there says it was, whatever it can't read of it: the
+            /// mark is never lost.
+            public init(from decoder: Decoder) throws {
+                let c = try? decoder.container(keyedBy: CodingKeys.self)
+                agentId = (try? c?.decodeIfPresent(String.self, forKey: .agentId)) ?? nil
+            }
+        }
+
         /// Where a forwarded message came from: the original's author and
         /// time, `agent` set (its owner the author) for a member's @happy
         /// agent's. `channelId` and `messageId` only where the original was
@@ -300,8 +316,11 @@ public enum MessagingWire {
             public var createdAt: Double
             public var channelId: String?
             public var messageId: String?
+            /// The original was written by its author's agent, as them.
+            public var viaAgent: ViaAgent?
 
-            public init(authorUserId: String, agent: Agent? = nil, createdAt: Double = 0, channelId: String? = nil, messageId: String? = nil) {
+            public init(authorUserId: String, agent: Agent? = nil, createdAt: Double = 0, channelId: String? = nil, messageId: String? = nil, viaAgent: ViaAgent? = nil) {
+                self.viaAgent = viaAgent
                 self.authorUserId = authorUserId
                 self.agent = agent
                 self.createdAt = createdAt
@@ -309,7 +328,7 @@ public enum MessagingWire {
                 self.messageId = messageId
             }
 
-            enum CodingKeys: String, CodingKey { case authorUserId, agent, createdAt, channelId, messageId }
+            enum CodingKeys: String, CodingKey { case authorUserId, agent, createdAt, channelId, messageId, viaAgent }
 
             public init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -318,6 +337,7 @@ public enum MessagingWire {
                 createdAt = (try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? 0
                 channelId = (try? c.decodeIfPresent(String.self, forKey: .channelId)) ?? nil
                 messageId = (try? c.decodeIfPresent(String.self, forKey: .messageId)) ?? nil
+                viaAgent = (try? c.decodeIfPresent(ViaAgent.self, forKey: .viaAgent)) ?? nil
             }
         }
 
@@ -455,6 +475,8 @@ public enum MessagingWire {
         /// Its writer's `@channel`: every member but them is mentioned. Set
         /// by the client that wrote it, never read out of the text.
         public var mentionsChannel: Bool
+        /// Its author's agent wrote it, as them; nil when they wrote it.
+        public var viaAgent: ViaAgent?
 
         /// Its reactions as held, nil without any.
         public var heldReactions: MessageReactions? { MessageReactions(reactions: reactions, mine: myReactions, revision: reactionsRevision) }
@@ -469,7 +491,8 @@ public enum MessagingWire {
         public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
                     attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "",
                     agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false, mentionsChannel: Bool = false,
-                    forwardedFrom: ForwardedFrom? = nil) {
+                    forwardedFrom: ForwardedFrom? = nil, viaAgent: ViaAgent? = nil) {
+            self.viaAgent = viaAgent
             self.forwardedFrom = forwardedFrom
             self.mentionsChannel = mentionsChannel
             self.agent = agent
@@ -494,7 +517,7 @@ public enum MessagingWire {
 
         enum CodingKeys: String, CodingKey {
             case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision,
-                 agent, replyToId, embeds, summonsHappy, mentionsChannel, forwardedFrom
+                 agent, replyToId, embeds, summonsHappy, mentionsChannel, forwardedFrom, viaAgent
         }
 
         public init(from decoder: Decoder) throws {
@@ -525,6 +548,7 @@ public enum MessagingWire {
             summonsHappy = (try? c.decodeIfPresent(Bool.self, forKey: .summonsHappy)) ?? false
             mentionsChannel = (try? c.decodeIfPresent(Bool.self, forKey: .mentionsChannel)) ?? false
             forwardedFrom = (try? c.decodeIfPresent(ForwardedFrom.self, forKey: .forwardedFrom)) ?? nil
+            viaAgent = (try? c.decodeIfPresent(ViaAgent.self, forKey: .viaAgent)) ?? nil
         }
 
         public var isService: Bool { kind == .service }

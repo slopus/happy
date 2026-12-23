@@ -4592,5 +4592,22 @@
   "native.happyCards.members": {
     "one": "${count} Mitglied",
     "other": "${count} Mitglieder"
-  }
+  },
+  "native.presence.lastSeenJustNow": "zuletzt gerade eben online",
+  "native.presence.lastSeenMinutes": {
+    "one": "zuletzt vor ${count} Minute online",
+    "other": "zuletzt vor ${count} Minuten online"
+  },
+  "native.presence.lastSeenToday": "zuletzt um ${time} online",
+  "native.presence.lastSeenYesterday": "zuletzt gestern um ${time} online",
+  "native.presence.lastSeenDay": "zuletzt am ${date} online",
+  "native.status.title": "Status",
+  "native.status.set": "Status festlegen",
+  "native.status.placeholder": "Was machst du gerade?",
+  "native.status.save": "Sichern",
+  "native.status.clear": "Status löschen",
+  "native.status.removeEmoji": "Emoji entfernen",
+  "native.status.couldNotSave": "Status konnte nicht geändert werden",
+  "native.messaging.withAI": "mit KI",
+  "native.messaging.nameWithAI": "${name} (mit KI)"
 }

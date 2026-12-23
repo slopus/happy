@@ -12148,6 +12148,48 @@ public protocol AppText: Sendable {
     var native_happyCards_surface: String { get }
     /// native.happyCards.members: ${count} members
     func native_happyCards_members(count: Int) -> String
+    /// native.presence.lastSeenJustNow: last seen just now
+    /// - Note: A person's last time in the app, under their name: less than a minute ago. Lower case, like "online".
+    var native_presence_lastSeenJustNow: String { get }
+    /// native.presence.lastSeenMinutes: last seen ${count} minutes ago
+    /// - Note: A person's last time in the app, under their name: less than an hour ago.
+    func native_presence_lastSeenMinutes(count: Int) -> String
+    /// native.presence.lastSeenToday: last seen at ${time}
+    /// - Note: Earlier today; ${time} is a clock time such as 3:42 PM.
+    func native_presence_lastSeenToday(time: String) -> String
+    /// native.presence.lastSeenYesterday: last seen yesterday at ${time}
+    /// - Note: Yesterday; ${time} is a clock time such as 3:42 PM.
+    func native_presence_lastSeenYesterday(time: String) -> String
+    /// native.presence.lastSeenDay: last seen ${date}
+    /// - Note: Before yesterday; ${date} is a day such as Dec 12.
+    func native_presence_lastSeenDay(date: String) -> String
+    /// native.status.title: Status
+    /// - Note: The person's own status, an emoji and a few words others see: the row and its page.
+    var native_status_title: String { get }
+    /// native.status.set: Set a status
+    /// - Note: The Status row's value while the person has none.
+    var native_status_set: String { get }
+    /// native.status.placeholder: What are you up to?
+    /// - Note: The empty field for a status's words.
+    var native_status_placeholder: String { get }
+    /// native.status.save: Save
+    /// - Note: Saves the status being written.
+    var native_status_save: String { get }
+    /// native.status.clear: Clear Status
+    /// - Note: Removes the person's status.
+    var native_status_clear: String { get }
+    /// native.status.removeEmoji: Remove emoji
+    /// - Note: VoiceOver, on the chosen emoji beside the status's words: a tap takes it out.
+    var native_status_removeEmoji: String { get }
+    /// native.status.couldNotSave: Couldn’t change your status
+    /// - Note: An alert's title.
+    var native_status_couldNotSave: String { get }
+    /// native.messaging.withAI: with AI
+    /// - Note: Beside the time of a message a person's agent wrote as them, always shown. Short.
+    var native_messaging_withAI: String { get }
+    /// native.messaging.nameWithAI: ${name} (with AI)
+    /// - Note: Who a forwarded message came from, when their agent wrote it as them.
+    func native_messaging_nameWithAI(name: String) -> String
 }
 
 extension AppText where Self == EnglishText {
@@ -12178,7 +12220,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5301)
+        index.reserveCapacity(5315)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18252,5 +18294,22 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_happyCards_members(count: count)
         }
+        index["native.presence.lastSeenJustNow"] = { text, _ in text.native_presence_lastSeenJustNow }
+        index["native.presence.lastSeenMinutes"] = { text, values in
+            guard let count = values.number("count") else { return nil }
+            return text.native_presence_lastSeenMinutes(count: count)
+        }
+        index["native.presence.lastSeenToday"] = { text, values in text.native_presence_lastSeenToday(time: values.text("time")) }
+        index["native.presence.lastSeenYesterday"] = { text, values in text.native_presence_lastSeenYesterday(time: values.text("time")) }
+        index["native.presence.lastSeenDay"] = { text, values in text.native_presence_lastSeenDay(date: values.text("date")) }
+        index["native.status.title"] = { text, _ in text.native_status_title }
+        index["native.status.set"] = { text, _ in text.native_status_set }
+        index["native.status.placeholder"] = { text, _ in text.native_status_placeholder }
+        index["native.status.save"] = { text, _ in text.native_status_save }
+        index["native.status.clear"] = { text, _ in text.native_status_clear }
+        index["native.status.removeEmoji"] = { text, _ in text.native_status_removeEmoji }
+        index["native.status.couldNotSave"] = { text, _ in text.native_status_couldNotSave }
+        index["native.messaging.withAI"] = { text, _ in text.native_messaging_withAI }
+        index["native.messaging.nameWithAI"] = { text, values in text.native_messaging_nameWithAI(name: values.text("name")) }
     }
 }

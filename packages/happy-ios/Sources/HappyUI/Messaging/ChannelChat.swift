@@ -78,6 +78,7 @@ enum ChannelChat {
             // A member's agent's message is Happy's, in the agent's own words (Markdown).
             var item = ChatItem(id: message.id, role: message.isAgent ? .agent : .user, pieces: pieces, delivery: .sent, time: message.createdAt, author: message.authorUserId)
             item.agentOwner = message.agent?.ownerUserId
+            item.withAI = message.viaAgent != nil
             if !deleted {
                 item.replyTo = message.replyToId.map { quote($0, held[$0], references: references) }
                 item.forwarded = message.forwardedFrom.map { ChatItem.Forwarded($0, channels: channels) }

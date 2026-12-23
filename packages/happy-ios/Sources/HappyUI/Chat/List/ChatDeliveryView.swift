@@ -88,6 +88,15 @@ enum MessageTime {
         return ChatTextLayout(attributed(string(milliseconds), ink: ink, in: environment), width: 1000, maxLines: 1)
     }
 
+    /// `item`'s time: "(edited)" before a changed one's, and "with AI"
+    /// before both on what a person's agent wrote as them, which stands
+    /// even without a time.
+    static func of(_ item: ChatItem, ink: ColorToken, in environment: TextEnvironment?) -> ChatTextLayout? {
+        guard item.withAI else { return item.edited ? edited(item.time, ink: ink, in: environment) : text(item.time, ink: ink, in: environment) }
+        let time = item.time.map { (item.edited ? Strings.Messaging.edited + " " : "") + string($0) }
+        return ChatTextLayout(attributed([Strings.WithAI.mark, time].compactMap { $0 }.joined(separator: " · "), ink: ink, in: environment), width: 1000, maxLines: 1)
+    }
+
     /// The time of a message changed after it was sent, saying so before
     /// it ("(edited) 9:41 AM"), as every client's bubble does.
     static func edited(_ milliseconds: Double?, ink: ColorToken, in environment: TextEnvironment?) -> ChatTextLayout? {

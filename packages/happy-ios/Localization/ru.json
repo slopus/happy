@@ -4759,5 +4759,24 @@
     "few": "${count} участника",
     "many": "${count} участников",
     "other": "${count} участника"
-  }
+  },
+  "native.presence.lastSeenJustNow": "был(а) только что",
+  "native.presence.lastSeenMinutes": {
+    "one": "был(а) ${count} минуту назад",
+    "few": "был(а) ${count} минуты назад",
+    "many": "был(а) ${count} минут назад",
+    "other": "был(а) ${count} минуты назад"
+  },
+  "native.presence.lastSeenToday": "был(а) в ${time}",
+  "native.presence.lastSeenYesterday": "был(а) вчера в ${time}",
+  "native.presence.lastSeenDay": "был(а) ${date}",
+  "native.status.title": "Статус",
+  "native.status.set": "Указать статус",
+  "native.status.placeholder": "Чем вы заняты?",
+  "native.status.save": "Сохранить",
+  "native.status.clear": "Убрать статус",
+  "native.status.removeEmoji": "Убрать эмодзи",
+  "native.status.couldNotSave": "Не удалось изменить статус",
+  "native.messaging.withAI": "с ИИ",
+  "native.messaging.nameWithAI": "${name} (с ИИ)"
 }
