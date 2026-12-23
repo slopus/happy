@@ -7,7 +7,6 @@
     <string name="share_sheet_share">Comparteix</string>
     <string name="share_sheet_copy_link">Copia l’enllaç</string>
     <string name="share_sheet_link_copied">Enllaç copiat</string>
-    <string name="share_sheet_share_via">Comparteix amb…</string>
     <string name="share_sheet_no_link">Això no té enllaç en aquest servidor.</string>
     <string name="share_preview_unavailable">No s’ha pogut obrir. Torna-ho a provar.</string>
     <string name="share_preview_no_access">Sense accés</string>

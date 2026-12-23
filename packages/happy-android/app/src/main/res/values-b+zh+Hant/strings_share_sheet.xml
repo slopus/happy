@@ -7,7 +7,6 @@
     <string name="share_sheet_share">分享</string>
     <string name="share_sheet_copy_link">複製連結</string>
     <string name="share_sheet_link_copied">已複製連結</string>
-    <string name="share_sheet_share_via">透過…分享</string>
     <string name="share_sheet_no_link">此內容在這台伺服器上沒有連結。</string>
     <string name="share_preview_unavailable">無法開啟。請再試一次。</string>
     <string name="share_preview_no_access">無權存取</string>

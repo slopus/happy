@@ -20,7 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -77,23 +79,37 @@ import java.io.ByteArrayOutputStream
 /**
  * "Share anything" for review across the three apps, over one set of fixed data (server Acme):
  * where Share is offered, the sheet and Send to…'s picker, a chat after Send to…, and the server's
- * preview cards. Each case is the app's own screen with that data; the two whose menus need a live
+ * preview cards. Share opens the app's own Share menu (Copy link, Send to…, Share…). Each case is the app's own screen with that data; the two whose menus need a live
  * vault or document (a vault file's, a document's) are those menus' own rows on their page.
  *
  * `adb shell am start -S -n com.slopus.happy.dev/com.slopus.happy.ui.shares.ShareUiFixturesActivity --es case 30-card-task`
  */
 class ShareUiFixturesActivity : ComponentActivity() {
+    private var case by androidx.compose.runtime.mutableStateOf("")
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        ShareTouches.touched(event)
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val case = intent.getStringExtra(CASE).orEmpty()
+        case = intent.getStringExtra(CASE).orEmpty()
         // The share sheet every Share opens; with no connection open, nothing leaves it.
         lifecycleScope.launch {
             val graph = (application as HappyApplication).graphReady.await()
             setContent {
                 HappyTheme {
                     ProvideWindowLayout {
-                        val sheet = remember { ShareSheet(graph, null, null) }
+                        // The Share menu as the app opens it, over a fixed link; Send to… opens the picker case.
+                        val sheet = remember {
+                            ShareSheet(
+                                graph, null, null,
+                                fixedLink = { shareable -> if (shareable.link is HappyLink.Settings) "happy://settings/members" else "$WEB/agents/$AGENT_TASK?as=task" },
+                                fixedSendTo = { case = "21-sendto-picker" },
+                            )
+                        }
                         val pictures = remember { AgentPictures("share-ui", null) { path -> picture(path) } }
                         CompositionLocalProvider(
                             LocalShareSheet provides sheet,
@@ -102,6 +118,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                             com.slopus.happy.ui.conversation.LocalNow provides { NOW },
                         ) {
                             Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) { Case(case) }
+                            ShareMenuHost(sheet)
                         }
                     }
                 }
@@ -212,12 +229,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     null, leaving = false, onRetry = {}, onLeave = {}, onBack = {}, selfUserId = ME,
                 )
             }
-            "20-sheet" -> {
-                Channel(GENERAL_VIEW)
-                ModalBottomSheet(onDismissRequest = {}, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HappyTheme.colors.surface) {
-                    ShareSheetContent("Fix login crash", "$WEB/agents/$AGENT_TASK?as=task", {}, {}, {})
-                }
-            }
+            // The task's page; the bar's Share is tapped (adb) to drop its menu down.
+            "20-sheet" -> AgentPage(AGENT_TASK, "Fix login crash", com.slopus.happy.ui.conversation.AgentKind.Task, ConversationKind.Task, working = true)
             "21-sendto-picker", "22-sendto-search" -> ChatPickerScreen(stringResource(R.string.share_title), PICKER, onPick = {}, onBack = {})
             "23-appended-task" -> Appended("Fix login crash")
             "24-appended-bot" -> Appended("Release Bot")

@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import com.slopus.happy.agent.Surface
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.TeamUser
@@ -43,7 +45,7 @@ import com.slopus.happy.ui.theme.HappyTheme
 /**
  * "Share anything" over fixed data: a channel whose messages share a task, a channel, a person,
  * an artifact, a vault's file, a Space and another server's agent, each closing its bubble with
- * its preview card; the share sheet over it; and Send to…: the sheet, then the chat picker, then
+ * its preview card; the Share menu over it; and Send to…: the menu, then the chat picker, then
  * the task picked, open with the link at the end of its draft and the composer focused.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.shares.ShareFixturesActivity
@@ -64,16 +66,8 @@ class ShareFixturesActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                             ChannelScreen(VIEW, ME, PEOPLE, remember { ChannelScreenActions() }, references = ChannelReferences(HELD.references) { it.instanceId == INSTANCE })
                         }
-                        if (sheet) {
-                            ModalBottomSheet(onDismissRequest = ::finish, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HappyTheme.colors.surface) {
-                                ShareSheetContent(
-                                    title = "Ship the January release",
-                                    link = "$SHARE/agents/a-task?as=task",
-                                    onCopy = {},
-                                    onSystem = {},
-                                    onSendTo = {},
-                                )
-                            }
+                        if (sheet) Box(Modifier.fillMaxSize().padding(top = 120.dp, end = 16.dp), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
+                            Box { com.slopus.happy.ui.components.HappyDropdownMenu(true, onDismissRequest = ::finish) { ShareMenuItems("$SHARE/agents/a-task?as=task", {}, {}, {}) } }
                         }
                     }
                 }
@@ -94,14 +88,8 @@ class ShareFixturesActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                     ChannelScreen(VIEW, ME, PEOPLE, remember { ChannelScreenActions() })
                 }
-                if (step == 0) ModalBottomSheet(onDismissRequest = ::finish, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HappyTheme.colors.surface) {
-                    ShareSheetContent(
-                        title = "Launch dashboard",
-                        link = "https://acme.happybases.com/spaces/$SPACE",
-                        onCopy = {},
-                        onSystem = {},
-                        onSendTo = { step = 1 },
-                    )
+                if (step == 0) Box(Modifier.fillMaxSize().padding(top = 120.dp, end = 16.dp), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
+                    Box { com.slopus.happy.ui.components.HappyDropdownMenu(true, onDismissRequest = ::finish) { ShareMenuItems("https://acme.happybases.com/spaces/$SPACE", {}, { step = 1 }, {}) } }
                 }
                 if (step == 1) Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
                     CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides null) {

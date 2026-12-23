@@ -7,7 +7,6 @@
     <string name="share_sheet_share">共有</string>
     <string name="share_sheet_copy_link">リンクをコピー</string>
     <string name="share_sheet_link_copied">リンクをコピーしました</string>
-    <string name="share_sheet_share_via">共有方法…</string>
     <string name="share_sheet_no_link">このサーバーではリンクがありません。</string>
     <string name="share_preview_unavailable">開けませんでした。もう一度お試しください。</string>
     <string name="share_preview_no_access">アクセス権がありません</string>

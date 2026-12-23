@@ -470,14 +470,12 @@ internal fun ChannelTranscript(
         onOpenSpace = actions.onOpenSpace,
         onOpenReply = actions.onOpenMessage,
         onOpenForwarded = actions.onOpenForwarded,
-        // A picture's or video's hold offers its message's link too: one sent alone has no words to hold.
+        // A picture's or video's hold offers its message's Share too: one sent alone has no words to hold.
         tileMenu = { row ->
             val windows = com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow
             val place = HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), row.messageId)
-            val shares = if (!windows || messages[row.messageId]?.deleted != false) emptyList() else listOfNotNull(
-                com.slopus.happy.ui.conversation.copyLinkAction(place, ChannelTags.MENU_COPY_LINK),
-                com.slopus.happy.ui.conversation.shareMessageAction(place, ChannelTags.MENU_SHARE),
-            )
+            val shares = if (!windows || messages[row.messageId]?.deleted != false) emptyList()
+            else listOfNotNull(com.slopus.happy.ui.conversation.shareMessageAction(place, ChannelTags.MENU_SHARE) ?: com.slopus.happy.ui.conversation.copyLinkAction(place, ChannelTags.MENU_COPY_LINK))
             quoteMenu(row) + shares
         },
         loadDigest = media?.let { access -> { digest: String -> access.digest(digest) } },
@@ -491,7 +489,7 @@ internal fun ChannelTranscript(
                 val pin = com.slopus.happy.ui.conversation.pinAction(messageId, pins, ChannelTags.MENU_PIN, actions.onSetPinned)
                 val info = receiptBoard?.let { com.slopus.happy.ui.conversation.receiptsInfo(it, messageId, own) { id -> readsOf = id } }
                 val reactions = actions.reactions?.let { com.slopus.happy.ui.conversation.liftReactions(messageId, { id -> latest.value[id]?.reactions }, it.onToggle) }
-                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(link, share, pin, info), reactions)
+                if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(share ?: link, pin, info), reactions)
             }
         },
         reactions = actions.reactions,

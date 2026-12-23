@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The one share sheet (Copy link, Share via…, Send to…) and the preview cards
+  The one share sheet (Copy link, Send to…, Share…) and the preview cards
   of Happy links in messages. Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
     <string name="share_sheet_share">Share</string>
     <string name="share_sheet_copy_link">Copy link</string>
     <string name="share_sheet_link_copied">Link copied</string>
-    <string name="share_sheet_share_via">Share via…</string>
     <string name="share_sheet_no_link">This has no link on this server.</string>
     <string name="share_preview_unavailable">Couldn’t open this. Try again.</string>
     <string name="share_preview_no_access">No access</string>

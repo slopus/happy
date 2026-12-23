@@ -7,7 +7,6 @@
     <string name="share_sheet_share">Compartir</string>
     <string name="share_sheet_copy_link">Copiar enlace</string>
     <string name="share_sheet_link_copied">Enlace copiado</string>
-    <string name="share_sheet_share_via">Compartir con…</string>
     <string name="share_sheet_no_link">Esto no tiene enlace en este servidor.</string>
     <string name="share_preview_unavailable">No se pudo abrir. Inténtalo de nuevo.</string>
     <string name="share_preview_no_access">Sin acceso</string>
