@@ -6495,7 +6495,7 @@ extension GermanText {
     public var native_entityIcons_name: String { "Name" }
     public var native_entityIcons_color: String { "Farbe" }
     public var native_entityIcons_icons: String { "Symbole" }
-    public var native_entityIcons_upload: String { "Hochladen" }
+    public var native_entityIcons_upload: String { "Bild hochladen" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "„\(name)“ konnte nicht umbenannt werden."
     }

@@ -4568,7 +4568,7 @@
   "native.entityIcons.name": "Nazwa",
   "native.entityIcons.color": "Kolor",
   "native.entityIcons.icons": "Ikony",
-  "native.entityIcons.upload": "Prześlij",
+  "native.entityIcons.upload": "Prześlij obraz",
   "native.entityIcons.renameFailed": "Nie udało się zmienić nazwy „${name}”.",
   "native.handbook.title": "Podręcznik",
   "native.handbook.search": "Szukaj w podręczniku",

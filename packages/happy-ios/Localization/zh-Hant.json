@@ -4348,7 +4348,7 @@
   "native.entityIcons.name": "名稱",
   "native.entityIcons.color": "顏色",
   "native.entityIcons.icons": "圖示",
-  "native.entityIcons.upload": "上傳",
+  "native.entityIcons.upload": "上傳圖片",
   "native.entityIcons.renameFailed": "無法重新命名「${name}」。",
   "native.handbook.title": "手冊",
   "native.handbook.search": "搜尋手冊",

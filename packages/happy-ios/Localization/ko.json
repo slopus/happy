@@ -4346,7 +4346,7 @@
   "native.entityIcons.name": "이름",
   "native.entityIcons.color": "색상",
   "native.entityIcons.icons": "아이콘",
-  "native.entityIcons.upload": "업로드",
+  "native.entityIcons.upload": "이미지 업로드",
   "native.entityIcons.renameFailed": "“${name}”의 이름을 바꿀 수 없습니다.",
   "native.handbook.title": "핸드북",
   "native.handbook.search": "핸드북 검색",

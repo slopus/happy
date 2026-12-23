@@ -4517,7 +4517,7 @@
   "native.entityIcons.name": "Nom",
   "native.entityIcons.color": "Couleur",
   "native.entityIcons.icons": "Icônes",
-  "native.entityIcons.upload": "Importer",
+  "native.entityIcons.upload": "Importer une image",
   "native.entityIcons.renameFailed": "Impossible de renommer « ${name} ».",
   "native.handbook.title": "Manuel",
   "native.handbook.search": "Rechercher dans le manuel",

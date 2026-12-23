@@ -4417,7 +4417,7 @@
   "native.entityIcons.name": "Name",
   "native.entityIcons.color": "Farbe",
   "native.entityIcons.icons": "Symbole",
-  "native.entityIcons.upload": "Hochladen",
+  "native.entityIcons.upload": "Bild hochladen",
   "native.entityIcons.renameFailed": "„${name}“ konnte nicht umbenannt werden.",
   "native.handbook.title": "Handbuch",
   "native.handbook.search": "Handbuch durchsuchen",

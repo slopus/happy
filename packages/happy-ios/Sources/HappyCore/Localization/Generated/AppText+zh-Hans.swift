@@ -6495,7 +6495,7 @@ extension SimplifiedChineseText {
     public var native_entityIcons_name: String { "名称" }
     public var native_entityIcons_color: String { "颜色" }
     public var native_entityIcons_icons: String { "图标" }
-    public var native_entityIcons_upload: String { "上传" }
+    public var native_entityIcons_upload: String { "上传图片" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "无法重命名“\(name)”。"
     }

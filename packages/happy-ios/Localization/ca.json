@@ -4496,7 +4496,7 @@
   "native.entityIcons.name": "Nom",
   "native.entityIcons.color": "Color",
   "native.entityIcons.icons": "Icones",
-  "native.entityIcons.upload": "Puja",
+  "native.entityIcons.upload": "Puja una imatge",
   "native.entityIcons.renameFailed": "No s’ha pogut canviar el nom de «${name}».",
   "native.handbook.title": "Manual",
   "native.handbook.search": "Cerca al manual",

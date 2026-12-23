@@ -6,35 +6,40 @@ import HappyLayout
 import XCTest
 
 final class EntityIconPickerLayoutTests: XCTestCase {
-    /// An iPhone 17 Pro: the title beside the icon, nine colours in a row
-    /// spread across, five tiles a row, Remove under the grid.
+    /// An iPhone 17 Pro: the title beside the icon, Upload image under
+    /// them, nine colours in a row spread across, five icons a row,
+    /// Remove under the grid.
     func testThePickerOnAPhone() {
-        let layout = EntityIconPickerLayout(width: 402, safe: LayoutInsets(top: 0, bottom: 34), colors: 9, tiles: 51, removable: true, label: 18)
+        let layout = EntityIconPickerLayout(width: 402, safe: LayoutInsets(top: 0, bottom: 34), colors: 9, tiles: 50, removable: true, label: 18)
         XCTAssertEqual(layout.preview, CGRect(x: 20, y: 16, width: 64, height: 64))
         XCTAssertEqual(layout.field, CGRect(x: 98, y: 26, width: 284, height: 44))
-        XCTAssertEqual(layout.colorLabel, CGRect(x: 20, y: 104, width: 362, height: 18))
+        XCTAssertEqual(layout.upload, CGRect(x: 20, y: 96, width: 362, height: 44))
+        XCTAssertEqual(layout.colorLabel, CGRect(x: 20, y: 164, width: 362, height: 18))
         XCTAssertEqual(layout.colors.map(\.minX), [20, 61, 103, 144, 185, 226, 268, 309, 350])
-        XCTAssertEqual(layout.colors.first, CGRect(x: 20, y: 130, width: 32, height: 32))
+        XCTAssertEqual(layout.colors.first, CGRect(x: 20, y: 190, width: 32, height: 32))
         XCTAssertEqual(layout.colors.last?.maxX, 382)
-        XCTAssertEqual(layout.gridLabel, CGRect(x: 20, y: 186, width: 362, height: 18))
-        XCTAssertEqual(layout.tiles.count, 51)
-        XCTAssertEqual(layout.tiles.prefix(6).map(\.origin), [CGPoint(x: 20, y: 212), CGPoint(x: 97, y: 212), CGPoint(x: 173, y: 212),
-                                                              CGPoint(x: 250, y: 212), CGPoint(x: 326, y: 212), CGPoint(x: 20, y: 276)])
-        XCTAssertEqual(layout.tiles.last, CGRect(x: 20, y: 852, width: 56, height: 56))
-        XCTAssertEqual(layout.remove, CGRect(x: 20, y: 932, width: 362, height: 44))
-        XCTAssertEqual(layout.contentHeight, 1034)
+        XCTAssertEqual(layout.gridLabel, CGRect(x: 20, y: 246, width: 362, height: 18))
+        XCTAssertEqual(layout.tiles.count, 50)
+        XCTAssertEqual(layout.tiles.prefix(6).map(\.origin), [CGPoint(x: 20, y: 272), CGPoint(x: 97, y: 272), CGPoint(x: 173, y: 272),
+                                                              CGPoint(x: 250, y: 272), CGPoint(x: 326, y: 272), CGPoint(x: 20, y: 336)])
+        XCTAssertEqual(layout.tiles.last, CGRect(x: 326, y: 848, width: 56, height: 56))
+        XCTAssertEqual(layout.remove, CGRect(x: 20, y: 928, width: 362, height: 44))
+        XCTAssertEqual(layout.contentHeight, 1030)
     }
 
-    /// Without the server's icons: no colours, Upload alone, nothing to remove.
+    /// Without the server's icons: Upload image alone, no colours, no grid.
     func testUploadAloneOnAnOlderServer() {
-        let layout = EntityIconPickerLayout(width: 375, safe: .zero, colors: 0, tiles: 1, removable: false, label: 18)
+        let layout = EntityIconPickerLayout(width: 375, safe: .zero, colors: 0, tiles: 0, removable: false, label: 18)
+        XCTAssertEqual(layout.field, CGRect(x: 98, y: 26, width: 257, height: 44))
+        XCTAssertEqual(layout.upload, CGRect(x: 20, y: 96, width: 335, height: 44))
         XCTAssertNil(layout.colorLabel)
         XCTAssertEqual(layout.colors, [])
-        XCTAssertEqual(layout.field, CGRect(x: 98, y: 26, width: 257, height: 44))
-        XCTAssertEqual(layout.gridLabel, CGRect(x: 20, y: 104, width: 335, height: 18))
-        XCTAssertEqual(layout.tiles, [CGRect(x: 20, y: 130, width: 56, height: 56)])
+        XCTAssertNil(layout.gridLabel)
+        XCTAssertEqual(layout.tiles, [])
         XCTAssertNil(layout.remove)
-        XCTAssertEqual(layout.contentHeight, 210)
+        XCTAssertEqual(layout.contentHeight, 164)
+        let removable = EntityIconPickerLayout(width: 375, safe: .zero, colors: 0, tiles: 0, removable: true, label: 18)
+        XCTAssertEqual(removable.remove, CGRect(x: 20, y: 156, width: 335, height: 44))
     }
 
     /// Sideways, the sides keep off the notch; a narrow row shrinks its dots.

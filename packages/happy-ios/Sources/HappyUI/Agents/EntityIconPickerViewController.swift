@@ -4,8 +4,8 @@ import HappyLayout
 import UIKit
 
 /// Change Icon…'s sheet for a task, a Space or a channel, as desktop's
-/// picker has it: the title beside the icon as it stands, the server's
-/// icons with an Upload tile after them, and its colours
+/// picker has it: the title beside the icon as it stands, Upload image
+/// under it, then the server's colours and icons
 /// (`GET /v0/entity-icons`). The server renders every icon; a tile is its
 /// picture in the colour chosen, read again when the colour changes. Done sets what changed and closes once the
 /// server took it; the rows follow its answer and events, never this sheet.
@@ -52,7 +52,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     private let gridLabel = UILabel()
     private var swatches: [UIButton] = []
     private var tiles: [IconTile] = []
-    private let uploadTile = UIButton(type: .system)
+    private let uploadButton = UIButton(type: .system)
     private let removeButton = UIButton(type: .system)
 
     init(_ subject: Subject, images: Images?, catalog: @escaping () async -> EntityIconCatalog?,
@@ -121,17 +121,23 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         }
 
         var upload = UIButton.Configuration.plain()
-        upload.image = UIImage(systemName: "photo.badge.plus")
-        upload.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
-        uploadTile.configuration = upload
-        uploadTile.tintColor = UIColor(Palette.text)
-        uploadTile.backgroundColor = UIColor(Palette.inputBackground)
-        uploadTile.layer.cornerRadius = EntityIconPickerMetrics.tileRadius
-        uploadTile.layer.cornerCurve = .continuous
-        uploadTile.accessibilityLabel = Strings.EntityIcons.upload
-        uploadTile.accessibilityIdentifier = "entity-icon-upload"
-        uploadTile.addAction(UIAction { [weak self] _ in self?.uploadTapped() }, for: .primaryActionTriggered)
-        scroll.addSubview(uploadTile)
+        upload.title = Strings.EntityIcons.upload
+        upload.image = UIImage(systemName: "photo")
+        upload.imagePadding = 8
+        upload.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body)
+        upload.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = .preferredFont(forTextStyle: .body)
+            return attributes
+        }
+        uploadButton.configuration = upload
+        uploadButton.tintColor = UIColor(Palette.text)
+        uploadButton.backgroundColor = UIColor(Palette.inputBackground)
+        uploadButton.layer.cornerRadius = 10
+        uploadButton.layer.cornerCurve = .continuous
+        uploadButton.accessibilityIdentifier = "entity-icon-upload"
+        uploadButton.addAction(UIAction { [weak self] _ in self?.uploadTapped() }, for: .primaryActionTriggered)
+        scroll.addSubview(uploadButton)
 
         removeButton.setTitle(Strings.EntityIcons.remove, for: .normal)
         removeButton.setTitleColor(UIColor(Palette.textDestructive), for: .normal)
@@ -158,19 +164,20 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         scroll.frame = view.bounds
         let label = ceil(gridLabel.sizeThatFits(CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height)
         let safe = LayoutInsets(top: 0, left: view.safeAreaInsets.left, bottom: view.safeAreaInsets.bottom, right: view.safeAreaInsets.right)
-        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, colors: colors.count, tiles: icons.count + 1,
+        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, colors: colors.count, tiles: icons.count,
                                             removable: subject.removable, label: label)
         preview.frame = layout.preview
         field.frame = layout.field
+        uploadButton.frame = layout.upload
         colorLabel.isHidden = layout.colorLabel == nil
         colorLabel.frame = layout.colorLabel ?? .zero
         for (button, frame) in zip(swatches, layout.colors) { button.frame = frame; button.layer.cornerRadius = frame.height / 2 }
-        gridLabel.frame = layout.gridLabel
+        gridLabel.isHidden = layout.gridLabel == nil
+        gridLabel.frame = layout.gridLabel ?? .zero
         for (tile, frame) in zip(tiles, layout.tiles) {
             tile.frame = frame
             tile.picture.frame = EntityIconPickerLayout.icon(in: CGRect(origin: .zero, size: frame.size))
         }
-        uploadTile.frame = layout.tiles.last ?? .zero
         removeButton.frame = layout.remove ?? .zero
         scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
     }

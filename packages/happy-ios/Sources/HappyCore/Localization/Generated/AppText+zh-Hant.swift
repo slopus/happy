@@ -6495,7 +6495,7 @@ extension TraditionalChineseText {
     public var native_entityIcons_name: String { "名稱" }
     public var native_entityIcons_color: String { "顏色" }
     public var native_entityIcons_icons: String { "圖示" }
-    public var native_entityIcons_upload: String { "上傳" }
+    public var native_entityIcons_upload: String { "上傳圖片" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "無法重新命名「\(name)」。"
     }
