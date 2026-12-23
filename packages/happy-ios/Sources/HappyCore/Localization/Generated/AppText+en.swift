@@ -2392,8 +2392,6 @@ extension EnglishText {
     public var native_bots_instructions: String { "Instructions" }
     public var native_bots_instructionsPlaceholder: String { "What this bot does, and how" }
     public var native_bots_changePhoto: String { "Change Photo" }
-    public var native_bots_choosePhoto: String { "Choose Photo" }
-    public var native_bots_removePhoto: String { "Remove Photo" }
     public var native_bots_renameAbout: String { "Its name and picture change for everyone on the server." }
     public var native_bots_save: String { "Save" }
     public var native_bots_tryAgain: String { "Try Again" }

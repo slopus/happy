@@ -992,8 +992,6 @@
   "native.bots.instructions": "지침",
   "native.bots.instructionsPlaceholder": "이 봇이 하는 일과 방식",
   "native.bots.changePhoto": "사진 변경",
-  "native.bots.choosePhoto": "사진 선택",
-  "native.bots.removePhoto": "사진 제거",
   "native.bots.renameAbout": "이름과 사진이 서버의 모든 사람에게 바뀌어 표시됩니다.",
   "native.bots.save": "저장",
   "native.bots.tryAgain": "다시 시도",

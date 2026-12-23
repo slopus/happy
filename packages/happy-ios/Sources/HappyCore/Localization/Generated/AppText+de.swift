@@ -2392,8 +2392,6 @@ extension GermanText {
     public var native_bots_instructions: String { "Anweisungen" }
     public var native_bots_instructionsPlaceholder: String { "Was dieser Bot tut und wie" }
     public var native_bots_changePhoto: String { "Foto ändern" }
-    public var native_bots_choosePhoto: String { "Foto auswählen" }
-    public var native_bots_removePhoto: String { "Foto entfernen" }
     public var native_bots_renameAbout: String { "Name und Bild ändern sich für alle auf dem Server." }
     public var native_bots_save: String { "Speichern" }
     public var native_bots_tryAgain: String { "Erneut versuchen" }

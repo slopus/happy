@@ -35,11 +35,9 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
     private var failed = false
     private var problem: String?
     private var keyboardTop: CGFloat?
-    private var photoImage: UIImage?
 
     private let scroll = DetailScrollView()
     let avatar = DetailMarkView()
-    private let picked = UIImageView()
     let photoButton = UIButton(type: .system)
     private let nameHeading = DetailTileView.heading()
     private let nameCard = DetailCardView()
@@ -50,7 +48,12 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
     private let placeholder = UILabel()
     let note = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private lazy var picker = ProfilePhotoPicker { [weak self] in self?.choose($0) }
+    /// Its picture and icon change in the shared picker (Edit), at once.
+    private lazy var icons: EntityIconActions = {
+        let icons = EntityIconActions(session: session, controller: self)
+        icons.changed = { [weak self] _ in self?.reread() }
+        return icons
+    }()
     private lazy var saveItem = UIBarButtonItem(title: Strings.Bots.save, primaryAction: UIAction { [weak self] _ in
         Task { await self?.save() }
     })
@@ -81,12 +84,6 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         avatar.mark = mark
         avatar.isUserInteractionEnabled = true
         avatar.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pickPhoto)))
-        picked.contentMode = .scaleAspectFill
-        picked.clipsToBounds = true
-        picked.layer.cornerRadius = BotSettingsLayout.Metrics.avatarRadius
-        picked.layer.cornerCurve = .continuous
-        picked.isHidden = true
-        avatar.addSubview(picked)
         photoButton.titleLabel?.font = Self.captionFont
         photoButton.tintColor = UIColor(Palette.settingsPrimary)
         photoButton.setTitle(Strings.Bots.changePhoto, for: .normal)
@@ -153,15 +150,17 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
             let read = try? await client.bot(botId)
             guard let self else { return }
             spinner.stopAnimating()
-            if let read { show(BotEdit(read)) } else if edit == nil { failed = true }
+            if let read {
+                show(BotEdit(read))
+                // Its face as read: an icon on its tile where it wears one.
+                if read.avatar != nil { avatar.mark = Self.face(read) }
+            } else if edit == nil { failed = true }
             update()
         }
     }
 
-    /// `next` in the fields; the picture picked here stays.
+    /// `next` in the fields.
     func show(_ next: BotEdit) {
-        var next = next
-        next.photo = edit?.photo
         edit = next
         if nameField.text != next.name { nameField.text = next.name }
         if instructionsView.text != next.instructions { instructionsView.text = next.instructions }
@@ -169,44 +168,37 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
 
     // MARK: Editing
 
-    /// A picture to choose, or, where it has one, to choose or take away.
+    /// The shared picker for its name, picture and icon (what Edit opens
+    /// from its row): what it sets is saved there, at once.
     @objc private func pickPhoto() {
         guard let edit, !saving else { return }
-        guard edit.hasPhoto else { return picker.present(from: self) }
-        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: Strings.Bots.choosePhoto, style: .default) { [weak self] _ in
-            guard let self else { return }
-            picker.present(from: self)
-        })
-        sheet.addAction(UIAlertAction(title: Strings.Bots.removePhoto, style: .destructive) { [weak self] _ in self?.removePhoto() })
-        sheet.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))
-        sheet.popoverPresentationController?.sourceView = photoButton
-        sheet.popoverPresentationController?.sourceRect = photoButton.bounds
-        present(sheet, animated: true)
+        let bot = edit.base
+        let pictures = EntityIconActions.pictures(session)
+        let worn = avatar.mark
+        icons.choose(.init(target: .bot(botId), name: bot.name, renamable: true, mark: worn,
+                           icon: pictures ? bot.avatar?.builtIn : nil, removable: bot.avatar != nil,
+                           customColor: pictures && bot.avatar?.isCustomIcon == true ? bot.avatar?.iconColor : nil,
+                           icons: pictures && EntityIconActions.icons(session)))
     }
 
-    /// Its picture goes at the save: until then the face it would have.
-    private func removePhoto() {
-        photoImage = nil
-        picked.image = nil
-        picked.isHidden = true
-        edit?.removesPhoto = true
-        avatar.mark = edit?.base.systemKey == "chief_of_staff" ? .happy : .placeholder(seed: botId)
-        update()
-    }
-
-    /// Shows `image` as the picture to save, made JPEG at once.
-    func choose(_ image: UIImage) {
-        photoImage = image
-        picked.image = image
-        picked.isHidden = false
-        avatar.mark = mark
+    /// The bot again after the picker changed it: its face, and its version
+    /// under what was typed here.
+    private func reread() {
+        let client = session.client, botId = botId
         Task { [weak self] in
-            let jpeg = await ProfilePhotoPicker.jpeg(image)
-            guard let self, photoImage === image else { return }
-            edit?.photo = jpeg
+            guard let newer = try? await client.bot(botId), let self else { return }
+            avatar.mark = Self.face(newer)
+            if var current = edit { current.rebase(on: newer); show(current) } else { show(BotEdit(newer)) }
             update()
         }
+    }
+
+    /// Its face as the server now has it: an icon on its tile, a picture, or none.
+    static func face(_ bot: AgentWire.Bot) -> Row.Mark {
+        let path = EntityIconTarget.bot(bot.id).path
+        if let mark = AgentWire.Avatar.icon(bot.avatar, path: path) { return mark }
+        if bot.avatar != nil { return .image(path: path, thumbhash: bot.avatar?.thumbhash) }
+        return bot.systemKey == "chief_of_staff" ? .happy : .placeholder(seed: bot.id)
     }
 
     @objc private func nameEdited() {
@@ -323,7 +315,6 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
             noteHeight: note.text?.isEmpty == false ? note.sizeThatFits(CGSize(width: noteWidth, height: .greatestFiniteMagnitude)).height : 0
         )
         avatar.frame = layout.avatar
-        picked.frame = avatar.bounds
         photoButton.frame = layout.photoButton
         nameHeading.frame = layout.nameHeading
         nameCard.frame = layout.nameCard

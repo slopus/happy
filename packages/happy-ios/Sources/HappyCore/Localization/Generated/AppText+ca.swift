@@ -2392,8 +2392,6 @@ extension CatalanText {
     public var native_bots_instructions: String { "Instruccions" }
     public var native_bots_instructionsPlaceholder: String { "Què fa aquest bot i com" }
     public var native_bots_changePhoto: String { "Canvia la foto" }
-    public var native_bots_choosePhoto: String { "Tria una foto" }
-    public var native_bots_removePhoto: String { "Treu la foto" }
     public var native_bots_renameAbout: String { "El nom i la imatge canvien per a tothom al servidor." }
     public var native_bots_save: String { "Desa" }
     public var native_bots_tryAgain: String { "Torna-ho a provar" }

@@ -2392,8 +2392,6 @@ extension JapaneseText {
     public var native_bots_instructions: String { "指示" }
     public var native_bots_instructionsPlaceholder: String { "このボットの役割と進め方" }
     public var native_bots_changePhoto: String { "写真を変更" }
-    public var native_bots_choosePhoto: String { "写真を選択" }
-    public var native_bots_removePhoto: String { "写真を削除" }
     public var native_bots_renameAbout: String { "名前と画像の変更は、サーバー上のすべての人に反映されます。" }
     public var native_bots_save: String { "保存" }
     public var native_bots_tryAgain: String { "もう一度試す" }

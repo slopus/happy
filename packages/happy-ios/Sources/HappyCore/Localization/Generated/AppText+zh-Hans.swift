@@ -2392,8 +2392,6 @@ extension SimplifiedChineseText {
     public var native_bots_instructions: String { "指令" }
     public var native_bots_instructionsPlaceholder: String { "这个机器人做什么，以及怎么做" }
     public var native_bots_changePhoto: String { "更换照片" }
-    public var native_bots_choosePhoto: String { "选择照片" }
-    public var native_bots_removePhoto: String { "移除照片" }
     public var native_bots_renameAbout: String { "它的名称和头像会对服务器上的所有人生效。" }
     public var native_bots_save: String { "保存" }
     public var native_bots_tryAgain: String { "重试" }

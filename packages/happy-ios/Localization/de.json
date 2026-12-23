@@ -1008,8 +1008,6 @@
   "native.bots.instructions": "Anweisungen",
   "native.bots.instructionsPlaceholder": "Was dieser Bot tut und wie",
   "native.bots.changePhoto": "Foto ändern",
-  "native.bots.choosePhoto": "Foto auswählen",
-  "native.bots.removePhoto": "Foto entfernen",
   "native.bots.renameAbout": "Name und Bild ändern sich für alle auf dem Server.",
   "native.bots.save": "Speichern",
   "native.bots.tryAgain": "Erneut versuchen",

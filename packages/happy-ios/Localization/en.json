@@ -1923,14 +1923,6 @@
     "t": "Change Photo",
     "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
   },
-  "native.bots.choosePhoto": {
-    "t": "Choose Photo",
-    "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
-  },
-  "native.bots.removePhoto": {
-    "t": "Remove Photo",
-    "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
-  },
   "native.bots.renameAbout": {
     "t": "Its name and picture change for everyone on the server.",
     "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`). A bot the person may only rename: its name and picture (not in en.ts)."
