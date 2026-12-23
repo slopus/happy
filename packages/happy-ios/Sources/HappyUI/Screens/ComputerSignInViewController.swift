@@ -227,7 +227,9 @@ final class ComputerSignInViewController: CloudStageViewController {
         let several = servers.count > 1 || bearer == nil
         var configuration = UIButton.Configuration.plain()
         var title = AttributedString(bearer == nil ? Text.chooseServer : Text.server(serverName))
-        title.font = Fonts.ui(.semiBold, size: 16)
+        // The step's own face, at the person's text size, as its labels are.
+        let style = TextStyles.cloudProviderButton
+        title.font = (traitCollection.textEnvironment.map { style.scaled($0.scale) } ?? style).font
         configuration.attributedTitle = title
         configuration.titleAlignment = .center
         configuration.baseForegroundColor = UIColor(Palette.startText)
