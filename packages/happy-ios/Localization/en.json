@@ -9755,6 +9755,22 @@
     "t": "Cancel forward",
     "note": "VoiceOver label of the button that closes the “Forwarding from” bar."
   },
+  "native.messaging.forwardEmpty": {
+    "t": "This message has nothing to forward.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardService": {
+    "t": "Service messages can’t be forwarded.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardUnfinished": {
+    "t": "This message is still being written. Try again when it’s finished.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardUnavailable": {
+    "t": "The message or destination chat is unavailable.",
+    "note": "Shown when a message cannot be forwarded."
+  },
   "native.messaging.messageDeleted": {
     "t": "The message was deleted.",
     "note": "Said when a message to be forwarded was deleted by its author meanwhile."

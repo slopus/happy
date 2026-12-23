@@ -1194,9 +1194,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     /// Says once that a message to be forwarded was deleted; the feed let it go.
     private func sayForwardDeleted() {
-        guard feedState.forwardDeleted, visible, presentedViewController == nil else { return }
+        guard let reason = feedState.forwardRefusal, visible, presentedViewController == nil else { return }
         Task { [feed] in await feed.saidForwardDeleted() }
-        Alerts.show(Strings.Messaging.notSent, Strings.Messaging.messageDeleted, on: self)
+        Alerts.show(Strings.Messaging.notSent, reason, on: self)
     }
 
     /// The message being answered as it is now: edited, its bar says so;

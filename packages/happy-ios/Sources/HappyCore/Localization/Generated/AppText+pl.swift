@@ -6617,6 +6617,10 @@ extension PolishText {
         "Przekazywanie od: \(name)"
     }
     public var native_messaging_cancelForward: String { "Anuluj przekazywanie" }
+    public var native_messaging_forwardEmpty: String { "Ta wiadomość nie zawiera niczego do przekazania." }
+    public var native_messaging_forwardService: String { "Nie można przekazywać wiadomości systemowych." }
+    public var native_messaging_forwardUnfinished: String { "Ta wiadomość jest jeszcze pisana. Spróbuj ponownie, gdy będzie gotowa." }
+    public var native_messaging_forwardUnavailable: String { "Wiadomość lub czat docelowy jest niedostępny." }
     public var native_messaging_messageDeleted: String { "Wiadomość została usunięta." }
     public var native_chatPicker_nothingFound: String { "Nie znaleziono czatów" }
     public var native_chatPicker_pinned: String { "Przypięte" }

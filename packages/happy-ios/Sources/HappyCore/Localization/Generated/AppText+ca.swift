@@ -6617,6 +6617,10 @@ extension CatalanText {
         "Reenviant de \(name)"
     }
     public var native_messaging_cancelForward: String { "Cancel·la el reenviament" }
+    public var native_messaging_forwardEmpty: String { "Aquest missatge no té res per reenviar." }
+    public var native_messaging_forwardService: String { "Els missatges de servei no es poden reenviar." }
+    public var native_messaging_forwardUnfinished: String { "Aquest missatge encara s’està escrivint. Torna-ho a provar quan estigui acabat." }
+    public var native_messaging_forwardUnavailable: String { "El missatge o el xat de destinació no està disponible." }
     public var native_messaging_messageDeleted: String { "El missatge s’ha suprimit." }
     public var native_chatPicker_nothingFound: String { "No s’ha trobat cap xat" }
     public var native_chatPicker_pinned: String { "Fixats" }

@@ -6617,6 +6617,10 @@ extension FrenchText {
         "Transfert depuis \(name)"
     }
     public var native_messaging_cancelForward: String { "Annuler le transfert" }
+    public var native_messaging_forwardEmpty: String { "Ce message ne contient rien à transférer." }
+    public var native_messaging_forwardService: String { "Les messages de service ne peuvent pas être transférés." }
+    public var native_messaging_forwardUnfinished: String { "Ce message est en cours de rédaction. Réessayez une fois la rédaction terminée." }
+    public var native_messaging_forwardUnavailable: String { "Le message ou la conversation de destination est indisponible." }
     public var native_messaging_messageDeleted: String { "Le message a été supprimé." }
     public var native_chatPicker_nothingFound: String { "Aucune discussion trouvée" }
     public var native_chatPicker_pinned: String { "Épinglées" }

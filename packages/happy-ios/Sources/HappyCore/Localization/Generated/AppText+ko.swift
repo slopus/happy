@@ -6617,6 +6617,10 @@ extension KoreanText {
         "\(name) 님의 메시지 전달"
     }
     public var native_messaging_cancelForward: String { "전달 취소" }
+    public var native_messaging_forwardEmpty: String { "이 메시지에는 전달할 내용이 없습니다." }
+    public var native_messaging_forwardService: String { "서비스 메시지는 전달할 수 없습니다." }
+    public var native_messaging_forwardUnfinished: String { "아직 작성 중인 메시지입니다. 작성이 끝나면 다시 시도하세요." }
+    public var native_messaging_forwardUnavailable: String { "메시지 또는 전달할 채팅을 이용할 수 없습니다." }
     public var native_messaging_messageDeleted: String { "메시지가 삭제되었습니다." }
     public var native_chatPicker_nothingFound: String { "채팅을 찾을 수 없음" }
     public var native_chatPicker_pinned: String { "고정됨" }

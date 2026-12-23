@@ -6617,6 +6617,10 @@ extension GermanText {
         "Weiterleiten von \(name)"
     }
     public var native_messaging_cancelForward: String { "Weiterleiten abbrechen" }
+    public var native_messaging_forwardEmpty: String { "Diese Nachricht enthält nichts zum Weiterleiten." }
+    public var native_messaging_forwardService: String { "Systemnachrichten können nicht weitergeleitet werden." }
+    public var native_messaging_forwardUnfinished: String { "Diese Nachricht wird noch geschrieben. Versuche es erneut, wenn sie fertig ist." }
+    public var native_messaging_forwardUnavailable: String { "Die Nachricht oder der Zielchat ist nicht verfügbar." }
     public var native_messaging_messageDeleted: String { "Die Nachricht wurde gelöscht." }
     public var native_chatPicker_nothingFound: String { "Keine Chats gefunden" }
     public var native_chatPicker_pinned: String { "Angeheftet" }

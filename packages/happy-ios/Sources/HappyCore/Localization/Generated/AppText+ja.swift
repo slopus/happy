@@ -6617,6 +6617,10 @@ extension JapaneseText {
         "\(name)から転送"
     }
     public var native_messaging_cancelForward: String { "転送をキャンセル" }
+    public var native_messaging_forwardEmpty: String { "このメッセージには転送できる内容がありません。" }
+    public var native_messaging_forwardService: String { "サービスメッセージは転送できません。" }
+    public var native_messaging_forwardUnfinished: String { "このメッセージはまだ作成中です。作成が完了してからもう一度お試しください。" }
+    public var native_messaging_forwardUnavailable: String { "メッセージまたは転送先のチャットを利用できません。" }
     public var native_messaging_messageDeleted: String { "メッセージは削除されました。" }
     public var native_chatPicker_nothingFound: String { "チャットが見つかりません" }
     public var native_chatPicker_pinned: String { "ピン留め" }

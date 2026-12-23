@@ -6617,6 +6617,10 @@ extension EnglishText {
         "Forwarding from \(name)"
     }
     public var native_messaging_cancelForward: String { "Cancel forward" }
+    public var native_messaging_forwardEmpty: String { "This message has nothing to forward." }
+    public var native_messaging_forwardService: String { "Service messages can’t be forwarded." }
+    public var native_messaging_forwardUnfinished: String { "This message is still being written. Try again when it’s finished." }
+    public var native_messaging_forwardUnavailable: String { "The message or destination chat is unavailable." }
     public var native_messaging_messageDeleted: String { "The message was deleted." }
     public var native_chatPicker_nothingFound: String { "No chats found" }
     public var native_chatPicker_pinned: String { "Pinned" }

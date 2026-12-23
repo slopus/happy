@@ -53,7 +53,8 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
     /// The file an attachment's key (`Media.key`) names.
     func file(_ key: String) -> MessagingWire.File? {
         guard key.hasPrefix("attachment/") else { return nil }
-        return files[String(key.dropFirst("attachment/".count))]
+        let digest = String(key.dropFirst("attachment/".count))
+        return MessageForward.isPreviewDigest(digest) ? nil : files[digest]
     }
 
     /// A send's own copy on this phone, by its key (`MediaLoader.sentKey`).
@@ -107,7 +108,7 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
             let whole = file.kind == .photo && (preview == nil || pixels > max(preview?.width ?? 0, preview?.height ?? 0))
             let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (whole ? nil : .preview)
             image = await picture(file, variant: variant, pixels: pixels)
-        } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), cardPictures.contains(digest) {
+        } else if key.hasPrefix("attachment/"), case let digest = String(key.dropFirst("attachment/".count)), !MessageForward.isPreviewDigest(digest), cardPictures.contains(digest) {
             let channelId = origins[digest] ?? channelId
             let source = client.messagingMedia(channelId, digest: digest)
             guard let bytes = try? await library.downloads.data("messaging/\(channelId)/\(digest)/card", source: source) else { return nil }
@@ -132,7 +133,9 @@ final class ChannelMedia: ChatMediaPlaying, ChatMediaSharing, ChatFileSource {
         }
         // Still on its way: the channel doesn't hold it yet, the picker does.
         guard key.hasPrefix("attachment/") else { return nil }
-        return try? await client.image(AgentClient.stickerImagePath(StickerRules.digest(String(key.dropFirst("attachment/".count)))))
+        let digest = String(key.dropFirst("attachment/".count))
+        guard !MessageForward.isPreviewDigest(digest) else { return nil }
+        return try? await client.image(AgentClient.stickerImagePath(StickerRules.digest(digest)))
     }
 
     /// A recording's download, which its tile's ring shows, and its length for the badge.

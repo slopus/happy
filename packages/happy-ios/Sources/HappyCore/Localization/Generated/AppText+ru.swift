@@ -6617,6 +6617,10 @@ extension RussianText {
         "Пересылка от: \(name)"
     }
     public var native_messaging_cancelForward: String { "Отменить пересылку" }
+    public var native_messaging_forwardEmpty: String { "В этом сообщении нечего пересылать." }
+    public var native_messaging_forwardService: String { "Служебные сообщения нельзя пересылать." }
+    public var native_messaging_forwardUnfinished: String { "Это сообщение ещё пишут. Повторите попытку, когда оно будет готово." }
+    public var native_messaging_forwardUnavailable: String { "Сообщение или чат назначения недоступны." }
     public var native_messaging_messageDeleted: String { "Сообщение удалено." }
     public var native_chatPicker_nothingFound: String { "Чаты не найдены" }
     public var native_chatPicker_pinned: String { "Закреплённые" }
