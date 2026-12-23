@@ -869,11 +869,7 @@ final class HostedComputerSignInTests: XCTestCase {
         }
         CloudScreens.account = CloudAccount.preview(token: "account", http: network)
         let top = try XCTUnwrap(app.navigation.topViewController)
-        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: top, start: .scan)
-        try await until("said") { self.approval(over: top)?.stage == .failed(Self.openFirst) }
-        XCTAssertTrue(network.paths().isEmpty)
-        try XCTUnwrap(approval(over: top)).secondary?.tapped()
-        try await until("put away") { top.presentedViewController == nil }
+        try await askedToOpenFirst(app, network, on: top)
         try await opensAndScansAgain(app, network, "@acme (open account)")
     }
 
@@ -890,19 +886,32 @@ final class HostedComputerSignInTests: XCTestCase {
         XCTAssertTrue(app.connections.signedOut(first))
         CloudScreens.account = CloudAccount.preview(token: "account", http: network)
         let top = try XCTUnwrap(app.navigation.topViewController)
+        try await askedToOpenFirst(app, network, on: top)
+        try await opensAndScansAgain(app, network, "@acme (open account)")
+    }
+
+    /// From the start screen, which first asks whether to go on to a computer's code.
+    private func askedToOpenFirst(_ app: App, _ network: CloudNetwork, on top: UIViewController) async throws {
+        let original = OnboardingScan.confirm
+        defer { OnboardingScan.confirm = original }
+        OnboardingScan.confirm = { destination, _ in destination == .computer }
         await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: top, start: .scan)
         try await until("said") { self.approval(over: top)?.stage == .failed(Self.openFirst) }
         XCTAssertTrue(network.paths().isEmpty)
+        try await shot(app, "computer-sign-in-open-first-only-server")
         try XCTUnwrap(approval(over: top)).secondary?.tapped()
         try await until("put away") { top.presentedViewController == nil }
-        try await opensAndScansAgain(app, network, "@acme (open account)")
     }
 
     /// The second account opened, as the switcher and Your servers open one, and the code scanned again.
     private func opensAndScansAgain(_ app: App, _ network: CloudNetwork, _ name: String) async throws {
         let second = try XCTUnwrap(app.connections.accounts.first { app.connections.userId(for: $0.id) == "u2" }).id
+        let left = self.home(app)
         try await app.account.switchAccount(to: second)
-        try await until("its home") { app.connections.activeID == second && self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        try await until("its home") {
+            guard let home = self.home(app), home !== left else { return false }
+            return app.connections.activeID == second && home.presentedViewController == nil && home.viewIfLoaded?.window != nil
+        }
         let home = try XCTUnwrap(home(app))
         await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: home, start: .scan)
         try await until("confirming") { self.approval(over: home).map(self.confirming) == true }
