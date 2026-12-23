@@ -43,6 +43,17 @@ public struct EntityIcon: Equatable, Hashable, Sendable, Codable {
         "/v0/entity-icons/\(AgentClient.escape(name)).png?color=\(AgentClient.escape(color))"
     }
 
+    /// The sizes an avatar route and a tile are served at (`?size=N`): the
+    /// smallest that is at least `pixels`, so one size is read once.
+    public static let sizes = [64, 128, 256, 512]
+
+    public static func size(_ pixels: Int) -> Int { sizes.first { $0 >= pixels } ?? sizes[sizes.count - 1] }
+
+    /// `path` asking for a square PNG of at least `pixels`.
+    public static func sized(_ path: String, pixels: Int) -> String {
+        path + (path.contains("?") ? "&" : "?") + "size=\(size(pixels))"
+    }
+
     /// A colour the server takes: `#` and six hex digits.
     public static func isColor(_ value: String) -> Bool {
         value.count == 7 && value.first == "#" && value.dropFirst().allSatisfy(\.isHexDigit)
@@ -80,11 +91,22 @@ extension AgentClient {
         try await decode(EntityIconCatalog.self, "GET", "/v0/entity-icons")
     }
 
-    /// Sets one of the server's icons on `target` (`PUT …/avatar` with a
-    /// JSON body), as the reader may: answered and followed as a picture is.
+    /// Sets one of the server's icons on `target`, or re-tints the custom
+    /// icon it wears (`PUT …/avatar` with a JSON body), as the reader may:
+    /// answered and followed as a picture is.
     @discardableResult
     public func setEntityIcon(_ target: EntityIconTarget, icon: EntityIcon) async throws -> JSONValue {
-        let response = try await send("PUT", target.path, json: icon.body)
+        try await putEntityIcon(target, icon.body)
+    }
+
+    /// `{"kind":"icon","color"}`: the custom icon `target` wears, in `color`.
+    @discardableResult
+    public func retintEntityIcon(_ target: EntityIconTarget, color: String) async throws -> JSONValue {
+        try await putEntityIcon(target, .object(["kind": .string("icon"), "color": .string(color.lowercased())]))
+    }
+
+    private func putEntityIcon(_ target: EntityIconTarget, _ body: JSONValue) async throws -> JSONValue {
+        let response = try await send("PUT", target.path, json: body)
         guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }
         return answer
     }

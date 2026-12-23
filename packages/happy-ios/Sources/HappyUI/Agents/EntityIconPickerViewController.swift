@@ -20,16 +20,21 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var renamable: Bool
         /// What it wears now, drawn until another is picked.
         var mark: Row.Mark?
-        /// The built-in icon it wears, if it does: picked at the start.
+        /// The catalog icon it wears, if it does: picked at the start.
         var icon: EntityIcon?
         /// Whether it has an icon of its own to remove.
         var removable: Bool
+        /// The colour of the custom icon it wears, if it does: chosen at
+        /// the start, and a colour chosen re-tints it.
+        var customColor: String? = nil
     }
 
-    /// What Done asks for: a new name, a new icon, or both.
+    /// What Done asks for: a new name, and a catalog icon or the custom
+    /// icon it wears in a new colour.
     struct Change {
         var name: String?
         var icon: EntityIcon?
+        var retint: String?
     }
 
     private let subject: Subject
@@ -68,6 +73,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         if let icon = subject.icon {
             picked = icon.name
             color = icon.color
+        } else if let custom = subject.customColor {
+            color = custom
         }
     }
 
@@ -177,7 +184,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         gridLabel.frame = layout.gridLabel ?? .zero
         for (tile, frame) in zip(tiles, layout.tiles) {
             tile.frame = frame
-            tile.picture.frame = EntityIconPickerLayout.icon(in: CGRect(origin: .zero, size: frame.size))
+            tile.picture.frame = CGRect(origin: .zero, size: frame.size)
         }
         removeButton.frame = layout.remove ?? .zero
         scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
@@ -229,7 +236,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         for (button, each) in zip(swatches, colors) { ring(button, on: each == color) }
         for (tile, name) in zip(tiles, icons) {
             let icon = EntityIcon(name: name, color: color)
-            tile.show(icon.path, images: images, pixels: Int(EntityIconPickerMetrics.tileIcon * traitCollection.displayScale))
+            tile.show(icon.path, images: images, points: EntityIconPickerMetrics.tile, scale: traitCollection.displayScale)
             tile.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
             tile.isSelected = name == picked
         }
@@ -244,12 +251,18 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     }
 
     private func showPreview() {
-        let pixels = Int(EntityIconPickerMetrics.preview * max(1, traitCollection.displayScale))
+        let scale = traitCollection.displayScale, points = EntityIconPickerMetrics.preview
+        let pixels = Int(points * max(1, scale))
+        preview.backgroundColor = UIColor(Palette.inputBackground)
         if let picked, !color.isEmpty {
-            previewPicture.load(EntityIcon(name: picked, color: color).path, thumbhash: nil, pixels: pixels, images: images, into: preview)
-        } else if case .icon(let path, _)? = subject.mark {
-            previewPicture.load(path, thumbhash: nil, pixels: pixels, images: images, into: preview)
+            preview.backgroundColor = UIColor(MarkTint.icon(color))
+            previewPicture.loadIcon(EntityIcon(name: picked, color: color).path, points: points, scale: scale, images: images, into: preview)
+        } else if case .icon(let path, let worn)? = subject.mark {
+            // A custom icon: the server's, in the colour it wears until Done.
+            preview.backgroundColor = UIColor(MarkTint.icon(color.isEmpty ? worn : color))
+            previewPicture.loadIcon(path, points: points, scale: scale, images: images, into: preview)
         } else if case .image(let path, let thumbhash)? = subject.mark {
+            preview.contentMode = .scaleAspectFill
             previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
         }
     }
@@ -263,13 +276,15 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         if let picked, !color.isEmpty {
             let icon = EntityIcon(name: picked, color: color)
             if icon != subject.icon { change.icon = icon }
+        } else if let custom = subject.customColor, !color.isEmpty, color != custom {
+            change.retint = color
         }
         return change
     }
 
     private func done() {
         let change = change
-        guard change.name != nil || change.icon != nil else { return dismiss(animated: true) }
+        guard change.name != nil || change.icon != nil || change.retint != nil else { return dismiss(animated: true) }
         run { [commit] in await commit(change) }
     }
 
@@ -342,11 +357,11 @@ private final class IconTile: UIControl {
         }
     }
 
-    func show(_ path: String, images: Images?, pixels: Int) {
-        loader.load(path, thumbhash: nil, pixels: pixels, images: images, into: picture)
+    func show(_ path: String, images: Images?, points: CGFloat, scale: CGFloat) {
+        loader.loadIcon(path, points: points, scale: scale, images: images, into: picture)
     }
 }
-/// A built-in icon on its own tinted tile, where a picture would be drawn
+/// An icon on its own tinted tile, where a picture would be drawn
 /// edge to edge (a Space's card).
 final class EntityIconTileView: UIView {
     private let picture = UIImageView()
@@ -360,7 +375,7 @@ final class EntityIconTileView: UIView {
         picture.contentMode = .scaleAspectFit
         addSubview(picture)
         let side = EntityIconMark.icon(in: CGRect(origin: .zero, size: frame.size)).width
-        loader.load(path, thumbhash: nil, pixels: Int(side * max(1, displayScale)), images: images, into: picture)
+        loader.loadIcon(path, points: side, scale: displayScale, images: images, into: picture)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }

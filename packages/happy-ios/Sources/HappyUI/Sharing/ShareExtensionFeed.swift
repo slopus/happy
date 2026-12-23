@@ -155,7 +155,7 @@ public final class ShareExtensionFeed {
             snapshot.servers[index].picker = picker
             save()
         }
-        if let offline = session.offline { await writer.pictures(of: picker, from: offline, for: session.accountID) }
+        if let offline = session.offline { await writer.pictures(of: picker, from: offline, for: session.accountID, scale: UITraitCollection.current.displayScale) }
     }
 
     /// The person sent something to a chat: the system may offer it.
@@ -182,11 +182,17 @@ public final class ShareExtensionFeed {
             file.keepPictures(of: Set(snapshot.servers.filter(\.takesShares).map(\.id)))
         }
 
-        /// The first chats' avatars, those the app has, at the size of a row.
-        func pictures(of picker: ChatPicker, from offline: OfflineFile, for id: String) {
+        /// The first chats' avatars, those the app has, at the size of a
+        /// row: an icon's as the row asks for it at `scale` (`loadIcon`).
+        func pictures(of picker: ChatPicker, from offline: OfflineFile, for id: String, scale: CGFloat) {
             guard written?.servers.contains(where: { $0.id == id && $0.takesShares }) == true else { return }
+            let iconPixels = Int((Metrics.mark * (scale > 0 ? scale : 3)).rounded(.up))
             let marks = (picker.pinned + picker.recent).prefix(60).compactMap { chat -> (path: String, thumbhash: String?)? in
-                if case .image(let path, let hash) = chat.mark { (path, hash) } else { nil }
+                switch chat.mark {
+                case .image(let path, let hash): (path, hash)
+                case .icon(let path, _): (EntityIcon.sized(path, pixels: iconPixels), nil)
+                default: nil
+                }
             }
             let kept = file.pictures(of: id, writes: true)
             for mark in marks where kept.picture(mark.path, thumbhash: mark.thumbhash) == nil {

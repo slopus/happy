@@ -95,6 +95,7 @@ public enum SidebarRows {
                 }
                 row.ownIcon = owner?.avatar?.isOwn == true
                 row.builtInIcon = owner?.avatar?.builtIn
+                row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }

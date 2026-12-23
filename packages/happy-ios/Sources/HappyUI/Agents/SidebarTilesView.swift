@@ -322,7 +322,7 @@ final class SidebarTileView: UIView {
             glyphTile.backgroundColor = UIColor(MarkTint.icon(color))
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
-            markPicture.load(path, thumbhash: nil, pixels: Int(side * 3), images: images, into: picture)
+            markPicture.loadIcon(path, points: side, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
         }

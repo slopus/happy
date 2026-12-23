@@ -55,7 +55,7 @@ final class FeedFaceView: UIView {
             // The icon in the face's middle, as a glyph's.
             insetsIcon = true
             picture.contentMode = .scaleAspectFit
-            markPicture.load(path, thumbhash: nil, pixels: Int((side * 3).rounded(.up)), images: images, into: picture)
+            markPicture.loadIcon(path, points: side, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             let pixels = Int((side * 3).rounded(.up))
             markPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: picture) { [weak self] in

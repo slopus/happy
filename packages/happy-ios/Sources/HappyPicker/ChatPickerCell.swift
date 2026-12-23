@@ -116,7 +116,7 @@ final class ChatPickerCell: UITableViewCell {
             tile.backgroundColor = tint.map { UIColor($0.fill) }
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
-            markPicture.load(path, thumbhash: nil, pixels: Int(Metrics.mark * 3), images: images, into: picture)
+            markPicture.loadIcon(path, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(Metrics.mark * 3), images: images, into: picture)
         case .placeholder(let seed):

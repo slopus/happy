@@ -10,17 +10,23 @@ import UniformTypeIdentifiers
 /// profile, a bot, a task, Space, channel or artifact, a new server): one
 /// image, decoded off the main thread, then the crop held square
 /// (`PhotoCropViewController`) for the person to choose its square; what
-/// they chose, shrunk (`ProfileSource.prepare`), is handed to `picked`.
-/// Cancelling the crop sets nothing.
+/// they chose, at most `maxSide` pixels, is handed to `picked`. A picture
+/// already square skips the crop. Cancelling the crop sets nothing.
 final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     private let picked: (UIImage) -> Void
+    private let maxSide: CGFloat
     /// What the picker was opened from, where the crop opens after it.
     private weak var controller: UIViewController?
     /// The picker is still going away: a picture read by then waits for it.
     private var closing = false
     private var pending: UIImage?
 
-    init(picked: @escaping (UIImage) -> Void) {
+    /// A task's, Space's, channel's or artifact's picture goes up at up to
+    /// 1024 pixels; a person's or a bot's at `ProfilePhotoCrop.maxSide`.
+    static let entityMaxSide: CGFloat = 1024
+
+    init(maxSide: CGFloat = ProfilePhotoCrop.maxSide, picked: @escaping (UIImage) -> Void) {
+        self.maxSide = maxSide
         self.picked = picked
     }
 
@@ -65,8 +71,10 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     /// The crop, held square, over what the picker opened from; its square,
     /// rendered and shrunk off the main thread, is what is picked.
     private func crop(_ image: UIImage) {
-        guard let controller, controller.presentedViewController == nil else { return }
         let edit = PhotoEdit(canvas: PhotoEdit.canvas(for: image))
+        // Already square: nothing to choose.
+        guard image.size.width.rounded() != image.size.height.rounded() else { return finish(image, edit) }
+        guard let controller, controller.presentedViewController == nil else { return }
         let crop = PhotoCropViewController(picture: image, edit: edit, locked: .square)
         crop.onDone = { [weak self, weak crop] chosen in
             crop?.dismiss(animated: true)
@@ -80,9 +88,11 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
 
     /// The square chosen, rendered and shrunk off the main thread, picked.
     private func finish(_ image: UIImage, _ edit: PhotoEdit) {
+        let maxSide = maxSide
         Task { [weak self] in
             let square = await Task.detached(priority: .userInitiated) {
-                ProfileSource.prepare(PhotoEditRenderer.render(image, edit, maxPixels: ProfilePhotoCrop.maxSide))
+                let rendered = PhotoEditRenderer.render(image, edit, maxPixels: maxSide)
+                return maxSide > ProfilePhotoCrop.maxSide ? rendered : ProfileSource.prepare(rendered)
             }.value
             self?.picked(square)
         }
@@ -110,8 +120,7 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     /// goes up as its middle square all the same (`ProfileSource.prepare`).
     static func jpeg(_ image: UIImage) async -> Data? {
         await Task.detached {
-            let square = image.size.width == image.size.height && image.size.width * image.scale <= ProfilePhotoCrop.maxSide
-                ? image : ProfileSource.prepare(image)
+            let square = image.size.width == image.size.height ? image : ProfileSource.prepare(image)
             return square.jpegData(compressionQuality: 0.85)
         }.value
     }

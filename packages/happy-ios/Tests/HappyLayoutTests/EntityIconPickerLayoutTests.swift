@@ -52,8 +52,4 @@ final class EntityIconPickerLayoutTests: XCTestCase {
         XCTAssertEqual(narrow.colors.last?.maxX, 220)
         XCTAssertEqual(narrow.tiles.map(\.minX), [20, 92, 164])
     }
-
-    func testTheIconSitsInTheMiddleOfItsTile() {
-        XCTAssertEqual(EntityIconPickerLayout.icon(in: CGRect(x: 20, y: 130, width: 56, height: 56)), CGRect(x: 28, y: 138, width: 40, height: 40))
-    }
 }
