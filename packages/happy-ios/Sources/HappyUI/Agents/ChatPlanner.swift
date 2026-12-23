@@ -917,6 +917,12 @@ actor ChatPlanner {
                 break
             }
         }
+        // A Happy link the agent wrote closes its message with what the
+        // server says it names, as a person's message does (`linkPreviews`).
+        if !item.text.isEmpty, let named = key.references.linkPreview(in: item.text), named.kind == .happy {
+            drafts.append(.card(ChatMediaPlan.happyCard(named)))
+            parts.append(.card)
+        }
         let layout = layout(parts)
         var items: [ChatDrawItem] = []
         var hits: [ChatHit] = []

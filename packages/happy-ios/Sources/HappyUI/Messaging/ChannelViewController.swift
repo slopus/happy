@@ -1632,7 +1632,8 @@ extension ChannelViewController: AgentChatTranscriptHost {
         if case .openMedia(let key) = action, let offered = channelMedia.exportOffered(key) {
             let media = channelMedia
             let sheet = MediaExport.sheet(offered, title: media.file(key)?.name, host: self, source: view, rect: frame) { await media.shareable(key) }
-            for item in actions {
+            // Its Share… is the file's, first; the link's would be a second one.
+            for item in actions where item.title != Strings.Shares.share {
                 sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
             }
             present(sheet, animated: true)

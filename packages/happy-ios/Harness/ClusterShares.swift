@@ -10,7 +10,7 @@ import UIKit
 /// own links (`capabilities.happyLinkPreviews`): the task Fix login crash
 /// at work with its subtask Write migration, Release Bot, the automaton
 /// Daily digest, #general (14 members) and a DM with Ann Lee (Admin), the
-/// artifact Q4 report (a PDF), the Space Launch dashboard, the Files vault
+/// artifact Q4 report (a PDF to the server's card, Markdown to its viewer), the Space Launch dashboard, the Files vault
 /// with docs/plan.md and the document Roadmap. In #general Ann Lee asks
 /// "Shall we launch on Monday?" with a photo; a video and a file follow.
 /// Every chat's draft says "Can you check this" (`seed`).
@@ -25,7 +25,8 @@ enum ClusterShares {
 
     static let task = "a-crash", subtask = "a-mig", bot = "a-release", automaton = "a-digest"
     static let space = "launchdashboardspace0001"
-    static let artifact = "q4report"
+    static let artifact = "q4reportartifact00000001"
+    static let roadmap = "roadmapdocument000000001"
     static let dm = "dm-ann"
 
     private static let start: Double = 1_798_000_000_000
@@ -109,7 +110,8 @@ enum ClusterShares {
         case "/v0/automata": return ok(["automata": [digest]])
         case "/v0/automata/digest/avatar": return png([.systemYellow, .systemOrange])
         case "/v0/surfaces":
-            return ok(["surfaces": [["id": "files", "type": "vault", "name": "Files", "access": "write", "defaultVault": true]]])
+            return ok(["surfaces": [["id": "files", "type": "vault", "name": "Files", "access": "write", "defaultVault": true],
+                                    ["id": "roadmap", "type": "document", "name": "Roadmap", "access": "write"]]])
         case "/v0/surfaces/vault/files/items":
             let parent = path.components(separatedBy: "parentId=").dropFirst().first?.components(separatedBy: "&").first
             return ok(["items": parent == "docs" ? [vaultItem("plan", "plan.md", parent: "docs", size: 2_480, type: "text/markdown")]
@@ -119,11 +121,11 @@ enum ClusterShares {
             return ok(["spaces": [spaceJSON], "nextPageCursor": NSNull()])
         case "/v0/spaces/\(space)": return ok(["space": spaceJSON])
         case "/v0/artifacts/\(artifact)":
-            return raw(#"{"artifact":{"id":"\#(artifact)","type":"file","title":"Q4 report","status":"active","latestVersion":1,"entry":\#(pdfFile)}}"#)
+            return raw(#"{"artifact":{"id":"\#(artifact)","type":"markdown","title":"Q4 report","status":"active","latestVersion":1,"entry":\#(reportFile)}}"#)
         case "/v0/artifacts/\(artifact)/versions/latest", "/v0/artifacts/\(artifact)/versions/1":
-            return raw(#"{"version":{"artifactId":"\#(artifact)","number":1,"title":"Q4 report","entry":\#(pdfFile),"files":[\#(pdfFile)]}}"#)
-        case "/v0/artifacts/\(artifact)/versions/1/files/q4-report.pdf":
-            return HTTP1Response(status: 200, headers: ["content-type": "application/pdf"], body: pdf)
+            return raw(#"{"version":{"artifactId":"\#(artifact)","number":1,"title":"Q4 report","entry":\#(reportFile),"files":[\#(reportFile)]}}"#)
+        case "/v0/artifacts/\(artifact)/versions/1/files/q4-report.md":
+            return HTTP1Response(status: 200, headers: ["content-type": "text/markdown"], body: Data(report.utf8))
         case "/v0/link-previews":
             let asked = path.components(separatedBy: "url=").dropFirst().first?.removingPercentEncoding ?? ""
             guard let found = cards.values.first(where: { $0.url == asked }) else { return ok(["url": asked, "kind": "none"]) }
@@ -221,16 +223,11 @@ enum ClusterShares {
 
     // MARK: Q4 report
 
-    private static var pdf: Data {
-        let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
-        return UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
-            context.beginPage()
-            ("Q4 report" as NSString).draw(at: CGPoint(x: 56, y: 72), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 32)])
-            ("Revenue grew 18% over Q3. Churn held at 2.1%." as NSString).draw(at: CGPoint(x: 56, y: 130), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
-        }
-    }
-
-    private static var pdfFile: String { #"{"path":"q4-report.pdf","mimeType":"application/pdf","size":\#(pdf.count)}"# }
+    /// Its words. The server calls it a PDF in its card; the harness serves
+    /// it as Markdown, since a PDF or page artifact opens through the
+    /// phone's browser proxy, which needs a live connection.
+    private static let report = "# Q4 report\n\nRevenue grew 18% over Q3. Churn held at 2.1%.\n\n## Next quarter\n\nLaunch on Monday, then the iPad release."
+    private static var reportFile: String { #"{"path":"q4-report.md","mimeType":"text/markdown","size":\#(report.utf8.count)}"# }
 
     // MARK: Messaging
 
@@ -312,7 +309,7 @@ enum ClusterShares {
         }
     }
 
-    /// `-open share:<screen>`: `chat:<agentId>`, `user:ann`, `artifact`, `spaces`, `vault`, `members`.
+    /// `-open share:<screen>`: `chat:<agentId>`, `user`, `artifact`, `document`, `spaces`, `vault`, `members`.
     @MainActor
     static func open(_ screen: String, session: Session) -> [UIViewController] {
         let parts = screen.split(separator: ":", maxSplits: 1).map(String.init)
@@ -326,6 +323,8 @@ enum ClusterShares {
             return [ArtifactViewController(session: session, artifact: Artifact(id: artifact, version: 1, type: "file", title: "Q4 report", followsLatest: true))]
         case "spaces": return [SpacesViewController(session: session)]
         case "vault": return [VaultViewController(session: session, surfaceId: "files", vaultName: "Files")]
+        case "document":
+            return [ArtifactScreens.make(session: session, artifact: Artifact(id: roadmap, version: 1, type: "rich_document", title: "Roadmap", followsLatest: true))]
         case "members": return [MembersViewController(session: session)]
         default: return []
         }
