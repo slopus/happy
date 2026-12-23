@@ -327,6 +327,7 @@ actor ChatPlanner {
             // A direct Gen UI, or an artifact's card, is the reply itself: no
             // call's line over it. The call stays a step of the turn's trace.
             if item.isReplyCard {
+                if key.bubbles, item.isActivityCard { return Self.activityCard(item, key: key, syntax: syntax) }
                 if key.bubbles { return Self.agentBubble(item, key: key, syntax: syntax, proposals: proposals, widgets: widgets) }
                 if let author = key.author, item.opensAgent {
                     return Self.signedReply(item, by: author, key: key, syntax: syntax, proposals: proposals, widgets: widgets)
@@ -805,9 +806,10 @@ actor ChatPlanner {
     /// pictures, recordings, files and artifacts where they
     /// were presented.
     /// `inner`: how wide its runs are, the agent chat's column's unless
-    /// said; `displayOnly`: its Gen UI cards are drawn, nothing in them runs.
+    /// said; `displayOnly`: its Gen UI cards are drawn, nothing in them runs;
+    /// `standsAlone`: they stand on the wallpaper, in no bubble.
     static func body(_ item: ChatItem, key: Key, syntax: CodeSyntaxService, proposals: [String: ProposalShown], widgets: [String: WidgetShown] = [:], revealable: Bool = false,
-                     inner: CGFloat? = nil, displayOnly: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
+                     inner: CGFloat? = nil, displayOnly: Bool = false, standsAlone: Bool = false, layout: ([MessageLayout.Part]) -> MessageLayout) -> ChatRowPlan {
         let environment = key.environment
         let text = HappyReferences.plain(item.text, instanceId: key.references.instanceId, server: key.references.server, view: key.references.view)
         var parts: [MessageLayout.Part] = []
@@ -833,7 +835,7 @@ actor ChatPlanner {
             if key.author != nil { served.forms = true }
             let displayOnly = displayOnly || item.forwarded != nil
             var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
-                                          served: served, pictures: pictures, recorded: recorded, form: form)
+                                          served: served, pictures: pictures, recorded: recorded, form: form, standsAlone: standsAlone)
             embed.displayOnly = displayOnly
             drafts.append(.genUIMessage(embed))
             parts.append(.page(height: embed.height))

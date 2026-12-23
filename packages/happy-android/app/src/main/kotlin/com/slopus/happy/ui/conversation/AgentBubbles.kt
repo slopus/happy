@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +71,8 @@ object AgentBubbleTags {
     const val WORDS = "conversation.bubble.words"
     /** Its work: a tool call, a run of them, a fold control. */
     const val WORK = "conversation.bubble.work"
+    /** A finished activity's card, in no bubble. */
+    const val ACTIVITY = "conversation.activity"
     /** The Chief of Staff's face beside the last of its bubbles. */
     const val FACE = "conversation.bubble.face"
 }
@@ -124,6 +127,8 @@ data class AgentRun(
     val closes: Boolean = false,
     /** A sticker it sent: neither [work] nor words, on the wallpaper with no bubble. */
     val sticker: Boolean = false,
+    /** A finished activity's card: a card of its own on the wallpaper, with no bubble ([ActivityCardLane]). */
+    val activity: Boolean = false,
 )
 
 /** A transcript's rows and how each of the agent's stands, by key. */
@@ -137,12 +142,13 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
          * and the words and the work each in runs of their own. [times]:
          * when each of the agent's messages was written. [stickers]: they are
          * shown, so one the agent sent has no bubble, and parts the runs
-         * around it.
+         * around it. A finished activity's card has none either, and parts
+         * them the same way.
          */
         fun of(rows: List<ConversationRow>, times: Map<String, Long>, stickers: Boolean = false): AgentBubbles {
             fun ConversationRow.isSticker() = stickers && this is ConversationRow.Media && items.any { it.item.sticker != null }
-            fun ConversationRow.side(): Side? = if (isSticker()) Side.Sticker else when (isWork()) { true -> Side.Work; false -> Side.Words; null -> null }
-            fun ConversationRow.says() = !isSticker() && isAnswer()
+            fun ConversationRow.side(): Side? = if (isSticker()) Side.Sticker else if (isActivity()) Side.Activity else when (isWork()) { true -> Side.Work; false -> Side.Words; null -> null }
+            fun ConversationRow.says() = !isSticker() && !isActivity() && isAnswer()
             val ended = HashMap<String, ConversationRow.TurnEnd>()
             val moved = HashSet<String>()
             rows.forEachIndexed { index, row ->
@@ -167,12 +173,14 @@ class AgentBubbles(val rows: List<ConversationRow>, val runs: Map<String, AgentR
                 val side = row.side() ?: return@forEachIndexed
                 val newer = near(index, -1)
                 val time = if (row.says() && newer?.says() != true) times[row.key.substringBefore(':')] else null
-                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker)
+                runs[row.key] = AgentRun(side == Side.Work, near(index, 1)?.side() != side, newer?.side() != side, time, ended[row.key], closes = newer?.side() == null, sticker = side == Side.Sticker, activity = side == Side.Activity)
             }
             return AgentBubbles(shown, runs)
         }
 
-        private enum class Side { Words, Work, Sticker }
+        private enum class Side { Words, Work, Sticker, Activity }
+
+        private fun ConversationRow.isActivity() = this is ConversationRow.GenUi && activity
 
         /** The agent's words or a card that is its reply: a bubble that can say when, and how its turn ended. */
         private fun ConversationRow.isAnswer(): Boolean =
@@ -540,6 +548,30 @@ internal fun CardBubble(run: AgentRun, modifier: Modifier, content: @Composable 
     }
 }
 
+/**
+ * A finished activity's card (iOS `AgentCardLayout`): a card of its own where the agent's bubbles start, as wide as the
+ * widest of them and raised as they are. [content] keeps its own margins, taken back here.
+ */
+@Composable
+internal fun ActivityCardLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = HappyTheme.colors
+    val ground = peerBubblePalette(colors, agent = true).background
+    val shape = RoundedCornerShape(PeerSpec.radius)
+    BubbleLane(run, modifier) {
+        Box(
+            Modifier
+                .testTag(AgentBubbleTags.ACTIVITY)
+                .peerWidth(with(LocalDensity.current) { PeerSpec.widthMax.roundToPx() })
+                .peerDepth(shape, colors.dark)
+                .clip(shape)
+                .background(ground)
+                .unmargined(ConversationRowSpec.marginHorizontal, ConversationRowSpec.marginVertical),
+        ) {
+            CompositionLocalProvider(LocalLinkGround provides ground, content = content)
+        }
+    }
+}
+
 /** Stickers the agent sent, one under another where its bubbles start, on the wallpaper itself. */
 @Composable
 internal fun StickerLane(run: AgentRun, modifier: Modifier, content: @Composable () -> Unit) {
@@ -567,9 +599,10 @@ internal fun WorkBubble(run: AgentRun, modifier: Modifier, hugs: Boolean = true,
     }
 }
 
-/** Lays what it holds out [margin] wider at each side, so that much of its own side margins falls outside. */
-private fun Modifier.unmargined(margin: Dp): Modifier = layout { measurable, constraints ->
+/** Lays what it holds out [margin] wider at each side, and [vertical] taller over and under, so that much of its own margins falls outside. */
+private fun Modifier.unmargined(margin: Dp, vertical: Dp = 0.dp): Modifier = layout { measurable, constraints ->
     val side = margin.roundToPx()
-    val placeable = measurable.measure(constraints.offset(horizontal = 2 * side))
-    layout((placeable.width - 2 * side).coerceAtLeast(0), placeable.height) { placeable.place(-side, 0) }
+    val block = vertical.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = 2 * side, vertical = 2 * block))
+    layout((placeable.width - 2 * side).coerceAtLeast(0), (placeable.height - 2 * block).coerceAtLeast(0)) { placeable.place(-side, -block) }
 }

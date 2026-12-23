@@ -28,7 +28,9 @@ that is the reply itself, in another person's bubble (`agentBubble`,
 through the safe area's sides (`ScreenStrip`);
 its work, tool calls and sections, a turn's fold
 control, thinking, in flat outlined ones in quieter colors (`quietBubble`,
-`QuietBubbleLayout`, `Palette.quietBubble`). How a turn ended is said at the
+`QuietBubbleLayout`, `Palette.quietBubble`). A finished activity's
+card (`ChatItem.isActivityCard`, the `python` call's) is a card of its own in
+no bubble, with no time (`activityCard`, `AgentCardLayout`). How a turn ended is said at the
 foot of its answer's bubble, in small light italics (`endsInBubbles`); a turn
 that ended on anything else keeps a row for it. A question, a failure and a
 message that can't be displayed are in the words' bubble as well
