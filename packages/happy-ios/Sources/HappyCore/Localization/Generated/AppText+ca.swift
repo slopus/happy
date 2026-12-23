@@ -5621,7 +5621,8 @@ extension CatalanText {
     public var native_clientTools_dontAllow: String { "No ho permetis" }
     public var native_clientTools_settings_title: String { "Accions dels agents" }
     public var native_clientTools_settings_footer: String { "Què poden fer els agents en aquesta app sense preguntar, en aquest servidor i només en la feina que inicies tu." }
-    public var native_clientTools_settings_empty: String { "Encara res. Les accions per a les quals triïs «Permet sempre» apareixeran aquí." }
+    public var native_clientTools_settings_empty: String { "Encara res" }
+    public var native_clientTools_settings_emptyFooter: String { "Les accions per a les quals triïs «Permet sempre» apareixeran aquí." }
     public var native_clientTools_settings_revoke: String { "Pregunta cada vegada" }
     public var native_clientTools_settings_revokeQuestion: String { "Vols que torni a preguntar cada vegada?" }
     public var native_viewers_title: String { "Visualitzadors" }

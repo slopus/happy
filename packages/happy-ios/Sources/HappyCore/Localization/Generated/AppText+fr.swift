@@ -5621,7 +5621,8 @@ extension FrenchText {
     public var native_clientTools_dontAllow: String { "Ne pas autoriser" }
     public var native_clientTools_settings_title: String { "Actions des agents" }
     public var native_clientTools_settings_footer: String { "Ce que les agents peuvent faire dans cette app sans demander, sur ce serveur et seulement dans le travail que vous lancez vous-même." }
-    public var native_clientTools_settings_empty: String { "Rien pour l’instant. Les actions pour lesquelles vous choisissez « Toujours autoriser » apparaîtront ici." }
+    public var native_clientTools_settings_empty: String { "Rien pour l’instant" }
+    public var native_clientTools_settings_emptyFooter: String { "Les actions pour lesquelles vous choisissez « Toujours autoriser » apparaîtront ici." }
     public var native_clientTools_settings_revoke: String { "Demander à chaque fois" }
     public var native_clientTools_settings_revokeQuestion: String { "Redemander à chaque fois ?" }
     public var native_viewers_title: String { "Vu par" }

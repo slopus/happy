@@ -52,7 +52,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let prefill: ChatPrefill?
     /// The ask has been put in: it goes in once, however many drafts
     /// arrive afterwards.
-    private var prefilled = false
+    private(set) var prefilled = false
+    /// Its prefill is kept as the draft at once, as if typed: an agent's
+    /// (`ClientToolScreens`), which the person never asked for here and
+    /// would lose by leaving.
+    var keepsPrefill = false
     /// A new task on its way to the screen from this one's compose.
     private var composing = false
     private let previewing: Bool
@@ -3750,7 +3754,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let shown = Mentions.shown(applied.text)
         mentionLinks.merge(shown.links) { _, new in new }
         let caret = prefill.appends ? (shown.text as NSString).length : (Mentions.shown(prefill.prefix).text as NSString).length
-        showingDraft = true
+        showingDraft = !keepsPrefill
         card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
@@ -3822,7 +3826,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// A file link, read before anything shows: the file read-only over
     /// this conversation; one that isn't there to open (a server without
     /// workspace files answers 404 or 501) becomes its words.
-    private func open(_ file: HappyLink.File) {
+    func open(_ file: HappyLink.File) {
         guard let url = HappyLink(.file(file)).url, !openingFiles.contains(url) else { return }
         openingFiles.insert(url)
         let client = session.client

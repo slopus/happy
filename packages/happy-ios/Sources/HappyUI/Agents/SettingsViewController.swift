@@ -761,7 +761,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title, screen: .settingsAppearance) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title, screen: .settingsAgents) { [weak self] in self?.agentRows() ?? [] }
-        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [[$0.analyticsRow()], [$0.privacyPolicyRow()]] } ?? [] }
+        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [$0.agentActionsRow().map { [$0] } ?? [], [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
@@ -965,6 +965,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 try await engine.updateModelPreferences(change)
             }
         }
+    }
+
+    /// What agents may do in this app without asking, on the Privacy page
+    /// of a server that has client tools.
+    private func agentActionsRow() -> SettingsRow? {
+        guard let profile = shown, profile.isAgentConnection else { return nil }
+        let id = profile.id, allowed = ClientToolPermissions.shared.allowed(on: id)
+        guard !allowed.isEmpty || Session.session(for: id, context: context)?.home.capabilities.contains(ClientToolWire.capability) == true else { return nil }
+        return SettingsRow(SettingsIndex.agentActions, value: allowed.isEmpty ? nil : "\(allowed.count)", action: { [weak self] in
+            self?.navigationController?.pushViewController(AgentActionsViewController(connection: id), animated: true)
+        })
     }
 
     /// This phone's own analytics switch, whatever is signed in, on the

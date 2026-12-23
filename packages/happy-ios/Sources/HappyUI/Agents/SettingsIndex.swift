@@ -90,6 +90,10 @@ enum SettingsIndex {
     static var privacySettings: Entry { Entry(id: "privacy-settings", title: Strings.SettingsAccount.privacy, glyph: "lock-closed-outline", tile: .blue) }
     /// This phone's own Analytics switch, on every kind of account's Privacy page.
     static var analytics: Entry { Entry(id: "device-analytics", title: Strings.SettingsAccount.analytics, glyph: "analytics-outline", tile: .blue) }
+    /// On Privacy, this phone's own: what agents may do in this app on a
+    /// server without asking (`ClientToolPermissions`). Not in `computer`:
+    /// search would find it where the server has no client tools.
+    static var agentActions: Entry { Entry(id: "agent-actions", title: Strings.ClientTools.settingsTitle, glyph: "hand-left-outline", tile: .teal) }
     static var appearance: Entry { Entry(id: "appearance", title: Strings.Settings.appearance, glyph: "color-palette-outline", tile: .purple) }
     static var about: Entry { Entry(id: "about", title: Strings.Settings.about, glyph: "information-circle-outline", tile: .gray) }
     static var connectAgent: Entry { Entry(id: "connect-agent", title: Strings.SettingsActions.addAgent, glyph: "add-outline", tile: .action) }

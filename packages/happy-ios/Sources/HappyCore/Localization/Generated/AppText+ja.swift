@@ -5621,7 +5621,8 @@ extension JapaneseText {
     public var native_clientTools_dontAllow: String { "許可しない" }
     public var native_clientTools_settings_title: String { "エージェントの操作" }
     public var native_clientTools_settings_footer: String { "エージェントがこのアプリで確認なしに行える操作です。このサーバーで、あなたが自分で開始した作業にのみ適用されます。" }
-    public var native_clientTools_settings_empty: String { "まだありません。「常に許可」を選んだ操作がここに表示されます。" }
+    public var native_clientTools_settings_empty: String { "まだありません" }
+    public var native_clientTools_settings_emptyFooter: String { "「常に許可」を選んだ操作がここに表示されます。" }
     public var native_clientTools_settings_revoke: String { "毎回確認する" }
     public var native_clientTools_settings_revokeQuestion: String { "再び毎回確認しますか？" }
     public var native_viewers_title: String { "閲覧者" }

@@ -54,6 +54,8 @@ public final class AppCoordinator {
     private var backgrounded = false
     private var switchingForNotification = false
     private var lookingUpNotification = false
+    /// What agents may do in the app, for the server on screen (`followClientTools`).
+    private var clientTools: ClientToolScreens?
     /// Decides the language of the screens about to be built, holding the
     /// window's touches meanwhile; a newer root replaces a pending one.
     private let language: ScreensLanguage
@@ -471,17 +473,22 @@ public final class AppCoordinator {
               shell.agentHome != nil, let session = Session.session(for: target.connection, context: context) else { return }
         instanceTarget = nil
         shell.presentedViewController?.dismiss(animated: false)
-        if case .settings(let page) = target.link.target, let top = shell.topViewController {
-            return SettingsLinks.open(page, options: target.link.providerOptions, session: session, from: top)
+        show(target.link, session: session)
+    }
+
+    /// `link`'s screen over the connection on screen, nothing presented over it.
+    private func show(_ link: HappyLink, session: Session) {
+        if case .settings(let page) = link.target, let top = shell.topViewController {
+            return SettingsLinks.open(page, options: link.providerOptions, session: session, from: top)
         }
-        if case .message(let message) = target.link.target, let top = shell.topViewController {
+        if case .message(let message) = link.target, let top = shell.topViewController {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
         }
         // A vault's file or folder, from its shared link.
-        if case .file(let file) = target.link.target, case .surface(let vault) = file.target, let top = shell.topViewController {
+        if case .file(let file) = link.target, case .surface(let vault) = file.target, let top = shell.topViewController {
             return VaultLinks.open(surfaceId: vault, path: file.path, session: session, from: top)
         }
-        guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
+        guard case .reference(let reference) = link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
         case .space:
             navigation.present(SpaceViewController(session: session, id: reference.id, preview: reference.preview), animated: true)
@@ -548,12 +555,24 @@ public final class AppCoordinator {
         // A let-in server opened, its onboarding with it: its notice is done.
         if let agentConnectionID { HomeAnnouncements.opened(agentConnectionID) }
         showServerAccess()
+        followClientTools(agentConnectionID)
         if let shownSession, shownSession == identity, shownServerConfirmationID == pending?.id, shownAgentConnectionID == agentConnectionID { return }
         let animated = shownSession != nil
         shownSession = .some(identity)
         shownServerConfirmationID = pending?.id
         shownAgentConnectionID = agentConnectionID
         requestRoot(session: session, pending: pending, animated: animated)
+    }
+
+    /// Agents act only through the server on screen: its tools come with
+    /// it and go when another is.
+    private func followClientTools(_ connection: String?) {
+        let session = connection.flatMap { Session.session(for: $0, context: context) }
+        guard session !== clientTools?.session else { return }
+        clientTools?.detach()
+        clientTools = session.map { session in
+            ClientToolScreens(session: session, shell: shell, environment: context.account.agentConnections.environment) { [weak self] link in self?.show(link, session: session) }
+        }
     }
 
     /// The Happy Cloud server on screen turned its account away, banned

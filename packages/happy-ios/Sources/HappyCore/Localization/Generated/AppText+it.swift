@@ -5621,7 +5621,8 @@ extension ItalianText {
     public var native_clientTools_dontAllow: String { "Non consentire" }
     public var native_clientTools_settings_title: String { "Azioni degli agenti" }
     public var native_clientTools_settings_footer: String { "Cosa possono fare gli agenti in questa app senza chiedere, su questo server e solo nel lavoro che avvii tu." }
-    public var native_clientTools_settings_empty: String { "Ancora niente. Le azioni per cui scegli «Consenti sempre» appariranno qui." }
+    public var native_clientTools_settings_empty: String { "Ancora niente" }
+    public var native_clientTools_settings_emptyFooter: String { "Le azioni per cui scegli «Consenti sempre» appariranno qui." }
     public var native_clientTools_settings_revoke: String { "Chiedi ogni volta" }
     public var native_clientTools_settings_revokeQuestion: String { "Chiedere di nuovo ogni volta?" }
     public var native_viewers_title: String { "Visualizzatori" }

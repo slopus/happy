@@ -5621,7 +5621,8 @@ extension PolishText {
     public var native_clientTools_dontAllow: String { "Nie zezwalaj" }
     public var native_clientTools_settings_title: String { "Działania agentów" }
     public var native_clientTools_settings_footer: String { "Co agenci mogą robić w tej aplikacji bez pytania, na tym serwerze i tylko w pracy, którą uruchamiasz samodzielnie." }
-    public var native_clientTools_settings_empty: String { "Na razie nic. Działania, dla których wybierzesz „Zawsze zezwalaj”, pojawią się tutaj." }
+    public var native_clientTools_settings_empty: String { "Na razie nic" }
+    public var native_clientTools_settings_emptyFooter: String { "Działania, dla których wybierzesz „Zawsze zezwalaj”, pojawią się tutaj." }
     public var native_clientTools_settings_revoke: String { "Pytaj za każdym razem" }
     public var native_clientTools_settings_revokeQuestion: String { "Znów pytać za każdym razem?" }
     public var native_viewers_title: String { "Oglądający" }
