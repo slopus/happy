@@ -79,9 +79,25 @@ public struct StickerPanelLayout: Equatable, Sendable {
 
     /// How tall the panel is, safe area included, on a shape of screen no
     /// keyboard was seen on yet (`KeyboardHeights`): what the system's own
-    /// has there with its suggestions.
+    /// has there with its suggestions, as measured on iOS 27: a phone on its
+    /// side, one with a home button, a narrow and a wide one; an iPad's with
+    /// its shortcuts bar.
     public static func estimate(size: CGSize, safeBottom: CGFloat) -> CGFloat {
-        min(StickerMetrics.panelHeight + safeBottom, (size.height * 0.6).rounded())
+        let keys: CGFloat
+        if min(size.width, size.height) >= 700 {
+            if min(size.width, size.height) >= 1000 {
+                keys = size.width > size.height ? 478 : 383
+            } else {
+                keys = size.width > size.height ? 408 : 320
+            }
+        } else if size.width > size.height {
+            keys = safeBottom > 0 ? 204 : 206
+        } else if safeBottom == 0 {
+            keys = 260
+        } else {
+            keys = size.width >= 414 ? 313 : StickerMetrics.panelHeight
+        }
+        return min(keys + safeBottom, (size.height * 0.6).rounded())
     }
 }
 

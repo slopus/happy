@@ -59,7 +59,13 @@ final class StickerLayoutTests: XCTestCase {
 
     func testItIsAsTallAsTheKeyboardItReplaces() {
         XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 402, height: 874), safeBottom: 34), 328)
-        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 874, height: 402), safeBottom: 21), 241)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 874, height: 402), safeBottom: 20), 224)
+        // Measured: iPhone 17 Pro Max, SE, iPad Pro 13.
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 440, height: 956), safeBottom: 34), 347)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 956, height: 440), safeBottom: 20), 224)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 375, height: 667), safeBottom: 0), 260)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 667, height: 375), safeBottom: 0), 206)
+        XCTAssertEqual(StickerPanelLayout.estimate(size: CGSize(width: 1032, height: 1376), safeBottom: 20), 403)
     }
 
     func testTheStripKeepsItsLitIconInView() {
