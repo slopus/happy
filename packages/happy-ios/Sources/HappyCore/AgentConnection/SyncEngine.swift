@@ -2529,7 +2529,7 @@ public actor SyncEngine {
                         return
                     } catch { /* Back off on a local write failure too. */ }
                 } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
-                    latest.failure = Store.describe(error)
+                    latest.failure = latest.replyTo.flatMap { _ in AgentReply.refusal(error) } ?? Store.describe(error)
                     do {
                         try await database.updateMessage(latest)
                         guard current(generation), try await database.hasQueuedMessage(latest.id) else { return }
