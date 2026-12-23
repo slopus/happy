@@ -565,4 +565,123 @@ describe('globalBotService', () => {
         });
         expect(spawnBlocked.mock.calls[0][0].stewardBotBinding?.attachedSessions).toBeUndefined();
     });
+
+    it('persists model/effort/memory/delegation/skillScope, forwards them on launch, and enforces delegation eligibility', async () => {
+        const root = await makeTempDir();
+        const workDir = await makeTempDir();
+        const spawn = vi.fn().mockResolvedValue({ type: 'success', sessionId: 'sess-iso-1' });
+        const service = createGlobalStewardBotService({ botsRoot: root, defaultWorkingDirectory: workDir, spawn });
+
+        const created = await service.create({
+            requestId: 'req-create-isolated',
+            name: '硬隔离写作助手',
+            defaultAgent: 'antigravity',
+            model: 'gemini-3-pro',
+            effort: 'high',
+            memoryEnabled: false,
+            allowDelegation: true,
+            skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
+            language: 'zh-Hans',
+        });
+        expect(created.success).toBe(true);
+        if (!created.success) return;
+        expect(created.bot).toMatchObject({
+            name: '硬隔离写作助手',
+            defaultAgent: 'antigravity',
+            model: 'gemini-3-pro',
+            effort: 'high',
+            memoryEnabled: false,
+            allowDelegation: true,
+            skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
+        });
+
+        // Launch forwards botModel, botEffort, botSkillScope, and stewardBotBinding fields.
+        const launched = await service.launch({
+            botId: created.bot.botId,
+            requestId: 'req-launch-isolated',
+            language: 'zh-Hans',
+        });
+        expect(launched.success).toBe(true);
+        expect(spawn).toHaveBeenLastCalledWith(expect.objectContaining({
+            agent: 'antigravity',
+            botModel: 'gemini-3-pro',
+            botEffort: 'high',
+            botSkillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
+            stewardBotBinding: expect.objectContaining({
+                botId: created.bot.botId,
+                memoryEnabled: false,
+                skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
+            }),
+        }));
+
+        // resolveDelegatableBot & listDelegatableBots return allowed Antigravity/Codex bots.
+        const resolved = await service.resolveDelegatableBot(created.bot.botId);
+        expect(resolved).toMatchObject({
+            botId: created.bot.botId,
+            name: '硬隔离写作助手',
+            agent: 'antigravity',
+            model: 'gemini-3-pro',
+            effort: 'high',
+            memoryEnabled: false,
+            skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
+        });
+        const delegatable = await service.listDelegatableBots();
+        expect(delegatable.some(b => b.botId === created.bot.botId)).toBe(true);
+
+        // Claude bot with allowDelegation=true is excluded from listDelegatableBots (delegation service fails closed on agent=claude).
+        const claudeBot = await service.create({
+            requestId: 'req-create-claude',
+            name: 'Claude 独立 Bot',
+            defaultAgent: 'claude',
+            allowDelegation: true,
+            skillScope: { mode: 'none', allow: [] },
+        });
+        expect(claudeBot.success).toBe(true);
+        if (!claudeBot.success) return;
+        const resolvedClaude = await service.resolveDelegatableBot(claudeBot.bot.botId);
+        expect(resolvedClaude).toMatchObject({ agent: 'claude', allowDelegation: true });
+        expect((await service.listDelegatableBots()).some(b => b.botId === claudeBot.bot.botId)).toBe(false);
+
+        // configWrite clears model/effort with null and updates allowDelegation=false.
+        const readRes = await service.configRead({ botId: created.bot.botId });
+        expect(readRes.success).toBe(true);
+        if (!readRes.success) return;
+        const written = await service.configWrite({
+            botId: created.bot.botId,
+            expectedRevision: readRes.revision,
+            soul: readRes.soul,
+            memory: readRes.memory,
+            profile: {
+                name: readRes.profile.name,
+                templateId: readRes.profile.templateId,
+                defaultAgent: readRes.profile.defaultAgent,
+                avatar: readRes.profile.avatar,
+                mascot: readRes.profile.mascot,
+                proactivePush: readRes.profile.proactivePush,
+                model: null,
+                effort: null,
+                memoryEnabled: true,
+                allowDelegation: false,
+                skillScope: { mode: 'inherit', allow: [] },
+            },
+        });
+        expect(written.success).toBe(true);
+        if (!written.success) return;
+        expect(written.profile.model).toBeUndefined();
+        expect(written.profile.effort).toBeUndefined();
+        expect(written.profile.memoryEnabled).toBe(true);
+        expect(written.profile.allowDelegation).toBe(false);
+        expect(written.profile.skillScope).toEqual({ mode: 'inherit', allow: [] });
+        const resolvedAfterDisable = await service.resolveDelegatableBot(created.bot.botId);
+        expect(resolvedAfterDisable?.allowDelegation).toBe(false);
+        expect((await service.listDelegatableBots()).some(b => b.botId === created.bot.botId)).toBe(false);
+
+        // skillCatalog RPC returns a valid schema response.
+        const catalogRes = await service.skillCatalog({});
+        expect(catalogRes.success).toBe(true);
+        if (catalogRes.success) {
+            expect(Array.isArray(catalogRes.skills)).toBe(true);
+            expect(catalogRes.totalSkills).toBe(catalogRes.skills.length);
+        }
+    });
 });

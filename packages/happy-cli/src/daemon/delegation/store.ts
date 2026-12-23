@@ -4,6 +4,8 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import {
     StewardConnectionSchema, type StewardConnection,
+    StewardBotAvatarReadSchema, StewardBotMascotReadSchema, StewardBotSkillScopeSchema,
+    type StewardBotAvatar, type StewardBotMascot, type StewardBotSkillScope,
     DelegationRoleSchema, DelegatedTaskSummarySchema, DelegatedTaskVersionSchema,
     DelegatedTaskWorkspaceSchema, DelegationWorkspaceIsolationSchema,
     DelegatedTaskBudgetSchema, DelegatedDecisionGateSchema,
@@ -26,6 +28,15 @@ export interface StoredDelegationVersion extends DelegatedTaskVersion {
     attachParentHistory?: boolean;
     pinnedItemIds?: string[];
 }
+export interface StoredDelegatedBotBinding {
+    botId: string;
+    scopePath: string;
+    name: string;
+    avatar: StewardBotAvatar;
+    mascot?: StewardBotMascot;
+    skillScope?: StewardBotSkillScope;
+    memoryEnabled?: boolean;
+}
 export interface StoredDelegationTask {
     id: string;
     parentSessionId: string;
@@ -33,6 +44,9 @@ export interface StoredDelegationTask {
     role: DelegationRole;
     /** This role-shaped route snapshot is task-local and is never saved in roles.json. */
     temporaryRoute?: boolean;
+    /** Frozen Steward Bot identity when delegated via `delegate_task(botId=...)`. */
+    botId?: string;
+    botBinding?: StoredDelegatedBotBinding;
     childSessionId?: string;
     workspaceIsolation?: DelegationWorkspaceIsolation;
     workspace?: DelegatedTaskWorkspace;
@@ -72,6 +86,16 @@ const storedTaskSchema = DelegatedTaskSummarySchema.pick({ id: true, parentSessi
     id: DelegatedTaskSummarySchema.shape.id.regex(/^[a-f0-9-]{36}$/),
     role: DelegationRoleSchema,
     temporaryRoute: z.boolean().optional(),
+    botId: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional(),
+    botBinding: z.object({
+        botId: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
+        scopePath: z.string().min(1).max(8192),
+        name: z.string().trim().min(1).max(120),
+        avatar: StewardBotAvatarReadSchema.default('steward'),
+        mascot: StewardBotMascotReadSchema.optional(),
+        skillScope: StewardBotSkillScopeSchema.optional(),
+        memoryEnabled: z.boolean().optional(),
+    }).optional(),
     workspaceIsolation: DelegationWorkspaceIsolationSchema.optional(),
     workspace: DelegatedTaskWorkspaceSchema.optional(),
     workspaceCreatedByTask: z.boolean().optional(),

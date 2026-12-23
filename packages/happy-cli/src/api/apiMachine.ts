@@ -425,6 +425,7 @@ export class ApiMachineClient {
             'stewardBotConfigRead',
             'stewardBotConfigWrite',
             'stewardBotLaunch',
+            'stewardBotSkillCatalog',
             'stewardBotThreadContextRead',
             'stewardBotThreadContextWrite',
         ]) {
@@ -437,6 +438,7 @@ export class ApiMachineClient {
             this.rpcHandlerManager.registerHandler('stewardBotConfigRead', (input: unknown) => stewardBots.configRead(input));
             this.rpcHandlerManager.registerHandler('stewardBotConfigWrite', (input: unknown) => stewardBots.configWrite(input));
             this.rpcHandlerManager.registerHandler('stewardBotLaunch', (input: unknown) => stewardBots.launch(input));
+            this.rpcHandlerManager.registerHandler('stewardBotSkillCatalog', (input: unknown) => stewardBots.skillCatalog(input));
             this.rpcHandlerManager.registerHandler('stewardBotThreadContextRead', (input: unknown) => stewardBots.threadContextRead(input));
             this.rpcHandlerManager.registerHandler('stewardBotThreadContextWrite', (input: unknown) => stewardBots.threadContextWrite(input));
         }
@@ -1212,6 +1214,7 @@ export class ApiMachineClient {
             || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
             || (this.stewardAvailable !== (this.machine.metadata?.steward === 1))
             || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBots === 1))
+            || (this.stewardBotsAvailable !== (this.machine.metadata?.stewardBotSkillIsolation === 1))
             || (this.sessionAutoResumeAvailable !== (this.machine.metadata?.sessionAutoResume === 1))
             || (this.prWatchAvailable !== (this.machine.metadata?.prWatch === 1))
             || (this.workflowRunAvailable !== (this.machine.metadata?.workflowRun === 1))
@@ -1225,6 +1228,7 @@ export class ApiMachineClient {
                     ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
                     steward: this.stewardAvailable ? 1 as const : undefined,
                     stewardBots: this.stewardBotsAvailable ? 1 as const : undefined,
+                    stewardBotSkillIsolation: this.stewardBotsAvailable ? 1 as const : undefined,
                     sessionAutoResume: this.sessionAutoResumeAvailable ? 1 as const : undefined,
                     prWatch: this.prWatchAvailable ? 1 as const : undefined,
                     workflowRun: this.workflowRunAvailable ? 1 as const : undefined,

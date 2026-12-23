@@ -43,6 +43,7 @@ import { RawJSONLinesSchema, type RawJSONLines } from './types';
 import { registerSessionTitleWorker } from '@/title/sessionTitleWorker';
 import type { WorkerSessionStartupLifecycle } from '@/api/sessionStartupTrace';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, loadStewardBotTurnContext, pinStewardScope } from '@/daemon/stewardBotContext';
+import { cleanupBotSkillIsolationDir, consumeBotSkillIsolationConfig } from '@/daemon/steward/botSkillIsolation';
 import { readGlobalPlaybook } from '@/daemon/globalPlaybook';
 import { hasRecordedStewardBotSessions, isRecordedStewardBotIdentity, recordStewardBotIdentity } from '@/daemon/stewardBotRegistry';
 
@@ -167,6 +168,14 @@ export async function runClaude(
     const independent = takeIndependentSelection();
     const stewardBotLaunchScope = consumeStewardBotLaunchScope();
     const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
+    const botSkillIsolation = consumeBotSkillIsolationConfig();
+    const botInitialModel = process.env.HAPPY_BOT_INITIAL_MODEL?.trim() || undefined;
+    const botInitialEffort = process.env.HAPPY_BOT_INITIAL_EFFORT?.trim() || undefined;
+    delete process.env.HAPPY_BOT_INITIAL_MODEL;
+    delete process.env.HAPPY_BOT_INITIAL_EFFORT;
+    if (!options.model && botInitialModel) {
+        options.model = botInitialModel;
+    }
     const workingDirectory = process.cwd();
     const resolvedResume = resolveAndPinClaudeResumeArgs(options.claudeArgs, workingDirectory);
     const cliResumeClaudeSessionId = resolvedResume.resumeId;
@@ -695,7 +704,7 @@ export async function runClaude(
     let currentAllowedTools: string[] | undefined = undefined; // Track current allowed tools
     let currentDisallowedTools: string[] | undefined = undefined; // Track current disallowed tools
     // A model-only selection must use that model's native default, not Claude's usual Paws override.
-    let currentEffort: string | undefined = independent ? independent.effort : DEFAULT_CLAUDE_EFFORT;
+    let currentEffort: string | undefined = independent ? independent.effort : (botInitialEffort ?? DEFAULT_CLAUDE_EFFORT);
 
     const resetCurrentModeDefaults = () => {
         currentPermissionMode = initialPermissionMode;
@@ -705,7 +714,7 @@ export async function runClaude(
         currentAppendSystemPrompt = undefined;
         currentAllowedTools = undefined;
         currentDisallowedTools = undefined;
-        currentEffort = DEFAULT_CLAUDE_EFFORT;
+        currentEffort = botInitialEffort ?? DEFAULT_CLAUDE_EFFORT;
         logger.debug('[loop] Reset current mode defaults after abort');
     };
 
@@ -1185,12 +1194,14 @@ export async function runClaude(
             // Stop the remote JSONL scanner (file watchers + intervals).
             await remoteScanner.cleanup();
             await cleanupAllStagedMediaAttachments();
+            await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
 
             logger.debug('[START] Cleanup complete, exiting');
             process.exit(0);
         } catch (error) {
             logger.debug('[START] Error during cleanup:', error);
             await cleanupAllStagedMediaAttachments();
+            await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
             process.exit(1);
         }
     };
@@ -1287,6 +1298,7 @@ export async function runClaude(
 
     // Flush any pending Steward Bot native Claude session registration before normal process exit.
     await claudeStewardIdentityChain.catch(() => undefined);
+    await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
 
     // Cleanup session resources (intervals, callbacks) - prevents memory leak
     // Note: currentSession is set by onSessionReady callback during loop()

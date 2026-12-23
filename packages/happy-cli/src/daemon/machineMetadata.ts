@@ -13,6 +13,8 @@ import packageJson from '../../package.json';
 const hostSuffix = process.env.HAPPY_VARIANT === 'dev' ? '-dev' : '';
 export const initialMachineMetadata: MachineMetadata = {
   delegation: 1,
+  stewardBots: 1,
+  stewardBotSkillIsolation: 1,
   scheduledTasks: 1,
   scheduledTasksGenericWebhook: 1,
   scheduledTasksAntigravity: 1,

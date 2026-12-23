@@ -11,14 +11,18 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import {
     STEWARD_BOT_MAX_MEMORY_BYTES,
     STEWARD_BOT_MAX_SOUL_BYTES,
+    normalizeStewardBotSkillScope,
     toLegacyStewardBotAvatar,
     type GoalAuthorAgent,
     type GoalProjectStewardConfigData,
     type ProjectStewardTemplateId,
+    type StewardBotSkillScope,
 } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { Text } from '@/components/StyledText';
+import { Switch } from '@/components/Switch';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
+import { SettingsSelect } from '@/components/settings/SettingsSelect';
 import { SessionAutomationsSection } from '@/components/scheduledTasks/SessionAutomationsSection';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import {
@@ -31,6 +35,7 @@ import { storage, useAllMachines } from '@/sync/storage';
 import type { Session } from '@/sync/storageTypes';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { getCurrentLanguage, t } from '@/text';
+import { BotSkillScopeEditor } from './BotSkillScopeEditor';
 import {
     collectBotManagedWorkers,
     collectBotMatters,
@@ -40,6 +45,7 @@ import {
     pathBasename,
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
+import { useStewardBotModelOptions } from './useStewardBotModelOptions';
 import { useStewardBotThreadContext } from './useStewardBotThreadContext';
 import {
     AttachSessionsPickerModal,
@@ -101,6 +107,11 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
 
     const [botNameDraft, setBotNameDraft] = React.useState('');
     const [defaultAgentDraft, setDefaultAgentDraft] = React.useState<GoalAuthorAgent>('antigravity');
+    const [modelDraft, setModelDraft] = React.useState('');
+    const [effortDraft, setEffortDraft] = React.useState('');
+    const [memoryEnabledDraft, setMemoryEnabledDraft] = React.useState(true);
+    const [allowDelegationDraft, setAllowDelegationDraft] = React.useState(false);
+    const [skillScopeDraft, setSkillScopeDraft] = React.useState<StewardBotSkillScope>({ mode: 'inherit', allow: [] });
     const [templateIdDraft, setTemplateIdDraft] = React.useState<ProjectStewardTemplateId>('multi-model-dev');
     const [engineeringPathDraft, setEngineeringPathDraft] = React.useState('');
     const [soulDraft, setSoulDraft] = React.useState('');
@@ -135,6 +146,26 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         [machines, machineId],
     );
     const offline = !machine || !isMachineOnline(machine);
+    const supportsSkillIsolation = Boolean(machine?.metadata?.stewardBotSkillIsolation === 1);
+
+    const [debouncedCatalogDir, setDebouncedCatalogDir] = React.useState<string | null>(null);
+    React.useEffect(() => {
+        const nextDir = engineeringPathDraft.trim() || null;
+        if (nextDir === debouncedCatalogDir) return;
+        const timer = setTimeout(() => {
+            setDebouncedCatalogDir(nextDir);
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [debouncedCatalogDir, engineeringPathDraft]);
+
+    const modelCatalog = useStewardBotModelOptions({
+        agent: defaultAgentDraft,
+        machineId,
+        directory: debouncedCatalogDir,
+        selectedModel: modelDraft,
+        selectedEffort: effortDraft,
+        enabled: activeTab === 'memory' && !offline && Boolean(loadedConfig),
+    });
 
     const displayName = loadedConfig?.profile.name || getStewardBotDisplayName(session, t('stewardBot.globalDefaultName'));
     const avatar = getStewardBotAvatar(session);
@@ -153,6 +184,11 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         setConflictConfig(null);
         setBotNameDraft(data.profile.name);
         setDefaultAgentDraft(data.profile.defaultAgent);
+        setModelDraft(data.profile.model ?? '');
+        setEffortDraft(data.profile.effort ?? '');
+        setMemoryEnabledDraft(data.profile.memoryEnabled !== false);
+        setAllowDelegationDraft(data.profile.allowDelegation === true);
+        setSkillScopeDraft(normalizeStewardBotSkillScope(data.profile.skillScope));
         setTemplateIdDraft(data.profile.templateId);
         setEngineeringPathDraft(data.profile.engineeringPath ?? '');
         setSoulDraft(data.soul);
@@ -168,6 +204,11 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         setSavedNotice(false);
         setSaving(false);
         setBotNameDraft('');
+        setModelDraft('');
+        setEffortDraft('');
+        setMemoryEnabledDraft(true);
+        setAllowDelegationDraft(false);
+        setSkillScopeDraft({ mode: 'inherit', allow: [] });
         setEngineeringPathDraft('');
         setSoulDraft('');
         setMemoryDraft('');
@@ -213,13 +254,36 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
 
     const isDirty = React.useMemo(() => {
         if (!loadedConfig) return false;
+        const savedScope = normalizeStewardBotSkillScope(loadedConfig.profile.skillScope);
+        const draftScope = normalizeStewardBotSkillScope(skillScopeDraft);
+        const scopeChanged = savedScope.mode !== draftScope.mode
+            || savedScope.allow.length !== draftScope.allow.length
+            || savedScope.allow.some((item, idx) => item !== draftScope.allow[idx]);
         return botNameDraft !== loadedConfig.profile.name
             || defaultAgentDraft !== loadedConfig.profile.defaultAgent
+            || modelDraft.trim() !== (loadedConfig.profile.model ?? '').trim()
+            || effortDraft.trim() !== (loadedConfig.profile.effort ?? '').trim()
+            || memoryEnabledDraft !== (loadedConfig.profile.memoryEnabled !== false)
+            || allowDelegationDraft !== (loadedConfig.profile.allowDelegation === true)
+            || scopeChanged
             || templateIdDraft !== loadedConfig.profile.templateId
             || engineeringPathDraft.trim() !== (loadedConfig.profile.engineeringPath ?? '').trim()
             || soulDraft !== loadedConfig.soul
             || memoryDraft !== loadedConfig.memory;
-    }, [botNameDraft, defaultAgentDraft, engineeringPathDraft, loadedConfig, memoryDraft, soulDraft, templateIdDraft]);
+    }, [
+        allowDelegationDraft,
+        botNameDraft,
+        defaultAgentDraft,
+        effortDraft,
+        engineeringPathDraft,
+        loadedConfig,
+        memoryDraft,
+        memoryEnabledDraft,
+        modelDraft,
+        skillScopeDraft,
+        soulDraft,
+        templateIdDraft,
+    ]);
 
     const soulBytes = React.useMemo(() => utf8Bytes(soulDraft), [soulDraft]);
     const memoryBytes = React.useMemo(() => utf8Bytes(memoryDraft), [memoryDraft]);
@@ -234,10 +298,17 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
         setConflictConfig(null);
         try {
             const effectiveMascot = loadedConfig.profile.mascot ?? avatar;
+            const trimmedModel = modelDraft.trim();
+            const trimmedEffort = effortDraft.trim();
             const nextProfile = {
                 name: botNameDraft.trim() || displayName,
                 templateId: templateIdDraft,
                 defaultAgent: defaultAgentDraft,
+                model: trimmedModel ? trimmedModel : null,
+                effort: trimmedEffort ? trimmedEffort : null,
+                memoryEnabled: memoryEnabledDraft,
+                allowDelegation: defaultAgentDraft === 'claude' ? false : allowDelegationDraft,
+                skillScope: normalizeStewardBotSkillScope(skillScopeDraft),
                 avatar: toLegacyStewardBotAvatar(effectiveMascot),
                 mascot: effectiveMascot,
                 ...(engineeringPathDraft.trim() ? { engineeringPath: engineeringPathDraft.trim() } : {}),
@@ -279,21 +350,26 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
             }
         }
     }, [
+        allowDelegationDraft,
         applyLoadedConfig,
         avatar,
         botNameDraft,
         defaultAgentDraft,
         displayName,
+        effortDraft,
         engineeringPathDraft,
         globalBotBinding?.botId,
         globalBotBinding?.scope,
         loadedConfig,
         machineId,
         memoryDraft,
+        memoryEnabledDraft,
+        modelDraft,
         offline,
         projectScopePath,
         saving,
         sizeExceeded,
+        skillScopeDraft,
         soulDraft,
         targetKey,
         templateIdDraft,
@@ -617,8 +693,23 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                             style={[styles.layerBanner, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}
                             testID="steward-bot-memory-layer1-banner"
                         >
-                            <Text style={styles.sectionTitle}>{t('stewardBot.memoryLayer1Title')}</Text>
-                            <Text style={styles.metaText}>{t('stewardBot.memoryLayer1Desc')}</Text>
+                            <View style={styles.sectionHeader}>
+                                <Text style={styles.sectionTitle}>{t('stewardBot.memoryLayer1Title')}</Text>
+                                <View style={styles.memorySwitchWrap}>
+                                    <Text style={styles.metaText}>
+                                        {memoryEnabledDraft ? t('stewardBot.memoryToggleShortOn') : t('stewardBot.memoryToggleShortOff')}
+                                    </Text>
+                                    <Switch
+                                        value={memoryEnabledDraft}
+                                        onValueChange={(val) => { setMemoryEnabledDraft(val); setSavedNotice(false); }}
+                                        disabled={offline || saving || !loadedConfig}
+                                        testID="steward-bot-memory-enabled-switch"
+                                    />
+                                </View>
+                            </View>
+                            <Text style={styles.metaText}>
+                                {memoryEnabledDraft ? t('stewardBot.memoryLayer1Desc') : t('stewardBot.memoryDisabledHint')}
+                            </Text>
                         </View>
 
                         <View style={[styles.docSwitcher, { backgroundColor: theme.colors.surfaceHigh, borderColor: theme.colors.divider }]}>
@@ -746,7 +837,17 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                                                     <Pressable
                                                         key={exec.id}
                                                         disabled={offline || saving}
-                                                        onPress={() => { setDefaultAgentDraft(exec.id); setSavedNotice(false); }}
+                                                        onPress={() => {
+                                                            if (defaultAgentDraft !== exec.id) {
+                                                                setDefaultAgentDraft(exec.id);
+                                                                setModelDraft('');
+                                                                setEffortDraft('');
+                                                                if (exec.id === 'claude') {
+                                                                    setAllowDelegationDraft(false);
+                                                                }
+                                                                setSavedNotice(false);
+                                                            }
+                                                        }}
                                                         testID={`steward-bot-engine-${exec.id}`}
                                                         style={({ pressed }) => [
                                                             styles.engineChip,
@@ -768,6 +869,106 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                                             })}
                                         </View>
                                     </View>
+                                    <View style={styles.fieldGroup}>
+                                        <View style={styles.sectionHeader}>
+                                            <Text style={styles.fieldLabel}>
+                                                {t('stewardBot.modelLabel')} / {t('stewardBot.effortLabel')}
+                                            </Text>
+                                            <Pressable
+                                                accessibilityRole="button"
+                                                accessibilityLabel={t('stewardBot.refreshCatalog')}
+                                                disabled={offline || saving || !modelCatalog.canRefresh || modelCatalog.loading}
+                                                onPress={() => { void modelCatalog.refresh().catch(() => {}); }}
+                                                testID="steward-bot-workbench-model-refresh"
+                                                style={({ pressed }) => [
+                                                    styles.inlineRefreshBtn,
+                                                    {
+                                                        backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent',
+                                                        opacity: (offline || saving || !modelCatalog.canRefresh || modelCatalog.loading) ? 0.45 : 1,
+                                                    },
+                                                ]}
+                                            >
+                                                {modelCatalog.loading ? (
+                                                    <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                                                ) : (
+                                                    <Ionicons name="refresh-outline" size={14} color={theme.colors.textSecondary} />
+                                                )}
+                                                <Text style={styles.inlineRefreshText}>{t('stewardBot.refreshCatalog')}</Text>
+                                            </Pressable>
+                                        </View>
+                                        <View style={styles.selectPairRow}>
+                                            <View style={styles.selectPairItem}>
+                                                <Text style={styles.subFieldLabel}>{t('stewardBot.modelLabel')}</Text>
+                                                <SettingsSelect
+                                                    value={modelDraft}
+                                                    options={modelCatalog.modelOptions}
+                                                    displayLabel={modelCatalog.modelDisplayLabel}
+                                                    onChange={(nextModel) => {
+                                                        setModelDraft(nextModel);
+                                                        setEffortDraft('');
+                                                        setSavedNotice(false);
+                                                    }}
+                                                    accessibilityLabel={t('stewardBot.modelLabel')}
+                                                    title={t('stewardBot.modelLabel')}
+                                                    size="compact"
+                                                    align="left"
+                                                    maxTriggerWidth={240}
+                                                    disabled={offline || saving}
+                                                    testID="steward-bot-workbench-model-select"
+                                                />
+                                            </View>
+                                            <View style={styles.selectPairItem}>
+                                                <Text style={styles.subFieldLabel}>{t('stewardBot.effortLabel')}</Text>
+                                                <SettingsSelect
+                                                    value={effortDraft}
+                                                    options={modelCatalog.effortOptions}
+                                                    displayLabel={modelCatalog.effortDisplayLabel}
+                                                    onChange={(nextEffort) => {
+                                                        setEffortDraft(nextEffort);
+                                                        setSavedNotice(false);
+                                                    }}
+                                                    accessibilityLabel={t('stewardBot.effortLabel')}
+                                                    title={t('stewardBot.effortLabel')}
+                                                    size="compact"
+                                                    align="left"
+                                                    maxTriggerWidth={180}
+                                                    disabled={offline || saving}
+                                                    testID="steward-bot-workbench-effort-select"
+                                                />
+                                            </View>
+                                        </View>
+                                        {modelCatalog.loading && modelCatalog.modelOptions.length <= 1 ? (
+                                            <Text style={styles.metaText}>{t('stewardBot.modelCatalogLoading')}</Text>
+                                        ) : modelCatalog.error ? (
+                                            <Text style={styles.metaText}>{t('stewardBot.modelCatalogUnavailable')}</Text>
+                                        ) : null}
+                                    </View>
+                                    <BotSkillScopeEditor
+                                        machineId={machineId}
+                                        supportsSkillIsolation={supportsSkillIsolation}
+                                        value={skillScopeDraft}
+                                        onChange={(next) => { setSkillScopeDraft(next); setSavedNotice(false); }}
+                                        disabled={offline || saving}
+                                        testIDPrefix="steward-bot-workbench-skill-scope"
+                                    />
+                                    {globalBotBinding?.scope === 'global' ? (
+                                        <View style={[styles.delegationRow, { borderTopColor: theme.colors.divider }]}>
+                                            <View style={styles.delegationMeta}>
+                                                <Text style={styles.sectionTitle}>{t('stewardBot.allowDelegationLabel')}</Text>
+                                                <Text style={styles.metaText}>
+                                                    {defaultAgentDraft === 'claude'
+                                                        ? t('stewardBot.allowDelegationClaudeHint')
+                                                        : t('stewardBot.allowDelegationHint')}
+                                                </Text>
+                                            </View>
+                                            <Switch
+                                                value={defaultAgentDraft === 'claude' ? false : allowDelegationDraft}
+                                                onValueChange={(val) => { setAllowDelegationDraft(val); setSavedNotice(false); }}
+                                                disabled={offline || saving || defaultAgentDraft === 'claude'}
+                                                testID="steward-bot-allow-delegation-switch"
+                                            />
+                                        </View>
+                                    ) : null}
                                     <View style={styles.fieldGroup}>
                                         <Text style={styles.fieldLabel}>{t('stewardBot.engineeringDirLabel')}</Text>
                                         <TextInput
@@ -1194,5 +1395,51 @@ const stylesheet = StyleSheet.create((theme) => ({
     saveBtnText: {
         fontSize: 13,
         ...Typography.default('semiBold'),
+    },
+    memorySwitchWrap: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    inlineRefreshBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    inlineRefreshText: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    selectPairRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+    selectPairItem: {
+        flex: 1,
+        minWidth: 130,
+        gap: 4,
+    },
+    subFieldLabel: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    delegationRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        paddingTop: 10,
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    delegationMeta: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
     },
 }));

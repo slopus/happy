@@ -1246,6 +1246,9 @@ export class CodexAppServerClient {
         if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) {
             for (const [key, value] of Object.entries(CODEX_ACCOUNT_OVERRIDES)) args.push('-c', `${key}=${JSON.stringify(value)}`);
         }
+        if (this.processEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY === '1') {
+            args.push('-c', 'features.skip_host_skill_discovery=true');
+        }
         if (this.applicationPolicy) {
             for (const [key, value] of Object.entries((this.applicationPolicy ? nativeCodexConfig(this.applicationPolicy) : {}))) args.push('-c', `${key}=${JSON.stringify(value)}`);
         }
@@ -1270,6 +1273,7 @@ export class CodexAppServerClient {
         const env = this.applicationPolicy
             ? restrictedCodexEnv(this.processEnv.CODEX_HOME!, this.applicationPolicy.directory, this.processEnv)
             : buildCodexProcessEnv(this.processEnv);
+        delete env.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
         // Mute noisy rollout list logging
         const filter = 'codex_core::rollout::list=off';
         if (!env.RUST_LOG) {

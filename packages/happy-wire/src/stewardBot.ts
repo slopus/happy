@@ -10,9 +10,12 @@ import {
     StewardBotMascotReadSchema,
     StewardBotMascotSchema,
     StewardBotProfileInputSchema,
+    StewardBotSkillNameSchema,
+    StewardBotSkillScopeSchema,
     type GoalAuthorAgent,
     type ProjectStewardTemplateId,
     type StewardBotAvatar,
+    type StewardBotSkillScope,
 } from './projectSteward';
 import { StewardBotSpecialistTemplateIdSchema } from './stewardBotTemplates';
 
@@ -90,6 +93,9 @@ export const StewardBotSessionBindingSchema = z.object({
     goalProject: StewardBotGoalProjectRefSchema.optional(),
     attachedSessions: z.array(StewardBotAttachedSessionSchema).max(STEWARD_BOT_MAX_ATTACHED_SESSIONS).optional(),
     threadTitle: z.string().trim().max(200).optional(),
+    delegatedBot: z.boolean().optional(),
+    skillScope: StewardBotSkillScopeSchema.optional(),
+    memoryEnabled: z.boolean().optional(),
 });
 export type StewardBotSessionBinding = z.infer<typeof StewardBotSessionBindingSchema>;
 
@@ -101,6 +107,11 @@ export const StewardBotSummarySchema = z.object({
     mascot: StewardBotMascotReadSchema.optional(),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
+    model: z.string().trim().min(1).max(256).optional(),
+    effort: z.string().trim().min(1).max(100).optional(),
+    memoryEnabled: z.boolean().optional(),
+    allowDelegation: z.boolean().optional(),
+    skillScope: StewardBotSkillScopeSchema.optional(),
     scopePath: z.string().min(1).max(8192),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
@@ -172,12 +183,157 @@ export const StewardBotCreateRequestSchema = z.object({
     avatar: StewardBotAvatarSchema.optional(),
     mascot: StewardBotMascotSchema.optional(),
     defaultAgent: GoalAuthorAgentSchema.optional(),
+    model: z.string().trim().min(1).max(256).refine(v => !/[\u0000-\u001f]/.test(v)).optional(),
+    effort: z.string().trim().min(1).max(100).refine(v => !/[\u0000-\u001f]/.test(v)).optional(),
+    memoryEnabled: z.boolean().optional(),
+    allowDelegation: z.boolean().optional(),
+    skillScope: StewardBotSkillScopeSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     soul: boundedUtf8(STEWARD_BOT_MAX_SOUL_BYTES, 'SOUL.md').optional(),
     memory: boundedUtf8(STEWARD_BOT_MAX_MEMORY_BYTES, 'MEMORY.md').optional(),
     language: z.string().max(32).optional(),
 });
 export type StewardBotCreateRequest = z.infer<typeof StewardBotCreateRequestSchema>;
+
+export const StewardBotSkillInfoSchema = z.object({
+    name: StewardBotSkillNameSchema,
+    description: z.string().max(600).default(''),
+    requires: z.array(StewardBotSkillNameSchema).max(50).default([]),
+    governs: z.array(StewardBotSkillNameSchema).max(50).default([]),
+    hasGlobalPreRule: z.boolean().default(false),
+    globalPreRulePreview: z.string().max(800).optional(),
+});
+export type StewardBotSkillInfo = z.infer<typeof StewardBotSkillInfoSchema>;
+
+export const StewardBotSkillCatalogRequestSchema = z.object({
+    refresh: z.boolean().optional(),
+}).optional();
+export type StewardBotSkillCatalogRequest = z.infer<typeof StewardBotSkillCatalogRequestSchema>;
+
+export const StewardBotSkillCatalogResponseSchema = z.union([
+    z.object({
+        success: z.literal(false),
+        error: z.string().max(2048),
+    }),
+    z.object({
+        success: z.literal(true),
+        totalSkills: z.number().int().nonnegative(),
+        skills: z.array(StewardBotSkillInfoSchema).max(500),
+    }),
+]);
+export type StewardBotSkillCatalogResponse = z.infer<typeof StewardBotSkillCatalogResponseSchema>;
+
+export interface ResolvedBotSkillDependency {
+    name: string;
+    reason: 'required-by' | 'governs';
+    by: string;
+}
+
+export interface ResolvedBotSkillSelection {
+    selectedSkills: string[];
+    autoAdded: ResolvedBotSkillDependency[];
+    effectiveSkills: string[];
+    autoRules: Array<{ skillName: string; preview: string }>;
+}
+
+/**
+ * Deterministically expand a user's selected Skill names with transitive `requires`
+ * dependencies and inverse `governs` OPS companions (e.g. `ego-browser` -> `ego-ops`),
+ * plus collect auto-assembled OPS pre-trigger rule previews.
+ */
+export function resolveBotSkillSelection(
+    selectedNames: readonly string[],
+    catalog: readonly StewardBotSkillInfo[],
+): ResolvedBotSkillSelection {
+    const byName = new Map<string, StewardBotSkillInfo>();
+    const governorsByTarget = new Map<string, string[]>();
+    for (const item of catalog) {
+        byName.set(item.name, item);
+        for (const target of item.governs) {
+            const list = governorsByTarget.get(target) ?? [];
+            if (!list.includes(item.name)) {
+                list.push(item.name);
+                governorsByTarget.set(target, list);
+            }
+        }
+    }
+    for (const list of governorsByTarget.values()) {
+        list.sort((a, b) => a.localeCompare(b));
+    }
+
+    const selectedSkills: string[] = [];
+    const seen = new Set<string>();
+    const queue: string[] = [];
+    for (const raw of selectedNames) {
+        const trimmed = raw.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        selectedSkills.push(trimmed);
+        queue.push(trimmed);
+    }
+
+    const autoAdded: ResolvedBotSkillDependency[] = [];
+    while (queue.length > 0) {
+        const current = queue.shift()!;
+        const info = byName.get(current);
+        if (info) {
+            for (const req of info.requires) {
+                if (!seen.has(req)) {
+                    seen.add(req);
+                    autoAdded.push({ name: req, reason: 'required-by', by: current });
+                    queue.push(req);
+                }
+            }
+        }
+        const governors = governorsByTarget.get(current);
+        if (governors) {
+            for (const gov of governors) {
+                if (!seen.has(gov)) {
+                    seen.add(gov);
+                    autoAdded.push({ name: gov, reason: 'governs', by: current });
+                    queue.push(gov);
+                }
+            }
+        }
+    }
+
+    const effectiveSkills = [...selectedSkills, ...autoAdded.map(entry => entry.name)];
+    const autoRules: Array<{ skillName: string; preview: string }> = [];
+    for (const skillName of effectiveSkills) {
+        const info = byName.get(skillName);
+        if (info?.hasGlobalPreRule) {
+            autoRules.push({
+                skillName,
+                preview: info.globalPreRulePreview?.trim() || `${skillName} 前置触发与经验回写规则`,
+            });
+        }
+    }
+
+    return {
+        selectedSkills,
+        autoAdded,
+        effectiveSkills,
+        autoRules,
+    };
+}
+
+export function normalizeStewardBotSkillScope(scope?: StewardBotSkillScope | null): StewardBotSkillScope {
+    if (!scope || scope.mode === 'inherit') {
+        return { mode: 'inherit', allow: [] };
+    }
+    if (scope.mode === 'none') {
+        return { mode: 'none', allow: [] };
+    }
+    const deduped: string[] = [];
+    const seen = new Set<string>();
+    for (const item of scope.allow ?? []) {
+        const trimmed = item.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        deduped.push(trimmed);
+    }
+    return { mode: 'only', allow: deduped };
+}
 
 export const StewardBotCreateResponseSchema = z.union([
     z.object({

@@ -146,6 +146,7 @@ export const MachineMetadataSchema = z.object({
   delegationGovernance: z.literal(1).optional(),
   steward: z.literal(1).optional(),
   stewardBots: z.literal(1).optional(),
+  stewardBotSkillIsolation: z.literal(1).optional(),
   sessionAutoResume: z.literal(1).optional(),
   prWatch: z.literal(1).optional(),
   workflowRun: z.literal(1).optional(),

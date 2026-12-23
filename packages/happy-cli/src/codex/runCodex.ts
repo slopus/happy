@@ -97,6 +97,7 @@ import { prepareCodexConversationConfiguration } from './codexConversationPrepar
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { cleanupBotSkillIsolationDir, consumeBotSkillIsolationConfig } from '@/daemon/steward/botSkillIsolation';
 import { createGlobalPlaybookPromptLifecycle } from '@/daemon/globalPlaybook';
 import { notifyDaemonSessionTurnCompleted, notifyDaemonSessionTurnFailed } from '@/daemon/controlClient';
 import { classifyAutoResumeError } from '@slopus/happy-wire';
@@ -417,6 +418,8 @@ export async function runCodex(opts: {
     // Consume and remove daemon-trusted Steward Bot scope before ANY child subprocess (including codex --version) spawns.
     const stewardBotLaunchScope = consumeStewardBotLaunchScope();
     const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
+    const botSkillIsolation = consumeBotSkillIsolationConfig();
+    const isCodexBotSkillIsolated = botSkillIsolation?.agent === 'codex' && Boolean(botSkillIsolation.codexHome);
     // Share ONE overall 30s deadline from the VERY START of Magpie worker entry (covering machine/session
     // creation, reconnect sync, MCP init, client.connect(), model catalog, config read, thread/start, and metadata sync).
     const magpieStartupDeadline = expectMagpieConnection ? Date.now() + 30_000 : undefined;
@@ -483,6 +486,8 @@ export async function runCodex(opts: {
     //
 
     const applicationPolicy = nativeLaunchPolicy();
+    delete process.env.HAPPY_BOT_INITIAL_MODEL;
+    delete process.env.HAPPY_BOT_INITIAL_EFFORT;
     const boundMode = applicationPolicy ? nativeCodexMode(applicationPolicy) : undefined;
     const sessionTag = applicationPolicy ? `app-service:${applicationPolicy.binding.id}` : randomUUID();
 
@@ -536,7 +541,11 @@ export async function runCodex(opts: {
             ?? DEFAULT_CODEX_PERMISSION_MODE);
     let discoveredSkills: string[] = [];
     try {
-        discoveredSkills = applicationPolicy ? [] : await discoverCodexSkillNames({ cwd: process.cwd() });
+        discoveredSkills = applicationPolicy
+            ? []
+            : isCodexBotSkillIsolated
+                ? [...botSkillIsolation!.effectiveSkills]
+                : await discoverCodexSkillNames({ cwd: process.cwd() });
     } catch (error) {
         logger.debug('[codex] Failed to discover local skills', error);
     }
@@ -582,9 +591,20 @@ export async function runCodex(opts: {
         }
     }
     const hydratedMetadata = mergeReconnectMetadata(localMetadata, reconnectServerMetadata);
+    const isDelegatedBotChild = Boolean(
+        delegatedLaunch
+        && stewardBotLaunchScope
+        && stewardBotLaunchBinding?.delegatedBot === true,
+    );
     if (delegatedLaunch) {
         hydratedMetadata.parentSessionId = delegatedLaunch.parentSessionId;
         hydratedMetadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
+        if (isDelegatedBotChild && stewardBotLaunchBinding && stewardBotLaunchScope) {
+            hydratedMetadata.stewardBot = {
+                ...stewardBotLaunchBinding,
+                scopePath: stewardBotLaunchScope,
+            };
+        }
         if (readOnlyLocked) {
             hydratedMetadata.currentOperatingModeCode = 'read-only';
             hydratedMetadata.delegatedReadOnly = true;
@@ -1149,6 +1169,7 @@ export async function runCodex(opts: {
                     } },
                     { name: 'session-death', run: () => session.sendSessionDeath() },
                     { name: 'backend', run: () => client ? client.disconnect({ waitForExit: true }) : Promise.resolve() },
+                    { name: 'skill-isolation', run: () => cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir) },
                     { name: 'bridge', run: () => happyServer?.stop() },
                     { name: 'outbox', run: () => session.flush() },
                     { name: 'session', run: () => session.close() },
@@ -1192,6 +1213,7 @@ export async function runCodex(opts: {
                 // Stop Happy MCP server
                 happyServer?.stop();
                 await cleanupAllStagedMediaAttachments();
+                await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
                 await accountObserver.finish();
 
                 logger.debug('[Codex] Session termination complete, exiting');
@@ -1199,6 +1221,7 @@ export async function runCodex(opts: {
             } catch (error) {
                 logger.debug('[Codex] Error during session termination:', error);
                 await cleanupAllStagedMediaAttachments();
+                await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
                 await accountObserver.finish();
                 process.exit(1);
             }
@@ -1289,7 +1312,20 @@ export async function runCodex(opts: {
     //
 
     session.processorStarting?.();
-    client = new CodexAppServerClient(applicationPolicy ? undefined : sandboxConfig, applicationPolicy ? { type: 'spawn' } : resolveCodexAppServerConnection(), process.env, applicationPolicy);
+    const codexClientEnv = isCodexBotSkillIsolated
+        ? {
+            ...process.env,
+            // When ownsCodexHome === false, process.env.CODEX_HOME is already the bound CodexAccountLaunch home.
+            ...(botSkillIsolation!.ownsCodexHome !== false ? { CODEX_HOME: botSkillIsolation!.codexHome! } : {}),
+            HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY: '1',
+        }
+        : process.env;
+    client = new CodexAppServerClient(
+        applicationPolicy ? undefined : sandboxConfig,
+        applicationPolicy || isCodexBotSkillIsolated ? { type: 'spawn' } : resolveCodexAppServerConnection(),
+        codexClientEnv,
+        applicationPolicy,
+    );
     refreshModelsHandler = async () => {
         const models = await client.refreshModelCatalog();
         codexModelCatalog = models;
@@ -1736,12 +1772,12 @@ export async function runCodex(opts: {
     });
     const isAuthorizedCodexSteward = Boolean(
         stewardBotLaunchScope
-        && !isDelegatedCodexChild
         && !applicationPolicy
-        && !hydratedMetadata.parentSessionId,
+        && ((!isDelegatedCodexChild && !hydratedMetadata.parentSessionId) || isDelegatedBotChild),
     );
     const stewardBotPrompt = createStewardBotPromptLifecycle({
         delegatedChild: isDelegatedCodexChild,
+        delegatedBot: isDelegatedBotChild,
         launchScopePath: stewardBotLaunchScope,
         sessionId: session.sessionId,
         getMetadata: () => session.getMetadata(),
@@ -2725,6 +2761,7 @@ export async function runCodex(opts: {
         logger.debug('[codex]: client.disconnect begin');
         await client.disconnect({ waitForExit: true });
         await accountObserver.finish();
+        await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
         logger.debug('[codex]: client.disconnect done');
         // Stop Happy MCP server
         logger.debug('[codex]: happyServer.stop');

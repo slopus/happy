@@ -129,15 +129,51 @@ export function toLegacyStewardBotAvatar(mascot: StewardBotMascot | undefined): 
     }
 }
 
+export const StewardBotSkillNameSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:@-]{0,127}$/, 'Invalid skill name');
+export type StewardBotSkillName = z.infer<typeof StewardBotSkillNameSchema>;
+
+export const StewardBotSkillScopeModeSchema = z.enum(['inherit', 'only', 'none']);
+export type StewardBotSkillScopeMode = z.infer<typeof StewardBotSkillScopeModeSchema>;
+
+export const StewardBotSkillScopeSchema = z.object({
+    mode: StewardBotSkillScopeModeSchema.default('inherit'),
+    allow: z.array(StewardBotSkillNameSchema).max(100).default([]),
+}).strict();
+export type StewardBotSkillScope = z.infer<typeof StewardBotSkillScopeSchema>;
+
+const stewardBotModelCodeSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(256)
+    .refine(value => !/[\u0000-\u001f]/.test(value), 'Invalid model code');
+
+const stewardBotEffortCodeSchema = z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine(value => !/[\u0000-\u001f]/.test(value), 'Invalid effort code');
+
 export const StewardBotProfileSchema = z.object({
     version: z.literal(1).default(1),
     name: z.string().trim().min(1).max(120),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
+    model: stewardBotModelCodeSchema.optional(),
+    effort: stewardBotEffortCodeSchema.optional(),
     avatar: StewardBotAvatarReadSchema.optional(),
     mascot: StewardBotMascotReadSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
+    memoryEnabled: z.boolean().optional(),
+    allowDelegation: z.boolean().optional(),
+    skillScope: StewardBotSkillScopeSchema.optional(),
     updatedAt: z.number().int().nonnegative(),
 });
 export type StewardBotProfile = z.infer<typeof StewardBotProfileSchema>;
@@ -146,10 +182,15 @@ export const StewardBotProfileInputSchema = z.object({
     name: z.string().trim().min(1).max(120),
     templateId: ProjectStewardTemplateIdSchema,
     defaultAgent: GoalAuthorAgentSchema,
+    model: stewardBotModelCodeSchema.nullable().optional(),
+    effort: stewardBotEffortCodeSchema.nullable().optional(),
     avatar: StewardBotAvatarSchema.optional(),
     mascot: StewardBotMascotSchema.optional(),
     engineeringPath: z.string().max(8192).optional(),
     proactivePush: z.boolean().default(true),
+    memoryEnabled: z.boolean().optional(),
+    allowDelegation: z.boolean().optional(),
+    skillScope: StewardBotSkillScopeSchema.optional(),
 });
 export type StewardBotProfileInput = z.infer<typeof StewardBotProfileInputSchema>;
 

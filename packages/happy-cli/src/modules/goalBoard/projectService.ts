@@ -755,9 +755,10 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 };
             }
             let changed = false;
+            let stewardConfig: Awaited<ReturnType<typeof ensureStewardBotInitialized>> | null = null;
             if (isStewardBot) {
                 try {
-                    await ensureStewardBotInitialized(params.directory, {
+                    stewardConfig = await ensureStewardBotInitialized(params.directory, {
                         projectTitle: params.matchedProject?.title ?? basename(params.directory),
                         featureTitle: params.matchedFeature?.title,
                         templateId: params.stewardTemplate ?? 'multi-model-dev',
@@ -784,7 +785,12 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                     directory: spawnDirectory,
                     agent: params.agent,
                     ...(params.agent === 'codex' && params.codexSessionGrant ? { codexSessionGrant: params.codexSessionGrant } : {}),
-                    ...(isStewardBot ? { stewardBotScopePath: params.directory } : {}),
+                    ...(isStewardBot ? {
+                        stewardBotScopePath: params.directory,
+                        ...(stewardConfig?.profile.skillScope ? { botSkillScope: stewardConfig.profile.skillScope } : {}),
+                        ...(stewardConfig?.profile.model ? { botModel: stewardConfig.profile.model } : {}),
+                        ...(stewardConfig?.profile.effort ? { botEffort: stewardConfig.profile.effort } : {}),
+                    } : {}),
                     approvedNewDirectoryCreation: false,
                 });
                 if (result.type !== 'success') {

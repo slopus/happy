@@ -10,6 +10,7 @@ import {
     buildDefaultStewardBotName,
     buildDefaultStewardMemory,
     buildDefaultStewardSoul,
+    normalizeStewardBotSkillScope,
     type GoalAuthorAgent,
     type GoalProjectStewardConfigData,
     type GoalProjectStewardConfigResponse,
@@ -18,6 +19,7 @@ import {
     type StewardBotAvatar,
     type StewardBotMascot,
     type StewardBotProfile,
+    type StewardBotSkillScope,
 } from '@slopus/happy-wire';
 
 export const STEWARD_BOT_DIR_NAME = '.steward';
@@ -63,6 +65,11 @@ export interface StewardBotFallbackMeta {
     featureTitle?: string;
     templateId?: ProjectStewardTemplateId;
     defaultAgent?: GoalAuthorAgent;
+    model?: string;
+    effort?: string;
+    memoryEnabled?: boolean;
+    allowDelegation?: boolean;
+    skillScope?: StewardBotSkillScope;
     avatar?: StewardBotAvatar;
     mascot?: StewardBotMascot;
     engineeringPath?: string;
@@ -854,15 +861,21 @@ function buildFallbackData(scopePath: string, meta: StewardBotFallbackMeta): Goa
         featureTitle: meta.featureTitle,
         language: meta.language,
     })).slice(0, 120);
+    const normalizedSkillScope = meta.skillScope ? normalizeStewardBotSkillScope(meta.skillScope) : undefined;
     const profile: StewardBotProfile = {
         version: 1,
         name,
         templateId,
         defaultAgent,
+        ...(meta.model?.trim() ? { model: meta.model.trim() } : {}),
+        ...(meta.effort?.trim() ? { effort: meta.effort.trim() } : {}),
         ...(meta.avatar ? { avatar: meta.avatar } : {}),
         ...(meta.mascot ? { mascot: meta.mascot } : {}),
         ...(meta.engineeringPath ? { engineeringPath: meta.engineeringPath } : {}),
         proactivePush: true,
+        ...(meta.memoryEnabled !== undefined ? { memoryEnabled: meta.memoryEnabled } : {}),
+        ...(meta.allowDelegation !== undefined ? { allowDelegation: meta.allowDelegation } : {}),
+        ...(normalizedSkillScope ? { skillScope: normalizedSkillScope } : {}),
         updatedAt: 0,
     };
     const soul = meta.defaultSoul ?? buildDefaultStewardSoul({
@@ -1125,15 +1138,40 @@ export async function writeStewardBotConfig(
                 };
             }
 
+            const resolvedModel = input.profile.model === null
+                ? undefined
+                : input.profile.model !== undefined
+                    ? input.profile.model.trim() || undefined
+                    : current.profile.model;
+            const resolvedEffort = input.profile.effort === null
+                ? undefined
+                : input.profile.effort !== undefined
+                    ? input.profile.effort.trim() || undefined
+                    : current.profile.effort;
+            const resolvedMemoryEnabled = input.profile.memoryEnabled !== undefined
+                ? input.profile.memoryEnabled
+                : current.profile.memoryEnabled;
+            const resolvedAllowDelegation = input.profile.allowDelegation !== undefined
+                ? input.profile.allowDelegation
+                : current.profile.allowDelegation;
+            const resolvedSkillScope = input.profile.skillScope !== undefined
+                ? normalizeStewardBotSkillScope(input.profile.skillScope)
+                : current.profile.skillScope;
+
             const nextProfile: StewardBotProfile = {
                 version: 1,
                 name: input.profile.name.trim().slice(0, 120),
                 templateId: input.profile.templateId,
                 defaultAgent: input.profile.defaultAgent,
+                ...(resolvedModel ? { model: resolvedModel } : {}),
+                ...(resolvedEffort ? { effort: resolvedEffort } : {}),
                 ...(input.profile.avatar ?? current.profile.avatar ? { avatar: input.profile.avatar ?? current.profile.avatar } : {}),
                 ...(input.profile.mascot ?? current.profile.mascot ? { mascot: input.profile.mascot ?? current.profile.mascot } : {}),
                 ...(resolvedEngineeringPath ? { engineeringPath: resolvedEngineeringPath } : {}),
                 proactivePush: input.profile.proactivePush,
+                ...(resolvedMemoryEnabled !== undefined ? { memoryEnabled: resolvedMemoryEnabled } : {}),
+                ...(resolvedAllowDelegation !== undefined ? { allowDelegation: resolvedAllowDelegation } : {}),
+                ...(resolvedSkillScope ? { skillScope: resolvedSkillScope } : {}),
                 updatedAt: Date.now(),
             };
             const nextProfileText = `${JSON.stringify(nextProfile, null, 2)}\n`;

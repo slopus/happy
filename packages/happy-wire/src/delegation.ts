@@ -232,6 +232,7 @@ export const DelegatedTaskSummarySchema = z.object({
     childSessionId: id.optional(),
     title: z.string().trim().min(1).max(200),
     roleId: id.optional(),
+    botId: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional(),
     roleName: z.string().trim().min(1).max(100),
     agent: DelegationAgentSchema,
     model: modelCode.optional(),
@@ -304,6 +305,7 @@ export const DelegateTaskInputSchema = z.object({
     requestId: id,
     title: z.string().trim().min(1).max(200).optional(),
     roleId: id.optional(),
+    botId: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/).optional(),
     taskId: id.optional(),
     route: DelegationRouteSchema.optional(),
     // Legacy API requests omit intent. New MCP tools require this classification explicitly.
@@ -316,8 +318,8 @@ export const DelegateTaskInputSchema = z.object({
     reuseWorkspaceFromTaskId: id.optional(),
     maxRevisions: z.number().int().min(0).max(DELEGATION_MAX_CONFIGURABLE_REVISIONS).optional(),
     severityGate: DelegationSeverityGateSchema.optional(),
-}).strict().refine(value => [value.roleId, value.taskId, value.route].filter(Boolean).length === 1, {
-    message: 'Supply exactly one of roleId, taskId, or a temporary route',
+}).strict().refine(value => [value.roleId, value.botId, value.taskId, value.route].filter(Boolean).length === 1, {
+    message: 'Supply exactly one of roleId, botId, taskId, or a temporary route',
 }).refine(value => !value.pinnedItemIds?.length || value.attachParentHistory === true, {
     message: 'pinnedItemIds requires attachParentHistory: true',
 }).refine(value => !value.taskId || value.workspaceIsolation === undefined, {
@@ -332,7 +334,7 @@ export const DelegateTaskInputSchema = z.object({
 export type DelegateTaskInput = z.infer<typeof DelegateTaskInputSchema>;
 /** explicit is the caller's intent classification, not a claim of separately collected human approval. */
 export const DelegateTaskToolInputSchema = DelegateTaskInputSchema.safeExtend({ intent: DelegationIntentSchema })
-    .refine(value => value.intent !== 'automatic' || Boolean(value.roleId), 'Automatic delegation requires a saved role; temporary routes and revisions require explicit intent')
+    .refine(value => value.intent !== 'automatic' || Boolean(value.roleId || value.botId), 'Automatic delegation requires a saved role or delegatable bot; temporary routes and revisions require explicit intent')
     .refine(value => value.intent !== 'automatic' || (value.attachParentHistory !== true && !value.reuseWorkspaceFromTaskId && (value.workspaceIsolation === undefined || value.workspaceIsolation === 'shared')),
         'Parent history attachment and isolated worktrees require explicit delegation intent');
 export const DelegatedTaskTargetInputSchema = z.object({ taskId: id }).strict();
@@ -341,7 +343,7 @@ export type DelegatedTaskTargetInput = z.infer<typeof DelegatedTaskTargetInputSc
 /** Client response version is independent from a live worker's execution capabilities. Omission remains V1; V3 uses async mailbox dispatch; V4 includes governance & decision gates. */
 const delegationRequestScope = { parentSessionId: id, protocolVersion: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional() };
 export const DelegationRequestSchema = z.discriminatedUnion('action', [
-    z.object({ action: z.literal('roles-list'), ...delegationRequestScope }).strict(),
+    z.object({ action: z.literal('roles-list'), ...delegationRequestScope, includeBots: z.boolean().optional() }).strict(),
     z.object({ action: z.literal('roles-create'), ...delegationRequestScope, role: DelegationRoleCreateInputSchema }).strict(),
     z.object({ action: z.literal('roles-update'), ...delegationRequestScope, roleId: id, patch: DelegationRolePatchSchema }).strict(),
     z.object({ action: z.literal('roles-save'), ...delegationRequestScope, role: DelegationRoleInputSchema }).strict(),
@@ -365,9 +367,23 @@ export type DelegationRequest = z.infer<typeof DelegationRequestSchema>;
 export type DelegationAction = DelegationRequest extends infer Request
     ? Request extends { parentSessionId: string } ? Omit<Request, 'parentSessionId'> : never
     : never;
+export const DelegatableBotSummarySchema = z.object({
+    botId: z.string().trim().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
+    name: z.string().trim().min(1).max(120),
+    agent: DelegationAgentSchema,
+    model: modelCode.optional(),
+    effort: effortCode.optional(),
+    memoryEnabled: z.boolean().optional(),
+    skillScopeMode: z.enum(['inherit', 'only', 'none']).optional(),
+    skills: z.array(z.string().trim().min(1).max(128)).max(100).optional(),
+    summary: z.string().trim().max(400).optional(),
+}).strict();
+export type DelegatableBotSummary = z.infer<typeof DelegatableBotSummarySchema>;
+
 export const DelegationResponseSchema = z.object({
     success: z.boolean(),
     roles: z.array(DelegationRoleSchema).max(100).optional(),
+    bots: z.array(DelegatableBotSummarySchema).max(100).optional(),
     role: DelegationRoleSchema.optional(),
     task: DelegatedTaskSchema.optional(),
     taskId: id.optional(),

@@ -9,6 +9,7 @@ import {
     StewardBotLaunchResponseSchema,
     StewardBotListResponseSchema,
     StewardBotSessionBindingSchema,
+    StewardBotSkillCatalogResponseSchema,
     StewardBotThreadContextReadRequestSchema,
     StewardBotThreadContextResponseSchema,
     StewardBotThreadContextSchema,
@@ -18,6 +19,8 @@ import {
     getStewardBotTemplate,
     listStewardBotTemplateCategories,
     listStewardBotTemplates,
+    normalizeStewardBotSkillScope,
+    resolveBotSkillSelection,
 } from './stewardBot';
 import { DelegateTaskInputSchema, DelegateTaskToolInputSchema } from './delegation';
 
@@ -271,5 +274,86 @@ describe('stewardBot wire contracts', () => {
             },
             handoff,
         }).success).toBe(true);
+    });
+
+    it('validates bot skill isolation, model/memory fields, dependency resolution, and botId delegation', () => {
+        const createReq = StewardBotCreateRequestSchema.parse({
+            requestId: 'req-iso-1',
+            name: '写作助手',
+            defaultAgent: 'antigravity',
+            model: 'gemini-4-neon',
+            effort: 'high',
+            memoryEnabled: true,
+            allowDelegation: true,
+            skillScope: { mode: 'only', allow: ['essay-polish', 'ego-browser'] },
+        });
+        expect(createReq.skillScope).toEqual({ mode: 'only', allow: ['essay-polish', 'ego-browser'] });
+        expect(createReq.memoryEnabled).toBe(true);
+        expect(createReq.allowDelegation).toBe(true);
+
+        // Reject path-traversal skill names
+        expect(StewardBotCreateRequestSchema.safeParse({
+            requestId: 'req-iso-bad',
+            skillScope: { mode: 'only', allow: ['../secret'] },
+        }).success).toBe(false);
+
+        const catalogRes = StewardBotSkillCatalogResponseSchema.parse({
+            success: true,
+            totalSkills: 4,
+            skills: [
+                { name: 'essay-polish', description: 'Polish writing', requires: [], governs: [], hasGlobalPreRule: false },
+                { name: 'ego-browser', description: 'Browser control', requires: [], governs: [], hasGlobalPreRule: false },
+                {
+                    name: 'ego-ops',
+                    description: 'Browser OPS governance',
+                    requires: ['ego-browser'],
+                    governs: ['ego-browser'],
+                    hasGlobalPreRule: true,
+                    globalPreRulePreview: '浏览器操作前先读 ego-ops 并回写经验',
+                },
+                {
+                    name: 'douyin-duty',
+                    description: 'Douyin workflow',
+                    requires: ['ego-browser', 'douyin-duty'],
+                    governs: [],
+                    hasGlobalPreRule: false,
+                },
+            ],
+        });
+        expect(catalogRes.success).toBe(true);
+        if (catalogRes.success) {
+            const resolved = resolveBotSkillSelection(['douyin-duty'], catalogRes.skills);
+            expect(resolved.selectedSkills).toEqual(['douyin-duty']);
+            expect(resolved.effectiveSkills).toEqual(['douyin-duty', 'ego-browser', 'ego-ops']);
+            expect(resolved.autoAdded).toEqual([
+                { name: 'ego-browser', reason: 'required-by', by: 'douyin-duty' },
+                { name: 'ego-ops', reason: 'governs', by: 'ego-browser' },
+            ]);
+            expect(resolved.autoRules).toHaveLength(1);
+            expect(resolved.autoRules[0].skillName).toBe('ego-ops');
+        }
+
+        expect(normalizeStewardBotSkillScope({ mode: 'only', allow: ['a', 'a', 'b'] })).toEqual({ mode: 'only', allow: ['a', 'b'] });
+        expect(normalizeStewardBotSkillScope({ mode: 'none', allow: ['a'] })).toEqual({ mode: 'none', allow: [] });
+
+        // botId delegation input contract
+        expect(DelegateTaskInputSchema.parse({
+            requestId: 'req-bot-del-1',
+            botId: 'writing-bot',
+            prompt: 'Polish this draft',
+        }).botId).toBe('writing-bot');
+        expect(DelegateTaskToolInputSchema.safeParse({
+            requestId: 'req-bot-del-2',
+            botId: 'writing-bot',
+            roleId: 'role-1',
+            intent: 'explicit',
+            prompt: 'Ambiguous target',
+        }).success).toBe(false);
+        expect(DelegateTaskToolInputSchema.parse({
+            requestId: 'req-bot-del-3',
+            botId: 'writing-bot',
+            intent: 'automatic',
+            prompt: 'Auto-delegate to bot',
+        }).botId).toBe('writing-bot');
     });
 });

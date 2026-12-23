@@ -237,7 +237,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
         let action: DelegationAction;
         if (name === 'agent_roles') {
             const input = AgentRolesInputSchema.parse(args);
-            action = input.action === 'list' ? { action: 'roles-list' }
+            action = input.action === 'list' ? { action: 'roles-list', includeBots: true }
                 : input.action === 'create' ? { action: 'roles-create', role: input.role }
                     : input.action === 'update' ? { action: 'roles-update', roleId: input.roleId, patch: input.patch }
                 : input.action === 'save' ? { action: 'roles-save', role: input.role }

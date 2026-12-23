@@ -309,4 +309,112 @@ describe('stewardBotContext', () => {
         });
         await expect(evilLifecycle.getUpdate()).rejects.toThrow(/symlink/i);
     });
+
+    it('honors memoryEnabled=false, injects isolated skill rules, and permits daemon-trusted delegatedBot Layer 1 context', async () => {
+        const scope = await makeTempDir();
+        const fakeHome = await makeTempDir();
+        await mkdir(join(fakeHome, '.agents', 'skills', 'ego-browser'), { recursive: true });
+        await writeFile(
+            join(fakeHome, '.agents', 'skills', 'ego-browser', 'SKILL.md'),
+            '---\nname: ego-browser\ndescription: Control browser\n---\nUse browser cleanly.',
+            'utf8',
+        );
+        await mkdir(join(fakeHome, '.agents', 'skills', 'ego-ops', 'references'), { recursive: true });
+        await writeFile(
+            join(fakeHome, '.agents', 'skills', 'ego-ops', 'SKILL.md'),
+            '---\nname: ego-ops\ndescription: Governance for ego-browser\ngoverns: [ego-browser]\n---\nAlways check governance.',
+            'utf8',
+        );
+        await writeFile(
+            join(fakeHome, '.agents', 'skills', 'ego-ops', 'references', 'global-agents-prompt.md'),
+            '## 全局规则\n- 涉及浏览器写操作必须先核验当前页面域名。\n',
+            'utf8',
+        );
+
+        await ensureStewardBotInitialized(scope, {
+            projectTitle: '写作助手',
+            defaultAgent: 'antigravity',
+            language: 'zh-Hans',
+        });
+        await writeFile(
+            join(scope, STEWARD_BOT_DIR_NAME, 'profile.json'),
+            JSON.stringify({
+                version: 1,
+                name: '写作助手',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                avatar: 'steward',
+                proactivePush: false,
+                memoryEnabled: false,
+                allowDelegation: true,
+                skillScope: { mode: 'only', allow: ['ego-browser'] },
+                createdAt: 1000,
+                updatedAt: 1000,
+            }),
+            'utf8',
+        );
+        await writeFile(
+            join(scope, STEWARD_BOT_DIR_NAME, STEWARD_BOT_MEMORY_FILE),
+            '# MEMORY.md\n- SECRET_MEMORY_SHOULD_NOT_BE_INJECTED',
+            'utf8',
+        );
+
+        // Standalone Bot with memoryEnabled=false omits <steward-memory> and injects isolated skill rules.
+        const standalone = createStewardBotPromptLifecycle({
+            delegatedChild: false,
+            launchScopePath: scope,
+            homeDir: fakeHome,
+            sessionId: 'bot-isolated-1',
+            getMetadata: () => undefined,
+            listLinkedChildren: async () => [],
+        });
+        const first = await standalone.getUpdate();
+        expect(first).toBeDefined();
+        expect(first!.prompt).toContain('<steward-soul>');
+        expect(first!.prompt).not.toContain('<steward-memory>');
+        expect(first!.prompt).not.toContain('SECRET_MEMORY_SHOULD_NOT_BE_INJECTED');
+        expect(first!.prompt).toContain('stateless mode');
+        expect(first!.prompt).toContain('<steward-skill-isolation mode="only"');
+        expect(first!.prompt).toContain('ego-browser');
+        expect(first!.prompt).toContain('ego-ops');
+        expect(first!.prompt).toContain('<steward-skill-rules>');
+        expect(first!.prompt).toContain('涉及浏览器写操作必须先核验当前页面域名');
+        standalone.markSent(first!.hash);
+
+        // Editing MEMORY.md while memoryEnabled=false must NOT invalidate the prompt hash.
+        await writeFile(
+            join(scope, STEWARD_BOT_DIR_NAME, STEWARD_BOT_MEMORY_FILE),
+            '# MEMORY.md\n- EDITED_WHILE_DISABLED',
+            'utf8',
+        );
+        expect(await standalone.getUpdate()).toBeUndefined();
+
+        // Delegated Bot child (delegatedChild=true AND delegatedBot=true) loads Layer 1 SOUL + skill rules WITHOUT Layer 2 managed/mounted blocks.
+        const delegatedBotLifecycle = createStewardBotPromptLifecycle({
+            delegatedChild: true,
+            delegatedBot: true,
+            launchScopePath: scope,
+            homeDir: fakeHome,
+            sessionId: 'bot-delegated-child-1',
+            getMetadata: () => ({ delegatedTask: { taskId: 't1' }, parentSessionId: 'p1' } as unknown as Metadata),
+            listLinkedChildren: async () => [],
+        });
+        const delegatedUpdate = await delegatedBotLifecycle.getUpdate();
+        expect(delegatedUpdate).toBeDefined();
+        expect(delegatedUpdate!.prompt).toContain('<steward-soul>');
+        expect(delegatedUpdate!.prompt).toContain('<steward-skill-rules>');
+        expect(delegatedUpdate!.prompt).toContain('delegated specialist Bot');
+        expect(delegatedUpdate!.prompt).not.toContain('<steward-mounted-context>');
+        expect(delegatedUpdate!.prompt).not.toContain('<steward-managed-sessions>');
+
+        // Ordinary delegated child (delegatedBot omitted/false) MUST still remain blocked.
+        const ordinaryChild = createStewardBotPromptLifecycle({
+            delegatedChild: true,
+            launchScopePath: scope,
+            homeDir: fakeHome,
+            sessionId: 'ordinary-child-1',
+            getMetadata: () => ({ delegatedTask: { taskId: 't2' }, parentSessionId: 'p1' } as unknown as Metadata),
+        });
+        expect(await ordinaryChild.getUpdate()).toBeUndefined();
+    });
 });

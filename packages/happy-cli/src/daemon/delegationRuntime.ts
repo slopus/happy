@@ -15,7 +15,8 @@ import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { cleanupUnusedDelegatedWorktree, provisionDelegatedWorkspace, verifyDelegatedWorkspaceBinding } from './delegation/worktree';
 import { buildFrozenParentArchive, mountFrozenArchiveToChild, readParentLocalPortableState } from './delegation/portableHistory';
 import { collectDelegatedDiffStats } from './delegation/diffStats';
-import type { DelegationBatchSummary } from '@slopus/happy-wire';
+import type { DelegationBatchSummary, DelegatableBotSummary } from '@slopus/happy-wire';
+import type { ResolvedDelegatableBot } from '@/daemon/steward/globalBotService';
 
 const runtimeContextSchema = z.object({ agent: z.enum(['codex', 'antigravity']), permissionMode: z.string(),
     appendSystemPrompt: z.string().optional(), hostPid: z.number().int().positive(), lifecycleState: z.string().optional() });
@@ -42,6 +43,8 @@ export async function createDaemonDelegationRuntime(input: {
     idleSleepTimeoutMs?: number;
     hooks?: DelegationLifecycleHooks;
     isLinkedChild?(sessionId: string): boolean;
+    resolveBot?(botId: string): Promise<ResolvedDelegatableBot | null>;
+    listDelegatableBots?(): Promise<DelegatableBotSummary[]>;
 }) {
     function sessionRecord(id: string) {
         const tracked = input.findSession(id);
@@ -231,16 +234,35 @@ export async function createDaemonDelegationRuntime(input: {
             if (binding && role.agent === 'codex' && Boolean(grant) !== Boolean(binding.profileId)) {
                 throw undelivered(new Error('Codex account changed'), 'The confirmed Codex account changed');
             }
+            const botBinding = spawnOptions?.botBinding;
             const result = await input.spawn({ agent: role.agent, directory: targetDirectory, parentSessionId: parent.id,
                 approvedNewDirectoryCreation: false, environmentVariables: environment,
                 ...(binding?.connection === 'magpie' ? { magpieModel: role.model } : {}),
                 ...(binding?.profileId ? { expectedCodexAccountProfileId: binding.profileId } : {}),
                 ...(grant ? { codexSessionGrant: grant.grant } : {}),
                 ...(role.agent === 'codex' && parent.agent === 'codex' && parent.accountProfileId ? { expectedCodexAccountProfileId: parent.accountProfileId } : {}),
+                ...(botBinding ? {
+                    stewardBotScopePath: botBinding.scopePath,
+                    stewardBotBinding: {
+                        botId: botBinding.botId,
+                        scope: 'global' as const,
+                        name: botBinding.name,
+                        avatar: botBinding.avatar,
+                        ...(botBinding.mascot ? { mascot: botBinding.mascot } : {}),
+                        scopePath: botBinding.scopePath,
+                        delegatedBot: true,
+                        ...(botBinding.skillScope ? { skillScope: botBinding.skillScope } : {}),
+                        ...(botBinding.memoryEnabled !== undefined ? { memoryEnabled: botBinding.memoryEnabled } : {}),
+                    },
+                    allowDelegatedStewardBot: true,
+                    ...(botBinding.skillScope && botBinding.skillScope.mode !== 'inherit' ? { botSkillScope: botBinding.skillScope } : {}),
+                } : {}),
             });
             if (result.type !== 'success') throw new DelegationDeliveryError(result.type === 'error' ? result.errorMessage : 'The delegated working directory must already exist', result.type !== 'error' || result.notDispatched === true);
             return result.sessionId;
         },
+        ...(input.resolveBot ? { resolveBot: input.resolveBot } : {}),
+        ...(input.listDelegatableBots ? { listDelegatableBots: input.listDelegatableBots } : {}),
         async send(childId, prompt, localId, options) {
             let child: ReturnType<typeof ownedSession>;
             let parent: ReturnType<typeof ownedSession>;

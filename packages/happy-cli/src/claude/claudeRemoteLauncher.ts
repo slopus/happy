@@ -1,4 +1,5 @@
 import { nativeLaunchPolicy } from '@/daemon/appDelegation/nativeLaunchPolicy';
+import { getActiveBotSkillIsolationConfig } from '@/daemon/steward/botSkillIsolation';
 import { render } from "ink";
 import { Session } from "./session";
 import { MessageBuffer } from "@/ui/ink/messageBuffer";
@@ -98,6 +99,7 @@ export async function claudeRemoteLauncher(session: Session, onProcessorReady?: 
 
     async function doSwitch() {
         if (nativeLaunchPolicy()) throw new Error('Application sessions require the bound remote processor');
+        if (getActiveBotSkillIsolationConfig()) throw new Error('Skill-isolated Bot sessions require the bound remote processor');
         logger.debug('[remote]: doSwitch');
         if (!exitReason) {
             exitReason = 'switch';

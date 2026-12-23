@@ -1550,4 +1550,185 @@ describe('persistent delegation coordinator', () => {
         });
         expect(cleanupWorkspace).not.toHaveBeenCalled();
     });
+
+    it('delegates directly to an allowDelegation=true Steward Bot via botId, strips parent prompt when isolated, lists bots on v2, and fails closed otherwise', async () => {
+        const f = await fixture();
+        const isolatedBot = {
+            botId: 'writing-bot',
+            name: '硬隔离写作助手',
+            agent: 'antigravity' as const,
+            model: 'gemini-3-pro',
+            effort: 'high',
+            memoryEnabled: false,
+            allowDelegation: true,
+            skillScope: { mode: 'only' as const, allow: ['ego-browser'] },
+            scopePath: '/tmp/bots/writing-bot',
+            avatar: 'steward' as const,
+            mascot: 'creator' as const,
+            summary: '只装写作与浏览器技能',
+        };
+        f.deps.resolveBot = vi.fn(async (botId: string) => {
+            if (botId === 'writing-bot') return isolatedBot;
+            if (botId === 'disabled-bot') {
+                return { ...isolatedBot, botId: 'disabled-bot', allowDelegation: false };
+            }
+            if (botId === 'claude-bot') {
+                return { ...isolatedBot, botId: 'claude-bot', agent: 'claude' as const };
+            }
+            return null;
+        });
+        f.deps.listDelegatableBots = vi.fn(async () => ([{
+            botId: isolatedBot.botId,
+            name: isolatedBot.name,
+            summary: isolatedBot.summary,
+            agent: isolatedBot.agent,
+            model: isolatedBot.model,
+            effort: isolatedBot.effort,
+            memoryEnabled: isolatedBot.memoryEnabled,
+            skillScope: isolatedBot.skillScope,
+        }]));
+
+        // V4 roles-list with includeBots=true returns delegatable bots; V1/V2/V3/legacy-V4 omit bots.
+        const listedV4WithBots = await f.service.handle({
+            action: 'roles-list',
+            parentSessionId: f.parent.id,
+            protocolVersion: 4,
+            includeBots: true,
+        });
+        expect(listedV4WithBots.success).toBe(true);
+        expect(listedV4WithBots.bots).toHaveLength(1);
+        expect(listedV4WithBots.bots?.[0].botId).toBe('writing-bot');
+
+        const listedV2 = await f.service.handle({ action: 'roles-list', parentSessionId: f.parent.id, protocolVersion: 2 });
+        expect(listedV2.success).toBe(true);
+        expect(listedV2.bots).toBeUndefined();
+
+        const listedV4Legacy = await f.service.handle({ action: 'roles-list', parentSessionId: f.parent.id, protocolVersion: 4 });
+        expect(listedV4Legacy.success).toBe(true);
+        expect(listedV4Legacy.bots).toBeUndefined();
+
+        const listedV1 = await f.service.handle({ action: 'roles-list', parentSessionId: f.parent.id });
+        expect(listedV1.success).toBe(true);
+        expect(listedV1.bots).toBeUndefined();
+
+        // Fail closed when allowDelegation is false, agent is claude, or bot does not exist.
+        const blockedDisabled = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'req-bot-disabled',
+            intent: 'explicit',
+            botId: 'disabled-bot',
+            prompt: 'Run disabled bot',
+            wait: false,
+        });
+        expect(blockedDisabled.success).toBe(false);
+
+        const blockedClaude = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 3,
+            requestId: 'req-bot-claude',
+            intent: 'explicit',
+            botId: 'claude-bot',
+            prompt: 'Run claude bot',
+            wait: false,
+        });
+        expect(blockedClaude.success).toBe(false);
+        expect(blockedClaude.error).toMatch(/Claude/i);
+
+        // Allowed Antigravity isolated bot succeeds on protocolVersion 4, strips botId from published delegationV2 summaries,
+        // forwards botBinding to spawn, sets stripParentSystemPrompt=true, and re-validates policy on revision.
+        const started = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 4,
+            requestId: 'req-bot-start',
+            intent: 'explicit',
+            botId: 'writing-bot',
+            prompt: 'Write draft v1',
+            wait: false,
+        });
+        expect(started.success).toBe(true);
+        expect(started.task?.botId).toBe('writing-bot');
+        expect(started.task?.roleId).toBeUndefined();
+        expect(started.task?.agent).toBe('antigravity');
+
+        // Published delegationV2 summaries must stay strictly V2-compatible (no botId).
+        const lastPublishTasks = (f.deps.publish as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as Array<Record<string, unknown>> | undefined;
+        expect(lastPublishTasks?.some((t) => 'botId' in t)).toBe(false);
+
+        // V1 cancel on a botId task fails without mutating cancelRequested.
+        const v1Cancel = await f.service.handle({
+            action: 'cancel',
+            parentSessionId: f.parent.id,
+            taskId: started.task!.id,
+        });
+        expect(v1Cancel.success).toBe(false);
+
+        const firstSent = await f.nextSent(0);
+        expect(firstSent.options.stripParentSystemPrompt).toBe(true);
+        expect(f.deps.spawn).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({ agent: 'antigravity', model: 'gemini-3-pro', effort: 'high' }),
+            expect.anything(),
+            expect.objectContaining({
+                botBinding: expect.objectContaining({
+                    botId: 'writing-bot',
+                    scopePath: '/tmp/bots/writing-bot',
+                    memoryEnabled: false,
+                    skillScope: { mode: 'only', allow: ['ego-browser'] },
+                }),
+            }),
+        );
+
+        finish(firstSent, 'Draft v1 complete');
+        await vi.waitFor(async () => {
+            const read = await f.service.handle({
+                action: 'read',
+                parentSessionId: f.parent.id,
+                protocolVersion: 4,
+                taskId: started.task!.id,
+            });
+            expect(read.task?.status).toBe('completed');
+        });
+        const revised = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 4,
+            requestId: 'req-bot-revise',
+            intent: 'explicit',
+            taskId: started.task!.id,
+            prompt: 'Tighten intro',
+            wait: false,
+        });
+        expect(revised.success).toBe(true);
+        expect(revised.task?.botId).toBe('writing-bot');
+        const secondSent = await f.nextSent(1);
+        expect(secondSent.options.stripParentSystemPrompt).toBe(true);
+
+        // Revoking allowDelegation after v2 blocks any further taskId revision.
+        finish(secondSent, 'Draft v2 complete');
+        await vi.waitFor(async () => {
+            const read = await f.service.handle({
+                action: 'read',
+                parentSessionId: f.parent.id,
+                protocolVersion: 4,
+                taskId: started.task!.id,
+            });
+            expect(read.task?.status).toBe('completed');
+        });
+        isolatedBot.allowDelegation = false;
+        const blockedRevise = await f.service.handle({
+            action: 'start',
+            parentSessionId: f.parent.id,
+            protocolVersion: 4,
+            requestId: 'req-bot-revise-revoked',
+            intent: 'explicit',
+            taskId: started.task!.id,
+            prompt: 'Should fail after revocation',
+            wait: false,
+        });
+        expect(blockedRevise.success).toBe(false);
+    });
 });

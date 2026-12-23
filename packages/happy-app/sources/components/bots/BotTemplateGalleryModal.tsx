@@ -18,20 +18,27 @@ import {
     buildBlankStewardBotDefaults,
     listStewardBotTemplateCategories,
     listStewardBotTemplates,
+    normalizeStewardBotSkillScope,
     toLegacyStewardBotAvatar,
     type GoalAuthorAgent,
     type StewardBotMascot as StewardBotAvatarKind,
+    type StewardBotSkillScope,
     type StewardBotSpecialistTemplate,
     type StewardBotSummary,
     type StewardBotTemplateCategory,
 } from '@slopus/happy-wire';
 import { Text } from '@/components/StyledText';
+import { Switch } from '@/components/Switch';
 import { Typography } from '@/constants/Typography';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
+import { SettingsSelect } from '@/components/settings/SettingsSelect';
 import { machineCreateStewardBot } from '@/sync/ops';
+import { useAllMachines } from '@/sync/storage';
 import { getCurrentLanguage, t } from '@/text';
+import { BotSkillScopeEditor } from './BotSkillScopeEditor';
 import { STEWARD_BOT_SELECTABLE_AVATARS, StewardBotAvatar } from './StewardBotAvatar';
 import { getStewardBotDriverLabel, notifyStewardBotsChanged } from './stewardBotUtils';
+import { useStewardBotModelOptions } from './useStewardBotModelOptions';
 
 export interface BotTemplateGalleryModalProps {
     visible: boolean;
@@ -90,7 +97,27 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
     const [blankName, setBlankName] = React.useState('');
     const [blankAvatar, setBlankAvatar] = React.useState<StewardBotAvatarKind>(blankDefaults.mascot);
     const [blankAgent, setBlankAgent] = React.useState<GoalAuthorAgent>(blankDefaults.defaultAgent);
+    const [blankModel, setBlankModel] = React.useState('');
+    const [blankEffort, setBlankEffort] = React.useState('');
+    const [blankSkillScope, setBlankSkillScope] = React.useState<StewardBotSkillScope>({ mode: 'inherit', allow: [] });
+    const [blankMemoryEnabled, setBlankMemoryEnabled] = React.useState(true);
+    const [blankAllowDelegation, setBlankAllowDelegation] = React.useState(false);
     const [blankRoleNotes, setBlankRoleNotes] = React.useState('');
+
+    const machines = useAllMachines();
+    const machine = React.useMemo(
+        () => machines.find((item) => item.id === machineId) ?? null,
+        [machines, machineId],
+    );
+    const supportsSkillIsolation = Boolean(machine?.metadata?.stewardBotSkillIsolation === 1);
+
+    const blankModelCatalog = useStewardBotModelOptions({
+        agent: blankAgent,
+        machineId,
+        selectedModel: blankModel,
+        selectedEffort: blankEffort,
+        enabled: visible && blankMode,
+    });
 
     const [submittingId, setSubmittingId] = React.useState<string | null>(null);
     const [error, setError] = React.useState<string | null>(null);
@@ -117,6 +144,11 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
         setBlankName('');
         setBlankAvatar(blankDefaults.mascot);
         setBlankAgent(blankDefaults.defaultAgent);
+        setBlankModel('');
+        setBlankEffort('');
+        setBlankSkillScope({ mode: 'inherit', allow: [] });
+        setBlankMemoryEnabled(true);
+        setBlankAllowDelegation(false);
         setBlankRoleNotes('');
         setError(null);
         if (!submittingRef.current) {
@@ -124,7 +156,16 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
         }
     }, [visible, blankDefaults.mascot, blankDefaults.defaultAgent, templates]);
 
-    const hasUnsavedBlankEdits = blankMode && (blankName.trim().length > 0 || blankRoleNotes.trim().length > 0);
+    const hasUnsavedBlankEdits = blankMode && (
+        blankName.trim().length > 0
+        || blankRoleNotes.trim().length > 0
+        || blankModel.length > 0
+        || blankEffort.length > 0
+        || blankSkillScope.mode !== 'inherit'
+        || blankSkillScope.allow.length > 0
+        || !blankMemoryEnabled
+        || blankAllowDelegation
+    );
 
     const requestClose = React.useCallback((allowDiscard = true) => {
         if (submittingRef.current) return;
@@ -135,13 +176,15 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
     React.useEffect(() => {
         if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
         const onKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.isComposing) return;
             if (event.key === 'Escape') {
                 event.stopPropagation();
                 requestClose(false);
             }
         };
-        window.addEventListener('keydown', onKeyDown, true);
-        return () => window.removeEventListener('keydown', onKeyDown, true);
+        // Bubble phase so nested SettingsSelect popovers (capture phase) consume Escape first.
+        window.addEventListener('keydown', onKeyDown, false);
+        return () => window.removeEventListener('keydown', onKeyDown, false);
     }, [visible, requestClose]);
 
     const existingById = React.useMemo(() => {
@@ -239,12 +282,18 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
             const customSoul = trimmedNotes
                 ? `${blankDefaults.soul}\n\n${notesHeading}\n${trimmedNotes}`
                 : blankDefaults.soul;
+            const normalizedScope = normalizeStewardBotSkillScope(blankSkillScope);
             const res = await machineCreateStewardBot(targetMachineId, {
                 requestId: uuid(),
                 name: trimmedName,
                 avatar: toLegacyStewardBotAvatar(blankAvatar),
                 mascot: blankAvatar,
                 defaultAgent: blankAgent,
+                ...(blankModel.trim() ? { model: blankModel.trim() } : {}),
+                ...(blankEffort.trim() ? { effort: blankEffort.trim() } : {}),
+                memoryEnabled: blankMemoryEnabled,
+                allowDelegation: blankAgent === 'claude' ? false : blankAllowDelegation,
+                skillScope: normalizedScope,
                 soul: customSoul,
                 memory: blankDefaults.memory,
                 language,
@@ -267,12 +316,17 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
         }
     }, [
         blankAgent,
+        blankAllowDelegation,
         blankAvatar,
         blankDefaults.memory,
         blankDefaults.name,
         blankDefaults.soul,
+        blankEffort,
+        blankMemoryEnabled,
+        blankModel,
         blankName,
         blankRoleNotes,
+        blankSkillScope,
         language,
         machineId,
         onBotCreated,
@@ -360,7 +414,16 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
                                 key={option.id}
                                 accessibilityRole="button"
                                 accessibilityState={{ selected }}
-                                onPress={() => setBlankAgent(option.id)}
+                                onPress={() => {
+                                    if (blankAgent !== option.id) {
+                                        setBlankAgent(option.id);
+                                        setBlankModel('');
+                                        setBlankEffort('');
+                                        if (option.id === 'claude') {
+                                            setBlankAllowDelegation(false);
+                                        }
+                                    }
+                                }}
                                 testID={`steward-bot-blank-engine-${option.id}`}
                                 style={[
                                     styles.engineChip,
@@ -377,6 +440,125 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
                             </Pressable>
                         );
                     })}
+                </View>
+            </View>
+
+            <View style={styles.fieldBlock}>
+                <View style={styles.fieldLabelRow}>
+                    <Text style={styles.fieldLabel}>{t('stewardBot.modelLabel')} / {t('stewardBot.effortLabel')}</Text>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('stewardBot.refreshCatalog')}
+                        disabled={!blankModelCatalog.canRefresh || blankModelCatalog.loading || submittingId !== null}
+                        onPress={() => { void blankModelCatalog.refresh().catch(() => {}); }}
+                        testID="steward-bot-blank-model-refresh"
+                        style={({ pressed }) => [
+                            styles.inlineRefreshBtn,
+                            {
+                                backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent',
+                                opacity: (!blankModelCatalog.canRefresh || blankModelCatalog.loading || submittingId !== null) ? 0.45 : 1,
+                            },
+                        ]}
+                    >
+                        {blankModelCatalog.loading ? (
+                            <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                        ) : (
+                            <Ionicons name="refresh-outline" size={14} color={theme.colors.textSecondary} />
+                        )}
+                        <Text style={styles.inlineRefreshText}>{t('stewardBot.refreshCatalog')}</Text>
+                    </Pressable>
+                </View>
+                <View style={styles.selectPairRow}>
+                    <View style={styles.selectPairItem}>
+                        <Text style={styles.subFieldLabel}>{t('stewardBot.modelLabel')}</Text>
+                        <SettingsSelect
+                            value={blankModel}
+                            options={blankModelCatalog.modelOptions}
+                            displayLabel={blankModelCatalog.modelDisplayLabel}
+                            onChange={(nextModel) => {
+                                setBlankModel(nextModel);
+                                setBlankEffort('');
+                            }}
+                            accessibilityLabel={t('stewardBot.modelLabel')}
+                            title={t('stewardBot.modelLabel')}
+                            size="compact"
+                            align="left"
+                            maxTriggerWidth={280}
+                            disabled={submittingId !== null}
+                            testID="steward-bot-blank-model-select"
+                        />
+                    </View>
+                    <View style={styles.selectPairItem}>
+                        <Text style={styles.subFieldLabel}>{t('stewardBot.effortLabel')}</Text>
+                        <SettingsSelect
+                            value={blankEffort}
+                            options={blankModelCatalog.effortOptions}
+                            displayLabel={blankModelCatalog.effortDisplayLabel}
+                            onChange={setBlankEffort}
+                            accessibilityLabel={t('stewardBot.effortLabel')}
+                            title={t('stewardBot.effortLabel')}
+                            size="compact"
+                            align="left"
+                            maxTriggerWidth={200}
+                            disabled={submittingId !== null}
+                            testID="steward-bot-blank-effort-select"
+                        />
+                    </View>
+                </View>
+                {blankModelCatalog.loading && blankModelCatalog.modelOptions.length <= 1 ? (
+                    <Text style={styles.subFieldHint}>{t('stewardBot.modelCatalogLoading')}</Text>
+                ) : blankModelCatalog.error ? (
+                    <Text style={styles.subFieldHint}>{t('stewardBot.modelCatalogUnavailable')}</Text>
+                ) : null}
+            </View>
+
+            <BotSkillScopeEditor
+                machineId={machineId}
+                supportsSkillIsolation={supportsSkillIsolation}
+                value={blankSkillScope}
+                onChange={setBlankSkillScope}
+                disabled={submittingId !== null}
+                testIDPrefix="steward-bot-blank-skill-scope"
+            />
+
+            <View
+                style={[
+                    styles.toggleCard,
+                    {
+                        backgroundColor: theme.colors.surfaceHigh,
+                        borderColor: theme.colors.divider,
+                    },
+                ]}
+            >
+                <View style={styles.toggleRow}>
+                    <View style={styles.toggleMeta}>
+                        <Text style={styles.toggleTitle}>{t('stewardBot.memoryEnabledLabel')}</Text>
+                        <Text style={styles.subFieldHint}>
+                            {blankMemoryEnabled ? t('stewardBot.memoryEnabledHint') : t('stewardBot.memoryDisabledHint')}
+                        </Text>
+                    </View>
+                    <Switch
+                        value={blankMemoryEnabled}
+                        onValueChange={setBlankMemoryEnabled}
+                        disabled={submittingId !== null}
+                        testID="steward-bot-blank-memory-switch"
+                    />
+                </View>
+                <View style={[styles.toggleRow, styles.toggleRowBorder, { borderTopColor: theme.colors.divider }]}>
+                    <View style={styles.toggleMeta}>
+                        <Text style={styles.toggleTitle}>{t('stewardBot.allowDelegationLabel')}</Text>
+                        <Text style={styles.subFieldHint}>
+                            {blankAgent === 'claude'
+                                ? t('stewardBot.allowDelegationClaudeHint')
+                                : t('stewardBot.allowDelegationHint')}
+                        </Text>
+                    </View>
+                    <Switch
+                        value={blankAgent === 'claude' ? false : blankAllowDelegation}
+                        onValueChange={setBlankAllowDelegation}
+                        disabled={submittingId !== null || blankAgent === 'claude'}
+                        testID="steward-bot-blank-delegation-switch"
+                    />
                 </View>
             </View>
 
@@ -1229,6 +1411,72 @@ const stylesheet = StyleSheet.create((theme) => ({
     engineChipText: {
         fontSize: 12.5,
         color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    fieldLabelRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    inlineRefreshBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
+        borderRadius: 6,
+    },
+    inlineRefreshText: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    selectPairRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
+    },
+    selectPairItem: {
+        flex: 1,
+        minWidth: 160,
+        gap: 4,
+    },
+    subFieldLabel: {
+        fontSize: 11,
+        color: theme.colors.textSecondary,
+        ...Typography.default('semiBold'),
+    },
+    subFieldHint: {
+        fontSize: 11.5,
+        lineHeight: 16,
+        color: theme.colors.textSecondary,
+        ...Typography.default(),
+    },
+    toggleCard: {
+        borderRadius: 10,
+        borderWidth: StyleSheet.hairlineWidth,
+        paddingHorizontal: 11,
+        paddingVertical: 2,
+    },
+    toggleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        paddingVertical: 9,
+    },
+    toggleRowBorder: {
+        borderTopWidth: StyleSheet.hairlineWidth,
+    },
+    toggleMeta: {
+        flex: 1,
+        minWidth: 0,
+        gap: 2,
+    },
+    toggleTitle: {
+        fontSize: 12.5,
+        color: theme.colors.text,
         ...Typography.default('semiBold'),
     },
 }));

@@ -1,6 +1,7 @@
 import { nativeClaudeOptions } from '@/daemon/appDelegation/nativeProviderPolicy';
 import { nativeLaunchPolicy, nativeClaudeExecutable } from '@/daemon/appDelegation/nativeLaunchPolicy';
 import { restrictedClaudeEnv } from '@/daemon/appDelegation/restrictedClaude';
+import { consumeBotSkillIsolationConfig } from '@/daemon/steward/botSkillIsolation';
 /**
  * Query wrapper around official @anthropic-ai/claude-agent-sdk
  * Maps internal QueryOptions to official SDK Options
@@ -58,6 +59,14 @@ export function query(params: { prompt: QueryPrompt; options?: QueryOptions }): 
     const applicationPolicy = nativeLaunchPolicy();
     if (applicationPolicy) {
         Object.assign(sdkOptions, nativeClaudeOptions(applicationPolicy, nativeClaudeExecutable()));
+    } else {
+        const botSkillIsolation = consumeBotSkillIsolationConfig();
+        if (botSkillIsolation?.agent === 'claude') {
+            sdkOptions.settingSources = [];
+            if (botSkillIsolation.claudePluginDir) {
+                sdkOptions.plugins = [{ type: 'local', path: botSkillIsolation.claudePluginDir }];
+            }
+        }
     }
 
     // Map abort signal -> AbortController

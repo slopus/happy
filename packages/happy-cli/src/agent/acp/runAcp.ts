@@ -43,6 +43,7 @@ import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
 import { createDelegationRetireHandler, finishDelegationRetirement } from '@/daemon/delegation/journal';
 import { createDelegationPromptLifecycle } from '@/delegation/delegationPrompt';
 import { consumeStewardBotLaunchBinding, consumeStewardBotLaunchScope, createStewardBotPromptLifecycle } from '@/daemon/stewardBotContext';
+import { cleanupBotSkillIsolationDir, consumeBotSkillIsolationConfig } from '@/daemon/steward/botSkillIsolation';
 import { createGlobalPlaybookPromptLifecycle } from '@/daemon/globalPlaybook';
 import { createConversationPreparation } from '@/continuation/conversationPreparation';
 import type { RoleSaveObserver } from '@/delegation/roleSaveReceipt';
@@ -970,6 +971,11 @@ export async function runAcp(opts: {
   const verbose = opts.verbose === true;
   const stewardBotLaunchScope = consumeStewardBotLaunchScope();
   const stewardBotLaunchBinding = consumeStewardBotLaunchBinding();
+  const botSkillIsolation = consumeBotSkillIsolationConfig();
+  const botInitialModel = process.env.HAPPY_BOT_INITIAL_MODEL?.trim() || undefined;
+  const botInitialEffort = process.env.HAPPY_BOT_INITIAL_EFFORT?.trim() || undefined;
+  delete process.env.HAPPY_BOT_INITIAL_MODEL;
+  delete process.env.HAPPY_BOT_INITIAL_EFFORT;
   const sessionTag = randomUUID();
   connectionState.setBackend(opts.agentName);
 
@@ -1019,9 +1025,20 @@ export async function runAcp(opts: {
   const antigravityFullAccess = opts.agentName === 'antigravity'
     && !readOnlyLocked
     && (!scheduledPermissionCeiling || scheduledPermissionCeiling === 'bypassPermissions');
+  const isDelegatedBotChild = Boolean(
+    delegatedLaunch
+    && stewardBotLaunchScope
+    && stewardBotLaunchBinding?.delegatedBot === true,
+  );
   if (delegatedLaunch) {
     metadata.parentSessionId = delegatedLaunch.parentSessionId;
     metadata.delegatedTask = { taskId: delegatedLaunch.taskId, parentSessionId: delegatedLaunch.parentSessionId };
+    if (isDelegatedBotChild && stewardBotLaunchBinding && stewardBotLaunchScope) {
+      metadata.stewardBot = {
+        ...stewardBotLaunchBinding,
+        scopePath: stewardBotLaunchScope,
+      };
+    }
     if (readOnlyLocked) {
       metadata.acpPermissionMode = 'default';
       metadata.delegatedReadOnly = true;
@@ -1121,6 +1138,7 @@ export async function runAcp(opts: {
   });
   const stewardBotPrompt = createStewardBotPromptLifecycle({
     delegatedChild: isDelegatedAcpChild,
+    delegatedBot: isDelegatedBotChild,
     launchScopePath: stewardBotLaunchScope,
     sessionId: session.sessionId,
     getMetadata: () => session.getMetadata(),
@@ -1227,13 +1245,16 @@ export async function runAcp(opts: {
   };
 
   session.processorStarting?.();
+  const effectiveBackendArgs = opts.agentName === 'antigravity' && botSkillIsolation?.agent === 'antigravity' && botSkillIsolation.geminiDir
+    ? [...opts.args, '--gemini-dir', botSkillIsolation.geminiDir, '--include-default-customizations=false']
+    : opts.args;
   const backend = new AcpBackend({
     agentName: opts.agentName,
     cwd: process.cwd(),
     command: opts.agentName === 'antigravity' && opts.command === 'agy'
       ? await resolveExecutable('agy', process.env.PATH, [join(homedir(), '.local/bin/agy')]) ?? 'agy'
       : opts.command,
-    args: opts.args,
+    args: effectiveBackendArgs,
     mcpServers,
     permissionHandler,
     transportHandler: new DefaultTransport(opts.agentName),
@@ -2136,7 +2157,39 @@ export async function runAcp(opts: {
         publishPermissionPolicy(true);
       }
       updateBackendReady();
-      if (independent) await reportSessionStarted(await prepareIndependent());
+      if (independent) {
+        await reportSessionStarted(await prepareIndependent());
+      } else if (!delegatedLaunch && opts.agentName === 'antigravity' && (botInitialModel || botInitialEffort)) {
+        const waitInitialReady = async (promise: Promise<void>) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              promise,
+              new Promise<void>((resolveWait) => {
+                timer = setTimeout(resolveWait, 10_000);
+              }),
+            ]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        };
+        try {
+          if (!modelSelector && !legacyModels) {
+            await waitInitialReady(backendReady);
+          }
+          if (!configOptionsReceived && (botInitialEffort || !modelSelector)) {
+            await waitInitialReady(configOptionsReady);
+          }
+          await serializeConfig(async () => {
+            if (botInitialModel) await switchModelIfRequested(botInitialModel);
+            if (botInitialEffort) await switchEffortIfRequested(botInitialEffort);
+          });
+          const readActiveModel = () => modelSelector?.currentCode ?? legacyModels?.currentModelId ?? currentModel;
+          currentModel = readActiveModel();
+        } catch (error) {
+          logger.debug('[antigravity] Failed to apply Bot initial model/effort:', error);
+        }
+      }
     } catch (error) {
       if (independent) await reportSessionStarted(selectionError(error));
       await session.failScheduledProcessorStartup?.().catch(() => {});
@@ -2539,6 +2592,7 @@ export async function runAcp(opts: {
         { name: 'session-death', run: () => session.sendSessionDeath() },
         { name: 'outbox', run: () => session.flush() },
         { name: 'session', run: () => session.close() },
+        { name: 'skill-isolation', run: () => cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir) },
       ], (step, error) => logger.debug(`[${opts.agentName}] Delegation retirement ${step} failed`, error));
       return process.exit(succeeded ? 0 : 1);
     }
@@ -2548,6 +2602,7 @@ export async function runAcp(opts: {
       // Failure to confirm a child exit must not strand the failed turn in the outbox.
       logger.debug(`[${opts.agentName}] Failed to dispose ACP backend:`, error);
     }
+    await cleanupBotSkillIsolationDir(botSkillIsolation?.isolationDir).catch(() => undefined);
 
     try {
       happyServer.stop();

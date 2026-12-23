@@ -7,14 +7,17 @@ import {
 export function projectDelegationSnapshotV1(roles: DelegationRole[], tasks: DelegatedTaskSummary[]) {
     return {
         roles: roles.filter(role => role.model !== undefined).map(role => DelegationRoleV1Schema.parse(role)),
-        tasks: tasks.filter(task => task.roleId !== undefined && task.model !== undefined).map(task => DelegatedTaskSummaryV1Schema.parse(task)),
+        tasks: tasks
+            .filter(task => task.roleId !== undefined && task.model !== undefined && task.botId === undefined)
+            .map(({ botId: _botId, ...task }) => DelegatedTaskSummaryV1Schema.parse(task)),
     };
 }
 
 export function projectDelegationResponseV3(response: DelegationResponse): DelegationResponse {
-    const { errorCode: _errorCode, decisionGateId: _gateId, nextAction: _nextAction, ...rest } = response;
+    const { errorCode: _errorCode, decisionGateId: _gateId, nextAction: _nextAction, bots: _bots, ...rest } = response;
     if (!rest.task) return rest;
     const {
+        botId: _botId,
         budget: _budget,
         effectiveMaxVersions: _maxVersions,
         verdict: _verdict,

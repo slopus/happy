@@ -679,6 +679,32 @@ export async function machineWriteStewardBotConfig(
     }
 }
 
+export async function machineStewardBotSkillCatalog(
+    machineId: string,
+    input: import('@slopus/happy-wire').StewardBotSkillCatalogRequest = {},
+): Promise<import('@slopus/happy-wire').StewardBotSkillCatalogResponse> {
+    const { StewardBotSkillCatalogResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').StewardBotSkillCatalogRequest>(
+            machineId,
+            'stewardBotSkillCatalog',
+            input,
+            { timeoutMs: 20_000 },
+        );
+        const parsed = StewardBotSkillCatalogResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Invalid steward bot skill catalog response';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to load Steward Bot skill catalog',
+        };
+    }
+}
+
 export async function machineReadSessionAutoResumeConfig(
     machineId: string,
 ): Promise<import('@slopus/happy-wire').SessionAutoResumeConfigReadResponse> {

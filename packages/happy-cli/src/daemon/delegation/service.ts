@@ -8,9 +8,10 @@ import {
     type DelegatedTaskStatus, type DelegatedTaskSummary, type AgentRolesInput, type MachineDelegationRolesRequest,
     type DelegatedTaskWorkspace, type DelegatedTaskAttachedHistory, type DelegationWorkspaceIsolation, type PortableContextArchive,
     type DelegatedTaskBudget, type DelegatedDecisionGate, type DelegatedDiffStats, type DelegationErrorCode,
-    type DelegationTaskGovernanceSummary, type ReviewVerdict, type DelegationBatchSummary,
+    type DelegationTaskGovernanceSummary, type ReviewVerdict, type DelegationBatchSummary, type DelegatableBotSummary,
 } from '@slopus/happy-wire';
-import { createDelegationStore, delegationInputHash, publicDelegationVersion, type StoredDelegationTask, type StoredDelegationVersion } from './store';
+import type { ResolvedDelegatableBot } from '@/daemon/steward/globalBotService';
+import { createDelegationStore, delegationInputHash, publicDelegationVersion, type StoredDelegatedBotBinding, type StoredDelegationTask, type StoredDelegationVersion } from './store';
 import { DELEGATION_REPORTER_ENV, DELEGATION_RESULT_TEXT_LIMIT, delegationLocalId, readDelegationReport, readDelegationReports, writeDelegationBinding,
     type DelegationJournalReport, type DelegationMessageBinding } from './journal';
 import type { FrozenParentAuthority, PreparedDelegatedHistory } from './portableHistory';
@@ -77,8 +78,17 @@ export interface DelegationDependencies {
         parent: DelegationParent,
         role: DelegationRole,
         environment: Record<string, string>,
-        options?: { directory?: string; workspace?: DelegatedTaskWorkspace; expectBranch?: boolean; readOnly?: boolean; stewardBinding?: StoredDelegationTask['stewardBinding'] },
+        options?: {
+            directory?: string;
+            workspace?: DelegatedTaskWorkspace;
+            expectBranch?: boolean;
+            readOnly?: boolean;
+            stewardBinding?: StoredDelegationTask['stewardBinding'];
+            botBinding?: StoredDelegatedBotBinding;
+        },
     ): Promise<string | { sessionId: string; model?: string; effort?: string }>;
+    resolveBot?(botId: string): Promise<ResolvedDelegatableBot | null>;
+    listDelegatableBots?(): Promise<DelegatableBotSummary[]>;
     send(childSessionId: string, prompt: string, localId: string, options: DelegationSendOptions): Promise<void | { model: string; effort?: string }>;
     cancel(childSessionId: string, expectedTurnId?: string, binding?: DelegationMessageBinding): Promise<void | { queuedCancelled?: boolean }>;
     retire(childSessionId: string, binding: DelegationMessageBinding, expectedTurnId?: string): Promise<void | { archived: true }>;
@@ -227,7 +237,10 @@ export async function createDelegationService(options: {
         const effectiveMaxVersions = effectiveDelegatedTaskMaxVersions(budget);
         return DelegatedTaskSchema.parse({
             id: task.id, parentSessionId: task.parentSessionId, childSessionId: version.childSessionId,
-            title: task.title, roleId: task.temporaryRoute ? undefined : task.role.id, roleName: task.role.name, agent: task.role.agent,
+            title: task.title,
+            roleId: task.temporaryRoute || task.botId ? undefined : task.role.id,
+            ...(task.botId ? { botId: task.botId } : {}),
+            roleName: task.role.name, agent: task.role.agent,
             model: task.role.model, effort: task.role.effort, version: version.version,
             status: version.status, startedAt: version.startedAt, updatedAt: version.updatedAt,
             finishedAt: version.finishedAt, error: version.error, resultAvailable: Boolean(version.result),
@@ -261,6 +274,8 @@ export async function createDelegationService(options: {
                 workspace: _workspace, attachedHistory: _attachedHistory,
                 budget: _budget, effectiveMaxVersions: _maxVersions, verdict: _verdict,
                 diffStats: _diffStats, decisionGate: _gate, gateHistory: _gateHistory,
+                // Keep session.metadata.delegationV2.tasks strictly V2-compatible with older shipped apps.
+                botId: _botId,
                 ...summary
             } = publicView(task);
             return summary;
@@ -1019,11 +1034,17 @@ export async function createDelegationService(options: {
                         workspace: task.workspace,
                         expectBranch: !task.workspace.detached,
                         ...(task.stewardBinding ? { stewardBinding: task.stewardBinding } : {}),
+                        ...(task.botBinding ? { botBinding: clone(task.botBinding) } : {}),
                         ...(task.forceReadOnly ? { readOnly: true } : {}),
                     })
                     : await deps.spawn(parent, clone(task.role), { [DELEGATION_REPORTER_ENV]: JSON.stringify(descriptor) },
-                        task.stewardBinding ? { stewardBinding: task.stewardBinding, readOnly: task.forceReadOnly }
-                            : task.forceReadOnly ? { readOnly: true } : undefined);
+                        (task.stewardBinding || task.botBinding || task.forceReadOnly)
+                            ? {
+                                ...(task.stewardBinding ? { stewardBinding: task.stewardBinding } : {}),
+                                ...(task.botBinding ? { botBinding: clone(task.botBinding) } : {}),
+                                ...(task.forceReadOnly ? { readOnly: true } : {}),
+                            }
+                            : undefined);
                 await serialize(() => {
                     if (disposed) throw new DelegationDeliveryError('Delegation coordinator is stopping');
                     version.childSessionId = typeof spawned === 'string' ? spawned : spawned.sessionId;
@@ -1099,7 +1120,7 @@ export async function createDelegationService(options: {
         }
     }
     async function start(request: StartRequest, parent: DelegationParent, context?: { appendSystemPrompt?: string }): Promise<{ task: StoredDelegationTask; version: number }> {
-        const inputHash = delegationInputHash({ roleId: request.roleId, taskId: request.taskId, title: request.title, prompt: request.prompt, context: request.context,
+        const inputHash = delegationInputHash({ roleId: request.roleId, ...(request.botId ? { botId: request.botId } : {}), taskId: request.taskId, title: request.title, prompt: request.prompt, context: request.context,
             ...(request.steward ? { steward: request.steward } : {}),
             ...(request.route ? { route: request.route } : {}), ...(request.intent ? { intent: request.intent } : {}),
             ...(request.attachParentHistory !== undefined ? { attachParentHistory: request.attachParentHistory } : {}),
@@ -1136,13 +1157,13 @@ export async function createDelegationService(options: {
                 if (existing) {
                     if (existing.inputHash !== inputHash) throw new Error('requestId was already used for a different delegation');
                     const task = getTask(parent.id, existing.taskId);
-                    if (protocolVersion < 2 && (task.temporaryRoute || !task.role.model)) throw new Error('This task requires delegation protocolVersion 2');
+                    if (protocolVersion < 2 && (task.temporaryRoute || task.botId || !task.role.model)) throw new Error('This task requires delegation protocolVersion 2');
                     return { result: { task, version: existing.version, dispatch: false, reusedChild: false } };
                 }
                 // Intent is the caller/model's explicit classification, not a separately collected human approval.
                 // Omission is retained only for legacy roleId/taskId requests; new MCP callers must provide it.
                 if (request.route && request.intent !== 'explicit') throw new Error('A temporary route requires explicit delegation intent');
-                if (request.intent === 'automatic' && !request.roleId) throw new Error('Automatic delegation requires a saved role');
+                if (request.intent === 'automatic' && !request.roleId && !request.botId) throw new Error('Automatic delegation requires a saved role or delegatable bot');
                 if (request.route && protocolVersion < 2) throw new Error('Temporary routes require delegation protocolVersion 2');
                 if (request.route && !parent.delegationRoutes) throw new Error('Temporary routes require an updated parent worker');
                 if (request.pinnedItemIds?.length && !request.attachParentHistory) throw new Error('pinnedItemIds requires attachParentHistory: true');
@@ -1158,7 +1179,37 @@ export async function createDelegationService(options: {
                 if (request.taskId) {
                     task = getTask(parent.id, request.taskId);
                     if (task.batchId) throw new Error('Blind review batch tasks cannot be revised directly; use delegation_batch or start a new batch');
-                    if (protocolVersion < 2 && (task.temporaryRoute || !task.role.model)) throw new Error('This task requires delegation protocolVersion 2');
+                    if (protocolVersion < 2 && (task.temporaryRoute || task.botId || !task.role.model)) throw new Error('This task requires delegation protocolVersion 2');
+                    let botPolicyChanged = false;
+                    if (task.botId) {
+                        if (!deps.resolveBot) throw new Error('Bot delegation is not enabled on this daemon');
+                        const freshBot = await deps.resolveBot(task.botId);
+                        if (!freshBot) throw new Error(`Steward Bot "${task.botId}" was not found`);
+                        if (!freshBot.allowDelegation) {
+                            throw new Error(`Parent session delegation is disabled for Bot "${freshBot.name}". Enable "Allow parent session delegation" in Bot settings first.`);
+                        }
+                        if (freshBot.agent !== 'codex' && freshBot.agent !== 'antigravity') {
+                            throw new Error(`Delegation via delegate_task(botId) currently supports Antigravity and Codex bots; open Claude Bot "${freshBot.name}" directly instead.`);
+                        }
+                        if (freshBot.agent !== task.role.agent) {
+                            throw new Error(`Steward Bot "${freshBot.name}" changed execution engine (${task.role.agent} -> ${freshBot.agent}); start a new delegate_task(botId) instead of revising this task.`);
+                        }
+                        const prevBinding = task.botBinding;
+                        const nextBinding: StoredDelegatedBotBinding = {
+                            botId: freshBot.botId,
+                            name: freshBot.name,
+                            scopePath: freshBot.scopePath,
+                            avatar: freshBot.avatar,
+                            ...(freshBot.mascot ? { mascot: freshBot.mascot } : {}),
+                            memoryEnabled: freshBot.memoryEnabled,
+                            skillScope: freshBot.skillScope,
+                        };
+                        if (JSON.stringify(prevBinding ?? null) !== JSON.stringify(nextBinding)) {
+                            botPolicyChanged = true;
+                            task.botBinding = nextBinding;
+                            task.stripParentSystemPrompt = freshBot.skillScope.mode !== 'inherit';
+                        }
+                    }
                     const previousVersion = latest(task);
                     if (!final(previousVersion.status)) throw new Error('Wait for this task to finish or confirm its cancellation before revising it');
                     const budget = resolveBudget(task);
@@ -1202,6 +1253,7 @@ export async function createDelegationService(options: {
                     // worker in the same bound workspace so the new snapshot is mounted and verified cleanly.
                     if (
                         prevChildId
+                        && !botPolicyChanged
                         && request.attachParentHistory !== true
                         && previousVersion.status === 'completed'
                         && previousVersion.phase === 'sent'
@@ -1232,9 +1284,23 @@ export async function createDelegationService(options: {
                 } else {
                     const savedRole = request.roleId ? roles.get(request.roleId) : undefined;
                     if (request.roleId && !savedRole) throw new Error('Delegation role was not found');
+                    let resolvedBot: ResolvedDelegatableBot | null = null;
+                    if (request.botId) {
+                        if (!deps.resolveBot) throw new Error('Bot delegation is not enabled on this daemon');
+                        resolvedBot = await deps.resolveBot(request.botId);
+                        if (!resolvedBot) throw new Error(`Steward Bot "${request.botId}" was not found`);
+                        if (!resolvedBot.allowDelegation) {
+                            throw new Error(`Parent session delegation is disabled for Bot "${resolvedBot.name}". Enable "Allow parent session delegation" in Bot settings first.`);
+                        }
+                        if (resolvedBot.agent !== 'codex' && resolvedBot.agent !== 'antigravity') {
+                            throw new Error(`Delegation via delegate_task(botId) currently supports Antigravity and Codex bots; open Claude Bot "${resolvedBot.name}" directly instead.`);
+                        }
+                        if (protocolVersion < 2) throw new Error('Bot delegation requires delegation protocolVersion 2');
+                        if (!resolvedBot.model && !parent.delegationRoutes) throw new Error('Native-default bots require an updated parent worker');
+                    }
                     if (savedRole && !savedRole.model && protocolVersion < 2) throw new Error('Native-default roles require delegation protocolVersion 2');
                     if (savedRole && !savedRole.model && !parent.delegationRoutes) throw new Error('Native-default roles require an updated parent worker');
-                    if (request.intent === 'automatic' && !savedRole?.autoDelegate) throw new Error('Automatic delegation is disabled for this role');
+                    if (request.intent === 'automatic' && !resolvedBot && !savedRole?.autoDelegate) throw new Error('Automatic delegation is disabled for this role');
                     if (tasks.size >= 1000) throw new Error('Delegation task limit reached');
                     let reusedWorkspace: DelegatedTaskWorkspace | undefined;
                     if (request.reuseWorkspaceFromTaskId) {
@@ -1264,11 +1330,36 @@ export async function createDelegationService(options: {
                         };
                     }
                     const taskId = randomUUID(), now = Date.now();
-                    const role: DelegationRole = savedRole ? clone(savedRole) : {
-                        id: `temporary-${taskId}`, name: request.title?.slice(0, 100) ?? 'Temporary delegation',
-                        description: 'One-off task route. Follow only the supplied task requirements and context.',
-                        ...request.route!, autoDelegate: false, createdAt: now, updatedAt: now,
-                    };
+                    const role: DelegationRole = savedRole
+                        ? clone(savedRole)
+                        : resolvedBot
+                            ? {
+                                id: `bot-${resolvedBot.botId}`,
+                                name: resolvedBot.name.slice(0, 100),
+                                description: `Delegated specialist Bot "${resolvedBot.name}". Follow your configured SOUL.md and mounted skills.`,
+                                agent: resolvedBot.agent as 'codex' | 'antigravity',
+                                ...(resolvedBot.model ? { model: resolvedBot.model } : {}),
+                                ...(resolvedBot.effort ? { effort: resolvedBot.effort } : {}),
+                                autoDelegate: false,
+                                createdAt: now,
+                                updatedAt: now,
+                            }
+                            : {
+                                id: `temporary-${taskId}`, name: request.title?.slice(0, 100) ?? 'Temporary delegation',
+                                description: 'One-off task route. Follow only the supplied task requirements and context.',
+                                ...request.route!, autoDelegate: false, createdAt: now, updatedAt: now,
+                            };
+                    const botBinding: StoredDelegatedBotBinding | undefined = resolvedBot
+                        ? {
+                            botId: resolvedBot.botId,
+                            scopePath: resolvedBot.scopePath,
+                            name: resolvedBot.name,
+                            avatar: resolvedBot.avatar,
+                            ...(resolvedBot.mascot ? { mascot: resolvedBot.mascot } : {}),
+                            skillScope: resolvedBot.skillScope,
+                            memoryEnabled: resolvedBot.memoryEnabled,
+                        }
+                        : undefined;
                     const budget: DelegatedTaskBudget = {
                         maxRevisions: request.maxRevisions ?? DELEGATION_DEFAULT_MAX_REVISIONS,
                         approvedExtraRevisions: 0,
@@ -1280,6 +1371,11 @@ export async function createDelegationService(options: {
                             forceReadOnly: request.steward.work === 'review',
                         } : {}),
                         role, ...(request.route ? { temporaryRoute: true } : {}),
+                        ...(resolvedBot ? {
+                            botId: resolvedBot.botId,
+                            botBinding,
+                            ...(resolvedBot.skillScope.mode !== 'inherit' ? { stripParentSystemPrompt: true } : {}),
+                        } : {}),
                         ...(request.workspaceIsolation ? { workspaceIsolation: request.workspaceIsolation } : {}),
                         ...(reusedWorkspace ? { workspace: reusedWorkspace, workspaceCreatedByTask: false } : {}),
                         budget,
@@ -1670,7 +1766,15 @@ export async function createDelegationService(options: {
                 const respond = respondForVersion;
                 if (protocolVersion < 2 && (request.action === 'roles-create' || request.action === 'roles-update'
                     || (request.action === 'roles-save' && !request.role.model))) throw new Error('This role operation requires delegation protocolVersion 2 or machine role settings');
-                if (request.action === 'roles-list') { publish(parent.id); return respond(await roleAction({ action: 'list' })); }
+                if (request.action === 'roles-list') {
+                    publish(parent.id);
+                    const res = await roleAction({ action: 'list' });
+                    if (res.success && protocolVersion >= 4 && request.includeBots === true && deps.listDelegatableBots) {
+                        const bots = await deps.listDelegatableBots().catch(() => []);
+                        if (bots.length > 0) return respond({ ...res, bots });
+                    }
+                    return respond(res);
+                }
                 if (request.action === 'roles-create') return respond(await roleAction({ action: 'create', role: request.role }));
                 if (request.action === 'roles-update') return respond(await roleAction({ action: 'update', roleId: request.roleId, patch: request.patch }));
                 if (request.action === 'roles-save') return respond(await roleAction({ action: 'save', role: request.role }));
@@ -1745,7 +1849,7 @@ export async function createDelegationService(options: {
                 if (request.action === 'cancel' && task.batchId) {
                     throw new Error('Blind review batch tasks cannot be cancelled directly; use delegation_batch(action="cancel")');
                 }
-                if (request.action === 'cancel' && protocolVersion < 2 && (task.temporaryRoute || !task.role.model)) {
+                if (request.action === 'cancel' && protocolVersion < 2 && (task.temporaryRoute || task.botId || !task.role.model)) {
                     throw new Error('This task requires delegation protocolVersion 2');
                 }
                 // An explicit read is a one-shot recovery path if a watcher event was lost.

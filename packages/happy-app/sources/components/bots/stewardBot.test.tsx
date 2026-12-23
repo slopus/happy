@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
     archiveSession: vi.fn(),
     readConfig: vi.fn(),
     writeConfig: vi.fn(),
+    skillCatalog: vi.fn(),
     readThreadContext: vi.fn(),
     writeThreadContext: vi.fn(),
     loadGoalProjects: vi.fn(),
@@ -79,6 +80,20 @@ vi.mock('@/hooks/useNavigateToSession', () => ({
     useNavigateToSession: () => mocks.navigateToSession,
 }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
+vi.mock('@/components/Switch', () => ({ Switch: 'Switch' }));
+vi.mock('@/components/settings/SettingsSelect', () => ({ SettingsSelect: 'SettingsSelect' }));
+vi.mock('@/hooks/useAntigravityModelCatalog', () => ({
+    useAntigravityModelCatalog: () => ({ catalog: null, verified: false, loading: false, error: false, refresh: vi.fn(async () => {}), ensureFresh: vi.fn(async () => {}) }),
+}));
+vi.mock('@/hooks/useCodexModelCatalog', () => ({
+    useCodexModelCatalog: () => ({ catalog: null, loading: false, error: false, fresh: false, refresh: vi.fn(async () => {}) }),
+}));
+vi.mock('@/hooks/useClaudeModelCatalog', () => ({
+    useClaudeModelCatalog: () => ({ catalog: null, loading: false, error: false, refresh: vi.fn(async () => {}) }),
+}));
+vi.mock('@/hooks/useCodexAccounts', () => ({
+    useCodexAccounts: () => ({ profiles: [], bindings: [], migration: 'none', loading: false, busy: false, error: null }),
+}));
 vi.mock('@/components/mascots', () => ({
     getMascotImage: (id: string) => ({ uri: `mascot://${id}` }),
     getStewardMascotImage: () => ({ uri: 'mascot://paws-steward' }),
@@ -103,6 +118,7 @@ vi.mock('@/sync/ops', () => ({
     sessionArchive: (...args: any[]) => mocks.archiveSession(...args),
     machineReadStewardBotConfig: (...args: any[]) => mocks.readConfig(...args),
     machineWriteStewardBotConfig: (...args: any[]) => mocks.writeConfig(...args),
+    machineStewardBotSkillCatalog: (...args: any[]) => mocks.skillCatalog(...args),
     machineReadStewardBotThreadContext: (...args: any[]) => mocks.readThreadContext(...args),
     machineWriteStewardBotThreadContext: (...args: any[]) => mocks.writeThreadContext(...args),
     machineReadGoalStewardConfig: vi.fn(),

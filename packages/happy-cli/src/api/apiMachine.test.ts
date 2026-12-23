@@ -1010,4 +1010,57 @@ describe('ApiMachineClient socket reconnection', () => {
             client.shutdown();
         }
     });
+
+    it('registers stewardBotSkillCatalog RPC and advertises stewardBotSkillIsolation capability when stewardBots are wired', async () => {
+        const machine = makeMachine();
+        machine.metadataVersion = 2;
+        const sent: Array<{ metadata: Record<string, unknown> }> = [];
+        mockSocket.emitWithAck.mockImplementation(async (event: string, payload: { expectedVersion: number; metadata: string }) => {
+            if (event === 'machine-update-metadata') {
+                sent.push({
+                    metadata: decrypt(machine.encryptionKey, machine.encryptionVariant, decodeBase64(payload.metadata)) as Record<string, unknown>,
+                });
+                return { result: 'success', version: 3, metadata: payload.metadata };
+            }
+            return { result: 'success' };
+        });
+        const skillCatalog = vi.fn(async () => ({ success: true as const, skills: [], totalSkills: 0 }));
+        const client = new ApiMachineClient('fake-token', machine);
+        vi.spyOn(client, 'updateDaemonState').mockResolvedValue(undefined);
+        client.setRPCHandlers({
+            spawnSession: vi.fn(),
+            stopSession: vi.fn(),
+            requestShutdown: vi.fn(),
+            stewardBots: {
+                botsRoot: '/tmp/bots',
+                list: vi.fn(),
+                create: vi.fn(),
+                delete: vi.fn(),
+                configRead: vi.fn(),
+                configWrite: vi.fn(),
+                launch: vi.fn(),
+                skillCatalog,
+                threadContextRead: vi.fn(),
+                threadContextWrite: vi.fn(),
+                authorizeBotScope: vi.fn(),
+                resolveDelegatableBot: vi.fn(),
+                listDelegatableBots: vi.fn(),
+            },
+        });
+        client.connect();
+        try {
+            emitSocketEvent('connect');
+            await vi.waitFor(() => expect(sent).toHaveLength(1));
+            expect(sent[0].metadata).toMatchObject({
+                stewardBots: 1,
+                stewardBotSkillIsolation: 1,
+            });
+            const handler = rpcHandlers.get('stewardBotSkillCatalog');
+            expect(handler).toBeTypeOf('function');
+            await expect(handler!({})).resolves.toEqual({ success: true, skills: [], totalSkills: 0 });
+            expect(skillCatalog).toHaveBeenCalledTimes(1);
+        } finally {
+            client.shutdown();
+        }
+    });
 });

@@ -11,12 +11,15 @@ import {
     StewardBotIdSchema,
     StewardBotLaunchRequestSchema,
     StewardBotListRequestSchema,
+    StewardBotSkillCatalogRequestSchema,
     StewardBotThreadContextReadRequestSchema,
     StewardBotThreadContextWriteRequestSchema,
     buildBlankStewardBotDefaults,
     buildGlobalStewardSeedDefaults,
     getStewardBotTemplate,
+    normalizeStewardBotSkillScope,
     toLegacyStewardBotAvatar,
+    type DelegatableBotSummary,
     type GoalProjectStewardConfigData,
     type StewardBotConfigData,
     type StewardBotConfigResponse,
@@ -26,9 +29,12 @@ import {
     type StewardBotHandoffSnapshot,
     type StewardBotLaunchResponse,
     type StewardBotListResponse,
+    type StewardBotSkillCatalogResponse,
+    type StewardBotSkillScope,
     type StewardBotSummary,
     type StewardBotThreadContextResponse,
 } from '@slopus/happy-wire';
+import { scanLocalSkillCatalog } from './botSkillIsolation';
 import {
     StewardBotAlreadyExistsError,
     ensureStewardBotInitialized,
@@ -64,6 +70,21 @@ export interface GlobalStewardBotServiceOptions {
     mountHandoffHistory?: (input: { sourceSessionId: string; targetSessionId: string }) => Promise<StewardBotHandoffSnapshot>;
 }
 
+export interface ResolvedDelegatableBot {
+    botId: string;
+    name: string;
+    agent: 'codex' | 'antigravity' | 'claude';
+    model?: string;
+    effort?: string;
+    memoryEnabled: boolean;
+    allowDelegation: boolean;
+    skillScope: StewardBotSkillScope;
+    scopePath: string;
+    avatar: StewardBotSummary['avatar'];
+    mascot?: StewardBotSummary['mascot'];
+    summary: string;
+}
+
 export interface GlobalStewardBotService {
     readonly botsRoot: string;
     list(raw: unknown): Promise<StewardBotListResponse>;
@@ -72,9 +93,12 @@ export interface GlobalStewardBotService {
     configRead(raw: unknown): Promise<StewardBotConfigResponse>;
     configWrite(raw: unknown): Promise<StewardBotConfigResponse>;
     launch(raw: unknown): Promise<StewardBotLaunchResponse>;
+    skillCatalog(raw?: unknown): Promise<StewardBotSkillCatalogResponse>;
     threadContextRead(raw: unknown): Promise<StewardBotThreadContextResponse>;
     threadContextWrite(raw: unknown): Promise<StewardBotThreadContextResponse>;
-    authorizeBotScope(botId: string): Promise<{ scopePath: string; name: string; avatar: StewardBotSummary['avatar'] } | null>;
+    authorizeBotScope(botId: string): Promise<{ scopePath: string; name: string; avatar: StewardBotSummary['avatar']; mascot?: StewardBotSummary['mascot']; skillScope?: StewardBotSkillScope; memoryEnabled?: boolean } | null>;
+    resolveDelegatableBot(botId: string): Promise<ResolvedDelegatableBot | null>;
+    listDelegatableBots(): Promise<DelegatableBotSummary[]>;
 }
 
 const BOTS_ROOT_CREATE_LOCK_DIR = '.steward-bots-create.lock';
@@ -172,6 +196,11 @@ function toSummary(botId: string, data: GoalProjectStewardConfigData): StewardBo
         mascot: resolvedMascot,
         templateId: data.profile.templateId,
         defaultAgent: data.profile.defaultAgent,
+        ...(data.profile.model ? { model: data.profile.model } : {}),
+        ...(data.profile.effort ? { effort: data.profile.effort } : {}),
+        ...(data.profile.memoryEnabled !== undefined ? { memoryEnabled: data.profile.memoryEnabled } : {}),
+        ...(data.profile.allowDelegation !== undefined ? { allowDelegation: data.profile.allowDelegation } : {}),
+        ...(data.profile.skillScope ? { skillScope: data.profile.skillScope } : {}),
         scopePath: data.scopePath,
         ...(data.profile.engineeringPath ? { engineeringPath: data.profile.engineeringPath } : {}),
         proactivePush: data.profile.proactivePush,
@@ -346,13 +375,93 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
             try {
                 const config = await readStewardBotConfig(scopePath, buildFallbackMeta(parsedId.data));
                 if (!config.initialized) return null;
+                const resolvedMascot = config.profile.mascot ?? config.profile.avatar ?? (parsedId.data === GLOBAL_STEWARD_BOT_ID ? 'steward' : 'project');
                 return {
                     scopePath,
                     name: config.profile.name,
-                    avatar: config.profile.avatar ?? (parsedId.data === GLOBAL_STEWARD_BOT_ID ? 'steward' : 'project'),
+                    avatar: toLegacyStewardBotAvatar(resolvedMascot),
+                    mascot: resolvedMascot,
+                    ...(config.profile.skillScope ? { skillScope: config.profile.skillScope } : {}),
+                    ...(config.profile.memoryEnabled !== undefined ? { memoryEnabled: config.profile.memoryEnabled } : {}),
                 };
             } catch {
                 return null;
+            }
+        },
+
+        async resolveDelegatableBot(botId: string): Promise<ResolvedDelegatableBot | null> {
+            const parsedId = StewardBotIdSchema.safeParse(botId);
+            if (!parsedId.success) return null;
+            const scopePath = await resolveBotScopeDir(parsedId.data, false).catch(() => null);
+            if (!scopePath) return null;
+            try {
+                const config = await readStewardBotConfig(scopePath, buildFallbackMeta(parsedId.data));
+                if (!config.initialized) return null;
+                const resolvedMascot = config.profile.mascot ?? config.profile.avatar ?? (parsedId.data === GLOBAL_STEWARD_BOT_ID ? 'steward' : 'project');
+                const soulFirstLine = config.soul
+                    .split(/\r?\n/)
+                    .map(line => line.replace(/^#+\s*/, '').replace(/^[-*]\s*/, '').trim())
+                    .find(line => line.length > 0) ?? config.profile.name;
+                return {
+                    botId: parsedId.data,
+                    name: config.profile.name,
+                    agent: config.profile.defaultAgent,
+                    ...(config.profile.model ? { model: config.profile.model } : {}),
+                    ...(config.profile.effort ? { effort: config.profile.effort } : {}),
+                    memoryEnabled: config.profile.memoryEnabled !== false,
+                    allowDelegation: config.profile.allowDelegation === true,
+                    skillScope: normalizeStewardBotSkillScope(config.profile.skillScope),
+                    scopePath,
+                    avatar: toLegacyStewardBotAvatar(resolvedMascot),
+                    mascot: resolvedMascot,
+                    summary: soulFirstLine.slice(0, 380),
+                };
+            } catch {
+                return null;
+            }
+        },
+
+        async listDelegatableBots(): Promise<DelegatableBotSummary[]> {
+            const listed = await this.list({});
+            if (!listed.success) return [];
+            const out: DelegatableBotSummary[] = [];
+            for (const bot of listed.bots) {
+                if (bot.allowDelegation !== true) continue;
+                if (bot.defaultAgent !== 'codex' && bot.defaultAgent !== 'antigravity') continue;
+                const resolved = await this.resolveDelegatableBot(bot.botId);
+                if (!resolved || !resolved.allowDelegation) continue;
+                out.push({
+                    botId: resolved.botId,
+                    name: resolved.name,
+                    agent: bot.defaultAgent,
+                    ...(resolved.model ? { model: resolved.model } : {}),
+                    ...(resolved.effort ? { effort: resolved.effort } : {}),
+                    memoryEnabled: resolved.memoryEnabled,
+                    skillScopeMode: resolved.skillScope.mode,
+                    ...(resolved.skillScope.mode === 'only' ? { skills: resolved.skillScope.allow } : {}),
+                    summary: resolved.summary,
+                });
+            }
+            return out;
+        },
+
+        async skillCatalog(raw?: unknown): Promise<StewardBotSkillCatalogResponse> {
+            const parsed = StewardBotSkillCatalogRequestSchema.safeParse(raw);
+            if (!parsed.success) {
+                return { success: false, error: 'Invalid stewardBotSkillCatalog request.' };
+            }
+            try {
+                const catalog = scanLocalSkillCatalog();
+                return {
+                    success: true,
+                    totalSkills: catalog.totalSkills,
+                    skills: catalog.skills.slice(0, 500),
+                };
+            } catch (error) {
+                return {
+                    success: false,
+                    error: error instanceof Error ? error.message : 'Failed to scan local skills catalog.',
+                };
             }
         },
 
@@ -412,11 +521,18 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                 avatar: requestedAvatar,
                 mascot: requestedMascot,
                 defaultAgent: requestedAgent,
+                model: requestedModel,
+                effort: requestedEffort,
+                memoryEnabled: requestedMemoryEnabled,
+                allowDelegation: requestedAllowDelegation,
+                skillScope: requestedSkillScope,
                 engineeringPath: requestedEngineeringPath,
                 soul: requestedSoul,
                 memory: requestedMemory,
                 language,
             } = parsed.data;
+
+            const normalizedSkillScope = requestedSkillScope ? normalizeStewardBotSkillScope(requestedSkillScope) : undefined;
 
             const fingerprint = createHash('sha256')
                 .update(JSON.stringify([
@@ -426,6 +542,11 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                     requestedAvatar ?? null,
                     requestedMascot ?? null,
                     requestedAgent ?? null,
+                    requestedModel ?? null,
+                    requestedEffort ?? null,
+                    requestedMemoryEnabled ?? null,
+                    requestedAllowDelegation ?? null,
+                    normalizedSkillScope ?? null,
                     requestedEngineeringPath ?? null,
                     requestedSoul ?? null,
                     requestedMemory ?? null,
@@ -559,6 +680,11 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                                 explicitTemplateId: true,
                                 defaultAgent: finalAgent,
                                 explicitDefaultAgent: true,
+                                ...(requestedModel?.trim() ? { model: requestedModel.trim() } : {}),
+                                ...(requestedEffort?.trim() ? { effort: requestedEffort.trim() } : {}),
+                                ...(requestedMemoryEnabled !== undefined ? { memoryEnabled: requestedMemoryEnabled } : {}),
+                                ...(requestedAllowDelegation !== undefined ? { allowDelegation: requestedAllowDelegation } : {}),
+                                ...(normalizedSkillScope ? { skillScope: normalizedSkillScope } : {}),
                                 avatar: finalAvatar,
                                 mascot: finalMascot,
                                 ...(canonicalEngineeringPath
@@ -904,10 +1030,18 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                     const cleanAttached = sanitizeAttachedSessions('', mergedAttached);
                     const cleanThreadTitle = threadTitle?.trim() || undefined;
                     const summary = toSummary(botId, config);
+                    const normalizedScope = normalizeStewardBotSkillScope(config.profile.skillScope);
+                    const profileModel = targetAgent === config.profile.defaultAgent ? config.profile.model : undefined;
+                    const profileEffort = targetAgent === config.profile.defaultAgent ? config.profile.effort : undefined;
                     const result = await options.spawn({
                         directory: spawnDir,
                         agent: targetAgent,
                         ...(targetAgent === 'codex' && codexSessionGrant ? { codexSessionGrant } : {}),
+                        ...(targetAgent === 'codex' && profileModel ? { model: profileModel } : {}),
+                        ...(targetAgent === 'codex' && profileEffort ? { effort: profileEffort as SpawnSessionOptions['effort'] } : {}),
+                        ...(profileModel ? { botModel: profileModel } : {}),
+                        ...(profileEffort ? { botEffort: profileEffort } : {}),
+                        ...(normalizedScope.mode !== 'inherit' ? { botSkillScope: normalizedScope } : {}),
                         stewardBotScopePath: scopePath,
                         stewardBotBinding: {
                             botId,
@@ -916,6 +1050,8 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                             avatar: summary.avatar,
                             ...(summary.mascot ? { mascot: summary.mascot } : {}),
                             scopePath,
+                            ...(normalizedScope.mode !== 'inherit' ? { skillScope: normalizedScope } : {}),
+                            ...(config.profile.memoryEnabled !== undefined ? { memoryEnabled: config.profile.memoryEnabled } : {}),
                             ...(authorizedGoalProject ? { goalProject: authorizedGoalProject } : {}),
                             ...(cleanAttached.length > 0 ? { attachedSessions: cleanAttached } : {}),
                             ...(cleanThreadTitle ? { threadTitle: cleanThreadTitle } : {}),

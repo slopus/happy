@@ -183,6 +183,13 @@ export interface SpawnSessionOptions {
     stewardBotScopePath?: string;
     /** Daemon-internal explicit Steward Bot session metadata binding (e.g. Global Steward Bot). */
     stewardBotBinding?: import('@slopus/happy-wire').StewardBotSessionBinding;
+    /** Daemon-internal flag permitting a delegated child worker to mount its configured Bot SOUL/MEMORY/Skill rules. */
+    allowDelegatedStewardBot?: boolean;
+    /** Daemon-internal Bot skill isolation scope enforced across Antigravity/Codex/Claude. */
+    botSkillScope?: import('@slopus/happy-wire').StewardBotSkillScope;
+    /** Optional initial model/effort hint for non-Codex Bot sessions (e.g. Claude / Antigravity). */
+    botModel?: string;
+    botEffort?: string;
     independentSelection?: import('@/daemon/independentSelection').IndependentSelection;
 }
 

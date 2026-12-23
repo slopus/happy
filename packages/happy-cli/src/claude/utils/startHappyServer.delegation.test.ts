@@ -84,7 +84,7 @@ describe('parent-bound delegation and session mail MCP tools', () => {
             await client.callTool({ name: 'agent_roles', arguments: { action: 'delete', roleId: 'writer' } });
             await client.callTool({ name: 'read_delegated_task', arguments: { taskId: 'task-one' } });
             await client.callTool({ name: 'cancel_delegated_task', arguments: { taskId: 'task-one' } });
-            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 4, action: 'roles-list' }, undefined);
+            expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(1, 'parent-one', { protocolVersion: 4, action: 'roles-list', includeBots: true }, undefined);
             expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(2, 'parent-one', { protocolVersion: 4, action: 'roles-save', role: inputRole }, undefined);
             expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(3, 'parent-one', { protocolVersion: 4, action: 'roles-delete', roleId: 'writer' }, undefined);
             expect(launchDelegationDaemonSession).toHaveBeenNthCalledWith(4, 'parent-one', { protocolVersion: 4, action: 'read', taskId: 'task-one' }, undefined);

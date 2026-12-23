@@ -51,7 +51,14 @@ import {
 } from './steward/autoAdvance';
 import { createStewardService, type StewardService } from './steward/service';
 import { STEWARD_BOT_BINDING_ENV, STEWARD_BOT_SCOPE_ENV } from './stewardBotContext';
+import {
+  BOT_SKILL_ISOLATION_ENV,
+  cleanupBotSkillIsolationDir,
+  cleanupStaleBotSkillIsolationDirs,
+  prepareBotSkillIsolationRuntime,
+} from './steward/botSkillIsolation';
 import { getRecordedStewardBotScope, isRecordedStewardBotIdentity, recordStewardBotIdentity } from './stewardBotRegistry';
+import { readStewardBotConfig } from '@/modules/goalBoard/stewardBotStore';
 import { discoverRoots as discoverGoalRoots, readProjects as readGoalProjects } from '@/modules/goalBoard/catalog';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
@@ -341,6 +348,7 @@ export async function startDaemon(): Promise<void> {
     // Setup state - key by PID
     const pidToTrackedSession = new Map<number, TrackedSession>();
     const codexLaunches = new Map<number, CodexAccountLaunch>();
+    const botSkillIsolationDirs = new Map<number, string>();
     // Exited children leave the live map immediately, but their asynchronous
     // final credential sync/history retention/home removal still blocks exit.
     const codexFinalizers = new Set<Promise<void>>();
@@ -516,6 +524,8 @@ export async function startDaemon(): Promise<void> {
         return { type: 'error', errorMessage: 'Model and effort are supported only for Codex sessions' };
       }
       let directoryCreated = false;
+      const botSkillIsolationRoot = join(configuration.happyHomeDir, 'bot-skill-isolation');
+      const preparedBotSkillIsolationRef: { dir: string | null } = { dir: null };
 
       try {
         await fs.access(directory);
@@ -633,17 +643,47 @@ export async function startDaemon(): Promise<void> {
         }
         delete extraEnv.HAPPY_LINKED_CHILD_SESSION;
         if (options.linkedChildSession) extraEnv.HAPPY_LINKED_CHILD_SESSION = '1';
-        // Never allow untrusted callers or ${VAR} expansion to inject or alter the Steward Bot scope path or binding.
+        // Never allow untrusted callers or ${VAR} expansion to inject or alter the Steward Bot scope path, binding, or skill isolation.
         delete extraEnv[STEWARD_BOT_SCOPE_ENV];
         delete extraEnv[STEWARD_BOT_BINDING_ENV];
+        delete extraEnv[BOT_SKILL_ISOLATION_ENV];
+        delete extraEnv.HAPPY_BOT_INITIAL_MODEL;
+        delete extraEnv.HAPPY_BOT_INITIAL_EFFORT;
+        delete extraEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+        const allowDelegatedBotScope = options.allowDelegatedStewardBot === true && options.stewardBotBinding?.delegatedBot === true;
         const trustedStewardBotScopePath =
-          options.stewardBotScopePath && !options.linkedChildSession && !options.parentSessionId
+          options.stewardBotScopePath && ((!options.linkedChildSession && !options.parentSessionId) || allowDelegatedBotScope)
             ? options.stewardBotScopePath
             : undefined;
         const trustedStewardBotBindingJson =
           trustedStewardBotScopePath && options.stewardBotBinding
             ? JSON.stringify(options.stewardBotBinding)
             : undefined;
+        const trustedBotSkillScope = trustedStewardBotScopePath ? options.botSkillScope : undefined;
+        const botAgentForIsolation = options.agent === 'antigravity' || options.agent === 'codex' || options.agent === 'claude'
+          ? options.agent
+          : undefined;
+        let preparedBotSkillIsolation: Awaited<ReturnType<typeof prepareBotSkillIsolationRuntime>> = null;
+        if (trustedBotSkillScope && trustedBotSkillScope.mode !== 'inherit' && botAgentForIsolation) {
+          const managedCodexHome = botAgentForIsolation === 'codex' && codexLaunch
+            ? codexLaunch.environment({} as Record<string, string>).CODEX_HOME
+            : undefined;
+          preparedBotSkillIsolation = await prepareBotSkillIsolationRuntime({
+            agent: botAgentForIsolation,
+            skillScope: trustedBotSkillScope,
+            runtimeRootDir: botSkillIsolationRoot,
+            ...(managedCodexHome ? { existingCodexHome: managedCodexHome } : {}),
+          });
+          preparedBotSkillIsolationRef.dir = preparedBotSkillIsolation?.isolationDir ?? null;
+        }
+        const trustedBotSkillIsolationJson = preparedBotSkillIsolation ? JSON.stringify(preparedBotSkillIsolation) : undefined;
+        const supportsInitialBotModelEnv = options.agent === 'antigravity' || options.agent === 'claude';
+        const trustedBotInitialModel = supportsInitialBotModelEnv && trustedStewardBotScopePath && options.botModel?.trim()
+          ? options.botModel.trim()
+          : undefined;
+        const trustedBotInitialEffort = supportsInitialBotModelEnv && trustedStewardBotScopePath && options.botEffort?.trim()
+          ? options.botEffort.trim()
+          : undefined;
         const inheritedSourceAgent = options.conversationNative?.source.metadata.crossAgentSourceAgent
           ?? (!options.beforeConversationSpawn && options.parentSessionId ? findTrackedSessionById(options.parentSessionId)?.happySessionMetadataFromLocalWebhook?.crossAgentSourceAgent : undefined);
         if (inheritedSourceAgent) extraEnv.HAPPY_CROSS_AGENT_SOURCE_AGENT = inheritedSourceAgent;
@@ -778,10 +818,23 @@ export async function startDaemon(): Promise<void> {
           stripUntrustedProcessInjectionEnv(sessionEnv, process.env);
           delete sessionEnv[STEWARD_BOT_SCOPE_ENV];
           delete sessionEnv[STEWARD_BOT_BINDING_ENV];
-          if (trustedStewardBotScopePath && !isDelegatedTmuxChild) {
+          delete sessionEnv[BOT_SKILL_ISOLATION_ENV];
+          delete sessionEnv.HAPPY_BOT_INITIAL_MODEL;
+          delete sessionEnv.HAPPY_BOT_INITIAL_EFFORT;
+          delete sessionEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+          if (trustedStewardBotScopePath && (!isDelegatedTmuxChild || allowDelegatedBotScope)) {
             sessionEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
             if (trustedStewardBotBindingJson) {
               sessionEnv[STEWARD_BOT_BINDING_ENV] = trustedStewardBotBindingJson;
+            }
+            if (trustedBotSkillIsolationJson) {
+              sessionEnv[BOT_SKILL_ISOLATION_ENV] = trustedBotSkillIsolationJson;
+            }
+            if (trustedBotInitialModel) {
+              sessionEnv.HAPPY_BOT_INITIAL_MODEL = trustedBotInitialModel;
+            }
+            if (trustedBotInitialEffort) {
+              sessionEnv.HAPPY_BOT_INITIAL_EFFORT = trustedBotInitialEffort;
             }
           }
           if (tmuxAttestationToken) {
@@ -857,6 +910,10 @@ export async function startDaemon(): Promise<void> {
             if (codexLaunch) {
               codexLaunch.trackProcess(tmuxResult.pid);
               codexLaunches.set(tmuxResult.pid, codexLaunch);
+            }
+            if (preparedBotSkillIsolationRef.dir) {
+              botSkillIsolationDirs.set(tmuxResult.pid, preparedBotSkillIsolationRef.dir);
+              preparedBotSkillIsolationRef.dir = null;
             }
             startupIntegration.childStarted(tmuxResult.pid, trace);
 
@@ -966,10 +1023,23 @@ export async function startDaemon(): Promise<void> {
               );
               delete workerEnv[STEWARD_BOT_SCOPE_ENV];
               delete workerEnv[STEWARD_BOT_BINDING_ENV];
-              if (trustedStewardBotScopePath && !workerEnv[DELEGATION_REPORTER_ENV]) {
+              delete workerEnv[BOT_SKILL_ISOLATION_ENV];
+              delete workerEnv.HAPPY_BOT_INITIAL_MODEL;
+              delete workerEnv.HAPPY_BOT_INITIAL_EFFORT;
+              delete workerEnv.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+              if (trustedStewardBotScopePath && (!workerEnv[DELEGATION_REPORTER_ENV] || allowDelegatedBotScope)) {
                 workerEnv[STEWARD_BOT_SCOPE_ENV] = trustedStewardBotScopePath;
                 if (trustedStewardBotBindingJson) {
                   workerEnv[STEWARD_BOT_BINDING_ENV] = trustedStewardBotBindingJson;
+                }
+                if (trustedBotSkillIsolationJson) {
+                  workerEnv[BOT_SKILL_ISOLATION_ENV] = trustedBotSkillIsolationJson;
+                }
+                if (trustedBotInitialModel) {
+                  workerEnv.HAPPY_BOT_INITIAL_MODEL = trustedBotInitialModel;
+                }
+                if (trustedBotInitialEffort) {
+                  workerEnv.HAPPY_BOT_INITIAL_EFFORT = trustedBotInitialEffort;
                 }
               }
               return codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(workerEnv)) : workerEnv;
@@ -978,6 +1048,8 @@ export async function startDaemon(): Promise<void> {
             message: directoryCreated ? `The path '${directory}' did not exist. We created a new folder and spawned a new session there.` : undefined,
             trace,
             codexLaunch,
+            botSkillIsolationDir: preparedBotSkillIsolationRef.dir ?? undefined,
+            onBotSkillIsolationTracked: () => { preparedBotSkillIsolationRef.dir = null; },
             allowScheduledAttestation,
             expectedSessionId: options.nativeApplicationPolicy
               ? options.nativeReconnectEnvironment?.HAPPY_RECONNECT_SESSION_ID
@@ -991,6 +1063,10 @@ export async function startDaemon(): Promise<void> {
           errorMessage: 'Unexpected error in session spawning'
         };
       } catch (error) {
+        if (preparedBotSkillIsolationRef.dir) {
+          await cleanupBotSkillIsolationDir(preparedBotSkillIsolationRef.dir, botSkillIsolationRoot).catch(() => undefined);
+          preparedBotSkillIsolationRef.dir = null;
+        }
         const errorMessage = error instanceof Error ? error.message : String(error);
         logger.debug('[DAEMON RUN] Failed to spawn session', { errorCode: 'child-spawn-failed' });
         logDaemonStartupStage(trace, 'daemon.spawn.child_started', {
@@ -1011,6 +1087,10 @@ export async function startDaemon(): Promise<void> {
         allowCrossAccountFork: !options.conversationNative && !!(options.parentSessionId && options.resumeCodexThreadId),
         skipHistory: !!options.conversationNative,
       });
+      if (launchResult.type !== 'success' && preparedBotSkillIsolationRef.dir) {
+        await cleanupBotSkillIsolationDir(preparedBotSkillIsolationRef.dir, botSkillIsolationRoot).catch(() => undefined);
+        preparedBotSkillIsolationRef.dir = null;
+      }
       if (
         options.stewardBotScopePath
         && !options.linkedChildSession
@@ -1037,6 +1117,8 @@ export async function startDaemon(): Promise<void> {
       message,
       trace,
       codexLaunch,
+      botSkillIsolationDir,
+      onBotSkillIsolationTracked,
       allowScheduledAttestation = true,
       allowSessionControlSecret = true,
       expectedSessionId,
@@ -1049,6 +1131,8 @@ export async function startDaemon(): Promise<void> {
       message?: string;
       trace?: DaemonStartupTraceContext;
       codexLaunch?: CodexAccountLaunch;
+      botSkillIsolationDir?: string;
+      onBotSkillIsolationTracked?: () => void;
       allowScheduledAttestation?: boolean;
       allowSessionControlSecret?: boolean;
       expectedSessionId?: string;
@@ -1077,6 +1161,9 @@ export async function startDaemon(): Promise<void> {
       });
 
       if (!happyProcess.pid) {
+        if (botSkillIsolationDir) {
+          void cleanupBotSkillIsolationDir(botSkillIsolationDir, join(configuration.happyHomeDir, 'bot-skill-isolation')).catch(() => undefined);
+        }
         logger.debug('[DAEMON RUN] Failed to spawn process - no PID returned');
         logDaemonStartupStage(trace, 'daemon.spawn.child_started', {
           outcome: 'error',
@@ -1108,6 +1195,10 @@ export async function startDaemon(): Promise<void> {
       if (codexLaunch) {
         codexLaunch.trackProcess(happyProcess.pid);
         codexLaunches.set(happyProcess.pid, codexLaunch);
+      }
+      if (botSkillIsolationDir) {
+        botSkillIsolationDirs.set(happyProcess.pid, botSkillIsolationDir);
+        onBotSkillIsolationTracked?.();
       }
       startupIntegration.childStarted(happyProcess.pid, trace);
 
@@ -1362,6 +1453,7 @@ export async function startDaemon(): Promise<void> {
         const expectsStewardBot = isRecordedStewardBot || metadata.goalBoard?.stewardBot === true || Boolean(metadata.stewardBot);
         let resumedStewardScope: string | undefined;
         let resumedStewardBindingJson: string | undefined;
+        let resumedBotSkillScope: import('@slopus/happy-wire').StewardBotSkillScope | undefined;
         if (
           !metadata.delegatedTask
           && !metadata.parentSessionId
@@ -1372,12 +1464,16 @@ export async function startDaemon(): Promise<void> {
             const authorized = await globalStewardBotService?.authorizeBotScope(metadata.stewardBot.botId).catch(() => null);
             if (authorized) {
               resumedStewardScope = authorized.scopePath;
+              resumedBotSkillScope = authorized.skillScope;
               resumedStewardBindingJson = JSON.stringify({
                 botId: metadata.stewardBot.botId,
                 scope: 'global',
                 name: authorized.name,
                 avatar: authorized.avatar,
+                ...(authorized.mascot ? { mascot: authorized.mascot } : {}),
                 scopePath: authorized.scopePath,
+                ...(authorized.skillScope ? { skillScope: authorized.skillScope } : {}),
+                ...(authorized.memoryEnabled !== undefined ? { memoryEnabled: authorized.memoryEnabled } : {}),
               });
             }
           } else if (typeof metadata.goalBoard?.featurePath === 'string' && metadata.goalBoard.featurePath.trim()) {
@@ -1393,6 +1489,10 @@ export async function startDaemon(): Promise<void> {
               const allowed = new Set(await Promise.all(rawAllowed.map(entry => fs.realpath(entry).catch(() => entry))));
               if (allowed.has(candidate)) {
                 resumedStewardScope = candidate;
+                const projCfg = await readStewardBotConfig(candidate, { projectTitle: 'Steward' }).catch(() => null);
+                if (projCfg?.initialized && projCfg.profile.skillScope) {
+                  resumedBotSkillScope = projCfg.profile.skillScope;
+                }
               }
             } catch {
               // Handled by fail-closed gate below.
@@ -1463,21 +1563,57 @@ export async function startDaemon(): Promise<void> {
         }
         delete env[STEWARD_BOT_SCOPE_ENV];
         delete env[STEWARD_BOT_BINDING_ENV];
-        if (resumedStewardScope) {
-          env[STEWARD_BOT_SCOPE_ENV] = resumedStewardScope;
-          if (resumedStewardBindingJson) {
-            env[STEWARD_BOT_BINDING_ENV] = resumedStewardBindingJson;
+        delete env[BOT_SKILL_ISOLATION_ENV];
+        delete env.HAPPY_BOT_INITIAL_MODEL;
+        delete env.HAPPY_BOT_INITIAL_EFFORT;
+        delete env.HAPPY_CODEX_SKIP_HOST_SKILL_DISCOVERY;
+        const resumeIsoRoot = join(configuration.happyHomeDir, 'bot-skill-isolation');
+        const resumeIsoDirRef: { dir: string | null } = { dir: null };
+        try {
+          if (resumedStewardScope) {
+            env[STEWARD_BOT_SCOPE_ENV] = resumedStewardScope;
+            if (resumedStewardBindingJson) {
+              env[STEWARD_BOT_BINDING_ENV] = resumedStewardBindingJson;
+            }
+            if (resumedBotSkillScope && resumedBotSkillScope.mode !== 'inherit') {
+              const resumeManagedCodexHome = agent === 'codex' && codexLaunch
+                ? codexLaunch.environment({} as Record<string, string>).CODEX_HOME
+                : undefined;
+              const resumeIso = await prepareBotSkillIsolationRuntime({
+                agent,
+                skillScope: resumedBotSkillScope,
+                runtimeRootDir: resumeIsoRoot,
+                ...(resumeManagedCodexHome ? { existingCodexHome: resumeManagedCodexHome } : {}),
+              });
+              if (resumeIso) {
+                resumeIsoDirRef.dir = resumeIso.isolationDir;
+                env[BOT_SKILL_ISOLATION_ENV] = JSON.stringify(resumeIso);
+              }
+            }
           }
+          const resumeResult = await spawnTrackedHappyProcess({
+            agent,
+            args: launch.args,
+            cwd: launch.cwd,
+            env: codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(env)) : env,
+            codexLaunch,
+            botSkillIsolationDir: resumeIsoDirRef.dir ?? undefined,
+            onBotSkillIsolationTracked: () => { resumeIsoDirRef.dir = null; },
+            allowSessionControlSecret: !metadata.delegatedTask,
+            expectedSessionId: happySessionId,
+          });
+          if (resumeResult.type !== 'success' && resumeIsoDirRef.dir) {
+            await cleanupBotSkillIsolationDir(resumeIsoDirRef.dir, resumeIsoRoot).catch(() => undefined);
+            resumeIsoDirRef.dir = null;
+          }
+          return resumeResult;
+        } catch (resumeSpawnError) {
+          if (resumeIsoDirRef.dir) {
+            await cleanupBotSkillIsolationDir(resumeIsoDirRef.dir, resumeIsoRoot).catch(() => undefined);
+            resumeIsoDirRef.dir = null;
+          }
+          throw resumeSpawnError;
         }
-        return spawnTrackedHappyProcess({
-          agent,
-          args: launch.args,
-          cwd: launch.cwd,
-          env: codexLaunch ? codexLaunch.environment(applyCodexNetworkEnv(env)) : env,
-          codexLaunch,
-          allowSessionControlSecret: !metadata.delegatedTask,
-          expectedSessionId: happySessionId,
-        });
         }, {
           sourceSessionId: happySessionId,
           resumeExistingSession: true,
@@ -1593,6 +1729,11 @@ export async function startDaemon(): Promise<void> {
 
     // Handle child process exit — preserve session data for resume
     const onChildExited = (pid: number) => {
+      const isoDir = botSkillIsolationDirs.get(pid);
+      botSkillIsolationDirs.delete(pid);
+      if (isoDir) {
+        void cleanupBotSkillIsolationDir(isoDir, join(configuration.happyHomeDir, 'bot-skill-isolation')).catch(() => undefined);
+      }
       const codexLaunch = codexLaunches.get(pid);
       codexLaunches.delete(pid);
       if (codexLaunch) {
@@ -1792,6 +1933,7 @@ export async function startDaemon(): Promise<void> {
       onHappySessionWebhook
     });
 
+    void cleanupStaleBotSkillIsolationDirs(join(configuration.happyHomeDir, 'bot-skill-isolation')).catch(() => undefined);
     // Write initial daemon state (no lock needed for state file)
     const fileState: DaemonLocallyPersistedState = {
       pid: process.pid,
@@ -2269,6 +2411,8 @@ export async function startDaemon(): Promise<void> {
         ? fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true)
         : Promise.resolve(null),
       spawn: spawnSession,
+      resolveBot: botId => globalStewardBotService ? globalStewardBotService.resolveDelegatableBot(botId) : Promise.resolve(null),
+      listDelegatableBots: () => globalStewardBotService ? globalStewardBotService.listDelegatableBots() : Promise.resolve([]),
     });
     delegationBatchRuntime = await createDelegationBatchService({
       directory: join(configuration.happyHomeDir, 'delegation', daemonAccountScope),
