@@ -232,6 +232,42 @@ class CloudFlowDriverTest {
         assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
     }
 
+    /**
+     * The only server's chat completed, then nothing answers: each wait ends by itself on Connecting's Try again, whose
+     * Back is Your servers, never the sign-in.
+     */
+    @Test
+    fun aCompletedChatWhoseServerNeverAnswersFailsAndBackKeepsTheSignIn() = runTest(UnconfinedTestDispatcher()) {
+        val chat = acme.copy(name = "tmp-1")
+        val driver = CloudFlowDriver(net, limit = 1_000, scope = backgroundScope).apply { send(Event.Opened(true)) }
+        net.answer("load", Result.Home(Home(false, listOf(chat), Unit, chat = true, chats = listOf(chat))))
+        assertTrue(driver.screen is Screen.Chatting)
+        driver.send(Event.ChatCompleted(acme))
+        advanceTimeBy(1_001)
+        assertTrue("never asked", driver.screen is Screen.Failed)
+        driver.send(Event.Retry)
+        net.answer("ask acme", Result.Admitted(Access.Active, pass))
+        assertTrue(driver.screen is Screen.Entering)
+        advanceTimeBy(1_001)
+        assertTrue("never signed in", driver.screen is Screen.Failed)
+        driver.send(Event.Back)
+        assertTrue(driver.screen is Screen.List)
+        assertTrue("signOut" !in net.log)
+    }
+
+    /** Leaving the only server's chat without a sign-out: closed, and opened again it is that chat. */
+    @Test
+    fun aChatLeftWithoutSigningOutOpensAgain() = runTest(UnconfinedTestDispatcher()) {
+        val only = Home(false, listOf(acme), Unit, chat = true, chats = listOf(acme))
+        val driver = listed(only)
+        driver.send(Event.Dismissed)
+        assertEquals(Screen.Closed, driver.screen)
+        assertEquals(listOf("load"), net.log)
+        driver.send(Event.Opened(true))
+        net.answer("load", Result.Home(only))
+        assertEquals(Screen.Chatting(only, acme), driver.screen)
+    }
+
     @Test
     fun aNewMembersProfileIsNotTimed() = runTest(UnconfinedTestDispatcher()) {
         val driver = CloudFlowDriver(net, limit = 1_000, scope = backgroundScope).apply { send(Event.Opened(true)) }

@@ -3093,6 +3093,15 @@ extension TraditionalChineseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "你的電腦現在可以登入 \(server)。請在電腦上確認帳戶以完成。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "它將以你的身分登入 \(server)。"
+    }
+    public var native_computerSignIn_chooseServer: String { "選擇要登入的伺服器" }
+    public var native_computerSignIn_unlistedServer: String { "你的新伺服器不在清單中。請從它的聊天中掃描，或選擇其他伺服器。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（目前開啟的帳號）"
+    }
+    public var native_computerSignIn_openFirst: String { "請先開啟你要使用的帳號，然後再次掃描。" }
     public var native_computerSignIn_rejectedTitle: String { "沒有任何裝置登入" }
     public var native_computerSignIn_rejected: String { "已在你的電腦上取消登入。如果不是你發起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "無法授權電腦登入" }
@@ -4808,6 +4817,8 @@ extension TraditionalChineseText {
     public var native_scanner_close: String { "關閉" }
     public var native_scan_notHappyTitle: String { "不是 Happy 代碼" }
     public var native_scan_notHappy: String { "請在電腦上開啟 Happy 並選擇「連結行動 App」，然後掃描它顯示的代碼。" }
+    public var native_scan_downloadCodeTitle: String { "你已經有 Happy 了" }
+    public var native_scan_downloadCode: String { "此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。" }
     public var native_scan_alreadyUsedTitle: String { "代碼已使用過" }
     public var native_scan_alreadyUsed: String { "此代碼已被使用或已過期。請在電腦上顯示新的代碼，然後重新掃描。" }
     public var native_scan_deviceNeedsAccountTitle: String { "沒有可共用的帳戶" }

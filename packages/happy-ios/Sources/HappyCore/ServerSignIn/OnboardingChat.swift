@@ -823,8 +823,8 @@ public struct OnboardingChatState: Equatable, Sendable {
         }
     }
 
-    /// What went wrong for good: said inline. Only a read offers Try again;
-    /// a send gives its input back, and Complete can be tapped again.
+    /// What went wrong for good: said inline. A read and Complete offer Try
+    /// again; a send gives its input back.
     public enum Problem: Equatable, Sendable {
         case read(Reason)
         case send(Reason)
@@ -1008,11 +1008,14 @@ public struct OnboardingChatState: Equatable, Sendable {
 /// server says what became of it, and completes it. A try that doesn't
 /// reach the server (offline, a timeout, a 5xx) is made again, the same,
 /// for as long as the chat is on screen: after 1 s, doubling to 30 s, with
-/// jitter. Off the main thread; every change goes to `changed`.
+/// jitter; Complete only for `completeLimit`. Off the main thread; every
+/// change goes to `changed`.
 public actor OnboardingChat {
     public nonisolated let server: String
     private let api: any OnboardingChatAPI
     private let store: OnboardingChatPendingStore
+    /// How long Complete is tried before it has failed.
+    private let completeLimit: Duration
     private let changed: @Sendable (OnboardingChatState) -> Void
     private var completed: (@Sendable (CloudServer) -> Void)?
     private var state = OnboardingChatState() { didSet { if state != oldValue { changed(state) } } }
@@ -1037,11 +1040,12 @@ public actor OnboardingChat {
         min(30, pow(2, Double(min(n, 5)))) * jitter
     }
 
-    public init(server: String, api: any OnboardingChatAPI, store: OnboardingChatPendingStore = .standard,
+    public init(server: String, api: any OnboardingChatAPI, store: OnboardingChatPendingStore = .standard, completeLimit: Duration = .seconds(30),
                 changed: @escaping @Sendable (OnboardingChatState) -> Void) {
         self.server = server
         self.api = api
         self.store = store
+        self.completeLimit = completeLimit
         self.changed = changed
     }
 
@@ -1096,14 +1100,15 @@ public actor OnboardingChat {
         next()
     }
 
-    /// Try again after a read failed for good.
+    /// Try again after a read, or Complete, failed for good.
     public func retry() {
+        if case .complete? = state.problem { return complete() }
         guard case .read? = state.problem else { return }
         state.problem = nil
         next()
     }
 
-    /// Complete: tried until it goes through (`onCompleted`) or is refused for good.
+    /// Complete: tried until it goes through (`onCompleted`), is refused for good or `completeLimit` is up.
     public func complete() {
         guard state.completable, !wantsComplete else { return }
         wantsComplete = true
@@ -1297,7 +1302,22 @@ public actor OnboardingChat {
         state = next
     }
 
+    /// Complete's time is up: failed, as if refused, whatever it still waits on. Completed after all, it answers the same again.
+    private func expire(_ current: Int) {
+        guard generation == current, wantsComplete else { return }
+        wantsComplete = false
+        stop()
+        let error = URLError(.timedOut)
+        fail(.complete(.init(error)), .complete, error)
+        next()
+    }
+
     private func completing(_ current: Int) async {
+        let limit = Task { [weak self, completeLimit] in
+            guard (try? await Task.sleep(for: completeLimit)) != nil else { return }
+            await self?.expire(current)
+        }
+        defer { limit.cancel() }
         guard let result = await tried(current, { try await api.completeOnboardingChat(server) }) else { return }
         wantsComplete = false
         switch result {

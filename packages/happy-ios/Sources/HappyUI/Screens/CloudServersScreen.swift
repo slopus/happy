@@ -432,7 +432,7 @@ enum CloudScreens {
     /// `operation`'s answer, or `TimedOut` once `connectLimit` has passed;
     /// what was asked then goes on unwaited, so nothing half kept is cut
     /// short (a server kept late is there on Try again).
-    static func inTime<T: Sendable>(_ server: String, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+    static func inTime<T: Sendable>(_ server: String, limit: Duration = connectLimit, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         let once = Once<T>()
         return try await withCheckedThrowingContinuation { continuation in
             once.continuation = continuation
@@ -440,7 +440,7 @@ enum CloudScreens {
                 do { once.finish(.success(try await operation())) } catch { once.finish(.failure(error)) }
             }
             Task {
-                try? await Task.sleep(for: connectLimit)
+                try? await Task.sleep(for: limit)
                 once.finish(.failure(TimedOut(server: server)))
             }
         }

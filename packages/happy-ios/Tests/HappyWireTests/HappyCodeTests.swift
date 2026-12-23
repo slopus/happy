@@ -44,6 +44,18 @@ final class HappyCodeTests: XCTestCase {
         XCTAssertEqual(HappyCode(try direct(["v": 3])), .invalid(.agentConnection(.updateRequired)))
     }
 
+    func testTheDownloadCodeIsToldApart() {
+        for text in ["https://link.happy.engineering/download", " https://link.happy.engineering/download/\n", "https://link.happy.engineering/download?from=desktop",
+                     "https://apps.apple.com/us/app/happy-claude-code-client/id6748571505", "https://apps.apple.com/app/id6748571505?mt=8",
+                     "https://play.google.com/store/apps/details?id=com.ex3ndr.happy", "https://play.google.com/store/apps/details?hl=en&id=com.ex3ndr.happy&gl=US"] {
+            XCTAssertEqual(HappyCode(text), .download, text)
+        }
+        for text in ["https://link.happy.engineering/downloads", "https://link.happy.engineering/", "https://link.happy.engineering.evil.example/download",
+                     "https://apps.apple.com/us/app/other/id67485715050", "https://play.google.com/store/apps/details?id=com.ex3ndr.happy.other"] {
+            XCTAssertEqual(HappyCode(text), .notHappy, text)
+        }
+    }
+
     func testAnythingElseIsNotHappy() {
         for text in ["", "hello", "https://happy.engineering", "WIFI:S:home;T:WPA;P:secret;;", "happy://", "happy://something?x"] {
             XCTAssertEqual(HappyCode(text), .notHappy, text)

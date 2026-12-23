@@ -3093,6 +3093,15 @@ extension FrenchText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Votre ordinateur peut maintenant se connecter à \(server). Confirmez le compte sur celui-ci pour terminer."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Il sera connecté à \(server) avec votre compte."
+    }
+    public var native_computerSignIn_chooseServer: String { "Choisissez le serveur auquel le connecter" }
+    public var native_computerSignIn_unlistedServer: String { "Votre nouveau serveur n’est pas dans la liste. Scannez depuis son chat ou choisissez-en un autre." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (compte ouvert)"
+    }
+    public var native_computerSignIn_openFirst: String { "Ouvrez d’abord le compte voulu, puis scannez à nouveau." }
     public var native_computerSignIn_rejectedTitle: String { "Aucune connexion effectuée" }
     public var native_computerSignIn_rejected: String { "La connexion a été annulée sur votre ordinateur. Si vous ne l’avez pas lancée, vous pouvez l’ignorer." }
     public var native_computerSignIn_failedTitle: String { "Impossible de connecter votre ordinateur" }
@@ -4808,6 +4817,8 @@ extension FrenchText {
     public var native_scanner_close: String { "Fermer" }
     public var native_scan_notHappyTitle: String { "Ce n’est pas un code Happy" }
     public var native_scan_notHappy: String { "Sur votre ordinateur, ouvrez Happy et choisissez « Link Mobile App », puis scannez le code affiché." }
+    public var native_scan_downloadCodeTitle: String { "Vous avez déjà Happy" }
+    public var native_scan_downloadCode: String { "Ce code sert à télécharger l’app. Sur votre ordinateur, cliquez sur « Afficher le QR d’association » et scannez le code affiché. Si vous ne voyez pas ce bouton, suivez les étapes à côté de ce code." }
     public var native_scan_alreadyUsedTitle: String { "Code déjà utilisé" }
     public var native_scan_alreadyUsed: String { "Ce code a déjà été utilisé ou a expiré. Affichez-en un nouveau sur votre ordinateur et scannez-le de nouveau." }
     public var native_scan_deviceNeedsAccountTitle: String { "Aucun compte à partager" }

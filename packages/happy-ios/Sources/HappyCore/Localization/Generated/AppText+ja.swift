@@ -3093,6 +3093,15 @@ extension JapaneseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "コンピューターが \(server) にサインインできるようになりました。完了するには、コンピューターでアカウントを確認してください。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "あなたとして \(server) にサインインします。"
+    }
+    public var native_computerSignIn_chooseServer: String { "サインインするサーバーを選択" }
+    public var native_computerSignIn_unlistedServer: String { "新しいサーバーは一覧にありません。そのチャットからスキャンするか、別のサーバーを選択してください。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（開いているアカウント）"
+    }
+    public var native_computerSignIn_openFirst: String { "先に使いたいアカウントを開いてから、もう一度スキャンしてください。" }
     public var native_computerSignIn_rejectedTitle: String { "サインインされませんでした" }
     public var native_computerSignIn_rejected: String { "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。" }
     public var native_computerSignIn_failedTitle: String { "コンピューターからのサインインを承認できませんでした" }
@@ -4808,6 +4817,8 @@ extension JapaneseText {
     public var native_scanner_close: String { "閉じる" }
     public var native_scan_notHappyTitle: String { "Happy のコードではありません" }
     public var native_scan_notHappy: String { "コンピューターで Happy を開いて「Link Mobile App」を選び、表示されるコードをスキャンしてください。" }
+    public var native_scan_downloadCodeTitle: String { "Happy はすでに入っています" }
+    public var native_scan_downloadCode: String { "これはアプリをダウンロードするためのコードです。コンピューターで「ペアリング用 QR を表示」をクリックし、表示されるコードをスキャンしてください。ボタンが見当たらない場合は、このコードの横にある手順に従ってください。" }
     public var native_scan_alreadyUsedTitle: String { "使用済みのコードです" }
     public var native_scan_alreadyUsed: String { "このコードは使用済みか、有効期限が切れています。コンピューターで新しいコードを表示して、もう一度スキャンしてください。" }
     public var native_scan_deviceNeedsAccountTitle: String { "共有できるアカウントがありません" }

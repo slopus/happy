@@ -3093,6 +3093,15 @@ extension KoreanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "이제 컴퓨터에서 \(server)에 로그인할 수 있습니다. 컴퓨터에서 계정을 확인하여 마무리하십시오."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "내 계정으로 \(server)에 로그인됩니다."
+    }
+    public var native_computerSignIn_chooseServer: String { "로그인할 서버 선택" }
+    public var native_computerSignIn_unlistedServer: String { "새 서버가 목록에 없습니다. 해당 채팅에서 스캔하거나 다른 서버를 선택하세요." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)(열린 계정)"
+    }
+    public var native_computerSignIn_openFirst: String { "먼저 원하는 계정을 연 다음 다시 스캔하세요." }
     public var native_computerSignIn_rejectedTitle: String { "로그인되지 않았습니다" }
     public var native_computerSignIn_rejected: String { "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다." }
     public var native_computerSignIn_failedTitle: String { "컴퓨터 로그인을 승인할 수 없습니다" }
@@ -4808,6 +4817,8 @@ extension KoreanText {
     public var native_scanner_close: String { "닫기" }
     public var native_scan_notHappyTitle: String { "Happy 코드가 아닙니다" }
     public var native_scan_notHappy: String { "컴퓨터에서 Happy를 열고 Link Mobile App을 선택한 다음, 표시되는 코드를 스캔하십시오." }
+    public var native_scan_downloadCodeTitle: String { "이미 Happy가 있습니다" }
+    public var native_scan_downloadCode: String { "이 코드는 앱을 다운로드하기 위한 코드입니다. 컴퓨터에서 ‘페어링 QR 보기’를 클릭한 다음, 표시되는 코드를 스캔하십시오. 이 버튼이 보이지 않으면 이 코드 옆의 단계를 따르십시오." }
     public var native_scan_alreadyUsedTitle: String { "이미 사용된 코드" }
     public var native_scan_alreadyUsed: String { "이 코드는 이미 사용되었거나 만료되었습니다. 컴퓨터에 새 코드를 표시하고 다시 스캔하십시오." }
     public var native_scan_deviceNeedsAccountTitle: String { "공유할 계정 없음" }

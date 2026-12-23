@@ -3093,6 +3093,15 @@ extension CatalanText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "El teu ordinador ja pot iniciar la sessió a \(server). Confirma-hi el compte per acabar."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Iniciarà la sessió a \(server) com a tu."
+    }
+    public var native_computerSignIn_chooseServer: String { "Tria a quin servidor ha d’iniciar la sessió" }
+    public var native_computerSignIn_unlistedServer: String { "El teu servidor nou no és a la llista. Escaneja des del seu xat o tria’n un altre." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (compte obert)"
+    }
+    public var native_computerSignIn_openFirst: String { "Primer obre el compte que vols i torna a escanejar." }
     public var native_computerSignIn_rejectedTitle: String { "No s’ha iniciat cap sessió" }
     public var native_computerSignIn_rejected: String { "L’inici de sessió s’ha cancel·lat a l’ordinador. Si no l’has iniciat tu, el pots ignorar." }
     public var native_computerSignIn_failedTitle: String { "No s’ha pogut iniciar la sessió de l’ordinador" }
@@ -4808,6 +4817,8 @@ extension CatalanText {
     public var native_scanner_close: String { "Tanca" }
     public var native_scan_notHappyTitle: String { "No és un codi de Happy" }
     public var native_scan_notHappy: String { "A l’ordinador, obre Happy, tria Link Mobile App i escaneja el codi que mostra." }
+    public var native_scan_downloadCodeTitle: String { "Ja tens Happy" }
+    public var native_scan_downloadCode: String { "Aquest codi serveix per baixar l’app. A l’ordinador, fes clic a «Mostra el QR de vinculació» i escaneja el codi que hi surt. Si no veus aquest botó, segueix els passos que hi ha al costat d’aquest codi." }
     public var native_scan_alreadyUsedTitle: String { "El codi ja s’ha fet servir" }
     public var native_scan_alreadyUsed: String { "Aquest codi ja s’ha fet servir o ha caducat. Mostra’n un de nou a l’ordinador i torna’l a escanejar." }
     public var native_scan_deviceNeedsAccountTitle: String { "No hi ha cap compte per compartir" }

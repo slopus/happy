@@ -3505,6 +3505,15 @@
     "t": "Your computer can now sign in to ${server}. Confirm the account there to finish.",
     "note": "screen's are."
   },
+  "native.computerSignIn.server": {
+    "t": "It will be signed in to ${server} as you."
+  },
+  "native.computerSignIn.chooseServer": "Choose which server to sign it in to",
+  "native.computerSignIn.unlistedServer": "Your new server isn’t listed. Scan from its chat, or choose another.",
+  "native.computerSignIn.openAccount": {
+    "t": "${server} (open account)"
+  },
+  "native.computerSignIn.openFirst": "Open the account you want first, then scan again.",
   "native.computerSignIn.rejectedTitle": "Nothing was signed in",
   "native.computerSignIn.rejected": "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it.",
   "native.computerSignIn.failedTitle": "Couldn’t sign in your computer",
@@ -6630,6 +6639,8 @@
     "t": "On your computer, open Happy and choose Link Mobile App, then scan the code it shows.",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."
   },
+  "native.scan.downloadCodeTitle": "You already have Happy",
+  "native.scan.downloadCode": "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this code.",
   "native.scan.alreadyUsedTitle": {
     "t": "Code already used",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."

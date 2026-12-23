@@ -19,6 +19,8 @@
     <string name="chat_scroll_to_bottom">一番下までスクロール</string>
     <string name="scan_unavailable">このデバイスでは QR スキャナーを使えません。代わりにリンクを貼り付けてください。</string>
     <string name="scan_not_happy_code">この QR コードは Happy のものではありません。</string>
+    <string name="scan_download_code_title">Happy はすでに入っています</string>
+    <string name="scan_download_code">これはアプリをダウンロードするためのコードです。コンピューターで「ペアリング用 QR を表示」をクリックし、表示されるコードをスキャンしてください。ボタンが見当たらない場合は、このコードの横にある手順に従ってください。</string>
     <string name="scan_terminal_code_elsewhere">このコードはターミナルを接続します。「設定 › QRコードをスキャンして認証」からスキャンしてください。</string>
     <string name="scan_account_code_elsewhere">このコードは新しいデバイスをリンクします。「設定 › バックアップと復元 › 新しいデバイスをリンク」からスキャンしてください。</string>
     <string name="scan_pairing_unavailable">このコードは Happy Agent を接続します。ホームのアカウントメニューにある「追加」を使ってください。</string>

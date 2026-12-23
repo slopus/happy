@@ -1399,6 +1399,15 @@ public actor SyncEngine {
     /// The team's members as the newest bootstrap named them, by ID.
     public func teammates() -> [String: TeamUser] { users }
 
+    /// `teammates()`, or the ones kept from the last time where this engine
+    /// hasn't run: nothing is asked or started.
+    public func keptTeammates() async -> [String: TeamUser] {
+        if !users.isEmpty { return users }
+        guard let kept = try? await database().checkpoint("users"),
+              let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) else { return [:] }
+        return Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
     /// The bootstrap's `teammates`, kept for the next launch: names and
     /// pictures for the tasks' authors. Standalone, it sends none.
     private func takeTeammates(_ teammates: JSONValue?) async throws {

@@ -3093,6 +3093,15 @@ extension RussianText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Ваш компьютер теперь может войти в \(server). Подтвердите учётную запись на нём, чтобы закончить."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Он войдёт в \(server) от вашего имени."
+    }
+    public var native_computerSignIn_chooseServer: String { "Выберите сервер, в который он войдёт" }
+    public var native_computerSignIn_unlistedServer: String { "Вашего нового сервера нет в списке. Отсканируйте из его чата или выберите другой." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (открытый аккаунт)"
+    }
+    public var native_computerSignIn_openFirst: String { "Сначала откройте нужный аккаунт, затем отсканируйте снова." }
     public var native_computerSignIn_rejectedTitle: String { "Вход не выполнен" }
     public var native_computerSignIn_rejected: String { "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать." }
     public var native_computerSignIn_failedTitle: String { "Не удалось подтвердить вход на компьютере" }
@@ -4808,6 +4817,8 @@ extension RussianText {
     public var native_scanner_close: String { "Закрыть" }
     public var native_scan_notHappyTitle: String { "Это не код Happy" }
     public var native_scan_notHappy: String { "На компьютере откройте Happy, выберите Link Mobile App и отсканируйте показанный код." }
+    public var native_scan_downloadCodeTitle: String { "Happy у вас уже есть" }
+    public var native_scan_downloadCode: String { "Этот код нужен, чтобы скачать приложение. На компьютере нажмите «Показать QR-код» и отсканируйте показанный код. Если такой кнопки нет, следуйте шагам рядом с этим кодом." }
     public var native_scan_alreadyUsedTitle: String { "Код уже использован" }
     public var native_scan_alreadyUsed: String { "Этот код уже использован или истёк. Покажите новый на компьютере и отсканируйте снова." }
     public var native_scan_deviceNeedsAccountTitle: String { "Нет аккаунта для передачи" }

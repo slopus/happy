@@ -21,6 +21,8 @@
     <string name="chat_scroll_to_bottom">Desplaça\'t al final</string>
     <string name="scan_unavailable">L\'escàner de QR no està disponible en aquest dispositiu. Enganxa l\'enllaç en lloc d\'això.</string>
     <string name="scan_not_happy_code">Aquest codi QR no és de Happy.</string>
+    <string name="scan_download_code_title">Ja tens Happy</string>
+    <string name="scan_download_code">Aquest codi serveix per baixar l’app. A l’ordinador, fes clic a «Mostra el QR de vinculació» i escaneja el codi que hi surt. Si no veus aquest botó, segueix els passos que hi ha al costat d’aquest codi.</string>
     <string name="scan_terminal_code_elsewhere">Aquest codi connecta un terminal. Escaneja\'l des de Configuració › Escaneja el codi QR per autenticar-te.</string>
     <string name="scan_account_code_elsewhere">Aquest codi enllaça un dispositiu nou. Escaneja\'l des de Configuració › Còpia de seguretat i restauració › Enllaça un nou dispositiu.</string>
     <string name="scan_pairing_unavailable">Aquest codi connecta Happy Agent. Fes servir Afegeix al menú de comptes de l\'inici.</string>

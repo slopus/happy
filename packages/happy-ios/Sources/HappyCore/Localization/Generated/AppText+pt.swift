@@ -3093,6 +3093,15 @@ extension PortugueseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Seu computador já pode entrar em \(server). Confirme a conta nele para concluir."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "Ele vai entrar em \(server) como você."
+    }
+    public var native_computerSignIn_chooseServer: String { "Escolha em qual servidor ele vai entrar" }
+    public var native_computerSignIn_unlistedServer: String { "Seu novo servidor não está na lista. Escaneie pelo chat dele ou escolha outro." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (conta aberta)"
+    }
+    public var native_computerSignIn_openFirst: String { "Primeiro abra a conta que você quer e escaneie de novo." }
     public var native_computerSignIn_rejectedTitle: String { "Nada foi conectado" }
     public var native_computerSignIn_rejected: String { "O login foi cancelado no seu computador. Se não foi você quem o iniciou, pode ignorá-lo." }
     public var native_computerSignIn_failedTitle: String { "Não foi possível conectar o seu computador" }
@@ -4808,6 +4817,8 @@ extension PortugueseText {
     public var native_scanner_close: String { "Fechar" }
     public var native_scan_notHappyTitle: String { "Não é um código do Happy" }
     public var native_scan_notHappy: String { "No computador, abra o Happy, escolha Vincular app para celular e escaneie o código que ele mostrar." }
+    public var native_scan_downloadCodeTitle: String { "Você já tem o Happy" }
+    public var native_scan_downloadCode: String { "Este código serve para baixar o app. No computador, clique em “Mostrar QR de pareamento” e escaneie o código que aparecer. Se você não vir esse botão, siga os passos ao lado deste código." }
     public var native_scan_alreadyUsedTitle: String { "Código já usado" }
     public var native_scan_alreadyUsed: String { "Este código já foi usado ou expirou. Mostre um novo no computador e escaneie de novo." }
     public var native_scan_deviceNeedsAccountTitle: String { "Nenhuma conta para compartilhar" }

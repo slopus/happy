@@ -3,6 +3,10 @@
     <string name="computer_sign_in_title">Войдите на компьютере</string>
     <string name="computer_sign_in_compare">Проверьте, что на компьютере те же четыре эмодзи в том же порядке.</string>
     <string name="computer_sign_in_server">Он войдёт в %1$s от вашего имени.</string>
+    <string name="computer_sign_in_choose_server">Выберите сервер, в который он войдёт</string>
+    <string name="computer_sign_in_unlisted_server">Вашего нового сервера нет в списке. Отсканируйте из его чата или выберите другой.</string>
+    <string name="computer_sign_in_open_account">%1$s (открытый аккаунт)</string>
+    <string name="computer_sign_in_open_first">Сначала откройте нужный аккаунт, затем отсканируйте снова.</string>
     <string name="computer_sign_in_finish_title">Завершите на компьютере</string>
     <string name="computer_sign_in_finish_body">Подтвердите аккаунт на компьютере, чтобы завершить вход.</string>
     <string name="computer_sign_in_failed">Не удалось выполнить вход на компьютере</string>

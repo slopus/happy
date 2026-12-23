@@ -4,7 +4,8 @@ import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.ChatAnswer
 import com.slopus.happy.connection.ChatMessage
@@ -24,6 +25,7 @@ import kotlinx.coroutines.awaitCancellation
 import java.time.Duration
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +36,7 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 class OnboardingChatRecoveryTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val server = CloudServer("chat-recovery", "temporary", "https://test.invalid/", onboardingChatOpen = true)
     private val named = server.copy(name = "named", onboardingChatOpen = false)
     private val offer = ChatItem("a1", ChatRole.Agent, "Connect AI", null, "t", offersStep = "inference")
@@ -132,5 +134,91 @@ class OnboardingChatRecoveryTest {
         val state = OnboardingChatState(items = listOf(offer), status = ChatStatus.Waiting, awaiting = "a1", input = ChatInput.Options(emptyList()))
         assertTrue(state.offersNothing)
         assertEquals("a1", state.copy(stalled = true).textReplyTo)
+    }
+
+    /** The page left without signing out ([left]), and the flow's own Back ([backs]). */
+    private var left = 0
+    private var backs = 0
+    private val opened = mutableListOf<CloudServer>()
+    private var posts = 0
+    /** A chat at its Complete, pressed: it does [complete]. */
+    private fun atComplete(canGoBack: Boolean = false, complete: suspend () -> CloudServer) {
+        val said = ChatItem("a1", ChatRole.Agent, "You're all set.", null, "t")
+        val api = object : OnboardingChatApi by FakeOnboardingChat("lost") {
+            override suspend fun read(server: String, after: String?, wait: Int): OnboardingChat =
+                if (after == null) OnboardingChat(ChatStatus.Completable, listOf(said), ChatInput.None, this@OnboardingChatRecoveryTest.server, "one") else awaitCancellation()
+            override suspend fun complete(server: String): CloudServer { posts++; return complete() }
+        }
+        rule.setHappyContent { OnboardingChatPage(api, server, { opened += it }, { backs++ }, canGoBack, onLeave = { left++ }) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Complete").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun pass(seconds: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        rule.waitForIdle()
+    }
+
+    private fun systemBack() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    private val problem get() = rule.onAllNodes(hasTestTag(OnboardingChatTags.PROBLEM)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Offline, or a server that keeps answering 5xx: tried again for a while, then said, with a way out that isn't a sign-out. */
+    @Test fun aCompleteThatNeverGetsThroughStopsAndLetsThePersonLeave() {
+        atComplete { throw CloudException(CloudException.Reason.Unreachable) }
+        pass(10)
+        assertTrue("tried again", posts > 1)
+        assertFalse(problem)
+        systemBack()
+        assertEquals("nothing leaves in the middle of completing", 0, left + backs)
+        pass(25)
+        assertTrue(problem)
+        val tries = posts
+        pass(60)
+        assertEquals("no longer trying", tries, posts)
+        systemBack()
+        assertEquals(1, left)
+        assertEquals("never the Back that signs out", 0, backs)
+    }
+
+    /** The first try reached the server and its answer didn't come back: Try again gets the same answer. */
+    @Test fun aCompleteWithNoAnswerIsTriedAgainByHand() {
+        atComplete { if (posts == 1) awaitCancellation() else named }
+        pass(31)
+        assertTrue(problem)
+        rule.onNodeWithText("Try again").performClick()
+        rule.waitForIdle()
+        assertEquals(2, posts)
+        assertEquals(listOf(named), opened)
+    }
+
+    @Test fun aRefusedCompleteLetsThePersonLeaveAtOnce() {
+        atComplete { throw CloudException(CloudException.Reason.Failed) }
+        assertTrue(problem)
+        systemBack()
+        assertEquals(1, left)
+        assertEquals(0, backs)
+    }
+
+    /** With other servers, Back is the list's, as everywhere in the chat. */
+    @Test fun aRefusedCompleteGoesBackToTheOtherServers() {
+        atComplete(canGoBack = true) { throw CloudException(CloudException.Reason.Failed) }
+        systemBack()
+        assertEquals(1, backs)
+        assertEquals(0, left)
+    }
+
+    /** Off screen and back while its server opens: not completed again, so no failure of it can show there. */
+    @Test fun aCompletedChatIsNotCompletedAgainWhileItsServerOpens() {
+        atComplete { named }
+        assertEquals(listOf(named), opened)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        assertEquals(1, posts)
     }
 }

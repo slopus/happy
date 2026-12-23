@@ -149,6 +149,8 @@ internal enum class ComputerIssue {
     Ineligible,
     /** No Happy Cloud server is signed in on this phone to sign the computer in to. */
     NoServer,
+    /** Only accounts that read the same are signed in here, none of them open: which one is meant can't be said. */
+    OpenAccountFirst,
 }
 
 internal class ComputerFailure(val issue: ComputerIssue) : Exception(issue.name)

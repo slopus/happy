@@ -3093,6 +3093,15 @@ extension EnglishText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "Your computer can now sign in to \(server). Confirm the account there to finish."
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "It will be signed in to \(server) as you."
+    }
+    public var native_computerSignIn_chooseServer: String { "Choose which server to sign it in to" }
+    public var native_computerSignIn_unlistedServer: String { "Your new server isn’t listed. Scan from its chat, or choose another." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (open account)"
+    }
+    public var native_computerSignIn_openFirst: String { "Open the account you want first, then scan again." }
     public var native_computerSignIn_rejectedTitle: String { "Nothing was signed in" }
     public var native_computerSignIn_rejected: String { "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it." }
     public var native_computerSignIn_failedTitle: String { "Couldn’t sign in your computer" }
@@ -4808,6 +4817,8 @@ extension EnglishText {
     public var native_scanner_close: String { "Close" }
     public var native_scan_notHappyTitle: String { "Not a Happy code" }
     public var native_scan_notHappy: String { "On your computer, open Happy and choose Link Mobile App, then scan the code it shows." }
+    public var native_scan_downloadCodeTitle: String { "You already have Happy" }
+    public var native_scan_downloadCode: String { "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this code." }
     public var native_scan_alreadyUsedTitle: String { "Code already used" }
     public var native_scan_alreadyUsed: String { "This code was already used or has expired. Show a new one on your computer and scan it again." }
     public var native_scan_deviceNeedsAccountTitle: String { "No account to share" }
