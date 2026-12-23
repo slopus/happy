@@ -124,6 +124,7 @@ final class AgentMessageForwardTests: XCTestCase {
             return row
         }
         let rows = AutomatonTranscript.shown([privateRow, reply("first", "completed"), reply("second", "completed"), reply("private", "running")])
+        XCTAssertEqual(rows.map(\.enclosingMessageId), ["m", "m", "m"])
         let forward = try XCTUnwrap(MessageForward(rows[0], in: rows, agentId: "a"))
         XCTAssertEqual(forward.source.messageId, "m")
         XCTAssertEqual(forward.message.text, "first\n\nsecond")

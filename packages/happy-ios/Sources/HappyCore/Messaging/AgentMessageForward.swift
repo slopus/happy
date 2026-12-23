@@ -16,7 +16,7 @@ extension ChatItem {
         switch role {
         case .user, .agent, .collaborator, .own:
             guard !pieces.isEmpty else { return nil }
-            source = presentationMessageId ?? String(id.prefix { $0 != "/" })
+            source = enclosingMessageId
         case .tool(let tool):
             guard tool.status == "completed", tool.presentation?.read != true, !pieces.isEmpty || tool.forwardSpace != nil,
                   let presentationMessageId else { return nil }

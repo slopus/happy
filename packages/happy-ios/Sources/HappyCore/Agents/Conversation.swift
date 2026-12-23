@@ -281,6 +281,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// A presentation row has a tool call's ID and a manager writes in
     /// the user's lane. Keep those exceptions with the projected row.
     var presentationMessageId: String? { didSet { revision = 0 } }
+
+    /// Split text and projected automation replies have their own list IDs.
+    /// Server actions and links address the enclosing message.
+    public var enclosingMessageId: String { presentationMessageId ?? String(id.prefix { $0 != "/" }) }
     var fromManager = false { didSet { revision = 0 } }
     var canAnswerWhileWorking = false { didSet { revision = 0 } }
     var unfinished = false { didSet { revision = 0 } }
@@ -1650,7 +1654,7 @@ public actor Conversation {
             case .user, .agent: break
             default: continue
             }
-            let messageId = String(item.id.prefix { $0 != "/" })
+            let messageId = item.enclosingMessageId
             if reactions[messageId]?.isEmpty == false { last[messageId] = index }
         }
         for (messageId, index) in last {
@@ -3170,7 +3174,6 @@ public actor Conversation {
             items.append(ChatItem(id: notice.id, role: .actionResult(notice.result), pieces: [], delivery: .pending, time: notice.result.at).stamped())
             snapshot.actionResults.append(notice.result)
         }
-        attachReactions(&items)
         snapshot.display = display
         if display == .automatonReplies {
             snapshot.log = AutomatonTranscript.log(items)
@@ -3178,6 +3181,7 @@ public actor Conversation {
         } else {
             snapshot.log = []
         }
+        attachReactions(&items)
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
