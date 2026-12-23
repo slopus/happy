@@ -51,6 +51,13 @@ struct ClusterAgentForwards {
         func text(_ text: String) -> [String: Any] { ["type": "text", "text": text] }
         var content: [[String: Any]] = []
         var metadata: [String: Any] = ["userId": "steve"]
+        if let asked = sent?["replyToId"]?.stringValue {
+            guard asked == "sample-answer", agent == "t1-agent" else { return (409, #"{"code":"reply_deleted"}"#, []) }
+            metadata["quotedBlocks"] = 1
+            metadata["replyTo"] = ["messageId": asked, "text": Self.sampleText, "blocks": 1,
+                                   "from": ["authorUserId": "steve", "agent": ["agentId": agent, "ownerUserId": "steve", "name": NSNull()], "createdAt": 1]]
+            content.append(text("Private quote framing"))
+        }
         if let asked = sent?["forward"]?["messageId"]?.stringValue {
             guard let original = sent?["forward"].flatMap(Self.source) ?? find(asked) else { return (404, #"{"code":"not_found","error":"not_found"}"#, []) }
             guard !ProcessInfo.processInfo.arguments.contains("-forwardgone") else { return (409, #"{"code":"deleted","error":"deleted"}"#, []) }
