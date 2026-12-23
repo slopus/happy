@@ -3,6 +3,7 @@ package com.slopus.happy.clienttools
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.decode
+import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -59,7 +60,7 @@ enum class ClientToolAnswer {
 
 /** The three routes, apart so tests and the debug fixture can answer them. A failure worth trying again is thrown. */
 interface ClientToolsBackend {
-    /** `PUT /v0/client-tools/streams/:streamId`: this client's calls still open; null when the stream isn't ours any more (404) or the person has as many clients as they may (409). */
+    /** `PUT /v0/client-tools/streams/:streamId`: this client's calls still open; null when it was refused, which the same again would be too: a body the server can't take (400), a stream that isn't ours any more (404), as many clients as a person may have (409). */
     suspend fun register(streamId: String, registration: JsonObject): List<ClientToolCall>?
 
     suspend fun status(callId: String, clientId: String, status: ClientToolStatus): ClientToolAnswer
@@ -114,7 +115,11 @@ class AgentClientToolsBackend(private val client: AgentClient) : ClientToolsBack
     override suspend fun register(streamId: String, registration: JsonObject): List<ClientToolCall>? = try {
         ClientToolsWire.calls(client.decode<JsonObject>("PUT", "/v0/client-tools/streams/${AgentClient.escape(streamId)}", registration))
     } catch (e: AgentApiException) {
-        if (e.status == 404 || e.status == 409) null else throw e
+        if (e.status >= 500) throw e
+        null
+    } catch (e: AgentConnectionException) {
+        if (e.reason == AgentConnectionException.Reason.Unavailable) throw e
+        null
     }
 
     override suspend fun status(callId: String, clientId: String, status: ClientToolStatus): ClientToolAnswer =

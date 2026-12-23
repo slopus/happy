@@ -4200,8 +4200,10 @@ voice call's `CallTool`s are another feature.
   registration.
 - **Store** (`ClientTools`, one per `AgentSession`): one owner coroutine,
   as `Viewers`. It registers after every hello, 250 ms after what is offered
-  changes, and every 60 s; nothing without `capabilities.clientTools`. A 404
-  or 409 waits for the next of those.
+  changes, and every 60 s; nothing without `capabilities.clientTools`. One
+  the server refused (any 4xx: 400, 404, 409) waits for the next of those, as
+  the same body is refused again; a network error or a 5xx is sent again
+  after 1 s, doubling to 30 s.
 - **When there are tools:** while a stack is on screen to act on
   (`ClientToolsEffect`): the activity started, the connection usable and its
   onboarding not over home. Else the list is empty. Behind another app or
@@ -4214,6 +4216,9 @@ voice call's `CallTool`s are another feature.
   has seen and their answers, so a listed or repeated call is ignored, or
   answered again when its answer was lost. What a call has left to say
   outlives the stream: opening a web page puts the app behind the browser.
+- **`create_draft`** says `shown: false` when the text is saved for a
+  conversation whose page hasn't shown it within 6 s: completed, as the
+  draft exists, but the agent must not say it is on screen.
 - **Asked** when the call says `confirm` or the tool is always confirmed.
   Always allow (`ClientToolAllowances`, on this phone, per connection and
   tool) passes over it for attended runs alone.

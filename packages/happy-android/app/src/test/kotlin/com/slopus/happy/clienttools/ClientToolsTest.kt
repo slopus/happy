@@ -75,10 +75,11 @@ class ClientToolsTest {
     private class Screen : ClientToolsScreen {
         val did = mutableListOf<String>()
         var hang = false
+        var shown = true
         override fun currentView() = ClientToolsView("conversation", "Fix login", "happy://agents/a1").also { did += "view" }
         override suspend fun openLink(url: String) { did += "link $url" }
         override suspend fun switchTab(tab: String) { if (hang) awaitCancellation(); did += "tab $tab" }
-        override suspend fun createDraft(text: String, agentId: String?) { did += "draft $agentId $text" }
+        override suspend fun createDraft(text: String, agentId: String?): Boolean { did += "draft $agentId $text"; return shown }
         override suspend fun openWebPage(url: String) { did += "web $url" }
     }
 
@@ -422,6 +423,18 @@ class ClientToolsTest {
         advanceTimeBy(20_000)
         assertEquals(listOf("k1 received", "k1 running", "k1 Completed"), server.said)
         assertEquals(1, screen.did.size)
+    }
+
+    /** Saved either way, so it is completed; the model is told whether the person sees it. */
+    @Test
+    fun aDraftSaysWhetherItIsShown() = runTest {
+        val tools = ready()
+        fun draft(id: String) = ClientToolCall(id, "a1", "create_draft", args("text" to "Hi", "agentId" to "a2"), confirm = false)
+        call(tools, draft("k1"))
+        screen.shown = false
+        call(tools, draft("k2"))
+        fun result(shown: Boolean) = ClientToolOutcome.Completed(JsonObject(mapOf("saved" to JsonPrimitive(true), "shown" to JsonPrimitive(shown), "sent" to JsonPrimitive(false))))
+        assertEquals(listOf(result(true), result(false)), server.outcomes.map { it.second })
     }
 
     @Test
