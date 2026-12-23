@@ -74,6 +74,8 @@ class CloudRecoveryTest {
     private val resumeSend = CompletableDeferred<Unit>()
     private val homes = AtomicInteger()
     private val reads = AtomicInteger()
+    private val bootstraps = AtomicInteger()
+    @Volatile private var historyGate: CompletableDeferred<Unit>? = null
     @Volatile private var loseNextHome = false
     @Volatile private var failRead = false
     @Volatile private var newer = false
@@ -126,11 +128,14 @@ class CloudRecoveryTest {
             }
             if (path.endsWith("/draft")) return ok("{}")
             if (path.endsWith("/bootstrap") && path.contains("/agents/")) {
+                bootstraps.incrementAndGet()
+                historyGate?.await()
                 val name = path.substringBeforeLast('/').substringAfterLast('/')
                 return ok("""{"agent":${CloudWire.agent(name, name)},"mode":$mode,"pending":[],"cursor":"c0"}""")
             }
             if (path.startsWith("/v0/agents/") && path.contains("/messages?")) {
                 reads.incrementAndGet()
+                historyGate?.await()
                 if (failRead) throw SocketException("Connection reset")
                 val rows = mutableListOf<String>()
                 if (!path.contains("after=")) rows += run("r1", msg("m1", "old"))
@@ -161,6 +166,47 @@ class CloudRecoveryTest {
     private suspend fun waitFailure(c: Conversation) = eventually({ c.users() }) { rows -> rows.any { it.delivery is Delivery.Failed } }
     private suspend fun Conversation.commit(text: String) = assertTrue(submit(text, emptyList(), emptyList()))
     private suspend fun drained(s: AgentSession) = eventually({ s.cloudOutbox!!.pending.value }) { it.isEmpty() }
+
+    @Test fun openingHelloJoinsAPreparedReadStillWaitingForBothReplies() = runBlocking {
+        val gate = CompletableDeferred<Unit>().also { historyGate = it }
+        val s = AgentSession(id, connections, disk, foreground, scope, { testTransport }, openChat = { "at" }, initiallyActive = true)
+        val chat = s.makeConversation("at", null).also { it.start() }
+        eventually({ chat.state.value }) { it.syncing && reads.get() == 1 && bootstraps.get() == 1 && agent.streamReads.get() >= 2 }
+        val before = agent.streamReads.get()
+        agent.frames.send(Wire.hello("c0"))
+        // The stream has emitted hello. Cross the conversation's lane before releasing the replies.
+        eventually({ agent.streamReads.get() }) { it > before }
+        chat.restoreSends()
+        gate.complete(Unit)
+        eventually({ chat.state.value }) { it.synced }
+        assertEquals(1, reads.get())
+        assertEquals(1, bootstraps.get())
+        s.close()
+    }
+
+    @Test fun freshOfflineSendsDrainInOrderWhileAnotherChatsHistoryIsSelected() = runBlocking {
+        val s = connect()
+        val chat = open(s)
+        foreground.value = false
+        eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        val gate = CompletableDeferred<Unit>().also { historyGate = it }
+        chat.commit("one")
+        chat.commit("two")
+        val ids = s.cloudOutbox!!.pending.value.map { it.id }
+        val before = agent.streamCursors.size
+        foreground.value = true
+        eventually({ agent.streamCursors.size }) { it > before }
+        assertTrue(sends.isEmpty())
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ chat.state.value }) { it.syncing }
+        drained(s)
+        assertEquals(ids, sends.map { it.getValue("id").jsonPrimitive.content })
+        assertEquals(listOf("one", "two"), sends.map { it.getValue("text").jsonPrimitive.content })
+        gate.complete(Unit)
+        eventually({ chat.state.value }) { it.synced && !it.syncing }
+        assertEquals(listOf("old", "one", "two"), chat.users().map { it.text })
+        s.close()
+    }
 
     @Test fun restartResumesWithoutOpeningTheChat() = runBlocking {
         val session = connect()
