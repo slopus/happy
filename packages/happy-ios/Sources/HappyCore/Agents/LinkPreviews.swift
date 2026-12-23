@@ -72,16 +72,21 @@ public struct LinkPreview: Equatable, Sendable {
         /// Base64 ThumbHash drawn in that box until the picture lands; a
         /// Happy link's picture may have none.
         public var thumbhash: String?
+        /// A Happy link's picture: the server's own route for it (an
+        /// avatar, a photo, an artifact's cover), read with the account's
+        /// auth like any other; its digest may be unknown.
+        public var served: String?
 
-        public init(digest: String, width: Double, height: Double, thumbhash: String?) {
+        public init(digest: String, width: Double, height: Double, thumbhash: String?, served: String? = nil) {
             self.digest = digest
             self.width = width
             self.height = height
             self.thumbhash = thumbhash
+            self.served = served
         }
 
         /// Where the server serves its bytes.
-        public var path: String { "/v0/link-previews/images/\(AgentClient.escape(digest))" }
+        public var path: String { served ?? "/v0/link-previews/images/\(AgentClient.escape(digest))" }
     }
 
     /// The link as it was asked for.
@@ -119,7 +124,7 @@ public struct LinkPreview: Equatable, Sendable {
             }
             let detail = [read.subtitle, read.snippet].compactMap { $0 }.joined(separator: " · ")
             return LinkPreview(url: url, kind: .happy, siteName: read.kindLabel, title: read.title ?? L.native_happyCards_untitled,
-                               description: detail.isEmpty ? nil : detail, image: happy["image"].flatMap(Self.image), happy: read)
+                               description: detail.isEmpty ? nil : detail, image: happy["image"].flatMap(Self.happyImage), happy: read)
         }
         let image = value["image"].flatMap(Self.image)
         let (site, title, description) = (text(value["siteName"]), text(value["title"]), text(value["description"]))
@@ -132,6 +137,16 @@ public struct LinkPreview: Equatable, Sendable {
               let width = value["width"]?.numberValue, width.isFinite, width > 0,
               let height = value["height"]?.numberValue, height.isFinite, height > 0 else { return nil }
         return Image(digest: digest, width: width, height: height, thumbhash: value["thumbhash"]?.stringValue)
+    }
+
+    /// A Happy link's picture: a path on the server's own `/v0/` routes,
+    /// never another origin; a size it does not say is drawn square.
+    private static func happyImage(_ value: JSONValue) -> Image? {
+        guard let served = value["url"]?.stringValue, served.hasPrefix("/v0/"), !served.contains("//"), !served.contains(".."),
+              !served.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0.value < 0x20 || $0 == "\\" }) else { return nil }
+        func side(_ key: String) -> Double? { value[key]?.numberValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
+        let digest = value["digest"]?.stringValue.flatMap { isDigest($0) ? $0 : nil } ?? ""
+        return Image(digest: digest, width: side("width") ?? 1, height: side("height") ?? 1, thumbhash: text(value["thumbhash"]), served: served)
     }
 
     private static func isDigest(_ digest: String) -> Bool {
