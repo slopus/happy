@@ -128,9 +128,12 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         let whole = selection.whole
         // The items run once the overlay exists.
         let target = LiftTarget()
-        let actions = source.actions.map { action in
-            MenuItem(title: action.title, icon: action.icon, destructive: action.destructive) { target.overlay?.dismiss(then: action.run) }
+        func dismissing(_ action: MenuItem) -> MenuItem {
+            MenuItem(title: action.title, icon: action.icon, destructive: action.destructive, children: action.children.map(dismissing)) {
+                target.overlay?.dismiss(then: action.run)
+            }
         }
+        let actions = source.actions.map(dismissing)
         // A sticker has no words to copy or select: its actions alone.
         let words = !selection.hasWords ? [] : [
             MenuItem(title: Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) },
