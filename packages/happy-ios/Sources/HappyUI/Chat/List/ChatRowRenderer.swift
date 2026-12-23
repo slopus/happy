@@ -588,7 +588,7 @@ struct MarkdownPiece {
                             // A card of its own: a bubble's ground, moving whole.
                             let radius = MessageLayout.Metrics.messagingRadius
                             let corners = MessageLayout.Corners(radius)
-                            grid.append(.box(ChatBox(frame: card, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)))
+                            grid.append(.box(ChatBox(frame: card, fill: Palette.agentBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)))
                             if let header = table.rows.first {
                                 grid.append(.box(ChatBox(frame: header, fill: Palette.tableHead, radius: radius, radii: table.rows.count > 1 ? corners.squareBottom : corners)))
                             }

@@ -30,7 +30,7 @@ enum ChatRevealMapping {
                 lines += layout.revealLines(at: frame.origin)
             case .box(let box):
                 // A bubble is drawn whole under the words, not as part of a block in it.
-                if let radii = box.radii, box.fill == Palette.otherBubble { grounds.append(.init(frame: box.frame, corners: radii)) } else { boxes.append(box.frame) }
+                if let radii = box.radii, box.fill == Palette.agentBubble || box.fill == Palette.otherBubble { grounds.append(.init(frame: box.frame, corners: radii)) } else { boxes.append(box.frame) }
             case .icon, .sheen:
                 continue
             case .scroller(let content, let frame, _, _):
@@ -605,7 +605,7 @@ final class ChatRevealPresenter {
         for (index, view) in bubbles.enumerated() {
             view.isHidden = index >= next.count
             guard index < next.count else { continue }
-            let box = ChatBox(frame: next[index].frame, fill: Palette.otherBubble, radius: MessageLayout.Metrics.messagingRadius, radii: next[index].corners, depth: Palette.bubbleDepth)
+            let box = ChatBox(frame: next[index].frame, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, radii: next[index].corners, depth: Palette.bubbleDepth)
             view.setLayoutFrame(box.frame)
             view.shape(box, traits: ground.traitCollection)
         }

@@ -182,7 +182,8 @@ final class ChatDeliveryView: UIView {
         clockFrame.strokeColor = ink
         clockHour.fillColor = ink
         clockMinute.fillColor = ink
-        let checks = mark.state == .read ? UIColor(Palette.deliveryRead).resolvedColor(with: traitCollection).cgColor : ink
+        let readInk = mark.tint == Palette.deliveryOnMedia ? Palette.deliveryReadOnMedia : Palette.deliveryRead
+        let checks = mark.state == .read ? UIColor(readInk).resolvedColor(with: traitCollection).cgColor : ink
         sent.strokeColor = checks
         read.strokeColor = checks
         failed.fillColor = UIColor(Palette.deliveryFailed).resolvedColor(with: traitCollection).cgColor

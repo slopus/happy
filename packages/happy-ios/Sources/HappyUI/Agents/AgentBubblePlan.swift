@@ -34,7 +34,7 @@ extension ChatPlanner {
         var items: [ChatDrawItem] = layout.bubbles.map { bubble in
             // Next to a table's card it is as round as at the run's end.
             let corners = MessageLayout.Corners.run(own: false, opens: !(bubble.opens && item.continues), closes: !bubble.closes || item.endsRun)
-            return .box(ChatBox(frame: bubble.frame, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
+            return .box(ChatBox(frame: bubble.frame, fill: Palette.agentBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
         }
         if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
         items += body.items
@@ -77,7 +77,7 @@ extension ChatPlanner {
         let corners = MessageLayout.Corners.run(own: false, opens: !item.continues, closes: item.endsRun)
         let radius = MessageLayout.Metrics.messagingRadius
         let ground = words
-            ? ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)
+            ? ChatBox(frame: layout.bubble, fill: Palette.agentBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)
             : ChatBox(frame: layout.bubble, fill: Palette.quietBubble, border: Palette.quietBubbleEdge, borderWidth: 1, radius: radius, radii: corners)
         let (dx, dy) = (layout.offset.x, layout.offset.y)
         // A line's tap takes its row's whole width: here, its bubble's.

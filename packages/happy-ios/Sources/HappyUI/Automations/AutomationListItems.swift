@@ -112,7 +112,7 @@ enum AutomationListItems {
         case (.blocked, _): (Palette.tileOrange, Palette.tileOrangeFill)
         case (.completed, .success?): (Palette.tileGreen, Palette.tileGreenFill)
         case (.completed, .failure?): (Palette.tileRed, Palette.tileRedFill)
-        default: (Palette.settingsSecondary, Palette.surfaceHighest)
+        default: (Palette.settingsSecondary, Palette.rowSelected)
         }
     }
 

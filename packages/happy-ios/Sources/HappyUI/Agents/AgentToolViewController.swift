@@ -66,7 +66,7 @@ final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIG
     override func viewDidLoad() {
         super.viewDidLoad()
         followsTextSize()
-        view.backgroundColor = UIColor(Palette.groupedBackground)
+        view.backgroundColor = UIColor(Palette.groupedGround)
         view.accessibilityIdentifier = "agent-tool"
         minimalBackButton()
         navigationItem.largeTitleDisplayMode = .never

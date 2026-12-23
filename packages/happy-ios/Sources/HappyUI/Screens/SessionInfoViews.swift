@@ -187,7 +187,7 @@ final class DetailMessageView: UIView {
     private let lines: [Line]
     private let padding: CGFloat
 
-    init(lead: UIView?, lines: [Line], padding: CGFloat = 0, background: ColorToken = Palette.groupedBackground) {
+    init(lead: UIView?, lines: [Line], padding: CGFloat = 0, background: ColorToken = Palette.groupedGround) {
         self.lead = lead
         self.lines = lines
         self.padding = padding

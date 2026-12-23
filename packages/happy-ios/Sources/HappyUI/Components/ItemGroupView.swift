@@ -20,24 +20,20 @@ struct SafeAreaLayoutCalls {
     }
 }
 
-/// ItemGroup.tsx's card: the rounded surface with a hairline border that
-/// holds the rows. A row that changed asks its superview, the card, for
-/// layout; the card passes that on (`onRowChange`), so its group measures
-/// again.
+/// A group's card: Home's own (`GroupedSidebarTokens`), its colour and
+/// corners, no border. It holds the rows. A row that changed asks its
+/// superview, the card, for layout; the card passes that on
+/// (`onRowChange`), so its group measures again.
 final class GroupCardView: UIView {
     var onRowChange: (() -> Void)?
     private var safeAreaCalls = SafeAreaLayoutCalls()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(Palette.surface)
-        layer.cornerRadius = ItemGroupLayout.Metrics.cardCornerRadius
+        backgroundColor = UIColor(Palette.groupedCard)
+        layer.cornerRadius = GroupedSidebarMetrics.radius
         layer.cornerCurve = .continuous
         clipsToBounds = true
-        updateBorder()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
-            self.updateBorder()
-        }
     }
 
     @available(*, unavailable)
@@ -48,23 +44,6 @@ final class GroupCardView: UIView {
     override func setNeedsLayout() {
         super.setNeedsLayout()
         if !safeAreaCalls.isSafeAreaChange(safeAreaInsets) { onRowChange?() }
-    }
-
-    /// The modern home's quiet card (`GroupedSidebarMetrics`): its colour
-    /// and corners, no border.
-    var isQuiet = false {
-        didSet {
-            guard isQuiet != oldValue else { return }
-            backgroundColor = UIColor(isQuiet ? Palette.groupedCard : Palette.surface)
-            layer.cornerRadius = isQuiet ? GroupedSidebarMetrics.radius : ItemGroupLayout.Metrics.cardCornerRadius
-            updateBorder()
-        }
-    }
-
-    private func updateBorder() {
-        // CGColor does not follow appearance changes by itself.
-        layer.borderColor = UIColor(Palette.legacyDivider).resolvedColor(with: traitCollection).cgColor
-        layer.borderWidth = isQuiet ? 0 : 1 / max(traitCollection.displayScale, 1)
     }
 }
 
@@ -247,7 +226,7 @@ public final class GroupedListView: UIScrollView {
 
     public init(sections: [UIView] = []) {
         super.init(frame: .zero)
-        backgroundColor = UIColor(Palette.groupedBackground)
+        backgroundColor = UIColor(Palette.groupedGround)
         contentInsetAdjustmentBehavior = .never
         // The indicator insets set below are all of them; UIKit would add the safe area again.
         automaticallyAdjustsScrollIndicatorInsets = false

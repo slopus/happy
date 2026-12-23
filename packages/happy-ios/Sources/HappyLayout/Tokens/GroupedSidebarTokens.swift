@@ -13,14 +13,16 @@ import CoreGraphics
 extension Palette {
     /// The screen's ground under the cards: the conversation's own.
     public static let groupedGround = surface
-    /// A card: a breath off the ground.
-    public static let groupedCard = ColorToken("#f6f6f8", "#1f1f21", role: .surface)
+    /// A card: a breath off the ground. Its role is not the ground's: a
+    /// theme that sets `surface` would paint both one colour, and the
+    /// groups would be gone.
+    public static let groupedCard = ColorToken("#f6f6f8", "#1f1f21", role: .surfaceHighest)
     /// Between rows in a card.
     public static let groupedSeparator = ColorToken("#e6e6ea", "#2e2e31", role: .divider)
     /// A row pressed or open: iOS's own cell highlight (systemGray4). It
     /// stands off the card and off every ground under it, the phone's
     /// surface and the iPad sidebar's glass (#e6e6e6, #292929) alike.
-    public static let groupedCellHighlight = ColorToken("#d1d1d6", "#3a3a3c", role: .surfacePressed)
+    public static let groupedCellHighlight = ColorToken("#d1d1d6", "#3a3a3c", role: .surfaceSelected)
 
     /// A glyph tile's ink and its fill: iOS's system colours, the fill
     /// the same colour very light.

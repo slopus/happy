@@ -75,7 +75,7 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertTrue(bubbles(plain).isEmpty)
         let bubble = bubbles(bubbled).first
         XCTAssertEqual(bubble?.frame.minX ?? 0, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
-        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.otherBubble)))
+        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.agentBubble)))
         XCTAssertTrue(bubbled[0].revealable)
     }
 
@@ -203,7 +203,7 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(work.fill, Palette.quietBubble)
         XCTAssertEqual(work.border, Palette.quietBubbleEdge)
         XCTAssertNil(work.depth, "flat, where the words' bubble is raised")
-        XCTAssertEqual(words.fill, Palette.otherBubble)
+        XCTAssertEqual(words.fill, Palette.agentBubble)
         XCTAssertEqual(work.frame.minX, words.frame.minX, accuracy: 0.01)
         XCTAssertTrue(plans[1].accessibilityLabel?.hasSuffix("Completed in\u{00a0}12s") == true)
         // A turn that ended on anything but words keeps its row.

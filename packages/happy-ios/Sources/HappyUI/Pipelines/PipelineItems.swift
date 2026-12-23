@@ -124,7 +124,7 @@ enum PipelineItems {
             let latest = version.number == pipeline.head.number
             let author = Text.author(version.author, agents: input.names.agents, people: input.names.people, me: input.names.me)
             let tile = PipelineRows.Tile(icon: .ionicons("git-commit-outline"), ink: latest ? Palette.tileTeal : Palette.settingsSecondary,
-                                         fill: latest ? Palette.tileTealFill : Palette.surfaceHighest)
+                                         fill: latest ? Palette.tileTealFill : Palette.rowSelected)
             return (PipelineRows.row("version:\(version.number)", title: Text.versionTitle(version.number, latest: latest),
                                      subtitle: (version.message.isEmpty ? Text.versionNoMessage : version.message) + "\n" + author,
                                      trailing: PipelineRunItems.ago(version.createdAt, env), tile: tile, place: place, opens: true, subtitleLines: 3, env),

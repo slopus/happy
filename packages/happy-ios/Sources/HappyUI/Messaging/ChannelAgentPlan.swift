@@ -21,7 +21,7 @@ extension ChatPlanner {
             line.append(ChatTextStyles.agentOwner.string(" " + Strings.Messaging.happyFor(ownerName), color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment))
             return MeasuredText(line, maxLines: 1)
         }()
-        return channelMarkdown(item, own: false, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
+        return channelMarkdown(item, own: false, fill: Palette.agentBubble, name: name, face: ChatPersonFace(userId: "happy:\(owner)", mark: .happy), said: Strings.Messaging.happyMessage(for: ownerName),
                                key: key, syntax: syntax)
     }
 
@@ -38,11 +38,12 @@ extension ChatPlanner {
         let name = own || item.continues || people?.showsAuthors != true ? nil
             : MeasuredText(ChatTextStyles.personName.string(personName, color: Palette.personName(hue: MessagingRules.nameHue(author)), lineBreakMode: .byTruncatingTail, in: key.environment), maxLines: 1)
         let face = ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author))
-        return channelMarkdown(item, own: own, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax)
+        return channelMarkdown(item, own: own, fill: Palette.otherBubble, name: name, face: face, person: own ? nil : author, said: own ? "" : personName, key: key, syntax: syntax)
     }
 
-    /// `person`: whose profile the name and face open; nil for none.
-    private static func channelMarkdown(_ item: ChatItem, own: Bool, name: MeasuredText?, face: ChatPersonFace, person: String? = nil, said: String, key: Key,
+    /// `person`: whose profile the name and face open; nil for none. `fill`:
+    /// the bubble's ground, an agent's own or that of who forwarded it.
+    private static func channelMarkdown(_ item: ChatItem, own: Bool, fill: ColorToken, name: MeasuredText?, face: ChatPersonFace, person: String? = nil, said: String, key: Key,
                                         syntax: CodeSyntaxService) -> ChatRowPlan {
         typealias M = MessageLayout.Metrics
         let environment = key.environment
@@ -64,7 +65,7 @@ extension ChatPlanner {
         }
         guard let layout = placed else { return body }
         let corners = MessageLayout.Corners.run(own: own, opens: !item.continues, closes: item.endsRun)
-        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))]
+        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.bubble, fill: fill, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))]
         var hits: [ChatHit] = []
         if let name, let frame = layout.name {
             items.append(.text(name.layout(for: frame), frame))

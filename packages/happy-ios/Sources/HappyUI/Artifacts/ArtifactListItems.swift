@@ -77,7 +77,7 @@ enum ArtifactListItems {
     }
 
     nonisolated static func coverGround(background: String?) -> ColorToken {
-        guard let hex = background, let color = RGBA(hex: FeedListItems.expanded(hex)) else { return Palette.surfaceHighest }
+        guard let hex = background, let color = RGBA(hex: FeedListItems.expanded(hex)) else { return Palette.rowSelected }
         return ColorToken(light: color, dark: color)
     }
 
