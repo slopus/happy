@@ -88,6 +88,8 @@ public enum Search {
         case space(id: String, title: String, preview: Bool)
         /// An automaton the person sees, opened as its conversation.
         case automaton(Automaton)
+        /// A teammate, found only under the People scope; opens their profile.
+        case person(TeamUser)
 
         public var label: String {
             switch self {
@@ -96,6 +98,7 @@ public enum Search {
             case .artifact(let artifact): artifact.title
             case .space(_, let title, _): title
             case .automaton(let automaton): automaton.name
+            case .person(let person): person.name
             }
         }
     }
@@ -151,8 +154,13 @@ public enum Search {
     /// (desktop's tier: a project's conversation or a Surface), then the
     /// latest changed. A key the sidebar holds is its row, which opens as
     /// the sidebar does.
+    ///
+    /// Narrowed to a `scope`, only its kind is found, the team's `people`
+    /// among them (`user:<id>`), and an empty query answers all of it, the
+    /// latest changed first, as desktop's narrowed palette lists what it
+    /// holds before anything is typed.
     public static func local(rows: [Row], unjoined: [Row] = [], surfaces: [AgentWire.Surface] = [], artifacts: [ArtifactSummary] = [], spaces: [SpaceApp] = [], automata: [Automaton] = [],
-                             query: String) -> [Local] {
+                             people: [TeamUser] = [], scope: Scope = .everything, query: String) -> [Local] {
         struct Candidate {
             var key: String
             var found: Found
@@ -225,11 +233,18 @@ public enum Search {
             candidates.append(Candidate(key: "artifact:\(artifact.id)", found: .artifact(artifact), secondary: [artifactTypeLabel(artifact.type)],
                                         updatedAt: artifact.updatedAt, detail: artifactTypeLabel(artifact.type)))
         }
+        if scope == .people {
+            for person in people where !person.name.isEmpty {
+                candidates.append(Candidate(key: "user:\(person.id)", found: .person(person), detail: person.role))
+            }
+        }
+        let everyone = scope != .everything && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var seen: Set<String> = []
         return candidates.enumerated()
             .compactMap { entry -> (order: (Int, Int, Double, Int), local: Local)? in
                 let candidate = entry.element
-                guard let rank = rank(candidate.found.label, query, secondary: candidate.secondary) else { return nil }
+                guard scope.admits(candidate.found) else { return nil }
+                guard let rank = everyone ? 0 : rank(candidate.found.label, query, secondary: candidate.secondary) else { return nil }
                 return ((rank, candidate.tier, -candidate.updatedAt, entry.offset), Local(key: candidate.key, found: candidate.found, rank: rank, detail: candidate.detail))
             }
             .sorted { $0.order < $1.order }

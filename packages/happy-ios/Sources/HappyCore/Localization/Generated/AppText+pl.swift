@@ -576,6 +576,11 @@ extension PolishText {
     public var review_feedbackPrompt: String { "Twoja opinia jest dla nas ważna!" }
     public var review_notReally: String { "Nie bardzo" }
     public var review_yesILoveIt: String { "Tak, uwielbiam ją!" }
+    public var search_scopeAgents: String { "Agenci" }
+    public var search_scopeArtifacts: String { "Artefakty" }
+    public var search_scopeChannels: String { "Kanały" }
+    public var search_scopeEverything: String { "Wszystko" }
+    public var search_scopePeople: String { "Osoby" }
     public var server_advancedFeatureFooter: String { "To zaawansowana funkcja. Zmieniaj serwer tylko wtedy, gdy wiesz, co robisz. Po zmianie serwera trzeba się wylogować i zalogować ponownie." }
     public var server_changeServer: String { "Zmień serwer" }
     public var server_continueWithServer: String { "Kontynuować z tym serwerem?" }
@@ -5873,6 +5878,8 @@ extension PolishText {
     public var native_search_space: String { "Space" }
     public var native_search_taskYouHaveNot: String { "Zadanie, do którego nie dołączono" }
     public var native_search_spaceJoined: String { "Space · Dołączono" }
+    public var native_search_moreResults: String { "Więcej wyników" }
+    public var native_search_inMessagesAndDocuments: String { "W wiadomościach i dokumentach" }
     public var native_machineChoice_unknownMachine: String { "Nieznana maszyna" }
     public var native_newSessionChoices_project: String { "Projekt" }
     public var native_newSessionChoices_noWorktree: String { "Bez worktree" }

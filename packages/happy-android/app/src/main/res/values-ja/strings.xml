@@ -328,6 +328,12 @@
 
     <string name="command_palette_placeholder">コマンドを入力または検索...</string>
 
+    <string name="search_scope_everything">すべて</string>
+    <string name="search_scope_channels">チャンネル</string>
+    <string name="search_scope_people">メンバー</string>
+    <string name="search_scope_agents">エージェント</string>
+    <string name="search_scope_artifacts">アーティファクト</string>
+
     <string name="server_server_configuration">サーバー設定</string>
     <string name="server_title">サーバー</string>
     <string name="server_server_url_label">サーバー URL</string>

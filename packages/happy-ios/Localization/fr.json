@@ -3958,6 +3958,8 @@
   "native.search.space": "Space",
   "native.search.taskYouHaveNot": "Tâche que vous n’avez pas rejointe",
   "native.search.spaceJoined": "Space · Rejoint",
+  "native.search.moreResults": "Plus de résultats",
+  "native.search.inMessagesAndDocuments": "Dans les messages et documents",
   "native.machineChoice.unknownMachine": "Ordinateur inconnu",
   "native.newSessionChoices.project": "Projet",
   "native.newSessionChoices.noWorktree": "Aucun worktree",

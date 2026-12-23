@@ -576,6 +576,11 @@ extension EnglishText {
     public var review_feedbackPrompt: String { "We'd love to hear your feedback!" }
     public var review_notReally: String { "Not really" }
     public var review_yesILoveIt: String { "Yes, I love it!" }
+    public var search_scopeAgents: String { "Agents" }
+    public var search_scopeArtifacts: String { "Artifacts" }
+    public var search_scopeChannels: String { "Channels" }
+    public var search_scopeEverything: String { "Everything" }
+    public var search_scopePeople: String { "People" }
     public var server_advancedFeatureFooter: String { "This is an advanced feature. Only change the server if you know what you're doing. You will need to log out and log in again after changing servers." }
     public var server_changeServer: String { "Change Server" }
     public var server_continueWithServer: String { "Continue with this server?" }
@@ -5873,6 +5878,8 @@ extension EnglishText {
     public var native_search_space: String { "Space" }
     public var native_search_taskYouHaveNot: String { "Task you have not joined" }
     public var native_search_spaceJoined: String { "Space · Joined" }
+    public var native_search_moreResults: String { "More results" }
+    public var native_search_inMessagesAndDocuments: String { "In messages and documents" }
     public var native_machineChoice_unknownMachine: String { "Unknown machine" }
     public var native_newSessionChoices_project: String { "Project" }
     public var native_newSessionChoices_noWorktree: String { "No worktree" }

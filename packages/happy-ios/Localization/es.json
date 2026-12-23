@@ -3967,6 +3967,8 @@
   "native.search.space": "Espacio",
   "native.search.taskYouHaveNot": "Tarea a la que no te has unido",
   "native.search.spaceJoined": "Espacio · Unido",
+  "native.search.moreResults": "Más resultados",
+  "native.search.inMessagesAndDocuments": "En mensajes y documentos",
   "native.machineChoice.unknownMachine": "Máquina desconocida",
   "native.newSessionChoices.project": "Proyecto",
   "native.newSessionChoices.noWorktree": "Sin worktree",

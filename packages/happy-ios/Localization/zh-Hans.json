@@ -3811,6 +3811,8 @@
   "native.search.space": "空间",
   "native.search.taskYouHaveNot": "你未加入的任务",
   "native.search.spaceJoined": "空间 · 已加入",
+  "native.search.moreResults": "更多结果",
+  "native.search.inMessagesAndDocuments": "消息和文档中",
   "native.machineChoice.unknownMachine": "未知设备",
   "native.newSessionChoices.project": "项目",
   "native.newSessionChoices.noWorktree": "无工作树",

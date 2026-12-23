@@ -23,6 +23,9 @@ extension Search {
         case message(agentId: String, messageId: String, title: String)
         /// A channel or DM; one the reader isn't in opens as its preview, to join.
         case channel(id: String, title: String)
+        /// A channel's message, its channel opened on it; `title` is the
+        /// channel's as the sidebar names it, empty when the phone doesn't.
+        case channelMessage(channelId: String, messageId: String, title: String)
     }
 
     /// One result of the computer's as its row shows it.
@@ -46,6 +49,8 @@ extension Search {
         public var artifacts: [String: String]
         /// Conversations' titles as home shows them, by agent ID.
         public var conversations: [String: String]
+        /// Channels' and DMs' names as the sidebar shows them, by channel ID.
+        public var channels: [String: String]
         public var timeZone: TimeZone
         public var locale: Locale
         /// The server answers `searchV2`: a Happy Cluster, whose
@@ -53,11 +58,12 @@ extension Search {
         /// name the message.
         public var v2: Bool
 
-        public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = AppLocalization.locale,
-                    v2: Bool = false) {
+        public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], channels: [String: String] = [:], timeZone: TimeZone = .current,
+                    locale: Locale = AppLocalization.locale, v2: Bool = false) {
             self.surfaces = surfaces
             self.artifacts = artifacts
             self.conversations = conversations
+            self.channels = channels
             self.timeZone = timeZone
             self.locale = locale
             self.v2 = v2
@@ -184,6 +190,13 @@ extension Search {
             shown = Shown(title: result.title ?? "", detail: joined([calendar, when]), glyph: "calendar",
                           opens: .artifact(id: artifactId, type: "calendar", title: calendar ?? ""))
             shown.snippet = snippet(result)
+        case "message" where result.agentId == nil:
+            // A channel's message (searchV2): its channel, opened on it.
+            guard names.v2, let channelId = result.channelId, let messageId = result.messageId else { return nil }
+            let channel = names.channels[channelId]
+            let when = result.createdAt.map { day($0, time: false, timeZone: names.timeZone, locale: names.locale) }
+            shown = Shown(title: snippet(result) ?? "", detail: joined([channel ?? L.native_searchShown_channel, when]), glyph: "hash",
+                          opens: .channelMessage(channelId: channelId, messageId: messageId, title: channel ?? ""))
         case "message":
             // A message opens its conversation, where the conversation is
             // known; on a server with searchV2, on the message.

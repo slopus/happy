@@ -3998,6 +3998,8 @@
   "native.search.space": "Space",
   "native.search.taskYouHaveNot": "Zadanie, do którego nie dołączono",
   "native.search.spaceJoined": "Space · Dołączono",
+  "native.search.moreResults": "Więcej wyników",
+  "native.search.inMessagesAndDocuments": "W wiadomościach i dokumentach",
   "native.machineChoice.unknownMachine": "Nieznana maszyna",
   "native.newSessionChoices.project": "Projekt",
   "native.newSessionChoices.noWorktree": "Bez worktree",

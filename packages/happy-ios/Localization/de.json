@@ -3869,6 +3869,8 @@
   "native.search.space": "Space",
   "native.search.taskYouHaveNot": "Aufgabe, der du nicht beigetreten bist",
   "native.search.spaceJoined": "Space · Beigetreten",
+  "native.search.moreResults": "Weitere Ergebnisse",
+  "native.search.inMessagesAndDocuments": "In Nachrichten und Dokumenten",
   "native.machineChoice.unknownMachine": "Unbekannter Computer",
   "native.newSessionChoices.project": "Projekt",
   "native.newSessionChoices.noWorktree": "Kein Worktree",

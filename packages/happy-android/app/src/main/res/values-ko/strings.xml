@@ -328,6 +328,12 @@
 
     <string name="command_palette_placeholder">명령 입력 또는 검색...</string>
 
+    <string name="search_scope_everything">전체</string>
+    <string name="search_scope_channels">채널</string>
+    <string name="search_scope_people">사람</string>
+    <string name="search_scope_agents">에이전트</string>
+    <string name="search_scope_artifacts">아티팩트</string>
+
     <string name="server_server_configuration">서버 구성</string>
     <string name="server_title">서버</string>
     <string name="server_server_url_label">서버 URL</string>

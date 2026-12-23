@@ -3933,6 +3933,8 @@
   "native.search.space": "Space",
   "native.search.taskYouHaveNot": "Task a cui non partecipi",
   "native.search.spaceJoined": "Space · Partecipi",
+  "native.search.moreResults": "Altri risultati",
+  "native.search.inMessagesAndDocuments": "Nei messaggi e nei documenti",
   "native.machineChoice.unknownMachine": "Macchina sconosciuta",
   "native.newSessionChoices.project": "Progetto",
   "native.newSessionChoices.noWorktree": "Nessun worktree",

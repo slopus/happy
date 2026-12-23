@@ -8563,6 +8563,8 @@
   "native.search.space": "Space",
   "native.search.taskYouHaveNot": "Task you have not joined",
   "native.search.spaceJoined": "Space · Joined",
+  "native.search.moreResults": "More results",
+  "native.search.inMessagesAndDocuments": "In messages and documents",
   "native.machineChoice.unknownMachine": "Unknown machine",
   "native.newSessionChoices.project": "Project",
   "native.newSessionChoices.noWorktree": "No worktree",

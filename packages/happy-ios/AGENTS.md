@@ -724,6 +724,12 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   `.automaton`); the Space viewer draws its viewers beside the ⋯ button.
   Search finds joined Spaces and the automata the phone holds, fused with
   the computer's results (`space:<id>`, `agent:<agentId>`).
+  Its scope bar (Everything, Channels, People, Agents, Artifacts;
+  `Search.Scope`, `SearchScopesLayout`) narrows it as desktop's palette
+  tabs do: everything each time it opens; a narrowed scope lists all of
+  its kind the phone holds (the team for People) under its name, then
+  archived, More results and In messages and documents, and a `searchV2`
+  server is asked only for its types.
 - **Speed (Regular, Fast, Ultrafast)** is the effort chip's list's
   Speed heading, shown only when the selected model's menu has two
   choices or more (`ModelMenus.speeds`). Its menu is the daemon's

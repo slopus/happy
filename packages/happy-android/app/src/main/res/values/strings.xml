@@ -337,6 +337,12 @@
 
     <string name="command_palette_placeholder">Type a command or search...</string>
 
+    <string name="search_scope_everything">Everything</string>
+    <string name="search_scope_channels">Channels</string>
+    <string name="search_scope_people">People</string>
+    <string name="search_scope_agents">Agents</string>
+    <string name="search_scope_artifacts">Artifacts</string>
+
     <string name="server_server_configuration">Server Configuration</string>
     <string name="server_title">Server</string>
     <string name="server_server_url_label">Server URL</string>

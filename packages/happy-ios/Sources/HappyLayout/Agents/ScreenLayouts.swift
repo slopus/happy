@@ -134,6 +134,10 @@ public struct EmptyLayout: Equatable, Sendable {
 /// (or, with it down, the home indicator); and when nothing answers, a line
 /// says so in a small capsule over home, centred 24 in from the sides,
 /// `nothingFoundGap` under where the list starts. Home itself never moves.
+///
+/// With scopes (`SearchScopesLayout`), their bar is pinned at the top and
+/// the list starts under it, its frame cut there, so nothing scrolls
+/// beneath the bar; the capsule follows the list down.
 public struct SearchLayout: Equatable, Sendable {
     public enum Metrics {
         public static let sideInset: CGFloat = 24
@@ -143,20 +147,66 @@ public struct SearchLayout: Equatable, Sendable {
         public static let pillVertical: CGFloat = 8
     }
 
-    /// The room under the list, from the screen's foot.
+    /// The list's frame, and its content's room above its first row.
+    public var list: CGRect
+    public var listTop: CGFloat
+    /// The room under the list, from the list's foot (the screen's).
     public var listBottom: CGFloat
+    public var scopes: SearchScopesLayout?
     public var nothingFound: CGRect
     /// The capsule behind `nothingFound`.
     public var nothingFoundPill: CGRect
 
-    /// `keyboardTop` is the keyboard's top in the screen, its height when down.
-    public init(size: CGSize, contentTop: CGFloat, safeBottom: CGFloat, keyboardTop: CGFloat, nothingFound label: Measurable) {
+    /// `keyboardTop` is the keyboard's top in the screen, its height when
+    /// down; `scopes` the scope control's measured size, nil for none.
+    public init(size: CGSize, contentTop: CGFloat, safeBottom: CGFloat, keyboardTop: CGFloat, nothingFound label: Measurable, scopes control: CGSize? = nil) {
         typealias M = Metrics
         listBottom = max(safeBottom, size.height - keyboardTop)
+        let scopes = control.map { SearchScopesLayout(width: size.width, top: contentTop, control: $0) }
+        self.scopes = scopes
+        if let scopes {
+            list = CGRect(x: 0, y: scopes.listTop, width: size.width, height: max(0, size.height - scopes.listTop))
+            listTop = 0
+        } else {
+            list = CGRect(origin: .zero, size: size)
+            listTop = contentTop
+        }
         let width = max(0, size.width - 2 * M.sideInset)
         let text = label.size(fitting: width)
-        nothingFound = CGRect(x: ((size.width - text.width) / 2).rounded(), y: contentTop + M.nothingFoundGap, width: text.width, height: text.height)
+        nothingFound = CGRect(x: ((size.width - text.width) / 2).rounded(), y: list.minY + listTop + M.nothingFoundGap, width: text.width, height: text.height)
         nothingFoundPill = nothingFound.insetBy(dx: -M.pillHorizontal, dy: -M.pillVertical)
+    }
+}
+
+/// Search's scopes (Everything, Channels, People, Agents, Artifacts), as
+/// a system search's scope bar: one segmented control `top` under the
+/// bar's foot, `sideInset` in from each side. A control wider than the
+/// room (long words, a narrow sidebar) keeps its width and scrolls
+/// sideways in its bar, never squeezing a word.
+public struct SearchScopesLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let sideInset: CGFloat = 16
+        public static let top: CGFloat = 8
+        public static let bottom: CGFloat = 8
+    }
+
+    /// The bar across the results, in their coordinates.
+    public var bar: CGRect
+    /// The control, in the bar's content.
+    public var control: CGRect
+    /// The bar's content width: more than its own when it scrolls.
+    public var contentWidth: CGFloat
+    /// Where the list starts, under the bar.
+    public var listTop: CGFloat
+
+    public init(width: CGFloat, top: CGFloat, control size: CGSize) {
+        typealias M = Metrics
+        let room = max(0, width - 2 * M.sideInset)
+        let controlWidth = max(room, size.width.rounded(.up))
+        bar = CGRect(x: 0, y: top + M.top, width: max(0, width), height: size.height)
+        control = CGRect(x: M.sideInset, y: 0, width: controlWidth, height: size.height)
+        contentWidth = controlWidth + 2 * M.sideInset
+        listTop = bar.maxY + M.bottom
     }
 }
 

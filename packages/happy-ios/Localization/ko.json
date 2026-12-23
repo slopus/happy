@@ -3809,6 +3809,8 @@
   "native.search.space": "스페이스",
   "native.search.taskYouHaveNot": "참여하지 않은 작업",
   "native.search.spaceJoined": "스페이스 · 참여함",
+  "native.search.moreResults": "결과 더 보기",
+  "native.search.inMessagesAndDocuments": "메시지와 문서에서",
   "native.machineChoice.unknownMachine": "알 수 없는 컴퓨터",
   "native.newSessionChoices.project": "프로젝트",
   "native.newSessionChoices.noWorktree": "워크트리 없음",

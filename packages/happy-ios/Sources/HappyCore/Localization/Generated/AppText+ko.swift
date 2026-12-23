@@ -576,6 +576,11 @@ extension KoreanText {
     public var review_feedbackPrompt: String { "의견을 들려주세요!" }
     public var review_notReally: String { "별로예요" }
     public var review_yesILoveIt: String { "네, 정말 좋아요!" }
+    public var search_scopeAgents: String { "에이전트" }
+    public var search_scopeArtifacts: String { "아티팩트" }
+    public var search_scopeChannels: String { "채널" }
+    public var search_scopeEverything: String { "전체" }
+    public var search_scopePeople: String { "사람" }
     public var server_advancedFeatureFooter: String { "고급 기능입니다. 잘 알고 있는 경우에만 서버를 변경하세요. 서버를 변경한 후에는 로그아웃했다가 다시 로그인해야 합니다." }
     public var server_changeServer: String { "서버 변경" }
     public var server_continueWithServer: String { "이 서버로 계속할까요?" }
@@ -5873,6 +5878,8 @@ extension KoreanText {
     public var native_search_space: String { "스페이스" }
     public var native_search_taskYouHaveNot: String { "참여하지 않은 작업" }
     public var native_search_spaceJoined: String { "스페이스 · 참여함" }
+    public var native_search_moreResults: String { "결과 더 보기" }
+    public var native_search_inMessagesAndDocuments: String { "메시지와 문서에서" }
     public var native_machineChoice_unknownMachine: String { "알 수 없는 컴퓨터" }
     public var native_newSessionChoices_project: String { "프로젝트" }
     public var native_newSessionChoices_noWorktree: String { "워크트리 없음" }

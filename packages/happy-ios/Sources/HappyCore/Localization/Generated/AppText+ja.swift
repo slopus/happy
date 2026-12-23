@@ -576,6 +576,11 @@ extension JapaneseText {
     public var review_feedbackPrompt: String { "ご意見をお聞かせください！" }
     public var review_notReally: String { "あまり..." }
     public var review_yesILoveIt: String { "はい、気に入りました！" }
+    public var search_scopeAgents: String { "エージェント" }
+    public var search_scopeArtifacts: String { "アーティファクト" }
+    public var search_scopeChannels: String { "チャンネル" }
+    public var search_scopeEverything: String { "すべて" }
+    public var search_scopePeople: String { "メンバー" }
     public var server_advancedFeatureFooter: String { "これは高度な機能です。何をしているか理解している場合のみサーバーを変更してください。サーバー変更後は再度ログインが必要です。" }
     public var server_changeServer: String { "サーバーを変更" }
     public var server_continueWithServer: String { "このサーバーで続行しますか？" }
@@ -5873,6 +5878,8 @@ extension JapaneseText {
     public var native_search_space: String { "スペース" }
     public var native_search_taskYouHaveNot: String { "未参加のタスク" }
     public var native_search_spaceJoined: String { "スペース · 参加済み" }
+    public var native_search_moreResults: String { "さらに表示" }
+    public var native_search_inMessagesAndDocuments: String { "メッセージとドキュメント内" }
     public var native_machineChoice_unknownMachine: String { "不明なマシン" }
     public var native_newSessionChoices_project: String { "プロジェクト" }
     public var native_newSessionChoices_noWorktree: String { "ワークツリーなし" }

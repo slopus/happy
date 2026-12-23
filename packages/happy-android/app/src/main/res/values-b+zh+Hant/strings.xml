@@ -328,6 +328,12 @@
 
     <string name="command_palette_placeholder">輸入命令或搜尋...</string>
 
+    <string name="search_scope_everything">全部</string>
+    <string name="search_scope_channels">頻道</string>
+    <string name="search_scope_people">成員</string>
+    <string name="search_scope_agents">智慧體</string>
+    <string name="search_scope_artifacts">製品</string>
+
     <string name="server_server_configuration">伺服器設定</string>
     <string name="server_title">伺服器</string>
     <string name="server_server_url_label">伺服器 URL</string>

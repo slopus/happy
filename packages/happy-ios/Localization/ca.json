@@ -3937,6 +3937,8 @@
   "native.search.space": "Espai",
   "native.search.taskYouHaveNot": "Tasca a la qual no t’has unit",
   "native.search.spaceJoined": "Espai · Unit",
+  "native.search.moreResults": "Més resultats",
+  "native.search.inMessagesAndDocuments": "En missatges i documents",
   "native.machineChoice.unknownMachine": "Màquina desconeguda",
   "native.newSessionChoices.project": "Projecte",
   "native.newSessionChoices.noWorktree": "Sense worktree",

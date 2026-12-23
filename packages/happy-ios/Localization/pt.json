@@ -3942,6 +3942,8 @@
   "native.search.space": "Espaço",
   "native.search.taskYouHaveNot": "Tarefa da qual você não participa",
   "native.search.spaceJoined": "Espaço · Participando",
+  "native.search.moreResults": "Mais resultados",
+  "native.search.inMessagesAndDocuments": "Em mensagens e documentos",
   "native.machineChoice.unknownMachine": "Máquina desconhecida",
   "native.newSessionChoices.project": "Projeto",
   "native.newSessionChoices.noWorktree": "Sem worktree",

@@ -49,10 +49,12 @@ final class HomeViewController: UIViewController {
 
     private struct Search {
         var query = ""
+        /// The kind of thing it is narrowed to; everything each time it opens.
+        var scope = HappyCore.Search.Scope.everything
         /// What each quick action, setting or found thing does, by its row's id.
         var results: [String: () -> Void] = [:]
-        /// What the computer found, and for which query.
-        var remote: (query: String, results: [HappyCore.Search.Result])?
+        /// What the computer found, and for which query and scope.
+        var remote: (query: String, scope: HappyCore.Search.Scope, results: [HappyCore.Search.Result])?
         /// The computer's answer on its way, cancelled by the next keystroke.
         var asking: Task<Void, Never>?
     }
@@ -73,6 +75,9 @@ final class HomeViewController: UIViewController {
     /// The Spaces the person joined, read as search opens, searched as it types.
     private var spaceApps: [SpaceApp] = []
     private var spacesReading: Task<Void, Never>?
+    /// The team as the computer's newest bootstrap named them, read as
+    /// search opens: what People lists of its own.
+    private var teammates: [TeamUser] = []
     /// Change Icon… and Remove Icon on tasks' and channels' holds, where
     /// the server keeps icons (`entityIconsOffered`, read as home attaches).
     private var entityIcons: EntityIconActions?
@@ -182,6 +187,7 @@ final class HomeViewController: UIViewController {
         resultsView.alpha = 0
         resultsView.list.onSelect = { [weak self] row in self?.open(row) }
         resultsView.onDismiss = { [weak self] in self?.endSearch() }
+        resultsView.onScope = { [weak self] scope in self?.searchScope(scope) }
         resultsView.list.onIntent = { [weak self] row in
             guard let agentId = row.agentId, row.targetKind != "surface" else { return }
             self?.session?.warm.intent(agentId)
@@ -419,13 +425,24 @@ final class HomeViewController: UIViewController {
         ask(query)
     }
 
+    /// A scope chosen over the results: they start again at the top, for
+    /// the same words, and the field keeps the keyboard.
+    private func searchScope(_ scope: HappyCore.Search.Scope) {
+        guard let query = search?.query, search?.scope != scope else { return }
+        search?.scope = scope
+        resultsView.list.scrollToTop(animated: false)
+        showResults()
+        ask(query)
+    }
+
     /// The computer's half of `query`, after a pause in the typing: the
-    /// last request goes as the next keystroke comes. A computer that
-    /// doesn't serve it leaves the phone's own results.
+    /// last request goes as the next keystroke comes, or the next scope.
+    /// A computer that doesn't serve it leaves the phone's own results;
+    /// an answer for another query or scope than the one shown is dropped.
     private func ask(_ query: String) {
         search?.asking?.cancel()
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let client = session?.client, !typed.isEmpty, typed.count <= 256, servesSearch != false else { return }
+        guard let client = session?.client, let scope = search?.scope, !typed.isEmpty, typed.count <= 256, servesSearch != false else { return }
         search?.asking = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, let self else { return }
@@ -435,8 +452,8 @@ final class HomeViewController: UIViewController {
                 guard serves else { return }
             }
             let v2 = session?.home.serves("searchV2") == true
-            guard !Task.isCancelled, let answer = try? await client.search(typed, v2: v2), !Task.isCancelled, search?.query == query else { return }
-            search?.remote = (query, answer.results)
+            guard !Task.isCancelled, let answer = try? await client.search(typed, v2: v2, scope: scope), !Task.isCancelled, search?.query == query, search?.scope == scope else { return }
+            search?.remote = (query, scope, answer.results)
             showResults()
             readPeople(answer.results, client: client)
         }
@@ -499,6 +516,7 @@ final class HomeViewController: UIViewController {
         resultsView.clear()
         watchCatalogs()
         readSpaces()
+        readTeammates()
         showResults()
         // The status bar takes the results to their top, never home under them.
         sidebar.list.scrollsToTop = false
@@ -545,13 +563,20 @@ final class HomeViewController: UIViewController {
     private func showResults() {
         guard var search else { return }
         let query = search.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let remote = search.remote.flatMap { $0.query == search.query && $0.scope == search.scope ? $0.results : nil }
+        guard search.scope == .everything else {
+            let scoped = scopedResults(search.scope, query: query, remote: query.isEmpty ? nil : remote)
+            search.results = scoped.runs
+            self.search = search
+            resultsView.show(scoped.rows, query: query)
+            return
+        }
         guard !query.isEmpty else {
             search.results = [:]
             self.search = search
             resultsView.show(HappyCore.Search.recent(snapshot.allRows), query: "")
             return
         }
-        let remote = search.remote?.query == search.query ? search.remote?.results : nil
         let fused = foundResults(for: query, remote: remote)
         let sections = [peopleResults(for: query, remote: remote ?? [])] + results(for: query)
         var runs = fused.runs
@@ -593,28 +618,7 @@ final class HomeViewController: UIViewController {
         for one in fused {
             let id = "found:\(one.key)"
             if let index = one.local {
-                let found = local[index].found
-                var row: Row
-                switch found {
-                case .row(let held):
-                    row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: .glyph(Self.glyph(held)))
-                    row.isPlaceholder = held.isPlaceholder
-                    runs[id] = { [weak self] in self?.open(held) }
-                case .surface(let surface):
-                    row = Row(id: id, nodeId: id, kind: .result, label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)))
-                    runs[id] = { [weak self] in self?.openSurface(surface, row: id) }
-                case .artifact(let artifact):
-                    row = Row(id: id, nodeId: id, kind: .result, label: artifact.title, mark: .glyph(artifact.live ? "globe-outline" : HappyCore.Search.artifactGlyph(artifact.type)))
-                    runs[id] = { [weak self] in self?.openArtifact(id: artifact.id, type: artifact.type, title: artifact.title, row: id) }
-                case .space(let spaceId, let title, let preview):
-                    row = Row(id: id, nodeId: id, kind: .result, label: title, mark: .glyph("layers"))
-                    runs[id] = { [weak self] in self?.open(.space(id: spaceId, preview: preview, title: title), row: id) }
-                case .automaton(let automaton):
-                    row = Row(id: id, nodeId: id, kind: .result, label: automaton.name, mark: .glyph(Rows.automatonGlyph))
-                    if let agentId = automaton.agentId {
-                        runs[id] = { [weak self] in self?.open(.conversation(agentId: agentId, title: automaton.name), row: id) }
-                    }
-                }
+                var row = localRow(local[index].found, id: id, runs: &runs)
                 // What the computer found in the content, where it found the thing too.
                 row.detail = one.remote.flatMap { remote[$0].shown.snippet } ?? local[index].detail
                 rows.append(row)
@@ -628,6 +632,121 @@ final class HomeViewController: UIViewController {
         }
         let best = HappyCore.Search.foundBest(localRanks: local.map(\.rank), answered: !remote.isEmpty)
         return (rows, runs, best)
+    }
+
+    /// The row of something the phone found, its id `id`, and what it does
+    /// in `runs`. A sidebar row opens as the sidebar opens it.
+    private func localRow(_ found: HappyCore.Search.Found, id: String, runs: inout [String: () -> Void]) -> Row {
+        var row: Row
+        switch found {
+        case .row(let held):
+            row = Row(id: id, nodeId: id, kind: .result, label: held.label, mark: .glyph(Self.glyph(held)))
+            row.isPlaceholder = held.isPlaceholder
+            runs[id] = { [weak self] in self?.open(held) }
+        case .surface(let surface):
+            row = Row(id: id, nodeId: id, kind: .result, label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)))
+            runs[id] = { [weak self] in self?.openSurface(surface, row: id) }
+        case .artifact(let artifact):
+            row = Row(id: id, nodeId: id, kind: .result, label: artifact.title, mark: .glyph(artifact.live ? "globe-outline" : HappyCore.Search.artifactGlyph(artifact.type)))
+            runs[id] = { [weak self] in self?.openArtifact(id: artifact.id, type: artifact.type, title: artifact.title, row: id) }
+        case .space(let spaceId, let title, let preview):
+            row = Row(id: id, nodeId: id, kind: .result, label: title, mark: .glyph("layers"))
+            runs[id] = { [weak self] in self?.open(.space(id: spaceId, preview: preview, title: title), row: id) }
+        case .automaton(let automaton):
+            row = Row(id: id, nodeId: id, kind: .result, label: automaton.name, mark: .glyph(Rows.automatonGlyph))
+            if let agentId = automaton.agentId {
+                runs[id] = { [weak self] in self?.open(.conversation(agentId: agentId, title: automaton.name), row: id) }
+            }
+        case .person(let person):
+            row = personRow(person, id: id, runs: &runs)
+        }
+        return row
+    }
+
+    /// A person's row, with their picture (else their placeholder, as
+    /// their tasks wear it), opening their profile.
+    private func personRow(_ person: TeamUser, id: String, runs: inout [String: () -> Void]) -> Row {
+        let known = people[person.id]
+        let user = TeamUser(id: person.id, name: person.name.isEmpty ? known?.name ?? "" : person.name, photo: person.photo ?? known?.photo, role: person.role)
+        let mark = session.map { UserProfileViewController.mark(AgentWire.ProfileUser(id: user.id, name: user.name, photo: user.photo), me: $0.home.userId, myPhoto: $0.home.profilePhoto) }
+            ?? .placeholder(seed: user.id)
+        runs[id] = { [weak self] in
+            guard let self, let session = self.session else { return }
+            show(UserProfileViewController(session: session, user: user), for: id)
+        }
+        var row = Row(id: id, nodeId: id, kind: .result, label: user.name, mark: mark)
+        row.detail = user.role
+        return row
+    }
+
+    /// What a narrowed scope shows (desktop's `scopedSections`): under the
+    /// scope's own name, everything of its kind the phone holds that
+    /// answers `query` (all of it, the latest first, before anything is
+    /// typed), at most `Search.scopeLimit`; then what is archived; then
+    /// what the computer adds of the same kind, its names apart from what
+    /// it found in messages and documents.
+    private func scopedResults(_ scope: HappyCore.Search.Scope, query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void]) {
+        let offersPeople = session.map(UserProfileViewController.offered) == true
+        let team = scope == .people && offersPeople ? teammates.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : []
+        let automata = agentHome.automata.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, automata: automata, people: team, scope: scope, query: query)
+            .prefix(HappyCore.Search.scopeLimit))
+        var rows: [Row] = []
+        var runs: [String: () -> Void] = [:]
+        var shown = Set(local.map(\.key))
+        func section(_ id: String, _ label: String, _ found: [Row]) {
+            guard !found.isEmpty else { return }
+            rows.append(Row(id: "search:\(id)", nodeId: "search:\(id)", kind: .section, label: label))
+            rows.append(contentsOf: found)
+        }
+        section("scope", scope.label, local.map { one in
+            var row = localRow(one.found, id: "scope:\(one.key)", runs: &runs)
+            row.detail = row.detail ?? one.detail
+            return row
+        })
+        guard !query.isEmpty else { return (rows, runs) }
+        // Over: the automata the phone holds archived, and what the computer found archived.
+        var archived: [Row] = []
+        if scope == .agents {
+            for automaton in automata where automaton.archivedAt != nil && HappyCore.Search.rank(automaton.name, query) != nil {
+                guard let agentId = automaton.agentId, shown.insert("agent:\(agentId)").inserted else { continue }
+                let id = "scope:agent:\(agentId)"
+                var row = Row(id: id, nodeId: id, kind: .result, label: automaton.name, mark: .glyph(Rows.automatonGlyph))
+                row.detail = [L.native_searchShown_automaton, L.native_searchShown_archived].joined(separator: " · ")
+                runs[id] = { [weak self] in self?.open(.conversation(agentId: agentId, title: automaton.name), row: id) }
+                archived.append(row)
+            }
+        }
+        let names = searchNames()
+        var more: [Row] = []
+        var mentions: [Row] = []
+        for result in answer ?? [] where scope.admits(result) {
+            let key = HappyCore.Search.fusionKey(result)
+            guard !shown.contains(key) else { continue }
+            let id = "scope:\(key)"
+            if result.type == "user" {
+                guard offersPeople, let userId = result.userId, !userId.isEmpty, more.count < HappyCore.Search.scopeLimit else { continue }
+                shown.insert(key)
+                more.append(personRow(TeamUser(id: userId, name: result.name ?? ""), id: id, runs: &runs))
+                continue
+            }
+            guard let found = HappyCore.Search.shown(result, names: names) else { continue }
+            let content = result.type == "message" || found.snippet != nil
+            if result.archived == true {
+                guard archived.count < HappyCore.Search.scopeLimit else { continue }
+            } else if content ? mentions.count >= HappyCore.Search.scopeLimit : more.count >= HappyCore.Search.scopeLimit {
+                continue
+            }
+            shown.insert(key)
+            var row = Row(id: id, nodeId: id, kind: .result, label: found.title, mark: .glyph(found.glyph))
+            row.detail = found.detail
+            runs[id] = { [weak self] in self?.open(found.opens, row: id) }
+            if result.archived == true { archived.append(row) } else if content { mentions.append(row) } else { more.append(row) }
+        }
+        section("archived", Strings.Search.archived, archived)
+        section("more", Strings.Search.moreResults, more)
+        section("mentions", Strings.Search.inMessagesAndDocuments, mentions)
+        return (rows, runs)
     }
 
     /// The people the computer found, under their own heading, each with
@@ -674,7 +793,11 @@ final class HomeViewController: UIViewController {
         for row in snapshot.allRows where row.targetKind != "surface" {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
-        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, v2: session?.home.serves("searchV2") == true)
+        var channels: [String: String] = [:]
+        for row in snapshot.allRows where row.targetKind == MessagingRows.channelKind {
+            if let id = row.targetId, channels[id] == nil { channels[id] = row.label }
+        }
+        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations, channels: channels, v2: session?.home.serves("searchV2") == true)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -707,6 +830,8 @@ final class HomeViewController: UIViewController {
             show(ChatViewController(session: session, agentId: agentId, title: title, spaceId: nil, intro: nil, focusing: messageId), for: row)
         case .channel(let id, let title):
             show(ChannelViewController(session: session, channelId: id, title: title), for: row)
+        case .channelMessage(let channelId, let messageId, let title):
+            show(ChannelViewController(session: session, channelId: channelId, title: title.isEmpty ? nil : title, focusing: messageId), for: row)
         case .surface(let id, let type, let name):
             openSurface(AgentWire.Surface(id: id, type: type, name: name), row: row)
         case .space(let id, let preview, let title):
@@ -1278,6 +1403,18 @@ final class HomeViewController: UIViewController {
 
     /// Whether the computer serves Spaces, so a Space found can open.
     private var servesSpacesNow: Bool { session?.snapshot.references.servesSpaces == true }
+
+    /// The team, read each time search opens, for People to list.
+    private func readTeammates() {
+        guard let session, UserProfileViewController.offered(session) else { return }
+        let engine = session.engine
+        Task { [weak self] in
+            let team = await engine.teammates()
+            guard let self, search != nil else { return }
+            teammates = Array(team.values)
+            if search?.scope == .people { showResults() }
+        }
+    }
 
     /// The Spaces the person joined, read once each time search opens, and
     /// the results shown again with them.

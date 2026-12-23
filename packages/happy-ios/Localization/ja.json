@@ -3813,6 +3813,8 @@
   "native.search.space": "スペース",
   "native.search.taskYouHaveNot": "未参加のタスク",
   "native.search.spaceJoined": "スペース · 参加済み",
+  "native.search.moreResults": "さらに表示",
+  "native.search.inMessagesAndDocuments": "メッセージとドキュメント内",
   "native.machineChoice.unknownMachine": "不明なマシン",
   "native.newSessionChoices.project": "プロジェクト",
   "native.newSessionChoices.noWorktree": "ワークツリーなし",

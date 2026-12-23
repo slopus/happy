@@ -1,4 +1,4 @@
-{"sources":{"en.json":"4e422cbf5d11fead3d684a3e9c83961409eb22f9232336b8a54490a14434cb40","ru.json":"821f7c8da0be3f17b078c934fad32ba2c11a0e1f2c56cb548e75b7a423db65a6","pl.json":"6e8469c5cd9d56eaef890b70f0d4db9ff6094f8954a05baf0c934366096bea64","es.json":"16a814cc4a0823b91024448c8f4b805cd6ec5ecd53ff338e1bbe8c8da6eda2fb","it.json":"ca75000a55456db1e374a3389d49821ad099d9a7eeec0b3e781e19bbbdaea7a0","pt.json":"553aa2aa1f553c7780e76efcc05391abe891bf6628347a25498e26fd089675d5","ca.json":"e0b7f404b0816975da718d22709cc66b535da399ddd61f14fcc9707c297d7709","zh-Hans.json":"fa86e5edb07bff495d595d99cce87b61fde3e802399afd541abd4b42ad863fb9","zh-Hant.json":"757cca19d8d37ab9ff63c9cb8321056c22a7d8717adb19f2eef6274b3dd2f78e","ja.json":"50b8f350bcffc6c8c7ffde3bc2161f388dd101dc360413103617a80e10f58905","de.json":"acb5b49176effa7c846df4c20609089808a2cf03e26c34643918da896fff6e3d","ko.json":"3acf86a13751ce8a34830eec0e22001f4636a3878c1bb45c89355570e948a03a","fr.json":"6328e175ab3ee25f35ec7939be2bdb5d6fc18770d8dddc9c622dbf8f78aa64da","parameters.json":"4f898c298163db8f72d0a42547062dd89ff4d19cb5c0fd5dbe87793f5ef3e2f9"},
+{"sources":{"en.json":"f13cb400f1027d8986295b9b9d1eff8b22c76e16faa93a1adc285c5cbeab545c","ru.json":"2f69d60215df0fa9961a90109d7e56bb2345b38a15a4eb55e36af9bfc9d27c80","pl.json":"5e3a573c4dcef031ea9e07bf1c1c68195a1ece9714bc529023138581933da6e0","es.json":"2fb2b5f99554cfa00da95f1ff5d543f13fa42f5765cbffd7d703c43de879371b","it.json":"c552145e3ed61fe89d39e13320d1a4400504ea7f82f418a0b311b566097def75","pt.json":"47eb5c3ba2baf194edc5e088497ae5ccf9e7a4531135d5e4112dcc5ff378bd76","ca.json":"8ac5459ffabedcd5dddd11bb24b1fc8b5627d4c3648ae13a7b19fc7d5d8bfa2b","zh-Hans.json":"3602d8d3787411815969e7629ed0b84e4d7be5162c0679fab1b6aef173b2c759","zh-Hant.json":"664812064ace118d690b7724177a95bbd61340bfdfdbff9586ca59302becceca","ja.json":"631b7a2cd39f5fe2b887cbb4fca71bfc4330e87859578ed0edd5d887aa2ee812","de.json":"ade2029c523fe3f2d0991f1701849ab314424c452a827c2ed65d18aa574dd7fb","ko.json":"fa7ee0b7b6bd27552f7047aedcb3d1746546832ab4bae5e091abf31117fd9947","fr.json":"5cee09c8c819ab16a2dc4386309c7bcccb59665b2b6de45a5a6d72f0b05bb7a0","parameters.json":"4f898c298163db8f72d0a42547062dd89ff4d19cb5c0fd5dbe87793f5ef3e2f9"},
 "keys":{
 "cloudSettings.secrets":{"name":"cloud_settings_secrets","kind":"string","value":"Secrets"},
 "cloudSettings.noSecrets":{"name":"cloud_settings_no_secrets","kind":"string","value":"No secrets to show"},
@@ -275,6 +275,11 @@
 "session.startingChat":{"name":"session_starting_chat","kind":"string","value":"Starting a new chat…"},
 "session.actionsTitle":{"name":"session_actions_title","kind":"string","value":"Session"},
 "commandPalette.placeholder":{"name":"command_palette_placeholder","kind":"string","value":"Type a command or search..."},
+"search.scopeEverything":{"name":"search_scope_everything","kind":"string","value":"Everything"},
+"search.scopeChannels":{"name":"search_scope_channels","kind":"string","value":"Channels"},
+"search.scopePeople":{"name":"search_scope_people","kind":"string","value":"People"},
+"search.scopeAgents":{"name":"search_scope_agents","kind":"string","value":"Agents"},
+"search.scopeArtifacts":{"name":"search_scope_artifacts","kind":"string","value":"Artifacts"},
 "server.serverConfiguration":{"name":"server_server_configuration","kind":"string","value":"Server Configuration"},
 "server.title":{"name":"server_title","kind":"string","value":"Server"},
 "server.serverUrlLabel":{"name":"server_server_url_label","kind":"string","value":"Server URL"},

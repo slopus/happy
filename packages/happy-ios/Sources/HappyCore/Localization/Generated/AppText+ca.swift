@@ -576,6 +576,11 @@ extension CatalanText {
     public var review_feedbackPrompt: String { "Ens encantaria conèixer la teva opinió!" }
     public var review_notReally: String { "No gaire" }
     public var review_yesILoveIt: String { "Sí, m'encanta!" }
+    public var search_scopeAgents: String { "Agents" }
+    public var search_scopeArtifacts: String { "Artefactes" }
+    public var search_scopeChannels: String { "Canals" }
+    public var search_scopeEverything: String { "Tot" }
+    public var search_scopePeople: String { "Persones" }
     public var server_advancedFeatureFooter: String { "Aquesta és una funció avançada. Només canvia el servidor si saps el que fas. Hauràs de tancar la sessió i tornar-la a iniciar després de canviar els servidors." }
     public var server_changeServer: String { "Canvia el servidor" }
     public var server_continueWithServer: String { "Continuar amb aquest servidor?" }
@@ -5873,6 +5878,8 @@ extension CatalanText {
     public var native_search_space: String { "Espai" }
     public var native_search_taskYouHaveNot: String { "Tasca a la qual no t’has unit" }
     public var native_search_spaceJoined: String { "Espai · Unit" }
+    public var native_search_moreResults: String { "Més resultats" }
+    public var native_search_inMessagesAndDocuments: String { "En missatges i documents" }
     public var native_machineChoice_unknownMachine: String { "Màquina desconeguda" }
     public var native_newSessionChoices_project: String { "Projecte" }
     public var native_newSessionChoices_noWorktree: String { "Sense worktree" }

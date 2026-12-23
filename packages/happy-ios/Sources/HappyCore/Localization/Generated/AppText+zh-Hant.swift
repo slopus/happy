@@ -576,6 +576,11 @@ extension TraditionalChineseText {
     public var review_feedbackPrompt: String { "我們很希望聽到您的回饋！" }
     public var review_notReally: String { "不太喜歡" }
     public var review_yesILoveIt: String { "是的，我喜歡！" }
+    public var search_scopeAgents: String { "智慧體" }
+    public var search_scopeArtifacts: String { "製品" }
+    public var search_scopeChannels: String { "頻道" }
+    public var search_scopeEverything: String { "全部" }
+    public var search_scopePeople: String { "成員" }
     public var server_advancedFeatureFooter: String { "這是一個進階功能。只有在您知道自己在做什麼時才更改伺服器。更改伺服器後您需要重新登入。" }
     public var server_changeServer: String { "更改伺服器" }
     public var server_continueWithServer: String { "繼續使用此伺服器？" }
@@ -5873,6 +5878,8 @@ extension TraditionalChineseText {
     public var native_search_space: String { "空間" }
     public var native_search_taskYouHaveNot: String { "你尚未加入的任務" }
     public var native_search_spaceJoined: String { "空間 · 已加入" }
+    public var native_search_moreResults: String { "更多結果" }
+    public var native_search_inMessagesAndDocuments: String { "訊息和文件中" }
     public var native_machineChoice_unknownMachine: String { "未知的裝置" }
     public var native_newSessionChoices_project: String { "專案" }
     public var native_newSessionChoices_noWorktree: String { "無 Worktree" }

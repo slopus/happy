@@ -355,6 +355,12 @@
 
     <string name="command_palette_placeholder">Wpisz polecenie lub wyszukaj...</string>
 
+    <string name="search_scope_everything">Wszystko</string>
+    <string name="search_scope_channels">Kanały</string>
+    <string name="search_scope_people">Osoby</string>
+    <string name="search_scope_agents">Agenci</string>
+    <string name="search_scope_artifacts">Artefakty</string>
+
     <string name="server_server_configuration">Konfiguracja serwera</string>
     <string name="server_title">Serwer</string>
     <string name="server_server_url_label">URL serwera</string>
