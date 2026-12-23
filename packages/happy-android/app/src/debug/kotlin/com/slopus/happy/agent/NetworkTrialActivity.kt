@@ -1,6 +1,7 @@
 package com.slopus.happy.agent
 
 import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -30,6 +31,16 @@ class NetworkTrialActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val trials = intent.getStringExtra("trials").orEmpty()
+        // Run alone, once per launch. No loopback trust, account setup or other public probes.
+        if (trials == "quic") {
+            if (savedInstanceState == null) workers.launch {
+                log("start")
+                if (Build.VERSION.SDK_INT >= 34) QuicTrial.run(applicationContext, ::log)
+                else log("quic unsupported")
+                log("complete")
+            }
+            return
+        }
         val anchor = intent.getStringExtra("anchor").orEmpty()
         workers.launch {
             log("start")
