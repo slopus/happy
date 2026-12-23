@@ -38,6 +38,7 @@ sealed interface AnalyticsEvent {
         val isPool: Boolean,
         val target: ChatTarget,
         val sessionClient: SessionClient,
+        val providerErrorCode: ProviderErrorCode? = null,
     ) : AnalyticsEvent {
         override val name get() = "chat_failure_shown"
         override val properties get() = mapOf(
@@ -46,6 +47,7 @@ sealed interface AnalyticsEvent {
             "target" to target.wire,
             "session_client" to sessionClient.wire,
             "is_pool" to isPool,
+            "provider_error_code" to providerErrorCode?.wire,
         )
     }
 
@@ -664,6 +666,8 @@ enum class FailureKind(override val wire: String) : Wire {
     Network("network"),
     ContextTooLong("context_too_long"),
     ProviderDisabled("provider_disabled"),
+    /** The provider refused the turn; [ProviderErrorCode] says why. */
+    ProviderError("provider_error"),
     Internal("internal"),
     /** A kind this build doesn't know. */
     Other("other"),
@@ -676,6 +680,17 @@ enum class FailureKind(override val wire: String) : Wire {
             null -> Untyped
             else -> entries.firstOrNull { it.wire == kind && it != Other && it != Untyped } ?: Other
         }
+    }
+}
+
+/** The machine code a provider refused a turn with. */
+enum class ProviderErrorCode(override val wire: String) : Wire {
+    ModelNotFound("model_not_found"), CreditBalanceExhausted("credit_balance_exhausted"), CyberPolicy("cyber_policy"),
+    InvalidRequest("invalid_request"), UnsupportedEndpoint("unsupported_endpoint"), Other("other");
+
+    companion object {
+        /** A `provider_error`'s `code`; null when the provider gave none. */
+        fun of(code: String?): ProviderErrorCode? = code?.takeIf { it.isNotEmpty() }?.let { value -> entries.firstOrNull { it.wire == value } ?: Other }
     }
 }
 

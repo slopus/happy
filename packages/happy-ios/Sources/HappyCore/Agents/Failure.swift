@@ -47,6 +47,8 @@ public struct Failure: Equatable, Sendable {
     public var providerType: String?
     public var pool = false
     public var createdAt: Double = 0
+    /// The code a provider refused the turn with (`provider_error`'s `code`).
+    public var providerErrorCode: String?
     /// The request a team's own endpoint refused; nil for any other failure.
     public var request: Request?
 
@@ -92,6 +94,7 @@ public struct Failure: Equatable, Sendable {
         result.providerType = failure?["provider"]?["type"]?.stringValue
         result.pool = failure?["poolName"] != nil
         result.createdAt = message.createdAt
+        if result.kind == "provider_error" { result.providerErrorCode = failure?["code"]?.stringValue }
         if failure?["kind"]?.stringValue == "provider_error", let request = failure?["request"], request.objectValue != nil {
             result.request = Request(url: request["url"]?.stringValue, model: request["model"]?.stringValue,
                                      status: failure?["status"]?.numberValue.map { Int($0) } ?? failure?["status"]?.stringValue.flatMap { Int($0) }, code: failure?["code"]?.stringValue)

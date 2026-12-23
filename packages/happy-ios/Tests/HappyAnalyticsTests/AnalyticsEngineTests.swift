@@ -61,7 +61,7 @@ final class AnalyticsEngineTests: XCTestCase {
         XCTAssertEqual(properties.removeValue(forKey: "happy_identity")?.stringValue, distinct, "no account: the install id")
         XCTAssertEqual(properties, common.merging([
             "kind": .string("usage_limit"), "provider_kind": .string("claude"), "is_pool": .bool(false),
-            "target": .string("session"), "session_client": .string("happy_agent"),
+            "target": .string("session"), "session_client": .string("happy_agent"), "provider_error_code": .null,
             "$lib": .string("happy-ios"), "$process_person_profile": .bool(false), "$ip": .null, "$geoip_disable": .bool(true),
         ]) { _, new in new })
     }

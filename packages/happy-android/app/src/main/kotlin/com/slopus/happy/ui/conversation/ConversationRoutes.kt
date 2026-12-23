@@ -8,6 +8,7 @@ import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.ChatAddress
 import com.slopus.happy.analytics.FailureKind
+import com.slopus.happy.analytics.ProviderErrorCode
 import com.slopus.happy.analytics.ProviderKind
 import com.slopus.happy.analytics.SessionClient
 import com.slopus.happy.ui.backStackEntries
@@ -544,7 +545,7 @@ private const val PREFILLED = "prefilled"
 
 /** `chat_failure_shown` for [row], a Happy Agent conversation's, once per message while fresh. */
 private fun failureShown(row: ConversationRow.Failure, address: ChatAddress) {
-    val event = AnalyticsEvent.ChatFailureShown(FailureKind.of(row.kind), ProviderKind.of(row.providerType), row.pool, address.target, SessionClient.HappyAgent)
+    val event = AnalyticsEvent.ChatFailureShown(FailureKind.of(row.kind), ProviderKind.of(row.providerType), row.pool, address.target, SessionClient.HappyAgent, ProviderErrorCode.of(row.providerErrorCode))
     Analytics.failureShown(row.messageId, row.createdAt, event)
 }
 
