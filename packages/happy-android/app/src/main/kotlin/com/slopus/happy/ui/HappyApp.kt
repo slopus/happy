@@ -292,6 +292,7 @@ fun HappyApp(
                                 onOpenAutomations = { go.open(MainPanelKey.AUTOMATIONS) { nav.navigate(com.slopus.happy.ui.automations.AutomationsRoute(account.id)) } },
                                 onOpenWidgets = { focus -> go.open(MainPanelKey.WIDGETS) { nav.navigate(com.slopus.happy.ui.widgets.WidgetsRoute(account.id, focus)) } },
                                 onOpenTeamPage = { row -> agentPlaceRoute(account.id, row)?.let { route -> go.open(row.panelKey()) { nav.navigate(route) } } },
+                                widgetHost = { session -> com.slopus.happy.ui.conversation.rememberWidgetHost(graph, session, nav, account.id, go = go) },
                                 messaging = com.slopus.happy.ui.messaging.MessagingHomeNavigation(
                                     onOpen = { channelId ->
                                         val mention = graph.agentSessions.session(account.id)?.takeIf { it.client.conversationFeatures.value.messageWindow }
