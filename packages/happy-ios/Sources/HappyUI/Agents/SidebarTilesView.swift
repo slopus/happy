@@ -316,6 +316,13 @@ final class SidebarTileView: UIView {
             picture.image = Glyphs.image(name, size: glyphTile.isHidden ? Metrics.glyph : GroupedSidebarMetrics.tileGlyph)
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
+        case .icon(let path, let color):
+            // On its tinted tile, two thirds of it (`layoutSubviews`).
+            glyphTile.isHidden = false
+            glyphTile.backgroundColor = UIColor(MarkTint.icon(color))
+            picture.contentMode = .scaleAspectFit
+            picture.layer.cornerRadius = 0
+            markPicture.load(path, thumbhash: nil, pixels: Int(side * 3), images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
         }
@@ -329,7 +336,7 @@ final class SidebarTileView: UIView {
         case .avatar: SidebarTilesLayout.avatar(in: bounds)
         case .half(let leading): SidebarSplitLayout.mark(in: bounds, leading: leading)
         }
-        picture.frame = mark
+        picture.frame = shownMark?.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         glyphTile.frame = mark
         name.frame = large ? SidebarTilesLayout.name(in: bounds) : .zero
         // What the row says stands in the tile's top right, or at a half's end.

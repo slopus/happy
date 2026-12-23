@@ -338,11 +338,12 @@ extension AgentWire {
         }
 
         /// A task's, Space's or channel's icon as the row draws it, read
-        /// from `path` over its ThumbHash: the server serves a picture and
-        /// an icon alike. Nil for anything else.
+        /// from `path`: a picture over its ThumbHash, a built-in icon on
+        /// its tinted tile. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
-            guard let avatar, avatar.isOwn else { return nil }
-            return .image(path: path, thumbhash: avatar.thumbhash)
+            guard let avatar else { return nil }
+            if let icon = avatar.builtIn { return .icon(path: path, color: icon.color) }
+            return avatar.kind == "image" ? .image(path: path, thumbhash: avatar.thumbhash) : nil
         }
     }
 

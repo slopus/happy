@@ -1,9 +1,12 @@
+import CoreGraphics
 import HappyCore
 import HappyLayout
 
 /// The tile a glyph mark stands on, by what its row opens.
 public enum MarkTint {
     public static func of(_ row: Row) -> (ink: ColorToken, fill: ColorToken)? {
+        // A built-in icon's tile is its own colour, faint.
+        if case .icon(_, let color) = row.mark { return (Palette.text, icon(color)) }
         guard case .glyph = row.mark, row.kind == .space || row.kind == .session else { return nil }
         switch row.targetKind {
         case "bot": return (Palette.tileIndigo, Palette.tileIndigoFill)
@@ -27,5 +30,13 @@ public enum MarkTint {
             }
         default: return (Palette.tileBlue, Palette.tileBlueFill)
         }
+    }
+
+    /// A built-in icon's tile: its colour at `EntityIconMark`'s opacity,
+    /// fainter in light than in dark.
+    public static func icon(_ color: String) -> ColorToken {
+        let rgba = RGBA(hex: color) ?? RGBA(red: 0.5, green: 0.5, blue: 0.5)
+        func at(_ alpha: CGFloat) -> RGBA { RGBA(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: Double(alpha)) }
+        return ColorToken(light: at(EntityIconMark.lightFill), dark: at(EntityIconMark.darkFill))
     }
 }

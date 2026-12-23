@@ -241,6 +241,11 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
 
     /// A Space's own icon over its tile, through the computer's images over its ThumbHash.
     private func icon(_ overlay: CardOverlay, id: String) -> UIView? {
+        if let space = apps[id], case .icon(let path, let color)? = space.icon {
+            // A built-in icon on its tinted tile, two thirds of it.
+            return EntityIconTileView(path: path, color: color, frame: overlay.frame, radius: overlay.radius,
+                                      displayScale: traitCollection.displayScale, images: session.images)
+        }
         guard let space = apps[id], case .image(let path, let thumbhash)? = space.icon else { return nil }
         return FeedCoverView(image: path, width: 0, height: 0, thumbhash: thumbhash, frame: overlay.frame, radius: overlay.radius,
                              displayScale: traitCollection.displayScale, images: session.images)
