@@ -9,6 +9,7 @@
     <string name="messaging_reply_deleted">削除されたメッセージ</string>
     <string name="messaging_reply_open">元のメッセージを表示</string>
     <string name="messaging_reply_gone">返信先のメッセージは削除されました。</string>
+    <string name="messaging_reply_refused">このメッセージには返信できません。</string>
     <string name="messaging_reply_cancel">返信をキャンセル</string>
     <string name="messaging_agent_name">Happy（%1$s さん用）</string>
     <string name="messaging_forwarded_from">%1$s からの転送</string>

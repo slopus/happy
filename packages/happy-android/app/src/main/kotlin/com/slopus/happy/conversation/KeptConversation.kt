@@ -105,6 +105,7 @@ data class KeptConversation(
                 message.genUiAction?.let { put("genUiAction", it) }
                 message.genUiForm?.let { put("genUiForm", it) }
                 message.forwarded?.let { put("forwarded", it.toJson()) }
+                message.replyTo?.let { put("replyTo", it.toJson()) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }
@@ -114,7 +115,7 @@ data class KeptConversation(
             message.reactions?.putInto(this)
         }
 
-        private fun blockJson(block: Block): JsonObject = when (block) {
+        internal fun blockJson(block: Block): JsonObject = when (block) {
             is Block.Text -> buildJsonObject { put("type", "text"); put("text", block.text) }
             is Block.Reasoning -> buildJsonObject { put("type", "reasoning"); put("text", block.text) }
             is Block.Image -> buildJsonObject { put("type", "image"); put("mimeType", block.mimeType); put("data", block.data) }

@@ -65,6 +65,7 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.Activity
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.named
 import com.slopus.happy.conversation.messageId
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.ConversationViewing
@@ -138,6 +139,7 @@ object ConversationScreenTags {
     const val OLDER = "conversation.older"
     const val NEWER = "conversation.newer"
     const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_REPLY = "conversation.menu.reply"
     const val MENU_FORWARD = "conversation.menu.forward"
     const val MENU_SHARE = "conversation.menu.share"
     const val MENU_PIN = "conversation.menu.pin"
@@ -233,10 +235,12 @@ class ConversationScreenActions(
     val onOwnShown: (messageIds: List<String>) -> Unit = {},
     /** Opens a forwarded message's original in its own channel. */
     val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
+    /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
+    val onOpenReply: ((String) -> Unit)? = null,
 )
 
-/** A forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
-class ForwardingShown(
+/** A reply or a forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
+class AttachedShown(
     val attached: com.slopus.happy.ui.messaging.ComposerAttached,
     val loadPicture: (suspend (MediaRef) -> ByteArray)? = null,
     /** Counts each time one was just put there, which brings the composer the focus. */
@@ -256,7 +260,7 @@ class SharedIn(val files: List<com.slopus.happy.attachments.AttachmentPreview>, 
  * compose, then a three-dot menu for permissions and chat details), the transcript newest at
  * the bottom, and the dock above the keyboard and navigation bar: the open
  * question ([ConversationQuestionCard]), then [ConversationComposer], with
- * the message being forwarded here in its bar between them ([ForwardingShown]:
+ * the message being forwarded here in its bar between them ([AttachedShown]:
  * what is typed is then its comment, never a command or an answer). A
  * subagent or archived chat has a line saying so instead. Past the oldest
  * row a 32 slot: a spinner while a page loads; after a failed page
@@ -313,7 +317,9 @@ fun ConversationScreen(
     /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
     newTab: NewTabShown? = null,
     /** The channel message that goes with the next send, in its bar over the composer; null for none. */
-    forwarding: ForwardingShown? = null,
+    forwarding: AttachedShown? = null,
+    /** The message the next one answers, over the composer; never beside [forwarding]. */
+    replying: AttachedShown? = null,
     /** What another app shared here, for the composer to take once; null for nothing. */
     shared: SharedIn? = null,
     /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
@@ -440,6 +446,7 @@ fun ConversationScreen(
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             onOpenForwarded = actions.onOpenForwarded,
+            onOpenReply = actions.onOpenReply,
             messageExtras = actions.messageExtras,
             cardMenu = actions.cardMenu,
             tileMenu = { row -> actions.cardMenu(row.messageId) },
@@ -534,8 +541,9 @@ fun ConversationScreen(
     val canvasShown = automaton?.canvasShown == true
     val reveal = com.slopus.happy.ui.automata.rememberCanvasReveal(canvasShown)
     val chatShown by remember { derivedStateOf { reveal.value < 1f } }
-    // A forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
-    LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
+    // A reply or a forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
+    val attached = forwarding ?: replying
+    LaunchedEffect(attached?.asks) { if ((attached?.asks ?: 0) > 0) nameReturns++ }
     LaunchedEffect(canvasShown) {
         if (canvasShown) {
             nameReturns = 0
@@ -808,7 +816,7 @@ fun ConversationScreen(
                                         .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
                                 )
                             }
-                            if (forwarding != null) com.slopus.happy.ui.messaging.AttachedBar(forwarding.attached, forwarding.loadPicture, forwarding.onCancel, glass)
+                            if (attached != null) com.slopus.happy.ui.messaging.AttachedBar(attached.attached, attached.loadPicture, attached.onCancel, glass)
                             ConversationComposer(
                                 state = state,
                                 text = text,
@@ -840,8 +848,8 @@ fun ConversationScreen(
                                         return@ConversationComposer actions.onCommand(invoked.command.name, invoked.arguments)
                                     }
                                     // A question waiting takes what is typed as its answer, as on desktop: each
-                                    // prompt its ticks, else the words. Words no prompt needed still go as a message.
-                                    val waiting = state.question?.takeIf { it.secret == null && !state.answering }
+                                    // prompt its ticks, else the words. Words no prompt needed still go as a message, as an answer to a message does.
+                                    val waiting = state.question?.takeIf { it.secret == null && !state.answering && replying == null }
                                     val answered = waiting != null && attachments.isEmpty() && words.isNotBlank() && asks.typed(waiting, words.trim())
                                     flight.grounded = answered
                                     // The words went as the answer: the draft they were goes with them, as a send's does.
@@ -1204,6 +1212,8 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
         // What they forwarded names its author as the team does, and its channel where the reader is in it.
         val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get) }
-        if (user.person == person && user.forwarded == forwarded) user else user.copy(person = person, forwarded = forwarded)
+        // What they answer names its author as this chat does.
+        val reply = user.replyFrom?.let { from -> user.reply?.named(from) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone } } ?: user.reply
+        if (user.person == person && user.forwarded == forwarded && user.reply == reply) user else user.copy(person = person, forwarded = forwarded, reply = reply)
     }
 }

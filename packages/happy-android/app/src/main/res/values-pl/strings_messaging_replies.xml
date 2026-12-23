@@ -9,6 +9,7 @@
     <string name="messaging_reply_deleted">Usunięta wiadomość</string>
     <string name="messaging_reply_open">Pokaż oryginalną wiadomość</string>
     <string name="messaging_reply_gone">Wiadomość, na którą odpowiadasz, została usunięta.</string>
+    <string name="messaging_reply_refused">Na tę wiadomość nie można odpowiedzieć.</string>
     <string name="messaging_reply_cancel">Anuluj odpowiedź</string>
     <string name="messaging_agent_name">Happy (dla %1$s)</string>
     <string name="messaging_forwarded_from">Przekazano od: %1$s</string>

@@ -9,6 +9,7 @@
     <string name="messaging_reply_deleted">已删除的消息</string>
     <string name="messaging_reply_open">显示原消息</string>
     <string name="messaging_reply_gone">你要回复的消息已被删除。</string>
+    <string name="messaging_reply_refused">无法回复该消息。</string>
     <string name="messaging_reply_cancel">取消回复</string>
     <string name="messaging_agent_name">Happy（为 %1$s）</string>
     <string name="messaging_forwarded_from">转发自 %1$s</string>

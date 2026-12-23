@@ -2,6 +2,7 @@ package com.slopus.happy.messaging
 
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.conversation.RepliedMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,8 @@ import kotlinx.serialization.json.put
 /**
  * What is unsent is local to the connection and channel, not to the page on
  * the stack: each channel's words ([text]) and the message they answer
- * ([replies], by its ID) or the one that goes with them to be forwarded
+ * ([replies], by its ID; [answers] in an agent's conversation, which keeps
+ * all its quote reads) or the one that goes with them to be forwarded
  * there ([forwards]), never both: the newer takes the other's place. On disk
  * a channel with neither is its words alone, as every version wrote it.
  */
@@ -35,6 +37,8 @@ internal class MessagingTextDrafts(
     val replies = replyState.asStateFlow()
     private val forwardState = MutableStateFlow<Map<String, PendingForward>>(emptyMap())
     val forwards = forwardState.asStateFlow()
+    private val answerState = MutableStateFlow<Map<String, RepliedMessage>>(emptyMap())
+    val answers = answerState.asStateFlow()
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val changedWhileLoading = mutableSetOf<String>()
     /** Whose reply or forward changed before the disk was read. */
@@ -48,6 +52,7 @@ internal class MessagingTextDrafts(
             state.value = saved.pick { it.str ?: it.obj?.get(TEXT).str }.filterKeys { it !in changedWhileLoading } + state.value
             replyState.value = saved.pick { it.obj?.get(REPLY).str }.filterKeys { it !in attachedWhileLoading } + replyState.value
             forwardState.value = saved.mapNotNull { (id, value) -> PendingForward.parse(value.obj?.get(FORWARD))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + forwardState.value
+            answerState.value = saved.mapNotNull { (id, value) -> RepliedMessage.parse(value.obj?.get(ANSWER))?.let { id to it } }.toMap().filterKeys { it !in attachedWhileLoading } + answerState.value
             loaded = true
             changedWhileLoading.clear()
             attachedWhileLoading.clear()
@@ -57,7 +62,7 @@ internal class MessagingTextDrafts(
     init {
         scope.launch {
             loading.join()
-            for (change in changes) keeping.withLock { keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value) }) }
+            for (change in changes) keeping.withLock { keep(synchronized(this@MessagingTextDrafts) { toJson(state.value, replyState.value, forwardState.value, answerState.value) }) }
         }
     }
 
@@ -76,7 +81,7 @@ internal class MessagingTextDrafts(
         return keeping.withLock {
             val kept = synchronized(this) {
                 if (!loaded) return false
-                toJson(state.value + (id to joined(id, words, atEnd)), replyState.value, forwardState.value)
+                toJson(state.value + (id to joined(id, words, atEnd)), replyState.value, forwardState.value, answerState.value)
             }
             // The connection is gone, and its files with it.
             if (!scope.isActive || !keep(kept)) return false
@@ -126,7 +131,19 @@ internal class MessagingTextDrafts(
     fun forward(id: String, forward: PendingForward?) {
         if (!loaded) attachedWhileLoading += id
         forwardState.value = if (forward == null) forwardState.value - id else forwardState.value + (id to forward)
-        if (forward != null) replyState.value -= id
+        if (forward != null) {
+            replyState.value -= id
+            answerState.value -= id
+        }
+        changes.trySend(Unit)
+    }
+
+    /** What the next message to the agent under [id] ([MessagingSource.agentDraft]) answers: [message], or nothing with null. */
+    @Synchronized
+    fun answer(id: String, message: RepliedMessage?) {
+        if (!loaded) attachedWhileLoading += id
+        answerState.value = if (message == null) answerState.value - id else answerState.value + (id to message)
+        if (message != null) forwardState.value -= id
         changes.trySend(Unit)
     }
 
@@ -142,17 +159,20 @@ internal class MessagingTextDrafts(
         private const val TEXT = "text"
         private const val REPLY = "replyToId"
         private const val FORWARD = "forward"
+        private const val ANSWER = "replyTo"
 
-        private fun toJson(text: Map<String, String>, replies: Map<String, String>, forwards: Map<String, PendingForward>) = JsonObject(
-            (text.keys + replies.keys + forwards.keys).associateWith { id ->
+        private fun toJson(text: Map<String, String>, replies: Map<String, String>, forwards: Map<String, PendingForward>, answers: Map<String, RepliedMessage>) = JsonObject(
+            (text.keys + replies.keys + forwards.keys + answers.keys).associateWith { id ->
                 val words = text[id].orEmpty()
                 val reply = replies[id]
                 val forward = forwards[id]
-                if (reply == null && forward == null) return@associateWith JsonPrimitive(words)
+                val answer = answers[id]
+                if (reply == null && forward == null && answer == null) return@associateWith JsonPrimitive(words)
                 buildJsonObject {
                     put(TEXT, words)
                     reply?.let { put(REPLY, it) }
                     forward?.let { put(FORWARD, it.toJson()) }
+                    answer?.let { put(ANSWER, it.toJson()) }
                 }
             },
         )

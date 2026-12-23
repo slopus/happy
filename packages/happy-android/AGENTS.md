@@ -5360,6 +5360,22 @@ way.
   offers its message's menu (`cardMenu`, `CardHold`). `AgentForwardsTest` pins
   what is carried, `ForwardFlowTest` the whole flow over `ShareTeam`, and
   writes its pictures with `HAPPY_SHOTS_DIR`.
+- **Replies in agents' conversations** (`capabilities.agentReplies`): the
+  same bar and quote in every bot's, task's, subtask's and automaton's chat
+  the reader can write in. All this phone knows of `metadata.replyTo` is
+  `RepliedMessage`: a snapshot, so the quote reads the same with the original
+  held, unread or gone, and the first `blocks` of the message are never shown
+  (`Message.text` leaves them out). The one waiting is kept whole with the
+  chat's draft (`MessagingTextDrafts.answers`), made by
+  `AgentForwards.answered` until the server's comes; it goes as `replyToId`,
+  never with a forward. A skill goes with it, a command leaves it waiting,
+  and an open question doesn't take its words. Reply is on every message in
+  `ConversationState.answerable`: those that can be forwarded, and one with
+  something to show that already holds a tool call, though the call still
+  runs (its words are final by then). `409 reply_deleted`, `service_message`
+  and `empty` leave the message unsent, answering nothing; `unfinished` keeps
+  the reply to send again. A tap on the quote goes to the original
+  (`goTo(quietly)`), and does nothing when it is gone.
 - **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
   person's own sidebar and knows nothing of what goes there: its owner gives it
   a title and `ChatPickerKinds` (channels and DMs, or bots and tasks too).
@@ -5373,7 +5389,7 @@ way.
 - `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
 - **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
   that writes, the share sheet lists agents for a forward too. The chat chosen opens with the same `AttachedBar` over
-  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  the agent's composer (`AttachedShown`); it waits in the same drafts under
   `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
   `forward` and the typed words as its comment, never a command, an answer or
   the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).

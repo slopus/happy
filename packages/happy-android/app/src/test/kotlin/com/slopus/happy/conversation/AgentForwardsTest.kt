@@ -103,4 +103,32 @@ class AgentForwardsTest {
         val happys = """{"authorUserId":"u-ann","agent":{"agentId":"","ownerUserId":"u-ann"},"createdAt":1}"""
         assertEquals("no comment, only a file", "Forwarded from Happy (for Ann Lee), with 2 files:\n> Yes", forward(holding(""",{"type":"file","attachment":"d3","name":"mine.pdf"}""", "Yes", happys)).message.text)
     }
+
+    private fun answered(message: Message, display: TranscriptDisplay = TranscriptDisplay.Full, name: String? = null) =
+        AgentForwards.answered(message, "a1", display, "u-me") { MessageAgent(it, "u-ann", name) }
+
+    @Test fun aReplyQuotesWhatItsSenderSaidElseWhatTheyPassedOn() {
+        assertEquals("What do you think?", answered(holding(",${text("What do you think?")}")).text)
+        val passed = answered(holding(""))
+        assertEquals("We ship on Monday.\n\nDetails attached.", passed.text)
+        assertEquals("whoever sent it here is answered", ForwardedFrom("u-me", null, 5), passed.from)
+        assertEquals(listOf("one.pdf", "two.pdf"), passed.attachments.map { it.name })
+        val file = answered(holding(""",{"type":"file","attachment":"d3","name":"mine.pdf"}"""))
+        assertEquals("", file.text)
+        assertEquals(listOf("mine.pdf"), file.attachments.map { it.name })
+    }
+
+    @Test fun aReplysQuoteIsItsFirstLineOrWhatItShowed() {
+        fun quote(message: Message, display: TranscriptDisplay = TranscriptDisplay.Full, name: String? = null) =
+            answered(message, display, name).let { assertEquals("kept as it is", it, RepliedMessage.parse(Json.parseToJsonElement(it.toJson().toString()))); it.quote("a1", null).named(it.from) { id -> names[id] ?: "Someone" } }
+        assertEquals("Happy" to "First", quote(message(text("\\nFirst\\nSecond"))).let { it.author to it.text })
+        assertEquals("Scout", quote(message(text("Hi")), name = "Scout").author)
+        assertEquals("Ann Lee", quote(message(text("Hi"), role = "user", metadata = """{"userId":"u-ann"}""")).author)
+        val picture = quote(message(call("c2", "show", media("a.png"))))
+        assertEquals(ConversationRow.QuoteKind.Photo, picture.kind)
+        assertEquals("/v0/agents/a1/tool-calls/c2/media/0", ConversationApi.mediaPath("a1", picture.media!!))
+        assertEquals("one", quote(message(call("c5", "make", artifact("one")))).text)
+        val reply = call("c1", "automaton_reply", more = ""","arguments":{"text":"Build is green."}""")
+        assertEquals("Digest" to "Build is green.", quote(message(text("Notes to self") + "," + reply), TranscriptDisplay.AutomatonReplies, "Digest").let { it.author to it.text })
+    }
 }

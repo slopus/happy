@@ -166,6 +166,8 @@ sealed interface ConversationRow {
         val embeds: Embeds? = null,
         /** Whose words were forwarded to an agent, as the message says; the screen names them ([forwarded]). */
         val forwardedFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
+        /** Whose message [reply] quotes, in an agent's conversation; the screen names them ([named]). */
+        val replyFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
         /** What was forwarded, over the sender's own words; null where they added none and the row is the original's alone. */
         val original: Original? = null,
         /** The first Happy link the words share ([com.slopus.happy.references.HappyReferences.firstLink]), closing the bubble as its preview card; null for none. */
@@ -749,7 +751,8 @@ class ConversationRowBuilder(
             if (message.role == "user" || fromManager) {
                 // What was forwarded comes first, framed for the agent to read: the row says it from the metadata instead.
                 val forwarded = message.forwarded?.takeUnless { fromManager }
-                val lead = forwarded?.blocks?.coerceAtMost(message.content.size) ?: 0
+                val replyTo = message.replyTo?.takeUnless { fromManager }
+                val lead = (forwarded?.blocks ?: replyTo?.blocks ?: 0).coerceAtMost(message.content.size)
                 val said = message.content.drop(lead).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
                     .let { if (fromManager && sender != null) inboundText(it, sender) else it }.trim()
                 val pictures = message.content.filterIsInstance<Block.Image>()
@@ -778,6 +781,8 @@ class ConversationRowBuilder(
                         preview = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written)?.let(message.linkPreviews::get),
                         embeds = embeds.takeIf { alone },
                         forwardedFrom = forwarded?.from,
+                        reply = replyTo?.quote(agentId, references),
+                        replyFrom = replyTo?.from,
                         original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
                             ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead }, embeds)
                         },

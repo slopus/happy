@@ -209,7 +209,8 @@ open class ConversationApi(
      * Sends [text] (and pictures) under the client's [id]: the same id again
      * is the same message. Always steering, as desktop sends: mid-turn it is
      * taken at the next boundary; idle, it starts a run. [forward] goes in
-     * the same message, [text] its comment, which may be empty.
+     * the same message, [text] its comment, which may be empty; [replyToId] is
+     * the message of this conversation it answers, never with a forward.
      */
     open suspend fun send(
         agentId: String,
@@ -221,6 +222,7 @@ open class ConversationApi(
         toolRequest: ToolRequest? = null,
         attachments: List<SentAttachment> = emptyList(),
         forward: com.slopus.happy.messaging.PendingForward? = null,
+        replyToId: String? = null,
     ): Message? {
         val body = buildJsonObject {
             put("id", id)
@@ -237,6 +239,7 @@ open class ConversationApi(
                 },
             )
             forward?.let { put("forward", it.source.toJson()) }
+            if (forward == null) replyToId?.let { put("replyToId", it) }
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
@@ -268,13 +271,14 @@ open class ConversationApi(
      * emoji, so nothing here states them (docs/stickers.md §2). [mode] is
      * null only to an automaton, as [send]'s is.
      */
-    open suspend fun sendSticker(agentId: String, id: String, stickerId: String, mode: Mode?): Message? {
+    open suspend fun sendSticker(agentId: String, id: String, stickerId: String, mode: Mode?, replyToId: String? = null): Message? {
         val body = buildJsonObject {
             put("id", id)
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
             put("content", buildJsonArray { add(buildJsonObject { put("type", "sticker"); put("stickerId", stickerId) }) })
+            replyToId?.let { put("replyToId", it) }
             mode?.let { put("mode", it.json()) }
         }
         return call("POST", "/v0/agents/${escape(agentId)}/send", body)["message"]?.let { Message.decode(it, id) }
