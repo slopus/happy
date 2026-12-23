@@ -39,6 +39,7 @@ class ClientToolsRegistrationTest {
                 sentAt += testScheduler.currentTime
                 return answer()
             }
+            override suspend fun close() = Unit
         }
         val allowances = ClientToolAllowances(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("client-tools-registration-test", Context.MODE_PRIVATE))
         val process = ClientToolsProcess(allowances) { ClientToolsDevice("device-1", tablet = false, name = "Pixel", appVersion = "1.2.3") }
