@@ -64,6 +64,8 @@ class AgentClient private constructor(
         internal val signedOut: (suspend (profileRequired: Boolean) -> Unit)? = null,
         /** A Happy Cloud server refused for its state ([ServerAccess]): told first, then the request fails, the sign-in kept. */
         internal val accessRefused: (suspend (ServerAccess) -> Unit)? = null,
+        /** What this app registers its tools as, where the server has client tools ([AgentClient.clientTools]): said with every request. */
+        internal val clientId: String? = null,
     ) {
         val oauth: Boolean get() = renew != null
     }
@@ -71,6 +73,9 @@ class AgentClient private constructor(
     constructor(transport: Transport, token: String, cloud: Boolean = false) : this(Link(transport, token).let { fixed -> { fixed } }, cloud)
 
     companion object {
+        /** Which app a request came from (happy-cluster docs/client-tools.md): the `clientId` it registers its tools as. */
+        const val CLIENT_ID_HEADER = "X-Happy-Client-Id"
+
         internal fun lazy(cloud: Boolean = false, beforeHealth: (suspend () -> Boolean)? = null, link: suspend () -> Link) = AgentClient(link, cloud, beforeHealth)
 
         /** How every agent answer is read: unknown keys are skipped, as the wire grows. */
@@ -97,6 +102,12 @@ class AgentClient private constructor(
 
         /** One path segment or query value, percent-encoded. */
         fun escape(component: String): String = URLEncoder.encode(component, "UTF-8").replace("+", "%20")
+    }
+
+    /** What every request to the server says beside the caller's [headers]. */
+    private fun apiHeaders(link: Link, path: String, headers: Map<String, String>): Map<String, String> {
+        val asked = messageHeaders(path, headers)
+        return link.clientId?.let { asked + (CLIENT_ID_HEADER to it) } ?: asked
     }
 
     /** Opt in only where Cluster may return messages. Older servers keep sending inline data. */
@@ -127,7 +138,7 @@ class AgentClient private constructor(
         return check(link, authorized(link) { token ->
             observeAsk?.invoke(method, path)
             onAsked()
-            suspend fun request() = link.transport.request(method, path, token, bytes, messageHeaders(path, headers), category)
+            suspend fun request() = link.transport.request(method, path, token, bytes, apiHeaders(link, path, headers), category)
             if (cloud && category == RequestCategory.Query && (method == "GET" || path.endsWith("/send"))) {
                 withTimeoutOrNull(20_000) { request() } ?: throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
             } else request()
@@ -137,7 +148,7 @@ class AgentClient private constructor(
     /** Sends [bytes] as they are (an image), with their Content-Type in [headers]: a [RequestCategory.File]. */
     suspend fun sendBytes(method: String, path: String, bytes: ByteArray, headers: Map<String, String>): TransportResponse {
         val link = link()
-        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, messageHeaders(path, headers), RequestCategory.File) }, method)
+        return check(link, authorized(link) { token -> link.transport.request(method, path, token, bytes, apiHeaders(link, path, headers), RequestCategory.File) }, method)
     }
 
     /**
@@ -147,7 +158,7 @@ class AgentClient private constructor(
      */
     val requester: AgentIdentity.Requester = AgentIdentity.Requester { method, path, headers, category ->
         val link = link()
-        val response = authorized(link) { token -> link.transport.request(method, path, token, null, headers, category) }
+        val response = authorized(link) { token -> link.transport.request(method, path, token, null, apiHeaders(link, path, headers), category) }
         if (link.oauth) ServerAccess.refusal(response)?.let { accessRefused(link, it) }
         if (link.oauth && SignInRule.requiresSignIn(response)) signInRequired(link)
         if (link.oauth && SignInRule.requiresProfile(response)) signInRequired(link, profileRequired = true)
@@ -175,7 +186,7 @@ class AgentClient private constructor(
     private suspend fun recover(link: Link, refused: TransportResponse): String? {
         val renew = link.renew ?: return null
         if (refused.status != 401 || !SignInRule.isHappyError(refused.headers["content-type"], refused.body)) return null
-        val check = link.transport.request("GET", "/v0/authentication", link.token)
+        val check = link.transport.request("GET", "/v0/authentication", link.token, headers = apiHeaders(link, "/v0/authentication", emptyMap()))
         val root = if (check.status == 200) runCatching { json.parseToJsonElement(check.text).jsonObject }.getOrNull() else null
         val authenticated = (root?.get("authenticated") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
         val user = (root?.get("userId") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
@@ -236,7 +247,7 @@ class AgentClient private constructor(
     private suspend fun openEvents(after: String?, onAsked: () -> Unit): TransportStream {
         val link = link()
         val path = "/v0/events/stream"
-        val headers = messageHeaders(path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
+        val headers = apiHeaders(link, path, after?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap())
         observeAsk?.invoke("STREAM", path)
         onAsked()
         // Cloud sends a comment every 15 seconds. Leave ten seconds of jitter.
@@ -301,6 +312,7 @@ class AgentClient private constructor(
         webSocketTunnels = capabilities?.get("webSocketTunnels") == JsonPrimitive(true)
         search = capabilities?.get("search") == JsonPrimitive(true)
         messagePartials = capabilities?.get("messagePartials") == JsonPrimitive(true)
+        clientTools = capabilities?.get("clientTools") == JsonPrimitive(true)
         features.value = ConversationFeatures.of(health)
         healthReadState.value = true
     }
@@ -318,6 +330,10 @@ class AgentClient private constructor(
 
     /** Health's `capabilities.messagePartials`: a streaming message's whole copy comes every 5 s. False until health is read. */
     @Volatile var messagePartials: Boolean = false
+        private set
+
+    /** Health's `capabilities.clientTools`, false until health is read. */
+    @Volatile var clientTools: Boolean = false
         private set
 
     private val healthReadState = MutableStateFlow(false)

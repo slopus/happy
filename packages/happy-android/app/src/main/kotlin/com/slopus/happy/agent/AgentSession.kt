@@ -181,6 +181,7 @@ class AgentSession internal constructor(
             renew,
             credentials.oauth?.let { { profile -> connections.signedOut(connectionId, profile, grant) } },
             credentials.oauth?.let { { access -> connections.update(connectionId) { it.copy(access = access) } } },
+            clientToolsProcess?.clientId?.takeIf { client.clientTools },
         )
     }
 
@@ -880,7 +881,7 @@ class AgentSession internal constructor(
         checkGrant()
         AgentClient.Link(link.transport, link.token, link.renew?.let { renew ->
             { stale -> checkGrant(); renew(stale).also { checkGrant() } }
-        }, link.signedOut, link.accessRefused)
+        }, link.signedOut, link.accessRefused, link.clientId)
     }
 
     /**

@@ -4204,6 +4204,13 @@ voice call's `CallTool`s are another feature.
   the server refused (any 4xx: 400, 404, 409) waits for the next of those, as
   the same body is refused again; a network error or a 5xx is sent again
   after 1 s, doubling to 30 s.
+- **Which app a request came from:** `AgentClient` says
+  `X-Happy-Client-Id`, the `clientId` registered, with every request once
+  health has said `capabilities.clientTools` (`Link.clientId`, given by
+  `AgentSession.client` and shared by `onboardingClient`). It is added as a
+  request goes out and never kept, so a message queued before a restart
+  carries the new process's. Nothing else sets it; `deviceId` in bodies and
+  a form answer's `X-Happy-Device-Id` are other things.
 - **When there are tools:** while a stack is on screen to act on
   (`ClientToolsEffect`): the activity started, the connection usable and its
   onboarding not over home. Else the list is empty. Behind another app or
