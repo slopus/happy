@@ -697,6 +697,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             maxWidth = PeerSpec.bubbleWidth(geometry.column, geometry.density),
             edited = it.edited,
             deleted = it.deleted,
+            withAi = it.withAi,
             mediaOnly = mediaOnly,
             sticker = sticker != null,
             onOpen = if (it.own || agent != null) null else actions.onOpenPerson?.let { open -> { open(it.id) } },

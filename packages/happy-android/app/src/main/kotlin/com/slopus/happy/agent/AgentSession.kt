@@ -1443,7 +1443,21 @@ class AgentSession internal constructor(
     val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope)
 
     /** Who else is on the conversations and Surfaces this phone shows. */
-    val viewers = Viewers(scope, AgentViewersBackend(client))
+    val viewers = Viewers(scope, AgentViewersBackend(client, deviceKind = { if (deviceIsTablet()) "tablet" else "phone" }))
+
+    /** What this device is, as the server's other reports of it say; a phone where it can't be read. */
+    private suspend fun deviceIsTablet(): Boolean = try {
+        clientToolsProcess?.device()?.tablet == true
+    } catch (_: java.io.IOException) {
+        false
+    }
+
+    /** Whether the people on screen are online, when they last were, and their statuses. */
+    val peopleNow = com.slopus.happy.presence.PeopleNow(
+        scope, events,
+        served = { client.conversationFeatures.value.let { it.presence || it.userStatus } },
+        read = { ids -> com.slopus.happy.presence.PeopleNow.read(client, ids) },
+    )
 
     /** What this server's agents may do in the app; null where nothing is offered (a session apart from the app). */
     val clientTools: ClientTools? = clientToolsProcess?.let { ClientTools(scope, AgentClientToolsBackend(client), it, connectionId) }
@@ -2018,8 +2032,12 @@ class AgentSession internal constructor(
         }
     }
 
+    /** The app is about to go to the background: said before the link's stream can close, which would leave nothing to say it on. */
+    fun leaving() = viewers.left()
+
     /** The app is about to be in front: before the link can open a stream there, so its calls count ([ClientTools.Stream]). */
     fun returning() {
+        viewers.returned()
         clientTools?.returned()
         synchronized(returnLock) { away = false }
     }
@@ -2187,6 +2205,7 @@ class AgentSession internal constructor(
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
         clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
+        viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
         if (clientToolsProcess != null && capabilities?.get("userEnvironment") == JsonPrimitive(true)) {
             // Unreadable, sends name no device, as before; the next report tries again.
             try { client.environment.takes(clientToolsProcess.device().deviceId) } catch (_: java.io.IOException) {}
@@ -2411,7 +2430,7 @@ class AgentSession internal constructor(
         if (event.data["profile"] is JsonObject) return
         val id = event.data.string("userId") ?: return
         if (id != catalogState.value.userId) {
-            scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
+            scope.launch { if (faceChanged(id)) reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
             return
         }
         scope.launch {
@@ -2424,6 +2443,23 @@ class AgentSession internal constructor(
             } ?: return@launch
             catalogLock.withLock { catalogState.update { it.withProfile(profile) } }
         }
+    }
+
+    /**
+     * Whether what home shows of member [id] changed. A status change says `profile.updated` too, and is no
+     * reason to read home again: where the server has statuses, the member alone is read first.
+     */
+    private suspend fun faceChanged(id: String): Boolean {
+        if (!client.conversationFeatures.value.userStatus) return true
+        val known = team.users.value[id] ?: return true
+        val user = try {
+            TeamUser.parse(client.decode<JsonObject>("GET", "/v0/users?ids=${AgentClient.escape(id)}")["users"] as? JsonArray).firstOrNull { it.id == id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return user != known
     }
 
     private fun gitWorkspaceIds(feed: AgentFeed): Set<String> = feed.rows.mapNotNull { row ->

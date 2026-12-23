@@ -139,6 +139,18 @@ data class MessageAgent(
 )
 
 /**
+ * A person's message their agent wrote and sent as them, because they asked
+ * ([ChannelMessage.viaAgent]): it is theirs, and always marked "with AI".
+ */
+@Immutable
+data class ViaAgent(val agentId: String? = null) {
+    companion object {
+        /** Whatever is there marks the message, an agent this phone can't read included. */
+        fun parse(value: JsonElement?): ViaAgent? = value.obj?.let { ViaAgent(it["agentId"].str?.takeIf(String::isNotEmpty)) }
+    }
+}
+
+/**
  * Whose words a forwarded message holds, and when they were written: the
  * original's author, as [ChannelMessage.authorUserId] and
  * [ChannelMessage.agent] say it. [channelId] and [messageId] are there only
@@ -149,6 +161,8 @@ data class MessageAgent(
 data class ForwardedFrom(
     val authorUserId: String, val agent: MessageAgent? = null, val createdAt: Long = 0,
     val channelId: String? = null, val messageId: String? = null,
+    /** The original was its author's by their agent ([ChannelMessage.viaAgent]). */
+    val viaAgent: ViaAgent? = null,
 ) {
     companion object {
         fun parse(value: JsonElement?): ForwardedFrom? {
@@ -156,7 +170,7 @@ data class ForwardedFrom(
             val author = o["authorUserId"].str.orEmpty()
             return ForwardedFrom(
                 author, o["agent"].obj?.let { MessageAgent(it["agentId"].str?.takeIf(String::isNotEmpty), it["ownerUserId"].str ?: author, it["name"].str?.takeIf(String::isNotBlank)) },
-                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str,
+                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]),
             )
         }
     }
@@ -341,6 +355,8 @@ data class ChannelMessage(
     val forwardedFrom: ForwardedFrom? = null,
     /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`); none on an event's copy. */
     val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
+    /** Its author's agent wrote it and sent it as them; null for their own. Always marked where it shows. */
+    val viaAgent: ViaAgent? = null,
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
@@ -383,6 +399,7 @@ data class ChannelMessage(
                 mentionsChannel = o["mentionsChannel"].bool == true,
                 forwardedFrom = ForwardedFrom.parse(o["forwardedFrom"]),
                 linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
+                viaAgent = ViaAgent.parse(o["viaAgent"]),
             )
         }
     }

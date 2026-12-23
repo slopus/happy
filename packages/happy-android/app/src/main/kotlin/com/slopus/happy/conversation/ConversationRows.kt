@@ -194,6 +194,8 @@ sealed interface ConversationRow {
     data class ReplyQuote(
         val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null,
         val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false, val emoji: String? = null,
+        /** The quoted message was sent as its author by their agent. */
+        val withAi: Boolean = false,
     )
 
     /** What a quoted message with no words is: its first attachment, or an agent's card. A file goes by its name. */
@@ -208,6 +210,8 @@ sealed interface ConversationRow {
     data class Forwarded(
         val author: String, val agentFor: String? = null,
         val channelId: String? = null, val messageId: String? = null, val channelName: String? = null,
+        /** The original was sent as its author by their agent: said after their name. */
+        val withAi: Boolean = false,
     ) {
         val opens: Boolean get() = channelId != null && messageId != null && channelName != null
     }
@@ -252,6 +256,8 @@ sealed interface ConversationRow {
         val named: Boolean = true,
         /** Written by this person's @happy agent: it is signed Happy, with Happy's face, never the reader's own. */
         val agent: PersonAgent? = null,
+        /** Sent as this person by their agent: every one of its bubbles says "with AI" by its time. */
+        val withAi: Boolean = false,
     ) {
         /** Another person's message where names and faces show: it keeps the face's room at its start. */
         val faced: Boolean get() = named && !own

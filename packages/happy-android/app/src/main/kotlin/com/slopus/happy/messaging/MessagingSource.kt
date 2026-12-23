@@ -367,7 +367,7 @@ class MessagingSource(
         if (message.seq <= joined.read.lastSeq) {
             // A send echo can arrive after another person's message. Only the server
             // knows how much of the unread count lies after the send.
-            if (message.writtenBy(me()) && message.seq > joined.read.readSeq) refresh()
+            if (message.writtenBy(me()) && message.viaAgent == null && message.seq > joined.read.readSeq) refresh()
             return
         }
         if (message.seq > joined.channel.lastSeq) hear(message)
@@ -376,6 +376,8 @@ class MessagingSource(
         val advanced = joined.read.copy(lastSeq = message.seq)
         val read = when {
             message.isService || message.deleted || message.seq <= advanced.readSeq -> advanced
+            // What an agent sent as the reader is theirs, so never unread, but they read nothing by it.
+            message.writtenBy(me()) && message.viaAgent != null -> advanced
             message.writtenBy(me()) -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
             else -> advanced.copy(
                 unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),

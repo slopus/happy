@@ -220,6 +220,11 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
     }
 
+    /** The app is about to go: told before [foreground] says so and the links stop. */
+    fun leaving() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.leaving() }
+    }
+
     /** The app is about to be in front: told before [foreground] says so and a link starts. */
     fun returning() {
         synchronized(sessions) { sessions.values.toList() }.forEach { it.returning() }

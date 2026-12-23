@@ -38,6 +38,7 @@ internal fun ChannelMessage.toJson(): JsonObject = buildJsonObject {
     put("summonsHappy", summonsHappy)
     put("mentionsChannel", mentionsChannel)
     forwardedFrom?.let { put("forwardedFrom", it.toJson()) }
+    viaAgent?.let { put("viaAgent", it.toJson()) }
 }
 
 /** This message as a list keeps it for its last line: a card's document, which that line never draws, and the rest of a long text (a forward's is up to 100,000 characters) left out. */
@@ -51,12 +52,15 @@ private const val LAST_LINE = 2_000
 
 private fun MessageAgent.toJson() = buildJsonObject { maybe("agentId", agentId); put("ownerUserId", ownerUserId); maybe("name", name) }
 
+private fun ViaAgent.toJson() = buildJsonObject { maybe("agentId", agentId) }
+
 internal fun ForwardedFrom.toJson(): JsonObject = buildJsonObject {
     put("authorUserId", authorUserId)
     put("agent", agent?.toJson() ?: JsonNull)
     put("createdAt", createdAt)
     maybe("channelId", channelId)
     maybe("messageId", messageId)
+    viaAgent?.let { put("viaAgent", it.toJson()) }
 }
 
 internal fun MessageEmbed.toJson(): JsonObject = buildJsonObject {

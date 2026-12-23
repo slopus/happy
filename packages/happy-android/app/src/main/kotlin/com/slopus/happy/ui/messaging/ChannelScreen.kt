@@ -192,6 +192,9 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  *   members; a group DM's how many members; a DM with one person their
  *   role, else "Direct message". Someone typing, else a member's @happy
  *   agent at work ("Happy (for Ann) is thinking…"), says so in its place.
+ *   A DM with one person ([person]) has their status's emoji after their
+ *   name, and in the line "online" or "last seen …", then the status's
+ *   words; the link while it isn't live takes the line over.
  *   No faces, no divider.
  * - **Transcript**: the agent chat's list, running under the bar and the
  *   dock, its newest row resting on the composer from the first frame.
@@ -254,6 +257,10 @@ internal fun ChannelScreen(
     channelNames: Map<String, String> = emptyMap(),
     /** Counts each time a message to forward was just brought here: the composer takes the focus. */
     composeAsks: Int = 0,
+    /** The other person of a one-to-one DM as they are now; null in any other chat, before they are read and on a server without either. */
+    person: com.slopus.happy.presence.PersonNow? = null,
+    /** The link, said in a one-to-one DM's status line while it isn't live: a presence heard before it dropped may be long over. */
+    link: com.slopus.happy.connection.LinkState = com.slopus.happy.connection.LinkState.Online,
 ) {
     val colors = HappyTheme.colors
     var callConfirm by remember { mutableStateOf(false) }
@@ -270,7 +277,10 @@ internal fun ChannelScreen(
     val members = channel?.memberCount ?: 0
     // Who is typing, else whose @happy is at work, says itself in the status line's place.
     val thinking = agentThinkingWords(view.agentsWorking.map { nameOf(it.ownerUserId) }.distinct())
-    val status = com.slopus.happy.ui.conversation.typingWords(typing) ?: thinking ?: when {
+    val direct = person?.takeIf { channel?.isDm == true && dmPeople.size == 1 }
+    val linkWords = if (direct == null) null else com.slopus.happy.ui.chat.linkStatusWords(link)
+    val now = direct?.let { listOfNotNull(com.slopus.happy.ui.presence.presenceWords(it.presence), it.status?.text?.ifEmpty { null }) }.orEmpty().joinToString(" · ")
+    val status = linkWords ?: com.slopus.happy.ui.conversation.typingWords(typing) ?: thinking ?: now.ifEmpty { null } ?: when {
         channel == null -> ""
         channel.isDm && dmPeople.size <= 1 -> dmPeople.firstOrNull()?.let { people[it]?.role } ?: stringResource(R.string.messaging_direct_message)
         !channel.isDm && channel.topic.isNotBlank() -> channel.topic
@@ -332,7 +342,8 @@ internal fun ChannelScreen(
                     Column {
                     ConversationBar(
                         title = title,
-                        status = BarStatus(status, dot = null),
+                        status = BarStatus(status, dot = null, spins = linkWords != null),
+                        mark = direct?.status?.emoji,
                         onBack = actions.onBack,
                         onDetails = actions.onDetails,
                         detailsLabel = stringResource(R.string.messaging_details),

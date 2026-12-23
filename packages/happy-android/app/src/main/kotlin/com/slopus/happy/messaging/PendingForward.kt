@@ -73,7 +73,7 @@ data class PendingForward(
         fun of(message: ChannelMessage, public: Boolean): PendingForward = PendingForward(
             message.copy(reactions = null),
             message.forwardedFrom ?: ForwardedFrom(
-                message.authorUserId, message.agent, message.createdAt, message.channelId.takeIf { public }, message.id.takeIf { public },
+                message.authorUserId, message.agent, message.createdAt, message.channelId.takeIf { public }, message.id.takeIf { public }, message.viaAgent,
             ),
         )
 

@@ -36,6 +36,7 @@ import com.slopus.happy.messaging.MessagingRefusal
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.currentNetworkProblem
+import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.spaces.openSpace
@@ -478,6 +479,12 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         typing.stop()
         feed.sendSticker(sticker, answering())
     }
+    // A DM with one person is about them: their own presence and status, in place of who has the chat open.
+    val other = view.channel?.takeIf { it.isDm }?.others(me(session))?.singleOrNull()
+    val person = com.slopus.happy.ui.presence.rememberPersonNow(session, other)
+    val linkStatus by session.status.collectAsStateWithLifecycle()
+    val draining by session.draining.collectAsStateWithLifecycle()
+    val link = com.slopus.happy.ui.chat.rememberShownLinkState(linkStatus.linkState(syncing = false, network = com.slopus.happy.ui.connection.rememberNetworkPath(), draining = draining))
     com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, composeAsks = composeAsks, channelNames = channelNames, bubbleColor = bubbleColor, references = references,
@@ -504,7 +511,13 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callHistory = callHistory,
         callCards = callCards,
         joining = work.busy && view.joined == null,
-        viewers = { com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)) },
+        person = person,
+        link = link,
+        viewers = {
+            val target = com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)
+            if (other != null && features.presence) com.slopus.happy.ui.viewers.ViewersHold(session.viewers, target)
+            else com.slopus.happy.ui.viewers.ViewersSlot(session, target)
+        },
         pinned = {
             val names = remember(resources) { com.slopus.happy.ui.conversation.pinAuthors(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)) }
             com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> if (features.messageWindow) holder.viewModelScope.launch { goTo(id) } }, names) })

@@ -178,7 +178,7 @@ internal fun channelRows(
                     agent = ConversationRow.PersonAgent(agent.agentId, nameOf(agent.ownerUserId)),
                 )
             } else {
-                ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named)
+                ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named, withAi = message.viaAgent != null)
             },
             // An artifact the agent posted is its card already.
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
@@ -253,7 +253,7 @@ internal fun replyQuote(
         embed != null -> ConversationRow.QuoteKind.Card
         else -> null
     }
-    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull())
+    return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull(), withAi = original.viaAgent != null)
 }
 
 /** Whose words a forwarded message holds: a bot's or an automaton's by its name, else the person's or their Happy's; its channel only where the reader is in it. */
@@ -262,7 +262,7 @@ internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, chan
     val channel = from.channelId?.let(channelName)
     return ConversationRow.Forwarded(
         author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
-        channelId = from.channelId, messageId = from.messageId, channelName = channel,
+        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null,
     )
 }
 

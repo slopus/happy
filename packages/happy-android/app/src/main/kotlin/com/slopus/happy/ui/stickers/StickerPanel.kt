@@ -214,8 +214,9 @@ private fun PanelTabs(tab: PanelTab, onChoose: (PanelTab) -> Unit, modifier: Mod
     }
 }
 
+/** The phone's emoji by group under their strip, the ones used last first; a tap [onPick]s one. */
 @Composable
-private fun EmojiPane(state: EmojiKeyboardState, onPick: (String) -> Unit) {
+internal fun EmojiPane(state: EmojiKeyboardState, onPick: (String) -> Unit) {
     val colors = HappyTheme.colors
     val categories = state.categories
     if (categories == null) return PanelSpinner()
