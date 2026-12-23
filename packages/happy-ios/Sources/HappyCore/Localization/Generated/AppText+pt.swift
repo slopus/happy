@@ -6594,6 +6594,10 @@ extension PortugueseText {
         "Encaminhando de \(name)"
     }
     public var native_messaging_cancelForward: String { "Cancelar encaminhamento" }
+    public var native_messaging_forwardEmpty: String { "Esta mensagem não tem conteúdo para encaminhar." }
+    public var native_messaging_forwardService: String { "Não é possível encaminhar mensagens de serviço." }
+    public var native_messaging_forwardUnfinished: String { "Esta mensagem ainda está sendo escrita. Tente novamente quando estiver pronta." }
+    public var native_messaging_forwardUnavailable: String { "A mensagem ou o chat de destino está indisponível." }
     public var native_messaging_messageDeleted: String { "A mensagem foi excluída." }
     public var native_chatPicker_nothingFound: String { "Nenhuma conversa encontrada" }
     public var native_chatPicker_pinned: String { "Fixados" }

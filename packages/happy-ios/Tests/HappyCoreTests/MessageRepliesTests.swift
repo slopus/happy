@@ -357,8 +357,39 @@ final class MessageForwardTests: XCTestCase {
             await feed.send(id: "two", text: "after", mentions: [])
             let state = await settled(feed) { $0.pending.isEmpty || $0.pending.first?.failed == true }
             XCTAssertTrue(state.pending.isEmpty, code)
+            XCTAssertEqual(state.forwardRefusal, code == "empty" ? L.native_messaging_forwardEmpty : L.native_messaging_forwardService)
             XCTAssertEqual(state.messages.map(\.text), ["after"], code)
         }
+    }
+
+    func testUnfinishedForwardWaitsForRetryWithTheSameReference() async {
+        let server = RepliesServer()
+        await server.hold(original())
+        await server.rejectForward("unfinished")
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.pending.first?.failed == true }
+        XCTAssertEqual(state.forwardRefusal, L.native_messaging_forwardUnfinished)
+        XCTAssertEqual(state.pending.first?.forward?.source, .channel(channelId: "c", messageId: "q"))
+        await feed.saidForwardDeleted()
+        await server.rejectForward(nil)
+        await feed.retry("one")
+        let retried = await settled(feed) { $0.pending.isEmpty }
+        XCTAssertNil(retried.forwardRefusal)
+        XCTAssertEqual(retried.messages.map(\.text), ["news"])
+        let posts = await server.posts
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(posts.first?.body, posts.last?.body)
+    }
+
+    func testMissingForwardOrDestinationDoesNotClaimDeletion() async {
+        let server = RepliesServer()
+        let feed = await feed(server)
+        await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+        let state = await settled(feed) { $0.forwardRefusal != nil }
+        XCTAssertEqual(state.forwardRefusal, L.native_messaging_forwardUnavailable)
+        XCTAssertFalse(state.forwardDeleted)
+        XCTAssertTrue(state.pending.isEmpty)
     }
 
     func testADeletedMessageGoesSaysSoAndLeavesTheComment() async {

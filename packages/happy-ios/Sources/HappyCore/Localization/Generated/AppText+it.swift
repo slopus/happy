@@ -6594,6 +6594,10 @@ extension ItalianText {
         "Inoltro da \(name)"
     }
     public var native_messaging_cancelForward: String { "Annulla inoltro" }
+    public var native_messaging_forwardEmpty: String { "Questo messaggio non contiene nulla da inoltrare." }
+    public var native_messaging_forwardService: String { "Non è possibile inoltrare i messaggi di servizio." }
+    public var native_messaging_forwardUnfinished: String { "Questo messaggio è ancora in fase di scrittura. Riprova quando sarà completo." }
+    public var native_messaging_forwardUnavailable: String { "Il messaggio o la chat di destinazione non è disponibile." }
     public var native_messaging_messageDeleted: String { "Il messaggio è stato eliminato." }
     public var native_chatPicker_nothingFound: String { "Nessuna chat trovata" }
     public var native_chatPicker_pinned: String { "In evidenza" }

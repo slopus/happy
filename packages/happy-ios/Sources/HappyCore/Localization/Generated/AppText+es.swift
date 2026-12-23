@@ -6594,6 +6594,10 @@ extension SpanishText {
         "Reenviando de \(name)"
     }
     public var native_messaging_cancelForward: String { "Cancelar reenvío" }
+    public var native_messaging_forwardEmpty: String { "Este mensaje no tiene nada que reenviar." }
+    public var native_messaging_forwardService: String { "No se pueden reenviar los mensajes de servicio." }
+    public var native_messaging_forwardUnfinished: String { "Este mensaje todavía se está escribiendo. Vuelve a intentarlo cuando esté terminado." }
+    public var native_messaging_forwardUnavailable: String { "El mensaje o el chat de destino no está disponible." }
     public var native_messaging_messageDeleted: String { "El mensaje se eliminó." }
     public var native_chatPicker_nothingFound: String { "No se encontraron chats" }
     public var native_chatPicker_pinned: String { "Fijados" }

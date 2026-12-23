@@ -6594,6 +6594,10 @@ extension SimplifiedChineseText {
         "转发自 \(name)"
     }
     public var native_messaging_cancelForward: String { "取消转发" }
+    public var native_messaging_forwardEmpty: String { "此消息没有可转发的内容。" }
+    public var native_messaging_forwardService: String { "无法转发系统消息。" }
+    public var native_messaging_forwardUnfinished: String { "这条消息仍在编写中。请等编写完成后重试。" }
+    public var native_messaging_forwardUnavailable: String { "消息或目标聊天不可用。" }
     public var native_messaging_messageDeleted: String { "消息已被删除。" }
     public var native_chatPicker_nothingFound: String { "未找到聊天" }
     public var native_chatPicker_pinned: String { "已置顶" }
