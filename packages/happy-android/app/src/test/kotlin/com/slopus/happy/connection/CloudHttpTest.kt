@@ -2,6 +2,10 @@ package com.slopus.happy.connection
 
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.conversation.ConversationApi
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -177,5 +181,203 @@ class CloudHttpTest {
         }
         fun response() = MockResponse.Builder().addHeader("Content-Type", "text/event-stream")
             .addHeader("Content-Encoding", "gzip").body(this).build()
+    }
+
+    @Test fun noRedirectNoCookiesAndNoAutomaticReplayOfPlainSend() = exercise {
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "${origin.value}/other")
+            .addHeader("Set-Cookie", "account=one; Secure").build())
+        respond()
+        assertEquals(302, transport.request("GET", "/v0/health", "one").status)
+        assertEquals("/v0/health", take().target)
+        assertEquals(1, server.requestCount)
+        transport.request("GET", "/v0/config", "two")
+        val next = take()
+        assertNull(next.headers["Cookie"])
+        assertEquals("Bearer two", next.headers["Authorization"])
+        server.enqueue(MockResponse.Builder().code(503).addHeader("Retry-After", "0").body("busy").build())
+        respond()
+        val body = """{"id":"message","text":"hello"}""".toByteArray()
+        assertEquals(503, transport.request("POST", "/v0/agents/a/send", "two", body).status)
+        assertEquals("POST", take().method)
+        assertEquals(3, server.requestCount)
+        for (name in listOf("Host", "authorization", "Cookie", "Content-Length", "Proxy-Authorization", "Happy-Protocol")) {
+            val failure = runCatching { transport.request("GET", "/v0/config", "token", headers = mapOf(name to "wrong")) }.exceptionOrNull()
+            assertEquals(AgentConnectionException.Reason.InvalidResponse, (failure as AgentConnectionException).reason)
+        }
+        for (path in listOf("/v0/config\r\nInjected:", "/v0/../other", "/v0/config#fragment")) {
+            val failure = runCatching { transport.request("GET", path, "token") }.exceptionOrNull()
+            assertEquals(AgentConnectionException.Reason.InvalidResponse, (failure as AgentConnectionException).reason)
+        }
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun accountsHaveSeparatePoolsEvenWithTheSameOriginAndTemplate() = exercise {
+        val other = account()
+        try {
+            respond()
+            transport.request("GET", "/v0/config", "first")
+            val a = take()
+            respond()
+            other.request("GET", "/v0/config", "other")
+            val b = take()
+            assertNotEquals(a.connectionIndex, b.connectionIndex)
+            transport.close()
+            respond()
+            other.request("GET", "/v0/health", "renewed")
+            val renewed = take()
+            assertEquals(b.connectionIndex, renewed.connectionIndex)
+            assertEquals("Bearer renewed", renewed.headers["Authorization"])
+            assertUnavailable { transport.request("GET", "/v0/config", "closed") }
+            assertUnavailable { transport.stream("/v0/events/stream", "closed") }
+            assertEquals(3, server.requestCount)
+        } finally { other.close() }
+    }
+
+    @Test fun filesProgressAndOtherMutationsUseTheOriginalTlsPath() = exercise(h2 = false) {
+        val route = "/v0/agents/a/send"
+        val plain = """{"text":"hi","id":"stable"}""".toByteArray()
+        suspend fun raw(method: String, path: String, data: ByteArray? = null, category: RequestCategory = RequestCategory.Query) {
+            respond()
+            transport.request(method, path, "token", data, category = category)
+            assertEquals("close", take().headers["Connection"])
+        }
+        raw("GET", "/v0/config", category = RequestCategory.File)
+        raw("PUT", "/v0/agents/a/attachments", plain, RequestCategory.File)
+        raw("POST", "/v0/tasks", plain)
+        raw("POST", route, """{"text":"hi"}""".toByteArray())
+        raw("POST", route, """{"text":"hi","id":7}""".toByteArray())
+        raw("POST", route, """{"text":"hi","id":"stable","forward":{}}""".toByteArray())
+        raw("POST", route, """{"text":"hi","id":"stable","content":[{}]}""".toByteArray())
+        var written = 0
+        withContext(BodyProgress { _, bytes -> written = bytes }) { raw("POST", route, plain) }
+        assertEquals(plain.size, written)
+        assertTrue(protocols.isEmpty())
+    }
+
+    private suspend fun assertUnavailable(block: suspend () -> Any) {
+        val error = runCatching { block() }.exceptionOrNull()
+        assertEquals(AgentConnectionException.Reason.Unavailable, (error as AgentConnectionException).reason)
+    }
+
+    @Test fun cancelAndCategoryResetsStopOnlyTheSelectedBlockedCalls() = exercise {
+        val events = GatedEvents()
+        server.enqueue(events.response())
+        val stream = transport.stream("/v0/events/stream", "token")
+        assertNotNull(stream.read())
+        val connection = take().connectionIndex
+        try {
+            coroutineScope {
+                val reading = async(start = CoroutineStart.UNDISPATCHED) { assertUnavailable { stream.read() ?: error("EOF") } }
+                server.enqueue(MockResponse.Builder().headersDelay(2, SECONDS).body("late").build())
+                val query = async(start = CoroutineStart.UNDISPATCHED) { assertUnavailable { transport.request("GET", "/v0/config", "token") } }
+                assertEquals(connection, take().connectionIndex)
+                assertEquals(2, transport.diagnostics().openFlows)
+                transport.reset(RequestCategory.File)
+                assertEquals(2, transport.diagnostics().openFlows)
+                transport.reset(RequestCategory.Query)
+                withTimeout(1_000) { query.await() }
+                assertEquals(1, transport.diagnostics().openFlows)
+                assertTrue(reading.isActive)
+                respond()
+                transport.request("GET", "/v0/config", "token")
+                assertNotEquals(connection, take().connectionIndex)
+                transport.reset(RequestCategory.Realtime)
+                withTimeout(1_000) { reading.await() }
+                assertEquals(0, transport.diagnostics().openFlows)
+            }
+        } finally { events.release.countDown(); stream.close() }
+    }
+
+    @Test fun noStarvationWithMoreStreamsThanOkHttpAsyncSlotsAndResetClosesThemAll() = exercise {
+        val gated = List(6) { GatedEvents() }
+        try {
+            val streams = gated.map {
+                server.enqueue(it.response())
+                transport.stream("/v0/events/stream", "token").also { stream -> assertNotNull(stream.read()) }
+            }
+            respond("ready")
+            assertEquals("ready", withTimeout(2_000) { transport.request("GET", "/v0/config", "token") }.text)
+            assertEquals(6, transport.diagnostics().openFlows)
+            assertEquals(1, List(7) { take().connectionIndex }.distinct().size)
+            transport.reset()
+            assertEquals(0, transport.diagnostics().openFlows)
+            streams.forEach { stream -> assertUnavailable { stream.read() ?: error("EOF") }; stream.close() }
+            respond()
+            transport.request("GET", "/v0/config", "token")
+            assertEquals(0, take().exchangeIndex)
+        } finally { gated.forEach { it.release.countDown() } }
+    }
+
+    @Test fun ownDeadlineStreamSilenceAndCallerCancellationRemainDistinct() = exercise {
+        val short = account(timeout = 600)
+        val events = GatedEvents()
+        try {
+            server.enqueue(MockResponse.Builder().bodyDelay(2, SECONDS).body("late").build())
+            assertUnavailable { short.request("GET", "/v0/health", "token") }
+            assertEquals(0, short.diagnostics().openFlows)
+            server.enqueue(events.response())
+            val stream = short.stream("/v0/events/stream", "token", silenceMillis = 500)
+            assertNotNull(stream.read())
+            assertUnavailable { stream.read() ?: error("EOF") }
+            assertEquals(0, short.diagnostics().openFlows)
+            server.enqueue(MockResponse.Builder().headersDelay(2, SECONDS).body("late").build())
+            val error = runCatching { withTimeout(100) { short.stream("/v0/events/stream", "token") } }.exceptionOrNull()
+            assertTrue(error is TimeoutCancellationException)
+            assertEquals(0, short.diagnostics().openFlows)
+            respond("recovered")
+            assertEquals("recovered", short.request("GET", "/v0/health", "token").text)
+        } finally { events.release.countDown(); short.close() }
+    }
+
+    @Test fun closeCancelsBlockedStreamReadsAndQueriesOnRetiredAndCurrentConnections() = exercise {
+        val events = GatedEvents()
+        try {
+            server.enqueue(events.response())
+            val stream = transport.stream("/v0/events/stream", "token")
+            assertNotNull(stream.read())
+            take()
+            transport.reset(RequestCategory.Query)
+            coroutineScope {
+                val reading = async(start = CoroutineStart.UNDISPATCHED) { assertUnavailable { stream.read() ?: error("EOF") } }
+                server.enqueue(MockResponse.Builder().headersDelay(2, SECONDS).body("late").build())
+                val query = async(start = CoroutineStart.UNDISPATCHED) { assertUnavailable { transport.request("GET", "/v0/config", "token") } }
+                take()
+                transport.close()
+                withTimeout(1_000) { reading.await(); query.await() }
+                assertEquals(0, transport.diagnostics().openFlows)
+            }
+        } finally { events.release.countDown() }
+    }
+
+    @Test fun pooledTlsUsesPlatformTrustAndVerifiesTheOriginBeforeSendingCredentials() = exercise {
+        val unknown = HttpsTransport(origin, cloudClient = OkHttpClient())
+        val loopback = client.newBuilder().dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String) = listOf(InetAddress.getByName("127.0.0.1"))
+        }).build()
+        val mismatched = HttpsTransport(AgentOrigin.parse("https://localhost:${origin.port}"), cloudClient = loopback)
+        try {
+            for (account in listOf(unknown, mismatched)) {
+                val failure = runCatching { account.request("GET", "/v0/health", "must-not-arrive") }.exceptionOrNull()
+                assertEquals(NetworkFailure.Tls, NetworkFailure.of(failure))
+                assertEquals(0, account.diagnostics().openFlows)
+            }
+            assertEquals(0, server.requestCount)
+        } finally { unknown.close(); mismatched.close() }
+    }
+
+    @Test fun bufferedGzipPreservesResponseMetadataAndExplicitNegotiation() = exercise {
+        val bytes = "one line\n".repeat(10_000).toByteArray()
+        val compressed = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
+        server.enqueue(MockResponse.Builder().addHeader("Content-Encoding", "gzip").addHeader("ETag", "tag")
+            .body(okio.Buffer().write(compressed)).build())
+        val response = transport.request("GET", "/v0/bootstrap/desktop", "token")
+        assertArrayEquals(bytes, response.body)
+        assertEquals("gzip", take().headers["Accept-Encoding"])
+        assertNull(response.headers["content-encoding"])
+        assertEquals(bytes.size.toString(), response.headers["content-length"])
+        assertEquals("tag", response.headers["etag"])
+        respond()
+        transport.request("GET", "/v0/config", "token", headers = mapOf("Accept-Encoding" to "identity"))
+        assertEquals(listOf("identity"), take().headers.values("Accept-Encoding"))
     }
 }
