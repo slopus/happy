@@ -132,6 +132,8 @@ final class AnalyticsCatalogContractTests: XCTestCase {
     func testEveryTypedEventPassesTheAllowlistUnchanged() throws {
         let samples: [AnalyticsEvent] = [
             .chatFailureShown(kind: .usageLimit, providerKind: .claude, isPool: false, target: .session, sessionClient: .happyAgent),
+            .chatFailureShown(kind: .init(wire: "provider_error"), providerKind: .codex, isPool: false, target: .bot, sessionClient: .happyAgent,
+                              providerErrorCode: .init(wire: "model_not_found")),
             .chatFailureActionClicked(kind: .rateLimited, action: .switchModel),
             .agentConnectionLost(transport: .direct, code: .unreachable, outcome: .recovered, duration: .from10sTo30s),
             .errorShown(area: .messageSend, code: .offline),

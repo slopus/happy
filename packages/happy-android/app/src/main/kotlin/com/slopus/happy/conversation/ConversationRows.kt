@@ -382,6 +382,8 @@ sealed interface ConversationRow {
         val createdAt: Long = 0,
         /** What a team's own endpoint was sent and refused (`provider_error`'s `request`): the card's Details. */
         val request: FailureRequest? = null,
+        /** The code a provider refused the turn with (`provider_error`'s `code`), for analytics. */
+        val providerErrorCode: String? = null,
     ) : ConversationRow
 
     /**
@@ -870,6 +872,7 @@ class ConversationRowBuilder(
                 providerType = failure?.get("provider").obj?.get("type").str,
                 pool = failure?.get("poolName").str != null,
                 createdAt = message.createdAt,
+                providerErrorCode = failure?.takeIf { it["kind"].str == "provider_error" }?.get("code").str,
                 request = failure?.takeIf { it["kind"].str == "provider_error" }?.let { f ->
                     f["request"].obj?.let { request ->
                         FailureRequest(

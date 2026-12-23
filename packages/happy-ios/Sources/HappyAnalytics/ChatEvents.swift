@@ -42,7 +42,8 @@ extension Analytics {
     public func failureCardShown(_ failure: Failure, agentId: String, in spaces: Snapshot) {
         let event = AnalyticsEvent.chatFailureShown(
             kind: .init(wire: failure.kind), providerKind: failure.pool ? nil : failure.providerType.map(AnalyticsEvent.ProviderKind.init(type:)),
-            isPool: failure.pool, target: .init(agentId, in: spaces), sessionClient: .happyAgent)
+            isPool: failure.pool, target: .init(agentId, in: spaces), sessionClient: .happyAgent,
+            providerErrorCode: .init(wire: failure.providerErrorCode))
         failureShown(messageID: failure.messageId, createdAt: Date(timeIntervalSince1970: failure.createdAt / 1000), event)
     }
 
