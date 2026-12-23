@@ -3098,6 +3098,10 @@ extension TraditionalChineseText {
     }
     public var native_computerSignIn_chooseServer: String { "選擇要登入的伺服器" }
     public var native_computerSignIn_unlistedServer: String { "你的新伺服器不在清單中。請從它的聊天中掃描，或選擇其他伺服器。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（目前開啟的帳號）"
+    }
+    public var native_computerSignIn_openFirst: String { "請先開啟你要使用的帳號，然後再次掃描。" }
     public var native_computerSignIn_rejectedTitle: String { "沒有任何裝置登入" }
     public var native_computerSignIn_rejected: String { "已在你的電腦上取消登入。如果不是你發起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "無法授權電腦登入" }

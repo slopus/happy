@@ -230,12 +230,12 @@ final class HostedComputerSignInTests: XCTestCase {
     }
 
     @discardableResult
-    private func signedIn(to name: String, _ app: App, user: String = "u1", sub: String = "alex") async throws -> String {
+    private func signedIn(to name: String, _ app: App, user: String = "u1", sub: String = "alex", select: Bool = true) async throws -> String {
         let server = HappyCloud.server(named: name)
         let method = HappyCloud.method(server: server)
         let grant = OAuthGrant(refreshToken: "refresh", refreshUrl: method.refreshUrl, clientId: method.clientId, resource: method.resource, audience: server + "/")
         return try await app.connections.addServer(AgentOrigin(server), signIn: .init(method: method, grant: grant, userId: user),
-                                                   access: .init(token: CloudNetwork.token(for: name, sub: sub), expiresAt: .distantFuture), name: name.capitalized).id
+                                                   access: .init(token: CloudNetwork.token(for: name, sub: sub), expiresAt: .distantFuture), name: name.capitalized, select: select).id
     }
 
     private func home(_ app: App) -> AgentHomeViewController? { app.navigation.viewControllers.first as? AgentHomeViewController }
@@ -690,11 +690,12 @@ final class HostedComputerSignInTests: XCTestCase {
     /// `chats` are the open chats the account's list names, nil: not read;
     /// `elsewhere`: globex isn't signed in to on this phone.
     /// `second`: acme is signed in to as a second member too, `u2`, with these people kept.
-    private func scannedOutsideTheChat(chats: [String]?, elsewhere: Bool = false, second: [TeamUser]? = nil) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
+    /// `globexOpen`: globex is the one open.
+    private func scannedOutsideTheChat(chats: [String]?, elsewhere: Bool = false, second: [TeamUser]? = nil, globexOpen: Bool = false) async throws -> (App, CloudNetwork, ComputerSignInViewController, UIViewController) {
         let network = CloudNetwork()
         let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
         let acme = try await signedIn(to: "acme", app)
-        if !elsewhere { try await signedIn(to: "globex", app) }
+        let globex = elsewhere ? nil : try await signedIn(to: "globex", app)
         if let second {
             let id = try await signedIn(to: "acme", app, user: "u2", sub: "kim")
             let folder = try XCTUnwrap(OfflineFile.directory(for: id))
@@ -706,8 +707,8 @@ final class HostedComputerSignInTests: XCTestCase {
                 try await storage.close()
             }.value
         }
-        try await app.account.switchAccount(to: acme)
-        try await until("acme's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        try await app.account.switchAccount(to: globexOpen ? try XCTUnwrap(globex) : acme)
+        try await until("the open server's home") { self.home(app) != nil && self.home(app)?.presentedViewController == nil }
         let home = try XCTUnwrap(home(app))
         network.servers = chats.map { CloudNetwork.list(["acme", "globex"], chats: $0) }
         CloudScreens.account = CloudAccount.preview(token: "account", http: network)
@@ -806,6 +807,109 @@ final class HostedComputerSignInTests: XCTestCase {
         try await shot(app, "computer-sign-in-two-accounts")
         approval.primary.tapped()
         try await until("Finish on your computer") { approval.stage == .done }
+        XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme", sub: "kim"))
+    }
+
+    private static let openFirst = "Open the account you want first, then scan again."
+
+    private func rows(_ approval: ComputerSignInViewController) throws -> [UIAction] {
+        try serverButton(approval).menu?.children.compactMap { $0 as? UIAction } ?? []
+    }
+
+    /// Two accounts here read "@acme"`whose`: only the open one is offered, and said to be it.
+    private func onlyTheOpenOne(_ whose: String, second: [TeamUser], shot name: String? = nil) async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: nil, second: second)
+        XCTAssertEqual(try serverButton(approval).configuration?.title, "It will be signed in to @acme\(whose) (open account) as you.")
+        XCTAssertEqual(try rows(approval).map(\.title), ["@acme\(whose) (open account)", "@globex"])
+        XCTAssertEqual(try ticked(approval), ["@acme\(whose) (open account)"])
+        if let name { try await shot(app, name) }
+        try await approves(approval, for: "acme", network)
+    }
+
+    func testOfTwoAccountsOfOneNameOnlyTheOpenOneIsOffered() async throws {
+        try await onlyTheOpenOne(" · Sam Lee", second: [TeamUser(id: "u1", name: "Sam Lee"), TeamUser(id: "u2", name: "Sam Lee")])
+    }
+
+    func testOfTwoAccountsWithNoNamesKeptOnlyTheOpenOneIsOffered() async throws {
+        try await onlyTheOpenOne("", second: [], shot: "computer-sign-in-open-account")
+    }
+
+    /// Setup chats going on, on a server with two accounts that read the same: the same rule.
+    func testWithTwoChatsOpenOnlyTheOpenAccountOfTheSameNameIsOffered() async throws {
+        let (_, network, approval, _) = try await scannedOutsideTheChat(chats: ["acme", "globex"], second: [])
+        try await mustPick("Choose which server to sign it in to", approval, network)
+        XCTAssertEqual(Set(try rows(approval).map(\.title)), ["New server · @acme (open account)", "New server · @globex"])
+        try pick("@acme", approval)
+        try await approves(approval, for: "acme", network)
+    }
+
+    /// Neither open: neither can be picked; the one then opened is, once scanned for again.
+    func testOfTwoAccountsOfOneNameNeitherOpenNoneIsOfferedUntilOneIsOpened() async throws {
+        let (app, network, approval, _) = try await scannedOutsideTheChat(chats: ["acme"], second: [], globexOpen: true)
+        try await mustPick(Self.openFirst, approval, network)
+        let row = try XCTUnwrap(rows(approval).first { $0.title == "New server" })
+        XCTAssertTrue(row.attributes.contains(.disabled))
+        XCTAssertEqual(row.subtitle, Self.openFirst)
+        XCTAssertEqual(try rows(approval).map(\.title), ["@globex", "New server"])
+        try await shot(app, "computer-sign-in-open-first")
+        approval.secondary?.tapped()
+        try await until("cancelled") { network.paths().last == "/v2/auth/sign-in-request/cancel" }
+        approval.secondary?.tapped()
+        try await until("put away") { self.approval(over: self.home(app)) == nil && self.home(app)?.presentedViewController == nil }
+        try await opensAndScansAgain(app, network, "New server (open account)")
+    }
+
+    /// The server the only one here, nothing open: said before the code is claimed, so it stays good to scan again.
+    func testWithNothingOpenTheOnlyServersAccountsOfOneNameAskToOpenOne() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        app.account.agentConnections.open(nil)
+        for (user, sub) in [("u1", "alex"), ("u2", "kim")] {
+            _ = try await signedIn(to: "acme", app, user: user, sub: sub, select: false)
+        }
+        CloudScreens.account = CloudAccount.preview(token: "account", http: network)
+        let top = try XCTUnwrap(app.navigation.topViewController)
+        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: top, start: .scan)
+        try await until("said") { self.approval(over: top)?.stage == .failed(Self.openFirst) }
+        XCTAssertTrue(network.paths().isEmpty)
+        try XCTUnwrap(approval(over: top)).secondary?.tapped()
+        try await until("put away") { top.presentedViewController == nil }
+        try await opensAndScansAgain(app, network, "@acme (open account)")
+    }
+
+    /// One of the two signed out: the other still can't be told from it, so it isn't offered in its place.
+    func testASignedOutAccountOfTheSameNameStillCounts() async throws {
+        let network = CloudNetwork()
+        let app = try await launch(Server(#"{"finished":true,"completed":true,"blocking":[],"gates":[]}"#), network)
+        app.account.agentConnections.open(nil)
+        for (user, sub) in [("u1", "alex"), ("u2", "kim")] {
+            _ = try await signedIn(to: "acme", app, user: user, sub: sub, select: false)
+        }
+        let first = try XCTUnwrap(app.connections.accounts.first { app.connections.userId(for: $0.id) == "u1" }).id
+        await app.connections.sessionEnded(first)
+        XCTAssertTrue(app.connections.signedOut(first))
+        CloudScreens.account = CloudAccount.preview(token: "account", http: network)
+        let top = try XCTUnwrap(app.navigation.topViewController)
+        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: top, start: .scan)
+        try await until("said") { self.approval(over: top)?.stage == .failed(Self.openFirst) }
+        XCTAssertTrue(network.paths().isEmpty)
+        try XCTUnwrap(approval(over: top)).secondary?.tapped()
+        try await until("put away") { top.presentedViewController == nil }
+        try await opensAndScansAgain(app, network, "@acme (open account)")
+    }
+
+    /// The second account opened, as the switcher and Your servers open one, and the code scanned again.
+    private func opensAndScansAgain(_ app: App, _ network: CloudNetwork, _ name: String) async throws {
+        let second = try XCTUnwrap(app.connections.accounts.first { app.connections.userId(for: $0.id) == "u2" }).id
+        try await app.account.switchAccount(to: second)
+        try await until("its home") { app.connections.activeID == second && self.home(app) != nil && self.home(app)?.presentedViewController == nil }
+        let home = try XCTUnwrap(home(app))
+        await HappyScan.open(network.requester.text, intent: .connect, context: app.context, on: home, start: .scan)
+        try await until("confirming") { self.approval(over: home).map(self.confirming) == true }
+        let again = try XCTUnwrap(approval(over: home))
+        XCTAssertEqual(try serverButton(again).configuration?.title, "It will be signed in to \(name) as you.")
+        again.primary.tapped()
+        try await until("Finish on your computer") { again.stage == .done }
         XCTAssertEqual(network.requests.first { $0.url.path == "/v1/device-grants" }?.headers["Authorization"], "Bearer " + CloudNetwork.token(for: "acme", sub: "kim"))
     }
 

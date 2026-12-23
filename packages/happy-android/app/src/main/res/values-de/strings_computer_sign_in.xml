@@ -5,6 +5,8 @@
     <string name="computer_sign_in_server">Er wird mit deinem Konto bei %1$s angemeldet.</string>
     <string name="computer_sign_in_choose_server">Wähle aus, bei welchem Server er angemeldet wird</string>
     <string name="computer_sign_in_unlisted_server">Dein neuer Server ist nicht aufgeführt. Scanne aus seinem Chat oder wähle einen anderen.</string>
+    <string name="computer_sign_in_open_account">%1$s (geöffnetes Konto)</string>
+    <string name="computer_sign_in_open_first">Öffne zuerst das gewünschte Konto und scanne dann erneut.</string>
     <string name="computer_sign_in_finish_title">Auf deinem Computer abschließen</string>
     <string name="computer_sign_in_finish_body">Bestätige dein Konto auf deinem Computer, um die Anmeldung abzuschließen.</string>
     <string name="computer_sign_in_failed">Computer konnte nicht angemeldet werden</string>

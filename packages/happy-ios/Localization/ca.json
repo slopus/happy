@@ -1572,6 +1572,8 @@
   "native.computerSignIn.server": "Iniciarà la sessió a ${server} com a tu.",
   "native.computerSignIn.chooseServer": "Tria a quin servidor ha d’iniciar la sessió",
   "native.computerSignIn.unlistedServer": "El teu servidor nou no és a la llista. Escaneja des del seu xat o tria’n un altre.",
+  "native.computerSignIn.openAccount": "${server} (compte obert)",
+  "native.computerSignIn.openFirst": "Primer obre el compte que vols i torna a escanejar.",
   "native.computerSignIn.rejectedTitle": "No s’ha iniciat cap sessió",
   "native.computerSignIn.rejected": "L’inici de sessió s’ha cancel·lat a l’ordinador. Si no l’has iniciat tu, el pots ignorar.",
   "native.computerSignIn.failedTitle": "No s’ha pogut iniciar la sessió de l’ordinador",

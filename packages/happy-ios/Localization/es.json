@@ -1577,6 +1577,8 @@
   "native.computerSignIn.server": "Iniciará sesión en ${server} como tú.",
   "native.computerSignIn.chooseServer": "Elige en qué servidor iniciará sesión",
   "native.computerSignIn.unlistedServer": "Tu servidor nuevo no aparece en la lista. Escanea desde su chat o elige otro.",
+  "native.computerSignIn.openAccount": "${server} (cuenta abierta)",
+  "native.computerSignIn.openFirst": "Primero abre la cuenta que quieras y vuelve a escanear.",
   "native.computerSignIn.rejectedTitle": "No se inició ninguna sesión",
   "native.computerSignIn.rejected": "El inicio de sesión se canceló en tu ordenador. Si no lo iniciaste tú, puedes ignorarlo.",
   "native.computerSignIn.failedTitle": "No se pudo iniciar sesión en tu ordenador",

@@ -3098,6 +3098,10 @@ extension SpanishText {
     }
     public var native_computerSignIn_chooseServer: String { "Elige en qué servidor iniciará sesión" }
     public var native_computerSignIn_unlistedServer: String { "Tu servidor nuevo no aparece en la lista. Escanea desde su chat o elige otro." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (cuenta abierta)"
+    }
+    public var native_computerSignIn_openFirst: String { "Primero abre la cuenta que quieras y vuelve a escanear." }
     public var native_computerSignIn_rejectedTitle: String { "No se inició ninguna sesión" }
     public var native_computerSignIn_rejected: String { "El inicio de sesión se canceló en tu ordenador. Si no lo iniciaste tú, puedes ignorarlo." }
     public var native_computerSignIn_failedTitle: String { "No se pudo iniciar sesión en tu ordenador" }

@@ -46,6 +46,10 @@ final class ComputerSignInViewController: CloudStageViewController {
         var servers: [Server]
         var chosen: Server?
         var unlisted = false
+        /// What accounts that read the same are called, none of them open:
+        /// said, never to be picked. `openFirst`: the code is for one of those.
+        var unclear: [String] = []
+        var openFirst = false
     }
 
     private let signIn: ComputerSignIn
@@ -58,6 +62,8 @@ final class ComputerSignInViewController: CloudStageViewController {
     private let find: (@MainActor () async -> Found)?
     private var servers: [Server] = []
     private var unlisted = false
+    private var unclear: [String] = []
+    private var openFirst = false
     /// Only an approval from the last onboarding step has a driver.
     private let onboarding: OnboardingDriver?
     /// The onboarding handoff the grant asks for without a driver (the
@@ -133,22 +139,32 @@ final class ComputerSignInViewController: CloudStageViewController {
         let open: String? = if case .agentConnection(let shown) = context.account.state { shown.id } else { nil }
         let kept = connections.usable.filter { connections.cloudBearer(for: $0.id) != nil }
         let chosen = ComputerSignIn.server(among: kept, open: open, chats: chats?.map { $0.origin ?? $0.url })
-        func inChat(_ each: AgentConnection) -> Bool { chats?.contains { $0.origin == connections.server(for: each.id) } == true }
-        let names = ComputerSignIn.names(kept.map { each in
-            let origin = connections.server(for: each.id)
+        func inChat(_ each: AgentConnection) -> Bool { chats?.contains { $0.origin == connections.server(for: each.id) ?? each.server } == true }
+        // Named among every one saved: one signed out or waiting can still be taken for another.
+        let saved = connections.accounts.filter { HappyCloud.isCloud(connections.server(for: $0.id) ?? $0.server) }
+        let names = Dictionary(uniqueKeysWithValues: zip(saved.map(\.id), ComputerSignIn.names(saved.map { each in
+            let origin = connections.server(for: each.id) ?? each.server
             let handle = HappyCloud.handle(server: origin) ?? each.name
             // A chat's server may have no name of its own yet: as Your servers lists it, with its handle where two are.
             let name = inChat(each) ? Strings.CloudOnboardingChat.listedTitle + ((chats?.count ?? 0) > 1 ? " · \(handle)" : "") : origin.flatMap(OnboardingCache.title) ?? handle
             return (name, origin ?? each.id, members[each.id])
-        })
-        let servers = zip(kept, names).compactMap { each, name -> Server? in
+        })))
+        let offers = ComputerSignIn.offers(names.map { ($0, $1) }, open: kept.contains { $0.id == open } ? open : nil)
+        let servers = kept.compactMap { each -> Server? in
+            guard offers.offered.contains(each.id), let name = names[each.id] else { return nil }
             let chat = inChat(each)
-            guard let bearer = connections.cloudBearer(for: each.id, whileActive: each.id == open && !chat) else { return nil }
-            return Server(connection: each.id, name: name, bearer: bearer, intent: chat ? .pair : nil)
+            // Picked for being the open account, it is only while it stays so.
+            let asOpen = each.id == offers.openOne
+            guard let bearer = connections.cloudBearer(for: each.id, whileActive: asOpen || each.id == open && !chat) else { return nil }
+            return Server(connection: each.id, name: asOpen ? Strings.ComputerSignIn.openAccount(name) : name, bearer: bearer, intent: chat ? .pair : nil)
         }
+        // One that reads like the open account is left out: the open one is offered for that name.
+        let taken = offers.openOne.flatMap { names[$0] }
+        let unclear = kept.filter { !offers.offered.contains($0.id) && names[$0.id] != taken }
         let first = servers.first { $0.connection == chosen }
         return Found(servers: (first.map { [$0] } ?? []) + servers.filter { $0.connection != chosen }, chosen: first,
-                     unlisted: chats?.contains { chat in !kept.contains { $0.server == chat.origin } } == true)
+                     unlisted: chats?.contains { chat in !kept.contains { $0.server == chat.origin } } == true,
+                     unclear: Set(unclear.compactMap { names[$0.id] }).sorted(), openFirst: unclear.contains { $0.id == chosen })
     }
 
     /// Who each sign-in is where one server has several here, by connection:
@@ -156,7 +172,7 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// any one of them that was open here names them all.
     private static func members(_ connections: AgentConnections) async -> [String: String] {
         var names: [String: String] = [:]
-        for (_, here) in Dictionary(grouping: connections.usable.filter { $0.server != nil }, by: \.server) where here.count > 1 {
+        for (_, here) in Dictionary(grouping: connections.accounts.filter { $0.server != nil }, by: \.server) where here.count > 1 {
             var people: [String: TeamUser] = [:]
             for each in here { people.merge(await connections.syncEngine(for: each.id)?.keptTeammates() ?? [:]) { known, _ in known } }
             for each in here {
@@ -219,11 +235,12 @@ final class ComputerSignInViewController: CloudStageViewController {
                     try Task.checkCancellation()
                     guard let self else { return }
                     guard !found.servers.isEmpty else {
+                        // Nothing is claimed, so the computer's code stays good.
                         Analytics.shared.computerSignInFailed(nil, connection: nil)
-                        stage = .failed(Strings.ComputerSignIn.noServer)
+                        stage = .failed(found.unclear.isEmpty ? Strings.ComputerSignIn.noServer : Strings.ComputerSignIn.openFirst)
                         return
                     }
-                    (servers, unlisted) = (found.servers, found.unlisted)
+                    (servers, unlisted, unclear, openFirst) = (found.servers, found.unlisted, found.unclear, found.openFirst)
                     if let chosen = found.chosen { choose(chosen) }
                 }
                 let request = try await signIn.claim()
@@ -250,9 +267,9 @@ final class ComputerSignInViewController: CloudStageViewController {
     /// What `serverButton` says and lists.
     private func showServer() {
         typealias Text = Strings.ComputerSignIn
-        let several = servers.count > 1 || bearer == nil
+        let several = servers.count > 1 || !unclear.isEmpty || bearer == nil
         var configuration = UIButton.Configuration.plain()
-        var title = AttributedString(bearer != nil ? Text.server(serverName) : unlisted ? Text.unlistedServer : Text.chooseServer)
+        var title = AttributedString(bearer != nil ? Text.server(serverName) : openFirst ? Text.openFirst : unlisted ? Text.unlistedServer : Text.chooseServer)
         // The step's own face, at the person's text size, as its labels are.
         let style = TextStyles.cloudProviderButton
         title.font = (traitCollection.textEnvironment.map { style.scaled($0.scale) } ?? style).font
@@ -270,7 +287,7 @@ final class ComputerSignInViewController: CloudStageViewController {
         serverButton.isUserInteractionEnabled = several
         serverButton.menu = UIMenu(children: servers.map { server in
             UIAction(title: server.name, state: server.connection == connection ? .on : .off) { [weak self] _ in self?.choose(server) }
-        })
+        } + unclear.map { UIAction(title: $0, subtitle: Text.openFirst, attributes: .disabled) { _ in } })
     }
 
     private func primaryTapped() {

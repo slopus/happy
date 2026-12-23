@@ -1546,6 +1546,8 @@
   "native.computerSignIn.server": "Er wird mit deinem Konto bei ${server} angemeldet.",
   "native.computerSignIn.chooseServer": "Wähle aus, bei welchem Server er angemeldet wird",
   "native.computerSignIn.unlistedServer": "Dein neuer Server ist nicht aufgeführt. Scanne aus seinem Chat oder wähle einen anderen.",
+  "native.computerSignIn.openAccount": "${server} (geöffnetes Konto)",
+  "native.computerSignIn.openFirst": "Öffne zuerst das gewünschte Konto und scanne dann erneut.",
   "native.computerSignIn.rejectedTitle": "Kein Gerät wurde angemeldet",
   "native.computerSignIn.rejected": "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren.",
   "native.computerSignIn.failedTitle": "Computer konnte nicht angemeldet werden",

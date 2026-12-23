@@ -132,8 +132,16 @@ internal sealed interface ComputerStep {
  * The servers on this phone a code scanned outside setup may be for, and the
  * one it goes to unless the person picks another; [chosen] null: they must pick.
  * [unlisted]: a server being set up isn't signed in to here, so isn't one of them.
+ * [unclear]: what accounts that read the same are called, none of them open: said, never to be picked;
+ * [openFirst]: the code is for one of those.
  */
-internal class ComputerServers(val all: List<ComputerTarget>, val chosen: ComputerTarget?, val unlisted: Boolean = false)
+internal class ComputerServers(
+    val all: List<ComputerTarget>,
+    val chosen: ComputerTarget?,
+    val unlisted: Boolean = false,
+    val unclear: List<String> = emptyList(),
+    val openFirst: Boolean = false,
+)
 
 /**
  * Which of [kept] a code scanned outside setup is for: the server whose
@@ -162,6 +170,21 @@ internal fun signInNames(signIns: List<SignInName>): List<String> {
         val member = signIns[index].member
         if (member != null && placed.count { it == name } > 1) "$name · $member" else name
     }
+}
+
+/** The saved sign-ins that may be picked ([signInOffers]), by ID; [openOne] is among them only for being the open one. */
+internal class SignInOffers(val offered: Set<String>, val openOne: String?)
+
+/**
+ * Which of [named], saved sign-ins by ID with their final names
+ * ([signInNames]), may be picked. Of those that still read the same only the
+ * [open] one, which the person can tell; with none of them open, none.
+ */
+internal fun signInOffers(named: List<Pair<String, String>>, open: String?): SignInOffers {
+    val alike = named.groupBy({ it.second }, { it.first }).filterValues { it.size > 1 }
+    val openOne = open?.takeIf { id -> alike.values.any { id in it } }
+    val hidden = alike.values.flatten().toSet() - setOfNotNull(openOne)
+    return SignInOffers(named.map { it.first }.toSet() - hidden, openOne)
 }
 
 /** The Happy Cloud server a computer is signed in to, and how its access token is had. */
@@ -229,6 +252,11 @@ internal class ComputerSignInRequest : ViewModel() {
     /** A server being set up isn't one of [servers]. */
     var unlisted by mutableStateOf(false)
         private set
+    /** Accounts that read the same, none open, by that name; and whether the code is for one of them ([ComputerServers]). */
+    var unclear by mutableStateOf(emptyList<String>())
+        private set
+    var openFirst by mutableStateOf(false)
+        private set
     private var find: (suspend () -> ComputerServers)? = null
     /** The server the computer is signed in to; null until the person picks one of [servers]. */
     var target by mutableStateOf<ComputerTarget?>(null)
@@ -259,9 +287,12 @@ internal class ComputerSignInRequest : ViewModel() {
         work {
             find?.let { look ->
                 val found = look()
-                if (found.all.isEmpty()) throw ComputerFailure(ComputerIssue.NoServer)
+                // Nothing is claimed, so the computer's code stays good.
+                if (found.all.isEmpty()) throw ComputerFailure(if (found.unclear.isEmpty()) ComputerIssue.NoServer else ComputerIssue.OpenAccountFirst)
                 servers = found.all
                 unlisted = found.unlisted
+                unclear = found.unclear
+                openFirst = found.openFirst
                 target = found.chosen
                 find = null
             }
@@ -425,9 +456,10 @@ internal class ComputerSignInRequest : ViewModel() {
 /**
  * The server [connectionId] to sign a computer in to, if it is a Happy Cloud
  * server signed in here; null when it isn't. [title]: what the person knows
- * it by, else its handle.
+ * it by, else its handle. [asOpen]: it is picked for being the open account,
+ * so it is only while it stays so.
  */
-internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false, chat: Boolean = false, title: String? = null): ComputerTarget? {
+internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: Boolean = false, chat: Boolean = false, title: String? = null, asOpen: Boolean = false): ComputerTarget? {
     val id = connectionId ?: return null
     val connections = graph.agentConnections
     val account = connections.accounts.value.firstOrNull { it.id == id } ?: return null
@@ -442,7 +474,7 @@ internal fun computerTarget(graph: AppGraph, connectionId: String?, onboarding: 
             it.signIn == account.signIn && !it.signInRequired && !it.revoked && it.access == ServerAccess.Active }
     // The open server only while it stays open. Another (the chat's, not opened until the chat completes, or one the
     // person picked) was never open to begin with.
-    val elsewhere = chat || !onboarding && graph.openAgentId.value != id
+    val elsewhere = !asOpen && (chat || !onboarding && graph.openAgentId.value != id)
     fun current() = (elsewhere || graph.openAgentId.value == id) && sameLogin()
     return ComputerTarget(id, title ?: HappyCloud.handle(account.server) ?: account.server.orEmpty(), session, generation, ::current, ::sameLogin, chat = chat) { stale ->
         val credentials = connections.credentials(id)?.takeIf { it.oauth != null && current() } ?: throw ComputerFailure(ComputerIssue.Unauthorized)
@@ -457,9 +489,9 @@ private const val SERVERS_LIMIT_MS = 5_000L
 
 /** The servers a code scanned outside setup may be for ([computerServerId]), the likeliest first. */
 internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
-    fun kept() = graph.agentConnections.accounts.value.filter {
-        HappyCloud.isServer(it.server) && !it.revoked && !it.signInRequired && it.access == ServerAccess.Active
-    }
+    // Every one saved, for telling them apart: one signed out or waiting can still be taken for another.
+    fun saved() = graph.agentConnections.accounts.value.filter { HappyCloud.isServer(it.server) }
+    fun kept() = saved().filter { !it.revoked && !it.signInRequired && it.access == ServerAccess.Active }
     if (kept().isEmpty()) return ComputerServers(emptyList(), null)
     val account = graph.cloudAccount?.takeIf { it.signedIn() }
     val chats = account?.let {
@@ -468,25 +500,33 @@ internal suspend fun scannedComputerServers(graph: AppGraph): ComputerServers {
     // Who each sign-in is where one server has several: every member's name is kept with each connection to it
     // ([TeamDirectory]), so any one of them that was open here names them all. Read before the list is taken.
     val people = withContext(Dispatchers.IO) {
-        kept().groupBy { it.server }.filterValues { it.size > 1 }.mapValues { (_, here) ->
+        saved().groupBy { it.server }.filterValues { it.size > 1 }.mapValues { (_, here) ->
             here.flatMap { graph.agentSessions.keptPeople(it.id) }.filter { it.name.isNotBlank() }.associate { it.id to it.name.trim() }
         }
     }
     val kept = kept()
-    val chosen = computerServerId(kept, graph.openAgentId.value, chats?.map { it.origin ?: it.url })
-    val ordered = kept.sortedByDescending { it.id == chosen }
-    val names = signInNames(ordered.map { connection ->
+    val open = graph.openAgentId.value
+    val chosen = computerServerId(kept, open, chats?.map { it.origin ?: it.url })
+    val saved = (kept + saved()).distinctBy { it.id }
+    val names = saved.map { it.id }.zip(signInNames(saved.map { connection ->
         // A chat's server may have no name of its own yet: listed as Your servers lists it, with its handle where two are.
         val chat = chats?.firstOrNull { it.origin == connection.server }
         val title = chat?.let { graph.string(R.string.cloud_server_onboarding_title) + if (chats.size > 1) " · ${HappyCloud.handle(connection.server)}" else "" }
         val server = connection.server.orEmpty()
         SignInName(title ?: host(server), server, people[server]?.get(connection.userId))
-    })
-    val all = ordered.zip(names).mapNotNull { (connection, name) ->
-        computerTarget(graph, connection.id, chat = chats?.any { it.origin == connection.server } == true, title = name)
+    })).toMap()
+    val offers = signInOffers(names.toList(), open?.takeIf { id -> kept.any { it.id == id } })
+    val (offered, hidden) = kept.sortedByDescending { it.id == chosen }.partition { it.id in offers.offered }
+    // One that reads like the open account is left out: the open one is offered for that name.
+    val unclear = hidden.filter { offers.openOne == null || names[it.id] != names[offers.openOne] }
+    val all = offered.mapNotNull { connection ->
+        val name = names.getValue(connection.id)
+        val asOpen = connection.id == offers.openOne
+        computerTarget(graph, connection.id, chat = chats?.any { it.origin == connection.server } == true,
+            title = if (asOpen) graph.string(R.string.computer_sign_in_open_account).format(name) else name, asOpen = asOpen)
     }
     val unlisted = chats.orEmpty().any { chat -> kept.none { it.server == (chat.origin ?: chat.url) } }
-    return ComputerServers(all, all.firstOrNull { it.id == chosen }, unlisted)
+    return ComputerServers(all, all.firstOrNull { it.id == chosen }, unlisted, unclear.map { names.getValue(it.id) }.distinct(), openFirst = unclear.any { it.id == chosen })
 }
 
 @Composable
@@ -529,6 +569,8 @@ internal fun ComputerSignInEntry(graph: AppGraph, nav: NavHostController, entry:
         servers = request.servers,
         chosen = request.target?.id,
         unlisted = request.unlisted,
+        unclear = request.unclear,
+        openFirst = request.openFirst,
         onChoose = request::choose,
         onConfirm = {
             Analytics.control(Control.PairEmojiMatch)
@@ -590,6 +632,8 @@ internal fun ComputerSignInScreen(
     servers: List<ComputerTarget> = emptyList(),
     chosen: String? = null,
     unlisted: Boolean = false,
+    unclear: List<String> = emptyList(),
+    openFirst: Boolean = false,
     onChoose: (ComputerTarget) -> Unit = {},
 ) {
     val ink = heroText()
@@ -619,7 +663,13 @@ internal fun ComputerSignInScreen(
                     .heightIn(min = 48.dp).padding(horizontal = 12.dp).testTag(ComputerSignInTags.SERVER),
             ) {
                 Text(
-                    if (server != null) stringResource(R.string.computer_sign_in_server, server) else stringResource(if (unlisted) R.string.computer_sign_in_unlisted_server else R.string.computer_sign_in_choose_server),
+                    if (server != null) stringResource(R.string.computer_sign_in_server, server) else stringResource(
+                        when {
+                            openFirst -> R.string.computer_sign_in_open_first
+                            unlisted -> R.string.computer_sign_in_unlisted_server
+                            else -> R.string.computer_sign_in_choose_server
+                        },
+                    ),
                     style = StartGallerySpec.body.copy(fontWeight = FontWeight.SemiBold), color = ink, textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -632,6 +682,7 @@ internal fun ComputerSignInScreen(
                         onChoose(each)
                     })
                 }
+                unclear.forEach { HappyMenuItem(it, onClick = {}, supporting = stringResource(R.string.computer_sign_in_open_first), enabled = false, supportingMaxLines = 3) }
             }
         }
     }
@@ -650,7 +701,7 @@ internal fun ComputerSignInScreen(
         ) {
             request.emoji.forEach { Text(it, style = happyTextStyle(fontSize = 40, lineHeight = 52)) }
         }
-        if (servers.size > 1 || server == null && servers.isNotEmpty()) {
+        if (servers.size > 1 || unclear.isNotEmpty() || server == null && servers.isNotEmpty()) {
             Spacer(Modifier.height(PairingSpec.gap))
             ServerChoice(enabled = step is ComputerStep.Compare)
         } else if (server != null) {
@@ -733,4 +784,5 @@ internal fun computerIssueText(issue: ComputerIssue): Int = when (issue) {
     ComputerIssue.Forbidden -> R.string.computer_sign_in_error_forbidden
     ComputerIssue.Ineligible -> R.string.computer_sign_in_error_ineligible
     ComputerIssue.NoServer -> R.string.computer_sign_in_error_no_server
+    ComputerIssue.OpenAccountFirst -> R.string.computer_sign_in_open_first
 }

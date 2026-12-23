@@ -55,6 +55,7 @@ import com.slopus.happy.ui.gates.assertNoOnboardingExit
 import com.slopus.happy.ui.gates.assertNoSkip
 import com.slopus.happy.ui.gates.barSkip
 import com.slopus.happy.ui.gates.skipInTheBar
+import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.start.StartTags
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -95,6 +96,9 @@ class ComputerFlowTest {
     private val token = jwt(tenantOrigin.value, tag = "sam")
     private val tenant = FakeAgent((AgentClient.json.parseToJsonElement(CloudWire.BOOTSTRAP.replace("\"${Wire.USER}\"", "\"sam\"")) as JsonObject), name = "Acme")
     private val orchard = FakeAgent(tenant.bootstrap, "Orchard")
+    /** acme as its other member, Kim, sees it; [kimRefused]: the server answers her session as someone else's, which ends it. */
+    private val asKim = FakeAgent(AgentClient.json.parseToJsonElement(tenant.bootstrap.toString().replace("\"sam\"", "\"kim\"")) as JsonObject, "Acme")
+    private var kimRefused = false
     private val orchardOrigin = AgentOrigin.parse("https://orchard.happy-clusters.com")
     private val releases = CopyOnWriteArrayList<Pair<String, String>>()
     private val acme = object : Transport by tenant {
@@ -112,6 +116,7 @@ class ComputerFlowTest {
         cloudHttp = servers.http, agentTransport = { when {
             it.oauth == null -> offlineTransport
             it.publicUrl == orchardOrigin.value -> orchard
+            it.oauth?.userId == "kim" && !kimRefused -> asKim
             else -> acme
         } },
     )
@@ -130,7 +135,7 @@ class ComputerFlowTest {
     }
 
     /** Sam's server `acme`, signed in on this phone and open. */
-    private fun signedIn(): String {
+    private fun signedIn(open: Boolean = true): String {
         graph.setForeground(true)
         tenant.frames.trySend(Wire.hello("c0"))
         val kept = runBlocking {
@@ -141,7 +146,7 @@ class ComputerFlowTest {
                 "Acme",
             )
         }
-        runBlocking { graph.openSignedIn(kept.id).await() }
+        if (open) runBlocking { graph.openSignedIn(kept.id).await() }
         return kept.id
     }
 
@@ -197,29 +202,33 @@ class ComputerFlowTest {
         assertEquals(0, count(FakeSignInServers.CANCEL))
     }
 
+    private lateinit var secondId: String
     private val secondToken = jwt(tenantOrigin.value, tag = "kim")
     private val orchardToken = jwt(orchardOrigin.value, tag = "sam")
 
     /**
      * acme open and orchard signed in to but not open, as a server is while its onboarding chat goes on; the Happy
      * Cloud account signed in, its list naming [chats] as the servers whose chat is open (null: the list isn't read).
-     * [elsewhere]: orchard isn't signed in to on this phone.
+     * [elsewhere]: orchard isn't signed in to on this phone. [opens]: the server open instead of acme, null: none.
      */
-    private fun settingUp(chats: List<String>?, elsewhere: Boolean = false, second: String? = null, people: String = "") {
+    private fun settingUp(chats: List<String>?, elsewhere: Boolean = false, second: String? = null, people: String = "", opens: String? = "acme") {
         onboarding("""{"finished":true,"gates":[]}""")
-        signedIn()
+        for (other in listOf(orchard, asKim)) other.resources["/v0/onboarding"] = tenant.resources["/v0/onboarding"]!!
+        asKim.frames.trySend(Wire.hello("c0"))
+        signedIn(open = opens == "acme")
         // acme again, as the member [second]; [people] are the names kept with that connection.
         if (second != null) runBlocking {
             val id = connections.addServer(tenantOrigin,
                 OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "$second-refresh", "${tenantOrigin.value}/", second),
                 AccessToken(secondToken, System.currentTimeMillis() + 3_600_000), "Acme").id
+            secondId = id
             graph.agentSessions.keptFile(id, "users.json")!!.apply { parentFile!!.mkdirs() }.writeText("{\"users\":[$people]}")
         }
         orchard.frames.trySend(Wire.hello("c0"))
         if (!elsewhere) runBlocking {
             connections.addServer(orchardOrigin,
                 OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "orchard-refresh", "${orchardOrigin.value}/", "sam"),
-                AccessToken(orchardToken, System.currentTimeMillis() + 3_600_000), "Orchard")
+                AccessToken(orchardToken, System.currentTimeMillis() + 3_600_000), "Orchard").let { if (opens == "orchard") graph.openSignedIn(it.id).await() }
         }
         fun server(name: String, origin: String) = """{"id":"$name","name":"$name","url":"$origin","onboarding_chat_open":${name in chats.orEmpty()}}"""
         val happy = FakeSignInServers.happy(computer)
@@ -239,7 +248,7 @@ class ComputerFlowTest {
         runBlocking { withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } } }
         show()
         offer()
-        awaitTag(ComputerSignInTags.EMOJI)
+        if (opens != null) awaitTag(ComputerSignInTags.EMOJI)
     }
 
     private fun grantedTo(token: String) {
@@ -335,6 +344,110 @@ class ComputerFlowTest {
         rule.onNode(ticked).assertTextContains("@acme · Kim Ito").performClick()
         rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
         grantedTo(secondToken)
+    }
+
+    private val openFirst = "Open the account you want first, then scan again."
+
+    /** Two accounts here read "@acme"[whose]: only the open one is offered, and said to be it. */
+    private fun onlyTheOpenOne(whose: String) {
+        await("It will be signed in to @acme$whose (open account) as you.")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await("@orchard")
+        rule.onAllNodes(hasText("@acme", substring = true) and !hasText("It will be", substring = true)).assertCountEquals(1)
+        rule.onNode(ticked).assertTextContains("@acme$whose (open account)").performClick()
+        rule.onNodeWithText(openFirst).assertDoesNotExist()
+    }
+
+    @Test fun ofTwoAccountsOfOneNameOnlyTheOpenOneIsOffered() {
+        settingUp(null, second = "kim", people = "$sam,${kim.replace("Kim Ito", "Sam Lee")}")
+        onlyTheOpenOne(" · Sam Lee")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
+    }
+
+    @Test fun ofTwoAccountsWithNoNamesKeptOnlyTheOpenOneIsOffered() {
+        settingUp(null, second = "kim")
+        onlyTheOpenOne("")
+        shot("computer-sign-in-open-account")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
+    }
+
+    /** Setup chats going on, on a server with two accounts that read the same: the same rule. */
+    @Test fun withTwoChatsOpenOnlyTheOpenAccountOfTheSameNameIsOffered() {
+        settingUp(listOf("acme", "orchard"), second = "kim")
+        mustPick("Choose which server to sign it in to")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await("New server · @orchard")
+        rule.onAllNodes(hasText("New server · @acme", substring = true)).assertCountEquals(1)
+        rule.onNodeWithText("New server · @acme (open account)").performClick()
+        await("It will be signed in to New server · @acme (open account) as you.")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(token)
+    }
+
+    /** Neither open: neither can be picked; the one then opened from home's account menu is, once scanned for again. */
+    @Test fun ofTwoAccountsOfOneNameNeitherOpenNoneIsOfferedUntilOneIsOpened() {
+        settingUp(listOf("acme"), second = "kim", opens = "orchard")
+        mustPick(openFirst)
+        shot("computer-sign-in-open-first")
+        rule.onNodeWithTag(ComputerSignInTags.SERVER).performClick()
+        await("@orchard")
+        rule.onNode(hasText("New server") and hasText(openFirst)).assertIsNotEnabled()
+        shot("computer-sign-in-open-first-menu")
+        rule.onNodeWithText("@orchard").performClick()
+        await("It will be signed in to @orchard as you.")
+        rule.onNodeWithTag(ComputerSignInTags.MISMATCH).performClick()
+        settle { count(FakeSignInServers.CANCEL) == 1 }
+        rule.waitUntilAtLeastOneExists(home, 15_000)
+        rule.onAllNodes(home, useUnmergedTree = true)[0].performClick()
+        awaitTag(AccountMenuTags.entry(secondId))
+        rule.onNodeWithTag(AccountMenuTags.entry(secondId)).performClick()
+        settle { graph.openAgentId.value == secondId && (graph.openAccount.value as? com.slopus.happy.OpenAccount.Agent)?.id == secondId }
+        offer()
+        await("It will be signed in to New server (open account) as you.")
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(secondToken)
+    }
+    private val home = hasTestTag(AccountMenuTags.BUTTON)
+
+    /** The server the only one here, nothing open: said before the code is claimed, so it stays good to scan again. */
+    @Test fun withNothingOpenTheOnlyServersAccountsOfOneNameAskToOpenOne() {
+        settingUp(null, elsewhere = true, second = "kim", opens = null)
+        await(openFirst)
+        assertEquals(0, count(FakeSignInServers.CLAIM))
+        rule.onNodeWithTag(ComputerSignInTags.DONE).performClick()
+        settle { rule.onAllNodes(hasTestTag(ComputerSignInTags.DONE)).fetchSemanticsNodes().isEmpty() }
+        // As Your servers opens the member who signs in there.
+        assertTrue(runBlocking { graph.openSignedIn(secondId).await() })
+        offer()
+        await("It will be signed in to @acme (open account) as you.")
+        assertEquals(1, count(FakeSignInServers.CLAIM))
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).performClick()
+        grantedTo(secondToken)
+    }
+
+    /** The open one signed out: the other isn't left looking like it. */
+    @Test fun theOpenAccountsSignInOverTheOtherOfTheSameNameIsNotOfferedInItsPlace() {
+        kimRefused = true
+        settingUp(null, elsewhere = true, second = "kim", opens = null)
+        await(openFirst)
+        rule.onNodeWithTag(ComputerSignInTags.DONE).performClick()
+        runBlocking { graph.openSignedIn(secondId).await() }
+        settle { connections.accounts.value.first { it.id == secondId }.signInRequired }
+        offer()
+        await(openFirst)
+        rule.onNodeWithTag(ComputerSignInTags.MATCH).assertDoesNotExist()
+        assertEquals(0, count(FakeSignInServers.CLAIM))
+    }
+
+    @Test fun onlyTheOpenOfSignInsThatStillReadTheSameIsOffered() {
+        fun offers(open: String?, vararg named: Pair<String, String>) = signInOffers(named.toList(), open).run { offered to openOne }
+        assertEquals(setOf("a", "b") to null, offers("a", "a" to "@x", "b" to "@y"))
+        assertEquals(setOf("a", "c") to "a", offers("a", "a" to "@x", "b" to "@x", "c" to "@y"))
+        assertEquals(setOf("c") to null, offers("c", "a" to "@x", "b" to "@x", "c" to "@y"))
+        assertEquals(emptySet<String>() to null, offers(null, "a" to "@x", "b" to "@x"))
+        assertEquals("a pair on each of two servers", setOf("a") to "a", offers("a", "a" to "@x", "b" to "@x", "c" to "@y", "d" to "@y"))
     }
 
     @Test fun onlySignInsThatReadTheSameSayMore() {

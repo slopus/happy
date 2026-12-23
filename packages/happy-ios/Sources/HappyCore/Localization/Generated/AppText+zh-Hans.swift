@@ -3098,6 +3098,10 @@ extension SimplifiedChineseText {
     }
     public var native_computerSignIn_chooseServer: String { "选择要登录的服务器" }
     public var native_computerSignIn_unlistedServer: String { "你的新服务器不在列表中。请从它的聊天中扫描，或选择其他服务器。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（当前打开的账户）"
+    }
+    public var native_computerSignIn_openFirst: String { "请先打开你要使用的账户，然后重新扫描。" }
     public var native_computerSignIn_rejectedTitle: String { "没有设备登录" }
     public var native_computerSignIn_rejected: String { "此次登录已在你的电脑上取消。如果不是你发起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "无法授权电脑登录" }

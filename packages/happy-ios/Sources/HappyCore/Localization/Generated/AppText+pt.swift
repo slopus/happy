@@ -3098,6 +3098,10 @@ extension PortugueseText {
     }
     public var native_computerSignIn_chooseServer: String { "Escolha em qual servidor ele vai entrar" }
     public var native_computerSignIn_unlistedServer: String { "Seu novo servidor não está na lista. Escaneie pelo chat dele ou escolha outro." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (conta aberta)"
+    }
+    public var native_computerSignIn_openFirst: String { "Primeiro abra a conta que você quer e escaneie de novo." }
     public var native_computerSignIn_rejectedTitle: String { "Nada foi conectado" }
     public var native_computerSignIn_rejected: String { "O login foi cancelado no seu computador. Se não foi você quem o iniciou, pode ignorá-lo." }
     public var native_computerSignIn_failedTitle: String { "Não foi possível conectar o seu computador" }

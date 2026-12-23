@@ -21,6 +21,10 @@ extension Strings {
         static func server(_ name: String) -> String { L.native_computerSignIn_server(server: name) }
         static var chooseServer: String { L.native_computerSignIn_chooseServer }
         static var unlistedServer: String { L.native_computerSignIn_unlistedServer }
+        /// `name`, the account open here, where others read the same.
+        static func openAccount(_ name: String) -> String { L.native_computerSignIn_openAccount(server: name) }
+        /// Accounts that read the same, none of them open.
+        static var openFirst: String { L.native_computerSignIn_openFirst }
         static var rejectedTitle: String { L.native_computerSignIn_rejectedTitle }
         static var rejected: String { L.native_computerSignIn_rejected }
         static var failedTitle: String { L.native_computerSignIn_failedTitle }

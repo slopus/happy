@@ -25,6 +25,19 @@ final class ComputerSignInServerTests: XCTestCase {
         XCTAssertNil(server([core], [], open: nil), "none open")
     }
 
+    func testOnlyTheOpenOfSignInsThatStillReadTheSameIsOffered() {
+        func check(_ named: [(id: String, name: String)], open: String?, _ offered: Set<String>, _ openOne: String?, line: UInt = #line) {
+            let offers = ComputerSignIn.offers(named, open: open)
+            XCTAssertEqual(offers.offered, offered, line: line)
+            XCTAssertEqual(offers.openOne, openOne, line: line)
+        }
+        check([("a", "@x"), ("b", "@y")], open: "a", ["a", "b"], nil)
+        check([("a", "@x"), ("b", "@x"), ("c", "@y")], open: "a", ["a", "c"], "a")
+        check([("a", "@x"), ("b", "@x"), ("c", "@y")], open: "c", ["c"], nil)
+        check([("a", "@x"), ("b", "@x")], open: nil, [], nil)
+        check([("a", "@x"), ("b", "@x"), ("c", "@y"), ("d", "@y")], open: "a", ["a"], "a")
+    }
+
     func testOnlySignInsThatReadTheSameSayMore() {
         let x = HappyCloud.server(named: "acme"), y = HappyCloud.server(named: "globex")
         XCTAssertEqual(ComputerSignIn.names([("Acme", x, "Sam"), ("Globex", y, "Kim")]), ["Acme", "Globex"])

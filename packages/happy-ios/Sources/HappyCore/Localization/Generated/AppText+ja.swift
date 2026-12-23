@@ -3098,6 +3098,10 @@ extension JapaneseText {
     }
     public var native_computerSignIn_chooseServer: String { "サインインするサーバーを選択" }
     public var native_computerSignIn_unlistedServer: String { "新しいサーバーは一覧にありません。そのチャットからスキャンするか、別のサーバーを選択してください。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（開いているアカウント）"
+    }
+    public var native_computerSignIn_openFirst: String { "先に使いたいアカウントを開いてから、もう一度スキャンしてください。" }
     public var native_computerSignIn_rejectedTitle: String { "サインインされませんでした" }
     public var native_computerSignIn_rejected: String { "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。" }
     public var native_computerSignIn_failedTitle: String { "コンピューターからのサインインを承認できませんでした" }

@@ -1573,6 +1573,8 @@
   "native.computerSignIn.server": "Accederà a ${server} come te.",
   "native.computerSignIn.chooseServer": "Scegli a quale server farlo accedere",
   "native.computerSignIn.unlistedServer": "Il tuo nuovo server non è in elenco. Scansiona dalla sua chat o scegline un altro.",
+  "native.computerSignIn.openAccount": "${server} (account aperto)",
+  "native.computerSignIn.openFirst": "Prima apri l’account che vuoi, poi scansiona di nuovo.",
   "native.computerSignIn.rejectedTitle": "Nessun accesso effettuato",
   "native.computerSignIn.rejected": "L’accesso è stato annullato sul computer. Se non l’hai avviato tu, puoi ignorarlo.",
   "native.computerSignIn.failedTitle": "Impossibile far accedere il computer",

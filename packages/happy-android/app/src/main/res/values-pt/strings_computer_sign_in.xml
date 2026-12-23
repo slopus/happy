@@ -5,6 +5,8 @@
     <string name="computer_sign_in_server">Ele vai entrar em %1$s como você.</string>
     <string name="computer_sign_in_choose_server">Escolha em qual servidor ele vai entrar</string>
     <string name="computer_sign_in_unlisted_server">Seu novo servidor não está na lista. Escaneie pelo chat dele ou escolha outro.</string>
+    <string name="computer_sign_in_open_account">%1$s (conta aberta)</string>
+    <string name="computer_sign_in_open_first">Primeiro abra a conta que você quer e escaneie de novo.</string>
     <string name="computer_sign_in_finish_title">Conclua no computador</string>
     <string name="computer_sign_in_finish_body">Confirme sua conta no computador para concluir o login.</string>
     <string name="computer_sign_in_failed">Não foi possível fazer login no computador</string>

@@ -3098,6 +3098,10 @@ extension KoreanText {
     }
     public var native_computerSignIn_chooseServer: String { "로그인할 서버 선택" }
     public var native_computerSignIn_unlistedServer: String { "새 서버가 목록에 없습니다. 해당 채팅에서 스캔하거나 다른 서버를 선택하세요." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)(열린 계정)"
+    }
+    public var native_computerSignIn_openFirst: String { "먼저 원하는 계정을 연 다음 다시 스캔하세요." }
     public var native_computerSignIn_rejectedTitle: String { "로그인되지 않았습니다" }
     public var native_computerSignIn_rejected: String { "컴퓨터에서 로그인이 취소되었습니다. 직접 시작하지 않았다면 무시하셔도 됩니다." }
     public var native_computerSignIn_failedTitle: String { "컴퓨터 로그인을 승인할 수 없습니다" }

@@ -3098,6 +3098,10 @@ extension PolishText {
     }
     public var native_computerSignIn_chooseServer: String { "Wybierz serwer, do którego ma się zalogować" }
     public var native_computerSignIn_unlistedServer: String { "Twojego nowego serwera nie ma na liście. Zeskanuj z jego czatu lub wybierz inny." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (otwarte konto)"
+    }
+    public var native_computerSignIn_openFirst: String { "Najpierw otwórz wybrane konto, a potem zeskanuj ponownie." }
     public var native_computerSignIn_rejectedTitle: String { "Nie zalogowano żadnego urządzenia" }
     public var native_computerSignIn_rejected: String { "Logowanie na komputerze zostało anulowane. Jeśli to nie Twoja próba logowania, możesz zignorować ten komunikat." }
     public var native_computerSignIn_failedTitle: String { "Nie udało się zalogować komputera" }

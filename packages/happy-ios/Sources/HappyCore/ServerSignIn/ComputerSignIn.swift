@@ -354,4 +354,14 @@ extension ComputerSignIn {
             return "\(name) · \(member)"
         }
     }
+
+    /// Which of `named`, saved sign-ins by ID with their final `names`, may
+    /// be picked. Of those that still read the same only the `open` one
+    /// (`openOne`), which the person can tell; with none of them open, none.
+    public static func offers(_ named: [(id: String, name: String)], open: String?) -> (offered: Set<String>, openOne: String?) {
+        let alike = Dictionary(grouping: named, by: \.name).filter { $0.value.count > 1 }
+        let openOne = open.flatMap { id in alike.values.contains { $0.contains { $0.id == id } } ? id : nil }
+        let hidden = Set(alike.values.flatMap { $0.map(\.id) }).subtracting(openOne.map { [$0] } ?? [])
+        return (Set(named.map(\.id)).subtracting(hidden), openOne)
+    }
 }

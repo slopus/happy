@@ -3098,6 +3098,10 @@ extension GermanText {
     }
     public var native_computerSignIn_chooseServer: String { "Wähle aus, bei welchem Server er angemeldet wird" }
     public var native_computerSignIn_unlistedServer: String { "Dein neuer Server ist nicht aufgeführt. Scanne aus seinem Chat oder wähle einen anderen." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (geöffnetes Konto)"
+    }
+    public var native_computerSignIn_openFirst: String { "Öffne zuerst das gewünschte Konto und scanne dann erneut." }
     public var native_computerSignIn_rejectedTitle: String { "Kein Gerät wurde angemeldet" }
     public var native_computerSignIn_rejected: String { "Die Anmeldung wurde auf deinem Computer abgebrochen. Wenn du sie nicht gestartet hast, kannst du sie ignorieren." }
     public var native_computerSignIn_failedTitle: String { "Computer konnte nicht angemeldet werden" }

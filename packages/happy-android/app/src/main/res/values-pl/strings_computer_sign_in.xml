@@ -5,6 +5,8 @@
     <string name="computer_sign_in_server">Zostanie zalogowany do %1$s jako Ty.</string>
     <string name="computer_sign_in_choose_server">Wybierz serwer, do którego ma się zalogować</string>
     <string name="computer_sign_in_unlisted_server">Twojego nowego serwera nie ma na liście. Zeskanuj z jego czatu lub wybierz inny.</string>
+    <string name="computer_sign_in_open_account">%1$s (otwarte konto)</string>
+    <string name="computer_sign_in_open_first">Najpierw otwórz wybrane konto, a potem zeskanuj ponownie.</string>
     <string name="computer_sign_in_finish_title">Dokończ na komputerze</string>
     <string name="computer_sign_in_finish_body">Potwierdź konto na komputerze, aby dokończyć logowanie.</string>
     <string name="computer_sign_in_failed">Nie udało się zalogować komputera</string>

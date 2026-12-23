@@ -3098,6 +3098,10 @@ extension RussianText {
     }
     public var native_computerSignIn_chooseServer: String { "Выберите сервер, в который он войдёт" }
     public var native_computerSignIn_unlistedServer: String { "Вашего нового сервера нет в списке. Отсканируйте из его чата или выберите другой." }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server) (открытый аккаунт)"
+    }
+    public var native_computerSignIn_openFirst: String { "Сначала откройте нужный аккаунт, затем отсканируйте снова." }
     public var native_computerSignIn_rejectedTitle: String { "Вход не выполнен" }
     public var native_computerSignIn_rejected: String { "Вход на компьютере отменён. Если вы не пытались войти, это сообщение можно проигнорировать." }
     public var native_computerSignIn_failedTitle: String { "Не удалось подтвердить вход на компьютере" }

@@ -5,6 +5,8 @@
     <string name="computer_sign_in_server">它将以你的身份登录 %1$s。</string>
     <string name="computer_sign_in_choose_server">选择要登录的服务器</string>
     <string name="computer_sign_in_unlisted_server">你的新服务器不在列表中。请从它的聊天中扫描，或选择其他服务器。</string>
+    <string name="computer_sign_in_open_account">%1$s（当前打开的账户）</string>
+    <string name="computer_sign_in_open_first">请先打开你要使用的账户，然后重新扫描。</string>
     <string name="computer_sign_in_finish_title">在电脑上完成</string>
     <string name="computer_sign_in_finish_body">在电脑上确认你的账户以完成登录。</string>
     <string name="computer_sign_in_failed">无法登录你的电脑</string>

@@ -1582,6 +1582,8 @@
   "native.computerSignIn.server": "Il sera connecté à ${server} avec votre compte.",
   "native.computerSignIn.chooseServer": "Choisissez le serveur auquel le connecter",
   "native.computerSignIn.unlistedServer": "Votre nouveau serveur n’est pas dans la liste. Scannez depuis son chat ou choisissez-en un autre.",
+  "native.computerSignIn.openAccount": "${server} (compte ouvert)",
+  "native.computerSignIn.openFirst": "Ouvrez d’abord le compte voulu, puis scannez à nouveau.",
   "native.computerSignIn.rejectedTitle": "Aucune connexion effectuée",
   "native.computerSignIn.rejected": "La connexion a été annulée sur votre ordinateur. Si vous ne l’avez pas lancée, vous pouvez l’ignorer.",
   "native.computerSignIn.failedTitle": "Impossible de connecter votre ordinateur",
