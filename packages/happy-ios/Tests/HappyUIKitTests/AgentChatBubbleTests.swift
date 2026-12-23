@@ -241,7 +241,7 @@ final class AgentChatBubbleTests: XCTestCase {
     /// no time; the words around it keep theirs. Any other Gen UI card stays
     /// in the words' bubble.
     func testAFinishedActivitysCardIsInNoBubble() async throws {
-        let json = #"{"version":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed"}}},"fallback":"Landed"}"#
+        let json = #"{"genuiRender":1,"compiler":"1.0.0","root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed"}}},"fallback":"Landed"}"#
         let document = GenUIMessage.document(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
         func card(_ id: String, _ name: String) -> ChatItem {
             ChatItem(id: id, role: .tool(.init(name: name, status: "completed", presentation: .init(type: "gen_ui"))),
