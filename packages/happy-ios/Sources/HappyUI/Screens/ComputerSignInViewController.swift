@@ -230,6 +230,10 @@ final class ComputerSignInViewController: CloudStageViewController {
         // The step's own face, at the person's text size, as its labels are.
         let style = TextStyles.cloudProviderButton
         title.font = (traitCollection.textEnvironment.map { style.scaled($0.scale) } ?? style).font
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        title.paragraphStyle = centred
+        configuration.contentInsets = .init(top: 8, leading: 0, bottom: 8, trailing: 0)
         configuration.attributedTitle = title
         configuration.titleAlignment = .center
         configuration.baseForegroundColor = UIColor(Palette.startText)
