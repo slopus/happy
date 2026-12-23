@@ -1,7 +1,5 @@
 package com.slopus.happy.ui.conversation
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +15,6 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.conversation.AgentInfo
 import com.slopus.happy.conversation.Block
@@ -49,8 +46,7 @@ import java.io.File
  * 4dee669d; iOS 7f6355041). Spec ([TurnRowSpec]): a tool call is one 20
  * line 6 above and below, 16 in: a 14 lane for its glyph, the verb 6 after
  * it and the subject 6 after that, a file edit's counts 6 after its name.
- * How the turn ended is a 32 row: the 20 copy button 2 out from the column,
- * the 24 line 8 after it. The fold control is a 16 line 8 under what is
+ * How the turn ended is a 16 line of light italics centred in a 32 row. The fold control is a 16 line 8 under what is
  * above it. Tapping it opens the turn on its work, the control staying
  * where it was under the finger, and again folds it.
  */
@@ -98,7 +94,7 @@ class TurnRowsTest {
                 Block.Text("Found it: the callback rewrote the URL before the cookie was written. Fixed."),
             ),
         ),
-    ).map { if (it.key == "m2:5") (it as ConversationRow.Text).copy(copies = false) else it } +
+    ) +
         ConversationRow.TurnEnd("r1:status", "r1", "completed", 42_000, 4, "Found it: the callback rewrote the URL before the cookie was written. Fixed.")
 
     /** Still running: shown whole. */
@@ -149,11 +145,6 @@ class TurnRowsTest {
         rule.onNode(hasText("View traces"), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("4 tools"), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("Completed in\u00a042s"), useUnmergedTree = true).assertExists()
-        // The answer's copy is the turn's: no copy button under the control but the turn's own.
-        val control = rule.node(TurnRowTags.TRACE).bounds
-        val copies = rule.onAllNodesWithTag(com.slopus.happy.ui.chat.MessageTags.AGENT_COPY, useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(copies.isNotEmpty())
-        assertTrue(copies.all { with(rule.density) { it.boundsInRoot.bottom.toDp() } <= control.top })
         // Only the edit stays out of the trace.
         assertEquals(1, rule.onAllNodesWithTag(TurnRowTags.TOOL, useUnmergedTree = true).fetchSemanticsNodes().size)
         val edit = row("Edit callback.ts")
@@ -174,11 +165,9 @@ class TurnRowsTest {
 
         val end = rule.node(TurnRowTags.TURN_END).bounds
         assertDp("end row", 32.dp, end.bottom - end.top)
-        val copy = rule.node(TurnRowTags.TURN_END_COPY).bounds
-        assertBox("copy", copy, 14.dp, end.top + 6.dp, 20.dp, 20.dp)
         val label = rule.node(TurnRowTags.TURN_END_LABEL).bounds
-        assertDp("label", copy.right + 8.dp, label.left)
-        assertDp("label line", end.top + 4.dp, label.top)
+        assertDp("label", 16.dp, label.left)
+        assertDp("label line, 16 centred in 32", end.top + 8.dp, label.top)
 
         val trace = rule.node(TurnRowTags.TRACE).bounds
         assertDp("trace row", 24.dp, trace.bottom - trace.top)
@@ -209,19 +198,6 @@ class TurnRowsTest {
         rule.onNode(hasText("View traces"), useUnmergedTree = true).assertExists()
         assertDp("and back", before.top, rule.node(TurnRowTags.TRACE_TITLE).bounds.top)
         assertEquals(1, rule.onAllNodesWithTag(TurnRowTags.TOOL, useUnmergedTree = true).fetchSemanticsNodes().size)
-    }
-
-    @Test
-    fun theCopyButtonCopiesTheFinalAnswerAndSaysSo() {
-        setScreen()
-        rule.node(TurnRowTags.TURN_END_COPY).performClick()
-        rule.waitForIdle()
-        val clipboard = ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
-        assertEquals("Found it: the callback rewrote the URL before the cookie was written. Fixed.", clipboard.primaryClip!!.getItemAt(0).text.toString())
-        rule.onNode(hasContentDescription("Final message copied"), useUnmergedTree = true).assertExists()
-        rule.mainClock.advanceTimeBy(TurnRowSpec.COPIED_MILLIS + 100)
-        rule.waitForIdle()
-        rule.onNode(hasContentDescription("Copy final message"), useUnmergedTree = true).assertExists()
     }
 
     @Test

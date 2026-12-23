@@ -107,7 +107,7 @@ class ConversationStreamingTest {
         assertEquals(1, counts[ConversationScreenTags.probeText("live:0")])
     }
 
-    @Test fun `the end of the stream shows every word at once and the copy button`() {
+    @Test fun `the end of the stream shows every word at once`() {
         var state by mutableStateOf(streaming())
         rule.setHappyContent { ConversationScreen(state, ConversationScreenActions()) }
         rule.waitForIdle()
@@ -121,7 +121,6 @@ class ConversationStreamingTest {
         rule.waitForIdle()
         val answer = rule.onAllNodesWithTag(MessageTags.AGENT, useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(answer.isNotEmpty())
-        assertEquals(2, rule.onAllNodesWithTag(MessageTags.AGENT_COPY, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     /** The answer boxes on screen, top to bottom; their tags sit inside the reveal's clip, so each is its whole height. */

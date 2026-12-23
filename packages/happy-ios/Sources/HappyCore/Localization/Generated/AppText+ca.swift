@@ -928,6 +928,41 @@ extension CatalanText {
     public var status_syncing: String { "sincronitzant" }
     public var status_unknown: String { "desconegut" }
     public var status_unread: String { "nous resultats" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) crea i afegeix adhesius"
+    }
+    public var stickers_backspace: String { "Retrocés" }
+    public var stickers_clearSearch: String { "Esborra la cerca" }
+    public func stickers_described(description: String) -> String {
+        "Adhesiu, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Activitats" }
+    public var stickers_emojiFlags: String { "Banderes" }
+    public var stickers_emojiFood: String { "Menjar i beguda" }
+    public var stickers_emojiNature: String { "Animals i natura" }
+    public var stickers_emojiObjects: String { "Objectes" }
+    public var stickers_emojiPeople: String { "Cares i persones" }
+    public var stickers_emojiSymbols: String { "Símbols" }
+    public var stickers_emojiTravel: String { "Viatges i llocs" }
+    public var stickers_excerpt: String { "🎉 Adhesiu" }
+    public var stickers_gone: String { "Aquest adhesiu ja no està disponible" }
+    public var stickers_keyboard: String { "Teclat" }
+    public var stickers_loadFailed: String { "No s’han pogut carregar els adhesius" }
+    public var stickers_noResults: String { "No s’ha trobat cap adhesiu" }
+    public var stickers_offers: String { "Adhesius per a aquest emoji" }
+    public var stickers_open: String { "Emoji i adhesius" }
+    public var stickers_pack: String { "Paquet d’adhesius" }
+    public func stickers_packAuthor(name: String) -> String {
+        "De \(name)"
+    }
+    public var stickers_packUnavailable: String { "Aquest paquet d’adhesius ja no està disponible" }
+    public var stickers_recent: String { "Usats recentment" }
+    public var stickers_search: String { "Cerca adhesius" }
+    public var stickers_serverRecent: String { "Usats en aquest servidor" }
+    public var stickers_sticker: String { "Adhesiu" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Adhesius" }
+    public var stickers_viewPack: String { "Mostra el paquet" }
     public var tabs_inbox: String { "Safata" }
     public var tabs_sessions: String { "Sessions" }
     public var tabs_settings: String { "Configuració" }
@@ -1132,6 +1167,12 @@ extension CatalanText {
     public var native_automations_failure: String { "Fallida" }
     public var native_automations_canceled: String { "Cancel·lada" }
     public var native_automations_restricted: String { "Només algunes persones la poden veure" }
+    public var native_automations_showCanvas: String { "Mostra el llenç" }
+    public var native_automations_showChat: String { "Mostra el xat" }
+    public var native_automations_needsInput: String { "Necessita la teva resposta" }
+    public var native_automations_recenter: String { "Centra en l’automatització" }
+    public var native_automations_updateToSee: String { "Actualitza Happy per veure-ho" }
+    public var native_automations_archived: String { "Aquesta automatització està arxivada i no rep missatges." }
     public var native_automations_updatedJustNow: String { "Actualitzada ara mateix" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Actualitzada fa \(TextNumber.format(count, "ca")) s"
@@ -6365,7 +6406,6 @@ extension CatalanText {
     public var native_messaging_openMyHappy: String { "Obre la meva conversa amb Happy" }
     public var native_messaging_noHappyYet: String { "Encara no hi ha cap conversa amb Happy" }
     public var native_messaging_noHappyYetBody: String { "Menciona @happy aquí per preguntar al teu Happy. La seva conversa s’obrirà des d’aquí quan hagi començat." }
-    public var native_messaging_originalMessage: String { "Missatge original" }
     public var native_messaging_forYou: String { "tu" }
     public var native_messaging_space: String { "Espai" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6545,101 @@ extension CatalanText {
     public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
     public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
     public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }
+    public var native_messaging_reply: String { "Respon" }
+    public var native_messaging_forward: String { "Reenvia" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "En resposta a \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Cancel·la la resposta" }
+    public var native_messaging_photo: String { "Foto" }
+    public var native_messaging_video: String { "Vídeo" }
+    public var native_messaging_card: String { "Targeta" }
+    public var native_messaging_deletedMessage: String { "Missatge esborrat" }
+    public var native_messaging_earlierMessage: String { "Missatge anterior" }
+    public var native_messaging_replyDeleted: String { "El missatge al qual respons s’ha esborrat." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "En resposta a \(name): \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Reenviat de \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Reenviat de \(name) a #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Reenvia a…" }
+    public var native_messaging_searchChats: String { "Cerca xats" }
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Reenviant de \(name)"
+    }
+    public var native_messaging_cancelForward: String { "Cancel·la el reenviament" }
+    public var native_messaging_messageDeleted: String { "El missatge s’ha suprimit." }
+    public var native_chatPicker_nothingFound: String { "No s’ha trobat cap xat" }
+    public var native_chatPicker_pinned: String { "Fixats" }
+    public var native_chatPicker_recent: String { "Recents" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "Envia a…" }
+    public var native_share_openHappy: String { "Obre primer Happy" }
+    public var native_share_openHappyBody: String { "Obre Happy, torna aquí i toca Torna-ho a provar. El que comparteixes es queda aquí." }
+    public var native_share_signIn: String { "Primer inicia la sessió a Happy" }
+    public var native_share_signInBody: String { "Obre Happy i inicia la sessió; després torna aquí i toca Torna-ho a provar." }
+    public var native_share_unavailable: String { "Compartir no està disponible aquí" }
+    public var native_share_unavailableBody: String { "No es pot connectar a aquest agent. Comprova la connexió i torna-ho a provar." }
+    public var native_share_nothing: String { "Happy no ho pot obrir." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): les fotos poden ocupar \(TextNumber.format(maxMb, "ca")) MB com a màxim"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): els fitxers poden ocupar \(TextNumber.format(maxMb, "ca")) MB com a màxim"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): no s’ha pogut llegir"
+    }
+    public var native_share_picture: String { "Imatge" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) és massa gran per compartir-la des d’aquí. Adjunta-la a Happy."
+    }
+    public var native_share_item: String { "Element" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Sense incloure: \(TextNumber.format(count, "ca")). Un missatge admet \(TextNumber.format(max, "ca")) adjunts com a màxim."
+    }
+    public var native_share_message: String { "Missatge" }
+    public var native_share_unsupported: String { "Aquesta sessió no admet aquest tipus o mida de fitxer." }
+    public var native_share_failed: String { "No s’ha enviat. Comprova la connexió i torna-ho a provar." }
+    public var native_share_refused: String { "No s’ha enviat. Potser ja no tens accés a aquest xat." }
+    public var native_share_tryAgain: String { "Torna-ho a provar" }
+    public func native_share_remove(name: String) -> String {
+        "Elimina \(name)"
+    }
+    public var native_shares_copyLink: String { "Copia l’enllaç" }
+    public var native_shares_access: String { "Persones amb accés…" }
+    public var native_shares_sendTo: String { "Envia a…" }
+    public var native_shares_fileGoneTitle: String { "No es pot obrir el fitxer" }
+    public var native_shares_fileGone: String { "Aquest fitxer ja no és a la caixa forta o no el pots obrir." }
+    public var native_happyCards_noAccess: String { "Sense accés" }
+    public var native_happyCards_noAccessDetail: String { "No hi tens accés." }
+    public var native_happyCards_loading: String { "S’està carregant…" }
+    public var native_happyCards_message: String { "Missatge" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "A \(name)"
+    }
+    public var native_happyCards_file: String { "Fitxer" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Tasca" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtasca" }
+    public var native_happyCards_conversation: String { "Conversa" }
+    public var native_happyCards_untitled: String { "Sense títol" }
+    public var native_happyCards_working: String { "Treballant" }
+    public var native_happyCards_artifact: String { "Artefacte" }
+    public var native_happyCards_person: String { "Persona" }
+    public var native_happyCards_you: String { "Tu" }
+    public var native_happyCards_directMessage: String { "Missatge directe" }
+    public var native_happyCards_channel: String { "Canal" }
+    public var native_happyCards_vault: String { "Caixa forta" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")
+    }
 }

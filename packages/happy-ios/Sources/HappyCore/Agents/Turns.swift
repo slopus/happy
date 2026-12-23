@@ -44,7 +44,7 @@ extension ChatItem {
         public var durationMs: Double?
         /// Its tool calls, every kind.
         public var tools: Int
-        /// The turn's final answer, which the row's copy button copies.
+        /// The turn's final answer, which a voice call reads out.
         public var copyText: String?
         /// It follows a step of the turn, which it keeps 4 more from
         /// (`happy-turn-status--after-trace`); `TurnFold` says.
@@ -61,7 +61,7 @@ extension ChatItem {
         }
 
         /// Desktop's `TurnSummary` status: a steered turn, one that failed
-        /// or was stopped, or one complete, which alone offers its copy.
+        /// or was stopped, or one complete.
         public var complete: Bool { reason == "completed" || reason == "compaction" }
 
         /// "Completed in 12s": what `words` says for its reason and the

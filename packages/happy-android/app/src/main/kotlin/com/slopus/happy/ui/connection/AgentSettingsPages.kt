@@ -122,6 +122,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+        val bubbles by graph.alwaysBubbles.enabled.collectAsStateWithLifecycle()
         val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
@@ -139,6 +140,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 onSubtasksHighlighted = graph.subtasksHighlighted::set,
                 thinkingShown = thinking,
                 onThinkingShown = graph.thinkingShown::set,
+                alwaysBubbles = bubbles,
+                onAlwaysBubbles = graph.alwaysBubbles::set,
                 messageSound = messageSound.takeIf { session?.messaging != null },
                 onMessageSound = graph.messageSound::set,
                 subtasksHidden = subtasksHidden.takeIf { subtasksKept },
@@ -150,17 +153,19 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         }
     }
     page<AgentVoiceRoute> { entry ->
-        val scope = rememberCoroutineScope()
-        var restored by remember { mutableStateOf<RestoreResult?>(null) }
-        ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
-            AgentVoiceScreen(
-                rememberAgentVoiceSummary(graph.offers, graph.subscription),
-                onSubscribe = { nav.navigate(SupportRoute) },
-                onRestore = { scope.launch { restored = graph.offers.restore() } },
-                onBack = { nav.popBackStack() },
-            )
+        com.slopus.happy.ui.shares.SettingsPageShare("voice") {
+            val scope = rememberCoroutineScope()
+            var restored by remember { mutableStateOf<RestoreResult?>(null) }
+            ProvideRowReveal(entry.toRoute<AgentVoiceRoute>().reveal) {
+                AgentVoiceScreen(
+                    rememberAgentVoiceSummary(graph.offers, graph.subscription),
+                    onSubscribe = { nav.navigate(SupportRoute) },
+                    onRestore = { scope.launch { restored = graph.offers.restore() } },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            restored?.let { RestoreAlert(it) { restored = null } }
         }
-        restored?.let { RestoreAlert(it) { restored = null } }
     }
     page<SupportRoute> {
         val offer by graph.offers.offers.collectAsStateWithLifecycle()
@@ -196,8 +201,10 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
-        val route = entry.toRoute<AgentSharingRoute>()
-        AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        com.slopus.happy.ui.shares.SettingsPageShare("sharing") {
+            val route = entry.toRoute<AgentSharingRoute>()
+            AgentNotificationsPage(graph, nav, route.connectionId, route.reveal)
+        }
     }
     page<AgentAgentsRoute> { entry ->
         val id = entry.toRoute<AgentAgentsRoute>().connectionId
@@ -224,9 +231,11 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         )
     }
     page<AgentProfileRoute> { entry ->
-        val id = entry.toRoute<AgentProfileRoute>().connectionId
-        val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@page
-        AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+        com.slopus.happy.ui.shares.SettingsPageShare("account") {
+            val id = entry.toRoute<AgentProfileRoute>().connectionId
+            val source = remember(id) { graph.agentSessions.session(id)?.profile } ?: return@SettingsPageShare
+            AgentProfile(source, rememberPersonSeed(graph, id), onBack = { nav.popBackStack() })
+        }
     }
 }
 
@@ -282,6 +291,8 @@ object AgentPagesTags {
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
     const val SHOW_THINKING = "agentPages.showThinking"
     const val SHOW_THINKING_ROW = "agentPages.showThinkingRow"
+    const val ALWAYS_BUBBLES = "agentPages.alwaysBubbles"
+    const val ALWAYS_BUBBLES_ROW = "agentPages.alwaysBubblesRow"
     const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
     const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
@@ -356,6 +367,8 @@ fun AgentAppearanceScreen(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     /** Message sound, where the connection has channels and DMs; null where it has none, and no row. */
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
@@ -367,7 +380,7 @@ fun AgentAppearanceScreen(
     onReceiptsSent: (Boolean) -> Unit = {},
     library: ThemeLibraryRows? = null,
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, alwaysBubbles, onAlwaysBubbles, messageSound, onMessageSound, subtasksHidden, onSubtasksHidden, receiptsSent, onReceiptsSent, library)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -389,6 +402,8 @@ fun agentAppearanceSections(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    alwaysBubbles: Boolean = true,
+    onAlwaysBubbles: (Boolean) -> Unit = {},
     messageSound: Boolean? = null,
     onMessageSound: (Boolean) -> Unit = {},
     subtasksHidden: Boolean? = null,
@@ -521,6 +536,21 @@ fun agentAppearanceSections(
             ),
         ),
         footer = stringResource(R.string.agent_settings_show_thinking_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
+                id = AgentPagesTags.ALWAYS_BUBBLES_ROW,
+                control = com.slopus.happy.analytics.Control.SettingAlwaysBubbles,
+                title = stringResource(R.string.agent_settings_always_bubbles),
+                icon = { SettingsTile(Ionicon.ChatbubblesOutline, SettingsTiles.blue) },
+                toggle = alwaysBubbles,
+                onToggle = onAlwaysBubbles,
+                toggleTag = AgentPagesTags.ALWAYS_BUBBLES,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_always_bubbles_footer),
     ),
     SettingsSection(
         listOf(
@@ -716,11 +746,13 @@ private fun AgentProfile(source: com.slopus.happy.agent.AgentProfileSource, seed
 }
 
 /**
- * The system photo picker for a profile picture, as Settings › Profile and
- * Create your profile open it: the pick prepared as a picture is sent
- * ([ProfilePhoto.prepare]: upright, its middle square, JPEG) and handed to
- * [onPicked]; [onFailed] when it can't be read as an image. Nothing happens
- * when the picker is closed. Returns what opens it.
+ * The system photo picker for an avatar, wherever one is set (a profile, a
+ * bot, a task, Space, channel or artifact, a new server): the pick opens in
+ * the crop held square ([PhotoEditor], `locked` 1) for the person to choose
+ * its square; what they chose goes up as a picture is sent
+ * ([ProfilePhoto.encode]: at most 512 across, JPEG) to [onPicked]. [onFailed]
+ * when it can't be read as an image. Closing the picker or the crop sets
+ * nothing. Returns what opens it.
  */
 @Composable
 internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed: (Exception) -> Unit): () -> Unit {
@@ -731,8 +763,8 @@ internal fun rememberProfilePhotoPicker(onPicked: (ByteArray) -> Unit, onFailed:
 /**
  * [rememberProfilePhotoPicker] for one of many (a bot by its ID): what it
  * was opened for is kept across the activity's recreation and taken as the
- * pick comes back, before it is prepared, so a picture goes only where it
- * was picked for, however long preparing it takes.
+ * pick comes back, before it is cropped, so a picture goes only where it
+ * was picked for, however long cropping and preparing it take.
  */
 @Composable
 internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String) -> Unit {
@@ -741,21 +773,55 @@ internal fun rememberPhotoPickerFor(onPicked: (target: String, ByteArray) -> Uni
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
     var target by rememberSaveable { mutableStateOf<String?>(null) }
+    // The pick in the crop: what it is for, and the photo once it is read.
+    var cropping by remember { mutableStateOf<Pair<String, android.graphics.Bitmap?>?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val forTarget = target
         target = null
         if (uri == null || forTarget == null) return@rememberLauncherForActivityResult
+        cropping = forTarget to null
         scope.launch {
-            val jpeg = try {
-                withContext(Dispatchers.IO) { ProfilePhoto.prepare { context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") } }
+            val photo = try {
+                withContext(Dispatchers.IO) { ProfilePhoto.read({ context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Unreadable") }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                cropping = null
                 failed(e)
                 return@launch
             }
-            picked(forTarget, jpeg)
+            if (cropping?.first == forTarget) cropping = forTarget to photo
         }
+    }
+    cropping?.let { (forTarget, photo) ->
+        com.slopus.happy.ui.photoedit.PhotoEditor(
+            photo = photo,
+            edit = null,
+            mode = com.slopus.happy.ui.photoedit.PhotoEditMode.Crop,
+            saving = saving,
+            locked = 1f,
+            onCancel = { if (!saving) cropping = null },
+            onDone = { edit ->
+                if (photo != null && !saving) {
+                    saving = true
+                    scope.launch {
+                        val jpeg = try {
+                            withContext(Dispatchers.Default) { ProfilePhoto.encode(com.slopus.happy.ui.photoedit.PhotoPainting.render(photo, edit)) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed(e)
+                            null
+                        } finally {
+                            saving = false
+                            cropping = null
+                        }
+                        if (jpeg != null) picked(forTarget, jpeg)
+                    }
+                }
+            },
+        )
     }
     return { forTarget ->
         target = forTarget

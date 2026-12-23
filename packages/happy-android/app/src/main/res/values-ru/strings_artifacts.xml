@@ -74,6 +74,7 @@
     <string name="reference_unavailable_service">недоступный сервис</string>
     <string name="reference_unavailable_user">недоступный пользователь</string>
     <string name="reference_unavailable_surface">недоступное пространство</string>
+    <string name="reference_unavailable_channel">недоступный канал</string>
     <string name="reference_unavailable">недоступная ссылка</string>
     <string name="reference_no_access_agent">агент, к которому у вас нет доступа</string>
     <string name="reference_no_access_agent_note">У вас нет доступа к этому разговору.</string>

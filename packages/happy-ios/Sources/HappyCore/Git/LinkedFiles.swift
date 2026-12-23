@@ -64,6 +64,8 @@ extension AgentClient {
                 let agent = try await agent(id)
                 guard agent.archivedAt == nil, let id = agent.workspaceId else { return .unavailable }
                 workspaceId = id
+            // A vault's file opens in the vault, not from a workspace.
+            case .surface: return .unavailable
             }
             let base64 = try await workspaceFile(workspaceId, path: link.path)
             return LinkedFiles.read(base64, path: link.path)

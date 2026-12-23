@@ -109,7 +109,6 @@ class DarkThemeLayoutTest {
     fun codeBlocksUseTheDarkSurfaceAndSyntax() {
         rule.setHappyContent(dark = true) { MarkdownView(parseMarkdown("```javascript\nconst x = 1\n```"), Modifier.fillMaxWidth()) }
         assertTrue("card on surfaceHighest", painted(rule.node(MarkdownTags.CODE_BLOCK).paints(), hex(0x282828)))
-        assertTrue("copy border in divider", painted(rule.node(MarkdownTags.CODE_COPY).paints(), hex(0x2A2A2A)))
         val code = rule.onNodeWithText("const x = 1", useUnmergedTree = true).fetchSemanticsNode()
             .config.getOrNull(SemanticsProperties.Text)!!.single()
         assertTrue("const in syntaxKeyword: ${code.spanStyles}", code.spanStyles.any { it.item.color == hex(0x569CD6) && code.substring(it.start, it.end) == "const" })

@@ -9,7 +9,8 @@ import com.slopus.happy.agent.HappyUrls
 // markdown, the one the chat renders. Pure Kotlin; rows parse off the main
 // thread and hand the blocks to Compose.
 
-enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention }
+/** [InkMention]: a [Mention] in the reader's own filled bubble, tinted with the bubble's ink rather than the mention's colour. */
+enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention, Strikethrough, InkMention }
 
 /** [button]: a link whose title is exactly `button` (API.md, "Buttons"); only a Happy link is ever shown as one. */
 @Immutable
@@ -42,7 +43,7 @@ sealed interface MarkdownBlock {
     data class Quote(val blocks: List<MarkdownBlock>, val text: String) : MarkdownBlock
 }
 
-private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))""")
+private val SPAN_PATTERN = Regex("""(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]*)\](?:\(((?:[^()]|\([^()]*\))+)\))?)|(`(.*?)(?:`|$))|(~~(?=\S)(.*?\S)~~)""")
 private val URL_PATTERN = Regex("""(?:https?://|happy://spaces/)[^\s<]+""")
 private val TRAILING_PUNCTUATION = Regex("""[),.;:!?]$""")
 private val TABLE_SEPARATOR = Regex("""^[|\s\-:=]*$""")
@@ -170,10 +171,17 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
 }
 
 /** [blocks] with each link [isMention] says names the reader marked [SpanStyle.OwnMention]: the reader's own, tinted. */
-fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boolean): List<MarkdownBlock> {
-    fun own(span: MarkdownSpan) = span.url?.let(isMention) == true && SpanStyle.OwnMention !in span.styles
+fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boolean): List<MarkdownBlock> =
+    markSpans(blocks, SpanStyle.OwnMention) { span -> span.url?.let(isMention) == true }
+
+/** [blocks] of the reader's own filled bubble, each mention chip in them marked [SpanStyle.InkMention], so it reads on the fill. */
+fun inkMentions(blocks: List<MarkdownBlock>): List<MarkdownBlock> =
+    markSpans(blocks, SpanStyle.InkMention) { span -> SpanStyle.Mention in span.styles }
+
+private fun markSpans(blocks: List<MarkdownBlock>, style: SpanStyle, wanted: (MarkdownSpan) -> Boolean): List<MarkdownBlock> {
+    fun own(span: MarkdownSpan) = style !in span.styles && wanted(span)
     fun mark(spans: List<MarkdownSpan>): List<MarkdownSpan> =
-        if (spans.none(::own)) spans else spans.map { if (own(it)) it.copy(styles = it.styles + SpanStyle.OwnMention) else it }
+        if (spans.none(::own)) spans else spans.map { if (own(it)) it.copy(styles = it.styles + style) else it }
     var changed = false
     val out = blocks.map { block ->
         val marked = when (block) {
@@ -181,7 +189,7 @@ fun markOwnMentions(blocks: List<MarkdownBlock>, isMention: (url: String) -> Boo
             is MarkdownBlock.Header -> mark(block.content).let { if (it === block.content) block else MarkdownBlock.Header(block.level, it) }
             is MarkdownBlock.BulletList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.BulletList(block.items.map { it.copy(spans = mark(it.spans)) })
             is MarkdownBlock.NumberedList -> if (block.items.none { it.spans.any(::own) }) block else MarkdownBlock.NumberedList(block.items.map { it.copy(spans = mark(it.spans)) })
-            is MarkdownBlock.Quote -> markOwnMentions(block.blocks, isMention).let { if (it === block.blocks) block else MarkdownBlock.Quote(it, block.text) }
+            is MarkdownBlock.Quote -> markSpans(block.blocks, style, wanted).let { if (it === block.blocks) block else MarkdownBlock.Quote(it, block.text) }
             is MarkdownBlock.Table ->
                 if ((block.headers + block.rows.flatten()).none { cell -> cell.any(::own) }) block
                 else MarkdownBlock.Table(block.headers.map(::mark), block.rows.map { row -> row.map(::mark) })
@@ -236,6 +244,7 @@ private fun MutableList<MarkdownSpan>.addSpans(markdown: String, header: Boolean
                 else pushTextWithAutoLinks("[${g[6]!!.value}]", styles)
             }
             g[8] != null -> add(MarkdownSpan(styles + SpanStyle.Code, g[9]?.value.orEmpty()))
+            g[10] != null -> addSpans(g[11]?.value.orEmpty(), header, styles + SpanStyle.Strikethrough)
         }
         lastIndex = match.range.last + 1
     }
@@ -256,8 +265,10 @@ private fun link(text: String, target: String, styles: Set<SpanStyle> = emptySet
     val button = title == "button" && HappyUrls.owns(url)
     val inert = (button && link == null) || (SETTINGS_HOST.containsMatchIn(url) && (link == null || text.isBlank()))
     if (inert) return MarkdownSpan(styles, text)
+    // A Happy reference the reader's references resolved (HappyReferences.MENTION_TITLE) is a mention chip.
+    val chip = title == com.slopus.happy.references.HappyReferences.MENTION_TITLE && link != null && text.isNotEmpty()
     // A link with no words of its own (`[](url)` that nothing named) shows its address.
-    return MarkdownSpan(styles, text.ifEmpty { url }, url, button = button)
+    return MarkdownSpan(if (chip) styles + SpanStyle.Mention else styles, text.ifEmpty { url }, url, button = button)
 }
 
 /**

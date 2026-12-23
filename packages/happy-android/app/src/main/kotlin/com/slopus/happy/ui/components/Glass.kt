@@ -272,7 +272,7 @@ fun rememberGlassSource(ground: Color = Color.Unspecified): GlassSource {
     return source.also { it.ground = ground }
 }
 
-/** Records this content for the glass over it, and draws it as usual. */
+/** Records this content for the glass over it, and draws it as usual, from that recording: one content to a [source], or one shows the other's. */
 fun Modifier.glassSource(source: GlassSource): Modifier =
     onGloballyPositioned { source.origin = it.positionInRoot() }
         .drawWithContent {

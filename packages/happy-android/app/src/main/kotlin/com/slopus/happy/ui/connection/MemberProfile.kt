@@ -160,7 +160,13 @@ fun MemberProfileScreen(
                 title = name.orEmpty(),
                 onBack = onBack,
                 titleAlpha = { ((scroll.value - nameTop) / nameHeight).coerceIn(0f, 1f) },
-            )
+            ) {
+                profile?.user?.let { user ->
+                    com.slopus.happy.ui.shares.ShareButton(
+                        com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.User, user.id), name ?: user.id),
+                    )
+                }
+            }
         },
         modifier = Modifier.testTag(MemberProfileTags.SCREEN),
     ) {

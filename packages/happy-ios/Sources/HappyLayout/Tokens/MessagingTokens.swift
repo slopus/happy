@@ -31,15 +31,19 @@ public enum MessagingMetrics {
     public static let badgeHeight: CGFloat = 20
     public static let badgePadding: CGFloat = 6
 
-    /// Happy's message in a channel (`AgentReplyLayout`): the quote of
-    /// what it answers is a line of 13 behind a 2-wide bar, 8 after it, 3
-    /// over and under the words, 6 over what follows; the time on a line
-    /// of its own, 4 under the rest.
+    /// The quote of what a message answers (`ReplyQuoteLayout`): lines of
+    /// 13 behind a 2-wide bar, 8 after it, 3 over and under them, 6 over
+    /// what follows, its picture 8 before them. In Happy's message
+    /// (`AgentReplyLayout`) the time is on a line of its own, 4 under the rest.
     public static let quoteBar: CGFloat = 2
     public static let quoteInset: CGFloat = 8
     public static let quoteVertical: CGFloat = 3
     public static let quoteGap: CGFloat = 6
     public static let quoteTextSize: CGFloat = 13
+    public static let quoteThumbnailGap: CGFloat = 8
+    public static let quoteThumbnailRadius: CGFloat = 4
+    public static let quoteTrailing: CGFloat = 8
+    public static let quoteRadius: CGFloat = 4
     public static let agentTimeGap: CGFloat = 4
 }
 
@@ -48,7 +52,7 @@ extension ChatTextStyles {
     public static let personName = ChatTextStyle(.figtree(.semibold), size: 13, lineHeight: 18)
     /// "for Olga" after Happy's name on its message.
     public static let agentOwner = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
-    /// The one line quoting what Happy's message answers.
+    /// The words of the message quoted, and where a forwarded one came from.
     public static let replyQuote = ChatTextStyle(.figtree(.regular), size: 13, lineHeight: 18)
 }
 
@@ -64,6 +68,15 @@ extension Palette {
     public static let channelTile: CGFloat = 320
     /// Another person's bubble there: neutral, white in light and grey in dark.
     public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .surface)
+    /// A table's header and lines on a card of its own, a bubble's ground.
+    public static let tableHead = ColorToken("#f8f8f8", "#363639", role: .surfaceHigh)
+    public static let tableLine = ColorToken("#eaeaea", "#434347", role: .divider)
+    /// The agent's work in its chat (`QuietBubbleLayout`: tool calls, a
+    /// fold control, thinking): sunk into the wallpaper, flat and outlined
+    /// where its words' bubble is raised off it, in a quieter ink.
+    public static let quietBubble = ColorToken("#e6eaf0", "#1f1f21", role: .surfaceHigh)
+    public static let quietBubbleEdge = ColorToken("#d3d9e2", "#343437", role: .divider)
+    public static let quietBubbleInk = ColorToken("#666b75", "#a1a1a8", role: .textSecondary)
     /// The reader's own bubble in a channel or DM, filled so it reads
     /// apart from everyone else's grey: the blue desktop and Android fill
     /// theirs with, the same in light and dark, its words white on it and

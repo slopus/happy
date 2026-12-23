@@ -144,7 +144,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         // opened inside it has no link of its own.
         if opened == nil, vault == nil {
             let target = HappyLink.Target.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil))
-            navigationItem.rightBarButtonItem = CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link")
+            let share = ShareActions.barItem(identifier: "artifact-share", session: session, from: self) { [weak self] in
+                guard let self else { return nil }
+                return ShareSubject(target, title: artifact.title)
+            }
+            navigationItem.rightBarButtonItems = [CopyLinkItem.make(target, in: session, identifier: "artifact-copy-link"), share].compactMap { $0 }
             offerIcon()
         }
         loading = Task { [weak self] in await self?.load() }
@@ -806,6 +810,13 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     private func showBrowser(_ browser: BrowserViewController) {
         spinner.stopAnimating()
         browser.fileActions = filesMenu
+        if vault == nil, opened == nil {
+            let subject = ShareSubject(.reference(.init(kind: .artifact, id: artifact.id, version: artifact.pinned ? artifact.version : nil)), title: artifact.title)
+            browser.linkActions = { [weak self, weak browser] in
+                guard let self, let browser else { return [] }
+                return ShareActions.actions(subject, session: session, from: self, item: browser.shareItem)
+            }
+        }
         addChild(browser)
         view.addSubview(browser.view)
         browser.didMove(toParent: self)

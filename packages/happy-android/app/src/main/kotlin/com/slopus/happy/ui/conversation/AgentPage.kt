@@ -312,6 +312,8 @@ class AgentPageActions(
      * daemon reports no instance id.
      */
     val link: String? = null,
+    /** What the bar's Share shares: the agent, with what it is. */
+    val share: com.slopus.happy.ui.shares.Shareable? = null,
     /** The bot's settings ([com.slopus.happy.ui.bots.BotSettingsRoute]), where [AgentPageState.botSettings]. */
     val onOpenBotSettings: () -> Unit = {},
     /** Opens the Chief of Staff's chat with this draft unsent ([AgentPageState.chiefAsks]). */
@@ -361,6 +363,7 @@ fun AgentPageScreen(state: AgentPageState, actions: AgentPageActions, now: Long 
                 onBack = actions.onBack,
                 titleAlpha = { ((scroll.value - nameTop) / nameHeight).coerceIn(0f, 1f) },
             ) {
+                actions.share?.let { com.slopus.happy.ui.shares.ShareButton(it.copy(title = name ?: it.title)) }
                 actions.link?.let { link ->
                     val context = LocalContext.current
                     val haptics = LocalHapticFeedback.current

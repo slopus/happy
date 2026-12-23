@@ -33,6 +33,7 @@ enum class Ionicon(val codepoint: Int) {
     OpenOutline(0xf488), // open-outline
     MoveOutline(0xf464), // move-outline
     ArrowUndoOutline(0xf143), // arrow-undo-outline
+    ArrowRedoOutline(0xf13d), // arrow-redo-outline
     SwapVerticalOutline(0xf5b4), // swap-vertical-outline
     ArrowDown(0xf12d), // arrow-down
     BrowsersOutline(0xf1b5), // browsers-outline
@@ -84,6 +85,12 @@ enum class Ionicon(val codepoint: Int) {
     CopyOutline(0xf290), // copy-outline
     CreateOutline(0xf293), // create-outline
     CubeOutline(0xf299), // cube-outline
+    LeafOutline(0xf3b3), // leaf-outline
+    FastFoodOutline(0xf2f0), // fast-food-outline
+    CarOutline(0xf1e2), // car-outline
+    FootballOutline(0xf32c), // football-outline
+    FlagOutline(0xf311), // flag-outline
+    BackspaceOutline(0xf155), // backspace-outline
     SyncOutline(0xf5ba), // sync-outline
     SunnyOutline(0xf5ae), // sunny-outline
     DesktopOutline(0xf29f), // desktop-outline

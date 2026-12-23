@@ -133,8 +133,10 @@ object ComputeTags {
 
 internal fun NavGraphBuilder.cloudComputeRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudComputeRoute> { entry ->
-        val connectionId = entry.toRoute<CloudComputeRoute>().connectionId
-        CloudComputePage(graph, connectionId, onOpen = { nav.navigate(CloudComputerRoute(connectionId, it.id)) }) { nav.popBackStack() }
+        com.slopus.happy.ui.shares.SettingsPageShare("computes") {
+            val connectionId = entry.toRoute<CloudComputeRoute>().connectionId
+            CloudComputePage(graph, connectionId, onOpen = { nav.navigate(CloudComputerRoute(connectionId, it.id)) }) { nav.popBackStack() }
+        }
     }
     page<CloudComputerRoute> { entry ->
         val route = entry.toRoute<CloudComputerRoute>()

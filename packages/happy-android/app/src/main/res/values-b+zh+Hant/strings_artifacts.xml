@@ -68,6 +68,7 @@
     <string name="reference_unavailable_service">無法使用的服務</string>
     <string name="reference_unavailable_user">無法使用的使用者</string>
     <string name="reference_unavailable_surface">無法使用的空間</string>
+    <string name="reference_unavailable_channel">無法使用的頻道</string>
     <string name="reference_unavailable">無法使用的參照</string>
     <string name="reference_no_access_agent">你無權存取的代理</string>
     <string name="reference_no_access_agent_note">你無權存取此對話。</string>

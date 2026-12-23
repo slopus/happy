@@ -61,6 +61,7 @@
     <string name="reference_unavailable_service">사용할 수 없는 서비스</string>
     <string name="reference_unavailable_user">사용할 수 없는 사용자</string>
     <string name="reference_unavailable_surface">사용할 수 없는 서피스</string>
+    <string name="reference_unavailable_channel">사용할 수 없는 채널</string>
     <string name="reference_unavailable">사용할 수 없는 참조</string>
     <string name="reference_no_access_agent">접근 권한이 없는 에이전트</string>
     <string name="reference_no_access_agent_note">이 대화에 접근할 권한이 없습니다.</string>

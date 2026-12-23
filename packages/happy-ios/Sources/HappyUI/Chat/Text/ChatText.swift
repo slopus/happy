@@ -4,60 +4,7 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-extension ChatWeight {
-    var uiWeight: UIFont.Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semibold
-        case .bold: .bold
-        }
-    }
-
-    var figtree: Fonts.Weight {
-        switch self {
-        case .regular: .regular
-        case .medium: .medium
-        case .semibold: .semiBold
-        case .bold: .bold
-        }
-    }
-}
-
 extension ChatTextStyle {
-    var font: UIFont {
-        switch face {
-        case .plex(let face): LegacyFonts.font(face, size: size)
-        case .system(let weight): .systemFont(ofSize: size, weight: weight.uiWeight)
-        case .systemItalic: .italicSystemFont(ofSize: size)
-        case .menlo: UIFont(name: "Menlo-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        case .menloBold: UIFont(name: "Menlo-Bold", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .semibold)
-        case .menloItalic: UIFont(name: "Menlo-Italic", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        case .figtree(let weight): Fonts.ui(weight.figtree, size: size)
-        case .figtreeOblique(let weight):
-            // A browser's synthetic oblique: a quarter of the height across.
-            UIFont(descriptor: Fonts.ui(weight.figtree, size: size).fontDescriptor.withMatrix(CGAffineTransform(a: 1, b: 0, c: 0.25, d: 1, tx: 0, ty: 0)), size: size)
-        }
-    }
-
-    /// The face `**strong**` swaps in: desktop's 700 in Figtree, IBM Plex
-    /// SemiBold everywhere else, as before.
-    var strongFace: ChatFace {
-        if case .figtree = face { return .figtree(.bold) }
-        return .plex(.semiBold)
-    }
-
-    /// The face `*em*` swaps in.
-    var emphasisFace: ChatFace {
-        if case .figtree(let weight) = face { return .figtreeOblique(weight) }
-        return .plex(.italic)
-    }
-
-    /// One line of this style.
-    var lineHeightValue: CGFloat {
-        lineHeight ?? font.lineHeight.rounded(.up)
-    }
-
     /// `font` where text is drawn in `environment`: at its text size, or
     /// as designed where there is none. Safe off main.
     func font(in environment: TextEnvironment?) -> UIFont {
@@ -162,7 +109,8 @@ enum ChatSpans {
 
     /// `attributes` for words linking to `url`: underlined and carrying it
     /// where a tap goes somewhere, marked busy where its agent works; a
-    /// person in the strong face and the mention's ink, on a tint when it
+    /// person, a channel or anything else a `happy://` reference names in
+    /// the strong face and the mention's ink, a person on a tint when it
     /// is the reader. A team server's code is inert text: only the scanner
     /// takes one.
     private static func link(
@@ -181,11 +129,30 @@ enum ChatSpans {
         }
         switch ChatLinks.kind(url, references: links) {
         case .web, .elsewhere: return linked()
-        case .here(_, let busy): return linked(busy: busy)
+        case .here(let link, let busy):
+            // What a `happy://` reference names (a task, bot, automaton,
+            // chat, artifact, Space or Surface) reads as a mention does,
+            // under its live name, and opens on a tap; a file, settings or
+            // message link, and a share link written out, stay links.
+            guard case .reference = link.target, HappyLink.isHappyURL(url) else { return linked(busy: busy) }
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
+            attributes[.chatLink] = url
+            if busy { attributes[.chatBusy] = true }
+            return attributes
         case .mention(let me):
             attributes[.foregroundColor] = UIColor(Palette.mention)
             attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
             if me { attributes[.backgroundColor] = UIColor(Palette.mentionMe) }
+            return attributes
+        case .channel:
+            // A channel reads as a mention does, and opens on a tap.
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
+            attributes[.chatLink] = url
             return attributes
         case .words: return everyLink ? linked() : attributes
         }
@@ -222,6 +189,10 @@ extension NSAttributedString.Key {
     /// A link to a conversation whose work runs now: its words carry the
     /// band (`ChatSheen`). TextKit ignores it.
     static let chatBusy = NSAttributedString.Key("HappyChatBusy")
+    /// A person or channel named in a message, in the mention's ink: a
+    /// filled bubble draws it in its own ink instead (`ChatPlanner.inked`).
+    /// TextKit ignores it.
+    static let chatMention = NSAttributedString.Key("HappyChatMention")
     /// The pixels per point of the screen text made at a text size is drawn
     /// on (`TextEnvironment.displayScale`), so `ChatTextLayout` rounds its
     /// box up to that screen's pixels. TextKit ignores it.

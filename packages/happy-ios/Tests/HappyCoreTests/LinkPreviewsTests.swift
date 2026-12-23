@@ -27,6 +27,29 @@ final class LinkPreviewsTests: XCTestCase {
         XCTAssertEqual(preview.image?.path, "/v0/link-previews/images/sha256%3A" + String(repeating: "ab", count: 32))
     }
 
+    /// The server's read of a Happy link: its title, kind and detail, its
+    /// picture from the server's own route; no access says only that.
+    func testAHappyLinkIsReadAsTheServerSawIt() throws {
+        let url = "https://acme.happybases.com/agents/a1"
+        let task = try XCTUnwrap(LinkPreview.read(url, try json(#"""
+            {"url":"https://acme.happybases.com/agents/a1","kind":"happy","happy":{"type":"agent","access":true,"title":"Fix login crash",
+             "subtitle":"Task · Working","agentRole":"task","status":"working","snippet":null,
+             "image":{"url":"/v0/agents/a1/avatar","digest":null,"width":null,"height":null,"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"}}}
+            """#)))
+        XCTAssertEqual(task.kind, .happy)
+        XCTAssertEqual(task.title, "Fix login crash")
+        XCTAssertEqual(task.description, "Task · Working")
+        XCTAssertEqual(task.happy?.agentRole, "task")
+        XCTAssertEqual(task.image?.path, "/v0/agents/a1/avatar")
+        XCTAssertEqual(task.image?.thumbhash, "1QcSHQRnh493V4dIh4eXh1h4kJUI")
+        XCTAssertEqual(task.image?.width, 1, "a size it doesn't say draws square")
+        let elsewhere = try json(#"{"kind":"happy","happy":{"type":"user","access":true,"title":"Ann","image":{"url":"https://evil.com/x.png"}}}"#)
+        XCTAssertNil(LinkPreview.read(url, elsewhere)?.image, "a picture only from the server's own routes")
+        let hidden = try XCTUnwrap(LinkPreview.read(url, try json(#"{"kind":"happy","happy":{"type":"agent","access":false,"title":null}}"#)))
+        XCTAssertEqual(hidden.title, L.native_happyCards_noAccess)
+        XCTAssertNil(hidden.image)
+    }
+
     func testWhatACardCantShowIsNothing() throws {
         // A kind this build doesn't know.
         XCTAssertNil(LinkPreview.read("https://a.com", try json(#"{"kind":"audio","title":"x"}"#)))

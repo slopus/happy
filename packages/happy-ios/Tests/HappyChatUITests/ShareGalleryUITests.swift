@@ -1,0 +1,188 @@
+import XCTest
+
+/// Share anything on iOS, every case, over the cluster harness's `-shares`
+/// server (the fixtures every platform's screenshots share): where Share
+/// is, its sheet, Send to…'s picker and the chat it opens with the link
+/// after the draft, and the cards the server's previews draw. With
+/// `HAPPY_PREVIEW_DIR` set, it writes each screen under its shared name.
+final class ShareGalleryUITests: XCTestCase {
+    override func setUp() { super.setUp(); continueAfterFailure = true; _ = skipsQuiescence }
+
+    private func keep(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["HAPPY_PREVIEW_DIR"] {
+            try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private func launch(_ open: String?, _ more: [String] = []) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-shares", "-shell", "-online"] + (open.map { ["-open", $0] } ?? []) + more
+        app.launch()
+        sleep(7)
+        return app
+    }
+
+    private func any(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
+    private func labelled(_ app: XCUIApplication, _ words: String, in scope: XCUIElement? = nil) -> XCUIElement {
+        (scope ?? app).descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    private func exactly(_ app: XCUIApplication, _ words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).firstMatch
+    }
+
+    /// The screen's Share; an artifact's page shows it as its browser's.
+    private func shareButton(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        let button = any(app, identifier)
+        if identifier == "artifact-share", !button.waitForExistence(timeout: 6) { return any(app, "browser-share") }
+        return button
+    }
+
+    private enum Step { case tap(String), menu(String, String), hold(String), holdAt(String, CGFloat, CGFloat), open(String, then: String), nothing }
+
+    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = [], then submenu: String? = nil) {
+        let app = launch(open, more)
+        switch step {
+        case .tap(let identifier):
+            let button = shareButton(app, identifier)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
+            button.tap()
+        case .holdAt(let words, let dx, let dy):
+            // A point off the element, in its heights: a photo under its words.
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            if row.exists { row.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: dy)).press(forDuration: 1.2) }
+        case .menu(let identifier, let item):
+            let button = any(app, identifier)
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
+            button.tap()
+            let submenu = exactly(app, item)
+            XCTAssertTrue(submenu.waitForExistence(timeout: 5), "\(name): no \(item)")
+            submenu.tap()
+        case .hold(let words):
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            if row.exists { row.press(forDuration: 1.2) }
+        case .open(let words, let then):
+            let row = labelled(app, words)
+            XCTAssertTrue(row.waitForExistence(timeout: 10), "\(name): no \(words)")
+            row.tap()
+            sleep(3)
+            let held = labelled(app, then)
+            XCTAssertTrue(held.waitForExistence(timeout: 10), "\(name): no \(then)")
+            held.press(forDuration: 1.2)
+        case .nothing: break
+        }
+        // A Share inside a held row's menu: opened too.
+        if let submenu {
+            // In a held message's sheet or menu first: the header has a Share too.
+            sleep(1)
+            let sheet = app.sheets.buttons[submenu].firstMatch
+            let held = any(app, "hold-menu").descendants(matching: .any).matching(NSPredicate(format: "label == %@", submenu)).firstMatch
+            let item = sheet.exists ? sheet : held.exists ? held : exactly(app, submenu)
+            if item.waitForExistence(timeout: 5) { item.tap() }
+        }
+        sleep(2)
+        keep(name)
+        app.terminate()
+    }
+
+    func testWhereShareIs() {
+        entry("01-entry-task", "share:chat:a-crash", .tap("chat-share"))
+        entry("02-entry-bot", "share:chat:a-release", .tap("chat-share"))
+        entry("03-entry-subtask", "share:chat:a-mig", .tap("chat-share"))
+        entry("04-entry-automaton", "share:chat:a-digest", .tap("automaton-share"))
+        entry("05-entry-channel", "channel:general", .tap("channel-share"))
+        entry("06-entry-dm", "channel:dm-ann", .tap("channel-share"))
+        entry("07-entry-person", "share:user", .tap("user-profile-share"))
+        entry("08-entry-artifact", "share:artifact", .tap("artifact-share"))
+        entry("09-entry-space", "share:spaces", .hold("Launch dashboard"), then: "Share")
+        entry("10-entry-vault", "share:vault", .menu("vault-more", "Share"))
+        entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"), then: "Share")
+        entry("12-entry-document", "share:document", .menu("document.more", "Share"))
+        entry("13-entry-message", "channel:general", .hold("The release notes are ready"), ["-up", "700"], then: "Share")
+        entry("15-entry-video", "channel:general", .hold("The walkthrough"), then: "Share")
+        entry("16-entry-file", "channel:general", .hold("And the checklist"), then: "Share")
+        entry("17-entry-settings", "share:members", .tap("settings-share"))
+    }
+
+    /// A held photo: the file's sheet, its message's Share items after.
+    func testAPhotosShare() {
+        entry("14-entry-photo", "channel:general", .holdAt("Shall we launch on Monday", 0.5, 4), ["-up", "500"], then: "Share")
+    }
+
+    /// The Q4 report's Share, then Send to…: its picker up.
+    private func sendTo() -> XCUIApplication {
+        let app = launch("share:artifact")
+        let share = shareButton(app, "artifact-share")
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "no artifact Share")
+        share.tap()
+        let send = exactly(app, "Send to…")
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "no Send to…")
+        send.tap()
+        XCTAssertTrue(any(app, "chat-picker-list").waitForExistence(timeout: 8), "no picker")
+        sleep(2)
+        return app
+    }
+
+    func testTheSheetAndThePicker() {
+        // The Share menu as a header's Share opens it.
+        var app = launch("share:chat:a-crash")
+        let share = any(app, "chat-share")
+        XCTAssertTrue(share.waitForExistence(timeout: 10), "no chat Share")
+        share.tap()
+        XCTAssertTrue(exactly(app, "Copy link").waitForExistence(timeout: 5), "no Copy link")
+        sleep(1)
+        keep("20-sheet")
+        // Copy link: copied, and said so a moment.
+        exactly(app, "Copy link").tap()
+        usleep(600_000)
+        keep("20b-copied")
+        app.terminate()
+        app = sendTo()
+        keep("21-sendto-picker")
+        let search = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields.firstMatch
+        search.tap()
+        search.typeText("ann")
+        sleep(2)
+        keep("22-sendto-search")
+        app.terminate()
+    }
+
+    func testTheChatOpensWithTheLinkAfterItsDraft() {
+        for (name, chat) in [("23-appended-task", "Fix login crash"), ("24-appended-bot", "Release Bot"), ("25-appended-channel", "general"), ("26-appended-dm", "Ann Lee")] {
+            let app = sendTo()
+            let row = labelled(app, chat, in: any(app, "chat-picker-list"))
+            XCTAssertTrue(row.waitForExistence(timeout: 8), "\(name): no \(chat) in the picker")
+            row.tap()
+            sleep(4)
+            keep(name)
+            app.terminate()
+        }
+    }
+
+    func testTheCards() {
+        let cards = ["30-card-task": "task", "31-card-bot": "bot", "32-card-channel": "channel", "33-card-dm": "dm", "34-card-person": "person",
+                     "35-card-artifact": "artifact", "36-card-space": "space", "37-card-vault-file": "vault-file", "38-card-message": "message",
+                     "39-card-photo-message": "photo-message", "40-card-settings": "settings", "41-card-no-access": "no-access"]
+        for (name, card) in cards.sorted(by: { $0.key < $1.key }) {
+            let app = launch("channel:general", ["-card", card, "-bottom"])
+            sleep(2)
+            keep(name)
+            app.terminate()
+        }
+        let app = launch("share:chat:a-crash")
+        sleep(2)
+        keep("42-card-in-agent-message")
+        app.terminate()
+    }
+}
+

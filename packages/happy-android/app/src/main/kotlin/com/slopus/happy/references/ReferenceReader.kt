@@ -53,6 +53,16 @@ class ReferenceReader(
     directory: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** Where names read by ID are kept: the connection's, so a DM names its people from the same reads. */
     private val users: MutableStateFlow<Map<String, String>> = MutableStateFlow(emptyMap()),
+    /** The channels the reader can open, by ID, as named ([References.channels]): Happy Messaging's, where the server has it. */
+    channels: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Asks for the public channels, once, when a message links one [channels] doesn't name. */
+    private val readChannels: () -> Unit = {},
+    /** The Spaces the reader joined, by ID, as titled ([References.spaces]). */
+    spaces: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** Asks for the Spaces, once, when a message links one [spaces] doesn't name. */
+    private val readSpaces: () -> Unit = {},
+    /** The channels and DMs the person is in, by ID, as named: a channel's or DM's link (`surfaces/<id>`) reads as it. */
+    chats: Flow<Map<String, String>> = flowOf(emptyMap()),
     private val io: CoroutineContext = Dispatchers.IO,
     /** Where the readings are put together. */
     compute: CoroutineContext = Dispatchers.Default,
@@ -83,11 +93,14 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(artifacts, summaries, agentTitles, ::Triple), combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
-    ) { entities, (artifacts, summaries, agentTitles), users, missing, words ->
+        combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), ::Triple), ::Pair),
+        combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
+    ) { entities, (read, places), users, missing, words ->
+        val (channels, spaces, chats) = places
+        val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
-            surfaces = entities.surfaces, agentTitles = agentTitles,
+            surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces,
         )
     }
         .distinctUntilChanged()
@@ -125,6 +138,8 @@ class ReferenceReader(
         if (titles.isNotEmpty()) readArtifacts(titles)
         if (people.isNotEmpty()) askPeople(people)
         if (agents.isNotEmpty()) readAgents(agents)
+        if (now.unknownChannels(text)) readChannels()
+        if (now.unknownSpaces(text)) readSpaces()
     }
 
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */

@@ -1122,4 +1122,34 @@
     <string name="cloud_invites_revoke_title">Отозвать это приглашение?</string>
     <string name="cloud_invites_revoke_message">Приглашение для %1$s перестанет действовать. Позже можно будет отправить новое приглашение.</string>
     <string name="cloud_invites_revoke_link_message">Эта ссылка-приглашение перестанет действовать. Позже можно будет создать новую ссылку.</string>
+
+    <string name="stickers_tab_emoji">Эмодзи</string>
+    <string name="stickers_tab_stickers">Стикеры</string>
+    <string name="stickers_open">Эмодзи и стикеры</string>
+    <string name="stickers_keyboard">Клавиатура</string>
+    <string name="stickers_search">Поиск стикеров</string>
+    <string name="stickers_clear_search">Очистить поиск</string>
+    <string name="stickers_recent">Недавние</string>
+    <string name="stickers_server_recent">Использовали на этом сервере</string>
+    <string name="stickers_no_results">Стикеры не найдены</string>
+    <string name="stickers_assistant">%1$s создаёт и добавляет стикеры</string>
+    <string name="stickers_load_failed">Не удалось загрузить стикеры</string>
+    <string name="stickers_sticker">Стикер</string>
+    <string name="stickers_described">Стикер, %1$s</string>
+    <string name="stickers_excerpt">🎉 Стикер</string>
+    <string name="stickers_view_pack">Открыть набор</string>
+    <string name="stickers_pack">Набор стикеров</string>
+    <string name="stickers_pack_author">Автор: %1$s</string>
+    <string name="stickers_pack_unavailable">Этот набор стикеров больше недоступен</string>
+    <string name="stickers_gone">Этот стикер больше недоступен</string>
+    <string name="stickers_backspace">Удалить символ</string>
+    <string name="stickers_emoji_people">Смайлы и люди</string>
+    <string name="stickers_emoji_nature">Животные и природа</string>
+    <string name="stickers_emoji_food">Еда и напитки</string>
+    <string name="stickers_emoji_travel">Путешествия и места</string>
+    <string name="stickers_emoji_activities">Активности</string>
+    <string name="stickers_emoji_objects">Предметы</string>
+    <string name="stickers_emoji_symbols">Символы</string>
+    <string name="stickers_emoji_flags">Флаги</string>
+    <string name="stickers_offers">Стикеры для этого эмодзи</string>
 </resources>

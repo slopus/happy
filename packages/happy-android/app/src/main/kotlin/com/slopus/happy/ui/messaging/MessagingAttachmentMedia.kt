@@ -8,8 +8,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import com.slopus.happy.R
 import com.slopus.happy.connection.TransportResponse
-import com.slopus.happy.conversation.MediaItem
 import com.slopus.happy.conversation.MediaRef
+import com.slopus.happy.conversation.mediaItem
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.MessagingFileVariant
@@ -78,19 +78,7 @@ internal class MessagingMediaAccess(
     companion object {
         fun ref(namespace: String, message: String, index: Int, file: MessagingFile): MediaRef = MediaRef(
             "messaging/$namespace/$message/${file.digest}", index,
-            MediaItem(
-                kind = when (file.kind) {
-                    MessagingFileKind.Photo -> "image"
-                    MessagingFileKind.Video -> "video"
-                    MessagingFileKind.Document -> "file"
-                },
-                name = file.name, mimeType = file.mime,
-                // Its box is its stated size; a recording that states none takes its poster's, a photo its preview's.
-                width = (file.width ?: file.poster?.width ?: file.preview?.width)?.toDouble(),
-                height = (file.height ?: file.poster?.height ?: file.preview?.height)?.toDouble(),
-                thumbhash = file.preview?.thumbhash ?: file.poster?.thumbhash ?: file.thumbhash, size = file.size.toDouble(),
-                seconds = file.durationMs?.div(1000.0),
-            ),
+            file.mediaItem(),
         )
     }
 }

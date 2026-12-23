@@ -1,0 +1,2 @@
+# Generate at the project root so folder references in project.yml stay relative to it.
+include: [Share/FullApp.yml]

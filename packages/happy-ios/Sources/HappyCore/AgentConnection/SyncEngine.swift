@@ -65,6 +65,16 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The same automata in the server's order, for the Automations screen;
     /// nil until a read of them succeeds, as on a server that has none.
     public var automataListed: [Automaton]?
+    /// The archived ones by their conversation, which no list shows but
+    /// which opens as an automaton's still.
+    public var automataArchived: [String: Automaton] = [:]
+    /// The automata are as the server last had them, or can't be read: a
+    /// conversation none of them has is some other agent's
+    /// (`ConversationKind`). False until the first read, and again while
+    /// the first after coming back, or after one appeared, is on its way.
+    public var automataSettled = false
+    /// The last read of them failed (offline, or the server did), and it is asked again.
+    public var automataMissed = false
     /// The name the server's Chief of Staff goes by (`ChiefOfStaffName`);
     /// nil until a bootstrap names it.
     public var chiefOfStaffName: String?
@@ -135,6 +145,9 @@ public actor SyncEngine {
     public nonisolated let widgets: WidgetLibrary
     private var widgetsState: WidgetLibrary.State?
     private var widgetsFollowing: Task<Void, Never>?
+    /// The stickers this member may send (`capabilities.stickers`): followed while the server has them.
+    public nonisolated let stickers: StickerLibrary
+    private var followsStickers = false
     private var arrangementState: SidebarArrangementStore.State?
     private var arrangementFollowing: Task<Void, Never>?
     /// The messaging list as last heard, and who it was told the person is.
@@ -153,6 +166,7 @@ public actor SyncEngine {
     }
     private var deliveryMeasurements: [String: DeliveryMeasurement] = [:]
     private var recovery: Happenings.Interval?
+    private var timings: CloudRecoveryTiming?
     private var wasCurrent = false
     private var staleHome = false
     /// The server serves plugins (`capabilities.plugins`, cloud only): home
@@ -170,7 +184,11 @@ public actor SyncEngine {
     var sharesRead = (reading: false, again: false)
     var automataHeld: [String: Automaton] = [:]
     var automataListed: [Automaton]?
-    var automataRead = (reading: false, again: false, done: false)
+    var automataArchived: [String: Automaton] = [:]
+    var automataRead = (reading: false, again: false, done: false, settled: false)
+    var automataRetry: (failures: Int, task: Task<Void, Never>?) = (0, nil)
+    /// The canvases screens hold, by automaton, kept current from the events.
+    private var canvases: [String: AutomatonCanvasFeed] = [:]
     /// Opened here and told to the server, kept seen over a read that may
     /// have begun before the server took it.
     var sharesSeenHere: Set<Shares.Item> = []
@@ -226,7 +244,15 @@ public actor SyncEngine {
     /// Frames after a missing update are safe to resume past only once a
     /// successful home read has covered the outstanding repair.
     private var uncommittedCursor: String?
-    private var verifiedDaemon: String?
+    /// An engine belongs to one sign-in. All Cloud pods for that account
+    /// serve the same journal and intentionally omit daemonId. Other servers
+    /// must prove they are the same daemon, even when they also use HTTPS.
+    private enum Journal: Equatable { case cloud, daemon(String) }
+    private var verifiedJournal: Journal?
+    private func journal(_ daemon: String?) -> Journal? {
+        if let daemon { return .daemon(daemon) }
+        return cloud && client.signsIn ? .cloud : nil
+    }
     /// When the stream last brought a frame, or was paused while live.
     private var streamHeard: ContinuousClock.Instant?
     /// How long the stream may be away and still pick up where it left off.
@@ -348,6 +374,7 @@ public actor SyncEngine {
         self.client = client
         self.heard = heard
         self.cloud = cloud
+        timings = cloud ? CloudRecoveryTiming() : nil
         cloudConnection = cloud ? connectionID : nil
         self.streamHold = streamHold
         // Held only while a resume from the cursor is still taken (`resumeWindow`).
@@ -390,9 +417,11 @@ public actor SyncEngine {
         calls = HappyCallsStore(routes: client, mediaOpen: HappyCallMediaFactory.open)
         arrangement = SidebarArrangementStore(routes: client, keep: keep)
         widgets = WidgetLibrary(routes: client)
+        stickers = StickerLibrary(routes: client, keep: keep)
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
+        client.stickerRefusals.listen { [stickers] in Task { await stickers.refused() } }
     }
 
     public func snapshots() -> AsyncStream<HomeSnapshot> {
@@ -437,7 +466,15 @@ public actor SyncEngine {
         verified = false
         let generation = generation
         runner = Task {
-            await self.run(generation)
+            if cloud {
+                let observer = HTTPTransportTiming.observe
+                await HTTPTransportTiming.$observe.withValue({ timing in
+                    CloudRecoveryTiming.http(timing)
+                    observer?(timing)
+                }) { await self.run(generation) }
+            } else {
+                await self.run(generation)
+            }
             if self.generation == generation { runner = nil }
         }
     }
@@ -487,7 +524,13 @@ public actor SyncEngine {
         holdID = nil; holdDeadline = nil
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
+        if wasBackgrounded {
+            // One may have been made meanwhile: `readAutomata` below says.
+            automataRead.settled = false
+            snapshot.automataSettled = false
+        }
         if wasBackgrounded, let eventStream, runner != nil {
+            timings?.begin()
             heldVerification = true
             verified = false
             snapshot.live = false; snapshot.reconnecting = true
@@ -525,6 +568,7 @@ public actor SyncEngine {
 
     /// `pause`'s part that waits on nothing.
     private func halt() -> Halted {
+        timings = cloud ? CloudRecoveryTiming() : nil
         generation += 1
         verified = false
         heldVerification = false
@@ -644,6 +688,7 @@ public actor SyncEngine {
         arrangementFollowing?.cancel()
         widgetsFollowing?.cancel()
         await widgets.stop()
+        await stickers.stop()
         messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
@@ -699,6 +744,10 @@ public actor SyncEngine {
                let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) {
                 users = Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             }
+            // The automata of last time: one opened from a closed app opens as one.
+            if automataListed == nil, let kept = try await database.checkpoint(Self.automataKey), kept.value.objectValue != nil { holdAutomata(Automaton.read(kept.value)) }
+            // A server that had none last time (404): its chats open at once, connected or not.
+            else if automataListed == nil, !automataRead.done, let kept = try await database.checkpoint(Self.automataKey), kept.value == .null { automataRead.settled = true }
             snapshot.settings = try await database.settings()
             // What the person did last time, over what was kept, from the
             // first frame: nothing flickers back while it waits.
@@ -737,12 +786,17 @@ public actor SyncEngine {
                 // after 30 s, ~3 MB after 200 s on a busy computer) outweighs
                 // reading again, so the stream opens from now, with home and
                 // the chats on screen read beside it.
-                var resuming = desktop != nil && verifiedDaemon != nil && streamCursor != nil
+                var resuming = desktop != nil && verifiedJournal != nil && streamCursor != nil
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
                 let client = client
-                let events = EventStreamRace { cursor in
-                    try await EventStreamPolicy.$resetsTunnel.withValue(false) {
-                        try await client.events(after: cursor, resetOnSilence: false)
+                let reader = UUID()
+                let events = EventStreamRace(id: reader) { [weak self] cursor in
+                    try await EventStreamPolicy.$resetsTunnel.withValue(false) { [weak self] in
+                        try await client.events(after: cursor, resetOnSilence: false, onHeartbeat: { [weak self] in
+                            await self?.heartbeat(reader)
+                        }, onQuiet: { [weak self] in
+                            await self?.probeSilentStream(reader)
+                        })
                     }
                 }
                 eventStream = events
@@ -750,6 +804,7 @@ public actor SyncEngine {
                 // it and cover what came before it (`coverStream`).
                 // Includes authentication, TLS, the response head and the first
                 // frame. Heartbeats cannot keep a never-opened stream alive.
+                timings?.begin()
                 await events.start(after: resuming ? streamCursor : nil, openingLimit: cloud ? .seconds(20) : nil)
                 if reconnecting { warm() }
                 reconnecting = true
@@ -765,6 +820,7 @@ public actor SyncEngine {
                     // A held connection proves itself by bringing a frame;
                     // a fresh one must first verify its hello's daemon.
                     if frame.event != "hello", heldVerification, !backgrounded {
+                        timings?.finishOpening(.held)
                         heldVerification = false
                         verified = true
                         snapshot.live = true; snapshot.reconnecting = false
@@ -776,9 +832,16 @@ public actor SyncEngine {
                         let hello = try JSONValue.decode(Data(frame.data.utf8))
                         let gap = hello["gap"] == .bool(true)
                         let daemon = hello["daemonId"]?.stringValue
-                        let fresh = !resuming || gap || hello["resumed"] != .bool(true)
-                        // Everything since the cursor follows, from the same process.
-                        let continued = resuming && !fresh && daemon != nil && daemon == verifiedDaemon
+                        // A Cloud resume echoes the exact cursor. An incomplete
+                        // or inconsistent reply must take the repair path.
+                        let matches = !cloud || (hello["gap"] == .bool(false) && streamCursor != nil && hello["cursor"]?.stringValue == streamCursor)
+                        let fresh = !resuming || !matches || gap || hello["resumed"] != .bool(true)
+                        // The server must explicitly confirm the cursor. A gap,
+                        // refusal or change of journal requires another owner check.
+                        let source = journal(daemon)
+                        let same = source != nil && source == verifiedJournal
+                        let continued = !fresh && same
+                        timings?.finishOpening(continued ? .resumed : gap ? .gap : resuming ? .repair : .fresh)
                         if !continued { eventIDs = []; eventOrder = [] }
                         // Something was missed, or another process answered:
                         // read beside the stream, and its owner checked before
@@ -792,8 +855,7 @@ public actor SyncEngine {
                         // same owner: a pause before this stream's read lands
                         // still lets the next wake pick up where it left off,
                         // and what home lacks stays stale (`signalled`).
-                        let same = daemon != nil && daemon == verifiedDaemon
-                        verifiedDaemon = verified || continued || same ? daemon : nil
+                        verifiedJournal = verified || continued || (same && !cloud) ? source : nil
                         if fresh {
                             // Taken whatever its order: cursors grow only within one journal (`HelloCursors`).
                             let held = HelloCursors(resume: streamCursor, covered: cursor)
@@ -837,7 +899,9 @@ public actor SyncEngine {
                         if cloud { await messaging.resync() }
                         if arrangementFollowing != nil { await arrangement.resync() }
                         if widgetsFollowing != nil { await widgets.resync() }
+                        if followsStickers { let stickers = stickers; Task { await stickers.resync() } }
                         if cloud { await calls.resync() }
+                        for canvas in canvases.values { await canvas.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
                         // A later hello is a race candidate's, opened from the cursor.
@@ -878,7 +942,9 @@ public actor SyncEngine {
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if arrangementFollowing != nil, ["sidebar.updated", "bot.created"].contains(event["type"]?.stringValue ?? "") { await arrangement.receive(event) }
                     if widgetsFollowing != nil, event["type"]?.stringValue == Widget.event { await widgets.receive(event) }
-                    if let type = event["type"]?.stringValue { sharesNews(type) }
+                    // Off the stream: the whole shelf is read again.
+                    if followsStickers, let type = event["type"]?.stringValue, StickerLibrary.events.contains(type) { let stickers = stickers; Task { await stickers.receive(event) } }
+                    if let type = event["type"]?.stringValue { await automataNews(type, payload: event["payload"]) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
                        let id = event["payload"]?["workspaceId"]?.stringValue,
@@ -964,6 +1030,7 @@ public actor SyncEngine {
                 }
             } catch AgentClientError.revoked {
                 guard current(generation) else { return }
+                timings?.finishOpening(.openingFailed)
                 let revokedStream = eventStream; eventStream = nil
                 await revokedStream?.close()
                 snapshot.live = false; snapshot.reconnecting = false
@@ -980,6 +1047,7 @@ public actor SyncEngine {
                 publish()
             }
             guard current(generation) else { return }
+            timings?.disconnected()
             if cloud { verified = false }
             let endedStream = eventStream; eventStream = nil
             await endedStream?.close()
@@ -1006,6 +1074,20 @@ public actor SyncEngine {
             do { try await Task.sleep(for: delay) } catch { return }
             attempt += 1
         }
+    }
+
+    /// A quiet Cloud journal can send only comments for hours. They tell
+    /// us how recently the stream worked without advancing its cursor.
+    private func heartbeat(_ reader: UUID) {
+        if cloud, eventStream?.id == reader, snapshot.live, verified { streamHeard = .now }
+    }
+
+    /// Probe from the last safe cursor. The first valid frame wins, so
+    /// a slow heartbeat never tears down an otherwise useful connection.
+    private func probeSilentStream(_ reader: UUID) async {
+        guard cloud, !backgrounded, verified, snapshot.live, let events = eventStream,
+              events.id == reader, let probe = client.eventLiveness.probeAfter else { return }
+        await events.race(after: streamCursor, within: client.eventLiveness.silence - probe)
     }
 
     private func current(_ generation: Int) -> Bool { !stopped && !Task.isCancelled && self.generation == generation }
@@ -1224,7 +1306,7 @@ public actor SyncEngine {
         if !verified {
             verified = true
             if snapshot.live {
-                verifiedDaemon = streamDaemon
+                verifiedJournal = journal(streamDaemon)
                 if !cloud { snapshot.syncing = false }
             }
             await allowDelivery(generation)
@@ -1531,6 +1613,7 @@ public actor SyncEngine {
             followArrangement(desktop.health?.supports(SidebarArrangementStore.capability) == true)
             followWidgets(desktop.health?.supports(Widget.capability) == true)
             snapshot.widgets = widgetsState
+            followStickers(desktop.health?.supports(StickerLibrary.capability) == true)
             arrange()
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
             snapshot.archivingTasks = Set((desktop.tasks ?? []).filter(\.isArchiving).map(\.id))
@@ -1541,6 +1624,8 @@ public actor SyncEngine {
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
             snapshot.automataListed = automataListed
+            snapshot.automataArchived = automataArchived
+            snapshot.automataSettled = automataRead.settled
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
             snapshot.profilePhoto = desktop.profile?.photo?.thumbhash
@@ -1561,11 +1646,12 @@ public actor SyncEngine {
         let encoder = JSONEncoder()
         let json = owners.compactMap { owner in (try? encoder.encode(owner)).flatMap { try? JSONValue.decode($0) } }
         let listed = surfaces.map { AgentWire.Surface(id: $0.id, type: $0.type, name: $0.name, access: $0.access, policyVault: $0.policyVault) }
+        let bots = Set((desktop.bots ?? []).compactMap { $0.agent?.id })
         let previous = sharing
         let spaces = spaces
         sharing = Task {
             await previous?.value
-            await spaces.externalDirectory(owners: json, surfaces: listed)
+            await spaces.externalDirectory(owners: json, surfaces: listed, bots: bots)
         }
     }
 
@@ -1615,6 +1701,7 @@ public actor SyncEngine {
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
     /// line counts are followed are looked at again.
     private func publish(rowsMoved: Bool = true) {
+        if cloud, snapshot.live, snapshot.loaded, !snapshot.syncing, deliveryAllowed { timings?.ready() }
         if let cloudConnection, !stopped {
             if snapshot.live && snapshot.loaded && !snapshot.syncing {
                 recovery?.finish { .cloudRecovery(cloudConnection, $0) }
@@ -1777,6 +1864,17 @@ public actor SyncEngine {
         derive()
     }
 
+    // MARK: Stickers
+
+    /// Home draws none of them, so nothing here is derived again: the
+    /// picker follows the library itself.
+    private func followStickers(_ served: Bool) {
+        guard served != followsStickers, !(served && stopped) else { return }
+        followsStickers = served
+        let stickers = stickers
+        Task { if served { await stickers.start() } else { await stickers.stop() } }
+    }
+
     // MARK: Messaging
 
     /// Home's Channels and Direct messages follow the messaging list: a
@@ -1800,6 +1898,10 @@ public actor SyncEngine {
             let (calls, dms) = (calls, Set(state.channels.filter { $0.channel.kind == .dm }.map(\.id)))
             Task { await calls.identify(me, dms: dms) }
         }
+        // The public channels too, once messaging is there: links to them read as "#name".
+        if state.available, !messagingState.available { Task { [messaging] in await messaging.readPublic() } }
+        let names = MessagingRules.channelNames(state)
+        if names != MessagingRules.channelNames(messagingState) { Task { [spaces] in await spaces.setChannels(names) } }
         messagingState = state
         guard desktop != nil, messagingRows(me: me) != before else { return }
         derive()
@@ -2253,7 +2355,7 @@ public actor SyncEngine {
             guard let files = message.files, files.indices.contains(index) else { return (message, false) }
             message.files?.remove(at: index)
         }
-        if message.text.isEmpty, message.pictures.isEmpty, (message.files ?? []).isEmpty {
+        if message.isEmpty {
             try await database.acknowledgeMessage(id)
             deliveryMeasurements[id] = nil
             messageRetries[id] = nil
@@ -2366,7 +2468,9 @@ public actor SyncEngine {
                 message.checkSkill = nil
             }
             message = try AttachmentRules.migratePictures(message, directory: attachmentDirectory)
-            if message.mode == nil { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
+            // An automaton's own agent runs on the automaton's model, so none is needed here.
+            if message.mode == nil, automataHeld[message.agentID] != nil || automataArchived[message.agentID] != nil { message.modeless = true }
+            if message.mode == nil, message.modeless != true { message.mode = try await client.defaultMode(ModelPreferences(snapshot.settings)) }
             guard current(generation) else { return }
             if message != original { try await database.updateMessage(message) }
             if original.creation != nil, let mode = message.mode { try? await sessionStarted(mode) }
@@ -2378,7 +2482,23 @@ public actor SyncEngine {
             guard current(generation), var latest = try? await database.queuedMessage(head.id), current(generation) else { return }
             if let error = error as? AgentClientError {
                 let status = error.status ?? 0
-                if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
+                if latest.forward != nil, MessageForward.isRefused(error) {
+                    // What it forwards is gone for good: said once, and the
+                    // person's own words stay to be sent on their own.
+                    let reason = MessageForward.refusal(error)
+                    latest.forward = nil
+                    latest.failure = reason
+                    do {
+                        if latest.isEmpty { try await database.acknowledgeMessage(latest.id) } else { try await database.updateMessage(latest) }
+                        guard current(generation) else { return }
+                        messageRetries[latest.id] = nil
+                        deliveryChanged(latest.id, .failed)
+                        for listener in messageListeners.values where listener.agentID == latest.agentID {
+                            listener.continuation.yield(.forwardRefused(latest.id, reason))
+                        }
+                        return
+                    } catch { /* Back off on a local write failure too. */ }
+                } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
                     latest.failure = Store.describe(error)
                     do {
                         try await database.updateMessage(latest)
@@ -2452,10 +2572,32 @@ extension SyncEngine {
         desktop?.health?.capabilities[Shares.capability] == true && desktop?.health?.supports(SidebarArrangementStore.capability) != true
     }
 
-    /// An event that may change what was shared, or the automata.
-    func sharesNews(_ type: String) {
+    /// An event that may change what was shared, the automata or a canvas.
+    private func automataNews(_ type: String, payload: JSONValue?) async {
         if type == Shares.refreshEvent { readShares() }
-        if type.hasPrefix("automaton.") { readAutomata() }
+        // A canvas changes as its agent works, and nothing of the list with it.
+        if type == "automaton.canvas" {
+            guard let id = payload?["automatonId"]?.stringValue, let canvas = canvases[id] else { return }
+            if let change = AutomataWire.CanvasChange.decode(payload) { await canvas.receive(change) }
+        } else if type.hasPrefix("automaton.") {
+            // One the list may lack: a conversation nobody knows may be its.
+            if ["automaton.created", "automaton.shown"].contains(type), automataRead.settled {
+                automataRead.settled = false
+                snapshot.automataSettled = false
+                publish()
+            }
+            readAutomata()
+        } else if type.hasPrefix("activity."), let activity = payload?["activity"] {
+            for canvas in canvases.values { await canvas.receiveActivity(activity) }
+        }
+    }
+
+    /// An automaton's canvas, one for every screen of it, read while one holds it.
+    public func canvas(of automatonId: String) -> AutomatonCanvasFeed {
+        if let canvas = canvases[automatonId] { return canvas }
+        let canvas = AutomatonCanvasFeed(automatonId: automatonId, routes: client)
+        canvases[automatonId] = canvas
+        return canvas
     }
 
     /// Reads what was shared with the person again (`GET /v0/shares`):
@@ -2514,20 +2656,72 @@ extension SyncEngine {
         automataRead.again = false
         let client = client
         Task {
-            let read = try? await client.automata()
-            await self.landAutomata(read)
+            do { await self.landAutomata(.success(try await client.automata())) }
+            catch { await self.landAutomata(.failure(error)) }
         }
     }
 
-    private func landAutomata(_ read: [Automaton]?) {
+    /// What this phone keeps the last list under, as the server answered it.
+    private static let automataKey = "automata"
+
+    private func landAutomata(_ read: Result<JSONValue, Error>) async {
         let again = automataRead.again
         automataRead.reading = false
         automataRead.again = false
-        if again { readAutomata(); return }
-        automataRead.done = true
-        guard let read, !stopped, read != automataListed else { return }
-        automataListed = read
-        automataHeld = Automaton.byAgent(read)
+        guard !stopped else { return }
+        // Asked for again meanwhile: the next read's word is newer. The first
+        // one counts all the same, or a slow connection, asked again before
+        // every answer, would never know them.
+        if again {
+            readAutomata()
+            if automataRead.settled { return }
+        }
+        let (listed, archived, settled) = (automataListed, automataArchived, automataRead.settled)
+        let missed = snapshot.automataMissed
+        switch read {
+        case .success(let answer):
+            automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
+            let all = Automaton.read(answer)
+            holdAutomata(all)
+            if listed != automataListed || archived != automataArchived { try? await keepResource(Self.automataKey, value: answer) }
+        case .failure(let error as AgentClientError) where [404, 405, 501].contains(error.status ?? 0):
+            // A server without automata.
+            automataRead.done = true
+            automataRead.settled = true
+            snapshot.automataMissed = false
+            automataListed = nil
+            automataHeld = [:]
+            automataArchived = [:]
+            if !settled { try? await keepResource(Self.automataKey, value: .null) }
+        case .failure:
+            // What was read stays; it is asked again by itself, and by the next home read.
+            if !automataRead.settled { snapshot.automataMissed = true }
+            if !again { retryAutomata() }
+        }
+        if automataRead.settled { automataRetry.failures = 0 }
+        guard listed != automataListed || archived != automataArchived || settled != automataRead.settled || missed != snapshot.automataMissed else { return }
         derive()
+    }
+
+    /// A read that failed goes again, later each time: a conversation that
+    /// may be an automaton's waits on it.
+    private func retryAutomata() {
+        guard !automataRead.settled else { return }
+        automataRetry.failures += 1
+        automataRetry.task?.cancel()
+        let delay = Duration.seconds(min(30, 1 << min(automataRetry.failures, 5)))
+        automataRetry.task = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            await self?.readAutomata()
+        }
+    }
+
+    private func holdAutomata(_ all: [Automaton]) {
+        let live = all.filter { $0.archivedAt == nil }
+        automataListed = live
+        automataHeld = Automaton.byAgent(live)
+        automataArchived = Automaton.byAgent(all.filter { $0.archivedAt != nil })
     }
 }

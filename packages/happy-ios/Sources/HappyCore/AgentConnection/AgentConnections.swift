@@ -21,6 +21,9 @@ public final class AgentConnections {
     /// The person wrote in an agent's chat on a connection: the app takes
     /// that chat's delivered notifications away (`CloudPushClear`).
     public var clearDeliveredPushes: ((CloudPushClear) -> Void)?
+    /// Where the share extension finds each Happy Cloud server's access
+    /// token; nil in a build without the extension, which shares nothing.
+    public var shareAccess: (any ShareAccessStore)?
     private let storage: AgentConnectionStorage
     private var credentials: [String: AgentConnectionCredentials] = [:]
     private var endpoints: [String: AgentEndpoint] = [:]
@@ -36,7 +39,8 @@ public final class AgentConnections {
     private var jobs: [String: Task<Void, Never>] = [:]
     private var generation: UInt64 = 0
     private var foreground = true
-    private var loaded = false
+    /// Whether the kept connections have been read (`restore`).
+    public private(set) var loaded = false
     private var engines: [String: SyncEngine] = [:]
     /// Every engine made, as it is made; a test stops them all to stand for
     /// the app killed, which closes their databases.
@@ -257,11 +261,24 @@ public final class AgentConnections {
         // end before anything else gets to look.
         let value = ServerAuthorization(grant: grant, access: access, tokens: tokens, ended: { [weak self] in
             Task { @MainActor in await self?.sessionEnded(id, told: true) }
-        }) { [weak self] grant in
+        }, accessChanged: sharing(credential, for: id)) { [weak self] grant in
             try await self?.saveGrant(grant, for: id)
         }
         authorizations[id] = value
         return value
+    }
+
+    /// Keeps the share extension's copy of `id`'s access token what this
+    /// app's is: only the access token and its server-reported expiry.
+    private func sharing(_ credential: AgentConnectionCredentials, for id: String) -> @Sendable (OAuthAccess?) -> Void {
+        guard let shareAccess, credential.signIn != nil, let origin = credential.publicUrl else { return { _ in } }
+        return { access in
+            if let access {
+                shareAccess.save(ShareAccess(origin: origin, token: access.token, expiresAt: access.expiresAt), for: id)
+            } else {
+                shareAccess.remove(id)
+            }
+        }
     }
 
     /// Whether `id` is a signed-in server whose session ended: nothing of it
@@ -284,6 +301,7 @@ public final class AgentConnections {
         // Shown at once; what ran on it is stopped after.
         value.signIn?.grant.refreshToken = nil
         credentials[id] = value
+        shareAccess?.remove(id)
         let engine = engines.removeValue(forKey: id)
         if let index = accounts.firstIndex(where: { $0.id == id }) {
             accounts[index].revoked = true
@@ -365,6 +383,7 @@ public final class AgentConnections {
         try await storage.updateCredentials(value, id: id)
         guard credentials[id]?.deviceToken == value.deviceToken, !hidden.contains(id) else { throw CancellationError() }
         credentials[id] = value
+        shareAccess?.save(ShareAccess(paired: value), for: id)
     }
 
     /// A stable account lifetime, shared by Home, Settings and conversations.
@@ -437,6 +456,14 @@ public final class AgentConnections {
         guard !loaded else { return }
         let saved = try await storage.load(hiding: hidden)
         accounts = saved.accounts; activeID = saved.activeID; left = saved.left; credentials = saved.credentials; loaded = true
+        // What a kill, or an install since deleted, left behind.
+        shareAccess?.keep(Set(credentials.keys))
+        for account in accounts {
+            if account.revoked { shareAccess?.remove(account.id) }
+            else if let value = credentials[account.id], value.signIn == nil {
+                shareAccess?.save(ShareAccess(paired: value), for: account.id)
+            }
+        }
         // Waitlisted when last heard: so until the server says otherwise.
         for account in accounts where account.waitlisted == true { refusals[account.id] = .waitlisted }
         if let id = activeID, isWaitlisted(id) { activeID = nil }
@@ -492,6 +519,7 @@ public final class AgentConnections {
         do { try await storage.add(account, credentials: savedCredentials) }
         catch { startConnections(); throw error }
         credentials[id] = savedCredentials
+        shareAccess?.save(ShareAccess(paired: savedCredentials), for: id)
         accounts.removeAll { $0.id == id }; accounts.append(account); activeID = id
         for (otherID, engine) in engines where otherID != id { linger(otherID, engine) }
         onChange?(); startConnections()
@@ -627,6 +655,7 @@ public final class AgentConnections {
         await stop(id)
         await endpoints.removeValue(forKey: id)?.retire()
         if let authorization = authorizations.removeValue(forKey: id) { await authorization.signInRequired() }
+        shareAccess?.remove(id)
         if let engine = engines[id] {
             await engine.stop()
             if engines[id] === engine { engines.removeValue(forKey: id) }
@@ -672,6 +701,7 @@ public final class AgentConnections {
     /// awaited; `finishRemoval` stops what it ran and forgets what it kept.
     public func forget(_ id: String) -> Teardown? {
         guard accounts.contains(where: { $0.id == id }) else { return nil }
+        shareAccess?.remove(id)
         let farewell = farewell(id)
         let job = jobs.removeValue(forKey: id)
         job?.cancel()
@@ -900,7 +930,7 @@ public final class AgentConnections {
         account.setup = account.revoked ? nil : previous.setup
         guard previous != account else { return }
         accounts[index] = account
-        if account.revoked { keepStartup() }
+        if account.revoked { shareAccess?.remove(account.id); keepStartup() }
         onChange?()
         // Status is transient. Persist identity and permanent revocation only.
         // The installation and the member are what a tapped push that

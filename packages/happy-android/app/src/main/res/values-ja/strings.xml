@@ -1056,4 +1056,34 @@
     <string name="cloud_invites_revoke_title">この招待を取り消しますか？</string>
     <string name="cloud_invites_revoke_message">%1$s 宛ての招待が無効になります。後でもう一度招待できます。</string>
     <string name="cloud_invites_revoke_link_message">この招待リンクは無効になります。後で新しいリンクを作成できます。</string>
+
+    <string name="stickers_tab_emoji">絵文字</string>
+    <string name="stickers_tab_stickers">ステッカー</string>
+    <string name="stickers_open">絵文字とステッカー</string>
+    <string name="stickers_keyboard">キーボード</string>
+    <string name="stickers_search">ステッカーを検索</string>
+    <string name="stickers_clear_search">検索をクリア</string>
+    <string name="stickers_recent">最近使用</string>
+    <string name="stickers_server_recent">このサーバーで使用</string>
+    <string name="stickers_no_results">ステッカーが見つかりません</string>
+    <string name="stickers_assistant">%1$sがステッカーを作成・追加します</string>
+    <string name="stickers_load_failed">ステッカーを読み込めませんでした</string>
+    <string name="stickers_sticker">ステッカー</string>
+    <string name="stickers_described">ステッカー、%1$s</string>
+    <string name="stickers_excerpt">🎉 ステッカー</string>
+    <string name="stickers_view_pack">パックを見る</string>
+    <string name="stickers_pack">ステッカーパック</string>
+    <string name="stickers_pack_author">作成者：%1$s</string>
+    <string name="stickers_pack_unavailable">このステッカーパックは利用できなくなりました</string>
+    <string name="stickers_gone">このステッカーは利用できなくなりました</string>
+    <string name="stickers_backspace">1文字削除</string>
+    <string name="stickers_emoji_people">顔と人</string>
+    <string name="stickers_emoji_nature">動物と自然</string>
+    <string name="stickers_emoji_food">食べ物と飲み物</string>
+    <string name="stickers_emoji_travel">旅行と場所</string>
+    <string name="stickers_emoji_activities">アクティビティ</string>
+    <string name="stickers_emoji_objects">物</string>
+    <string name="stickers_emoji_symbols">記号</string>
+    <string name="stickers_emoji_flags">旗</string>
+    <string name="stickers_offers">この絵文字のステッカー</string>
 </resources>

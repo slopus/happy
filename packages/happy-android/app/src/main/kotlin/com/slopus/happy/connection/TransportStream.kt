@@ -12,7 +12,7 @@ interface ByteSource {
 }
 
 /**
- * An HTTP/1.1 answer read as it comes (happy-agent's `/v0/events/stream`):
+ * An HTTP answer read as it comes (happy-agent's `/v0/events/stream`):
  * the status and headers, then the body piece by piece, de-chunked when it
  * is chunked. Framing is as strict as [HttpResponseParser]'s.
  */
@@ -59,6 +59,10 @@ class TransportStream private constructor(
     suspend fun close() = withContext(NonCancellable + Dispatchers.IO) { source.close() }
 
     companion object {
+        /** OkHttp already removed HTTP/1.1 chunks or HTTP/2 frames from [source]. */
+        internal fun decoded(status: Int, headers: Map<String, String>, source: ByteSource): TransportStream =
+            TransportStream(status, headers - "transfer-encoding", source, ByteArray(0))
+
         /** Reads up to the end of the head. */
         suspend fun open(source: ByteSource): TransportStream {
             var data = ByteArray(0)

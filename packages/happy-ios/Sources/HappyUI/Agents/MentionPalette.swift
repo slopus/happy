@@ -3,11 +3,12 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The agent composer's `@` mentions (desktop's `happyAgentMentionPlaces`,
-/// its people): while the word at the caret starts with `@`, the
-/// composer's suggestion list hangs over the card, as the slash palette
-/// does, with the teammates whose names hold the rest of the word. A tap,
-/// Return or Tab writes the person in as their Happy link (`Mentions`).
+/// A composer's `@` and `#` mentions (desktop's `happyAgentMentionPlaces`):
+/// while the word at the caret starts with `@`, the composer's suggestion
+/// list hangs over the card, as the slash palette does, with the teammates,
+/// Surfaces and conversations whose names hold the rest of the word; with
+/// `#`, the channels. A tap, Return or Tab writes the pick in as its Happy
+/// link (`Mentions`).
 @MainActor
 final class MentionPalette {
     let list = ComposerSuggestionListView()
@@ -15,13 +16,20 @@ final class MentionPalette {
     private var word: ActiveWord?
     private var teammates: [TeamUser] = []
     private var me: String?
+    private var present: Set<String> = []
+    private var places = Mentions.Places()
     private var items: [ComposerSuggestion] = []
     private var selected = -1
     /// A person was picked, for the `@` word at the caret.
     var onPick: ((ComposerSuggestion) -> Void)?
     /// It opened, closed or changed its rows: lay the screen out again.
     var onChange: (() -> Void)?
-    /// An `@` started: the team may have changed since it was last read.
+    /// What it offers besides people, the same in every composer: followed
+    /// while it is open.
+    var feed: MentionPlacesFeed? {
+        didSet { feed?.onChange = { [weak self] places in self?.update(places: places) } }
+    }
+    /// An `@` or `#` started: the team may have changed since it was last read.
     var onStart: (() -> Void)?
     /// In a channel: the writer's own @happy agent leads the rows.
     var offersHappy = false
@@ -42,7 +50,8 @@ final class MentionPalette {
     func update(units: NSString, selection: NSRange) {
         let word = Mentions.word(units: units, selection: selection)
         guard word?.activeWord != self.word?.activeWord else { return }
-        if self.word == nil, word != nil { onStart?() }
+        if self.word == nil, word != nil { feed?.start(); onStart?() }
+        if self.word != nil, word == nil { feed?.stop() }
         self.word = word
         refresh()
     }
@@ -52,6 +61,20 @@ final class MentionPalette {
         guard teammates != self.teammates || me != self.me else { return }
         self.teammates = teammates
         self.me = me
+        refresh()
+    }
+
+    /// Those already in the conversation, offered first.
+    func update(present: Set<String>) {
+        guard present != self.present else { return }
+        self.present = present
+        refresh()
+    }
+
+    /// The Surfaces, conversations and channels it may offer.
+    func update(places: Mentions.Places) {
+        guard places != self.places else { return }
+        self.places = places
         refresh()
     }
 
@@ -72,7 +95,7 @@ final class MentionPalette {
     }
 
     private func refresh() {
-        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me, happy: offersHappy, channel: offersChannel) } ?? []
+        let next = word.map { Mentions.suggestions($0.activeWord, in: teammates, me: me, present: present, places: places, happy: offersHappy, channel: offersChannel) } ?? []
         guard next != items else { return }
         selected = ComposerAutocomplete.selection(previous: selected, previousCount: items.count, count: next.count)
         items = next

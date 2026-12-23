@@ -81,7 +81,7 @@ private val fieldPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
 /** A filled field in a card's column, the forms' one look. */
 @Composable
-private fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
+internal fun FormField(value: String, onValueChange: (String) -> Unit, placeholder: String, tag: String, enabled: Boolean = true, words: Boolean = false, singleLine: Boolean = true) {
     Box(Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = 16.dp)) {
         HappyTextField(
             value = value,
@@ -122,7 +122,7 @@ private fun FieldFooter(text: String) {
 
 /** The bar's text action (Create, Start, Save), greyed out until it can go. */
 @Composable
-private fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+internal fun BarAction(label: String, enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.testTag(ChannelPagesTags.DONE)) {
         Text(label, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = androidx.compose.ui.text.font.FontWeight.SemiBold))
     }
@@ -379,6 +379,13 @@ fun ChannelSettingsScreen(
     Screen(
         header = {
             StackHeader(stringResource(if (channel.isDm) R.string.messaging_details else R.string.messaging_settings_title), actions.onBack) {
+                // A channel or DM is shared by its Surface link (`surfaces/<id>`), as on every client.
+                com.slopus.happy.ui.shares.ShareButton(
+                    com.slopus.happy.ui.shares.Shareable(
+                        com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Surface, channel.id),
+                        channel.name?.takeIf { it.isNotBlank() }?.let { "#$it" } ?: stringResource(R.string.share_kind_dm),
+                    ),
+                )
                 if (admin) {
                     BarAction(stringResource(R.string.common_save), changed, busy) {
                         actions.onSave(ChannelChange(name = name.takeIf { it != channel.name }, topic = topic.trim().takeIf { it != channel.topic }))

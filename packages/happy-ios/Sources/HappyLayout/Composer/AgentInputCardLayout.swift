@@ -74,6 +74,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// the lines the card shows (Telegram's expand). The button is
         /// send's size, in send's column.
         public static let expandIconSize: CGFloat = 18
+        /// The smiley's glyph, in its button of the action size.
+        public static let emojiIconSize: CGFloat = 24
     }
 
     /// Where the thumbnails sit in the strip's scrolling content: the first
@@ -149,6 +151,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// (`RecordMotion.Metrics.innerDiameter`) stands centred on send:
         /// the text wraps clear of the circle, so the newest words show.
         public var recording: Bool
+        /// The smiley that opens the emoji and stickers panel, at the text's end.
+        public var showsEmoji: Bool
 
         /// The compact card's options button: only the way back to the full
         /// card (`offersRowToggle`). The chips are the full card's; the one
@@ -178,7 +182,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             compact: Bool = false,
             compactLines: Int = 2,
             offersRowToggle: Bool = false,
-            recording: Bool = false
+            recording: Bool = false,
+            showsEmoji: Bool = false
         ) {
             self.width = width
             self.metrics = metrics
@@ -201,6 +206,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.compactLines = compactLines
             self.offersRowToggle = offersRowToggle
             self.recording = recording
+            self.showsEmoji = showsEmoji && !zenMode
         }
     }
 
@@ -259,6 +265,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// The full card's button that makes it compact (`offersRowToggle`),
     /// before send; nil otherwise.
     public var collapse: CGRect?
+    /// The smiley, at the end of the text's last line: over send on the
+    /// full card, before it (or the options button) on the one row.
+    public var emoji: CGRect?
 
     public init(_ input: Input) {
         typealias M = Metrics
@@ -337,6 +346,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             add = columns.add.map { button($0, metrics.actionSize) }
             options = columns.options.map { button($0, metrics.actionSize) }
             primary = button(columns.primary, metrics.primaryActionSize)
+            emoji = columns.emoji.map { button($0, metrics.actionSize) }
             // The chips' box stays where the full card's row has it across,
             // centred on the buttons, so the chips fade where they stand as
             // the card folds and opens rather than sliding away.
@@ -393,6 +403,11 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             expand = nil
             textTrailingInset = 0
         }
+        emoji = input.showsEmoji ? CGRect(
+            x: contentX + contentWidth - (metrics.primaryActionSize + metrics.actionSize) / 2,
+            y: inputContainer.maxY - (input.inputMinHeight ?? metrics.inputMinHeight) / 2 - metrics.actionSize / 2,
+            width: metrics.actionSize, height: metrics.actionSize
+        ) : nil
         y += containerHeight
 
         // [+] [middle, flex 1] [collapse] [send, 8 margin], 2 apart.
@@ -546,6 +561,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var containerWidth: CGFloat
         public var options: CGFloat?
         public var primary: CGFloat
+        public var emoji: CGFloat?
     }
 
     public static func compactColumns(width: CGFloat, borderWidth: CGFloat, metrics: MobileComposerMetrics, input: Input) -> CompactColumns {
@@ -555,10 +571,13 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         let gap = metrics.actionRowGeometry.gap ?? 0
         let primary = contentMaxX - metrics.primaryActionSize
         let options = input.showsOptions ? primary - metrics.primaryActionMarginLeft - metrics.actionSize : nil
-        let containerMaxX = (options ?? primary - metrics.primaryActionMarginLeft) - gap
+        // The smiley keeps the gap send does without it.
+        let trailing = options ?? primary - metrics.primaryActionMarginLeft
+        let emoji = input.showsEmoji ? trailing - metrics.actionSize : nil
+        let containerMaxX = (emoji ?? trailing) - gap
         let add = input.showsAdd && !input.zenMode ? contentX : nil
         let containerX = add.map { $0 + metrics.actionSize + gap } ?? contentX
-        return CompactColumns(add: add, containerX: containerX, containerWidth: max(0, containerMaxX - containerX), options: options, primary: primary)
+        return CompactColumns(add: add, containerX: containerX, containerWidth: max(0, containerMaxX - containerX), options: options, primary: primary, emoji: emoji)
     }
 
     /// How far into its container the one row's text starts. Beside the
@@ -588,7 +607,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         let leading = input.compact
             ? compactTextLeading(compactColumns(width: max(0, input.width), borderWidth: border, metrics: metrics, input: input), insets)
             : insets.inputContainerPaddingLeft
-        let width = max(0, containerWidth - leading - insets.inputContainerPaddingRight)
+        // The full card's text ends where the smiley's button begins.
+        let trailing = input.showsEmoji && !input.compact ? max(insets.inputContainerPaddingRight, (metrics.primaryActionSize + metrics.actionSize) / 2) : insets.inputContainerPaddingRight
+        let width = max(0, containerWidth - leading - trailing)
         guard input.recording else { return width }
         // Send is the circle's centre; the words stop a gap short of it.
         let circleMinX = primaryX + metrics.primaryActionSize / 2 - RecordMotion.Metrics.innerDiameter / 2

@@ -273,7 +273,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             }]
             let spaceLink = HappyLink(.reference(.init(kind: .space, id: id, preview: preview)), instanceId: session.instanceId)
             // A Happy Cloud server's is its web app's address.
-            if let link = HappyCloud.serverName(session.server).flatMap({ CloudWebLink.format(spaceLink, server: $0) }) ?? spaceLink.url {
+            // The live version's link is Share's Copy link; the draft's is its own.
+            if preview || space.publishedVersion == nil, let link = HappyCloud.serverName(session.server).flatMap({ CloudWebLink.format(spaceLink, server: $0) }) ?? spaceLink.url {
                 group.append(UIAction(title: W.copyLink, image: Glyphs.image("link-outline")) { _ in CopyLinkItem.copy(link) })
             }
             if let member = memoryMember, space.joined != nil {
@@ -286,7 +287,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         }
         // Share… where the person may share it, and its link.
         let shares = ShareActions.actions(.space(id), title: space.title, canShare: space.canShare, preview: space.publishedVersion == nil, session: session, from: self)
-        if !shares.isEmpty { options.append(UIMenu(options: .displayInline, children: shares)) }
+        if !shares.isEmpty { options.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)) }
         if let joined = space.joined {
             options.append(UIAction(title: joined ? W.leave : W.join) { [weak self] _ in self?.change(id) })
         }

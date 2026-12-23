@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Поделиться</string>
+    <string name="share_sheet_copy_link">Копировать ссылку</string>
+    <string name="share_sheet_link_copied">Ссылка скопирована</string>
+    <string name="share_sheet_no_link">У этого нет ссылки на этом сервере.</string>
+    <string name="share_preview_unavailable">Не удалось открыть. Попробуйте ещё раз.</string>
+    <string name="share_preview_no_access">Нет доступа</string>
+    <string name="share_preview_working">Работает</string>
+    <string name="share_kind_task">Задача</string>
+    <string name="share_kind_bot">Бот</string>
+    <string name="share_kind_subtask">Подзадача</string>
+    <string name="share_kind_subagent">Субагент</string>
+    <string name="share_kind_session">Разговор</string>
+    <string name="share_kind_artifact">Артефакт</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Канал</string>
+    <string name="share_kind_dm">Личное сообщение</string>
+    <string name="share_kind_person">Человек</string>
+    <string name="share_kind_vault">Хранилище</string>
+    <string name="share_kind_surface">Общий элемент</string>
+    <string name="share_kind_file">Файл</string>
+    <string name="share_kind_message">Сообщение</string>
+    <string name="share_kind_settings">Настройки</string>
+    <string name="share_kind_workspace">Рабочая область</string>
+    <string name="share_kind_project">Проект</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d участник</item>
+        <item quantity="few">%d участника</item>
+        <item quantity="many">%d участников</item>
+        <item quantity="other">%d участника</item>
+    </plurals>
+    <string name="share_sheet_share_file">Поделиться файлом…</string>
+</resources>

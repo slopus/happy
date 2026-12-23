@@ -28,6 +28,16 @@ data class ConversationFeatures(
     val shares: Boolean = false,
     /** `channelMentions`: a channel message may mention everyone (`mentionsChannel`, `@channel`). */
     val channelMentions: Boolean = false,
+    /** `channelReplies`: a channel message may answer another (`replyToId`). */
+    val channelReplies: Boolean = false,
+    /** `channelForwards`: a channel message may be forwarded to another chat (`forward`). */
+    val channelForwards: Boolean = false,
+    /** `agentForwards`: a channel message may be forwarded into an agent's conversation too (`forward` on its send). */
+    val agentForwards: Boolean = false,
+    /** `stickers`: the composer's emoji and sticker panel, and stickers drawn as such (docs/stickers.md). */
+    val stickers: Boolean = false,
+    /** `happyLinkPreviews`: message pages carry Happy links' previews (`linkPreviews`, `kind: "happy"`), and `GET /v0/link-previews` answers one. */
+    val happyLinkPreviews: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -36,7 +46,8 @@ data class ConversationFeatures(
             return ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
-                channelMentions = flag("channelMentions"),
+                channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
+                agentForwards = flag("agentForwards"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
             )
         }
     }

@@ -17,12 +17,13 @@ import com.slopus.happy.ui.chat.BusyLinks
 import com.slopus.happy.ui.chat.LocalBusyLinks
 import com.slopus.happy.ui.connection.HappyLinks
 import com.slopus.happy.ui.conversation.openConversation
+import com.slopus.happy.ui.messaging.openChannel
 
 /**
  * Where the app's own links in a connection's screens go (iOS
  * ChatViewController's `open(link:)`), read from the link's own address: a
  * Happy URL or a share link naming what this connection holds opens it, an
- * artifact at the version it pinned, a Surface, and a conversation as its
+ * artifact at the version it pinned, a Surface, a channel, and a conversation as its
  * row would; an agent the reader has no access to says so and opens
  * nothing; a mention opens nothing; any other Happy URL or share link goes
  * to [HappyLinks], which says when its server isn't connected. Anything else
@@ -85,6 +86,10 @@ class ReferenceOpener(
             )
             return
         }
+        if (reference.kind == "channel") {
+            if (reference.id in references.channels) nav.openChannel(connectionId, reference.id)
+            return
+        }
         if (reference.kind == "surface") {
             val name = references.surfaces[reference.id] ?: return
             nav.navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, reference.id, name))
@@ -117,6 +122,7 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         "service" to resources.getString(R.string.reference_unavailable_service),
         "user" to resources.getString(R.string.reference_unavailable_user),
         "surface" to resources.getString(R.string.reference_unavailable_surface),
+        "channel" to resources.getString(R.string.reference_unavailable_channel),
     )
     return ReferenceWords(
         artifact = resources.getString(R.string.reference_artifact),

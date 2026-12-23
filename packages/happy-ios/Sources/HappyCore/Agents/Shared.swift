@@ -78,7 +78,8 @@ public struct Shared: Equatable, Sendable {
             case .file(let one): media.append(.tool(one))
             case .text(let text): texts.append(text)
             // Not the computer's yet: it is shared once it is there.
-            case .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget: break
+            // A sticker is something said, not something shared.
+            case .sticker, .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget: break
             }
         }
         shared.add(media: media, texts: texts)
@@ -116,19 +117,23 @@ public struct Shared: Equatable, Sendable {
             var media: [Media] = []
             var texts: [String] = []
             var pictures = 0
+            // Of a forward's blocks the text is the server's to the model.
+            let forwarded = message.metadata?.forwarded
+            if let forwarded { texts.append(forwarded.text) }
             for (index, block) in message.content.enumerated() {
                 switch block {
                 case .text(let text):
-                    texts.append(text)
+                    if index >= forwarded?.blocks ?? 0 { texts.append(text) }
                 case .image(let mimeType, let data):
                     if let bytes = Data(base64Encoded: data) { media.append(.picture(id: pictureId(message.id, pictures), mimeType: mimeType, data: bytes)) }
                     pictures += 1
                 case .toolCall(let id, _, _, let presentation, _, _, _, _):
                     guard let presentation, presentation.type == "media" else { continue }
-                    media += (presentation.items ?? []).enumerated().map { .tool(HappyCore.Media(toolCallId: id, index: $0.offset, item: $0.element)) }
+                    media += (presentation.items ?? []).enumerated().filter { !$0.element.isSticker }.map { .tool(HappyCore.Media(toolCallId: id, index: $0.offset, item: $0.element)) }
                 case .imageBlob(let mimeType, let blob):
                     media.append(.tool(HappyCore.Media(messageId: message.id, index: index, mimeType: mimeType, blob: blob)))
                 case .file(let file):
+                    guard !file.item.isSticker else { continue }
                     media.append(.tool(HappyCore.Media(file: file)))
                 case .reasoning, .compaction, .configuration, .unknown:
                     continue

@@ -1,16 +1,24 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 import ImageIO
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The system's photo picker for a profile picture, as Settings › Profile
-/// and Create your profile open it: one image, decoded, cut square and
-/// shrunk off the main thread (`ProfileSource.prepare`), then handed to
-/// `picked`.
+/// The system's photo picker for an avatar, wherever one is set (a
+/// profile, a bot, a task, Space, channel or artifact, a new server): one
+/// image, decoded off the main thread, then the crop held square
+/// (`PhotoCropViewController`) for the person to choose its square; what
+/// they chose, shrunk (`ProfileSource.prepare`), is handed to `picked`.
+/// Cancelling the crop sets nothing.
 final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     private let picked: (UIImage) -> Void
+    /// What the picker was opened from, where the crop opens after it.
+    private weak var controller: UIViewController?
+    /// The picker is still going away: a picture read by then waits for it.
+    private var closing = false
+    private var pending: UIImage?
 
     init(picked: @escaping (UIImage) -> Void) {
         self.picked = picked
@@ -18,6 +26,8 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
 
     func present(from controller: UIViewController) {
         guard controller.presentedViewController == nil else { return }
+        self.controller = controller
+        pending = nil
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
         configuration.selectionLimit = 1
@@ -30,17 +40,56 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     nonisolated func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         let item = results.first.map { PickedPhoto(provider: $0.itemProvider) }
         MainActor.assumeIsolated {
-            picker.dismiss(animated: true)
+            closing = true
+            picker.dismiss(animated: true) { [weak self] in self?.closed() }
             guard let item else { return }
             Task { [weak self] in
                 guard let image = await Self.load(item) else { return }
-                self?.picked(image)
+                self?.loaded(image)
             }
         }
     }
 
-    /// The picker's file only lives inside its callback, so it is decoded,
-    /// cut square and shrunk there, off the main thread.
+    private func closed() {
+        closing = false
+        if let pending {
+            self.pending = nil
+            crop(pending)
+        }
+    }
+
+    private func loaded(_ image: UIImage) {
+        if closing { pending = image } else { crop(image) }
+    }
+
+    /// The crop, held square, over what the picker opened from; its square,
+    /// rendered and shrunk off the main thread, is what is picked.
+    private func crop(_ image: UIImage) {
+        guard let controller, controller.presentedViewController == nil else { return }
+        let edit = PhotoEdit(canvas: PhotoEdit.canvas(for: image))
+        let crop = PhotoCropViewController(picture: image, edit: edit, locked: .square)
+        crop.onDone = { [weak self, weak crop] chosen in
+            crop?.dismiss(animated: true)
+            var cropped = edit
+            cropped.crop = chosen
+            self?.finish(image, cropped)
+        }
+        crop.onCancel = { [weak crop] in crop?.dismiss(animated: true) }
+        controller.present(crop, animated: true)
+    }
+
+    /// The square chosen, rendered and shrunk off the main thread, picked.
+    private func finish(_ image: UIImage, _ edit: PhotoEdit) {
+        Task { [weak self] in
+            let square = await Task.detached(priority: .userInitiated) {
+                ProfileSource.prepare(PhotoEditRenderer.render(image, edit, maxPixels: ProfilePhotoCrop.maxSide))
+            }.value
+            self?.picked(square)
+        }
+    }
+
+    /// The picker's file only lives inside its callback, so it is decoded
+    /// there, upright and at most 2048 pixels, off the main thread.
     private nonisolated static func load(_ item: PickedPhoto) async -> UIImage? {
         await withCheckedContinuation { continuation in
             _ = item.provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { @Sendable url, _ in
@@ -51,14 +100,20 @@ final class ProfilePhotoPicker: NSObject, PHPickerViewControllerDelegate {
                     kCGImageSourceThumbnailMaxPixelSize: 2048,
                 ]
                 guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return continuation.resume(returning: nil) }
-                continuation.resume(returning: ProfileSource.prepare(UIImage(cgImage: image)))
+                continuation.resume(returning: UIImage(cgImage: image))
             }
         }
     }
 
-    /// A picture as it is sent: JPEG, made off the main thread.
+    /// A picture as it is sent: JPEG, made off the main thread. The crop
+    /// has made it square; should anything hand over one that is not, it
+    /// goes up as its middle square all the same (`ProfileSource.prepare`).
     static func jpeg(_ image: UIImage) async -> Data? {
-        await Task.detached { image.jpegData(compressionQuality: 0.85) }.value
+        await Task.detached {
+            let square = image.size.width == image.size.height && image.size.width * image.scale <= ProfilePhotoCrop.maxSide
+                ? image : ProfileSource.prepare(image)
+            return square.jpegData(compressionQuality: 0.85)
+        }.value
     }
 }
 

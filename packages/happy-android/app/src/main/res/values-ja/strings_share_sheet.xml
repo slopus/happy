@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">共有</string>
+    <string name="share_sheet_copy_link">リンクをコピー</string>
+    <string name="share_sheet_link_copied">リンクをコピーしました</string>
+    <string name="share_sheet_no_link">このサーバーではリンクがありません。</string>
+    <string name="share_preview_unavailable">開けませんでした。もう一度お試しください。</string>
+    <string name="share_preview_no_access">アクセス権がありません</string>
+    <string name="share_preview_working">作業中</string>
+    <string name="share_kind_task">タスク</string>
+    <string name="share_kind_bot">ボット</string>
+    <string name="share_kind_subtask">サブタスク</string>
+    <string name="share_kind_subagent">サブエージェント</string>
+    <string name="share_kind_session">会話</string>
+    <string name="share_kind_artifact">アーティファクト</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">チャンネル</string>
+    <string name="share_kind_dm">ダイレクトメッセージ</string>
+    <string name="share_kind_person">メンバー</string>
+    <string name="share_kind_vault">保管庫</string>
+    <string name="share_kind_surface">共有アイテム</string>
+    <string name="share_kind_file">ファイル</string>
+    <string name="share_kind_message">メッセージ</string>
+    <string name="share_kind_settings">設定</string>
+    <string name="share_kind_workspace">ワークスペース</string>
+    <string name="share_kind_project">プロジェクト</string>
+    <plurals name="share_preview_members">
+        <item quantity="other">メンバー %d 人</item>
+    </plurals>
+    <string name="share_sheet_share_file">ファイルを共有…</string>
+</resources>

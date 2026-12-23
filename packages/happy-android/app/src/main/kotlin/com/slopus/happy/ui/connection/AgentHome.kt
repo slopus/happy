@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.conversation.shareRole
 import com.slopus.happy.ui.home.HomeAnnouncementArea
 
 import com.slopus.happy.ui.conversation.refusalText
@@ -1195,7 +1196,20 @@ private fun SignedInAgentHome(
     // Opening what stands nowhere in the space shown, or was taken out of it, brings it to the top of its recents.
     val opening = remember { { key: String? -> key?.let { currentLayout?.opened(it) }; Unit } }
     val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage) {
+    // Every conversation's hold shares it: the share sheet on its link, saying what it is.
+    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    val shareWord = stringResource(R.string.share_sheet_share)
+    val shareHold: (AgentFeedRow.Conversation) -> HoldAction? = remember(shareSheet, shareWord) {
+        { row ->
+            shareSheet?.let { sheet ->
+                HoldAction(shareWord, Ionicon.ShareOutline) {
+                    val role = com.slopus.happy.ui.conversation.agentKind(row, null, null)?.shareRole()
+                    sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, row.agentId), row.title.orEmpty(), role))
+                }
+            }
+        }
+    }
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
         AgentHomeActions(
             onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
             onCompose = onCompose,
@@ -1242,7 +1256,7 @@ private fun SignedInAgentHome(
             messaging = messaging,
             onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
             onNewBot = onAskChief?.takeIf { canAskChief && hasChief }?.let { ask -> { ask(newBotAsk) } },
-            holdActions = { row -> botActions.actions(row) + taskIcons.actions(row) },
+            holdActions = { row -> listOfNotNull(shareHold(row)) + botActions.actions(row) + taskIcons.actions(row) },
         )
     }
     val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()
@@ -1263,7 +1277,7 @@ private fun SignedInAgentHome(
                     is com.slopus.happy.shares.ShareItem.Automaton -> row.agentId?.let(onOpenConversation)
                 }
             },
-            onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title)) }.takeIf { sharesAvailable },
+            onShare = { row: AgentFeedRow.Shared -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(row.item, row.title, sharedTarget(row.item, row.agentId))) }.takeIf { sharesAvailable },
             link = { row -> sharedLink(graph, id, row.item, row.agentId) },
             onShareLink = { link -> com.slopus.happy.ui.shares.shareLinkSheet(context, link) },
         )
@@ -1283,7 +1297,7 @@ private fun SignedInAgentHome(
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
             notice = notice ?: messagingNotice,
-            preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
+            preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor, graph.alwaysBubbles.enabled.collectAsStateWithLifecycle().value) },
             listState = listState,
             searchSources = remember(session) {
                 { read ->
@@ -1324,6 +1338,12 @@ internal fun searchExtras(
     return spaces.values.filter { it.title.isNotBlank() } to automata
 }
 
+/** What a shared [item]'s link names: a Space, an automaton's conversation where its agent is known. */
+internal fun sharedTarget(item: com.slopus.happy.shares.ShareItem, agentId: String?): com.slopus.happy.agent.HappyLink? = when (item) {
+    is com.slopus.happy.shares.ShareItem.Space -> com.slopus.happy.agent.HappyLink.Space(item.id)
+    is com.slopus.happy.shares.ShareItem.Automaton -> agentId?.let { com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, it) }
+}
+
 /** What leaves the app for a shared [item] on connection [id]: a Space's link, an automaton's conversation's. */
 internal fun sharedLink(graph: com.slopus.happy.AppGraph, id: String, item: com.slopus.happy.shares.ShareItem, agentId: String?): String? = when (item) {
     is com.slopus.happy.shares.ShareItem.Space -> shareLink(graph, id, com.slopus.happy.agent.HappyLink.Space(item.id))
@@ -1336,17 +1356,22 @@ internal fun sharedLink(graph: com.slopus.happy.AppGraph, id: String, item: com.
  * marks nothing read (iOS: "A preview is only looked at").
  */
 @Composable
-private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Conversation, bubbleColor: String?) {
+private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Conversation, bubbleColor: String?, bubbles: Boolean) {
     val colors = HappyTheme.colors
     val typesetter = Typesetter.of(LocalContext.current)
     typesetter.reportPalette(ProsePalette.of(colors))
+    typesetter.bubbles = bubbles
+    typesetter.faced = row.happy
+    val face = remember(row.happy, row.picture, row.thumbhash) { if (row.happy) chiefFace(row.picture, row.thumbhash) else null }
     // The agent's one conversation, the one its screen or a call may hold too: never shown, so never marked read from here.
     val conversation = remember(session, row.agentId) {
         PreviewHold(session.conversations.hold(row.agentId) { session.makeConversation(row.agentId, typesetter) })
     }.hold.conversation
     val state by conversation.state.collectAsStateWithLifecycle()
-    val actions = remember(conversation) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media) }
-    ChatPreviewTranscript(row.shownTitle(), state, userMessageBubblePalette(bubbleColor, colors), actions)
+    val actions = remember(conversation, bubbles) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media, wallpaper = bubbles) }
+    CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalAgentFace provides face.takeIf { bubbles }, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt) {
+        ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.OwnPeerBubble else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
+    }
 }
 
 /**

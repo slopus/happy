@@ -169,6 +169,9 @@ public enum ChatLinks {
         /// A person the conversation names, set apart and opening nothing;
         /// `me` when it is the reader.
         case mention(me: Bool)
+        /// A channel the reader can see: set apart as a person is, "#" and
+        /// its name, and a tap opens it.
+        case channel(HappyLink)
         /// A share link nothing here holds (another server's, or something
         /// archived or gone): its words, routed as an instance link on a
         /// tap, which opens it on its connection or says it can't.
@@ -212,7 +215,7 @@ public enum ChatLinks {
             let reference = HappyReferences.Reference(kind: named.kind.rawValue, id: named.id, version: named.version, workspaceId: named.workspaceId)
             switch references.view(reference) {
             case .link: return .here(link, busy: references.busy(reference))
-            case .mention(_, let me): return .mention(me: me)
+            case .mention(_, let me): return named.kind == .channel ? .channel(link) : .mention(me: me)
             // A deleted artifact's last title is words, as desktop keeps it.
             case .text(let label): return label == HappyReferences.placeholder(reference) ? unresolved : .words
             }
@@ -226,7 +229,7 @@ public enum ChatLinks {
         case .here(let link, _):
             guard case .settings(let page) = link.target else { return true }
             return SettingsLinkPlace.place(page, server: server) != nil
-        case .elsewhere: return true
+        case .elsewhere, .channel: return true
         case .web, .mention, .words: return false
         }
     }

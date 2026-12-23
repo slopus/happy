@@ -928,6 +928,41 @@ extension RussianText {
     public var status_syncing: String { "синхронизация" }
     public var status_unknown: String { "неизвестно" }
     public var status_unread: String { "новые результаты" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) создаёт и добавляет стикеры"
+    }
+    public var stickers_backspace: String { "Удалить символ" }
+    public var stickers_clearSearch: String { "Очистить поиск" }
+    public func stickers_described(description: String) -> String {
+        "Стикер, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Активности" }
+    public var stickers_emojiFlags: String { "Флаги" }
+    public var stickers_emojiFood: String { "Еда и напитки" }
+    public var stickers_emojiNature: String { "Животные и природа" }
+    public var stickers_emojiObjects: String { "Предметы" }
+    public var stickers_emojiPeople: String { "Смайлы и люди" }
+    public var stickers_emojiSymbols: String { "Символы" }
+    public var stickers_emojiTravel: String { "Путешествия и места" }
+    public var stickers_excerpt: String { "🎉 Стикер" }
+    public var stickers_gone: String { "Этот стикер больше недоступен" }
+    public var stickers_keyboard: String { "Клавиатура" }
+    public var stickers_loadFailed: String { "Не удалось загрузить стикеры" }
+    public var stickers_noResults: String { "Стикеры не найдены" }
+    public var stickers_offers: String { "Стикеры для этого эмодзи" }
+    public var stickers_open: String { "Эмодзи и стикеры" }
+    public var stickers_pack: String { "Набор стикеров" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Автор: \(name)"
+    }
+    public var stickers_packUnavailable: String { "Этот набор стикеров больше недоступен" }
+    public var stickers_recent: String { "Недавние" }
+    public var stickers_search: String { "Поиск стикеров" }
+    public var stickers_serverRecent: String { "Использовали на этом сервере" }
+    public var stickers_sticker: String { "Стикер" }
+    public var stickers_tabEmoji: String { "Эмодзи" }
+    public var stickers_tabStickers: String { "Стикеры" }
+    public var stickers_viewPack: String { "Открыть набор" }
     public var tabs_inbox: String { "Входящие" }
     public var tabs_sessions: String { "Сессии" }
     public var tabs_settings: String { "Настройки" }
@@ -1132,6 +1167,12 @@ extension RussianText {
     public var native_automations_failure: String { "С ошибкой" }
     public var native_automations_canceled: String { "Отменена" }
     public var native_automations_restricted: String { "Видна не всем" }
+    public var native_automations_showCanvas: String { "Показать холст" }
+    public var native_automations_showChat: String { "Показать чат" }
+    public var native_automations_needsInput: String { "Нужен ваш ответ" }
+    public var native_automations_recenter: String { "Вернуться к автоматизации" }
+    public var native_automations_updateToSee: String { "Обновите Happy, чтобы это увидеть" }
+    public var native_automations_archived: String { "Эта автоматизация в архиве и не принимает сообщения." }
     public var native_automations_updatedJustNow: String { "Обновлено только что" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Обновлено \(TextNumber.format(count, "ru")) с назад"
@@ -6365,7 +6406,6 @@ extension RussianText {
     public var native_messaging_openMyHappy: String { "Открыть мой разговор с Happy" }
     public var native_messaging_noHappyYet: String { "Разговора с Happy пока нет" }
     public var native_messaging_noHappyYetBody: String { "Упомяните @happy здесь, чтобы спросить своего Happy. Его разговор откроется отсюда, когда он начнётся." }
-    public var native_messaging_originalMessage: String { "Исходное сообщение" }
     public var native_messaging_forYou: String { "вы" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6545,101 @@ extension RussianText {
     public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
     public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
     public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }
+    public var native_messaging_reply: String { "Ответить" }
+    public var native_messaging_forward: String { "Переслать" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "Ответ для: \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Отменить ответ" }
+    public var native_messaging_photo: String { "Фото" }
+    public var native_messaging_video: String { "Видео" }
+    public var native_messaging_card: String { "Карточка" }
+    public var native_messaging_deletedMessage: String { "Удалённое сообщение" }
+    public var native_messaging_earlierMessage: String { "Предыдущее сообщение" }
+    public var native_messaging_replyDeleted: String { "Сообщение, на которое вы отвечаете, удалено." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "Ответ для: \(name) – \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Переслано от: \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Переслано от: \(name) из #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Переслать…" }
+    public var native_messaging_searchChats: String { "Поиск чатов" }
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Пересылка от: \(name)"
+    }
+    public var native_messaging_cancelForward: String { "Отменить пересылку" }
+    public var native_messaging_messageDeleted: String { "Сообщение удалено." }
+    public var native_chatPicker_nothingFound: String { "Чаты не найдены" }
+    public var native_chatPicker_pinned: String { "Закреплённые" }
+    public var native_chatPicker_recent: String { "Недавние" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "Отправить…" }
+    public var native_share_openHappy: String { "Сначала откройте Happy" }
+    public var native_share_openHappyBody: String { "Откройте Happy, вернитесь сюда и нажмите «Повторить». То, чем вы делитесь, останется здесь." }
+    public var native_share_signIn: String { "Сначала войдите в Happy" }
+    public var native_share_signInBody: String { "Откройте Happy и войдите, затем вернитесь сюда и нажмите «Повторить»." }
+    public var native_share_unavailable: String { "Здесь нельзя поделиться" }
+    public var native_share_unavailableBody: String { "Агент недоступен. Проверьте подключение и повторите попытку." }
+    public var native_share_nothing: String { "Happy не может это открыть." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): фото может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): файл может быть не больше \(TextNumber.format(maxMb, "ru")) МБ"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): не удалось прочитать"
+    }
+    public var native_share_picture: String { "Изображение" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) слишком большое для отправки отсюда. Прикрепите его в Happy."
+    }
+    public var native_share_item: String { "Объект" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Не вошло: \(TextNumber.format(count, "ru")). В сообщении может быть не больше \(TextNumber.format(max, "ru")) вложений."
+    }
+    public var native_share_message: String { "Сообщение" }
+    public var native_share_unsupported: String { "Эта сессия не поддерживает такой тип или размер файла." }
+    public var native_share_failed: String { "Не отправлено. Проверьте подключение и повторите попытку." }
+    public var native_share_refused: String { "Не отправлено. Возможно, у вас больше нет доступа к этому чату." }
+    public var native_share_tryAgain: String { "Повторить" }
+    public func native_share_remove(name: String) -> String {
+        "Убрать \(name)"
+    }
+    public var native_shares_copyLink: String { "Скопировать ссылку" }
+    public var native_shares_access: String { "Люди с доступом…" }
+    public var native_shares_sendTo: String { "Отправить в…" }
+    public var native_shares_fileGoneTitle: String { "Не удаётся открыть файл" }
+    public var native_shares_fileGone: String { "Этого файла больше нет в хранилище, или у вас нет к нему доступа." }
+    public var native_happyCards_noAccess: String { "Нет доступа" }
+    public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }
+    public var native_happyCards_loading: String { "Загрузка…" }
+    public var native_happyCards_message: String { "Сообщение" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "В \(name)"
+    }
+    public var native_happyCards_file: String { "Файл" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Задача" }
+    public var native_happyCards_bot: String { "Бот" }
+    public var native_happyCards_subtask: String { "Подзадача" }
+    public var native_happyCards_conversation: String { "Разговор" }
+    public var native_happyCards_untitled: String { "Без названия" }
+    public var native_happyCards_working: String { "Работает" }
+    public var native_happyCards_artifact: String { "Артефакт" }
+    public var native_happyCards_person: String { "Человек" }
+    public var native_happyCards_you: String { "Вы" }
+    public var native_happyCards_directMessage: String { "Личное сообщение" }
+    public var native_happyCards_channel: String { "Канал" }
+    public var native_happyCards_vault: String { "Хранилище" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.russian(count, one: "\(TextNumber.format(count, "ru")) участник", few: "\(TextNumber.format(count, "ru")) участника", many: "\(TextNumber.format(count, "ru")) участников", other: "\(TextNumber.format(count, "ru")) участника")
+    }
 }

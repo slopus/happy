@@ -22,6 +22,7 @@ final class TeamsViewController: DirectoryPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "teams"
+        navigationItem.rightBarButtonItem = SettingsLinks.shareItem(.roles, title: Strings.Teams.title, session: session, from: self)
     }
 
     override func makeRows() -> [[SettingsRow]] {

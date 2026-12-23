@@ -65,6 +65,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 object ArtifactMenuTags {
+    const val SHARE = "artifact.menu.share"
     const val MORE = "artifact.more"
     const val RENAME = "artifact.menu.rename"
     const val PICTURE = "artifact.menu.picture"
@@ -246,11 +247,18 @@ internal fun ArtifactMenu(
                 }
             }
             if (shareLink != null) {
-                HappyMenuItem(
-                    stringResource(R.string.share_link_copy_artifact),
-                    onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
-                    modifier = Modifier.testTag(ArtifactMenuTags.LINK),
-                )
+                // Share: the Share menu (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
+                val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+                val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }
+                if (shareable != null) {
+                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                } else {
+                    HappyMenuItem(
+                        stringResource(R.string.share_link_copy_artifact),
+                        onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
+                        modifier = Modifier.testTag(ArtifactMenuTags.LINK),
+                    )
+                }
             }
             if (end != null) {
                 if (extra != null || shareLink != null || (writes && (renames || pictures))) HappyMenuDivider()

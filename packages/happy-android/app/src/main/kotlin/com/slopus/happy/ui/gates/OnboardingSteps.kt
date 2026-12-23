@@ -171,6 +171,21 @@ internal class Runner(private val scope: kotlinx.coroutines.CoroutineScope) {
             }
         }
     }
+
+    /** [act] behind the step: nothing waits on it, so the person can go on, or skip, meanwhile. */
+    fun behind(failed: String, act: suspend () -> Unit) {
+        problem = null
+        scope.launch {
+            try {
+                act()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never over what was started since.
+                if (running == null) problem = failed
+            }
+        }
+    }
 }
 
 @Composable
@@ -1039,14 +1054,10 @@ internal fun CardStep(actions: OnboardingActions, gateId: String = "paymentMetho
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect
-        runner.run(0, checkFailed) {
-            try {
-                host.sync()
-            } finally {
-                away = false
-                status = null
-            }
-        }
+        // Back from Stripe: its page can be opened again, or the step skipped, while the server is asked.
+        away = false
+        status = null
+        runner.behind(checkFailed) { host.sync() }
     }
     val add = {
         if (host == null) {
@@ -1204,14 +1215,10 @@ internal fun CreditStep(payment: OnboardingGate.Kind.Payment, actions: Onboardin
     LaunchedEffect(actions.done) { if (actions.done) actions.leave() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!away || host == null) return@LifecycleEventEffect
-        runner.run(0, checkFailed) {
-            try {
-                host.sync()
-            } finally {
-                away = false
-                status = null
-            }
-        }
+        // Back from Stripe: its page can be opened again, or the step skipped, while the server is asked.
+        away = false
+        status = null
+        runner.behind(checkFailed) { host.sync() }
     }
     val add = {
         if (host == null) {

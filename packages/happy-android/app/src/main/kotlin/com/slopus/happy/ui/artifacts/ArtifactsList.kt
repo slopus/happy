@@ -572,6 +572,14 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                         leading = { Icon(Ionicon.LinkOutline, MenuSpec.icon, colors.text) },
                         modifier = Modifier.testTag(ArtifactsTags.MENU_LINK),
                     )
+                    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+                    com.slopus.happy.ui.shares.ShareSheet.shareableOf(link, item.title)?.takeIf { sheet != null }?.let { shareable ->
+                        HappyMenuItem(
+                            stringResource(R.string.share_sheet_share),
+                            onClick = { menu = false; sheet?.open(shareable) },
+                            leading = { Icon(Ionicon.ShareOutline, MenuSpec.icon, colors.text) },
+                        )
+                    }
                 }
             }
         },

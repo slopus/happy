@@ -207,7 +207,7 @@ fun VaultFileScreen(session: AgentSession, surfaceId: String, itemId: String, ve
                 }
             }
             com.slopus.happy.ui.conversation.MediaExportButton(export, tag = VaultFileTags.SHARE)
-            MoreMenu { close -> VaultItemMenuItems(entry, actions, close, inTrash = state.location?.inTrash == true) }
+            MoreMenu { close -> VaultItemMenuItems(entry, actions, close, inTrash = state.location?.inTrash == true, path = state.location?.path?.trim('/')?.ifEmpty { null }) }
         }
     }
     val body = state.body

@@ -1166,7 +1166,7 @@ enum class Control(override val wire: String) : Wire {
     AboutPrivacy("about.privacy"), AboutEula("about.eula"), SettingAnalytics("setting.analytics"),
     SettingNotifications("setting.notifications"), SettingNotificationKind("setting.notification_kind"), SettingTheme("setting.theme"),
     SettingLanguage("setting.language"), SettingAnimatedAvatars("setting.animated_avatars"), SettingShimmerLowPower("setting.shimmer_low_power"),
-    SettingGroupToolCalls("setting.group_tool_calls"), SettingShowThinking("setting.show_thinking"), SettingHighlightSubtasks("setting.highlight_subtasks"),
+    SettingGroupToolCalls("setting.group_tool_calls"), SettingShowThinking("setting.show_thinking"), SettingAlwaysBubbles("setting.always_bubbles"), SettingHighlightSubtasks("setting.highlight_subtasks"),
     SettingHideProjects("setting.hide_projects"), SettingDictationOpensTask("setting.dictation_opens_task"), SettingMultilingualDictation("setting.multilingual_dictation"),
     SettingChatPages("setting.chat_pages"), SettingContextRing("setting.context_ring"), SettingSubtleSend("setting.subtle_send"),
     SettingVoice("setting.voice"), SettingDefaultModel("setting.default_model"), SettingDefaultEffort("setting.default_effort"),

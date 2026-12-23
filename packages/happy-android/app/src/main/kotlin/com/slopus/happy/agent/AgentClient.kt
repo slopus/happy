@@ -240,7 +240,7 @@ class AgentClient private constructor(
         observeAsk?.invoke("STREAM", path)
         onAsked()
         // Cloud sends a comment every 15 seconds. Leave ten seconds of jitter.
-        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = 25_000)
+        suspend fun open(token: String) = if (cloud) link.transport.stream(path, token, headers, silenceMillis = JournalReader.SILENCE_LIMIT)
             else link.transport.stream(path, token, headers)
         var stream = open(link.token)
         if (stream.status == 401 && link.renew != null) {
@@ -302,6 +302,7 @@ class AgentClient private constructor(
         search = capabilities?.get("search") == JsonPrimitive(true)
         messagePartials = capabilities?.get("messagePartials") == JsonPrimitive(true)
         features.value = ConversationFeatures.of(health)
+        healthReadState.value = true
     }
     private val blocked = MutableStateFlow(false)
 
@@ -318,6 +319,11 @@ class AgentClient private constructor(
     /** Health's `capabilities.messagePartials`: a streaming message's whole copy comes every 5 s. False until health is read. */
     @Volatile var messagePartials: Boolean = false
         private set
+
+    private val healthReadState = MutableStateFlow(false)
+
+    /** Health has been read since the app started, so [conversationFeatures] are the server's and not the defaults. */
+    val healthRead: StateFlow<Boolean> = healthReadState.asStateFlow()
 
     private val features = MutableStateFlow(ConversationFeatures())
 

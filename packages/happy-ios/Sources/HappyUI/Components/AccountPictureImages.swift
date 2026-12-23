@@ -38,25 +38,5 @@ enum AccountPictureImages {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return (picture: UIImage(cgImage: image) as AccountPictures.Picture, cost: image.bytesPerRow * image.height)
     }
-
-    /// ThumbHash's pixels as a picture (expo-image's placeholder).
-    static let placeholder: AccountPictures.Decode<String> = { base64 in
-        guard let decoded = ThumbHash.decode(base64: base64),
-              let provider = CGDataProvider(data: Data(decoded.rgba) as CFData),
-              let image = CGImage(
-                  width: decoded.width,
-                  height: decoded.height,
-                  bitsPerComponent: 8,
-                  bitsPerPixel: 32,
-                  bytesPerRow: decoded.width * 4,
-                  space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
-                  provider: provider,
-                  decode: nil,
-                  shouldInterpolate: true,
-                  intent: .defaultIntent
-              ) else { return nil }
-        return (picture: UIImage(cgImage: image) as AccountPictures.Picture, cost: decoded.rgba.count)
-    }
 }
 #endif

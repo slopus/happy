@@ -1122,4 +1122,34 @@
     <string name="cloud_invites_revoke_title">Unieważnić to zaproszenie?</string>
     <string name="cloud_invites_revoke_message">Zaproszenie dla %1$s straci ważność. Później możesz wysłać nowe zaproszenie.</string>
     <string name="cloud_invites_revoke_link_message">Ten link z zaproszeniem przestanie działać. Później możesz utworzyć nowy link.</string>
+
+    <string name="stickers_tab_emoji">Emoji</string>
+    <string name="stickers_tab_stickers">Naklejki</string>
+    <string name="stickers_open">Emoji i naklejki</string>
+    <string name="stickers_keyboard">Klawiatura</string>
+    <string name="stickers_search">Szukaj naklejek</string>
+    <string name="stickers_clear_search">Wyczyść wyszukiwanie</string>
+    <string name="stickers_recent">Ostatnio używane</string>
+    <string name="stickers_server_recent">Używane na tym serwerze</string>
+    <string name="stickers_no_results">Nie znaleziono naklejek</string>
+    <string name="stickers_assistant">%1$s tworzy i dodaje naklejki</string>
+    <string name="stickers_load_failed">Nie udało się wczytać naklejek</string>
+    <string name="stickers_sticker">Naklejka</string>
+    <string name="stickers_described">Naklejka, %1$s</string>
+    <string name="stickers_excerpt">🎉 Naklejka</string>
+    <string name="stickers_view_pack">Pokaż pakiet</string>
+    <string name="stickers_pack">Pakiet naklejek</string>
+    <string name="stickers_pack_author">Autor: %1$s</string>
+    <string name="stickers_pack_unavailable">Ten pakiet naklejek nie jest już dostępny</string>
+    <string name="stickers_gone">Ta naklejka nie jest już dostępna</string>
+    <string name="stickers_backspace">Usuń znak</string>
+    <string name="stickers_emoji_people">Buźki i ludzie</string>
+    <string name="stickers_emoji_nature">Zwierzęta i przyroda</string>
+    <string name="stickers_emoji_food">Jedzenie i napoje</string>
+    <string name="stickers_emoji_travel">Podróże i miejsca</string>
+    <string name="stickers_emoji_activities">Aktywności</string>
+    <string name="stickers_emoji_objects">Przedmioty</string>
+    <string name="stickers_emoji_symbols">Symbole</string>
+    <string name="stickers_emoji_flags">Flagi</string>
+    <string name="stickers_offers">Naklejki do tego emoji</string>
 </resources>

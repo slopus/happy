@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
+import kotlinx.coroutines.flow.collectLatest
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.autocomplete.AutocompleteServices
@@ -137,6 +138,9 @@ class ComposerCursor {
 
     data class Placement(val text: String, val selection: TextRange)
 }
+
+/** What the composers under it offer besides people ([com.slopus.happy.agent.AgentSession.mentionPlaces]); null offers nothing more. */
+val LocalMentionPlaces = staticCompositionLocalOf<com.slopus.happy.autocomplete.MentionSource?> { null }
 
 /** The open chat's suggestions; null (no list) outside a session. */
 val LocalSuggestionSource = staticCompositionLocalOf<SuggestionSource?> { null }
@@ -246,7 +250,11 @@ fun rememberComposerAutocomplete(
     state.query = query
     if (state.dismissed != null && state.dismissed != query) state.dismissed = null
     LaunchedEffect(source, query) {
-        if (source != null && query != null) state.list = state.list.replaced(source.suggestions(query))
+        if (source == null || query == null) return@LaunchedEffect
+        // What loads while the list shows (the reader's tasks, artifacts, Spaces, channels) comes into it.
+        val updates = source.updates
+        if (updates == null) state.list = state.list.replaced(source.suggestions(query))
+        else updates.collectLatest { state.list = state.list.replaced(source.suggestions(query)) }
     }
     return state
 }
@@ -340,6 +348,11 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     is Suggestion.Person -> PersonSuggestion(suggestion)
                     Suggestion.Happy -> HappySuggestion()
                     Suggestion.Channel -> ChannelSuggestion()
+                    is Suggestion.SurfacePlace -> SurfaceSuggestion(suggestion.surface)
+                    is Suggestion.AgentPlace -> AgentSuggestion(suggestion.agent)
+                    is Suggestion.ArtifactPlace -> ArtifactSuggestion(suggestion.artifact)
+                    is Suggestion.SpacePlace -> SpaceSuggestion(suggestion.space)
+                    is Suggestion.ChannelReference -> ChannelReferenceSuggestion(suggestion.channel)
                 }
             }
         }
@@ -546,6 +559,127 @@ private fun RowScope.ChannelSuggestion() {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.weight(1f).testTag(AutocompleteTags.LABEL),
     )
+}
+
+/** The 32 circle a place's row opens with, 12 before its name, on surfaceHigh. */
+@Composable
+private fun PlaceMark(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(end = AutocompleteSpec.iconGap)
+            .testTag(AutocompleteTags.ICON)
+            .requiredSize(AutocompleteSpec.iconCircle)
+            .clip(CircleShape)
+            .background(HappyTheme.colors.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+/** A place's name (14 semibold, one line), then what it is (12 secondary), 8 after, where it says. */
+@Composable
+private fun RowScope.PlaceWords(name: String, detail: String?) {
+    val colors = HappyTheme.colors
+    Text(
+        name,
+        style = AutocompleteSpec.command,
+        color = colors.text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+    )
+    detail?.let {
+        Text(
+            it,
+            style = AutocompleteSpec.label,
+            color = colors.textSecondary,
+            maxLines = 1,
+            modifier = Modifier.padding(start = AutocompleteSpec.labelGap).testTag(AutocompleteTags.LABEL),
+        )
+    }
+}
+
+/** One of the reader's Surfaces, as `@` offers it (desktop's mention list): a folder for a vault, else layers, 18 in the circle; its name, and "Vault" for one. */
+@Composable
+private fun RowScope.SurfaceSuggestion(surface: com.slopus.happy.autocomplete.MentionSurface) {
+    val vault = surface.type == com.slopus.happy.agent.SurfaceType.VAULT
+    PlaceMark { Icon(if (vault) Ionicon.FolderOutline else Ionicon.LayersOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
+    PlaceWords(surface.name, if (vault) stringResource(R.string.vaults_kind) else null)
+}
+
+/**
+ * One of the reader's bots, tasks or project chats, as `@` offers it: its
+ * picture where it has one, else its kind's glyph in the circle; its name,
+ * then its project for a project chat, else "Bot" or "Task".
+ */
+@Composable
+private fun RowScope.AgentSuggestion(agent: com.slopus.happy.autocomplete.MentionAgent) {
+    val colors = HappyTheme.colors
+    PlaceMark {
+        when {
+            agent.happy -> com.slopus.happy.ui.connection.ChiefOfStaffMark(AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+            agent.picture != null -> AgentPicture(agent.picture, agent.thumbhash, AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+            else -> Icon(
+                when (agent.kind) {
+                    com.slopus.happy.agent.ConversationKind.Bot -> Ionicon.SparklesOutline
+                    com.slopus.happy.agent.ConversationKind.Task -> Ionicon.CheckboxOutline
+                    else -> Ionicon.ChatbubblesOutline
+                },
+                AutocompleteSpec.icon,
+                colors.textSecondary,
+            )
+        }
+    }
+    PlaceWords(
+        agent.name,
+        agent.detail ?: if (agent.automaton) stringResource(R.string.search_kind_automaton) else when (agent.kind) {
+            com.slopus.happy.agent.ConversationKind.Bot -> stringResource(R.string.new_work_bot)
+            com.slopus.happy.agent.ConversationKind.Task -> stringResource(R.string.new_work_task)
+            else -> stringResource(R.string.home_dock_picker_project)
+        },
+    )
+}
+
+/** One of the reader's artifacts, as `@` offers it: its kind's glyph in the circle, its title, then "Artifact". */
+@Composable
+private fun RowScope.ArtifactSuggestion(artifact: com.slopus.happy.autocomplete.MentionArtifact) {
+    PlaceMark {
+        Icon(
+            when (artifact.type) {
+                "image", "image_series" -> Ionicon.ImageOutline
+                "video" -> Ionicon.FilmOutline
+                "html", "gen_ui" -> Ionicon.BrowsersOutline
+                "model" -> Ionicon.CubeOutline
+                else -> Ionicon.DocumentTextOutline
+            },
+            AutocompleteSpec.icon,
+            HappyTheme.colors.textSecondary,
+        )
+    }
+    PlaceWords(artifact.title, stringResource(R.string.agent_search_kind_artifact))
+}
+
+/** One of the reader's Spaces, as `@` offers it: its own picture where it has one, else the apps glyph; its title, then "Space". */
+@Composable
+private fun RowScope.SpaceSuggestion(space: com.slopus.happy.autocomplete.MentionSpace) {
+    PlaceMark {
+        val icon = space.icon
+        if (icon != null) AgentPicture(icon.path, icon.thumbhash, AutocompleteSpec.iconCircle, AutocompleteSpec.iconCircle / 2)
+        else Icon(Ionicon.AppsOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary)
+    }
+    PlaceWords(space.title, stringResource(R.string.spaces_space))
+}
+
+/** A channel, as `#` offers it: "#" (a lock for a private one) in the circle, then "#name"; "Private" for a private one. */
+@Composable
+private fun RowScope.ChannelReferenceSuggestion(channel: com.slopus.happy.autocomplete.MentionChannel) {
+    val colors = HappyTheme.colors
+    PlaceMark {
+        if (channel.private) Icon(Ionicon.LockClosedOutline, AutocompleteSpec.icon, colors.textSecondary)
+        else Text("#", style = AutocompleteSpec.command, color = colors.textSecondary) // i18n-ignore: the channel sign
+    }
+    PlaceWords("#${channel.name.removePrefix("#")}", if (channel.private) stringResource(R.string.messaging_private) else null)
 }
 
 /**

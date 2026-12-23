@@ -128,6 +128,7 @@
                 <data android:pathPrefix="/surfaces/" />
                 <data android:pathPrefix="/users/" />
                 <data android:pathPrefix="/spaces/" />
+                <data android:pathPrefix="/channels/" />
                 <!-- A server's own invite link, https://<name>.WEB/join#<token>: an invite (CloudInviteLink.of), never a share link. -->
                 <data android:path="/join" />
             </intent-filter>
@@ -136,6 +137,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="happybases.com" android:pathPrefix="/servers/" />
+            </intent-filter>
+            <!-- What other apps share (share/): pictures, videos, text, links and any file, one or many. All of it is
+                 untrusted input; ShareIntents and SharedReader say what is taken. */* holds every type of its own. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
         <!-- The launcher entry. The React Native app's was com.ex3ndr.happy.MainActivity, and
@@ -149,6 +158,8 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The system reads the share targets off the launcher's own entry. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <!-- Our QR scanner (ui/connect/QrScanner.kt): a full-screen camera, started for a result. -->
         <activity

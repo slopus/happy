@@ -21,13 +21,17 @@ public actor ServerAuthorization {
     private let now: @Sendable () -> Date
     private var observers: [UUID: @Sendable (State) -> Void] = [:]
     private let ended: @Sendable () -> Void
+    private let accessChanged: @Sendable (OAuthAccess?) -> Void
     /// How long before expiry a token is replaced.
     static let margin: TimeInterval = 60
 
-    /// `ended` is called whenever the server comes to need signing in again.
+    /// `ended` is called whenever the server comes to need signing in again;
+    /// `accessChanged` with each access token as it comes, and nil as it is
+    /// refused or the sign-in ends, in that order.
     public init(grant: OAuthGrant, access: OAuthAccess? = nil, tokens: OAuthTokenClient = OAuthTokenClient(), now: @escaping @Sendable () -> Date = Date.init,
-                ended: @escaping @Sendable () -> Void = {}, save: @escaping @Sendable (OAuthGrant) async throws -> Void) {
-        self.grant = grant; self.access = access; self.tokens = tokens; self.now = now; self.ended = ended; self.save = save
+                ended: @escaping @Sendable () -> Void = {}, accessChanged: @escaping @Sendable (OAuthAccess?) -> Void = { _ in }, save: @escaping @Sendable (OAuthGrant) async throws -> Void) {
+        self.grant = grant; self.access = access; self.tokens = tokens; self.now = now; self.ended = ended; self.accessChanged = accessChanged; self.save = save
+        if let access { accessChanged(access) }
     }
 
     public func observe(_ callback: @escaping @Sendable (State) -> Void) -> UUID {
@@ -60,6 +64,7 @@ public actor ServerAuthorization {
         if let access, access.token != token { return .token(access.token) }
         // The refused token is no use to anyone else either.
         access = nil
+        accessChanged(nil)
         do { return .token(try await refresh().token) }
         catch { return state == .signedIn ? .failed(error) : .signIn }
     }
@@ -70,6 +75,7 @@ public actor ServerAuthorization {
         guard state == .signedIn else { return }
         refreshing?.cancel(); refreshing = nil
         access = nil
+        accessChanged(nil)
         set(.needsSignIn)
     }
 
@@ -77,6 +83,7 @@ public actor ServerAuthorization {
     public func replace(access: OAuthAccess, grant: OAuthGrant) {
         refreshing?.cancel(); refreshing = nil
         self.access = access; self.grant = grant
+        accessChanged(access)
         set(.signedIn)
     }
 
@@ -109,6 +116,8 @@ public actor ServerAuthorization {
     private func adopt(_ value: OAuthAccess, _ next: OAuthGrant, from previous: OAuthGrant) async throws {
         guard grant == previous else { throw CancellationError() }
         access = value
+        // One that lands after the sign-in ended is nobody's.
+        if state == .signedIn { accessChanged(value) }
         guard next != grant else { return }
         grant = next
         // A rotated refresh token that isn't saved is lost at the next

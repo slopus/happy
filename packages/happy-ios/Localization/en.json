@@ -18,6 +18,30 @@
   "native.automations.failure": "Failed",
   "native.automations.canceled": "Canceled",
   "native.automations.restricted": "Only some people can see it",
+  "native.automations.showCanvas": {
+    "t": "Show canvas",
+    "note": "VoiceOver label of the header button that switches an automation’s chat to its canvas (a board of cards)."
+  },
+  "native.automations.showChat": {
+    "t": "Show chat",
+    "note": "VoiceOver label of the header button that switches back to the automation’s chat."
+  },
+  "native.automations.needsInput": {
+    "t": "Needs your input",
+    "note": "VoiceOver value of the canvas button, and of a card on the canvas, while a form there waits for the person."
+  },
+  "native.automations.recenter": {
+    "t": "Center on the automation",
+    "note": "VoiceOver label of the button that moves the canvas back to the automation’s own card."
+  },
+  "native.automations.updateToSee": {
+    "t": "Update Happy to see this",
+    "note": "On a canvas card of a kind this version of the app doesn’t know."
+  },
+  "native.automations.archived": {
+    "t": "This automation is archived, so it takes no messages.",
+    "note": "In the composer’s place in an archived automation’s chat."
+  },
   "native.automations.updatedJustNow": "Updated just now",
   "native.automations.updatedSeconds": {
     "t": "Updated ${count}s ago",
@@ -9161,10 +9185,6 @@
     "t": "Mention @happy here to ask your Happy. Its conversation opens from here once it has started.",
     "note": "Keep @happy exactly as written (what the person types). Happy is the agent's name."
   },
-  "native.messaging.originalMessage": {
-    "t": "Original message",
-    "note": "A reply's quote when the message it answers isn't loaded."
-  },
   "native.messaging.forYou": {
     "t": "you",
     "note": "Lower case. Stands in for the reader's own name in “for ${name}” and in “Happy (for ${names}) is thinking…”: whom a Happy agent works for."
@@ -9615,5 +9635,220 @@
   "native.computerHandoff.continue": "Continue on desktop",
   "native.computerHandoff.screenTitle": "Continue on your computer",
   "native.computerHandoff.waitingTitle": "Continuing on your computer",
-  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done."
+  "native.computerHandoff.waitingBody": "Finish setup on your computer. This screen moves on by itself once it's done.",
+  "native.messaging.reply": {
+    "t": "Reply",
+    "note": "Message menu action, a verb: answer this message, quoting it."
+  },
+  "native.messaging.forward": {
+    "t": "Forward",
+    "note": "A verb: the message menu action that sends a copy of a message to other chats, and the button that does it."
+  },
+  "native.messaging.replyingTo": {
+    "t": "Replying to ${name}",
+    "note": "Over the message field while a reply is written. name is a person's name, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any name in its base form."
+  },
+  "native.messaging.cancelReply": {
+    "t": "Cancel reply",
+    "note": "VoiceOver label of the button that closes the “Replying to” bar."
+  },
+  "native.messaging.photo": {
+    "t": "Photo",
+    "note": "Stands in for the words of a message that is only a photo, where one line of it is quoted."
+  },
+  "native.messaging.video": {
+    "t": "Video",
+    "note": "Stands in for the words of a message that is only a video, where one line of it is quoted."
+  },
+  "native.messaging.card": {
+    "t": "Card",
+    "note": "Stands in for the words of an agent’s message that is only a card (an artifact, a Space or an interactive card), where one line of it is quoted."
+  },
+  "native.messaging.deletedMessage": {
+    "t": "Deleted message",
+    "note": "A reply’s quote when the message it answers was deleted."
+  },
+  "native.messaging.earlierMessage": {
+    "t": "Earlier message",
+    "note": "A reply's quote when the message it answers isn't loaded."
+  },
+  "native.messaging.replyDeleted": {
+    "t": "The message you’re replying to was deleted.",
+    "note": "Alert: the reply was not sent and stays in the chat."
+  },
+  "native.messaging.inReplyTo": {
+    "t": "In reply to ${name}: ${words}",
+    "note": "VoiceOver, before a reply’s own words. name is a person’s name; words is one line of the message it answers."
+  },
+  "native.messaging.forwardedFrom": {
+    "t": "Forwarded from ${name}",
+    "note": "Over a forwarded message. name is a person's name, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any name in its base form."
+  },
+  "native.messaging.forwardedFromIn": {
+    "t": "Forwarded from ${name} in #${channel}",
+    "note": "Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected."
+  },
+  "native.messaging.forwardTo": {
+    "t": "Forward to…",
+    "note": "Title of the sheet that picks the chat a message is forwarded to."
+  },
+  "native.messaging.searchChats": {
+    "t": "Search chats",
+    "note": "Search field placeholder: channels and direct messages."
+  },
+  "native.messaging.forwardingFrom": {
+    "t": "Forwarding from ${name}",
+    "note": "Over the message field while a message waits to be forwarded. name is who wrote it, or “Happy (for Olga)”. Names can't be inflected; choose a wording that works with any name in its base form."
+  },
+  "native.messaging.cancelForward": {
+    "t": "Cancel forward",
+    "note": "VoiceOver label of the button that closes the “Forwarding from” bar."
+  },
+  "native.messaging.messageDeleted": {
+    "t": "The message was deleted.",
+    "note": "Said when a message to be forwarded was deleted by its author meanwhile."
+  },
+  "native.chatPicker.nothingFound": {
+    "t": "No chats found",
+    "note": "In the sheet that picks a chat, when the search finds nothing."
+  },
+  "native.chatPicker.pinned": {
+    "t": "Pinned",
+    "note": "Heading over the pinned chats, in the sheet that picks a chat."
+  },
+  "native.chatPicker.recent": {
+    "t": "Recent",
+    "note": "Heading over the recent chats, in the sheet that picks a chat."
+  },
+  "native.chatPicker.line": {
+    "t": "${name}: ${words}",
+    "note": "A chat's last message on one line: who wrote it (a first name, “You” or “Happy”) and its words. Only the punctuation between them is the language's."
+  },
+  "native.share.sendTo": {
+    "t": "Send to…",
+    "note": "Title of the sheet, shown over another app, that picks the Happy chat to send what was shared to."
+  },
+  "native.share.openHappy": {
+    "t": "Open Happy first",
+    "note": "Title, in the share sheet over another app, when Happy has to be opened before it can send. Happy is the app's name."
+  },
+  "native.share.openHappyBody": {
+    "t": "Open Happy, then come back here and tap Try again. What you’re sharing stays here.",
+    "note": "Under “Open Happy first”. “Try again” is the button under it."
+  },
+  "native.share.signIn": {
+    "t": "Sign in to Happy first",
+    "note": "Title, in the share sheet over another app, when nobody is signed in to Happy."
+  },
+  "native.share.signInBody": {
+    "t": "Open Happy and sign in, then come back here and tap Try again.",
+    "note": "Under “Sign in to Happy first”. “Try again” is the button under it."
+  },
+  "native.share.unavailable": {
+    "t": "Sharing isn’t available here",
+    "note": "Title, in the share sheet over another app, for a connection it can't send to."
+  },
+  "native.share.unavailableBody": {
+    "t": "This agent is unreachable. Check the connection and try again.",
+    "note": "A paired agent cannot be reached from the share sheet."
+  },
+  "native.share.nothing": {
+    "t": "Happy can’t open this.",
+    "note": "Said when nothing of what another app shared can be sent."
+  },
+  "native.share.photoTooLarge": {
+    "params": {
+      "maxMb": "Int"
+    },
+    "t": "${name}: photos can be at most ${maxMb} MB",
+    "note": "A shared photo that was left out of the message, and why. name is its file name."
+  },
+  "native.share.fileTooLarge": {
+    "params": {
+      "maxMb": "Int"
+    },
+    "t": "${name}: files can be at most ${maxMb} MB",
+    "note": "A shared file or video that was left out of the message, and why. name is its file name."
+  },
+  "native.share.unreadable": {
+    "t": "${name}: couldn’t be read",
+    "note": "Something shared that was left out of the message, and why. name is its file name, or “Item”."
+  },
+  "native.share.picture": {
+    "t": "Picture",
+    "note": "A picture with no file name, in a share sheet error."
+  },
+  "native.share.pictureTooLarge": {
+    "t": "${name} is too large to share from here. Attach it in Happy instead.",
+    "note": "A picture over the extension pixel limit. name is the file name or Picture."
+  },
+  "native.share.item": {
+    "t": "Item",
+    "note": "Stands for the file name of something shared that came without one, before “: couldn’t be read”."
+  },
+  "native.share.leftOut": {
+    "params": {
+      "count": "Int",
+      "max": "Int"
+    },
+    "t": "Left out: ${count}. A message takes ${max} attachments at most.",
+    "note": "In the share sheet: how many shared things aren't in the message, and why. max is always 10; count is any number."
+  },
+  "native.share.message": {
+    "t": "Message",
+    "note": "Placeholder of the message field in the share sheet."
+  },
+  "native.share.unsupported": {
+    "t": "This session doesn’t support this file type or size.",
+    "note": "After a file name in the share sheet for a Happy CLI session."
+  },
+  "native.share.failed": {
+    "t": "Not sent. Check your connection and try again.",
+    "note": "In the share sheet, when the message couldn't be sent."
+  },
+  "native.share.refused": {
+    "t": "Not sent. You may no longer have access to this chat.",
+    "note": "In the share sheet, when the server refused the message."
+  },
+  "native.share.tryAgain": {
+    "t": "Try again",
+    "note": "Button in the share sheet; other sentences there name it."
+  },
+  "native.share.remove": {
+    "t": "Remove ${name}",
+    "note": "VoiceOver label of the button that takes an attachment out of the message. name is its file name."
+  },
+  "native.shares.copyLink": "Copy link",
+  "native.shares.access": "People with Access…",
+  "native.shares.sendTo": "Send to…",
+  "native.shares.fileGoneTitle": "Can’t Open File",
+  "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
+  "native.happyCards.noAccess": "No access",
+  "native.happyCards.noAccessDetail": "You don’t have access to this.",
+  "native.happyCards.loading": "Loading…",
+  "native.happyCards.message": "Message",
+  "native.happyCards.messageIn": "In ${name}",
+  "native.happyCards.file": "File",
+  "native.happyCards.space": "Space",
+  "native.happyCards.task": "Task",
+  "native.happyCards.bot": "Bot",
+  "native.happyCards.subtask": "Subtask",
+  "native.happyCards.conversation": "Conversation",
+  "native.happyCards.untitled": "Untitled",
+  "native.happyCards.working": "Working",
+  "native.happyCards.artifact": "Artifact",
+  "native.happyCards.person": "Person",
+  "native.happyCards.you": "You",
+  "native.happyCards.directMessage": "Direct message",
+  "native.happyCards.channel": "Channel",
+  "native.happyCards.vault": "Vault",
+  "native.happyCards.surface": "Happy",
+  "native.happyCards.members": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "${count} member",
+    "other": "${count} members"
+  }
 }

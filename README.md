@@ -64,6 +64,22 @@ happy claude
 happy codex
 ```
 
+### Rebuild after a pull
+
+This repository uses [pnpm](https://pnpm.io). After pulling new commits, install
+the dependencies and rebuild the CLI from the repository root:
+
+```sh
+git pull
+pnpm install --frozen-lockfile --filter "./packages/happy-cli..."
+pnpm --filter happy build
+```
+
+Then run the build with `node packages/happy-cli/bin/happy.mjs`. A `happy`
+command installed from npm stays as it is.
+
+### Packages
+
 - [happy-ios](packages/happy-ios): native Swift/UIKit iOS app
 - [happy-android](packages/happy-android): native Kotlin/Jetpack Compose Android app
 - [happy-i18n](packages/happy-i18n): shared JSON translations

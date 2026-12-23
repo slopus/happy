@@ -115,7 +115,12 @@ fun NavGraphBuilder.filesRoutes(graph: AppGraph, nav: NavHostController) {
     }
     page<WorkspaceFileRoute> { entry ->
         val route = entry.toRoute<WorkspaceFileRoute>()
-        WorkspaceFileEntry(graph, route, onBack = { nav.popBackStack() })
+        // The file's link (`agents|workspaces/<id>/files/<path>`), at its line where it opened at one.
+        val target = route.agentId?.let(com.slopus.happy.agent.HappyLink.Target::Agent) ?: route.workspaceId?.let(com.slopus.happy.agent.HappyLink.Target::Workspace)
+        val share = target?.let { com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.File(it, route.path.trimStart('/'), route.line?.let { line -> line..line }), route.path.substringAfterLast('/')) }
+        com.slopus.happy.ui.shares.ProvidePageShare(share) {
+            WorkspaceFileEntry(graph, route, onBack = { nav.popBackStack() })
+        }
     }
     page<TextSelectionRoute> { entry ->
         val route = entry.toRoute<TextSelectionRoute>()

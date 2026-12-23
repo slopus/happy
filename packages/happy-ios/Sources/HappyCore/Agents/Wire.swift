@@ -171,6 +171,12 @@ extension AgentWire {
             /// `formRef`): the tray over the composer; missing is none, and
             /// the inline cards stay as they are.
             public var genuiForms: Bool?
+            /// Stickers (`/v0/stickers`, `sticker` blocks); missing is none.
+            public var stickers: Bool?
+            /// Links to the server's own things (and `happy://` links) are
+            /// previewed for the reader (`kind: "happy"`); missing is none,
+            /// and the phone fills their cards from what it holds.
+            public var happyLinkPreviews: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -471,9 +477,13 @@ extension AgentWire {
         public var thumbhash: String?
         public var scale: Double?
         public var source: Source?
+        /// An image that moves; absent for a still one.
+        public var animated: Bool?
+        /// What makes the image a sticker (`isSticker`).
+        public var sticker: StickerMark?
 
         public init(kind: String, name: String, mimeType: String, size: Double? = nil, width: Double? = nil, height: Double? = nil, thumbhash: String? = nil,
-                    scale: Double? = nil, source: Source? = nil) {
+                    scale: Double? = nil, source: Source? = nil, animated: Bool? = nil, sticker: StickerMark? = nil) {
             self.kind = kind
             self.name = name
             self.mimeType = mimeType
@@ -483,6 +493,8 @@ extension AgentWire {
             self.thumbhash = thumbhash
             self.scale = scale
             self.source = source
+            self.animated = animated
+            self.sticker = sticker
         }
     }
 
@@ -1012,6 +1024,9 @@ extension AgentWire {
         /// The person's answer to a non-blocking Gen UI form, on the
         /// message the agent hears it in.
         public var genUiForm: GenUIFormAnswer?
+        /// The channel message a person forwarded here, which the message's
+        /// first blocks hold.
+        public var forwarded: ForwardedMessage?
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -1021,7 +1036,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -1034,6 +1049,28 @@ extension AgentWire {
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
             genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
+            forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
+        }
+    }
+
+    /// A Happy Messaging message forwarded into an agent's conversation
+    /// (`metadata.forwarded`): whose it is, its words, and how many of the
+    /// message's first blocks hold it. Of those only the files are shown;
+    /// their text is the server's to the model.
+    public struct ForwardedMessage: Equatable, Sendable, Codable {
+        public var from: MessagingWire.Message.ForwardedFrom { boxed.value }
+        private var boxed: Boxed<MessagingWire.Message.ForwardedFrom>
+        public var text: String
+        public var blocks: Int
+
+        private enum CodingKeys: String, CodingKey {
+            case boxed = "from", text, blocks
+        }
+
+        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int) {
+            boxed = .value(from)
+            self.text = text
+            self.blocks = blocks
         }
     }
 
@@ -1143,6 +1180,8 @@ extension AgentWire {
         public var hasMoreBefore: Bool?
         public var hasMoreAfter: Bool?
         public var anchorPending: Bool?
+        /// The previews of the page's links, as the server wrote them.
+        public var linkPreviews: [JSONValue]?
     }
 
     /// One version of an artifact (`GET /v0/artifacts/:id/versions/:number`).

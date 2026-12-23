@@ -138,6 +138,7 @@ final class ComposerKeyboardProbe: NSObject {
             "markedRange": marked as Any? ?? NSNull(), "selectionSeeded": seededSelection,
             "window": rect(window.bounds), "safeArea": [Double(window.safeAreaInsets.top), Double(window.safeAreaInsets.left), Double(window.safeAreaInsets.bottom), Double(window.safeAreaInsets.right)],
             "editorFrame": rect(editor.convert(editor.bounds, to: window)),
+            "primaryFrame": card.map { rect($0.primaryControl.convert($0.primaryControl.bounds, to: window)) } ?? [],
             "cardFrame": card.map { rect($0.convert($0.bounds, to: window)) } ?? [],
             "keyboardFrame": rect(keyboard), "keyboardGuide": rect(window.keyboardLayoutGuide.layoutFrame),
             "keyboardVisible": keyboardVisible, "panels": panels,

@@ -101,6 +101,8 @@ class KnowledgeScreensTest {
         rule.setHappyContent { HandbookPageScreen("Releasing", Live.Ready(text, fresh = true), emptyMap(), onBack = {}) }
         rule.node(HandbookTags.DRAFT).assertIsDisplayed()
         rule.onNodeWithText("This page isn’t applied yet. This is its draft.").assertIsDisplayed()
+        // The page's Markdown is parsed off the main thread: its body is empty until that lands.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Ship it.", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.node(HandbookTags.BODY).assertIsDisplayed()
     }
 

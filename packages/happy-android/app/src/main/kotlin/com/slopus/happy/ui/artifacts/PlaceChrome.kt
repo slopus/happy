@@ -90,7 +90,11 @@ internal fun PlaceScaffold(
                         }
                     }
                 },
-                actions = actions,
+                actions = {
+                    // The place's own Share, where its page says what it is (a Surface, a vault's file).
+                    com.slopus.happy.ui.shares.LocalPageShare.current?.let { com.slopus.happy.ui.shares.ShareButton(it) }
+                    actions()
+                },
             )
         },
     ) {

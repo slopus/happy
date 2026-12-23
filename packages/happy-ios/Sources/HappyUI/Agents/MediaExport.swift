@@ -91,10 +91,21 @@ enum MediaExport {
         host: UIViewController,
         source: UIView,
         rect: CGRect,
-        file: @escaping @MainActor () async -> URL?
+        file: @escaping @MainActor () async -> URL?,
+        share: ((_ shareFile: @escaping @MainActor () -> Void) -> UIAlertAction)? = nil
     ) -> UIAlertController {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
-        for action in offered {
+        func run(_ action: MediaExportAction) {
+            Task { @MainActor [weak host, weak source] in
+                let url = await file()
+                guard let host, let source else { return }
+                guard let url else { return failed(Strings.MediaExport.readFailed, from: host) }
+                await perform(action, url: url, host: host, source: source, rect: rect)
+            }
+        }
+        // Share first: the message's Share menu, whose Share… is the file's.
+        if let share, offered.contains(.share) { sheet.addAction(share { run(.share) }) }
+        for action in offered where share == nil || action != .share {
             sheet.addAction(UIAlertAction(title: Self.title(action), style: .default) { [weak host, weak source] _ in
                 Task { @MainActor in
                     let url = await file()

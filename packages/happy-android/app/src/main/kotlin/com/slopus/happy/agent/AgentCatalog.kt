@@ -75,6 +75,10 @@ data class AgentCatalog(
         chiefOfStaff?.name?.takeIf { it.isNotBlank() }
             ?: bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }?.string("name")?.takeIf { it.isNotBlank() }
 
+    /** The Chief of Staff's bot, where [agentId] is its conversation. */
+    fun chiefOfStaff(agentId: String): JsonObject? =
+        bots.values.firstOrNull { it.string("systemKey") == "chief_of_staff" && !it.isArchived() && (it["agent"] as? JsonObject)?.string("id") == agentId }
+
     /** [chiefOfStaff] renamed by its bot's `bot.updated` ([data]) with `changes.name`, unless an as new or newer version is held. */
     private fun withChiefOfStaffUpdate(data: JsonObject): AgentCatalog {
         val chief = chiefOfStaff ?: return this
@@ -252,6 +256,17 @@ data class AgentCatalog(
 
     /** The task whose agent is [agentId]; null for none here. */
     fun taskOf(agentId: String): JsonObject? = tasks.values.firstOrNull { (it["agent"] as? JsonObject)?.string("id") == agentId }
+
+    /**
+     * Whether [agentId] is known here for the agent of a project, workspace, bot or task, or for one under another
+     * agent. An automaton's own agent, which nothing here owns, never is.
+     */
+    fun hasOwner(agentId: String): Boolean {
+        fun owns(owner: JsonObject) = (owner["agent"] as? JsonObject)?.string("id") == agentId ||
+            (owner["agents"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.string("id") == agentId }
+        return agents[agentId]?.string("parentAgentId") != null ||
+            tasks.values.any(::owns) || bots.values.any(::owns) || workspaces.values.any(::owns) || projects.values.any(::owns)
+    }
 
     /** Whether [task] is private (`private: true`): its owner's alone, for good. */
     fun isPrivate(task: JsonObject?): Boolean = (task?.get("private") as? JsonPrimitive)?.content == "true"

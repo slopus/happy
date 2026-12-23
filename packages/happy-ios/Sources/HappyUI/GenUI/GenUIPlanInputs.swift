@@ -336,10 +336,12 @@ final class GenUIInputElement: GenUIElement {
 final class GenUIFormFrameElement: GenUIElement {
     private let card: GenUIElement
     private let line: CGFloat
+    private let inset: CGFloat
     private let environment: TextEnvironment?
 
-    init(card: GenUIElement, context: GenUIPlanContext) {
+    init(card: GenUIElement, context: GenUIPlanContext, inset: CGFloat = 0) {
         self.card = card
+        self.inset = inset
         environment = context.environment
         line = GenUIFormText.line(GenUIFormText.note, context.environment)
         super.init(key: "#form")
@@ -352,7 +354,7 @@ final class GenUIFormFrameElement: GenUIElement {
     override func place(_ frame: CGRect, below: CGFloat) -> GenUIPlaced {
         let cardHeight = card.measure(frame.width).height
         let placed = card.place(CGRect(x: 0, y: 0, width: frame.width, height: cardHeight), below: 0)
-        let status = GenUIPlaced(key: "#form.status", frame: CGRect(x: 0, y: cardHeight + GenUIFormMetrics.statusGap, width: frame.width, height: line), mark: .formStatus(environment))
+        let status = GenUIPlaced(key: "#form.status", frame: CGRect(x: inset, y: cardHeight + GenUIFormMetrics.statusGap, width: max(0, frame.width - inset * 2), height: line), mark: .formStatus(environment))
         return GenUIPlaced(key: key, frame: frame, mark: .group, children: [placed, status])
     }
 }

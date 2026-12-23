@@ -477,6 +477,10 @@ public final class AppCoordinator {
         if case .message(let message) = target.link.target, let top = shell.topViewController {
             return top.openMessage(message, rows: session.snapshot.allRows, session: session)
         }
+        // A vault's file or folder, from its shared link.
+        if case .file(let file) = target.link.target, case .surface(let vault) = file.target, let top = shell.topViewController {
+            return VaultLinks.open(surfaceId: vault, path: file.path, session: session, from: top)
+        }
         guard case .reference(let reference) = target.link.target, let navigation = shell.topViewController?.navigationController else { return }
         switch reference.kind {
         case .space:
@@ -488,6 +492,16 @@ public final class AppCoordinator {
         case .agent:
             let row = session.snapshot.allRows.first { ($0.kind == .space || $0.kind == .session) && $0.agentId == reference.id }
             navigation.pushViewController(ChatViewController(session: session, agentId: reference.id, title: row?.label ?? "", spaceId: row?.spaceId, intro: nil), animated: true)
+        case .channel:
+            navigation.pushViewController(ChannelViewController(session: session, channelId: reference.id), animated: true)
+        case .surface:
+            // A vault, a channel or a DM, or what a Surface kept as an artifact.
+            shell.topViewController?.openReference(.init(kind: "surface", id: reference.id), references: session.snapshot.references,
+                                                    rows: session.snapshot.allRows, session: session)
+        case .user:
+            guard UserProfileViewController.offered(session) else { break }
+            let name = session.snapshot.references.users[reference.id] ?? ""
+            navigation.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: reference.id, name: name)), animated: true)
         default:
             break
         }

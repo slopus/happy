@@ -93,23 +93,21 @@ internal fun SpaceFrame(safe: Sides, back: () -> Unit, content: @Composable (Spa
 @Composable
 internal fun SpacePresence(session: com.slopus.happy.agent.AgentSession, space: com.slopus.happy.spaces.Space, preview: Boolean, onShareLink: (() -> Unit)? = null) {
     val shares by session.sharesAvailable.collectAsStateWithLifecycle()
-    val launcher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
-    val item = com.slopus.happy.shares.ShareItem.Space(space.id)
-    LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(item) }
-    val share = if (shares && !preview && space.canShare) ({ launcher.open(com.slopus.happy.ui.shares.ShareTarget(item, space.title)) }) else null
-    if (!shares && onShareLink == null) return
+    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    LaunchedEffect(shares, space.id) { if (shares) session.shares.seen(com.slopus.happy.shares.ShareItem.Space(space.id)) }
+    // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share…).
+    // Dropped down in this window, which the stack's own menu can't draw over.
+    val shareable = if (onShareLink != null && sheet != null) com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title) else null
+    if (!shares && shareable == null) return
     SpaceControls {
         if (shares && !preview) com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.space(space.id))
-        if (share != null || onShareLink != null) {
+        if (shareable != null && sheet != null) {
             var menu by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { if (share != null && onShareLink == null) share() else menu = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
-                    Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.shares_share))
+                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp).testTag("space.share")) {
+                    Icon(Ionicon.ShareOutline, 22.dp, Color.White, contentDescription = stringResource(R.string.share_sheet_share))
                 }
-                com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
-                    if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share() })
-                    if (onShareLink != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; onShareLink() })
-                }
+                if (menu) com.slopus.happy.ui.shares.ShareMenu(sheet, shareable) { menu = false }
             }
         }
     }

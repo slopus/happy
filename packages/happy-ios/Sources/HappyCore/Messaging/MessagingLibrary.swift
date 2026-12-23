@@ -27,11 +27,13 @@ public protocol MessagingRoutes: Sendable {
     func channelMessages(_ id: String, aroundId: String, limit: Int) async throws -> MessagingWire.MessagePage
     func channelReact(_ channelId: String, messageId: String, emoji: String, on: Bool) async throws -> ReactionsAnswer
     func channelReactions(_ channelId: String, messageId: String) async throws -> ReactionsAnswer
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mentionsChannel: Bool, attachments: [MessagingWire.AttachmentRef], replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func forwardMessage(_ source: MessagingWire.ForwardSource, to channelId: String, id: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func postSticker(_ channelId: String, id: String, stickerId: String, replyToId: String?, mutationId: String) async throws -> MessagingWire.MessageAnswer
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
-    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
-    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
+    func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.MessageAnswer
+    func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.MessageAnswer
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
     func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
@@ -60,6 +62,11 @@ public actor MessagingLibrary {
         public var failed = false
         /// Everyone the rows and transcripts name, by ID.
         public var people: [String: TeamUser] = [:]
+        /// Every public channel on the server, as last read (`browse`,
+        /// `readPublic`), joined or not: what a `#` offers after the joined
+        /// ones, and what names a channel link. Kept while the app runs,
+        /// not between launches.
+        public var browsed: [MessagingWire.Channel] = []
 
         public init() {}
 
@@ -84,6 +91,9 @@ public actor MessagingLibrary {
     private var channelReads: Set<String> = []
     private var readChannelAgain: Set<String> = []
     private var peopleAsked: Set<String> = []
+    /// The public channels' read in flight, and when the last one ended.
+    private var publicRead: Task<Void, Never>?
+    private var publicReadAt: Date?
     /// Who the person is: their own messages aren't unread.
     public private(set) var me: String?
     private nonisolated let feeds = FeedRegistry()
@@ -381,6 +391,10 @@ public actor MessagingLibrary {
             return true
         case .reread: load()
         case .readChannel(let id): readChannel(id)
+        case .changedReading(let list, let id):
+            state.channels = list
+            readChannel(id)
+            return true
         }
         return false
     }
@@ -550,7 +564,27 @@ public actor MessagingLibrary {
         (try? await routes.channelMentionsOffered()) ?? false
     }
 
+    /// Reads every public channel on the server, for `#` and channel links:
+    /// the first time, and again when a `#` starts and the last read is
+    /// over a minute old. One read at a time, which every caller waits on;
+    /// a failure keeps what was read.
+    public func readPublic() async {
+        if let publicRead { return await publicRead.value }
+        guard state.available, publicReadAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return }
+        let read = Task { _ = try? await browse() }
+        publicRead = read
+        await read.value
+        publicRead = nil
+    }
+
     public func browse() async throws -> [MessagingWire.Channel] {
-        try await routes.browseChannels()
+        let list = try await routes.browseChannels()
+        publicReadAt = Date()
+        let browsed = list.filter { $0.kind == .channel && $0.visibility == .public && $0.archivedAt == nil }
+        if browsed != state.browsed {
+            state.browsed = browsed
+            publish()
+        }
+        return list
     }
 }

@@ -79,7 +79,7 @@ public struct Row: Equatable, Sendable, Identifiable {
     }
 
     /// The mark in a row's leading lane.
-    public enum Mark: Equatable, Sendable {
+    public enum Mark: Codable, Equatable, Sendable {
         /// No mark and no lane: the label starts where the mark would.
         case none
         /// The Chief of Staff without a picture of its own: its own picture
@@ -165,6 +165,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false
+    /// A channel's members, as the server counted them; nil where it didn't.
+    public var memberCount: Int?
     /// A channel the person is an admin of, who may change its icon.
     public var channelAdmin = false
     /// A count at the row's end, as iOS's lists show one (the Feed's unread

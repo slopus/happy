@@ -73,6 +73,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     lazy var backItem = UIBarButtonItem(primaryAction: UIAction(image: .icon(.ionicons("chevron-back"), size: 22)) { [weak self] _ in self?.goBack() }, menu: historyMenu(forward: false))
     lazy var forwardItem = UIBarButtonItem(primaryAction: UIAction(image: .icon(.ionicons("chevron-forward"), size: 22)) { [weak self] _ in self?.goForward() }, menu: historyMenu(forward: true))
     lazy var reloadItem = UIBarButtonItem(primaryAction: UIAction(image: .icon(.ionicons("refresh"), size: 22)) { [weak self] _ in self?.reloadOrStop() })
+    /// What it shares in place of the page's address: the artifact it
+    /// shows, as its viewer's Share shares it.
+    var linkActions: (@MainActor () -> [UIMenuElement])?
     lazy var shareItem = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.shareActions() ?? []) }]))
 
     init(url: URL, session: Session? = nil, agentID: String? = nil, artifactID: String? = nil, page: BrowserPage? = nil, app: Bool = false) {
@@ -516,6 +519,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     func shareActions() -> [UIMenuElement] {
         let files = fileActions?() ?? []
+        // An artifact's page: the artifact's own sheet (its link, which
+        // Copy Link, Share Link… and Send to… give), then its files.
+        if let linked = linkActions?(), !linked.isEmpty {
+            return linked + (files.isEmpty ? [] : [UIMenu(options: .displayInline, children: files)])
+        }
         // A page only this phone serves has no address to give anyone.
         guard !Self.isSynthetic(shareURL) else { return files }
         var actions: [UIMenuElement] = [UIAction(title: Strings.Browser.shareLink, image: .icon(.ionicons("share-outline"), size: 20)) { [weak self] _ in self?.presentShare() }]
