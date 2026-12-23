@@ -153,9 +153,7 @@ class AgentBubblesTest {
     }
 
     private fun card(id: String, name: String): Block.ToolCall {
-        val document = kotlinx.serialization.json.Json.parseToJsonElement(
-            """{"genuiRender":1,"compiler":"1.0.0","root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed on main"}}},"fallback":"Landed"}""",
-        )
+        val document = kotlinx.serialization.json.Json.parseToJsonElement(File("src/debug/assets/genui/fixtures/09-steps.json").readText())
         return Block.ToolCall(id, name, "completed", Presentation.GenUi(document))
     }
 
