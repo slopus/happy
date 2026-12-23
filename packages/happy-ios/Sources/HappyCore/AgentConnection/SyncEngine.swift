@@ -1644,6 +1644,10 @@ public actor SyncEngine {
                     snapshot.allRows[index].avatarPick = automaton.pick
                     snapshot.allRows[index].ownIcon = true
                 }
+                if snapshot.allRows[index].targetKind == "automaton", let automaton = snapshot.allRows[index].targetId.flatMap({ faces[$0] }) {
+                    snapshot.allRows[index].canEdit = automaton.canEdit
+                    snapshot.allRows[index].canRename = automaton.canRename == true
+                }
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible } ?? taskLines.changes(for: snapshot.allRows[index])
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }

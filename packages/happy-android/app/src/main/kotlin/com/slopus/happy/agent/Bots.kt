@@ -18,11 +18,14 @@ fun botEditable(bot: JsonObject): Boolean = (bot["editable"] as? JsonPrimitive)?
 fun botCanRename(bot: JsonObject): Boolean = (bot["canRename"] as? JsonPrimitive)?.booleanOrNull == true
 
 /**
- * Whether the caller may change [bot]'s name and avatar: the server's `canEdit` where it says it,
- * else whether it may rename it or edit it.
+ * Whether the caller may change [bot]'s picture: the server's `canEdit` (`capabilities.entityCanEdit`)
+ * where it says it, else, on an older server, whether it may rename it or edit it.
  */
-fun botCanEdit(bot: JsonObject): Boolean =
+fun botCanEditPicture(bot: JsonObject): Boolean =
     (bot["canEdit"] as? JsonPrimitive)?.booleanOrNull ?: (botCanRename(bot) || botEditable(bot))
+
+/** Whether [bot]'s Edit is the caller's at all: its picture or its name ([botCanRename]); greyed only when neither. */
+fun botCanEdit(bot: JsonObject): Boolean = botCanEditPicture(bot) || botCanRename(bot)
 
 /**
  * A bot's name and instructions as being edited, over what the bot last

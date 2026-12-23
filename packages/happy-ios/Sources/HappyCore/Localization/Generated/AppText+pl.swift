@@ -6511,6 +6511,7 @@ extension PolishText {
     public var native_pipelines_startedByAgent: String { "przez agenta" }
     public var native_entityIcons_change: String { "Zmień ikonę…" }
     public var native_entityIcons_remove: String { "Usuń ikonę" }
+    public var native_entityIcons_restore: String { "Przywróć domyślny obraz" }
     public var native_entityIcons_edit: String { "Edytuj" }
     public func native_entityIcons_failed(name: String) -> String {
         "Nie udało się zmienić ikony „\(name)”."

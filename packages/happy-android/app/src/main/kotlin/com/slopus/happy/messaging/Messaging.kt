@@ -73,6 +73,8 @@ data class Channel(
     val agentsWorking: List<AgentWorking>? = null,
     /** Its own icon (`capabilities.entityAvatars`); null for none, a DM's always. */
     val icon: com.slopus.happy.agent.EntityIcon? = null,
+    /** The reader may change its name and avatar (`canEdit`, `capabilities.entityCanEdit`); null from an older server. */
+    val canEdit: Boolean? = null,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -106,6 +108,7 @@ data class Channel(
                 defaultNotify = NotifyLevel.of(o["defaultNotify"].str),
                 agentsWorking = o["agentsWorking"].arr?.mapNotNull(AgentWorking::parse),
                 icon = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.channelPath(id), o["avatar"]),
+                canEdit = o["canEdit"].bool,
             )
         }
     }

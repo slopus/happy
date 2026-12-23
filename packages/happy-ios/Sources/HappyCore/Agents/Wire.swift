@@ -168,6 +168,9 @@ extension AgentWire {
             /// Automata, artifacts, repositories and the server itself take
             /// every avatar kind too; missing is none.
             public var entityAvatarsEverywhere: Bool?
+            /// Every entity says whether the reader may change it
+            /// (`canEdit`, a bot's and automaton's `canRename`); missing is none.
+            public var entityCanEdit: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -415,8 +418,10 @@ extension AgentWire {
         /// (sidebar-folders-mentions-presence 7): an admin bot's too, while
         /// its onboarding name isn't settled.
         public var canRename: Bool?
+        /// The reader may change its picture (`capabilities.entityCanEdit`).
+        public var canEdit: Bool?
 
-        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision, canRename }
+        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision, canRename, canEdit }
     }
 
     public struct Task: Equatable, Sendable, Codable {

@@ -247,6 +247,7 @@ object CloudTags {
     fun server(name: String) = "cloud.server.$name"
     fun join(name: String) = "cloud.join.$name"
     fun member(accountId: String) = "cloud.member.$accountId"
+    fun agent(id: String) = "cloud.agent.$id"
     fun team(teamId: String) = "cloud.team.$teamId"
     fun teamPerson(accountId: String) = "cloud.team.person.$accountId"
     fun teamRemove(accountId: String) = "cloud.team.remove.$accountId"

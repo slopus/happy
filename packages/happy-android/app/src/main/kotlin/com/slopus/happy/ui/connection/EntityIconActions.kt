@@ -68,8 +68,10 @@ class TaskIconActions internal constructor(
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val taskId = row.taskId?.takeIf { offered && row.kind == ConversationKind.Task && row.depth == 0 && !row.draft } ?: return emptyList()
         names[taskId] = row.title.orEmpty()
+        // The task's `canEdit` (`capabilities.entityCanEdit`): greyed, never hidden, where it says no; an older server's offers it to everyone in it.
+        val editable = (session.catalog.value.tasks[taskId]?.get("canEdit") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true
         return listOf(
-            HoldAction(words.edit, Ionicon.CreateOutline) {
+            HoldAction(words.edit, Ionicon.CreateOutline, enabled = editable) {
                 picking = EntityIconTarget(taskId, row.title.orEmpty(), session.catalog.value.tasks[taskId]?.let(EntityIcon::task)) { size, radius ->
                     ConversationMark(row.copy(icon = null), size, radius)
                 }

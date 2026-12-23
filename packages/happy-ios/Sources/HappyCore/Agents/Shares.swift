@@ -190,6 +190,10 @@ public struct Automaton: Equatable, Sendable, Decodable {
     /// (`capabilities.entityAvatarsEverywhere`), and what the picker starts from.
     public var face: EntityFace?
     public var pick: EntityPick?
+    /// The reader may change its picture, and its name
+    /// (`capabilities.entityCanEdit`); nil from an older server.
+    public var canEdit: Bool?
+    public var canRename: Bool?
     /// Since when, in milliseconds, a person's message waits for its reply
     /// (`replyPending`); nil while nothing does. Its next `automaton_reply`
     /// clears it, one that says nothing included.
@@ -243,7 +247,7 @@ public struct Automaton: Equatable, Sendable, Decodable {
         self.replyPendingSince = replyPendingSince
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar, replyPending }
+    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar, replyPending, canEdit, canRename }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -253,6 +257,8 @@ public struct Automaton: Equatable, Sendable, Decodable {
         agentId = (try? container.decodeIfPresent(String.self, forKey: .agentId)) ?? nil
         archivedAt = (try? container.decodeIfPresent(Double.self, forKey: .archivedAt)) ?? nil
         canShare = (try? container.decodeIfPresent(Bool.self, forKey: .canShare)) ?? false
+        canEdit = (try? container.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
+        canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
         let status = (try? container.decodeIfPresent(JSONValue.self, forKey: .status)) ?? nil
         self.status = status.flatMap(Self.status)
         let audience = (try? container.decodeIfPresent(JSONValue.self, forKey: .audience)) ?? nil

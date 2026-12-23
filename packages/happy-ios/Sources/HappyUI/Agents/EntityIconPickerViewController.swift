@@ -42,9 +42,12 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         /// (`capabilities.entityArt`, `.entityEmoji`), where it has icons.
         var art = false
         var emoji = false
-        /// Whether the person may change it: Edit is greyed, never hidden,
-        /// where they may not.
+        /// Whether the person may change its picture: without it the sheet
+        /// is its name alone. Edit is greyed, never hidden, where they may
+        /// change neither (`renamable` too).
         var editable = true
+        /// Remove puts its built-in picture back (the Chief of Staff's).
+        var restores = false
         /// How its name is saved, where its kind renames it another way
         /// than the picker knows (an artifact's, the server's).
         var rename: ((String) async throws -> Void)? = nil
@@ -211,14 +214,15 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         uploadButton.addAction(UIAction { [weak self] _ in self?.uploadTapped() }, for: .primaryActionTriggered)
         list.addSubview(uploadButton)
 
-        removeButton.setTitle(Strings.EntityIcons.remove, for: .normal)
+        removeButton.setTitle(subject.restores ? Strings.EntityIcons.restore : Strings.EntityIcons.remove, for: .normal)
         removeButton.setTitleColor(UIColor(Palette.textDestructive), for: .normal)
         removeButton.titleLabel?.font = .preferredFont(forTextStyle: .body)
         removeButton.titleLabel?.adjustsFontForContentSizeCategory = true
         removeButton.backgroundColor = UIColor(Palette.inputBackground)
         removeButton.layer.cornerRadius = 10
         removeButton.layer.cornerCurve = .continuous
-        removeButton.isHidden = !subject.removable
+        removeButton.isHidden = !subject.removable || !subject.editable
+        uploadButton.isHidden = !subject.editable
         removeButton.accessibilityIdentifier = "entity-icon-remove"
         removeButton.addAction(UIAction { [weak self] _ in self?.removeTapped() }, for: .primaryActionTriggered)
         list.addSubview(removeButton)
@@ -240,7 +244,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, segments: tabs.count > 1, colors: shownTab == .icons ? swatches.count : 0,
                                             search: shownTab == .emoji, grids: sections.map { .init(count: $0.picks.count, labeled: $0.title != nil) },
                                             tile: shownTab == .emoji ? EntityIconPickerMetrics.emojiTile : EntityIconPickerMetrics.tile,
-                                            removable: subject.removable, label: label)
+                                            removable: subject.removable && subject.editable, label: label)
         preview.frame = layout.preview
         worn.frame = layout.preview
         field.frame = layout.field
@@ -307,7 +311,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
             // Labelled runs where the server names sections; else one run.
             let runs = served.artBySection
             sections = runs.map { run in
-                GridSection(title: runs.count > 1 || run.section != nil ? run.section.map(Strings.EntityIcons.category) ?? "" : nil, picks: run.names.map { .art($0) })
+                GridSection(title: runs.count > 1 || run.section != nil ? run.section ?? "" : nil, picks: run.names.map { .art($0) })
             }
         case .emoji:
             let found = served.emoji.filter { $0.matches(query) }

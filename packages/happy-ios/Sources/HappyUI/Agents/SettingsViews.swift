@@ -780,20 +780,25 @@ enum ProfilePictures {
     /// The server's icon, art or emoji as a picture: its face over its
     /// tile, in the appearance now, as a row draws one.
     static func faced(_ face: EntityFace, bytes: Data?) -> UIImage? {
-        let side = placeholderSide, scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
+        let scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
+        let glyph = face.emoji.flatMap { EmojiFace.image($0, points: placeholderSide, scale: scale) } ?? bytes.flatMap { UIImage(data: $0) }
+        guard let glyph else { return nil }
+        return faced(face, glyph: glyph, side: placeholderSide)
+    }
+
+    /// `glyph` (nil: the tile alone) over the face's tile, `side` points square.
+    static func faced(_ face: EntityFace, glyph: UIImage?, side: CGFloat) -> UIImage? {
+        let scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
         let traits = UITraitCollection.current
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
-        let face = face
-        let glyph = face.emoji.flatMap { EmojiFace.image($0, points: side, scale: scale) } ?? bytes.flatMap { UIImage(data: $0) }
-        guard let glyph else { return nil }
         return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             let bounds = CGRect(x: 0, y: 0, width: side, height: side)
             UIColor(Palette.groupedCard).resolvedColor(with: traits).setFill()
             UIRectFill(bounds)
             UIColor(MarkTint.tile(face)).resolvedColor(with: traits).setFill()
             UIRectFill(bounds)
-            glyph.draw(in: EntityIconMark.icon(in: bounds))
+            glyph?.draw(in: EntityIconMark.icon(in: bounds))
         }
     }
 }

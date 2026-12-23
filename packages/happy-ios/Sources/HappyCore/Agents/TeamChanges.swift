@@ -7,6 +7,7 @@ import HappyWire
 /// team inside it).
 public struct TeamPage: Decodable, Equatable, Sendable {
     public struct Member: Decodable, Equatable, Sendable {
+        /// A person's account, or a shared bot's ID (`shared_bots`' page).
         public var accountId: String
         public var userId: String?
         public var name: String?
@@ -19,11 +20,15 @@ public struct TeamPage: Decodable, Equatable, Sendable {
             self.via = via
         }
 
-        enum CodingKeys: String, CodingKey { case accountId, userId, name, via }
+        enum CodingKeys: String, CodingKey { case accountId, userId, name, via, botId }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            accountId = try container.decode(String.self, forKey: .accountId)
+            if let bot = (try? container.decodeIfPresent(String.self, forKey: .botId)) ?? nil, !container.contains(.accountId) {
+                accountId = bot
+            } else {
+                accountId = try container.decode(String.self, forKey: .accountId)
+            }
             userId = (try? container.decodeIfPresent(String.self, forKey: .userId)) ?? nil
             name = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? nil
             via = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .via)) ?? nil)?.compactMap(\.value) ?? []

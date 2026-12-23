@@ -4518,6 +4518,7 @@
   "native.pipelines.startedByAgent": "per un agent",
   "native.entityIcons.change": "Canvia la icona…",
   "native.entityIcons.remove": "Elimina la icona",
+  "native.entityIcons.restore": "Restaura la imatge per defecte",
   "native.entityIcons.edit": "Edita",
   "native.entityIcons.failed": "No s'ha pogut canviar la icona de «${name}».",
   "native.entityIcons.failedUnnamed": "No s'ha pogut canviar la icona.",

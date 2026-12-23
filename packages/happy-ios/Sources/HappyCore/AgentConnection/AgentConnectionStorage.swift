@@ -26,6 +26,9 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     public var face: EntityFace? = nil
     /// What the picker starts from.
     public var pick: EntityPick? = nil
+    /// The reader may change the server's picture (`node.canEdit`); nil
+    /// from an older server.
+    public var canEdit: Bool? = nil
     public var revoked: Bool = false
     public var status: ConnectionStatus = .paused
     public var addedAt: Date

@@ -165,6 +165,9 @@ public struct References: Equatable, Sendable {
     /// Whether automata, artifacts, repositories and the server take them
     /// too (`capabilities.entityAvatarsEverywhere`).
     public var servesEntityAvatarsEverywhere = false
+    /// Whether every entity says if the reader may change it
+    /// (`capabilities.entityCanEdit`): its flags decide Edit, not the app's guesses.
+    public var servesEntityCanEdit = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

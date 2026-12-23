@@ -17,6 +17,8 @@ data class AgentInfo(
      * how it stands on its tile; null for a picture or none.
      */
     val face: JsonObject? = null,
+    /** `config.node.canEdit`: the person may change the server's picture; null from an older server. */
+    val canEdit: Boolean? = null,
     /** Health's `capabilities.webSocketTunnels` (edge SSO): tunnels go over WebSockets instead of CONNECT. */
     val webSocketTunnels: Boolean = false,
     /** Health's `instanceId`: the installation's, which external links are locked to (edge SSO §7). Null from an older daemon. */
@@ -78,7 +80,7 @@ object AgentIdentity {
     @Serializable private class Version(val protocol: Int, val daemon: String? = null)
     @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val spaces: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false, val privateTasks: Boolean = false, val calls: Boolean = false)
     @Serializable private class Health(val ready: Boolean, val version: Version, val capabilities: Capabilities? = null, val instanceId: String? = null)
-    @Serializable private class Node(val name: String, val avatar: JsonObject? = null) {
+    @Serializable private class Node(val name: String, val avatar: JsonObject? = null, val canEdit: Boolean? = null) {
         val thumbhash: String? get() = (avatar?.get("thumbhash") as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
         /** An icon, art or emoji, as [AgentInfo.face] keeps it. */
         val face: JsonObject? get() = avatar?.takeIf(::isFace)
@@ -118,6 +120,7 @@ object AgentIdentity {
             name = name ?: fallbackName,
             thumbhash = node?.thumbhash,
             face = node?.face,
+            canEdit = node?.canEdit,
             daemonVersion = health.version.daemon,
             protocol = health.version.protocol,
             avatar = when {
@@ -184,6 +187,7 @@ object AgentIdentity {
             name = name ?: fallbackName,
             thumbhash = node?.thumbhash,
             face = node?.face,
+            canEdit = node?.canEdit,
             daemonVersion = state?.version?.daemon,
             protocol = state?.version?.protocol,
             avatar = if (node != null && (node.avatar == null || node.emoji)) NodeAvatar.None else NodeAvatar.Unchanged,

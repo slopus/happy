@@ -791,7 +791,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         languageDetail = Languages.byCode(language)?.nativeName
             ?: stringResource(R.string.settings_language_system_named, Languages.detectedName(graph.language.deviceLocales())),
         onEditServer = if (everywhere && session != null && serverEdits != null) ({ editServer(session, serverEdits, agent) }) else null,
-        serverEditable = permissions?.allows(Permission.CONFIG_MANAGE) == true,
+        serverEditable = agent.nodeCanEdit ?: (permissions?.allows(Permission.CONFIG_MANAGE) == true),
     )
 }
 

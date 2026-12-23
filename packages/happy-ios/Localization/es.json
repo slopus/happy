@@ -4548,6 +4548,7 @@
   "native.pipelines.startedByAgent": "por un agente",
   "native.entityIcons.change": "Cambiar icono…",
   "native.entityIcons.remove": "Quitar icono",
+  "native.entityIcons.restore": "Restaurar imagen predeterminada",
   "native.entityIcons.edit": "Editar",
   "native.entityIcons.failed": "No se pudo cambiar el icono de “${name}”.",
   "native.entityIcons.failedUnnamed": "No se pudo cambiar el icono.",

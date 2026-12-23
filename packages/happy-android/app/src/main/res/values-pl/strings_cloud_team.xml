@@ -9,6 +9,7 @@
         <item quantity="other">%1$d osoby</item>
     </plurals>
     <string name="cloud_members_reading">Wczytywanie członków…</string>
+    <string name="cloud_members_agents">Boty i automatyzacje</string>
     <string name="cloud_teams_reading">Wczytywanie zespołów…</string>
     <string name="cloud_teams_built_in">Wbudowany</string>
     <string name="cloud_teams_everyone">Wszyscy na serwerze</string>

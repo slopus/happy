@@ -9465,6 +9465,7 @@
   },
   "native.entityIcons.change": "Change Icon…",
   "native.entityIcons.remove": "Remove Icon",
+  "native.entityIcons.restore": "Restore Default Picture",
   "native.entityIcons.edit": {
     "t": "Edit",
     "note": "Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis."

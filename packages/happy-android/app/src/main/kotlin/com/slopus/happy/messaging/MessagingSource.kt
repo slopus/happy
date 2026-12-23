@@ -572,6 +572,7 @@ class MessagingSource(
                 c.defaultNotify?.let { put("defaultNotify", it.wire) }
                 c.version?.let { put("version", it) }
                 c.icon?.let { put("avatar", it.toJson()) }
+                c.canEdit?.let { put("canEdit", it) }
             })
             put("membership", buildJsonObject {
                 put("role", joined.membership.role.wire)

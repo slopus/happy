@@ -69,6 +69,7 @@ enum AgentIdentity {
             let union = node["avatar"].flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
             updated.face = union?.face
             updated.pick = union?.pick
+            updated.canEdit = node["canEdit"]?.boolValue
             // An icon's or art's bytes again when it changed, as a picture's.
             readsAvatar = thumbhash != nil && (thumbhash != account.thumbhash || account.avatar == nil || updated.face != account.face)
         }

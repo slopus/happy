@@ -11750,6 +11750,8 @@ public protocol AppText: Sendable {
     var native_entityIcons_change: String { get }
     /// native.entityIcons.remove: Remove Icon
     var native_entityIcons_remove: String { get }
+    /// native.entityIcons.restore: Restore Default Picture
+    var native_entityIcons_restore: String { get }
     /// native.entityIcons.edit: Edit
     /// - Note: Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis.
     var native_entityIcons_edit: String { get }
@@ -12218,7 +12220,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5314)
+        index.reserveCapacity(5315)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18126,6 +18128,7 @@ extension TranslationCatalog {
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
         index["native.entityIcons.change"] = { text, _ in text.native_entityIcons_change }
         index["native.entityIcons.remove"] = { text, _ in text.native_entityIcons_remove }
+        index["native.entityIcons.restore"] = { text, _ in text.native_entityIcons_restore }
         index["native.entityIcons.edit"] = { text, _ in text.native_entityIcons_edit }
         index["native.entityIcons.failed"] = { text, values in text.native_entityIcons_failed(name: values.text("name")) }
         index["native.entityIcons.failedUnnamed"] = { text, _ in text.native_entityIcons_failedUnnamed }
@@ -18175,10 +18178,10 @@ extension TranslationCatalog {
         index["native.memory.yes"] = { text, _ in text.native_memory_yes }
         index["native.memory.no"] = { text, _ in text.native_memory_no }
         index["native.memory.noRecords"] = { text, _ in text.native_memory_noRecords }
-        index["native.memory.class"] = { text, _ in text.native_memory_class }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.memory.class"] = { text, _ in text.native_memory_class }
         index["native.memory.links"] = { text, _ in text.native_memory_links }
         index["native.memory.linkedFrom"] = { text, _ in text.native_memory_linkedFrom }
         index["native.memory.history"] = { text, _ in text.native_memory_history }

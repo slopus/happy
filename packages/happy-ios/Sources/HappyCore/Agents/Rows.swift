@@ -170,6 +170,10 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A bot the person may rename and whose picture they may change or
     /// remove (its `canRename`), even where its instructions are not theirs.
     public var canRename = false
+    /// The server's word on whether the person may change it
+    /// (`capabilities.entityCanEdit`): a task's or channel's name and
+    /// avatar, a bot's or automaton's picture; nil from an older server.
+    public var canEdit: Bool?
     /// A task's or channel's mark is an icon of its own
     /// (`capabilities.entityAvatars`), which Remove Icon takes away.
     public var ownIcon = false

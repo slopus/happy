@@ -119,8 +119,10 @@ data class BotSettingsState(
     val photoBusy: Boolean = false,
     /** The bot is no longer the person's to change: everything reads only. */
     val editable: Boolean = true,
-    /** Its name and picture are the person's to change ([botCanRename]), its instructions maybe not. */
+    /** Its name is the person's to change ([botCanRename]), its instructions maybe not. */
     val renamable: Boolean = true,
+    /** Its Edit is the person's, its picture or its name ([com.slopus.happy.agent.botCanEdit]): greyed where not, never hidden. */
+    val avatarEditable: Boolean = true,
 )
 
 /**
@@ -170,6 +172,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
                 icon = com.slopus.happy.agent.EntityIcon.bot(next),
                 editable = botEditable(next),
                 renamable = botCanRename(next),
+                avatarEditable = com.slopus.happy.agent.botCanEdit(next),
             )
         }
     }
@@ -277,7 +280,7 @@ fun BotSettingsScreen(
                     Modifier
                         .size(BotSettingsSpec.picture)
                         .clip(shape)
-                        .clickable(enabled = state.renamable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .clickable(enabled = state.avatarEditable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
                         .testTag(BotSettingsTags.PICTURE),
                 ) {
                     val picture = state.picture
@@ -288,19 +291,18 @@ fun BotSettingsScreen(
                         else -> PlaceholderAvatar(state.botId, BotSettingsSpec.picture, shape = shape)
                     }
                 }
-                if (state.renamable) {
-                    Box(
-                        Modifier
-                            .padding(top = BotSettingsSpec.buttonGap)
-                            .heightIn(min = BotSettingsSpec.buttonHeight)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
-                            .testTag(BotSettingsTags.CHANGE_PHOTO)
-                            .padding(horizontal = BotSettingsSpec.buttonPadding),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(stringResource(R.string.entity_icon_edit), style = ItemSpec.title, color = colors.textLink)
-                    }
+                // Greyed, never hidden, as the menus' Edit is.
+                Box(
+                    Modifier
+                        .padding(top = BotSettingsSpec.buttonGap)
+                        .heightIn(min = BotSettingsSpec.buttonHeight)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = state.avatarEditable && !state.photoBusy, role = Role.Button, onClick = onChangePhoto)
+                        .testTag(BotSettingsTags.CHANGE_PHOTO)
+                        .padding(horizontal = BotSettingsSpec.buttonPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(R.string.entity_icon_edit), style = ItemSpec.title, color = if (state.avatarEditable) colors.textLink else colors.textSecondary)
                 }
             }
             val problem = form.problem.takeIf { form.changed }

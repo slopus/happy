@@ -147,17 +147,37 @@ final class EntityIconTests: XCTestCase {
         XCTAssertNil(unpaired.darkColor("#1a73e8"))
     }
 
-    /// Art comes as names or as `{name, section}`: in runs by section in
-    /// the catalog's order, one unnamed run where none is named.
+    /// Art is a list of names, in runs by the server's `artSections`; one
+    /// untitled run where it sends none.
     func testArtSections() throws {
         let plain = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(#"{"icons":[],"colors":[],"art":["a","b"]}"#.utf8))
         XCTAssertEqual(plain.artBySection.map(\.section), [nil])
         XCTAssertEqual(plain.artBySection.map(\.names), [["a", "b"]])
-        let json = #"{"icons":[],"colors":[],"art":[{"name":"a","section":"work"},{"name":"b","section":"food"},{"name":"c","section":"work"},"d",{"section":"x"}]}"#
+        // The server's sections, in order; art in none follows untitled, and
+        // a name the list doesn't have, or a section that can't be read, is left out.
+        let json = #"{"icons":[],"colors":[],"art":["a","b","c","d"],"artSections":[{"id":"work","title":"Work","names":["a","c","zz"]},{"id":"food","title":"Food","names":["b"]},{"id":"bad"}]}"#
         let sectioned = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
         XCTAssertEqual(sectioned.art, ["a", "b", "c", "d"])
-        XCTAssertEqual(sectioned.artBySection.map(\.section), ["work", "food", nil])
+        XCTAssertEqual(sectioned.artSections.map(\.id), ["work", "food"])
+        XCTAssertEqual(sectioned.artBySection.map(\.section), ["Work", "Food", nil])
         XCTAssertEqual(sectioned.artBySection.map(\.names), [["a", "c"], ["b"], ["d"]])
+    }
+
+    /// The server's edit flags: a bot's picture and name apart, a
+    /// channel's, an automaton's and an artifact's.
+    func testEditFlags() throws {
+        let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(#"{"id":"b1","name":"Happy","canEdit":true,"canRename":false}"#.utf8))
+        XCTAssertEqual(bot.canEdit, true)
+        XCTAssertEqual(bot.canRename, false)
+        let automaton = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a1","name":"Digest","canEdit":false,"canRename":true}"#.utf8))
+        XCTAssertEqual(automaton.canEdit, false)
+        XCTAssertEqual(automaton.canRename, true)
+        let channel = try JSONDecoder().decode(MessagingWire.Channel.self, from: Data(#"{"id":"c1","kind":"channel","name":"general","canEdit":true}"#.utf8))
+        XCTAssertEqual(channel.canEdit, true)
+        let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"), "canEdit": .bool(false)])))
+        XCTAssertEqual(artifact.canEdit, false)
+        let older = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a2","name":"Digest"}"#.utf8))
+        XCTAssertNil(older.canEdit)
     }
 
     /// Every entity's targets and an automaton's union: an emoji with no

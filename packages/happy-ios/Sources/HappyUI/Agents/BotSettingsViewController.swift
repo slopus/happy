@@ -6,13 +6,14 @@ import UIKit
 
 /// A personal bot's settings on a Happy Cloud server, pushed from its
 /// profile (`SessionDetailViewController`) where its `editable` says the
-/// person may change it: its picture, name and instructions, as the
-/// server keeps them (`BotEdit`). Save sends what changed, and the server
+/// person may change it: its instructions, as the server keeps them
+/// (`BotEdit`), under its picture and name, which change in Edit, the one
+/// place it is renamed. Save sends what changed, and the server
 /// deploys it to every member's conversation at its next turn. A shared
 /// bot, or one the person may not change, has no such page. Back with
 /// unsaved changes asks first, as Instructions does. Frames are
 /// `BotSettingsLayout`'s.
-final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UITextViewDelegate, AnalyticsPlaced {
+final class BotSettingsViewController: UIViewController, UITextViewDelegate, AnalyticsPlaced {
     var analyticsScreen: AnalyticsEvent.Screen? { .botSettings }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -99,8 +100,8 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         nameField.clearButtonMode = .whileEditing
         nameField.accessibilityIdentifier = "bot-settings-name"
         nameField.accessibilityLabel = Strings.Bots.name
-        nameField.delegate = self
-        nameField.addTarget(self, action: #selector(nameEdited), for: .editingChanged)
+        // Read here: Edit renames it.
+        nameField.isEnabled = false
 
         instructionsHeading.text = Strings.Bots.instructions.uppercased()
         instructionsView.backgroundColor = .clear
@@ -174,12 +175,15 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         guard let edit, !saving else { return }
         let bot = edit.base
         let pictures = EntityIconActions.pictures(session)
+        // What it wears now, as its header draws it.
         let worn = avatar.mark
-        icons.choose(.init(target: .bot(botId), name: bot.name, renamable: true, mark: worn,
+        let guess = bot.editable == true || bot.canRename == true
+        icons.choose(.init(target: .bot(botId), name: bot.name, renamable: EntityIconActions.may(session, bot.canRename, else: guess), mark: worn,
                            pick: pictures ? bot.avatar?.pick : nil, removable: bot.avatar != nil,
                            customColor: pictures && bot.avatar?.isCustomIcon == true ? bot.avatar?.iconColor : nil,
                            icons: pictures && EntityIconActions.icons(session),
-                           art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session)))
+                           art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session),
+                           editable: EntityIconActions.may(session, bot.canEdit, else: guess), restores: bot.systemKey == "chief_of_staff"))
     }
 
     /// The bot again after the picker changed it: its face, and its version
@@ -202,12 +206,6 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         return bot.systemKey == "chief_of_staff" ? .happy : .placeholder(seed: bot.id)
     }
 
-    @objc private func nameEdited() {
-        edit?.name = nameField.text ?? ""
-        problem = nil
-        update()
-    }
-
     func textViewDidChange(_ textView: UITextView) {
         edit?.instructions = textView.text ?? ""
         problem = nil
@@ -218,11 +216,6 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
             let caret = textView.convert(textView.caretRect(for: range.end), to: scroll)
             scroll.scrollRectToVisible(caret.insetBy(dx: 0, dy: -12), animated: false)
         }
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        instructionsView.becomeFirstResponder()
-        return false
     }
 
     // MARK: Saving
@@ -268,7 +261,7 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
 
     private func update() {
         let ready = edit != nil && !saving
-        for control in [nameField, photoButton] as [UIControl] { control.isEnabled = ready }
+        photoButton.isEnabled = ready
         instructionsView.isEditable = ready
         avatar.isUserInteractionEnabled = ready
         for shown in [nameField, nameCard, nameHeading, avatar, photoButton] as [UIView] {

@@ -115,15 +115,17 @@ class DirectoryPageViewController: SettingsPageViewController {
 
     /// A row for someone: their face, their name ("(you)" for the reader).
     func personRow(id: String, userId: String?, seed: String, name: String?, me isMe: Bool = false) -> SettingsRow {
-        Self.personRow(id: id, userId: userId, seed: seed, name: name, me: isMe, users: directory.users, faces: faces)
+        // A shared bot or an automaton wears its own face (`GET /v0/members`).
+        Self.personRow(id: id, userId: userId, seed: seed, name: name, me: isMe, users: directory.users, faces: faces,
+                       mark: (userId.flatMap { directory.faces[$0] }) ?? directory.faces[seed])
     }
 
-    static func personRow(id: String, userId: String?, seed: String, name: String?, me isMe: Bool, users: [String: TeamUser], faces: Faces) -> SettingsRow {
+    static func personRow(id: String, userId: String?, seed: String, name: String?, me isMe: Bool, users: [String: TeamUser], faces: Faces, mark: Row.Mark? = nil) -> SettingsRow {
         let user = userId.flatMap { users[$0] }
         let shown = [user?.name, name].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? Strings.Members.noName
         var row = SettingsRow(id: id, title: isMe ? Strings.Members.yourself(shown) : shown, accessory: .none)
         row.avatar = true
-        row.image = faces.face(userId: userId, seed: userId ?? seed, thumbhash: user?.photo?.thumbhash)
+        row.image = mark.flatMap { faces.face($0, seed: userId ?? seed) } ?? faces.face(userId: userId, seed: userId ?? seed, thumbhash: user?.photo?.thumbhash)
         return row
     }
 
@@ -223,6 +225,52 @@ final class Faces {
             }
         }
         return ThumbHashImages.image(thumbhash) ?? AvatarPlaceholderImages.cached(seed: seed, side: side)
+    }
+
+    /// A shared bot's or automaton's face (`Row.Mark`): an icon, art or
+    /// emoji on its tile, a picture over its ThumbHash, else its
+    /// placeholder. Nil for a mark it doesn't draw.
+    func face(_ mark: Row.Mark, seed: String) -> UIImage? {
+        let side = SettingsLayout.Metrics.tile
+        switch mark {
+        case .icon(let path, let face):
+            let dark = UITraitCollection.current.userInterfaceStyle == .dark
+            let key = "\(path)#\(face.color ?? "")#\(face.emoji ?? "")#\(dark)"
+            if let picture = pictures[key] { return picture }
+            if let emoji = face.emoji {
+                let drawn = ProfilePictures.faced(face, glyph: EmojiFace.image(emoji, points: side, scale: 3), side: side)
+                pictures[key] = drawn
+                return drawn
+            }
+            if asked.insert(key).inserted {
+                let images = images, pixels = Int(side * 3)
+                let asked = EntityIcon.themed(EntityIcon.sized(path, pixels: pixels), dark: dark && face.themed)
+                Task { [weak self] in
+                    let glyph = await images.picture(asked, thumbhash: nil, pixels: pixels)
+                    guard let self, let glyph, let drawn = ProfilePictures.faced(face, glyph: glyph, side: side) else { return }
+                    pictures[key] = drawn
+                    changed?()
+                }
+            }
+            return ProfilePictures.faced(face, glyph: nil, side: side)
+        case .image(let path, let thumbhash):
+            let key = "\(path)#\(thumbhash ?? "")"
+            if let picture = pictures[key] { return picture }
+            if asked.insert(key).inserted {
+                let images = images
+                Task { [weak self] in
+                    let picture = await images.picture(path, thumbhash: thumbhash, pixels: Int(side * 3))
+                    guard let self, let picture else { return }
+                    pictures[key] = picture
+                    changed?()
+                }
+            }
+            return ThumbHashImages.image(thumbhash) ?? AvatarPlaceholderImages.cached(seed: seed, side: side)
+        case .placeholder(let placeholderSeed):
+            return face(userId: nil, seed: placeholderSeed, thumbhash: nil)
+        default:
+            return nil
+        }
     }
 }
 #endif

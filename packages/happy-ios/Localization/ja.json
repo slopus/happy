@@ -4372,6 +4372,7 @@
   "native.pipelines.startedByAgent": "エージェントによる",
   "native.entityIcons.change": "アイコンを変更…",
   "native.entityIcons.remove": "アイコンを削除",
+  "native.entityIcons.restore": "デフォルトの画像に戻す",
   "native.entityIcons.edit": "編集",
   "native.entityIcons.failed": "「${name}」のアイコンを変更できませんでした。",
   "native.entityIcons.failedUnnamed": "アイコンを変更できませんでした。",

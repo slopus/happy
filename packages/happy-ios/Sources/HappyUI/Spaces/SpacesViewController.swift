@@ -298,12 +298,17 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             })
         }
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
-        if space.sharing != nil, EntityIconActions.offered(session) {
-            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title, renamable: EntityIconActions.pictures(session), mark: space.icon,
+        if space.sharing != nil || space.canEdit != nil, EntityIconActions.offered(session) {
+            // What it wears now: its own face, else the Spaces glyph on its tile.
+            let may = EntityIconActions.may(session, space.canEdit, else: space.sharing != nil)
+            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title,
+                                                                                             renamable: may && EntityIconActions.pictures(session),
+                                                                                             mark: space.icon ?? .glyph("layers"), markTint: (Palette.tileIndigo, Palette.tileIndigoFill),
                                                                                              pick: space.avatar?.pick, removable: space.icon != nil,
                                                                                              customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil,
                                                                                              icons: EntityIconActions.icons(session), version: space.version,
-                                                                                             art: EntityIconActions.art(session), emoji: EntityIconActions.emoji(session)))))
+                                                                                             art: EntityIconActions.art(session), emoji: EntityIconActions.emoji(session),
+                                                                                             editable: may))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

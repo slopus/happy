@@ -118,12 +118,16 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
             onAskChief = if (askChief) ({ nav.openChiefOfStaff(route.connectionId, draft) }) else null,
             chiefName = chief,
             onEdit = if (everywhere && session != null && edits != null) ({ automaton -> editAutomaton(session, edits, automaton) }) else null,
-            editable = { it.canEdit ?: writes },
+            // Its picture or its name: greyed only where neither is the person's.
+            editable = { if (it.canEdit == null && it.canRename == null) writes else it.canEdit == true || it.canRename == true },
         )
     }
 }
 
-/** An automaton's Edit: its picture, icon, art or emoji alone; its name is its own to change elsewhere. */
+/**
+ * An automaton's Edit: its picture, icon, art or emoji, and its name (`PATCH /v0/automata/:id`)
+ * where the server says it is the person's (`canRename`); read only where not.
+ */
 internal fun editAutomaton(session: com.slopus.happy.agent.AgentSession, edits: EntityAvatarEdits, automaton: AutomatonInfo) {
     val target = EntityIconTarget(automaton.id, automaton.name, automaton.icon) { size, radius ->
         PlaceholderAvatar(automaton.id, size, shape = RoundedCornerShape(radius))
@@ -132,7 +136,13 @@ internal fun editAutomaton(session: com.slopus.happy.agent.AgentSession, edits: 
         com.slopus.happy.agent.EntityAvatarChange.send(session.client, com.slopus.happy.agent.EntityIcon.automatonPath(automaton.id), change)
         // Its row wears it once the list is read again, as `automaton.updated` has it read.
         session.shares.askAutomata()
-    })
+    }, rename = if (automaton.canRename == true) ({ name ->
+        val trimmed = name.trim()
+        if (trimmed.isNotEmpty() && trimmed != automaton.name) {
+            session.client.send("PATCH", "/v0/automata/${com.slopus.happy.agent.AgentClient.escape(automaton.id)}", kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(trimmed)) })
+            session.shares.askAutomata()
+        }
+    }) else null)
 }
 
 /**

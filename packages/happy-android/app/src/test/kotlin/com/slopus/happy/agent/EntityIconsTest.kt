@@ -53,8 +53,13 @@ class EntityIconsTest {
         // A colour the server gives no dark tone falls back to itself where it's drawn.
         assertNull(catalog.darkOf("#d93025"))
         assertEquals(listOf(EntityArt("ocean")), catalog.art)
-        // Art in sections, as objects.
-        assertEquals(EntityArt("dune", "Nature"), EntityIconCatalog.of(kotlinx.serialization.json.Json.parseToJsonElement("""{"icons":[],"colors":[],"art":[{"name":"dune","section":"Nature"}]}""") as JsonObject).art.single())
+        // Art in sections (`artSections`), the names still in `art`'s order.
+        assertEquals(
+            listOf(EntityArt("dune", "Nature"), EntityArt("ocean", "Nature"), EntityArt("neon", "City")),
+            EntityIconCatalog.of(kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"icons":[],"colors":[],"art":["dune","ocean","neon"],"artSections":[{"id":"nature","title":"Nature","names":["dune","ocean"]},{"id":"city","title":"City","names":["neon"]}]}""",
+            ) as JsonObject).art,
+        )
         assertEquals(true, catalog.emoji.single().matches("launch"))
         assertEquals(false, catalog.emoji.single().matches("pizza"))
         // An older server's catalog: no tones, art or emoji.

@@ -60,6 +60,8 @@ public struct SpaceApp: Decodable, Equatable, Sendable {
     /// Its own icon (`capabilities.entityAvatars`); nil for none, and from
     /// an older server.
     public var avatar: AgentWire.Avatar? = nil
+    /// The reader may change its name and avatar (`capabilities.entityCanEdit`).
+    public var canEdit: Bool? = nil
 
     /// What it wears in place of the Spaces glyph: its own picture.
     public var icon: Row.Mark? { AgentWire.Avatar.icon(avatar, path: EntityIconTarget.space(id).path) }

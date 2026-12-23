@@ -204,9 +204,9 @@ final class AutomationsViewController: UIViewController {
     private func menu(_ id: String) -> UIMenu? {
         guard EntityIconActions.everywhere(session),
               let automaton = shownAutomata?.first(where: { AutomationListItems.rowId($0) == id }) else { return nil }
-        let editable = session.gate.allows(.contentWrite)
+        let opens = EntityIconActions.opens(EntityIconActions.automatonSubject(automaton, session: session))
         return UIMenu(children: [UIAction(title: Strings.EntityIcons.edit, image: Glyphs.image("create-outline", size: 20), identifier: .init("entity-edit"),
-                                          attributes: editable ? [] : .disabled) { [weak self] _ in self?.edits.editAutomaton(automaton) }])
+                                          attributes: opens ? [] : .disabled) { [weak self] _ in self?.edits.editAutomaton(automaton) }])
     }
 
     // MARK: Opening

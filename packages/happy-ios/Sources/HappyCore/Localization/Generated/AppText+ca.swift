@@ -6511,6 +6511,7 @@ extension CatalanText {
     public var native_pipelines_startedByAgent: String { "per un agent" }
     public var native_entityIcons_change: String { "Canvia la icona…" }
     public var native_entityIcons_remove: String { "Elimina la icona" }
+    public var native_entityIcons_restore: String { "Restaura la imatge per defecte" }
     public var native_entityIcons_edit: String { "Edita" }
     public func native_entityIcons_failed(name: String) -> String {
         "No s'ha pogut canviar la icona de «\(name)»."
