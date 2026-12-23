@@ -11986,8 +11986,8 @@ public protocol AppText: Sendable {
     func native_share_remove(name: String) -> String
     /// native.shares.copyLink: Copy Link
     var native_shares_copyLink: String { get }
-    /// native.shares.sendToPeople: Send to People…
-    var native_shares_sendToPeople: String { get }
+    /// native.shares.sendTo: Send to…
+    var native_shares_sendTo: String { get }
     /// native.shares.fileGoneTitle: Can’t Open File
     var native_shares_fileGoneTitle: String { get }
     /// native.shares.fileGone: This file is no longer in the vault, or you can’t open it.
@@ -18056,7 +18056,7 @@ extension TranslationCatalog {
         index["native.share.tryAgain"] = { text, _ in text.native_share_tryAgain }
         index["native.share.remove"] = { text, values in text.native_share_remove(name: values.text("name")) }
         index["native.shares.copyLink"] = { text, _ in text.native_shares_copyLink }
-        index["native.shares.sendToPeople"] = { text, _ in text.native_shares_sendToPeople }
+        index["native.shares.sendTo"] = { text, _ in text.native_shares_sendTo }
         index["native.shares.fileGoneTitle"] = { text, _ in text.native_shares_fileGoneTitle }
         index["native.shares.fileGone"] = { text, _ in text.native_shares_fileGone }
         index["native.happyCards.noAccess"] = { text, _ in text.native_happyCards_noAccess }

@@ -2525,7 +2525,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // A person's message's first web link, whose card is read once it is near the screen.
         if session.client.signsIn {
             for item in fresh where item.role == .user {
-                scanned.links[item.id] = item.deleted ? nil : LinkPreview.url(in: item.text)
+                scanned.links[item.id] = item.deleted ? nil : LinkPreview.url(in: item.text, happy: known.happyPreviews)
             }
         }
         // Artifacts the messages name are read for their titles, once each.
@@ -3743,13 +3743,25 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let applied = prefill.applied(to: Mentions.markdown(card.text, links: mentionLinks))
         let shown = Mentions.shown(applied.text)
         mentionLinks.merge(shown.links) { _, new in new }
-        let caret = (Mentions.shown(prefill.prefix).text as NSString).length
+        let caret = prefill.appends ? (shown.text as NSString).length : (Mentions.shown(prefill.prefix).text as NSString).length
         showingDraft = true
         card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
         // On screen already: the keyboard now. Still arriving: with it.
         if view.window != nil, !focusPending { card.focus() }
+    }
+
+    /// Send to… chose this conversation while it is open: `prefill` goes
+    /// into the composer as it stands, kept as the draft, the keyboard up.
+    func append(_ prefill: ChatPrefill) {
+        guard !previewing else { return }
+        let applied = prefill.applied(to: Mentions.markdown(card.text, links: mentionLinks))
+        let shown = Mentions.shown(applied.text)
+        mentionLinks.merge(shown.links) { _, new in new }
+        card.setText(shown.text, selection: NSRange(location: (shown.text as NSString).length, length: 0), animatesHeight: false)
+        updatePrimary()
+        card.focus()
     }
 
     private func showFileUnavailable() {

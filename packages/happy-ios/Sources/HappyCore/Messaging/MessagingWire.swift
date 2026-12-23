@@ -546,6 +546,8 @@ public enum MessagingWire {
         public var nextBeforeSeq: Int?
         public var nextAfterSeq: Int?
         public var cursor: String?
+        /// The previews of the page's links, as the server wrote them.
+        public var linkPreviews: [JSONValue] = []
 
         public init(messages: [Message], referencedMessages: [Message] = [], nextBeforeSeq: Int? = nil, nextAfterSeq: Int? = nil, cursor: String? = nil) {
             self.messages = messages
@@ -555,7 +557,7 @@ public enum MessagingWire {
             self.cursor = cursor
         }
 
-        enum CodingKeys: String, CodingKey { case messages, referencedMessages, nextBeforeSeq, nextAfterSeq, cursor }
+        enum CodingKeys: String, CodingKey { case messages, referencedMessages, nextBeforeSeq, nextAfterSeq, cursor, linkPreviews }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -564,6 +566,7 @@ public enum MessagingWire {
             nextBeforeSeq = try? c.decodeIfPresent(Int.self, forKey: .nextBeforeSeq)
             nextAfterSeq = try? c.decodeIfPresent(Int.self, forKey: .nextAfterSeq)
             cursor = try c.decodeIfPresent(String.self, forKey: .cursor)
+            linkPreviews = (try? c.decodeIfPresent([JSONValue].self, forKey: .linkPreviews)) ?? []
         }
     }
 

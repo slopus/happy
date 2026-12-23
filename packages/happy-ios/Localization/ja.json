@@ -4444,7 +4444,7 @@
   "native.share.tryAgain": "再試行",
   "native.share.remove": "${name}を削除",
   "native.shares.copyLink": "リンクをコピー",
-  "native.shares.sendToPeople": "メンバーに送信…",
+  "native.shares.sendTo": "送信先…",
   "native.shares.fileGoneTitle": "ファイルを開けません",
   "native.shares.fileGone": "このファイルは保管庫にないか、開く権限がありません。",
   "native.happyCards.noAccess": "アクセス権がありません",

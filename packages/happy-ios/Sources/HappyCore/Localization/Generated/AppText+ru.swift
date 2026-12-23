@@ -6613,7 +6613,7 @@ extension RussianText {
         "Убрать \(name)"
     }
     public var native_shares_copyLink: String { "Скопировать ссылку" }
-    public var native_shares_sendToPeople: String { "Отправить людям…" }
+    public var native_shares_sendTo: String { "Отправить в…" }
     public var native_shares_fileGoneTitle: String { "Не удаётся открыть файл" }
     public var native_shares_fileGone: String { "Этого файла больше нет в хранилище, или у вас нет к нему доступа." }
     public var native_happyCards_noAccess: String { "Нет доступа" }

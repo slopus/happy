@@ -6613,7 +6613,7 @@ extension ItalianText {
         "Rimuovi \(name)"
     }
     public var native_shares_copyLink: String { "Copia link" }
-    public var native_shares_sendToPeople: String { "Invia a persone…" }
+    public var native_shares_sendTo: String { "Invia a…" }
     public var native_shares_fileGoneTitle: String { "Impossibile aprire il file" }
     public var native_shares_fileGone: String { "Questo file non è più nella cassaforte o non puoi aprirlo." }
     public var native_happyCards_noAccess: String { "Nessun accesso" }

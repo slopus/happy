@@ -9,7 +9,9 @@ final class CloudWebLinksTests: XCTestCase {
     func testReadsEveryHappyLinkAsTheServersWebAddress() throws {
         for rest in ["artifacts/a1?version=2", "artifacts/a1", "agents/x_1", "workspaces/w1", "projects/p1", "surfaces/s1", "users/u1",
                      "workspaces/w1/services/s1", "agents/x1/files/src/Foo%20Bar.tsx#L42-L50", "settings/members",
-                     "settings/providers/add/api-key?vendor=openai&to=team", "spaces/abcdefghijklmnopqrstuvwx?preview=true"] {
+                     "settings/providers/add/api-key?vendor=openai&to=team", "spaces/abcdefghijklmnopqrstuvwx?preview=true",
+                     // Share anything's: a Space, a message in a task or a channel, a vault's file.
+                     "spaces/sp_1", "agents/x1/messages/m-1", "channels/c1/messages/m2", "surfaces/v1/files/docs/Plan%20A.md"] {
             let link = try XCTUnwrap(CloudWebLink.parse("\(Self.acme)/\(rest)"), rest)
             XCTAssertEqual(link.server, "acme", rest)
             XCTAssertNil(link.instanceId, rest)

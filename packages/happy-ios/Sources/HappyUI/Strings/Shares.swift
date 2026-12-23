@@ -11,9 +11,10 @@ extension Strings {
         static var share: String { L.native_shares_share }
         /// The system share sheet with the item's link.
         static var shareLink: String { L.native_shares_shareLink }
-        /// Every Share sheet's: the link copied, and the people picker.
+        /// Every Share sheet's: the link copied, and the chat picker that
+        /// opens one chat with the link in its composer.
         static var copyLink: String { L.native_shares_copyLink }
-        static var sendToPeople: String { L.native_shares_sendToPeople }
+        static var sendTo: String { L.native_shares_sendTo }
         /// What a message's link is called where it is shared.
         static func messageIn(_ name: String) -> String { L.native_happyCards_messageIn(name: name) }
         /// A vault file's link whose file is gone, or never was the reader's.

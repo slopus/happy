@@ -186,6 +186,7 @@ enum ChatMediaPlan {
             case .page: .page
             case .image: .image
             case .video: .video
+            case .happy: .page
             }
             return LinkPreviewCardLayout.Content(kind: kind, image: preview.image.map { CGSize(width: $0.width, height: $0.height) },
                                                  title: title?.measurable, description: description?.measurable)

@@ -83,4 +83,36 @@ final class ChatPrefillTests: XCTestCase {
                      "a bot with no conversation has nothing to type into")
         XCTAssertNil(Places(bots: [bot("other", key: "scheduler", status: "active", agent: "other-agent")]).chiefOfStaffAgentId)
     }
+
+    /// Send to…'s link goes after the draft, never in place of it: a
+    /// space after one line, a line under several, nothing after a space
+    /// or a line already; the caret at the end, and once only.
+    func testASharedLinkIsAddedAtTheEndOfTheDraft() {
+        let link = ChatPrefill.sharedLink(title: "Fix [login]\ncrash", link: "https://acme.happybases.com/agents/a1")
+        XCTAssertEqual(link.prefix, "[Fix login crash](https://acme.happybases.com/agents/a1)")
+        XCTAssertEqual(link.applied(to: "").text, link.prefix)
+        XCTAssertEqual(link.applied(to: "Look at").text, "Look at " + link.prefix)
+        XCTAssertEqual(link.applied(to: "Look at ").text, "Look at " + link.prefix)
+        XCTAssertEqual(link.applied(to: "One\nTwo").text, "One\nTwo\n" + link.prefix)
+        XCTAssertEqual(link.applied(to: "One\n").text, "One\n" + link.prefix)
+        let shown = link.applied(to: "Pick 🎈")
+        XCTAssertEqual(shown.caret, (shown.text as NSString).length)
+        XCTAssertEqual(link.applied(to: shown.text).text, shown.text, "the same link twice is not added twice")
+        XCTAssertEqual(ChatPrefill.sharedLink(title: " ", link: "happy://settings/members").prefix, "happy://settings/members")
+    }
+
+    /// A channel's kept draft takes the link the same way, its reply and
+    /// mentions kept.
+    func testAChannelsDraftTakesTheLinkAtItsEnd() async {
+        let drafts = Drafts(offline: nil)
+        await drafts.keepChannel("c1", text: "See", mentions: ["@Ann": "u1"], at: 10)
+        await drafts.append(.sharedLink(title: "Plan", link: "https://x.happybases.com/spaces/s1"), toChannel: "c1", at: 5)
+        let draft = await drafts.channel("c1")
+        XCTAssertEqual(draft?.text, "See [Plan](https://x.happybases.com/spaces/s1)")
+        XCTAssertEqual(draft?.mentions, ["@Ann": "u1"])
+        XCTAssertEqual(draft?.updatedAt, 11)
+        await drafts.append(.sharedLink(title: "Plan", link: "https://x.happybases.com/spaces/s1"), toChannel: "c2", at: 20)
+        let fresh = await drafts.channel("c2")
+        XCTAssertEqual(fresh?.text, "[Plan](https://x.happybases.com/spaces/s1)")
+    }
 }

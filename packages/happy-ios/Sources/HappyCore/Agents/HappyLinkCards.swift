@@ -16,7 +16,7 @@ import HappyWire
 extension References {
     /// The card for the first shared Happy link `text` holds; nil for none.
     public func happyCard(in text: String) -> LinkPreview? {
-        guard Self.holds(text, "https://") else { return nil }
+        guard !happyPreviews, Self.holds(text, "https://") else { return nil }
         var found: [(at: Int, url: String)] = HappyMarkdownLinks.matches(text).compactMap { match in
             match.url.lowercased().hasPrefix("https://") && !match.source.hasPrefix("!") ? (match.start, match.url) : nil
         }

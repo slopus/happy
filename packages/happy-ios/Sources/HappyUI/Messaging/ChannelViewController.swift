@@ -452,7 +452,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         for message in feedState.messages where message.status == .active && !message.isService && !message.text.isEmpty {
             guard scannedTexts[message.id] != message.text else { continue }
             scannedTexts[message.id] = message.text
-            if session.client.signsIn { links[message.id] = LinkPreview.url(in: message.text) }
+            if session.client.signsIn { links[message.id] = LinkPreview.url(in: message.text, happy: references.happyPreviews) }
             artifacts += references.unread(in: message.text)
             users += references.unknownUsers(in: message.text)
             agents += references.unreadAgents(in: message.text)
@@ -1086,6 +1086,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         Task { [feed] in await feed.refer(to: message) }
         card.focus()
         UIAccessibility.post(notification: .layoutChanged, argument: replyBar)
+    }
+
+    /// Send to… chose this channel while it is open: `prefill` goes into
+    /// the composer as it stands, kept as the draft, the keyboard up.
+    func append(_ prefill: ChatPrefill) {
+        let text = prefill.applied(to: card.text).text
+        card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0), animatesHeight: false)
+        updatePrimary()
+        card.focus()
     }
 
     /// The next send forwards `forward`, after what is typed.

@@ -6613,7 +6613,7 @@ extension PortugueseText {
         "Remover \(name)"
     }
     public var native_shares_copyLink: String { "Copiar link" }
-    public var native_shares_sendToPeople: String { "Enviar para pessoas…" }
+    public var native_shares_sendTo: String { "Enviar para…" }
     public var native_shares_fileGoneTitle: String { "Não foi possível abrir o arquivo" }
     public var native_shares_fileGone: String { "Este arquivo não está mais no cofre ou você não pode abri-lo." }
     public var native_happyCards_noAccess: String { "Sem acesso" }

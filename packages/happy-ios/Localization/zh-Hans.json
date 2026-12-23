@@ -4442,7 +4442,7 @@
   "native.share.tryAgain": "重试",
   "native.share.remove": "移除 ${name}",
   "native.shares.copyLink": "复制链接",
-  "native.shares.sendToPeople": "发送给成员…",
+  "native.shares.sendTo": "发送到…",
   "native.shares.fileGoneTitle": "无法打开文件",
   "native.shares.fileGone": "此文件已不在保险库中，或者你无法打开它。",
   "native.happyCards.noAccess": "无访问权限",

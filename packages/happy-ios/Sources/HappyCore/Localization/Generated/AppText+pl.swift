@@ -6613,7 +6613,7 @@ extension PolishText {
         "Usuń \(name)"
     }
     public var native_shares_copyLink: String { "Kopiuj link" }
-    public var native_shares_sendToPeople: String { "Wyślij do osób…" }
+    public var native_shares_sendTo: String { "Wyślij do…" }
     public var native_shares_fileGoneTitle: String { "Nie można otworzyć pliku" }
     public var native_shares_fileGone: String { "Tego pliku nie ma już w sejfie albo nie masz do niego dostępu." }
     public var native_happyCards_noAccess: String { "Brak dostępu" }

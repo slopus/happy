@@ -4662,7 +4662,7 @@
   "native.share.tryAgain": "Spróbuj ponownie",
   "native.share.remove": "Usuń ${name}",
   "native.shares.copyLink": "Kopiuj link",
-  "native.shares.sendToPeople": "Wyślij do osób…",
+  "native.shares.sendTo": "Wyślij do…",
   "native.shares.fileGoneTitle": "Nie można otworzyć pliku",
   "native.shares.fileGone": "Tego pliku nie ma już w sejfie albo nie masz do niego dostępu.",
   "native.happyCards.noAccess": "Brak dostępu",

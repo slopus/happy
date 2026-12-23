@@ -70,6 +70,17 @@ public actor Drafts {
 
     public func channel(_ id: String) -> Draft? { draft("messaging:" + id) }
 
+    /// `prefill` goes into the channel's draft as it would on its
+    /// composer, what was typed and attached there kept.
+    public func append(_ prefill: ChatPrefill, toChannel channelId: String, at time: Double) {
+        let key = "messaging:" + channelId
+        let held = loaded()[key]
+        var draft = held ?? Draft(text: "", updatedAt: time, synced: true)
+        draft.text = prefill.applied(to: draft.text).text
+        draft.updatedAt = max(time, (held?.updatedAt ?? 0) + 1)
+        keep(key, draft)
+    }
+
     /// The message waiting over an agent conversation's composer, in place
     /// of any other. Beside its draft, not in it: the computer has the
     /// draft's text, and this phone alone the forward.

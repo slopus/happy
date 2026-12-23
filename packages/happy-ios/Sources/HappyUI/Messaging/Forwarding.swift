@@ -49,7 +49,7 @@ enum Forwarding {
 
     /// The server's people, as the DM picker reads them, with the pictures
     /// the account knows; nil where they can't be read.
-    private static func members(_ session: Session) async -> [TeamUser]? {
+    static func members(_ session: Session) async -> [TeamUser]? {
         guard let members = try? await session.client.members() else { return nil }
         let known = await session.engine.teammates()
         return members.compactMap { member in
@@ -115,7 +115,7 @@ enum Forwarding {
 }
 
 /// The sheet the picker is in, which stops following the chats as it goes.
-private final class ForwardNavigation: UINavigationController {
+final class ForwardNavigation: UINavigationController {
     var following: Task<Void, Never>?
     var closed: (@MainActor () -> Void)?
 

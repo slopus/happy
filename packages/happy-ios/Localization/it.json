@@ -4591,7 +4591,7 @@
   "native.share.tryAgain": "Riprova",
   "native.share.remove": "Rimuovi ${name}",
   "native.shares.copyLink": "Copia link",
-  "native.shares.sendToPeople": "Invia a persone…",
+  "native.shares.sendTo": "Invia a…",
   "native.shares.fileGoneTitle": "Impossibile aprire il file",
   "native.shares.fileGone": "Questo file non è più nella cassaforte o non puoi aprirlo.",
   "native.happyCards.noAccess": "Nessun accesso",

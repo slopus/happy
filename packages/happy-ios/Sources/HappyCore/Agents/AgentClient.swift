@@ -56,6 +56,8 @@ public final class AgentClient: Sendable {
     public let formSubmissions = GenUIFormSubmissions()
     /// The agents whose delivered notifications go: the person wrote there.
     public let pushClears = CloudPushClears()
+    /// The link previews pages of messages carried.
+    public let carriedLinkPreviews = CarriedLinkPreviews()
 
     init(transport: any AgentTransport, token: String, signsIn: Bool = false) {
         self.transport = transport
@@ -472,7 +474,9 @@ public final class AgentClient: Sendable {
         var query = "limit=\(limit)&omitToolData=true"
         if let before { query += "&before=\(Self.escape(before))" }
         if let after { query += "&after=\(Self.escape(after))" }
-        return try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
+        let page = try await decode(AgentWire.MessagesResponse.self, "GET", "/v0/agents/\(Self.escape(agentId))/messages?\(query)")
+        carriedLinkPreviews.carried(page.linkPreviews)
+        return page
     }
 
     /// The reader's own `emoji` on message `messageId`, added or taken back.
@@ -489,8 +493,10 @@ public final class AgentClient: Sendable {
     /// The runs around one message, whole, about `limit / 2` messages
     /// either side (a link to it, a mention); 404 when it isn't there.
     public func messages(_ agentId: String, around messageId: String, limit: Int = 100) async throws -> AgentWire.MessagesResponse {
-        try await decode(AgentWire.MessagesResponse.self, "GET",
-                         "/v0/agents/\(Self.escape(agentId))/messages?limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))")
+        let page = try await decode(AgentWire.MessagesResponse.self, "GET",
+                                    "/v0/agents/\(Self.escape(agentId))/messages?limit=\(limit)&omitToolData=true&around=\(Self.escape(messageId))")
+        carriedLinkPreviews.carried(page.linkPreviews)
+        return page
     }
 
     /// One tool call's whole block, raw data included: the run `before`
