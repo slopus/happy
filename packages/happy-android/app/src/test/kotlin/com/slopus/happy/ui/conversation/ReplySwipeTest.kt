@@ -212,8 +212,8 @@ class ReplySwipeTest {
     @Test fun aSlowDragIsNoHold() {
         show()
         for (text in listOf("Three things", "What is left")) {
-            // 4 dp each 80 ms: a hold's time goes by before the message is the finger's.
-            words(text).performTouchInput { down(center); repeat(25) { moveBy(Offset(-4.dp.toPx(), 0f), delayMillis = 80) }; up() }
+            // 1 dp each 30 ms, as a finger's: a hold's time goes by before the message is its.
+            words(text).performTouchInput { down(center); repeat(100) { moveBy(Offset(-1.dp.toPx(), 0f), delayMillis = 30) }; up() }
             rule.waitForIdle()
         }
         assertEquals(listOf("a1", "u1"), answered)
