@@ -18,9 +18,12 @@ final class AgentMessageForwardTests: XCTestCase {
             for digest in forward.message.attachments.map(\.digest) + images.map(\.digest) {
                 XCTAssertTrue(keys.insert(digest).inserted, "duplicate preview key: \(digest)")
                 XCTAssertFalse(digest.contains(source))
+                XCTAssertTrue(MessageForward.isPreviewDigest(digest))
             }
         }
         XCTAssertEqual(keys.count, 4)
+        XCTAssertTrue(MessageForward.isPreviewDigest("preview-0"))
+        XCTAssertFalse(MessageForward.isPreviewDigest("sha256:abc"))
     }
 
     func testExactlyOneSourceAndOldDrafts() throws {

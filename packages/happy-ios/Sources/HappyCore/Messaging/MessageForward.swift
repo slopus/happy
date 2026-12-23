@@ -50,9 +50,14 @@ public struct MessageForward: Codable, Equatable, Sendable {
 
     /// `isRefused` in words.
     static func refusal(_ error: AgentClientError) -> String {
-        if error.status == 404 { return L.native_messaging_messageDeleted }
-        if case .status(409, "deleted"?, _) = error { return L.native_messaging_messageDeleted }
-        return Store.describe(error)
+        switch error {
+        case .status(404, _, _): L.native_messaging_forwardUnavailable
+        case .status(409, "deleted"?, _): L.native_messaging_messageDeleted
+        case .status(409, "empty"?, _): L.native_messaging_forwardEmpty
+        case .status(409, "service_message"?, _): L.native_messaging_forwardService
+        case .status(409, "unfinished"?, _): L.native_messaging_forwardUnfinished
+        default: Store.describe(error)
+        }
     }
 
     /// What an agent's conversation shows of it: its words and files, as

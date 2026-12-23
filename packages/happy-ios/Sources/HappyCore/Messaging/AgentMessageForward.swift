@@ -77,6 +77,12 @@ private extension ChatItem.Tool {
     }
 }
 
+extension MessageForward {
+    /// These keys identify local tiles only. Old drafts may still hold the
+    /// original numbered placeholders, so recognize the whole prefix.
+    public static func isPreviewDigest(_ digest: String) -> Bool { digest.hasPrefix("preview-") }
+}
+
 struct ForwardPreview {
     var attachments: [String?] = []
     var words: [String] = []
@@ -132,7 +138,7 @@ struct ForwardPreview {
             var json: [String: JSONValue] = ["genuiRender": .number(1), "fallback": .string(document.fallback), "elements": .object(document.elements)]
             if let root = document.root { json["root"] = .string(root) }
             let media = pictures.values.sorted { $0.index < $1.index }.map {
-                MessagingWire.Message.Embed.GenUIMedia(index: $0.index, digest: $0.digest ?? "preview-\(embeds.count)-\($0.index)",
+                MessagingWire.Message.Embed.GenUIMedia(index: $0.index, digest: "preview-\(UUID().uuidString)",
                                                       width: $0.width.flatMap(Int.init(exactly:)), height: $0.height.flatMap(Int.init(exactly:)))
             }
             embeds.append(.genui(document: .object(json), media: media))
@@ -144,7 +150,7 @@ struct ForwardPreview {
     mutating func append(_ item: AgentWire.MediaItem, attachment: String? = nil) {
         attachments.append(attachment)
         let kind: MessagingWire.File.Kind = item.kind == "image" ? .photo : item.kind == "video" ? .video : .document
-        var file = MessagingWire.File(digest: "preview-\(files.count)", name: item.name, mime: item.mimeType,
+        var file = MessagingWire.File(digest: "preview-\(UUID().uuidString)", name: item.name, mime: item.mimeType,
                                       size: item.size.flatMap(Int.init(exactly:)) ?? 0, kind: kind, animated: item.animated, sticker: item.sticker)
         let width = item.width.flatMap(Int.init(exactly:)) ?? 0
         let height = item.height.flatMap(Int.init(exactly:)) ?? 0

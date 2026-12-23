@@ -6566,6 +6566,10 @@ extension TraditionalChineseText {
         "轉寄自 \(name)"
     }
     public var native_messaging_cancelForward: String { "取消轉寄" }
+    public var native_messaging_forwardEmpty: String { "此訊息沒有可轉寄的內容。" }
+    public var native_messaging_forwardService: String { "無法轉寄系統訊息。" }
+    public var native_messaging_forwardUnfinished: String { "這則訊息仍在撰寫中。請等撰寫完成後再試一次。" }
+    public var native_messaging_forwardUnavailable: String { "訊息或目標聊天室無法使用。" }
     public var native_messaging_messageDeleted: String { "訊息已被刪除。" }
     public var native_chatPicker_nothingFound: String { "找不到聊天" }
     public var native_chatPicker_pinned: String { "已釘選" }

@@ -11900,6 +11900,18 @@ public protocol AppText: Sendable {
     /// native.messaging.cancelForward: Cancel forward
     /// - Note: VoiceOver label of the button that closes the “Forwarding from” bar.
     var native_messaging_cancelForward: String { get }
+    /// native.messaging.forwardEmpty: This message has nothing to forward.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardEmpty: String { get }
+    /// native.messaging.forwardService: Service messages can’t be forwarded.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardService: String { get }
+    /// native.messaging.forwardUnfinished: This message is still being written. Try again when it’s finished.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardUnfinished: String { get }
+    /// native.messaging.forwardUnavailable: The message or destination chat is unavailable.
+    /// - Note: Shown when a message cannot be forwarded.
+    var native_messaging_forwardUnavailable: String { get }
     /// native.messaging.messageDeleted: The message was deleted.
     /// - Note: Said when a message to be forwarded was deleted by its author meanwhile.
     var native_messaging_messageDeleted: String { get }
@@ -12064,7 +12076,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5249)
+        index.reserveCapacity(5253)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18017,14 +18029,18 @@ extension TranslationCatalog {
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
+        index["native.messaging.forwardEmpty"] = { text, _ in text.native_messaging_forwardEmpty }
+        index["native.messaging.forwardService"] = { text, _ in text.native_messaging_forwardService }
+        index["native.messaging.forwardUnfinished"] = { text, _ in text.native_messaging_forwardUnfinished }
+        index["native.messaging.forwardUnavailable"] = { text, _ in text.native_messaging_forwardUnavailable }
         index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.chatPicker.nothingFound"] = { text, _ in text.native_chatPicker_nothingFound }
         index["native.chatPicker.pinned"] = { text, _ in text.native_chatPicker_pinned }
         index["native.chatPicker.recent"] = { text, _ in text.native_chatPicker_recent }
         index["native.chatPicker.line"] = { text, values in text.native_chatPicker_line(name: values.text("name"), words: values.text("words")) }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.share.sendTo"] = { text, _ in text.native_share_sendTo }
         index["native.share.openHappy"] = { text, _ in text.native_share_openHappy }
         index["native.share.openHappyBody"] = { text, _ in text.native_share_openHappyBody }
