@@ -155,11 +155,13 @@ final class LiveClusterHarness {
     private func open(window: HarnessWindow, arguments: [String]) async {
         guard let api = Self.value("-api", arguments).flatMap(URL.init(string:)), let token = Self.value("-token", arguments) else { return }
         // Over TLS, the transport Happy Cloud's servers have, its pool included; the simulator must trust the certificate.
-        let transport: any AgentTransport
-        if api.scheme == "https" {
-            guard let cloud = try? AgentHTTPTransport(cloudOrigin: api.absoluteString) else { return NSLog("live harness: not an origin: %@", api.absoluteString) }
-            transport = cloud
-        } else { transport = LoopbackTransport(base: api) }
+        // A new one for each connection, as the app makes them: a closed pool stays closed.
+        let loopback = LoopbackTransport(base: api)
+        if api.scheme == "https", (try? AgentOrigin(api.absoluteString)) == nil { return NSLog("live harness: not an origin: %@", api.absoluteString) }
+        let transport: @Sendable () -> any AgentTransport = {
+            guard api.scheme == "https", let cloud = try? AgentHTTPTransport(cloudOrigin: api.absoluteString) else { return loopback }
+            return cloud
+        }
         var kept: URL?
         if arguments.contains("-keep") {
             let directory = URL.applicationSupportDirectory.appendingPathComponent("live-harness", isDirectory: true)
@@ -170,7 +172,7 @@ final class LiveClusterHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/live",
             credentialStore: InMemoryCredentialStore(), storeDirectory: kept,
-            agentConnectionCredentialStore: credentials, agentTransport: { _ in transport },
+            agentConnectionCredentialStore: credentials, agentTransport: { _ in transport() },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }
         )
         self.account = account
