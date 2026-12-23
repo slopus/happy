@@ -95,7 +95,8 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
             val response = exchange.open()
             val bytes = exchange.source.readByteArray()
             val fields = exchange.fields
-            val decoded = if (response.header("Content-Encoding") != null && "content-encoding" !in fields && response.header("Content-Length") != null) {
+            val compressed = response.header("Content-Encoding") != null && "content-encoding" !in fields
+            val decoded = if (compressed && response.header("Content-Length") != null) {
                 fields + ("content-length" to bytes.size.toString())
             } else fields
             TransportResponse(response.code, decoded, bytes).also { exchange.finish() }
@@ -104,7 +105,8 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
 
     suspend fun stream(path: String, credential: String, headers: Map<String, String>, silenceMillis: Long): TransportStream {
         val request = build(path, credential, null, headers, stream = true)
-        val exchange = begin(request, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), currentCoroutineContext()[FreshCloudConnection.Key] != null)
+        val fresh = currentCoroutineContext()[FreshCloudConnection.Key] != null
+        val exchange = begin(request, silenceMillis.coerceIn(1, Int.MAX_VALUE.toLong()), fresh)
         return exchange.io {
             val response = exchange.open()
             TransportStream.decoded(response.code, exchange.fields, exchange)
@@ -178,7 +180,11 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         override suspend fun read(): ByteArray = io {
             val buffer = ByteArray(8192)
             val count = source.read(buffer)
-            if (count < 0) { finish(); ByteArray(0) } else buffer.copyOf(count)
+            when {
+                count < 0 -> ByteArray(0).also { finish() }
+                count == buffer.size -> buffer
+                else -> buffer.copyOf(count)
+            }
         }
 
         // execute() and individual reads run on IO. An open SSE stream never occupies an
@@ -218,7 +224,11 @@ internal class CloudHttp(private val origin: AgentOrigin, client: OkHttpClient, 
         }
 
         private fun dispose() {
-            if (::source.isInitialized) source.close() else response?.close()
+            try {
+                if (::source.isInitialized) source.close() else response?.close()
+            } catch (_: IOException) {
+                // The peer can already be gone. Teardown must still finish every other call.
+            }
             if (synchronized(lock) { closed || pool !== current.connectionPool }) pool.evictAll()
         }
     }
