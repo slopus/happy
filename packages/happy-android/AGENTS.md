@@ -4221,7 +4221,8 @@ voice call's `CallTool`s are another feature.
   draft exists, but the agent must not say it is on screen.
 - **Asked** when the call says `confirm` or the tool is always confirmed.
   Always allow (`ClientToolAllowances`, on this phone, per connection and
-  tool) passes over it for attended runs alone.
+  tool) passes over it for attended runs alone, so an unattended run's prompt
+  doesn't offer it and `ClientTools.decide` takes no such answer there.
 - **Prompt** (`ClientToolPromptDialog`): the app's words for the question;
   the conversation's title and the arguments in boxes, whole. Its buttons
   take no tap for the first 500 ms. It isn't a `TrackOverlay`, as a link from

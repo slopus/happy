@@ -25,6 +25,9 @@ enum class ClientToolDecision { AllowOnce, AlwaysAllow, DontAllow }
 
 /** A call the person is asked about ([ClientTools.prompts]). */
 class ClientToolPrompt internal constructor(val call: ClientToolCall, val tool: ClientTool<*>, val details: List<ClientToolDetail>) {
+    /** Always allow covers attended runs alone, so only there is it a choice. */
+    val canAlwaysAllow: Boolean get() = call.attended
+
     internal val decision = CompletableDeferred<ClientToolDecision>()
 }
 
@@ -120,8 +123,13 @@ class ClientTools(
         events.trySend(Event.Offered(null))
     }
 
-    /** The person's answer to [prompt]. Always allow is kept, and answers the others waiting for the same tool that it covers. */
+    /**
+     * The person's answer to [prompt]. Always allow is kept, and answers the
+     * others waiting for the same tool that it covers; where it isn't a
+     * choice, it is no answer and the prompt stays.
+     */
     fun decide(prompt: ClientToolPrompt, decision: ClientToolDecision) {
+        if (decision == ClientToolDecision.AlwaysAllow && !prompt.canAlwaysAllow) return
         if (!prompt.decision.complete(decision) || decision != ClientToolDecision.AlwaysAllow) return
         process.allowances.allow(connectionId, prompt.tool.name)
         promptsState.value.filter { it.call.attended && it.tool.name == prompt.tool.name }.forEach { it.decision.complete(ClientToolDecision.AllowOnce) }

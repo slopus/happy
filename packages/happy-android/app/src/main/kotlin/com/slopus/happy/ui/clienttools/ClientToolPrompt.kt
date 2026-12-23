@@ -95,7 +95,7 @@ internal fun ClientToolPromptDialog(prompt: ClientToolPrompt, title: (String) ->
         confirmButton = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                 Choice(R.string.client_tools_allow_once, ClientToolPromptTags.ALLOW_ONCE, armed) { onDecide(ClientToolDecision.AllowOnce) }
-                Choice(R.string.client_tools_always_allow, ClientToolPromptTags.ALWAYS_ALLOW, armed) { onDecide(ClientToolDecision.AlwaysAllow) }
+                if (prompt.canAlwaysAllow) Choice(R.string.client_tools_always_allow, ClientToolPromptTags.ALWAYS_ALLOW, armed) { onDecide(ClientToolDecision.AlwaysAllow) }
                 Choice(R.string.client_tools_dont_allow, ClientToolPromptTags.DONT_ALLOW, armed) { onDecide(ClientToolDecision.DontAllow) }
             }
         },
