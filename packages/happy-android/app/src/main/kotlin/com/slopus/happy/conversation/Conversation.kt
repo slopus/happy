@@ -264,6 +264,8 @@ class Conversation(
     private val outbox: CloudOutbox? = null,
     private val cloudMetrics: CloudMetrics? = null,
     private val deliveryPhase: StateFlow<SyncPhase>? = null,
+    /** A new greeting can replace a verified link even if a phase collector missed the pause. */
+    private val deliveryGeneration: () -> Long = { 0L },
     /** The reader's user ID, whose reactions are theirs ([Reactions.mine]); null where nobody is signed in by one. */
     private val self: () -> String? = { null },
     /** How much of the transcript shows at first ([setDisplay]). */
@@ -309,6 +311,9 @@ class Conversation(
         /** [failure] was the computer's or the link's for now (a 5xx, no answer): it goes again on the next (re)connect. */
         var retryable: Boolean = false,
         var stored: CloudSend? = null,
+        /** Only a locally minted ID still in this process is known never to have reached the wire. */
+        var attempted: Boolean = voice,
+        var attemptedOn: Long? = null,
         var delivery: CloudMetrics.Delivery? = null,
         val sentAt: Long,
         /**
@@ -435,6 +440,8 @@ class Conversation(
     private var locked = false
     /** Events that came while history was read, applied after it. */
     private var held: MutableList<ConversationSignal.Event>? = null
+    /** A POST can finish before the opening history, even before its hello reaches this lane. */
+    private val acknowledgedDuringRead = linkedSetOf<String>()
 
     private var draft = initialDraft
     private var draftUpdatedAt = 0L
@@ -466,7 +473,7 @@ class Conversation(
     private var deferredDelivery: Job? = null
     private val refresh = cloudMetrics?.chat()
     private var failedReads = 0
-    private var reconcileBeforeSend = false
+    private var reconciledOn: Long? = null
     private var deliveryFailures = 0
     private var readRetry: Job? = null
 
@@ -525,7 +532,7 @@ class Conversation(
                 box.remove(agentId, record.id)
                 continue
             }
-            val send = outgoingOf(record)
+            val send = outgoingOf(record).also { it.attempted = true }
             if (record.failed) send.failure = Problem.Unknown
             if (send.pictureFiles.isNotEmpty()) {
                 try {
@@ -538,10 +545,7 @@ class Conversation(
         }
         restoredOutbox = true
         publish()
-        if (outgoing.isNotEmpty()) {
-            reconcileBeforeSend = created
-            watchDelivery()
-        }
+        if (outgoing.isNotEmpty()) watchDelivery()
     }
 
     private fun outgoingOf(record: CloudSend): Outgoing {
@@ -638,7 +642,8 @@ class Conversation(
             link.collect { phase ->
                 if (phase != SyncPhase.Verified) {
                     outgoing.filter { !it.accepted && it.failure == null }.forEach { it.delivery?.changed(Outcome.Pending) }
-                    reconcileBeforeSend = created && outgoing.any { !it.accepted }
+                    reconciledOn = null
+                    outgoing.forEach { it.attemptedOn = null }
                     pumping?.cancelAndJoin()
                     deferredDelivery?.cancel()
                 } else {
@@ -749,6 +754,7 @@ class Conversation(
                 reconciling?.cancel()
                 skillsReading?.cancel()
                 held = null
+                acknowledgedDuringRead.clear()
                 // No longer following its events: not current until it reads again.
                 publish { it.copy(syncing = false, synced = false, loadingOlder = false, loadingNewer = false) }
             }
@@ -821,6 +827,7 @@ class Conversation(
             if (!restored) restore()
             publish { it.copy(syncing = true) }
             val failed = refresh?.attempt()
+            val generation = deliveryGeneration().takeIf { deliveryPhase?.value == SyncPhase.Verified }
             try {
                 // Their own scope: a failed read is this read's failure, not the conversation's.
                 val prepared = initialRead()
@@ -834,7 +841,7 @@ class Conversation(
                 adopt(start, read)
                 refresh?.fresh()
                 failedReads = 0
-                reconcileBeforeSend = false
+                reconciledOn = if (prepared != null && deliveryPhase?.value == SyncPhase.Verified) deliveryGeneration() else generation
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -844,6 +851,8 @@ class Conversation(
                 if (_state.value.rows.isNotEmpty()) failed?.invoke()
                 if (_state.value.rows.isEmpty() && !retrying) errorShown(ErrorArea.ConversationLoad, AnalyticsReasons.error(e))
                 publish { it.copy(loaded = true, syncing = false, synced = false, error = describe(e)) }
+                // A refused read still gives the original, idempotent send a way forward.
+                reconciledOn = generation
                 // The stream can stay healthy while this query fails. Retry this chat alone,
                 // with a bounded budget. Retry and a new hello both start a fresh budget.
                 if (cloudFiles && retryable(e) && failedReads < 3) {
@@ -1015,7 +1024,16 @@ class Conversation(
         run.messages.forEach { messages[it.id] = it }
     }
 
+    private fun showAcknowledgement(message: Message) {
+        if (message.id in messages) return
+        messages[message.id] = message
+        if (message.runId != null) place(message.id, message.runId)
+        else if (message.id !in pending && runs.none { message.id in it.second }) pending += message.id
+    }
+
     private fun adopt(start: Bootstrap, read: HistoryRead) {
+        val acknowledgements = acknowledgedDuringRead.mapNotNull(messages::get)
+        acknowledgedDuringRead.clear()
         if (read.anchor == null) {
             unchecked = false
             rereadWhole = false
@@ -1056,6 +1074,7 @@ class Conversation(
             messages[message.id] = message
             pending += message.id
         }
+        acknowledgements.forEach(::showAcknowledgement)
         outgoing.filter { it.id in messages }.forEach { confirmed(it.id) }
         running = start.agent.isWorking
         activeRunStartedAt = lastTurn()?.let(runInfo::get)?.takeIf { start.agent.isWorking && it.status == "running" }?.startedAt
@@ -1958,28 +1977,47 @@ class Conversation(
         }
     }
 
+    /** A covered screen has no history subscription. Check its uncertain IDs without marking it current. */
+    private suspend fun reconcileCovered(generation: Long) {
+        try {
+            val ids = coroutineScope {
+                val start = async { api.bootstrap(agentId) }
+                val page = async { api.messages(agentId) }
+                (start.await().pending + page.await().runs.flatMap { it.messages }).mapTo(hashSetOf()) { it.id }
+            }
+            outgoing.filter { it.id in ids }.forEach { confirmed(it.id) }
+            publish()
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { /* An unavailable history cannot prevent replay under the same id. */ }
+        reconciledOn = generation
+    }
+
     /** Delivers what waits, oldest first, one at a time. */
     private fun pump() {
         if (pumping?.isActive == true || deliveryPhase?.value?.let { it != SyncPhase.Verified } == true) return
         pumping = scope.launch(lane) {
-            // The previous process/socket may have died after the POST committed. Give the
-            // normal history read first chance to settle its id. A refused read cannot block
-            // the queue forever: the same id is also safe to send to the service again.
-            if (reconcileBeforeSend && created && observing) {
-                if (reading?.isActive != true) reload()
-                while (reading?.isActive == true) reading?.join()
-                reconcileBeforeSend = false
-            }
             while (deliveryPhase == null || deliveryPhase.value == SyncPhase.Verified) {
-                joiningTask?.let { join ->
+                val join = joiningTask
+                if (join != null) {
                     join.join()
                     if (joiningTask === join) joiningTask = null
+                    continue
                 }
                 // A refused message stays at the head until it is retried or discarded.
                 val next = outgoing.firstOrNull { !it.accepted && it.action == null && (outbox != null || it.failure == null) } ?: break
                 if (next.failure != null) break
                 // Its photos still being read: it and everything after it wait ([prepared]).
                 if (next.waiting != null) break
+                val generation = deliveryGeneration()
+                // A previous socket/process may have died after committing this id. A first
+                // attempt cannot have an echo to find. Never skip over an uncertain head.
+                if (outbox != null && created && next.attempted && next.attemptedOn != generation && reconciledOn != generation) {
+                    if (observing) {
+                        if (reading?.isActive != true) reload()
+                        reading?.join()
+                    } else reconcileCovered(generation)
+                    continue
+                }
                 writing = next.id
                 // A create that fails is told as `task_created` or `bot_created`, not as this send's error too.
                 var made = false
@@ -2019,6 +2057,11 @@ class Conversation(
                                 }
                             }
                             withContext(progress) {
+                                if (deliveryPhase != null) {
+                                    if (deliveryPhase.value != SyncPhase.Verified || generation != deliveryGeneration()) throw CancellationException("Chat link changed")
+                                    next.attempted = true
+                                    next.attemptedOn = generation
+                                }
                                 val sticker = next.sticker
                                 // Never `?:` over the answer: one without the message would send a second, empty one.
                                 if (sticker != null) api.sendSticker(agentId, next.id, sticker.id, mode)
@@ -2050,9 +2093,8 @@ class Conversation(
                         }
                     }
                     if (message != null && message.id !in messages) {
-                        messages[message.id] = message
-                        if (message.runId != null) place(message.id, message.runId)
-                        else if (message.id !in pending && runs.none { message.id in it.second }) pending += message.id
+                        if (outbox != null && observing && (held != null || reconciledOn != generation)) acknowledgedDuringRead += message.id
+                        showAcknowledgement(message)
                         outgoing.remove(next)
                     }
                     if (activeRunStartedAt == null) activeRunStartedAt = now()
