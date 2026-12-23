@@ -4856,7 +4856,17 @@ tools, and the switches the owners' tools, so there is no control for any of the
   the turn ended its own row. A held one has View pack where it names a pack, and no Copy,
   Select or Edit (`LiftSource.lift(words = false)`).
 - **Panel** (`ComposerPanel.kt`, `StickerPanel.kt`): `KeyboardLift` carries it as
-  a second keyboard at the keyboard's height, so swapping them moves nothing.
+  a second keyboard as tall as the last one on this shape of window
+  (`KeyboardHeights`: its size and whether the hinge is half open, kept on the
+  phone; never `reserve`, the tallest), so swapping them moves nothing. Where the
+  coming keyboard is of another height, the composer goes there along the
+  keyboard's own motion (`toPanel`, `toKeyboard`) and is held until that begins:
+  no timer moves it. The last tap on the smiley decides (`unanswered`).
+  `PanelSwapTest` drives it frame by frame with a keyboard that answers late.
+  It opens on Stickers until a tab is chosen; what a waiting forward shows is no
+  choice. The smiley stays right after [+], still while the card grows
+  (`ComposerGrowth`), and fades into `MaterialSymbols.Keyboard`, our own drawing
+  and iOS's.
   The emoji are `assets/emoji/emoji.txt`, written by `tools/emoji/generate.py`.
 - **Offers** (`StickerOffers.kt`): a draft of exactly one emoji.
 - **Words**: `stickers.*` in happy-i18n. Quotes, the reply and forward bars and the
@@ -4864,7 +4874,7 @@ tools, and the switches the owners' tools, so there is no control for any of the
   none), never the description, which is the accessibility label.
 
 `StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
-true`, `--ez forward true`, `--el switched 6000`) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `StickerArtTest`,
+true`, `--ez forward true`, `--el switched 6000`, `--ez frames true` to log the composer's moves) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `KeyboardHeightsTest`, `PanelSwapTest`, `StickerArtTest`,
 `StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
 `StickerShots` with `HAPPY_SHOTS_DIR`.
 

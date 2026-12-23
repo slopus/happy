@@ -343,6 +343,44 @@ class StickerLayoutTest {
         rule.onNodeWithContentDescription("Keyboard").assertExists()
     }
 
+    /** While a forward waits the panel is emoji alone, and the tab chosen is still chosen after. */
+    @Test fun aForwardsEmojiAreNoChoice() {
+        var view by mutableStateOf(StickerFixtures.channel.copy(forward = StickerFixtures.forward))
+        switched { ChannelScreen(view, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(), onAddAttachments = {}) }
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        gone(StickerPanelTags.STICKERS)
+        assertEquals(PanelTab.Stickers, EmojiKeyboard.get(context).state.value.tab)
+        view = StickerFixtures.channel
+        rule.waitForIdle()
+        rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
+    }
+
+    /** The smiley stands where it does, whole, on every frame as the words go to a second line and back, and as the card opens. */
+    @Test fun theSmileyKeepsItsPlaceBesideOneLineAndMore() {
+        channel()
+        fun smiley() = rule.onNodeWithTag(StickerPanelTags.SMILEY).fetchSemanticsNode().boundsInRoot
+        val place = smiley()
+        assertEquals(40f, place.width / density(), 0.6f)
+        fun heldWhile(act: () -> Unit) {
+            val before = pill()
+            rule.mainClock.autoAdvance = false
+            act()
+            repeat(40) {
+                rule.mainClock.advanceTimeByFrame()
+                assertEquals("frame $it", place, smiley())
+                assertEquals(before.bottom, pill().bottom)
+            }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            org.junit.Assert.assertNotEquals("the pill changed", before.height, pill().height)
+        }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("one") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("\ntwo") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("\nthree\nfour") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextReplacement("one") }
+    }
+
     @Test fun searchFindsByWordAndEmoji() {
         channel()
         rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()

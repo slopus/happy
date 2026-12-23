@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.slopus.happy.ui.components.rememberHoistedTextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import android.net.Uri
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -405,7 +404,9 @@ internal fun ConversationComposer(
     // The sheet's confirmed picks wait here with the words, the keyboard up once it has gone.
     var attachedFocus by remember { mutableStateOf(false) }
 
-    val open = focused || text.isNotEmpty() || attached.isNotEmpty()
+    // With its panel up as with the keyboard, so it keeps its shape as they swap.
+    val paneled = panel != null && (panel.open || panel.typing)
+    val open = focused || paneled || text.isNotEmpty() || attached.isNotEmpty()
     val latestOpenChange by rememberUpdatedState(onOpenChange)
     LaunchedEffect(open) { latestOpenChange?.invoke(open) }
     val corner by animateDpAsState(
@@ -441,13 +442,12 @@ internal fun ConversationComposer(
                 .fillMaxWidth()
                 .glass(backdrop, shape, GlassColors.of(colors.dark), blurs)
                 .clip(shape)
-                .animateContentSize(if (reduceMotion || compact) snap() else spring(stiffness = 700f))
                 .testTag(ConversationComposerTags.PILL),
         ) {
             PictureStripVisibility(attached.isNotEmpty() && !compact, immediate = compact) {
                 ComposerPictures(attached, strip, onRemove = remove, transfers = transfers, onRetry = attachments?.onRetry)
             }
-            ComposerLayout(open, compact, if (compact || !open) minimumCompact else minimumActions, fullWidth, lineHeight, compactLines) {
+            ComposerLayout(open, compact, if (compact || !open) minimumCompact else minimumActions, fullWidth, lineHeight, compactLines, still = reduceMotion || compact) {
                 Row(Modifier.layoutId(Slot.MORE), verticalAlignment = Alignment.CenterVertically) {
                 if (showAttach) Box {
                     IconButton(onClick = { picker = null; moreCenterY = anchor(0); if (showCount) menu = true else attaching = true }, modifier = Modifier.testTag(ConversationComposerTags.MORE)
@@ -627,7 +627,8 @@ internal fun ConversationComposer(
 /**
  * The smiley, right after [+] in either shape of the composer: 40 by 48, its
  * glyph 24. It opens the emoji and sticker panel in the keyboard's place,
- * and with it up is a keyboard that brings the keyboard back.
+ * and with it up is a keyboard that brings the keyboard back, one fading
+ * into the other where it stands.
  */
 @Composable
 private fun SmileyButton(panel: com.slopus.happy.ui.stickers.ComposerPanel) {
@@ -641,8 +642,13 @@ private fun SmileyButton(panel: com.slopus.happy.ui.stickers.ComposerPanel) {
             .testTag(com.slopus.happy.ui.stickers.StickerPanelTags.SMILEY),
         contentAlignment = Alignment.Center,
     ) {
-        if (panel.open) Icon(MaterialSymbols.Keyboard, contentDescription = null, tint = HappyTheme.colors.text)
-        else com.slopus.happy.ui.components.Icon(com.slopus.happy.ui.components.Ionicon.HappyOutline, 24.dp, HappyTheme.colors.text)
+        val keyboard by androidx.compose.animation.core.animateFloatAsState(
+            if (panel.open) 1f else 0f,
+            if (rememberReduceMotion()) snap() else androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.EaseInOut),
+            label = "smiley",
+        )
+        com.slopus.happy.ui.components.Icon(com.slopus.happy.ui.components.Ionicon.HappyOutline, 24.dp, HappyTheme.colors.text, Modifier.graphicsLayer { alpha = 1f - keyboard })
+        Icon(MaterialSymbols.Keyboard, contentDescription = null, tint = HappyTheme.colors.text, modifier = Modifier.graphicsLayer { alpha = keyboard })
     }
 }
 
@@ -689,8 +695,12 @@ private fun ComposerLayout(
     fullWidth: androidx.compose.runtime.MutableIntState,
     lineHeight: Dp,
     compactLines: androidx.compose.runtime.MutableIntState,
+    /** It takes its new height at once. */
+    still: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val growth = remember { ComposerGrowth(scope) }
     Layout(content) { measurables, constraints ->
         val width = constraints.maxWidth
         val loose = Constraints(maxWidth = width, maxHeight = constraints.maxHeight)
@@ -719,12 +729,15 @@ private fun ComposerLayout(
             // The buttons stand where they do beside one line, at the row's foot, however many it grows to.
             val foot = height - rowHeight
             fun row(h: Int) = foot + (rowHeight - h) / 2
-            layout(width, height) {
-                more.place(0, row(more.height))
-                field.place(more.width, if (field.height > rowHeight) 0 else row(field.height))
-                expand?.place(more.width + fieldWidth, (if (field.height > rowHeight) 0 else foot) + (rowHeight - expand.height) / 2)
-                primary.place(width - primary.width, row(primary.height))
-                label?.place(width - primary.width - gap - label.width, row(label.height))
+            // Shrinking to it from the card, it stands at the foot all the way.
+            val shown = growth.shown(height, still).coerceIn(height, maxOf(height, constraints.maxHeight))
+            val top = shown - height
+            layout(width, shown) {
+                more.place(0, top + row(more.height))
+                field.place(more.width, top + if (field.height > rowHeight) 0 else row(field.height))
+                expand?.place(more.width + fieldWidth, top + (if (field.height > rowHeight) 0 else foot) + (rowHeight - expand.height) / 2)
+                primary.place(width - primary.width, top + row(primary.height))
+                label?.place(width - primary.width - gap - label.width, top + row(label.height))
             }
         } else {
             val inset = ConversationComposerSpec.fieldPadding.roundToPx()
@@ -734,16 +747,44 @@ private fun ComposerLayout(
             val fieldWidth = (if (expand != null) width - inset - expand.width else width - 2 * inset).coerceAtLeast(0)
             val field = slot(Slot.FIELD)!!.measure(Constraints(minWidth = fieldWidth, maxWidth = fieldWidth, maxHeight = (constraints.maxHeight - rowHeight).coerceAtLeast(0)))
             val label = slot(Slot.LABEL)?.measure(Constraints(maxWidth = (width - more.width - primary.width - gap).coerceAtLeast(0), maxHeight = rowHeight))
-            val row = field.height
-            val height = row + rowHeight
-            layout(width, height) {
-                field.place(inset, 0)
+            val height = field.height + rowHeight
+            // The buttons stand at the foot, which stays where it is; the card grows up from it, uncovering the words.
+            val shown = growth.shown(height, still).coerceIn(minOf(rowHeight, height), maxOf(height, constraints.maxHeight))
+            val row = shown - rowHeight
+            layout(width, shown) {
+                if (row >= field.height) field.place(inset, 0)
+                else field.placeWithLayer(inset, 0) {
+                    clip = true
+                    shape = androidx.compose.foundation.shape.GenericShape { size, _ -> addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, row.toFloat())) }
+                }
                 expand?.place(width - expand.width, (rowHeight - expand.height) / 2)
                 more.place(0, row + (rowHeight - more.height) / 2)
                 primary.place(width - primary.width, row + (rowHeight - primary.height) / 2)
                 label?.place(width - primary.width - gap - label.width, row + (rowHeight - label.height) / 2)
             }
         }
+    }
+}
+
+/**
+ * The height [ComposerLayout] shows on its way from one to another. The
+ * layout itself is given it, not a modifier round it, which would lay the
+ * new height out from its top and leave the buttons past the pill's foot
+ * until it had grown.
+ */
+private class ComposerGrowth(private val scope: kotlinx.coroutines.CoroutineScope) {
+    private var height: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null
+    private var target = 0
+
+    /** Read where it is measured: what it is this frame, going to [to]. */
+    fun shown(to: Int, still: Boolean): Int {
+        val height = height ?: androidx.compose.animation.core.Animatable(to.toFloat()).also { height = it; target = to }
+        if (to != target) {
+            target = to
+            scope.launch { if (still) height.snapTo(to.toFloat()) else height.animateTo(to.toFloat(), spring(stiffness = 700f)) }
+        }
+        val now = height.value
+        return if (still) to else kotlin.math.round(now).toInt()
     }
 }
 

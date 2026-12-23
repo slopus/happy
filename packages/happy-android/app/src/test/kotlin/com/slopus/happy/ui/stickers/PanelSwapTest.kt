@@ -167,37 +167,125 @@ class PanelSwapTest {
         assertEquals(at, lift.now)
     }
 
-    @Test fun measure() {
+    private fun places(name: String, count: Int = 120, act: () -> Unit) = frames(count, act).also { report(name, it) }
+
+    /** One move, from the first to the last without a turn or a stop, by the frame the keyboard rests. */
+    private fun oneMove(places: List<Int>, to: Int, by: Int) {
+        assertEquals(to, places.last())
+        val steps = places.steps()
+        val moving = steps.indices.filter { steps[it] != 0 }
+        assertTrue("one way: $steps", steps.all { it >= 0 } || steps.all { it <= 0 })
+        assertTrue("no stop on the way: $steps", moving.zipWithNext { a, b -> b - a }.all { it <= 2 })
+        assertTrue("over by $by: $moving", moving.last() <= by)
+        val even = abs(to - places.first()) / 15f
+        assertTrue("no frame jumps: $steps", steps.maxOf { abs(it) } <= even * 2 + 2)
+    }
+
+    private fun still(places: List<Int>) = assertEquals("nothing moves", setOf(places.first()), places.toSet())
+
+    @Test fun asTallAsTheKeyboardNothingMoves() {
         show()
         typing(780)
-        report("same height, to the panel", frames { panel.open() })
-        report("same height, to the keyboard", frames { panel.type() })
-        rule.runOnUiThread { ime.grow(900) }
-        frames(10)
+        still(places("same height, to the panel") { panel.open() })
+        assertEquals(0, lift.typingTo)
+        assertTrue(panel.open)
+        still(places("same height, to the keyboard") { panel.type() })
+        assertEquals(780, lift.typingTo)
+        assertEquals("the panel is gone from under it", 0, lift.panel)
+    }
+
+    /** The last keyboard's height, not the tallest's. */
+    @Test fun aTallerKeyboardBeforeIsForgotten() {
+        show()
+        typing(900)
         rule.runOnUiThread { ime.grow(780) }
         frames(10)
-        report("keyboard was once 900, to the panel", frames { panel.open() })
-        report("keyboard was once 900, to the keyboard", frames { panel.type() })
+        still(places("keyboard was once 900, to the panel") { panel.open() })
+        still(places("keyboard was once 900, to the keyboard") { panel.type() })
+    }
+
+    @Test fun aKeyboardOfAnotherHeightIsMetInOneMoveAlongItsOwn() {
+        show()
+        typing(780)
         frames { panel.open() }
         ime.height = 1000
-        report("keyboard grew to 1000, to the keyboard", frames { panel.type() })
-        ime.height = 780
-        frames { ime.ask(false) }
+        oneMove(places("780 to a keyboard of 1000") { panel.type() }, to = 1000, by = 24)
+        frames { panel.open() }
+        ime.height = 700
+        oneMove(places("1000 to a keyboard of 700") { panel.type() }, to = 700, by = 24)
+    }
+
+    @Test fun aSlowKeyboardMovesNothingWhileItIsAwaited() {
+        show()
         typing(780)
         frames { panel.open() }
-        ime.latency = 45
-        report("slow keyboard, to the keyboard", frames(200) { panel.type() })
-        ime.latency = 3
-        frames { ime.ask(false) }
-        ime.height = 780
+        ime.latency = 90
+        still(places("slow keyboard, to the keyboard", 200) { panel.type() })
+        assertEquals(780, lift.typingTo)
+        still(places("slow keyboard, to the panel", 200) { panel.open() })
+        assertTrue(panel.open)
+        assertEquals(0, lift.typingTo)
+    }
+
+    /** However fast the smiley is tapped, nothing moves and the last tap decides. */
+    @Test fun quickTapsMoveNothingAndTheLastOneCounts() {
+        show()
         typing(780)
-        for (gap in listOf(2, 6, 10)) {
+        for (gap in listOf(1, 2, 4, 6, 10, 20)) for (taps in listOf(10, 11)) {
             val places = ArrayList<Int>()
-            repeat(10) { places += frames(gap) { if (panel.open) panel.type() else panel.open() } }
-            places += frames(150)
-            report("10 switches, $gap frames apart (panel ${panel.open}, keyboard ${lift.typingTo})", places)
-            frames(200) { panel.close(); ime.ask(false) }
-            typing(780)
+            repeat(taps) { places += frames(gap) { if (panel.open) panel.type() else panel.open() } }
+            places += frames(200)
+            report("$taps switches, $gap frames apart", places)
+            still(places)
+            val keyboard = taps % 2 == 0
+            assertEquals("$taps taps, $gap apart", if (keyboard) 780 else 0, lift.typingTo)
+            assertEquals(!keyboard, panel.open)
+            if (!keyboard) frames(200) { panel.type() }
         }
+    }
+
+    /** With no keyboard to come (a hardware one types), the panel goes by itself, once. */
+    @Test fun withoutAKeyboardThePanelGoesDown() {
+        show()
+        frames { panel.open() }
+        val up = lift.now
+        assertTrue(up > 0)
+        ime.absent = true
+        val places = places("no keyboard comes", 260) { panel.type() }
+        assertEquals(0, places.last())
+        assertTrue(places.steps().all { it <= 0 })
+        assertFalse(panel.open)
+    }
+
+    @Test fun backClosesItWhereTheKeyboardWas() {
+        show()
+        typing(780)
+        frames { panel.open() }
+        val places = places("closed") { panel.close() }
+        assertEquals(0, places.last())
+        assertTrue(places.steps().all { it <= 0 })
+    }
+
+    /** The composer tapped: its keyboard comes by itself in the panel's place. */
+    @Test fun theFieldTakingTheKeyboardClosesIt() {
+        show()
+        typing(780)
+        frames { panel.open() }
+        still(places("the field tapped") { ime.ask(true) })
+        assertFalse(panel.open)
+        assertEquals(0, lift.panel)
+        // And the keyboard then goes as ever.
+        assertEquals(0, frames { ime.ask(false) }.last())
+    }
+
+    /** The bar over a hardware keyboard is met, and not learned. */
+    @Test fun aHardwareKeyboardsBarIsNoHeight() {
+        show()
+        typing(780)
+        frames { ime.ask(false) }
+        ime.height = 100
+        frames { ime.ask(true) }
+        assertEquals(100, lift.now)
+        assertEquals(780, places("from a bar of 100") { panel.open() }.last())
     }
 }
