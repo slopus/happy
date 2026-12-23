@@ -1596,8 +1596,8 @@ extension FrenchText {
     public var native_scanner_reading: String { "Lecture du H" }
     public var native_scanner_checking: String { "Vérification du H…" }
     public var native_scanner_fallback: String { "Impossible de vérifier le H. Scannez le code QR sur votre ordinateur." }
-    public var native_shares_share: String { "Partager…" }
-    public var native_shares_shareLink: String { "Partager le lien…" }
+    public var native_shares_share: String { "Partager" }
+    public var native_shares_shareLink: String { "Partager le lien" }
     public var native_shares_title: String { "Partager" }
     public var native_shares_send: String { "Partager" }
     public var native_shares_people: String { "Personnes" }
@@ -2414,7 +2414,7 @@ extension FrenchText {
     public var native_browser_reload: String { "Recharger" }
     public var native_browser_stop: String { "Arrêter" }
     public var native_browser_share: String { "Partager" }
-    public var native_browser_shareLink: String { "Partager…" }
+    public var native_browser_shareLink: String { "Partager" }
     public var native_browser_copyLink: String { "Copier le lien" }
     public var native_browser_openInSafari: String { "Ouvrir dans Safari (hors proxy)" }
     public var native_browser_tryAgain: String { "Réessayer" }
@@ -3597,7 +3597,7 @@ extension FrenchText {
     public var native_dataStorage_files: String { "Fichiers" }
     public var native_dataStorage_limit: String { "Jusqu’à" }
     public var native_dataStorage_off: String { "Désactivé" }
-    public var native_mediaExport_share: String { "Partager…" }
+    public var native_mediaExport_share: String { "Partager" }
     public var native_mediaExport_saveToPhotos: String { "Enregistrer dans Photos" }
     public var native_mediaExport_saveToFiles: String { "Enregistrer dans Fichiers" }
     public var native_mediaExport_copyImage: String { "Copier l’image" }
@@ -6614,7 +6614,7 @@ extension FrenchText {
     public func native_shares_shareNamed(name: String) -> String {
         "Partager \(name)"
     }
-    public var native_shares_shareFile: String { "Partager le fichier…" }
+    public var native_shares_shareFile: String { "Partager le fichier" }
     public var native_happyCards_noAccess: String { "Aucun accès" }
     public var native_happyCards_noAccessDetail: String { "Vous n’avez pas accès à ceci." }
     public var native_happyCards_loading: String { "Chargement…" }

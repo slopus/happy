@@ -1596,8 +1596,8 @@ extension PortugueseText {
     public var native_scanner_reading: String { "Escaneando o H" }
     public var native_scanner_checking: String { "Verificando o H…" }
     public var native_scanner_fallback: String { "Não foi possível verificar o H. Escaneie o código QR no computador." }
-    public var native_shares_share: String { "Compartilhar…" }
-    public var native_shares_shareLink: String { "Compartilhar link…" }
+    public var native_shares_share: String { "Compartilhar" }
+    public var native_shares_shareLink: String { "Compartilhar link" }
     public var native_shares_title: String { "Compartilhar" }
     public var native_shares_send: String { "Compartilhar" }
     public var native_shares_people: String { "Pessoas" }
@@ -2414,7 +2414,7 @@ extension PortugueseText {
     public var native_browser_reload: String { "Recarregar" }
     public var native_browser_stop: String { "Parar" }
     public var native_browser_share: String { "Compartilhar" }
-    public var native_browser_shareLink: String { "Compartilhar…" }
+    public var native_browser_shareLink: String { "Compartilhar" }
     public var native_browser_copyLink: String { "Copiar link" }
     public var native_browser_openInSafari: String { "Abrir no Safari (fora do proxy)" }
     public var native_browser_tryAgain: String { "Tentar de novo" }
@@ -3597,7 +3597,7 @@ extension PortugueseText {
     public var native_dataStorage_files: String { "Arquivos" }
     public var native_dataStorage_limit: String { "Até" }
     public var native_dataStorage_off: String { "Desativado" }
-    public var native_mediaExport_share: String { "Compartilhar…" }
+    public var native_mediaExport_share: String { "Compartilhar" }
     public var native_mediaExport_saveToPhotos: String { "Salvar em Fotos" }
     public var native_mediaExport_saveToFiles: String { "Salvar em Arquivos" }
     public var native_mediaExport_copyImage: String { "Copiar imagem" }
@@ -6614,7 +6614,7 @@ extension PortugueseText {
     public func native_shares_shareNamed(name: String) -> String {
         "Compartilhar \(name)"
     }
-    public var native_shares_shareFile: String { "Compartilhar arquivo…" }
+    public var native_shares_shareFile: String { "Compartilhar arquivo" }
     public var native_happyCards_noAccess: String { "Sem acesso" }
     public var native_happyCards_noAccessDetail: String { "Você não tem acesso a isto." }
     public var native_happyCards_loading: String { "Carregando…" }

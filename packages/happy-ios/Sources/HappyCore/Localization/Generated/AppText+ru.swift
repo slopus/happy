@@ -1596,8 +1596,8 @@ extension RussianText {
     public var native_scanner_reading: String { "Сканирование буквы H" }
     public var native_scanner_checking: String { "Проверяем букву H…" }
     public var native_scanner_fallback: String { "Не удалось проверить букву H. Отсканируйте QR-код на компьютере." }
-    public var native_shares_share: String { "Поделиться…" }
-    public var native_shares_shareLink: String { "Поделиться ссылкой…" }
+    public var native_shares_share: String { "Поделиться" }
+    public var native_shares_shareLink: String { "Поделиться ссылкой" }
     public var native_shares_title: String { "Поделиться" }
     public var native_shares_send: String { "Поделиться" }
     public var native_shares_people: String { "Люди" }
@@ -2414,7 +2414,7 @@ extension RussianText {
     public var native_browser_reload: String { "Обновить" }
     public var native_browser_stop: String { "Остановить" }
     public var native_browser_share: String { "Поделиться" }
-    public var native_browser_shareLink: String { "Поделиться…" }
+    public var native_browser_shareLink: String { "Поделиться" }
     public var native_browser_copyLink: String { "Скопировать ссылку" }
     public var native_browser_openInSafari: String { "Открыть в Safari (вне прокси)" }
     public var native_browser_tryAgain: String { "Повторить" }
@@ -3597,7 +3597,7 @@ extension RussianText {
     public var native_dataStorage_files: String { "Файлы" }
     public var native_dataStorage_limit: String { "До" }
     public var native_dataStorage_off: String { "Выкл." }
-    public var native_mediaExport_share: String { "Поделиться…" }
+    public var native_mediaExport_share: String { "Поделиться" }
     public var native_mediaExport_saveToPhotos: String { "Сохранить в «Фото»" }
     public var native_mediaExport_saveToFiles: String { "Сохранить в «Файлы»" }
     public var native_mediaExport_copyImage: String { "Скопировать изображение" }
@@ -6614,7 +6614,7 @@ extension RussianText {
     public func native_shares_shareNamed(name: String) -> String {
         "Поделиться: \(name)"
     }
-    public var native_shares_shareFile: String { "Поделиться файлом…" }
+    public var native_shares_shareFile: String { "Поделиться файлом" }
     public var native_happyCards_noAccess: String { "Нет доступа" }
     public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }
     public var native_happyCards_loading: String { "Загрузка…" }

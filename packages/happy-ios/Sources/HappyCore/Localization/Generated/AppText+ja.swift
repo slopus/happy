@@ -1596,8 +1596,8 @@ extension JapaneseText {
     public var native_scanner_reading: String { "H をスキャン中" }
     public var native_scanner_checking: String { "H を確認中…" }
     public var native_scanner_fallback: String { "H を確認できませんでした。パソコンの QR コードをスキャンしてください。" }
-    public var native_shares_share: String { "共有…" }
-    public var native_shares_shareLink: String { "リンクを共有…" }
+    public var native_shares_share: String { "共有" }
+    public var native_shares_shareLink: String { "リンクを共有" }
     public var native_shares_title: String { "共有" }
     public var native_shares_send: String { "共有" }
     public var native_shares_people: String { "メンバー" }
@@ -2414,7 +2414,7 @@ extension JapaneseText {
     public var native_browser_reload: String { "再読み込み" }
     public var native_browser_stop: String { "停止" }
     public var native_browser_share: String { "共有" }
-    public var native_browser_shareLink: String { "共有…" }
+    public var native_browser_shareLink: String { "共有" }
     public var native_browser_copyLink: String { "リンクをコピー" }
     public var native_browser_openInSafari: String { "Safari で開く（プロキシ外）" }
     public var native_browser_tryAgain: String { "もう一度試す" }
@@ -3597,7 +3597,7 @@ extension JapaneseText {
     public var native_dataStorage_files: String { "ファイル" }
     public var native_dataStorage_limit: String { "上限" }
     public var native_dataStorage_off: String { "オフ" }
-    public var native_mediaExport_share: String { "共有…" }
+    public var native_mediaExport_share: String { "共有" }
     public var native_mediaExport_saveToPhotos: String { "「写真」に保存" }
     public var native_mediaExport_saveToFiles: String { "「ファイル」に保存" }
     public var native_mediaExport_copyImage: String { "画像をコピー" }
@@ -6614,7 +6614,7 @@ extension JapaneseText {
     public func native_shares_shareNamed(name: String) -> String {
         "\(name)を共有"
     }
-    public var native_shares_shareFile: String { "ファイルを共有…" }
+    public var native_shares_shareFile: String { "ファイルを共有" }
     public var native_happyCards_noAccess: String { "アクセス権がありません" }
     public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }
     public var native_happyCards_loading: String { "読み込み中…" }

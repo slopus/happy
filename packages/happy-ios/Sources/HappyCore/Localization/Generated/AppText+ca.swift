@@ -1596,8 +1596,8 @@ extension CatalanText {
     public var native_scanner_reading: String { "Escanejant la H" }
     public var native_scanner_checking: String { "Verificant la H…" }
     public var native_scanner_fallback: String { "No s’ha pogut verificar la H. Escaneja el codi QR de l’ordinador." }
-    public var native_shares_share: String { "Comparteix…" }
-    public var native_shares_shareLink: String { "Comparteix l’enllaç…" }
+    public var native_shares_share: String { "Comparteix" }
+    public var native_shares_shareLink: String { "Comparteix l’enllaç" }
     public var native_shares_title: String { "Comparteix" }
     public var native_shares_send: String { "Comparteix" }
     public var native_shares_people: String { "Persones" }
@@ -2414,7 +2414,7 @@ extension CatalanText {
     public var native_browser_reload: String { "Torna a carregar" }
     public var native_browser_stop: String { "Atura" }
     public var native_browser_share: String { "Comparteix" }
-    public var native_browser_shareLink: String { "Comparteix…" }
+    public var native_browser_shareLink: String { "Comparteix" }
     public var native_browser_copyLink: String { "Copia l’enllaç" }
     public var native_browser_openInSafari: String { "Obre a Safari (fora del servidor intermediari)" }
     public var native_browser_tryAgain: String { "Torna-ho a provar" }
@@ -3597,7 +3597,7 @@ extension CatalanText {
     public var native_dataStorage_files: String { "Fitxers" }
     public var native_dataStorage_limit: String { "Fins a" }
     public var native_dataStorage_off: String { "Desactivat" }
-    public var native_mediaExport_share: String { "Comparteix…" }
+    public var native_mediaExport_share: String { "Comparteix" }
     public var native_mediaExport_saveToPhotos: String { "Desa a Fotos" }
     public var native_mediaExport_saveToFiles: String { "Desa a Fitxers" }
     public var native_mediaExport_copyImage: String { "Copia la imatge" }
@@ -6614,7 +6614,7 @@ extension CatalanText {
     public func native_shares_shareNamed(name: String) -> String {
         "Comparteix \(name)"
     }
-    public var native_shares_shareFile: String { "Comparteix el fitxer…" }
+    public var native_shares_shareFile: String { "Comparteix el fitxer" }
     public var native_happyCards_noAccess: String { "Sense accés" }
     public var native_happyCards_noAccessDetail: String { "No hi tens accés." }
     public var native_happyCards_loading: String { "S’està carregant…" }

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Share anything on iOS, every case, over the cluster harness's `-shares`
 /// server (the fixtures every platform's screenshots share): where Share
@@ -51,7 +52,7 @@ final class ShareGalleryUITests: XCTestCase {
     /// The chats each Share's sheet listed, by entry: every one the same.
     private var listed: [String: Int] = [:]
 
-    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = [], then submenu: String? = "Share…") {
+    private func entry(_ name: String, _ open: String?, _ step: Step, _ more: [String] = [], then submenu: String? = "Share") {
         let app = launch(open, more)
         switch step {
         case .tap(let identifier):
@@ -67,7 +68,9 @@ final class ShareGalleryUITests: XCTestCase {
             let button = any(app, identifier)
             XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): no \(identifier)")
             button.tap()
-            let submenu = exactly(app, item)
+            // The menu's item, not a header's Share of the same name.
+            let inMenu = app.collectionViews.buttons[item].firstMatch
+            let submenu = inMenu.waitForExistence(timeout: 3) ? inMenu : exactly(app, item)
             XCTAssertTrue(submenu.waitForExistence(timeout: 5), "\(name): no \(item)")
             submenu.tap()
         case .hold(let words):
@@ -110,9 +113,9 @@ final class ShareGalleryUITests: XCTestCase {
         entry("07-entry-person", "share:user", .tap("user-profile-share"))
         entry("08-entry-artifact", "share:artifact", .tap("artifact-share"))
         entry("09-entry-space", "share:spaces", .hold("Launch dashboard"))
-        entry("10-entry-vault", "share:vault", .menu("vault-more", "Share…"))
+        entry("10-entry-vault", "share:vault", .menu("vault-more", "Share"))
         entry("11-entry-vault-file", "share:vault", .open("docs", then: "plan.md"))
-        entry("12-entry-document", "share:document", .menu("document.more", "Share…"))
+        entry("12-entry-document", "share:document", .menu("document.more", "Share"))
         entry("13-entry-message", "channel:general", .hold("The release notes are ready"), ["-up", "700"])
         entry("15-entry-video", "channel:general", .hold("The walkthrough"))
         entry("16-entry-file", "channel:general", .hold("And the checklist"))
@@ -135,7 +138,7 @@ final class ShareGalleryUITests: XCTestCase {
         let share = shareButton(app, "artifact-share")
         XCTAssertTrue(share.waitForExistence(timeout: 10), "no artifact Share")
         share.tap()
-        let item = exactly(app, "Share…")
+        let item = app.collectionViews.buttons["Share"].firstMatch
         if !any(app, "share-modal").waitForExistence(timeout: 3), item.waitForExistence(timeout: 3) { item.tap() }
         XCTAssertTrue(any(app, "chat-picker-list").waitForExistence(timeout: 8), "no Share sheet")
         sleep(2)
@@ -157,6 +160,40 @@ final class ShareGalleryUITests: XCTestCase {
             keep(name)
             app.terminate()
         }
+    }
+
+    /// Every Share says plain "Share": a held message's menu, then the
+    /// sheet it opens, side by side.
+    func testTheLabels() {
+        let app = launch("channel:general", ["-up", "700"])
+        let row = labelled(app, "The release notes are ready")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no message")
+        row.press(forDuration: 1.2)
+        let share = any(app, "hold-menu").descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Share")).firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 5), "no plain Share in the hold menu")
+        sleep(1)
+        let menu = XCUIScreen.main.screenshot().image
+        share.tap()
+        XCTAssertTrue(any(app, "share-system").waitForExistence(timeout: 8), "no sheet")
+        XCTAssertEqual(any(app, "share-system").label, "Share")
+        sleep(3)
+        let sheet = XCUIScreen.main.screenshot().image
+        // The two screens next to each other, in one picture.
+        let size = CGSize(width: menu.size.width * 2 + 40, height: menu.size.height)
+        let both = UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            menu.draw(at: .zero)
+            sheet.draw(at: CGPoint(x: menu.size.width + 40, y: 0))
+        }
+        let attachment = XCTAttachment(image: both)
+        attachment.name = "70-labels"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["HAPPY_PREVIEW_DIR"], let png = both.pngData() {
+            try? png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("70-labels.png"))
+        }
+        app.terminate()
     }
 
     func testTheSheetAndThePicker() {

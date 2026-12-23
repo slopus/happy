@@ -1596,8 +1596,8 @@ extension TraditionalChineseText {
     public var native_scanner_reading: String { "正在掃描字母 H" }
     public var native_scanner_checking: String { "正在驗證字母 H…" }
     public var native_scanner_fallback: String { "無法驗證字母 H。請掃描電腦上的 QR 碼。" }
-    public var native_shares_share: String { "共享…" }
-    public var native_shares_shareLink: String { "共享連結…" }
+    public var native_shares_share: String { "共享" }
+    public var native_shares_shareLink: String { "共享連結" }
     public var native_shares_title: String { "共享" }
     public var native_shares_send: String { "共享" }
     public var native_shares_people: String { "成員" }
@@ -2414,7 +2414,7 @@ extension TraditionalChineseText {
     public var native_browser_reload: String { "重新載入" }
     public var native_browser_stop: String { "停止" }
     public var native_browser_share: String { "共享" }
-    public var native_browser_shareLink: String { "共享…" }
+    public var native_browser_shareLink: String { "共享" }
     public var native_browser_copyLink: String { "複製連結" }
     public var native_browser_openInSafari: String { "在 Safari 中開啟（不經代理）" }
     public var native_browser_tryAgain: String { "再試一次" }
@@ -3597,7 +3597,7 @@ extension TraditionalChineseText {
     public var native_dataStorage_files: String { "檔案" }
     public var native_dataStorage_limit: String { "上限" }
     public var native_dataStorage_off: String { "關閉" }
-    public var native_mediaExport_share: String { "分享…" }
+    public var native_mediaExport_share: String { "分享" }
     public var native_mediaExport_saveToPhotos: String { "儲存到「照片」" }
     public var native_mediaExport_saveToFiles: String { "儲存到「檔案」" }
     public var native_mediaExport_copyImage: String { "複製圖片" }
@@ -6614,7 +6614,7 @@ extension TraditionalChineseText {
     public func native_shares_shareNamed(name: String) -> String {
         "分享 \(name)"
     }
-    public var native_shares_shareFile: String { "分享檔案…" }
+    public var native_shares_shareFile: String { "分享檔案" }
     public var native_happyCards_noAccess: String { "無存取權限" }
     public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }
     public var native_happyCards_loading: String { "正在載入…" }

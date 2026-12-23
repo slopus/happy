@@ -1596,8 +1596,8 @@ extension PolishText {
     public var native_scanner_reading: String { "Skanowanie litery H" }
     public var native_scanner_checking: String { "Sprawdzanie litery H…" }
     public var native_scanner_fallback: String { "Nie udało się zweryfikować litery H. Zeskanuj kod QR na komputerze." }
-    public var native_shares_share: String { "Udostępnij…" }
-    public var native_shares_shareLink: String { "Udostępnij link…" }
+    public var native_shares_share: String { "Udostępnij" }
+    public var native_shares_shareLink: String { "Udostępnij link" }
     public var native_shares_title: String { "Udostępnij" }
     public var native_shares_send: String { "Udostępnij" }
     public var native_shares_people: String { "Osoby" }
@@ -2414,7 +2414,7 @@ extension PolishText {
     public var native_browser_reload: String { "Odśwież" }
     public var native_browser_stop: String { "Zatrzymaj" }
     public var native_browser_share: String { "Udostępnij" }
-    public var native_browser_shareLink: String { "Udostępnij…" }
+    public var native_browser_shareLink: String { "Udostępnij" }
     public var native_browser_copyLink: String { "Kopiuj link" }
     public var native_browser_openInSafari: String { "Otwórz w Safari (poza proxy)" }
     public var native_browser_tryAgain: String { "Spróbuj ponownie" }
@@ -3597,7 +3597,7 @@ extension PolishText {
     public var native_dataStorage_files: String { "Pliki" }
     public var native_dataStorage_limit: String { "Do" }
     public var native_dataStorage_off: String { "Wył." }
-    public var native_mediaExport_share: String { "Udostępnij…" }
+    public var native_mediaExport_share: String { "Udostępnij" }
     public var native_mediaExport_saveToPhotos: String { "Zapisz w Zdjęciach" }
     public var native_mediaExport_saveToFiles: String { "Zapisz w Plikach" }
     public var native_mediaExport_copyImage: String { "Kopiuj obraz" }
@@ -6614,7 +6614,7 @@ extension PolishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Udostępnij \(name)"
     }
-    public var native_shares_shareFile: String { "Udostępnij plik…" }
+    public var native_shares_shareFile: String { "Udostępnij plik" }
     public var native_happyCards_noAccess: String { "Brak dostępu" }
     public var native_happyCards_noAccessDetail: String { "Nie masz do tego dostępu." }
     public var native_happyCards_loading: String { "Wczytywanie…" }

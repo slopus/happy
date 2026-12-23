@@ -489,8 +489,8 @@
   "native.scanner.reading": "Scanning the H",
   "native.scanner.checking": "Checking the H…",
   "native.scanner.fallback": "Couldn’t verify the H. Scan the QR code on your computer.",
-  "native.shares.share": "Share…",
-  "native.shares.shareLink": "Share Link…",
+  "native.shares.share": "Share",
+  "native.shares.shareLink": "Share Link",
   "native.shares.title": "Share",
   "native.shares.send": "Share",
   "native.shares.people": "People",
@@ -1962,7 +1962,7 @@
   "native.browser.reload": "Reload",
   "native.browser.stop": "Stop",
   "native.browser.share": "Share",
-  "native.browser.shareLink": "Share…",
+  "native.browser.shareLink": "Share",
   "native.browser.copyLink": "Copy Link",
   "native.browser.openInSafari": "Open in Safari (outside proxy)",
   "native.browser.tryAgain": "Try Again",
@@ -4399,7 +4399,7 @@
   "native.dataStorage.limit": "Up To",
   "native.dataStorage.off": "Off",
   "native.mediaExport.share": {
-    "t": "Share…",
+    "t": "Share",
     "note": "A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (`MediaExport`)."
   },
   "native.mediaExport.saveToPhotos": {
@@ -9806,7 +9806,7 @@
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
   "native.shares.shareNamed": "Share ${name}",
-  "native.shares.shareFile": "Share file…",
+  "native.shares.shareFile": "Share file",
   "native.happyCards.noAccess": "No access",
   "native.happyCards.noAccessDetail": "You don’t have access to this.",
   "native.happyCards.loading": "Loading…",

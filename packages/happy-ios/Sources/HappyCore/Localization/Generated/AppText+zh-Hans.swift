@@ -1596,8 +1596,8 @@ extension SimplifiedChineseText {
     public var native_scanner_reading: String { "正在扫描字母 H" }
     public var native_scanner_checking: String { "正在验证字母 H…" }
     public var native_scanner_fallback: String { "无法验证字母 H。请扫描电脑上的二维码。" }
-    public var native_shares_share: String { "共享…" }
-    public var native_shares_shareLink: String { "共享链接…" }
+    public var native_shares_share: String { "共享" }
+    public var native_shares_shareLink: String { "共享链接" }
     public var native_shares_title: String { "共享" }
     public var native_shares_send: String { "共享" }
     public var native_shares_people: String { "成员" }
@@ -2414,7 +2414,7 @@ extension SimplifiedChineseText {
     public var native_browser_reload: String { "重新加载" }
     public var native_browser_stop: String { "停止" }
     public var native_browser_share: String { "共享" }
-    public var native_browser_shareLink: String { "共享…" }
+    public var native_browser_shareLink: String { "共享" }
     public var native_browser_copyLink: String { "复制链接" }
     public var native_browser_openInSafari: String { "在 Safari 中打开（绕过代理）" }
     public var native_browser_tryAgain: String { "重试" }
@@ -3597,7 +3597,7 @@ extension SimplifiedChineseText {
     public var native_dataStorage_files: String { "文件" }
     public var native_dataStorage_limit: String { "上限" }
     public var native_dataStorage_off: String { "关闭" }
-    public var native_mediaExport_share: String { "共享…" }
+    public var native_mediaExport_share: String { "共享" }
     public var native_mediaExport_saveToPhotos: String { "存储到“照片”" }
     public var native_mediaExport_saveToFiles: String { "存储到“文件”" }
     public var native_mediaExport_copyImage: String { "拷贝图片" }
@@ -6614,7 +6614,7 @@ extension SimplifiedChineseText {
     public func native_shares_shareNamed(name: String) -> String {
         "共享 \(name)"
     }
-    public var native_shares_shareFile: String { "共享文件…" }
+    public var native_shares_shareFile: String { "共享文件" }
     public var native_happyCards_noAccess: String { "无访问权限" }
     public var native_happyCards_noAccessDetail: String { "你无权访问此内容。" }
     public var native_happyCards_loading: String { "正在加载…" }

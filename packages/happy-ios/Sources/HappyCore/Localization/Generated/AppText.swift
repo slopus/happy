@@ -2634,9 +2634,9 @@ public protocol AppText: Sendable {
     var native_scanner_checking: String { get }
     /// native.scanner.fallback: Couldn’t verify the H. Scan the QR code on your computer.
     var native_scanner_fallback: String { get }
-    /// native.shares.share: Share…
+    /// native.shares.share: Share
     var native_shares_share: String { get }
-    /// native.shares.shareLink: Share Link…
+    /// native.shares.shareLink: Share Link
     var native_shares_shareLink: String { get }
     /// native.shares.title: Share
     var native_shares_title: String { get }
@@ -4125,7 +4125,7 @@ public protocol AppText: Sendable {
     var native_browser_stop: String { get }
     /// native.browser.share: Share
     var native_browser_share: String { get }
-    /// native.browser.shareLink: Share…
+    /// native.browser.shareLink: Share
     var native_browser_shareLink: String { get }
     /// native.browser.copyLink: Copy Link
     var native_browser_copyLink: String { get }
@@ -6377,7 +6377,7 @@ public protocol AppText: Sendable {
     var native_dataStorage_limit: String { get }
     /// native.dataStorage.off: Off
     var native_dataStorage_off: String { get }
-    /// native.mediaExport.share: Share…
+    /// native.mediaExport.share: Share
     /// - Note: A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (`MediaExport`).
     var native_mediaExport_share: String { get }
     /// native.mediaExport.saveToPhotos: Save to Photos
@@ -11990,7 +11990,7 @@ public protocol AppText: Sendable {
     var native_shares_fileGone: String { get }
     /// native.shares.shareNamed: Share ${name}
     func native_shares_shareNamed(name: String) -> String
-    /// native.shares.shareFile: Share file…
+    /// native.shares.shareFile: Share file
     var native_shares_shareFile: String { get }
     /// native.happyCards.noAccess: No access
     var native_happyCards_noAccess: String { get }

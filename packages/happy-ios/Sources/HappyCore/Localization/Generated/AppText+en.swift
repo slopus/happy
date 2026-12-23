@@ -1596,8 +1596,8 @@ extension EnglishText {
     public var native_scanner_reading: String { "Scanning the H" }
     public var native_scanner_checking: String { "Checking the H…" }
     public var native_scanner_fallback: String { "Couldn’t verify the H. Scan the QR code on your computer." }
-    public var native_shares_share: String { "Share…" }
-    public var native_shares_shareLink: String { "Share Link…" }
+    public var native_shares_share: String { "Share" }
+    public var native_shares_shareLink: String { "Share Link" }
     public var native_shares_title: String { "Share" }
     public var native_shares_send: String { "Share" }
     public var native_shares_people: String { "People" }
@@ -2414,7 +2414,7 @@ extension EnglishText {
     public var native_browser_reload: String { "Reload" }
     public var native_browser_stop: String { "Stop" }
     public var native_browser_share: String { "Share" }
-    public var native_browser_shareLink: String { "Share…" }
+    public var native_browser_shareLink: String { "Share" }
     public var native_browser_copyLink: String { "Copy Link" }
     public var native_browser_openInSafari: String { "Open in Safari (outside proxy)" }
     public var native_browser_tryAgain: String { "Try Again" }
@@ -3597,7 +3597,7 @@ extension EnglishText {
     public var native_dataStorage_files: String { "Files" }
     public var native_dataStorage_limit: String { "Up To" }
     public var native_dataStorage_off: String { "Off" }
-    public var native_mediaExport_share: String { "Share…" }
+    public var native_mediaExport_share: String { "Share" }
     public var native_mediaExport_saveToPhotos: String { "Save to Photos" }
     public var native_mediaExport_saveToFiles: String { "Save to Files" }
     public var native_mediaExport_copyImage: String { "Copy Image" }
@@ -6614,7 +6614,7 @@ extension EnglishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Share \(name)"
     }
-    public var native_shares_shareFile: String { "Share file…" }
+    public var native_shares_shareFile: String { "Share file" }
     public var native_happyCards_noAccess: String { "No access" }
     public var native_happyCards_noAccessDetail: String { "You don’t have access to this." }
     public var native_happyCards_loading: String { "Loading…" }

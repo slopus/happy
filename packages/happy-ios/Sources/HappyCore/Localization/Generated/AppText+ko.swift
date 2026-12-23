@@ -1596,8 +1596,8 @@ extension KoreanText {
     public var native_scanner_reading: String { "H 스캔 중" }
     public var native_scanner_checking: String { "H 확인 중…" }
     public var native_scanner_fallback: String { "H를 확인하지 못했습니다. 컴퓨터의 QR 코드를 스캔하십시오." }
-    public var native_shares_share: String { "공유…" }
-    public var native_shares_shareLink: String { "링크 공유…" }
+    public var native_shares_share: String { "공유" }
+    public var native_shares_shareLink: String { "링크 공유" }
     public var native_shares_title: String { "공유" }
     public var native_shares_send: String { "공유" }
     public var native_shares_people: String { "사람" }
@@ -2414,7 +2414,7 @@ extension KoreanText {
     public var native_browser_reload: String { "다시 불러오기" }
     public var native_browser_stop: String { "중지" }
     public var native_browser_share: String { "공유" }
-    public var native_browser_shareLink: String { "공유…" }
+    public var native_browser_shareLink: String { "공유" }
     public var native_browser_copyLink: String { "링크 복사" }
     public var native_browser_openInSafari: String { "Safari에서 열기(프록시 외부)" }
     public var native_browser_tryAgain: String { "다시 시도" }
@@ -3597,7 +3597,7 @@ extension KoreanText {
     public var native_dataStorage_files: String { "파일" }
     public var native_dataStorage_limit: String { "최대" }
     public var native_dataStorage_off: String { "끔" }
-    public var native_mediaExport_share: String { "공유…" }
+    public var native_mediaExport_share: String { "공유" }
     public var native_mediaExport_saveToPhotos: String { "사진에 저장" }
     public var native_mediaExport_saveToFiles: String { "파일에 저장" }
     public var native_mediaExport_copyImage: String { "이미지 복사" }
@@ -6614,7 +6614,7 @@ extension KoreanText {
     public func native_shares_shareNamed(name: String) -> String {
         "\(name) 공유"
     }
-    public var native_shares_shareFile: String { "파일 공유…" }
+    public var native_shares_shareFile: String { "파일 공유" }
     public var native_happyCards_noAccess: String { "접근 권한 없음" }
     public var native_happyCards_noAccessDetail: String { "이 항목에 접근할 수 없습니다." }
     public var native_happyCards_loading: String { "불러오는 중…" }
