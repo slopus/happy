@@ -1618,6 +1618,8 @@ final class ClusterHarness {
                         // `-shares -open share:<screen>`: Share anything's screens, every chat's draft kept.
                         await ClusterShares.seed(session)
                         shell.setStack([home] + ClusterShares.open(String(open.dropFirst("share:".count)), session: session), animated: false)
+                    } else if open == "forwardtask" {
+                        shell.setStack([home, ChatViewController(session: session, agentId: "t1-agent", title: "Plan the launch", spaceId: nil, intro: nil)], animated: false)
                     } else if open == "chat" {
                         shell.setStack([home, ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)], animated: false)
                     } else {
@@ -1794,9 +1796,6 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(0.6))
                     form.submit(element: "go")
                 }
-            case "forwardtask":
-                session.link.want(.online)
-                navigation.pushViewController(ChatViewController(session: session, agentId: "t1-agent", title: "Release notes", spaceId: nil, intro: nil), animated: false)
             case "ordinary":
                 // `-looks`: an agent's own conversation, with its work in sight.
                 session.link.want(.online)
