@@ -53,6 +53,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The ask has been put in: it goes in once, however many drafts
     /// arrive afterwards.
     private(set) var prefilled = false
+    /// Told once the ask is in the composer.
+    var onPrefilled: (() -> Void)?
     /// Its prefill is kept as the draft at once, as if typed: an agent's
     /// (`ClientToolScreens`), which the person never asked for here and
     /// would lose by leaving.
@@ -3760,6 +3762,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         updatePrimary()
         // On screen already: the keyboard now. Still arriving: with it.
         if view.window != nil, !focusPending { card.focus() }
+        onPrefilled?()
+        onPrefilled = nil
     }
 
     /// Send to… chose this conversation while it is open: `prefill` goes

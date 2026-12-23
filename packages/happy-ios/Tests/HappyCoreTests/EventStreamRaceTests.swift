@@ -64,6 +64,24 @@ final class EventStreamRaceTests: XCTestCase {
         await race.close(); await reading.value
     }
 
+    /// Whoever reads the stream is behind; the direct listener isn't, and hears only the winner.
+    func testFramesAreHeardAsTheyArriveThoughNobodyReadsTheStream() async throws {
+        let fixture = RaceFixture()
+        let race = EventStreamRace(direct: { await fixture.take($0) }) { await fixture.open($0) }
+        await race.start(after: nil)
+        try await eventually { await fixture.count() == 1 }
+        for id in ["one", "two"] { await fixture.emit(0, id: id) }
+        try await eventually { await fixture.heard() == ["one", "two"] }
+        await race.race(after: "two")
+        try await eventually { await fixture.count() == 2 }
+        await fixture.emit(1, id: "fresh")
+        try await eventually { await fixture.stopped(0) }
+        await fixture.emit(0, id: "loser")
+        await fixture.emit(1, id: "next")
+        try await eventually { await fixture.heard() == ["one", "two", "fresh", "next"] }
+        await race.close()
+    }
+
     func testFreshWinsWhenHeldFlowIsDead() async throws {
         let fixture = RaceFixture()
         let race = EventStreamRace { await fixture.open($0) }
