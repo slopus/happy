@@ -92,7 +92,8 @@ enum MediaExport {
         source: UIView,
         rect: CGRect,
         file: @escaping @MainActor () async -> URL?,
-        share: MenuItem? = nil
+        share: MenuItem? = nil,
+        forward: MenuItem? = nil
     ) -> UIAlertController {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
         func run(_ action: MediaExportAction) {
@@ -103,6 +104,7 @@ enum MediaExport {
                 await perform(action, url: url, host: host, source: source, rect: rect)
             }
         }
+        if let forward { sheet.addAction(UIAlertAction(title: forward.title, style: .default) { _ in forward.run() }) }
         // Share first: the message's Share… (its link); the file's own is Share file….
         if let share { sheet.addAction(UIAlertAction(title: share.title, style: .default) { _ in share.run() }) }
         for action in offered {

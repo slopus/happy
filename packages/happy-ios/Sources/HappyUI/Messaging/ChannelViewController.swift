@@ -1168,6 +1168,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     /// The files of messages on their way here are read where those are.
     private func readForwardFiles() {
         for forward in feedState.pending.compactMap(\.forward) + [forward].compactMap({ $0 }) where forward.message.channelId != channelId {
+            guard case .channel = forward.source else { continue }
             for file in forward.message.attachments {
                 channelMedia.files[file.digest] = file
                 channelMedia.origins[file.digest] = forward.message.channelId
@@ -1193,7 +1194,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private func followReply() {
         if let forward {
             // Forwarded where it stands, it is followed as it changes.
-            guard forward.message.channelId == channelId, let now = feedState.quoted(forward.message.id) else { return updateReplyBar() }
+            guard case .channel = forward.source, forward.message.channelId == channelId, let now = feedState.quoted(forward.message.id) else { return updateReplyBar() }
             guard now.isAnswerable else {
                 detach()
                 return Alerts.show(Strings.Messaging.forward, Strings.Messaging.messageDeleted, on: self)
