@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -389,7 +390,7 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
 internal fun EmojiGlyph(emoji: String, tile: Dp) {
     val density = LocalDensity.current
     // An emoji's glyph is about 1.17 em wide in Noto Color Emoji; sized so that box is two thirds of the tile, whatever the font scale.
-    val size = with(density) { (tile * (2f / 3f) / 1.17f).toPx() / fontScale }.sp
+    val size = with(density) { (tile * (2f / 3f) / 1.17f).toSp() }
     Text(
         emoji,
         style = androidx.compose.ui.text.TextStyle(
@@ -401,6 +402,7 @@ internal fun EmojiGlyph(emoji: String, tile: Dp) {
         ),
         maxLines = 1,
         softWrap = false,
+        modifier = Modifier.wrapContentSize(unbounded = true),
     )
 }
 
