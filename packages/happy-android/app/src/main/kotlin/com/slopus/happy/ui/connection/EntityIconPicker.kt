@@ -74,13 +74,12 @@ object EntityIconPickerTags {
     fun color(index: Int) = "entityIconPicker.color.$index"
 }
 
-/** The picker's measures: 24 inset as a sheet's form, a 48 Upload image button, 32 swatches in a 2 ring, 52 tiles drawing a 40 icon at least 6 apart. */
+/** The picker's measures: 24 inset as a sheet's form, a 48 Upload image button, 32 swatches in a 2 ring, 52 tiles, each icon drawn full-tile, at least 6 apart. */
 object EntityIconPickerSpec {
     val inset = 24.dp
     val preview = 52.dp
     val previewRadius = 12.dp
     val tile = 52.dp
-    val tileIcon = 40.dp
     val tileRadius = 12.dp
     val tileGap = 6.dp
     val swatch = 32.dp
@@ -158,10 +157,13 @@ internal fun EntityIconPickerForm(
     val offered = read?.getOrNull()
     val now = target.icon?.look
     var title by rememberSaveable(target.id) { mutableStateOf(target.name) }
-    var name by rememberSaveable(target.id) { mutableStateOf(now?.name) }
+    // A catalog icon preselects its name and colour; a custom one its colour alone, which retints it until an icon is picked.
+    var name by rememberSaveable(target.id) { mutableStateOf((now as? EntityIconLook.Catalog)?.name) }
     var chosen by rememberSaveable(target.id) { mutableStateOf(now?.color) }
     val color = chosen ?: offered?.colors?.firstOrNull()
-    val look = name?.let { n -> color?.let { EntityIconLook(n, it) } }
+    val look: EntityIconLook? = color?.let { c ->
+        name?.let { EntityIconLook.Catalog(it, c) } ?: if (now is EntityIconLook.Custom) EntityIconLook.Custom(c) else null
+    }
     val renamed = onRename != null && title.isNotBlank() && title.trim() != target.name
     val changed = look != null && look != now
     fun save() {
@@ -177,7 +179,12 @@ internal fun EntityIconPickerForm(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(EntityIconPickerSpec.preview).testTag(EntityIconPickerTags.PREVIEW)) {
-                val shown = look?.let { EntityIcon(it.path, null, it) } ?: target.icon
+                // A custom icon is drawn by the server alone: its art as it is, on the tile of the colour chosen, until saved.
+                val shown = when (look) {
+                    is EntityIconLook.Catalog -> EntityIcon(look.path, null, look)
+                    is EntityIconLook.Custom -> target.icon?.copy(look = look)
+                    null -> target.icon
+                }
                 if (shown != null) EntityIconMark(shown, EntityIconPickerSpec.preview, EntityIconPickerSpec.previewRadius)
                 else Box(Modifier.size(EntityIconPickerSpec.preview).clip(RoundedCornerShape(EntityIconPickerSpec.previewRadius)).background(colors.surfaceHigh))
             }
@@ -237,9 +244,13 @@ internal fun EntityIconPickerForm(
                 val gap = if (columns > 1) with(density) { kotlin.math.floor(((maxWidth - EntityIconPickerSpec.tile * columns) / (columns - 1)).toPx()).toDp() } else 0.dp
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap), maxItemsInEachRow = columns) {
                     for (icon in offered.icons) {
-                        val tile = color?.let { EntityIconLook(icon, it) }
+                        val tile = color?.let { EntityIconLook.Catalog(icon, it) }
                         Tile(selected = icon == name, tag = EntityIconPickerTags.icon(icon), onClick = { name = icon }) {
-                            if (tile != null) AgentPicture(tile.path, null, Modifier.size(EntityIconPickerSpec.tileIcon), RoundedCornerShape(0.dp), background = Color.Transparent)
+                            // Full-tile: the server's PNG carries its own margin.
+                            if (tile != null) AgentPicture(
+                                EntityIcon.sized(tile.path, with(androidx.compose.ui.platform.LocalDensity.current) { EntityIconPickerSpec.tile.roundToPx() }), null,
+                                Modifier.size(EntityIconPickerSpec.tile), RoundedCornerShape(EntityIconPickerSpec.tileRadius), background = Color.Transparent,
+                            )
                         }
                     }
                 }

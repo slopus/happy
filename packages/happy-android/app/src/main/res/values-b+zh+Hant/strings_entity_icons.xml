@@ -8,4 +8,6 @@
     <string name="entity_icon_upload">上傳圖片</string>
     <string name="entity_icon_color">顏色</string>
     <string name="entity_icon_catalog_failed">無法載入圖示。</string>
+    <string name="entity_icon_crop_title">移動和縮放</string>
+    <string name="entity_icon_crop_use">使用</string>
 </resources>

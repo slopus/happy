@@ -104,7 +104,7 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
         actions.offered = offered
         actions.icons = icons
     }
-    val choose = rememberPhotoPickerFor(onPicked = { taskId, jpeg -> actions.set(taskId, EntityAvatarChange.Image(jpeg)) }, onFailed = { actions.failure = EntityIconFailure("", null) })
+    val choose = rememberSquarePhotoPicker(onPicked = { taskId, jpeg -> actions.set(taskId, EntityAvatarChange.Image(jpeg)) }, onFailed = { actions.failure = EntityIconFailure("", null) })
     LaunchedEffect(actions.photoFor) {
         val taskId = actions.photoFor ?: return@LaunchedEffect
         actions.photoFor = null

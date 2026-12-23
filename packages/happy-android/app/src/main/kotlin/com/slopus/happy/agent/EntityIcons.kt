@@ -10,10 +10,10 @@ import kotlinx.serialization.json.buildJsonObject
 /**
  * The icon of its own a task, a Happy Space or a channel wears (happy-cluster
  * API.md "Pictures of tasks, Spaces and channels"): the wire's `avatar`, a picture
- * (`{ kind: "image", thumbhash, source }`) or one of the server's built-in icons
- * (`{ kind: "icon", name, color, thumbhash }`, [look]). Either is read from
- * [path], which serves an icon already drawn in its colours, as bots' pictures are
- * ([AgentPictures]) over its [thumbhash]. Null where it has none, or where the server
+ * (`{ kind: "image", thumbhash, source }`) or an icon (`{ kind: "icon", source, name?, color,
+ * thumbhash }`, [look]): one of the server's catalog or a custom one. Either is read from [path]
+ * at a size ([sized]), which serves an icon already drawn in its colour with its margin, as bots'
+ * pictures are ([AgentPictures]). Null where it has none, or where the server
  * says nothing of one (before `capabilities.entityAvatars`).
  */
 @Immutable
@@ -33,22 +33,46 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
             }
         }
 
+        /** The sizes `GET …/avatar?size=` serves, square PNGs: the smallest at least what is asked. */
+        private val SIZES = intArrayOf(64, 128, 256, 512)
+
+        /** [path] asked at [px] pixels, rounded up to a size the server serves, so equal answers share one cache entry. */
+        fun sized(path: String, px: Int): String =
+            path + (if ('?' in path) "&" else "?") + "size=" + (SIZES.firstOrNull { it >= px } ?: SIZES.last())
+
         /** A task's (its JSON as the catalog keeps it, `changes.avatar` merged in). */
         fun task(task: JsonObject): EntityIcon? = task.string("id")?.let { of(taskPath(it), task["avatar"]) }
     }
 }
 
 /**
- * A built-in icon in its one [color] (lower-case `#rrggbb`), drawn two-tone by the server as
- * Material's two-tone icons are: the shape in the colour, its fill the same colour at 30%.
+ * An icon avatar in its one [color] (lower-case `#rrggbb`), drawn by the server two-tone as
+ * Material's are (the shape in the colour, its fill at 30%) with a sixth of margin on each side.
+ * Its `source` says which: [Catalog], one of the server's own by name, or [Custom] artwork of
+ * the team's, which only the server knows how to draw.
  */
 @Immutable
-data class EntityIconLook(val name: String, val color: String) {
-    /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles. */
-    val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?color=${AgentClient.escape(color)}"
+sealed interface EntityIconLook {
+    val color: String
+
+    /** `source: "catalog"`: the server's icon [name]. */
+    data class Catalog(val name: String, override val color: String) : EntityIconLook {
+        /** Where the server serves it drawn (`GET /v0/entity-icons/{name}.png`), for the picker's tiles; ask it [EntityIcon.sized]. */
+        val path: String get() = "/v0/entity-icons/${AgentClient.escape(name)}.png?color=${AgentClient.escape(color)}"
+    }
+
+    /** `source: "custom"`: artwork of the team's; the picker may only tint it again. */
+    data class Custom(override val color: String) : EntityIconLook
 
     companion object {
-        fun of(o: JsonObject): EntityIconLook? = EntityIconLook(o.string("name") ?: return null, o.string("color") ?: return null)
+        fun of(o: JsonObject): EntityIconLook? {
+            val color = o.string("color") ?: return null
+            return when (o.string("source")) {
+                "catalog" -> Catalog(o.string("name") ?: return null, color)
+                "custom" -> Custom(color)
+                else -> null
+            }
+        }
     }
 }
 
@@ -82,7 +106,8 @@ sealed interface EntityAvatarChange {
             is Image -> client.sendBytes("PUT", path, change.jpeg, mapOf("Content-Type" to "image/jpeg"))
             is Icon -> client.send("PUT", path, buildJsonObject {
                 put("kind", JsonPrimitive("icon"))
-                put("name", JsonPrimitive(change.look.name))
+                // A custom icon is tinted again: its colour alone.
+                (change.look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
                 put("color", JsonPrimitive(change.look.color))
             }, headers = mapOf("Content-Type" to "application/json"))
         }

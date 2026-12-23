@@ -8,4 +8,6 @@
     <string name="entity_icon_upload">Bild hochladen</string>
     <string name="entity_icon_color">Farbe</string>
     <string name="entity_icon_catalog_failed">Die Symbole konnten nicht geladen werden.</string>
+    <string name="entity_icon_crop_title">Verschieben und skalieren</string>
+    <string name="entity_icon_crop_use">Verwenden</string>
 </resources>

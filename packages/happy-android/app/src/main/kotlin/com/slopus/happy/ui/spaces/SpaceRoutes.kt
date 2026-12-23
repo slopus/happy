@@ -162,7 +162,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             }
         }
     }
-    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
+    val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
         onPicked = { id, jpeg -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
     )

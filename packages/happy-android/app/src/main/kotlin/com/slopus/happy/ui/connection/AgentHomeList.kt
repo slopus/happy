@@ -349,26 +349,23 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
 }
 
 /**
- * A task's, Space's or channel's own icon at [size]. A built-in icon ([EntityIcon.look]) is a mark of
- * its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the icon's colour at
- * 14% (22% dark), and the server's PNG inset at two thirds of the side (20 in a 30 tile), the same
- * proportion in rows, tiles and headers. The tile is its placeholder; no ThumbHash. A picture fills
- * its tile over its ThumbHash, as any picture the agent serves.
+ * A task's, Space's or channel's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
+ * is a mark of its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the
+ * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
+ * side baked in. The tile is its placeholder; no ThumbHash. A picture fills its tile over its
+ * ThumbHash, with no tile, as any picture the agent serves.
  */
 @Composable
 internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
-    val look = icon.look ?: return AgentPicture(icon.path, icon.thumbhash, size, radius)
+    // Asked at the pixels it is drawn at (`?size=`); its ThumbHash still keys what is kept, so a new colour is read again.
+    val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
+    val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
     val dark = HappyTheme.colors.dark
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(radius)).background(entityIconTint(look.color).copy(alpha = if (dark) 0.22f else 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        AgentPicture(icon.path, null, Modifier.size(size * ENTITY_ICON_INK), RoundedCornerShape(0.dp), background = Color.Transparent)
-    }
+    AgentPicture(
+        path, icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
+        background = entityIconTint(look.color).copy(alpha = if (dark) 0.22f else 0.14f), blurs = false, keepsBackground = true,
+    )
 }
-
-/** A built-in icon's ink: two thirds of its tile's side. */
-internal const val ENTITY_ICON_INK = 2f / 3f
 
 /** A built-in icon's colour as the server wrote it, `#rrggbb`. */
 internal fun entityIconTint(hex: String): Color =
@@ -418,6 +415,10 @@ internal fun AgentPicture(
     fades: Boolean = true,
     /** Under the picture until it lands; a picture with transparency (a home card's icon) takes none. */
     background: Color = HappyTheme.colors.surfaceHighest,
+    /** False: [thumbhash] only keys what is kept, and no blur is drawn while it loads (an icon's tinted tile is its placeholder). */
+    blurs: Boolean = true,
+    /** True: [background] stays under the picture once it lands (an icon's tile). */
+    keepsBackground: Boolean = false,
 ) {
     val pictures = LocalAgentPictures.current
     // The bytes with the key they were read under: while another path is read, the last one's
@@ -438,10 +439,10 @@ internal fun AgentPicture(
     RemoteImage(
         model = read?.second,
         contentDescription = null,
-        modifier = modifier.clip(shape),
-        background = background,
+        modifier = modifier.clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
+        background = if (keepsBackground) Color.Transparent else background,
         cacheKey = read?.first,
-        placeholder = rememberThumbHash(thumbhash),
+        placeholder = if (blurs) rememberThumbHash(thumbhash) else null,
         fades = fades,
     )
 }

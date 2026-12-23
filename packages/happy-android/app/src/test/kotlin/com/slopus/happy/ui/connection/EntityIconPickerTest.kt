@@ -60,7 +60,7 @@ class EntityIconPickerTest {
     private fun show(icon: EntityIcon?, dark: Boolean = false) {
         // Every tile read before the first frame, so each is in from it.
         kotlinx.coroutines.runBlocking {
-            for (name in catalog.icons) pictures.read(EntityIconLook(name, icon?.look?.color ?: catalog.colors.first()).path, null)
+            for (name in catalog.icons) pictures.read(EntityIcon.sized(EntityIconLook.Catalog(name, icon?.look?.color ?: catalog.colors.first()).path, 156), null)
         }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
@@ -105,12 +105,12 @@ class EntityIconPickerTest {
         rule.node(EntityIconPickerTags.color(0)).assertIsNotSelected()
         rule.node(EntityIconPickerTags.icon("bolt")).performClick()
         rule.node(EntityIconPickerTags.SAVE).performClick()
-        assertEquals(listOf(EntityIconLook("bolt", "#1a73e8")), icons)
+        assertEquals(listOf(EntityIconLook.Catalog("bolt", "#1a73e8")), icons)
         assertEquals(emptyList<String>(), names)
     }
 
     @Test fun currentIconPreselected() {
-        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("gear", "#188038")))
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("gear", "#188038")))
         rule.node(EntityIconPickerTags.icon("gear")).assertIsSelected()
         rule.node(EntityIconPickerTags.color(4)).assertIsSelected()
         rule.node(EntityIconPickerTags.REMOVE).assertExists()
@@ -121,12 +121,22 @@ class EntityIconPickerTest {
     }
 
     // Dark first: a picture the image loader hasn't decoded yet in this JVM doesn't land under Robolectric's held clock.
+    /** A custom icon: no catalog icon picked, its colour is; a new colour retints it, sent without a name. */
+    @Test fun customIconRetinted() {
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Custom("#188038")))
+        rule.node(EntityIconPickerTags.icon("gear")).assertIsNotSelected()
+        rule.node(EntityIconPickerTags.color(4)).assertIsSelected()
+        rule.node(EntityIconPickerTags.color(6)).performClick()
+        rule.node(EntityIconPickerTags.SAVE).performClick()
+        assertEquals(listOf<EntityIconLook>(EntityIconLook.Custom("#1a73e8")), icons)
+    }
+
     @Test fun shot1Dark() = shot(dark = true)
     @Test fun shot2Light() = shot(dark = false)
 
     private fun shot(dark: Boolean) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
-        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook("rocket", "#1a73e8")), dark)
+        show(EntityIcon("/v0/tasks/t1/avatar", null, EntityIconLook.Catalog("rocket", "#1a73e8")), dark)
         settle()
         save(dir, "entity-icon-picker-${if (dark) "dark" else "light"}")
     }
@@ -145,7 +155,7 @@ class EntityIconPickerTest {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** What the server would serve for [path]: Material's two-tone, a fill at 30% of `color` under a mark in it, 160 px. */
+    /** What the server would serve for [path]: Material's two-tone, a fill at 30% of `color` under a mark in it, a sixth of margin a side, 160 px. */
     private fun drawn(path: String): ByteArray {
         val query = path.substringAfter('?').split('&').associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8") }
         val rgb = (query["color"]?.removePrefix("#")?.toLongOrNull(16) ?: 0x888888L).toInt()
@@ -154,11 +164,11 @@ class EntityIconPickerTest {
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.color = (0x4D shl 24) or rgb
-        canvas.drawRoundRect(RectF(16f, 16f, 144f, 144f), 36f, 36f, paint)
+        canvas.drawRoundRect(RectF(27f, 27f, 133f, 133f), 24f, 24f, paint)
         paint.color = (0xFF shl 24) or rgb
         val turn = (path.substringBefore('?').hashCode() and 3) * 90f
         canvas.rotate(turn, 80f, 80f)
-        canvas.drawRoundRect(RectF(52f, 40f, 108f, 120f), 14f, 14f, paint)
+        canvas.drawRoundRect(RectF(60f, 50f, 100f, 110f), 10f, 10f, paint)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 }

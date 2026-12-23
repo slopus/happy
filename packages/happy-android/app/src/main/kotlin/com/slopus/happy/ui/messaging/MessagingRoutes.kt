@@ -154,7 +154,7 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             }
         }
     }
-    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
+    val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
         onPicked = { channelId, jpeg -> setIcon(channelId, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
     )

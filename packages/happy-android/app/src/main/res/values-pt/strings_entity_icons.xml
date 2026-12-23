@@ -8,4 +8,6 @@
     <string name="entity_icon_upload">Enviar imagem</string>
     <string name="entity_icon_color">Cor</string>
     <string name="entity_icon_catalog_failed">Não foi possível carregar os ícones.</string>
+    <string name="entity_icon_crop_title">Mover e redimensionar</string>
+    <string name="entity_icon_crop_use">Usar</string>
 </resources>

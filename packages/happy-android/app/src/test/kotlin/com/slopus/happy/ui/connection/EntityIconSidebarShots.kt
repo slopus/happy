@@ -49,9 +49,9 @@ import java.io.File
 /**
  * Review renders of built-in icon avatars where home draws entity avatars: sidebar rows (30, radius 8),
  * a large pinned tile's avatar (44, radius 10) and the agent page header (88, radius 19), beside a
- * channel's # and a photo. A built-in icon is its tinted tile with the server's PNG at two thirds
- * ([EntityIconMark]); stand-ins for that PNG are made from the masks (HAPPY_MASKS_DIR): the fill
- * layer at 30% of the colour, the shape at full. Written to HAPPY_SHOTS_DIR as `sidebar-icons-*.png`.
+ * channel's # and a photo. An icon (catalog or custom) is its tinted tile under the server's PNG
+ * drawn full-tile ([EntityIconMark]); stand-ins for that PNG are made from the masks
+ * (HAPPY_MASKS_DIR): a sixth of margin a side, the fill layer at 30% of the colour, the shape at full. Written to HAPPY_SHOTS_DIR as `sidebar-icons-*.png`.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -71,7 +71,8 @@ class EntityIconSidebarShots {
         fun layer(part: String, alpha: Int) {
             val mask = BitmapFactory.decodeFile(File(masks, "$name.$part.png").path)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color or (0xFF shl 24), PorterDuff.Mode.SRC_IN); this.alpha = alpha }
-            canvas.drawBitmap(mask, null, android.graphics.Rect(0, 0, size, size), paint)
+            // The server's margin: a sixth of the side each way.
+            canvas.drawBitmap(mask, null, android.graphics.Rect(size / 6, size / 6, size - size / 6, size - size / 6), paint)
         }
         layer("secondary", 77)
         layer("primary", 255)
@@ -101,23 +102,23 @@ class EntityIconSidebarShots {
             EntityIcon.channelPath("c1") to icon("megaphone", 0xe8710a),
             EntityIcon.channelPath("c3") to photo(),
             EntityIcon.spacePath("s1") to icon("calendar", 0x9334e6),
+            EntityIcon.taskPath("t5") to icon("brain", 0x12858a),
         )
-        val looks = mapOf("t1" to EntityIconLook("rocket", "#1a73e8"), "t2" to EntityIconLook("bug", "#d93025"), "t3" to EntityIconLook("chart", "#188038"))
-        val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else pics.getValue(path).bytes }
-        if (!loading) kotlinx.coroutines.runBlocking { pics.forEach { (path, p) -> pictures.read(path, p.hash) } }
+        val looks = mapOf("t1" to EntityIconLook.Catalog("rocket", "#1a73e8"), "t2" to EntityIconLook.Catalog("bug", "#d93025"), "t3" to EntityIconLook.Catalog("chart", "#188038"), "t5" to EntityIconLook.Custom("#12858a"))
+        val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else pics.getValue(path.substringBefore('?')).bytes }
         fun task(id: String, title: String) = AgentFeedRow.Conversation(
             agentId = "a-$id", title = title, kind = ConversationKind.Task, depth = 0,
             picture = EntityIcon.taskPath(id), thumbhash = null, seed = id, taskId = id, ownIcon = true,
-            icon = EntityIcon(EntityIcon.taskPath(id), null, looks.getValue(id)),
+            icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, looks.getValue(id)),
         )
         val plain = AgentFeedRow.Conversation(agentId = "a-t4", title = "No icon of its own", kind = ConversationKind.Task, depth = 0, seed = "t4", taskId = "t4")
-        val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), plain)
+        val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), task("t5", "Research notes (custom icon)"), plain)
         val channels = listOf(
-            AgentFeedRow.Channel("c1", "announcements", icon = EntityIcon(EntityIcon.channelPath("c1"), null, EntityIconLook("megaphone", "#e8710a"))),
+            AgentFeedRow.Channel("c1", "announcements", icon = EntityIcon(EntityIcon.channelPath("c1"), pics.getValue(EntityIcon.channelPath("c1")).hash, EntityIconLook.Catalog("megaphone", "#e8710a"))),
             AgentFeedRow.Channel("c2", "general"),
             AgentFeedRow.Channel("c3", "design", icon = EntityIcon(EntityIcon.channelPath("c3"), pics.getValue(EntityIcon.channelPath("c3")).hash)),
         )
-        val space = AgentFeedRow.OpenSpace("s1", "Team calendar", false, EntityIcon(EntityIcon.spacePath("s1"), null, EntityIconLook("calendar", "#9334e6")))
+        val space = AgentFeedRow.OpenSpace("s1", "Team calendar", false, EntityIcon(EntityIcon.spacePath("s1"), pics.getValue(EntityIcon.spacePath("s1")).hash, EntityIconLook.Catalog("calendar", "#9334e6")))
         fun rows(list: List<AgentFeedRow>) = list.mapIndexed { i, r -> AgentHomeItem.Row(r, i == 0, i == list.lastIndex) }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
