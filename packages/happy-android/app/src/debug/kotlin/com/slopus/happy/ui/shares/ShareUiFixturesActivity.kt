@@ -153,14 +153,14 @@ class ShareUiFixturesActivity : ComponentActivity() {
             "11-entry-vault-file" -> com.slopus.happy.ui.artifacts.PlaceScaffold("docs", {}, "vault", actions = {}) {
                 VaultList(folder = true)
                 // The entry's own menu, as its More or a long press opens it.
-                Box(Modifier.fillMaxSize().padding(top = 170.dp, end = 8.dp), contentAlignment = Alignment.TopEnd) {
-                    HappyDropdownMenu(true, onDismissRequest = {}) {
+                Box(Modifier.fillMaxSize().padding(top = 150.dp, end = 16.dp), contentAlignment = Alignment.TopEnd) {
+                    Box { HappyDropdownMenu(true, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
                         HappyMenuItem(stringResource(R.string.shares_share_link), onClick = {}, leading = { MenuGlyph(Ionicon.LinkOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })
-                    }
+                    } }
                 }
             }
             "12-entry-document" -> com.slopus.happy.ui.artifacts.PlaceScaffold("Roadmap", {}, "document", actions = {
@@ -179,7 +179,23 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     Text("Q1: login rework, release train. Q2: launch dashboard.", color = HappyTheme.colors.text, modifier = Modifier.padding(top = 12.dp))
                 }
             }
-            "13-entry-message", "14-entry-photo", "15-entry-video", "16-entry-file" -> Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
+            "13-entry-message", "16-entry-file" -> Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
+            // A held picture's or video's menu: its message's actions (Reply, Forward, Copy link, Share), then the file's, as the tile opens it once its bytes are in.
+            "14-entry-photo", "15-entry-video" -> {
+                Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
+                Box(Modifier.fillMaxSize().padding(top = if (case == "14-entry-photo") 330.dp else 570.dp, start = 60.dp)) {
+                    Box {
+                        HappyDropdownMenu(true, onDismissRequest = {}) {
+                            HappyMenuItem(stringResource(R.string.messaging_reply), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
+                            HappyMenuItem(stringResource(R.string.messaging_forward), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowRedoOutline) })
+                            HappyMenuItem(stringResource(R.string.link_menu_copy), onClick = {}, leading = { MenuGlyph(Ionicon.LinkOutline) })
+                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                            HappyMenuItem(stringResource(R.string.media_export_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                            HappyMenuItem(stringResource(if (case == "14-entry-photo") R.string.media_export_save_gallery else R.string.media_export_save_downloads), onClick = {}, leading = { MenuGlyph(Ionicon.ImageOutline) })
+                        }
+                    }
+                }
+            }
             "17-entry-settings" -> SettingsPageShare("members") {
                 com.slopus.happy.ui.connection.CloudMembersScreen(
                     "@acme",

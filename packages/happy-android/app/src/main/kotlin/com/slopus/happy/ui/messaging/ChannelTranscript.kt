@@ -470,7 +470,16 @@ internal fun ChannelTranscript(
         onOpenSpace = actions.onOpenSpace,
         onOpenReply = actions.onOpenMessage,
         onOpenForwarded = actions.onOpenForwarded,
-        tileMenu = { row -> quoteMenu(row) },
+        // A picture's or video's hold offers its message's link too: one sent alone has no words to hold.
+        tileMenu = { row ->
+            val windows = com.slopus.happy.ui.conversation.LocalConversationFeatures.current.messageWindow
+            val place = HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), row.messageId)
+            val shares = if (!windows || messages[row.messageId]?.deleted != false) emptyList() else listOfNotNull(
+                com.slopus.happy.ui.conversation.copyLinkAction(place, ChannelTags.MENU_COPY_LINK),
+                com.slopus.happy.ui.conversation.shareMessageAction(place, ChannelTags.MENU_SHARE),
+            )
+            quoteMenu(row) + shares
+        },
         loadDigest = media?.let { access -> { digest: String -> access.digest(digest) } },
         artifactCovers = actions.artifactCovers,
         artifactThumbnails = actions.artifactThumbnails,
