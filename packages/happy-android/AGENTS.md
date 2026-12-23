@@ -4615,7 +4615,22 @@ tag, not in code) closes its bubble with the link's card, the artifact card's bo
 (`LinkPreviews.of` over the references, Surfaces, channels, team), and what is missing is read
 in the background through the reference reader (kept per connection) or, for a Space, `GET
 /v0/spaces/:id` (kept while the app runs). Another server's link, or one the reader may not
-see, is a neutral "No access" card. A tap opens it through `HappyLinks`. Debug fixture:
+see, is a neutral "No access" card. A tap opens it through `HappyLinks`.
+
+**Server previews** (`capabilities.happyLinkPreviews`, `ConversationFeatures.happyLinkPreviews`):
+agent and channel message pages (and a send's or edit's answer) carry `linkPreviews` entries with
+`kind: "happy"` (`shares/HappyPreviews.kt`: `HappyPreview` = type, access, title, subtitle,
+agentRole, status, image `{url,digest,width,height,thumbhash}`, snippet), read onto
+`Message.linkPreviews`/`ChannelMessage.linkPreviews` by URL as written, and handed to the card
+through the row (`ConversationRow.User.preview`, and `ConversationRow.Text.link`/`preview`: an
+agent's message closes its last words with its first Happy link's card too). A message that came by
+an event carries none: the card asks `GET /v0/link-previews?url=` once (`AgentSession.happyPreviews`,
+per connection, never shared across accounts). The server's title and subtitle are said as given;
+`access: false` is the "No access" card; `image.url` is an authenticated `/v0/…` route read through
+`AgentPictures` over its ThumbHash. Until the server's preview is in, and on a server without the
+capability, the phone's own fill (`LinkPreviews.of`) stands in. Tests: `HappyPreviewsTest`.
+
+Debug fixture:
 `ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet|sendto`. Words are
 `strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
 

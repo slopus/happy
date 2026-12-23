@@ -164,6 +164,8 @@ sealed interface ConversationRow {
         val original: Original? = null,
         /** The first Happy link the words share ([com.slopus.happy.references.HappyReferences.firstLink]), closing the bubble as its preview card; null for none. */
         val link: String? = null,
+        /** The server's preview of [link] (`linkPreviews`); null where it gave none, as for a message that came by an event. */
+        val preview: com.slopus.happy.shares.HappyPreview? = null,
     ) : ConversationRow
 
     /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
@@ -271,6 +273,10 @@ sealed interface ConversationRow {
         val text: String,
         val blocks: List<MarkdownBlock>,
         val live: LiveText? = null,
+        /** The first Happy link the message shares, on its last words once it is written, closing them as its preview card; null for none. */
+        val link: String? = null,
+        /** The server's preview of [link]; null where it gave none. */
+        val preview: com.slopus.happy.shares.HappyPreview? = null,
     ) : ConversationRow {
         val current: String get() = live?.content?.value?.text ?: text
     }
@@ -762,6 +768,7 @@ class ConversationRowBuilder(
                         "$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files,
                         artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
                         link = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written),
+                        preview = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written)?.let(message.linkPreviews::get),
                         forwardedFrom = forwarded?.from,
                         original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
                             ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead })
@@ -788,6 +795,16 @@ class ConversationRowBuilder(
                     is Block.ToolCall -> rows += toolRows(key, block, references, agentId)
                     is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }
+            }
+            // The first Happy link its words share closes its last words once they are written, as a person's message's does.
+            if (!streaming) {
+                val last = rows.indexOfLast { it is ConversationRow.Text }
+                val link = com.slopus.happy.references.HappyReferences.firstLink(message.text)?.takeUnless { url ->
+                    // An artifact the agent posted is its card already.
+                    val named = com.slopus.happy.references.HappyReferences.target(url)?.link as? com.slopus.happy.agent.HappyLink.Reference
+                    named?.kind == com.slopus.happy.agent.HappyReferenceKind.Artifact && rows.any { it is ConversationRow.Artifact && it.artifactId == named.id }
+                }
+                if (last >= 0 && link != null) rows[last] = (rows[last] as ConversationRow.Text).copy(link = link, preview = message.linkPreviews[link])
             }
             return rows
         }

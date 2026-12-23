@@ -36,6 +36,8 @@ data class ConversationFeatures(
     val agentForwards: Boolean = false,
     /** `stickers`: the composer's emoji and sticker panel, and stickers drawn as such (docs/stickers.md). */
     val stickers: Boolean = false,
+    /** `happyLinkPreviews`: message pages carry Happy links' previews (`linkPreviews`, `kind: "happy"`), and `GET /v0/link-previews` answers one. */
+    val happyLinkPreviews: Boolean = false,
 ) {
     companion object {
         fun of(health: JsonObject): ConversationFeatures {
@@ -45,7 +47,7 @@ data class ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
-                agentForwards = flag("agentForwards"), stickers = flag("stickers"),
+                agentForwards = flag("agentForwards"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
             )
         }
     }

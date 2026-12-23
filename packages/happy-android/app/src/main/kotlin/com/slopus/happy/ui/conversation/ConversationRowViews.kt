@@ -583,8 +583,18 @@ private fun TextRow(row: ConversationRow.Text, actions: ConversationRowActions, 
     val reveal = rememberTextReveal(row.key, streaming = row.live != null) { row.live?.isFresh() == true }
     val text = live?.text ?: row.text
     val blocks = live?.blocks ?: row.blocks
-    if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal)
-    else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
+    val link = row.link
+    if (link == null) {
+        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, modifier, reveal)
+        else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, modifier, reveal)
+        return
+    }
+    // The Happy link the answer shares closes it as its preview card.
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(MessageEmbedSpec.cardGap)) {
+        if (run != null) WordsBubble(ProseSource(row.key, ProseKind.Answer.bubbled(LocalAgentFace.current != null), text, blocks), run, actions.legacy, Modifier, reveal)
+        else AnswerProse(ProseSource(row.key, ProseKind.Answer, text, blocks), actions.legacy, Modifier, reveal)
+        com.slopus.happy.ui.shares.HappyLinkCard(link, actions.artifactThumbnails, actions.artifactCovers, server = row.preview)
+    }
 }
 
 /**
@@ -782,7 +792,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
                 menuExtras = listOfNotNull(viewPack) + if (person != null) actions.personMenu(row) else emptyList(),
                 peer = peer,
-                closing = closingCards(row.artifact, embeds, actions, row.link),
+                closing = closingCards(row.artifact, embeds, actions, row.link, row.preview),
             )
         }
     } else if (media) {
@@ -799,7 +809,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
  * each artifact and Space an agent posted, [MessageEmbedSpec.cardGap] apart;
  * null for none.
  */
-private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationRow.Embeds?, actions: ConversationRowActions, link: String? = null): (@Composable () -> Unit)? {
+private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationRow.Embeds?, actions: ConversationRowActions, link: String? = null, preview: com.slopus.happy.shares.HappyPreview? = null): (@Composable () -> Unit)? {
     val artifacts = listOfNotNull(named) + embeds?.artifacts.orEmpty()
     val spaces = embeds?.spaces.orEmpty()
     // The link's own card, unless the artifact it names already has one.
@@ -810,7 +820,7 @@ private fun closingCards(named: ConversationRow.Artifact?, embeds: ConversationR
     if (artifacts.isEmpty() && spaces.isEmpty() && shared == null) return null
     return {
         Column(verticalArrangement = Arrangement.spacedBy(MessageEmbedSpec.cardGap)) {
-            shared?.let { com.slopus.happy.ui.shares.HappyLinkCard(it, actions.artifactThumbnails, actions.artifactCovers) }
+            shared?.let { com.slopus.happy.ui.shares.HappyLinkCard(it, actions.artifactThumbnails, actions.artifactCovers, server = preview) }
             artifacts.forEach { ArtifactLinkCard(it, actions) }
             spaces.forEach { SpaceLinkCard(it, actions.onOpenSpace) }
         }

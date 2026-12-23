@@ -330,6 +330,8 @@ data class ChannelMessage(
     val mentionsChannel: Boolean = false,
     /** Forwarded here: whose words it holds, a snapshot nobody edits; null for the author's own. */
     val forwardedFrom: ForwardedFrom? = null,
+    /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`); none on an event's copy. */
+    val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
@@ -370,6 +372,7 @@ data class ChannelMessage(
                 summonsHappy = kind != "agent" && kind != "service" && o["summonsHappy"].bool == true,
                 mentionsChannel = o["mentionsChannel"].bool == true,
                 forwardedFrom = ForwardedFrom.parse(o["forwardedFrom"]),
+                linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
             )
         }
     }

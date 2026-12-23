@@ -184,6 +184,7 @@ internal fun channelRows(
             artifact = references?.let { ConversationRowBuilder.artifactCard(key, words, it.references, it.here) }
                 ?.takeUnless { card -> embeds?.artifacts?.any { it.artifactId == card.artifactId } == true },
             link = com.slopus.happy.references.HappyReferences.firstLink(words),
+            preview = com.slopus.happy.references.HappyReferences.firstLink(words)?.let(message.linkPreviews::get),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
             forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName) },
             embeds = embeds,

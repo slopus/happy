@@ -983,6 +983,11 @@ class AgentSession internal constructor(
         )
     }
 
+    /** The server's previews of its own links in messages (`capabilities.happyLinkPreviews`), kept for this connection alone. */
+    val happyPreviews = com.slopus.happy.shares.HappyPreviews { url ->
+        com.slopus.happy.shares.HappyPreview.parse(client.decode<kotlinx.serialization.json.JsonObject>("GET", "/v0/link-previews?url=" + java.net.URLEncoder.encode(url, "UTF-8")))
+    }
+
     /**
      * Links sent to an agent's chat from the share sheet (Send to…), by its ID, on disk until
      * the end of its draft has them ([com.slopus.happy.conversation.Conversation.appendToDraft]).

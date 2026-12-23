@@ -40,6 +40,7 @@ import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.messaging.Channel
+import com.slopus.happy.shares.HappyPreview
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.References
 import com.slopus.happy.spaces.SpacesClient
@@ -77,6 +78,12 @@ data class LinkPreview(
     val artifactType: String? = null,
     val personId: String? = null,
     val photo: String? = null,
+    /** The server's own line under the title ([HappyPreview.subtitle]), said in place of the kind and [detail]. */
+    val subtitle: String? = null,
+    /** The server's picture of it: an authenticated route, over its ThumbHash. */
+    val image: HappyPreview.Image? = null,
+    /** A message link's words, one line under the rest. */
+    val snippet: String? = null,
 )
 
 /** What a preview says under its title, beside its kind. */
@@ -213,6 +220,35 @@ object LinkPreviews {
         LinkKind.Workspace, LinkKind.Project -> Ionicon.FolderOpenOutline to RowTile.Gray
     }
 
+    /** The server's [preview] as a card says it (`capabilities.happyLinkPreviews`); its access refused is a "No access" card. */
+    fun of(preview: HappyPreview): LinkPreview {
+        val kind = when (preview.type) {
+            "agent" -> when (preview.agentRole) {
+                "task" -> LinkKind.Task
+                "bot", "automaton" -> LinkKind.Bot
+                "subtask" -> LinkKind.Subtask
+                else -> LinkKind.Conversation
+            }
+            "message" -> LinkKind.Message
+            "channel" -> LinkKind.Channel
+            "surface" -> LinkKind.Surface
+            "vaultFile", "file" -> LinkKind.File
+            "user" -> LinkKind.Person
+            "artifact" -> LinkKind.Artifact
+            "space" -> LinkKind.Space
+            "workspace" -> LinkKind.Workspace
+            "project" -> LinkKind.Project
+            "settings" -> LinkKind.Settings
+            else -> LinkKind.Surface
+        }
+        if (!preview.access) return LinkPreview(kind, noAccess = true)
+        return LinkPreview(
+            kind, preview.title?.ifBlank { null },
+            detail = LinkDetail.Working.takeIf { preview.status == "working" && preview.subtitle == null },
+            subtitle = preview.subtitle?.ifBlank { null }, image = preview.image, snippet = preview.snippet?.ifBlank { null },
+        )
+    }
+
     /** Space titles read for cards, by connection and ID: read once, kept while the app runs. */
     internal val spaceTitles = ConcurrentHashMap<String, String>()
 }
@@ -224,6 +260,7 @@ object HappyLinkCardTags {
     const val CARD = "happyLink.card"
     const val TITLE = "happyLink.title"
     const val DETAIL = "happyLink.detail"
+    const val SNIPPET = "happyLink.snippet"
 }
 
 @Composable
@@ -259,15 +296,45 @@ private fun kindWord(kind: LinkKind): String = stringResource(
  * the reader may not see, is a neutral "No access" card. A tap opens it as the link does.
  */
 @Composable
-fun HappyLinkCard(url: String, thumbnails: ArtifactThumbnails? = null, covers: FeedCovers? = null) {
+fun HappyLinkCard(url: String, thumbnails: ArtifactThumbnails? = null, covers: FeedCovers? = null, server: HappyPreview? = null) {
     val sheet = LocalShareSheet.current
     val session = sheet?.session
     if (session == null) {
         // Outside an account's stack (a fixture, a test): what was handed over, opening nothing.
+        if (server != null) return LinkCard(LinkPreviews.of(server), null, thumbnails, covers)
         val (held, here) = LocalHeldPreviews.current ?: return
         LinkPreviews.of(url, held, here)?.let { LinkCard(it, null, thumbnails, covers) }
         return
     }
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
+    if (features.happyLinkPreviews) return ServerLinkCard(session, url, server, thumbnails, covers)
+    LocalLinkCard(session, url, thumbnails, covers)
+}
+
+/**
+ * The card from the server's preview (`capabilities.happyLinkPreviews`): the one its message page
+ * carried, else one read for it ([com.slopus.happy.shares.HappyPreviews], a message that came by
+ * an event). Until that is in, the phone's own fill stands in, so nothing jumps.
+ */
+@Composable
+private fun ServerLinkCard(session: com.slopus.happy.agent.AgentSession, url: String, server: HappyPreview?, thumbnails: ArtifactThumbnails?, covers: FeedCovers?) {
+    val known by session.happyPreviews.known.collectAsStateWithLifecycle()
+    val preview = server ?: known[url]
+    LaunchedEffect(url, server) {
+        if (server != null) session.happyPreviews.keep(listOf(server)) else if (known[url] == null) session.happyPreviews.read(url)
+    }
+    if (preview == null) return LocalLinkCard(session, url, thumbnails, covers)
+    val links = LocalHappyLinks.current
+    val shown = LinkPreviews.of(preview)
+    val open = if (links != null && !shown.noAccess) ({ links.open(url, session.connectionId); Unit }) else null
+    androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+        LinkCard(shown, open, thumbnails, covers)
+    }
+}
+
+/** The card filled from what the phone holds ([LinkPreviews.of]), where the server gives no previews of its own. */
+@Composable
+private fun LocalLinkCard(session: com.slopus.happy.agent.AgentSession?, url: String, thumbnails: ArtifactThumbnails?, covers: FeedCovers?) {
     val connectionId = session?.connectionId
     val links = LocalHappyLinks.current
     val refs = session?.references
@@ -318,7 +385,7 @@ internal fun LinkCard(preview: LinkPreview, onOpen: (() -> Unit)?, thumbnails: A
         preview.noAccess -> stringResource(R.string.share_preview_no_access)
         else -> kind
     }
-    val detail = buildList {
+    val detail = preview.subtitle ?: buildList {
         if (preview.title != null || !preview.noAccess) add(kind)
         if (preview.noAccess && preview.title != null) add(stringResource(R.string.share_preview_no_access))
         when (val more = preview.detail) {
@@ -348,6 +415,9 @@ internal fun LinkCard(preview: LinkPreview, onOpen: (() -> Unit)?, thumbnails: A
                 preview.noAccess -> Box(Modifier.fillMaxSize().background(RowTile.Gray.fill(colors.dark)), contentAlignment = Alignment.Center) {
                     Icon(Ionicon.LockClosedOutline, 18.dp, RowTile.Gray.ink(colors.dark))
                 }
+                preview.image != null -> com.slopus.happy.ui.connection.AgentPicture(
+                    preview.image.url, preview.image.thumbhash, Modifier.fillMaxSize(), if (preview.kind == LinkKind.Person) androidx.compose.foundation.shape.CircleShape else square,
+                )
                 artifact != null -> ArtifactSlot(artifact, thumbnails, covers, square, picture = PeerSpec.linkCardThumb, glyph = 18.dp)
                 personId != null && preview.title != null -> PersonMark(personId, preview.photo, PeerSpec.linkCardThumb)
                 else -> {
@@ -360,6 +430,9 @@ internal fun LinkCard(preview: LinkPreview, onOpen: (() -> Unit)?, thumbnails: A
             Text(title, style = PeerSpec.linkCardTitle, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(HappyLinkCardTags.TITLE))
             if (detail.isNotEmpty()) {
                 Text(detail, style = PeerSpec.linkCardSummary, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(HappyLinkCardTags.DETAIL))
+            }
+            preview.snippet?.let {
+                Text(it, style = PeerSpec.linkCardSummary, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(HappyLinkCardTags.SNIPPET))
             }
         }
     }

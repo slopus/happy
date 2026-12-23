@@ -538,6 +538,8 @@ data class Message(
     val localId: Boolean = false,
     /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an older one or an event's copy. */
     val reactions: Reactions? = null,
+    /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`). */
+    val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
 ) {
     val text: String get() = content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
@@ -592,6 +594,7 @@ data class Message(
                 undisplayable = o["undisplayable"].str,
                 localId = o["localId"].bool == true,
                 reactions = Reactions.of(o),
+                linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
             )
         }
     }
