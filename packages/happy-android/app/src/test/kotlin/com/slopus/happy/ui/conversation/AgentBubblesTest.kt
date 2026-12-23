@@ -154,7 +154,7 @@ class AgentBubblesTest {
 
     private fun card(id: String, name: String): Block.ToolCall {
         val document = kotlinx.serialization.json.Json.parseToJsonElement(
-            """{"version":1,"root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed on main"}}},"fallback":"Landed"}""",
+            """{"genuiRender":1,"compiler":"1.0.0","root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"text":"Landed on main"}}},"fallback":"Landed"}""",
         )
         return Block.ToolCall(id, name, "completed", Presentation.GenUi(document))
     }
