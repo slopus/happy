@@ -831,6 +831,7 @@ actor ChatPlanner {
             // An automaton's forms are always taken (API.md, "Automata").
             var served = key.references.genUIServed
             if key.author != nil { served.forms = true }
+            let displayOnly = displayOnly || item.forwarded != nil
             var embed = GenUIMessageEmbed(agentId: displayOnly ? nil : key.agentId, toolCallId: toolCallId, document: document, width: width, environment: environment,
                                           served: served, pictures: pictures, recorded: recorded, form: form)
             embed.displayOnly = displayOnly

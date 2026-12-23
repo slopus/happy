@@ -266,12 +266,23 @@ public enum MessagingWire {
         /// The @happy agent that posted an `agent` message, and the member
         /// it acts for (also its `authorUserId`).
         public struct Agent: Codable, Equatable, Sendable {
-            public var agentId: String
+            /// Forwarded agent messages can hide their source entirely. Only
+            /// a bot or automaton has a public display name.
+            public var agentId: String?
+            public var name: String?
             public var ownerUserId: String
 
-            public init(agentId: String, ownerUserId: String) {
-                self.agentId = agentId
+            public init(agentId: String? = nil, ownerUserId: String, name: String? = nil) {
+                self.name = name?.isEmpty == true ? nil : name
+                self.agentId = agentId?.isEmpty == true ? nil : agentId
                 self.ownerUserId = ownerUserId
+            }
+            private enum CodingKeys: String, CodingKey { case agentId, ownerUserId, name }
+
+            public init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                self.init(agentId: try c.decodeIfPresent(String.self, forKey: .agentId), ownerUserId: try c.decode(String.self, forKey: .ownerUserId),
+                          name: try c.decodeIfPresent(String.self, forKey: .name))
             }
         }
 
@@ -595,13 +606,38 @@ public enum MessagingWire {
     }
 
     /// The message a forward carries, by where it is.
-    public struct ForwardSource: Codable, Equatable, Sendable {
-        public var channelId: String
-        public var messageId: String
+    public enum ForwardSource: Codable, Equatable, Sendable {
+        case channel(channelId: String, messageId: String)
+        case agent(agentId: String, messageId: String)
 
-        public init(channelId: String, messageId: String) {
-            self.channelId = channelId
-            self.messageId = messageId
+        public var messageId: String {
+            switch self {
+            case .channel(_, let id), .agent(_, let id): id
+            }
+        }
+
+        var json: JSONValue {
+            switch self {
+            case .channel(let channel, let id): .object(["channelId": .string(channel), "messageId": .string(id)])
+            case .agent(let agent, let id): .object(["agentId": .string(agent), "messageId": .string(id)])
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws { try json.encode(to: encoder) }
+
+        private enum CodingKeys: String, CodingKey { case channelId, agentId, messageId }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            guard c.contains(.channelId) != c.contains(.agentId) else {
+                throw DecodingError.dataCorruptedError(forKey: .messageId, in: c, debugDescription: "Expected exactly one forward source")
+            }
+            let id = try c.decode(String.self, forKey: .messageId)
+            if c.contains(.channelId) {
+                self = .channel(channelId: try c.decode(String.self, forKey: .channelId), messageId: id)
+            } else {
+                self = .agent(agentId: try c.decode(String.self, forKey: .agentId), messageId: id)
+            }
         }
     }
 
