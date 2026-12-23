@@ -353,15 +353,22 @@ internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: 
  * A task's, Space's, channel's or bot's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
  * is a mark of its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the
  * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
- * side baked in. The tile is its placeholder; no ThumbHash. A picture fills its tile over its
+ * side baked in. The tile is its placeholder; no ThumbHash. Art is the server's, drawn as it is on a
+ * neutral tile, and an emoji the phone's own font on that tile ([EmojiGlyph]). A picture fills its tile over its
  * ThumbHash, with no tile, as any picture the agent serves.
  */
 @Composable
 internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
     // Asked at the pixels it is drawn at (`?size=`); its ThumbHash still keys what is kept, so a new colour is read again.
+    val dark = HappyTheme.colors.dark
+    // An emoji is the phone's own, as text on the neutral tile: nothing is read for it.
+    (icon.look as? EntityIconLook.Emoji)?.let { emoji ->
+        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(RowTile.Gray.fill(dark)), contentAlignment = Alignment.Center) {
+            EmojiGlyph(emoji.emoji, size)
+        }
+    }
     val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
     val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
-    val dark = HappyTheme.colors.dark
     // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
     // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
     val tile = when (look) {
@@ -371,6 +378,29 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
     AgentPicture(
         EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
         background = tile, blurs = false, keepsBackground = true,
+    )
+}
+
+/**
+ * [emoji] in the system's emoji font, its glyph two thirds of a [tile] wide (a sixth of margin
+ * a side, as the server's icons have), centred; no line height or padding of the font's.
+ */
+@Composable
+internal fun EmojiGlyph(emoji: String, tile: Dp) {
+    val density = LocalDensity.current
+    // An emoji's glyph is about 1.17 em wide in Noto Color Emoji; sized so that box is two thirds of the tile, whatever the font scale.
+    val size = with(density) { (tile * (2f / 3f) / 1.17f).toPx() / fontScale }.sp
+    Text(
+        emoji,
+        style = androidx.compose.ui.text.TextStyle(
+            fontSize = size, lineHeight = size, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+            ),
+        ),
+        maxLines = 1,
+        softWrap = false,
     )
 }
 

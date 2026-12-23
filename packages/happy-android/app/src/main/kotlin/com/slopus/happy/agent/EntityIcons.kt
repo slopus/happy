@@ -68,7 +68,8 @@ data class EntityIcon(
  * (lower-case `#rrggbb`), two-tone as Material's are with a sixth of margin on each side: its
  * `source` says [Catalog], one of the server's own by name, or [Custom] artwork of the team's,
  * which only the server knows how to draw. [Art] (`kind: "art"`) is a coloured picture of the
- * server's by name, and [Emoji] (`kind: "emoji"`) one emoji, each drawn as it is.
+ * server's by name, drawn as it is, and [Emoji] (`kind: "emoji"`) one emoji, drawn by the phone
+ * in its own emoji font, never read from the server.
  */
 @Immutable
 sealed interface EntityIconLook {
@@ -93,10 +94,7 @@ sealed interface EntityIconLook {
     }
 
     /** `kind: "emoji"`: one [emoji] (`capabilities.entityEmoji`). */
-    data class Emoji(val emoji: String) : EntityIconLook {
-        /** Its grid tile (`GET /v0/entity-icons/emoji/{codepoints}.png`, its code points in hex joined by `-`); ask it [EntityIcon.sized]. */
-        val path: String get() = "/v0/entity-icons/emoji/${codepoints(emoji)}.png"
-    }
+    data class Emoji(val emoji: String) : EntityIconLook
 
     companion object {
         fun of(o: JsonObject): EntityIconLook? = when (o.string("kind")) {
@@ -113,7 +111,6 @@ sealed interface EntityIconLook {
             }
         }
 
-        fun codepoints(emoji: String): String = emoji.codePoints().toArray().joinToString("-") { Integer.toHexString(it) }
     }
 }
 

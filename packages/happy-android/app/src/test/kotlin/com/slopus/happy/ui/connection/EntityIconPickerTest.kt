@@ -72,7 +72,8 @@ class EntityIconPickerTest {
     private var icons = ArrayList<EntityIconLook>()
     private var names = ArrayList<String>()
 
-    private val pictures = AgentPictures("c1") { path -> drawn(path) }
+    private val requested = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val pictures = AgentPictures("c1") { path -> requested += path; drawn(path) }
 
     private fun show(icon: EntityIcon?, dark: Boolean = false, builtIn: Boolean = true, title: String = "Launch plan", tabs: Boolean = false) {
         // Every tile read before the first frame, so each is in from it.
@@ -80,7 +81,6 @@ class EntityIconPickerTest {
             val color = (icon?.look as? EntityIconLook.Tinted)?.color ?: catalog.colors.first()
             for (name in catalog.icons) pictures.read(EntityIcon.themed(EntityIcon.sized(EntityIconLook.Catalog(name, color).path, 156), dark), null)
             for (name in catalog.art) pictures.read(EntityIcon.sized(EntityIconLook.Art(name).path, 156), null)
-            for (e in catalog.emoji) pictures.read(EntityIcon.sized(EntityIconLook.Emoji(e.emoji).path, 156), null)
         }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
@@ -186,6 +186,8 @@ class EntityIconPickerTest {
         rule.node(EntityIconPickerTags.emoji("🚀")).performClick()
         rule.node(EntityIconPickerTags.SAVE).performClick()
         assertEquals(listOf<EntityIconLook>(EntityIconLook.Emoji("🚀")), icons)
+        // The phone's own emoji: none is read from the server, nor the preview of the one picked.
+        assertTrue(requested.none { "/emoji/" in it || it.startsWith("/v0/tasks/") })
     }
 
     @Test fun shot1Dark() = shot(dark = true)
@@ -249,7 +251,7 @@ class EntityIconPickerTest {
         val named = path.substringBefore('?').substringAfterLast('/')
         val base = query["color"]?.removePrefix("#")?.toLongOrNull(16)?.toInt()
             ?: if ("/art/" in path) listOf(0xe8710a, 0x12858a, 0x188038, 0x9334e6, 0xd93025, 0xf9ab00)[(named.hashCode() and 0x7fffffff) % 6]
-            else if ("/emoji/" in path) 0xf9ab00 else 0x888888
+            else 0x888888
         val rgb = if (query["theme"] == "dark") lighter(base) else base
         val size = 160
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -258,14 +260,6 @@ class EntityIconPickerTest {
         paint.color = (0x4D shl 24) or rgb
         canvas.drawRoundRect(RectF(27f, 27f, 133f, 133f), 24f, 24f, paint)
         paint.color = (0xFF shl 24) or rgb
-        // An emoji stand-in: a round face, full-tile as the server's.
-        if ("/emoji/" in path) {
-            canvas.drawCircle(80f, 80f, 62f, paint.apply { color = (0xFF shl 24) or rgb })
-            paint.color = 0xFF5D4037.toInt()
-            canvas.drawCircle(58f, 68f, 8f, paint); canvas.drawCircle(102f, 68f, 8f, paint)
-            canvas.drawRect(RectF(55f, 100f, 105f, 108f), paint)
-            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        }
         val turn = (path.substringBefore('?').hashCode() and 3) * 90f
         canvas.rotate(turn, 80f, 80f)
         canvas.drawRoundRect(RectF(60f, 50f, 100f, 110f), 10f, 10f, paint)

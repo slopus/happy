@@ -40,7 +40,6 @@ class EntityIconsTest {
     }
 
     @Test fun tilePaths() {
-        assertEquals("/v0/entity-icons/emoji/1f44d-1f3fd.png", EntityIconLook.Emoji("👍🏽").path)
         assertEquals("/v0/entity-icons/art/ocean.png?size=64", EntityIcon.sized(EntityIconLook.Art("ocean").path, 50))
         assertEquals("/v0/tasks/t1/avatar?size=128&theme=dark", EntityIcon.themed(EntityIcon.sized("/v0/tasks/t1/avatar", 100), true))
         assertEquals("/v0/tasks/t1/avatar?size=128", EntityIcon.themed(EntityIcon.sized("/v0/tasks/t1/avatar", 100), false))

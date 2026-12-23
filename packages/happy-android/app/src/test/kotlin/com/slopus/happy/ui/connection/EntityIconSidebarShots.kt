@@ -111,7 +111,6 @@ class EntityIconSidebarShots {
             EntityIcon.botPath("b1") to icon("star", 0xd01884),
             EntityIcon.botPath("b2") to photo(),
             EntityIcon.taskPath("t6") to photo(),
-            EntityIcon.taskPath("t7") to icon("star", 0xf9ab00),
         )
         // Dark mode's tones (`theme=dark`, `darkColor`): each tinted icon a lighter one of its colour.
         val tones = mapOf(
@@ -133,7 +132,7 @@ class EntityIconSidebarShots {
         fun drawnAsIs(id: String, title: String, look: EntityIconLook) = AgentFeedRow.Conversation(
             agentId = "a-$id", title = title, kind = ConversationKind.Task, depth = 0,
             picture = EntityIcon.taskPath(id), thumbhash = null, seed = id, taskId = id, ownIcon = true,
-            icon = EntityIcon(EntityIcon.taskPath(id), pics.getValue(EntityIcon.taskPath(id)).hash, look),
+            icon = EntityIcon(EntityIcon.taskPath(id), pics[EntityIcon.taskPath(id)]?.hash, look),
         )
         val tasks = listOf(task("t1", "Launch plan"), task("t2", "Fix the login bug"), task("t3", "Q4 metrics"), task("t5", "Research notes (custom icon)"),
             drawnAsIs("t6", "Moodboard (art)", EntityIconLook.Art("sunset")), drawnAsIs("t7", "Celebrations (emoji)", EntityIconLook.Emoji("🎉")), plain)
@@ -171,6 +170,7 @@ class EntityIconSidebarShots {
                         ConversationMark(plain, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
                         Box(Modifier.size(AgentHomeSpec.mark)) { PlaceMark(space) }
                         ConversationMark(bots[0], HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
+                        ConversationMark(tasks[5], HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
                         ConversationMark(bots[0], com.slopus.happy.ui.components.ProfileHeaderSpec.mark, com.slopus.happy.ui.conversation.AgentPageSpec.markRadius)
                     }
                     Text(if (loading) "Loading: placeholders only" else "", color = HappyTheme.colors.textSecondary, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp))

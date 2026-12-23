@@ -250,7 +250,7 @@ internal fun EntityIconPickerForm(
                         is EntityIconLook.Catalog -> EntityIcon(look.path, null, look, offered?.darkOf(look.color))
                         is EntityIconLook.Custom -> target.icon?.let { it.copy(look = look, darkColor = offered?.darkOf(look.color) ?: it.darkColor) }
                         is EntityIconLook.Art -> EntityIcon(look.path, null, look)
-                        is EntityIconLook.Emoji -> EntityIcon(look.path, null, look)
+                        is EntityIconLook.Emoji -> EntityIcon(target.icon?.path.orEmpty(), null, look)
                         null -> target.icon
                     }
                     if (shown != null) EntityIconMark(shown, EntityIconPickerSpec.preview, EntityIconPickerSpec.previewRadius)
@@ -334,7 +334,14 @@ internal fun EntityIconPickerForm(
                     for ((category, entries) in emojiShown) {
                         line("category:$category") { Text(emojiCategory(category), style = EntityIconPickerSpec.section, color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) }
                         for (entry in entries) {
-                            tile("emoji:${entry.emoji}", picked == "emoji:${entry.emoji}", EntityIconPickerTags.emoji(entry.emoji), EntityIcon.sized(EntityIconLook.Emoji(entry.emoji).path, tilePx)) { picked = "emoji:${entry.emoji}" }
+                            // The phone's own emoji, as an avatar wears it: nothing is read for them.
+                            item("emoji:${entry.emoji}") {
+                                Box(Modifier.padding(bottom = gap)) {
+                                    Tile(selected = picked == "emoji:${entry.emoji}", tag = EntityIconPickerTags.emoji(entry.emoji), onClick = { picked = "emoji:${entry.emoji}" }) {
+                                        EmojiGlyph(entry.emoji, EntityIconPickerSpec.tile)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
