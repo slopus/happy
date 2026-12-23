@@ -99,7 +99,7 @@ class ClientIdHeaderTest {
     private suspend fun eventually(check: () -> Boolean) = withTimeout(10_000) { while (!check()) delay(20) }
 
     private fun serve(clientTools: Boolean) {
-        agent.bootstrap = agent.bootstrap.with("health", json("""{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"capabilities":{"clientTools":$clientTools}}"""))
+        agent.bootstrap = agent.bootstrap.with("health", json("""{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"capabilities":{"clientTools":$clientTools,"userEnvironment":true}}"""))
     }
 
     /** A new process: its own ID, as `AppGraph` makes one. */
@@ -149,7 +149,8 @@ class ClientIdHeaderTest {
         val session = connect(process)
         val said = sayEverything(session)
         assertEquals(said.mapValues { process.clientId }, said.mapValues { it.value.clientId })
-        // The device's own IDs are said as before.
+        // The device's own IDs are said as before; a send's from the first, though nothing was reported yet.
+        for (sent in listOf("send", "skill")) assertEquals(sent, JsonPrimitive("device-1"), said.getValue(sent).body!!["deviceId"])
         assertEquals("form-device", said.getValue("form").headers["X-Happy-Device-Id"])
         assertEquals(JsonPrimitive("device-1"), said.getValue("home card").body!!["deviceId"])
         // The client a new sign-in's onboarding asks through is the same app.
@@ -205,6 +206,8 @@ class ClientIdHeaderTest {
         val sent = asked.last { it.call.endsWith("/send") }
         assertEquals(lost.body, sent.body)
         assertEquals(after.clientId, sent.clientId)
+        // It may be sent before this client is registered: its device still says where it came from.
+        assertEquals(JsonPrimitive("device-1"), sent.body!!["deviceId"])
         second.close()
     }
 

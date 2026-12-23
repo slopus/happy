@@ -132,7 +132,7 @@ class AgentSession internal constructor(
     /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
     opened: Flow<Boolean> = active,
     /** This process as every server's agents reach it ([clientTools]). */
-    clientToolsProcess: ClientToolsProcess? = null,
+    private val clientToolsProcess: ClientToolsProcess? = null,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
@@ -2114,6 +2114,10 @@ class AgentSession internal constructor(
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
         clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
+        if (clientToolsProcess != null && capabilities?.get("userEnvironment") == JsonPrimitive(true)) {
+            // Unreadable, sends name no device, as before; the next report tries again.
+            try { client.environment.takes(clientToolsProcess.device().deviceId) } catch (_: java.io.IOException) {}
+        }
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
