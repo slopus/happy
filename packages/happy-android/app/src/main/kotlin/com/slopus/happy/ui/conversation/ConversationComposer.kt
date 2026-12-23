@@ -754,10 +754,12 @@ private fun ComposerLayout(
             layout(width, shown) {
                 if (row >= field.height) field.place(inset, 0)
                 else field.placeWithLayer(inset, 0) {
-                    // The words come in with the room for their first line, never cut through; a line more is there
-                    // at once, over the empty top of the buttons' row, and only what would reach the buttons waits.
-                    alpha = (row / minOf(rowHeight, field.height).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                    val foot = row + (rowHeight - 24.dp.roundToPx()).coerceAtLeast(0) / 2
+                    // The words come in once there is room for their whole first line, never cut through; a line more is
+                    // there at once, over the empty top of the buttons' row, and only what would reach the buttons waits.
+                    val spare = (rowHeight - 24.dp.roundToPx()).coerceAtLeast(0) / 2
+                    val foot = row + spare
+                    val pad = ConversationComposerSpec.fieldVertical.roundToPx()
+                    alpha = composerWordsAlpha(foot, line = pad + lineHeight.roundToPx(), whole = minOf(field.height, 2 * pad + lineHeight.roundToPx()) + spare)
                     clip = true
                     shape = androidx.compose.foundation.shape.GenericShape { size, _ -> addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, foot.toFloat())) }
                 }
@@ -769,6 +771,10 @@ private fun ComposerLayout(
         }
     }
 }
+
+/** The words' alpha as the card uncovers them down to [foot]: none while that is over the first line's foot ([line]), all of it by [whole]. */
+internal fun composerWordsAlpha(foot: Int, line: Int, whole: Int): Float =
+    if (foot < line) 0f else if (foot >= whole) 1f else (foot - line) / (whole - line).toFloat()
 
 /**
  * The height [ComposerLayout] shows on its way from one to another. The
