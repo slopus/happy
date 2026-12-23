@@ -4599,7 +4599,7 @@
   "native.entityIcons.icons": "Ikony",
   "native.entityIcons.upload": "Prześlij obraz",
   "native.entityIcons.renameFailed": "Nie udało się zmienić nazwy „${name}”.",
-  "native.entityIcons.tabArt": "Kolor",
+  "native.entityIcons.tabMinimal": "Minimalne",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Szukaj emoji",
   "native.entityIcons.category.smileys": "Buźki",

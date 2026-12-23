@@ -11769,8 +11769,8 @@ public protocol AppText: Sendable {
     var native_entityIcons_upload: String { get }
     /// native.entityIcons.renameFailed: Could not rename “${name}”.
     func native_entityIcons_renameFailed(name: String) -> String
-    /// native.entityIcons.tabArt: Color
-    var native_entityIcons_tabArt: String { get }
+    /// native.entityIcons.tabMinimal: Minimal
+    var native_entityIcons_tabMinimal: String { get }
     /// native.entityIcons.tabEmoji: Emoji
     var native_entityIcons_tabEmoji: String { get }
     /// native.entityIcons.searchEmoji: Search emoji
@@ -18093,7 +18093,7 @@ extension TranslationCatalog {
         index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
-        index["native.entityIcons.tabArt"] = { text, _ in text.native_entityIcons_tabArt }
+        index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
         index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
         index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
         index["native.entityIcons.category.smileys"] = { text, _ in text.native_entityIcons_category_smileys }

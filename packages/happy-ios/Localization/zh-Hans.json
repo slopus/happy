@@ -4379,7 +4379,7 @@
   "native.entityIcons.icons": "图标",
   "native.entityIcons.upload": "上传图片",
   "native.entityIcons.renameFailed": "无法重命名“${name}”。",
-  "native.entityIcons.tabArt": "彩色",
+  "native.entityIcons.tabMinimal": "极简",
   "native.entityIcons.tabEmoji": "表情",
   "native.entityIcons.searchEmoji": "搜索表情",
   "native.entityIcons.category.smileys": "笑脸",

@@ -4613,7 +4613,7 @@
   "native.entityIcons.icons": "Значки",
   "native.entityIcons.upload": "Загрузить изображение",
   "native.entityIcons.renameFailed": "Не удалось переименовать «${name}».",
-  "native.entityIcons.tabArt": "Цвет",
+  "native.entityIcons.tabMinimal": "Минимализм",
   "native.entityIcons.tabEmoji": "Эмодзи",
   "native.entityIcons.searchEmoji": "Поиск эмодзи",
   "native.entityIcons.category.smileys": "Смайлики",

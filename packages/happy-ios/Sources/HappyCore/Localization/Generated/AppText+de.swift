@@ -6524,7 +6524,7 @@ extension GermanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "„\(name)“ konnte nicht umbenannt werden."
     }
-    public var native_entityIcons_tabArt: String { "Farbe" }
+    public var native_entityIcons_tabMinimal: String { "Minimal" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Emoji suchen" }
     public var native_entityIcons_category_smileys: String { "Smileys" }

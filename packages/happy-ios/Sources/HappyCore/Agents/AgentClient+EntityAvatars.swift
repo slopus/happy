@@ -11,10 +11,38 @@ public enum EntityIconTarget: Equatable, Sendable {
     /// A bot: its picture is set through its own route, over its version
     /// (`BotEdit`).
     case bot(String)
+    /// An automaton, an artifact, a repository and the server itself
+    /// (`capabilities.entityAvatarsEverywhere`). An artifact's and a
+    /// repository's are set over their version (`If-Match`).
+    case automaton(String)
+    case artifact(String)
+    case repository(String)
+    case server
+
+    /// Whether a change names the version it was made over.
+    public var needsVersion: Bool {
+        switch self {
+        case .artifact, .repository: true
+        default: false
+        }
+    }
+
+    /// Where the thing itself is read: its version, before a change.
+    public var resource: String? {
+        switch self {
+        case .artifact(let id): "/v0/artifacts/\(AgentClient.escape(id))"
+        case .repository(let id): "/v0/repositories/\(AgentClient.escape(id))"
+        default: nil
+        }
+    }
 
     /// Where its picture is read, set and taken away.
     public var path: String {
         switch self {
+        case .automaton(let id): "/v0/automata/\(AgentClient.escape(id))/avatar"
+        case .artifact(let id): "/v0/artifacts/\(AgentClient.escape(id))/image"
+        case .repository(let id): "/v0/repositories/\(AgentClient.escape(id))/avatar"
+        case .server: "/v0/node/avatar"
         case .task(let id): "/v0/tasks/\(AgentClient.escape(id))/avatar"
         case .space(let id): "/v0/spaces/\(AgentClient.escape(id))/avatar"
         case .channel(let id): "/v0/messaging/channels/\(AgentClient.escape(id))/avatar"
@@ -95,10 +123,27 @@ public struct EntityFace: Equatable, Hashable, Sendable, Codable {
 /// What the picker sets: one of the server's icons in a colour, a piece of
 /// its colour art (`capabilities.entityArt`), or an emoji
 /// (`capabilities.entityEmoji`).
-public enum EntityPick: Equatable, Hashable, Sendable {
+public enum EntityPick: Equatable, Hashable, Sendable, Codable {
     case icon(EntityIcon)
     case art(String)
     case emoji(String)
+
+    /// Kept as its body.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(body)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(JSONValue.self)
+        switch value["kind"]?.stringValue {
+        case "art": if let name = value["name"]?.stringValue { self = .art(name); return }
+        case "emoji": if let emoji = value["emoji"]?.stringValue { self = .emoji(emoji); return }
+        case "icon": if let name = value["name"]?.stringValue, let color = value["color"]?.stringValue { self = .icon(EntityIcon(name: name, color: color)); return }
+        default: break
+        }
+        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "not a pick"))
+    }
 
     /// The body that sets it (`PUT …/avatar`, `application/json`).
     public var body: JSONValue {
@@ -179,14 +224,29 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
     /// server has none, or where it doesn't pair with `colors`.
     public var darkColors: [String] = []
     public var art: [String] = []
+    /// Each art's section, where the server names one: the Icons tab's
+    /// labelled runs, in the order they first come.
+    public var artSections: [String: String] = [:]
     public var emoji: [EntityEmoji] = []
 
-    public init(icons: [String], colors: [String], darkColors: [String] = [], art: [String] = [], emoji: [EntityEmoji] = []) {
+    public init(icons: [String], colors: [String], darkColors: [String] = [], art: [String] = [], artSections: [String: String] = [:], emoji: [EntityEmoji] = []) {
         self.icons = icons
         self.colors = colors
         self.darkColors = darkColors.count == colors.count ? darkColors : []
         self.art = art
+        self.artSections = artSections
         self.emoji = emoji
+    }
+
+    /// The art in runs by section, in the catalog's order; one run with no
+    /// name where the server names none.
+    public var artBySection: [(section: String?, names: [String])] {
+        var runs: [(section: String?, names: [String])] = []
+        for name in art {
+            let section = artSections[name]
+            if let index = runs.firstIndex(where: { $0.section == section }) { runs[index].names.append(name) } else { runs.append((section, [name])) }
+        }
+        return runs
     }
 
     /// `color`'s dark tone, if the server has one.
@@ -214,12 +274,25 @@ public struct EntityIconCatalog: Equatable, Sendable, Decodable {
         }
         darkColors = dark.count == colors.count ? dark : []
         var artSeen = Set<String>()
-        art = ((try? c.decode([String?].self, forKey: .art)) ?? []).compactMap { $0 }.filter { !$0.isEmpty && artSeen.insert($0).inserted }
+        // A name, or `{name, section}`.
+        let entries = ((try? c.decode([FailableArt].self, forKey: .art)) ?? []).compactMap(\.value).filter { !$0.name.isEmpty && artSeen.insert($0.name).inserted }
+        art = entries.map(\.name)
+        artSections = Dictionary(entries.compactMap { entry in entry.section.map { (entry.name, $0) } }, uniquingKeysWith: { first, _ in first })
         var emojiSeen = Set<String>()
         emoji = ((try? c.decode([FailableEmoji].self, forKey: .emoji)) ?? []).compactMap(\.value).filter { !$0.emoji.isEmpty && emojiSeen.insert($0.emoji).inserted }
     }
 
     enum CodingKeys: String, CodingKey { case icons, colors, darkColors, art, emoji }
+
+    /// An art entry: its name alone, or with its section.
+    private struct FailableArt: Decodable {
+        let value: (name: String, section: String?)?
+        init(from decoder: Decoder) throws {
+            if let name = try? decoder.singleValueContainer().decode(String.self) { value = (name, nil); return }
+            struct Entry: Decodable { var name: String; var section: String? }
+            value = (try? Entry(from: decoder)).map { ($0.name, $0.section.flatMap { $0.isEmpty ? nil : $0 }) }
+        }
+    }
 
     /// One entry, or nothing where it can't be read: the rest stay.
     private struct FailableEmoji: Decodable {
@@ -280,7 +353,33 @@ extension AgentClient {
     }
 
     private func putEntityIcon(_ target: EntityIconTarget, _ body: JSONValue) async throws -> JSONValue {
-        let response = try await send("PUT", target.path, json: body)
+        try await versioned(target) { [self] headers in try await send("PUT", target.path, json: body, headers: headers) }
+    }
+
+    /// The version an artifact or a repository stands at, its ETag or its
+    /// `version`, as it is read now; nil for the rest.
+    public func entityVersion(_ target: EntityIconTarget) async throws -> String? {
+        guard let resource = target.resource else { return nil }
+        let response = try await send("GET", resource)
+        if let tag = response.headers["etag"] { return tag }
+        let value = try? JSONValue.decode(response.body)
+        let inner = value?["artifact"] ?? value?["repository"] ?? value
+        return inner?["version"]?.stringValue ?? inner?["version"]?.numberValue.map { String(Int($0)) }
+    }
+
+    /// `change` over the target's version where it needs one, once more
+    /// over a newer one when the first was stale (409).
+    private func versioned(_ target: EntityIconTarget, _ change: ([String: String]) async throws -> HTTP1Response) async throws -> JSONValue {
+        func headers() async throws -> [String: String] {
+            guard target.needsVersion, let version = try await entityVersion(target) else { return [:] }
+            return ["If-Match": version]
+        }
+        let response: HTTP1Response
+        do {
+            response = try await change(headers())
+        } catch AgentClientError.status(409, _, _) where target.needsVersion {
+            response = try await change(headers())
+        }
         guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }
         return answer
     }
@@ -292,12 +391,12 @@ extension AgentClient {
     /// `messaging.channel.updated`).
     @discardableResult
     public func setEntityIcon(_ target: EntityIconTarget, jpeg: Data?) async throws -> JSONValue {
-        let response = if let jpeg {
-            try await send("PUT", target.path, raw: jpeg, headers: ["Content-Type": "image/jpeg"], category: .file)
-        } else {
-            try await send("DELETE", target.path)
+        try await versioned(target) { [self] headers in
+            if let jpeg {
+                try await send("PUT", target.path, raw: jpeg, headers: headers.merging(["Content-Type": "image/jpeg"]) { $1 }, category: .file)
+            } else {
+                try await send("DELETE", target.path, headers: headers)
+            }
         }
-        guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }
-        return answer
     }
 }

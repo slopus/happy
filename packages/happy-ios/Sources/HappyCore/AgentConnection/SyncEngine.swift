@@ -1629,7 +1629,14 @@ public actor SyncEngine {
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
+            let faces = Dictionary((automataListed ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for index in snapshot.allRows.indices {
+                // A shared automaton's row wears its face, where it has one of its own.
+                if snapshot.allRows[index].targetKind == "automaton", let automaton = snapshot.allRows[index].targetId.flatMap({ faces[$0] }), automaton.avatarPath != nil {
+                    snapshot.allRows[index].mark = automaton.mark
+                    snapshot.allRows[index].avatarPick = automaton.pick
+                    snapshot.allRows[index].ownIcon = true
+                }
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible } ?? taskLines.changes(for: snapshot.allRows[index])
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }

@@ -4548,7 +4548,7 @@
   "native.entityIcons.icons": "Icônes",
   "native.entityIcons.upload": "Importer une image",
   "native.entityIcons.renameFailed": "Impossible de renommer « ${name} ».",
-  "native.entityIcons.tabArt": "Couleur",
+  "native.entityIcons.tabMinimal": "Minimal",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Rechercher un emoji",
   "native.entityIcons.category.smileys": "Smileys",

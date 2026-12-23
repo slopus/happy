@@ -21,8 +21,10 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         /// Whether the field renames it: a Space's where the server renames
         /// Spaces (`capabilities.entityPictures`).
         var renamable: Bool
-        /// What it wears now, drawn until another is picked.
+        /// What it wears now, drawn until another is picked, as its row
+        /// draws it: a glyph on the tile its row tints (`markTint`).
         var mark: Row.Mark?
+        var markTint: (ink: ColorToken, fill: ColorToken)? = nil
         /// The catalog icon, art or emoji it wears, if it does: picked at the start.
         var pick: EntityPick?
         /// Whether it has a face of its own to remove.
@@ -40,6 +42,12 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         /// (`capabilities.entityArt`, `.entityEmoji`), where it has icons.
         var art = false
         var emoji = false
+        /// Whether the person may change it: Edit is greyed, never hidden,
+        /// where they may not.
+        var editable = true
+        /// How its name is saved, where its kind renames it another way
+        /// than the picker knows (an artifact's, the server's).
+        var rename: ((String) async throws -> Void)? = nil
     }
 
     /// What Done asks for: a new name, and a face to set or the custom
@@ -50,7 +58,9 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var retint: String?
     }
 
-    enum Tab: Equatable { case icons, art, emoji }
+    /// The tabs in their order: Icons (the colour art), Minimal (the
+    /// icons in a colour, with the colour row), and Emoji.
+    enum Tab: Equatable { case art, icons, emoji }
 
     /// A run of tiles under its label: the icons, the art, or an emoji category.
     private struct GridSection {
@@ -79,6 +89,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     private lazy var list = UICollectionView(frame: .zero, collectionViewLayout: grid)
     private let preview = UIImageView()
     private let previewPicture = MarkPicture()
+    /// What it wears, until something is picked.
+    private let worn = DetailMarkView()
     private let field = UITextField()
     private let colorLabel = UILabel()
     /// Measures a section label's height.
@@ -135,6 +147,10 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         preview.layer.cornerCurve = .continuous
         preview.backgroundColor = UIColor(Palette.inputBackground)
         list.addSubview(preview)
+        worn.isUserInteractionEnabled = false
+        worn.images = images
+        worn.glyphTint = subject.markTint
+        list.addSubview(worn)
 
         field.text = subject.name
         field.placeholder = Strings.EntityIcons.name
@@ -226,6 +242,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
                                             tile: shownTab == .emoji ? EntityIconPickerMetrics.emojiTile : EntityIconPickerMetrics.tile,
                                             removable: subject.removable, label: label)
         preview.frame = layout.preview
+        worn.frame = layout.preview
         field.frame = layout.field
         uploadButton.frame = layout.upload
         segments.isHidden = layout.segments == nil
@@ -248,8 +265,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     private func take(_ catalog: EntityIconCatalog) {
         served = catalog
         tabs = []
-        if subject.icons, !catalog.icons.isEmpty, !catalog.colors.isEmpty { tabs.append(.icons) }
         if subject.art, !catalog.art.isEmpty { tabs.append(.art) }
+        if subject.icons, !catalog.icons.isEmpty, !catalog.colors.isEmpty { tabs.append(.icons) }
         if subject.emoji, !catalog.emoji.isEmpty { tabs.append(.emoji) }
         if tabs.contains(.icons) {
             if !catalog.colors.contains(color) { color = catalog.colors[0] }
@@ -257,13 +274,15 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         }
         segments.removeAllSegments()
         for (index, each) in tabs.enumerated() { segments.insertSegment(withTitle: Self.title(each), at: index, animated: false) }
-        // It opens on what it wears.
+        // It opens on what it wears: a custom icon on Minimal, its colours;
+        // nothing of its own on Icons.
         shownTab = switch picked {
-        case .art?: .art
+        case .icon?: .icons
         case .emoji?: .emoji
-        default: .icons
+        case .art?: .art
+        case nil: subject.customColor != nil ? .icons : .art
         }
-        if !tabs.contains(shownTab) { shownTab = tabs.first ?? .icons }
+        if !tabs.contains(shownTab) { shownTab = tabs.first ?? .art }
         segments.selectedSegmentIndex = tabs.firstIndex(of: shownTab) ?? UISegmentedControl.noSegment
         fill()
         showColors()
@@ -271,8 +290,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     private static func title(_ tab: Tab) -> String {
         switch tab {
-        case .icons: Strings.EntityIcons.icons
-        case .art: Strings.EntityIcons.tabArt
+        case .art: Strings.EntityIcons.icons
+        case .icons: Strings.EntityIcons.tabMinimal
         case .emoji: Strings.EntityIcons.tabEmoji
         }
     }
@@ -282,9 +301,14 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         guard tabs.contains(shownTab) else { sections = []; return reload() }
         switch shownTab {
         case .icons:
-            sections = [GridSection(title: Strings.EntityIcons.icons, picks: served.icons.map { .icon(EntityIcon(name: $0, color: color)) })]
+            // Under the colour row, unlabelled: the tab names them.
+            sections = [GridSection(title: nil, picks: served.icons.map { .icon(EntityIcon(name: $0, color: color)) })]
         case .art:
-            sections = [GridSection(title: nil, picks: served.art.map { .art($0) })]
+            // Labelled runs where the server names sections; else one run.
+            let runs = served.artBySection
+            sections = runs.map { run in
+                GridSection(title: runs.count > 1 || run.section != nil ? run.section.map(Strings.EntityIcons.category) ?? "" : nil, picks: run.names.map { .art($0) })
+            }
         case .emoji:
             let found = served.emoji.filter { $0.matches(query) }
             var order = EntityEmoji.categories
@@ -361,8 +385,9 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     private func showPreview() {
         let scale = traitCollection.displayScale, points = EntityIconPickerMetrics.preview
-        let pixels = Int(points * max(1, scale))
         preview.backgroundColor = UIColor(Palette.inputBackground)
+        worn.isHidden = true
+        preview.isHidden = false
         switch picked {
         case .icon(let icon)?:
             let shown = EntityIcon(name: icon.name, color: color.isEmpty ? icon.color : color)
@@ -375,14 +400,18 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
             preview.backgroundColor = UIColor(Palette.tileNeutralFill)
             previewPicture.loadIcon(pick.path, points: points, scale: scale, images: images, into: preview)
         case nil:
-            if case .icon(let path, let face)? = subject.mark {
-                // A custom icon: the server's, in the colour it wears until Done.
-                let tint = color.isEmpty || face.color == nil ? MarkTint.tile(face) : MarkTint.icon(color, dark: served.darkColor(color) ?? face.darkColor)
-                preview.backgroundColor = UIColor(tint)
+            if case .icon(let path, let face)? = subject.mark, face.color != nil, !color.isEmpty, color != face.color {
+                // A custom icon in the colour chosen for it, until Done.
+                preview.backgroundColor = UIColor(MarkTint.icon(color, dark: served.darkColor(color) ?? face.darkColor))
                 previewPicture.loadIcon(path, face: face, points: points, scale: scale, images: images, into: preview)
-            } else if case .image(let path, let thumbhash)? = subject.mark {
-                preview.contentMode = .scaleAspectFill
-                previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
+            } else if let mark = subject.mark {
+                // What it wears as its row draws it: its placeholder, a
+                // photo, a glyph on its tile, its icon.
+                previewPicture.cancel()
+                preview.image = nil
+                preview.isHidden = true
+                worn.isHidden = false
+                worn.mark = mark
             }
         }
     }
@@ -635,9 +664,10 @@ final class EntityIconTileView: UIView {
     private let picture = UIImageView()
     private let loader = MarkPicture()
 
-    init(path: String, face: EntityFace, frame: CGRect, radius: CGFloat, displayScale: CGFloat, images: Images?) {
+    /// `tiled` false leaves the tile to what is drawn under it.
+    init(path: String, face: EntityFace, frame: CGRect, radius: CGFloat, displayScale: CGFloat, images: Images?, tiled: Bool = true) {
         super.init(frame: frame)
-        backgroundColor = UIColor(MarkTint.tile(face))
+        if tiled { backgroundColor = UIColor(MarkTint.tile(face)) }
         layer.cornerRadius = radius
         layer.cornerCurve = .continuous
         picture.contentMode = .scaleAspectFit

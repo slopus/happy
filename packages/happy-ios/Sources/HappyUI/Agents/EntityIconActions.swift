@@ -62,16 +62,62 @@ final class EntityIconActions {
         session.snapshot.references.servesEntityEmoji
     }
 
-    /// A held row's one item, the same for every kind: Edit.
+    /// Whether automata, artifacts, repositories and the server take
+    /// icons, art and emoji too (`capabilities.entityAvatarsEverywhere`).
+    static func everywhere(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityAvatarsEverywhere
+    }
+
+    /// A held row's one item, the same for every kind: Edit, greyed where
+    /// the person may not change it.
     func menuItems(_ subject: Subject) -> [MenuItem] {
-        [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline") { [weak self] in self?.choose(subject) }]
+        [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline", disabled: !subject.editable) { [weak self] in
+            guard subject.editable else { return }
+            self?.choose(subject)
+        }]
     }
 
     /// The same, for a native menu.
     func menuActions(_ subject: Subject) -> [UIMenuElement] {
         menuItems(subject).map { item in
-            UIAction(title: item.title, image: Glyphs.image(item.icon, size: 20)) { _ in item.run() }
+            UIAction(title: item.title, image: Glyphs.image(item.icon, size: 20), identifier: .init("entity-edit"),
+                     attributes: item.disabled ? .disabled : []) { _ in item.run() }
         }
+    }
+
+    /// The picker's faces for a kind the server gives every avatar
+    /// (`entityAvatarsEverywhere`): `subject` with its icons, art and emoji
+    /// where the server has them.
+    static func everywhere(_ subject: Subject, session: Session) -> Subject {
+        var subject = subject
+        subject.icons = icons(session)
+        subject.art = art(session)
+        subject.emoji = emoji(session)
+        return subject
+    }
+
+    /// An artifact's Edit: its name, renamed as any rename is, and its
+    /// picture, icon, art or emoji, read as the list has it now.
+    func editArtifact(_ id: String, name: String? = nil, mark: Row.Mark? = nil, tint: (ink: ColorToken, fill: ColorToken)? = nil) async {
+        let artifact = await session.engine.artifacts.current.items.first { $0.id == id }
+        let look = artifact.map(ArtifactListItems.tile)
+        let worn: Row.Mark? = artifact?.faceMark ?? artifact.flatMap { artifact in artifact.imagePath.map { .image(path: $0, thumbhash: artifact.imageThumbhash) } }
+            ?? mark ?? .glyph("doc")
+        let intents = session.engine.intents
+        let subject = Self.everywhere(Subject(target: .artifact(id), name: artifact?.title ?? name ?? "", renamable: true, mark: worn,
+                                              markTint: tint ?? look.map { (ink: $0.ink, fill: $0.fill) }, pick: artifact?.pick,
+                                              removable: artifact?.face != nil || artifact?.imagePath != nil,
+                                              editable: session.gate.allows(.contentWrite),
+                                              rename: { title in
+                                                  _ = try await intents.enqueue(.rename, target: id, value: .object(["title": .string(title), "kind": .string("artifact")]))
+                                              }), session: session)
+        choose(subject)
+    }
+
+    /// An automaton's Edit: its picture, icon, art or emoji alone.
+    func editAutomaton(_ automaton: Automaton) {
+        choose(Self.everywhere(Subject(target: .automaton(automaton.id), name: automaton.name, renamable: false, mark: automaton.mark, pick: automaton.pick,
+                                       removable: automaton.avatarPath != nil, editable: session.gate.allows(.contentWrite)), session: session))
     }
 
     /// The picker: its icons and colours where the subject takes them
@@ -128,6 +174,7 @@ final class EntityIconActions {
     private func commit(_ subject: Subject, _ change: EntityIconPickerViewController.Change, on host: UIViewController) async -> Bool {
         if let name = change.name {
             do {
+                if let rename = subject.rename { try await rename(name) } else {
                 switch subject.target {
                 case .task(let id):
                     guard await session.engine.rename(kind: "task", id: id, title: name) != nil else { throw AgentClientError.invalidResponse }
@@ -140,6 +187,9 @@ final class EntityIconActions {
                     guard let version = subject.version else { break }
                     try await session.client.renameSpace(id, version: version, title: name)
                     changed?(subject.target)
+                case .automaton, .artifact, .repository, .server:
+                    break
+                }
                 }
             } catch {
                 Alerts.show(Strings.EntityIcons.renameFailed(Self.shown(subject)), Store.describe(error), on: host)
@@ -178,6 +228,10 @@ final class EntityIconActions {
             if case .channel = subject.target, let value = answer["channel"],
                let channel = try? JSONDecoder().decode(MessagingWire.Channel.self, from: JSONEncoder().encode(value)) {
                 await session.engine.messaging.changed(channel)
+            }
+            // An artifact's answer goes to the list at once, before its event.
+            if case .artifact = subject.target, let value = answer["artifact"], let artifact = ArtifactSummary(json: value) {
+                await session.engine.artifacts.add(artifact)
             }
             changed?(subject.target)
             return true

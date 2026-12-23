@@ -4528,7 +4528,7 @@
   "native.entityIcons.icons": "Icone",
   "native.entityIcons.upload": "Carica immagine",
   "native.entityIcons.renameFailed": "Impossibile rinominare “${name}”.",
-  "native.entityIcons.tabArt": "Colore",
+  "native.entityIcons.tabMinimal": "Minimal",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Cerca emoji",
   "native.entityIcons.category.smileys": "Faccine",

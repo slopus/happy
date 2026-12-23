@@ -66,7 +66,11 @@ enum AgentIdentity {
             guard let name = node["name"]?.stringValue else { throw PairingError.invalidResponse }
             let thumbhash = node["avatar"]?["thumbhash"]?.stringValue
             try take(name: name, thumbhash: thumbhash, into: &updated)
-            readsAvatar = thumbhash != nil && (thumbhash != account.thumbhash || account.avatar == nil)
+            let union = node["avatar"].flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
+            updated.face = union?.face
+            updated.pick = union?.pick
+            // An icon's or art's bytes again when it changed, as a picture's.
+            readsAvatar = thumbhash != nil && (thumbhash != account.thumbhash || account.avatar == nil || updated.face != account.face)
         }
         updated.status = .connected
         return (updated, readsAvatar)

@@ -1026,6 +1026,10 @@ final class DetailMarkView: UIView {
     var mark: Row.Mark = .none {
         didSet { if mark != oldValue { apply() } }
     }
+    /// A glyph's tile as its row tints it (`MarkTint.of`); the detail's own without one.
+    var glyphTint: (ink: ColorToken, fill: ColorToken)? {
+        didSet { apply() }
+    }
     /// A person's picture or placeholder, drawn as a circle.
     var round = false {
         didSet { if round != oldValue { setNeedsLayout() } }
@@ -1100,8 +1104,8 @@ final class DetailMarkView: UIView {
             placeholder.show(seed: seed, side: SessionDetailLayout.Metrics.mark) { [weak self] in self?.picture.image = $0 }
         case .glyph(let name):
             picture.contentMode = .center
-            picture.backgroundColor = UIColor(Palette.settingsTilePurple)
-            picture.tintColor = UIColor(Palette.settingsGlyph)
+            picture.backgroundColor = UIColor(glyphTint?.fill ?? Palette.settingsTilePurple)
+            picture.tintColor = UIColor(glyphTint?.ink ?? Palette.settingsGlyph)
             picture.image = Glyphs.image(name, size: 40)
         case .none:
             picture.contentMode = .center

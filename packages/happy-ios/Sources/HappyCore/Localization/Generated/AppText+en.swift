@@ -6524,7 +6524,7 @@ extension EnglishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Could not rename “\(name)”."
     }
-    public var native_entityIcons_tabArt: String { "Color" }
+    public var native_entityIcons_tabMinimal: String { "Minimal" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Search emoji" }
     public var native_entityIcons_category_smileys: String { "Smileys" }

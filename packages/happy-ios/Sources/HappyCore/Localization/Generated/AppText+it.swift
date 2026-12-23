@@ -6524,7 +6524,7 @@ extension ItalianText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossibile rinominare “\(name)”."
     }
-    public var native_entityIcons_tabArt: String { "Colore" }
+    public var native_entityIcons_tabMinimal: String { "Minimal" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Cerca emoji" }
     public var native_entityIcons_category_smileys: String { "Faccine" }

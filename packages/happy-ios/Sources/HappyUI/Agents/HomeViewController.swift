@@ -1255,26 +1255,30 @@ final class HomeViewController: UIViewController {
         return nil
     }
 
-    /// Edit name and icon…: a task's to anyone in it (not a draft's or a
-    /// subtask's), a channel's to its admins and the server's owners, a
-    /// bot's (Edit name and picture…) to whoever may change or rename it.
-    /// The server refuses whoever may not, and says why.
+    /// Edit: a task's to anyone in it (not a draft's or a subtask's), a
+    /// channel's, a bot's (the Chief of Staff's too) and, where the server
+    /// gives every kind an avatar (`entityAvatarsEverywhere`), a shared
+    /// automaton's and an artifact's. Greyed, never hidden, for whoever may
+    /// not change it (a channel's non-admins, a bot the person may not
+    /// rename, a role that may not write); the server refuses the rest and
+    /// says why.
     private func iconMenu(_ row: Row) -> [[MenuItem]] {
         guard let entityIcons, let session, let id = row.targetId else { return [] }
-        if row.targetKind == "bot", row.editable || row.canRename {
+        if row.targetKind == "bot" {
             // A bot's picture or icon is its own: Remove Icon takes it away.
             let worn = switch row.mark { case .image, .icon: true; default: false }
             let pictures = EntityIconActions.pictures(session)
-            return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark,
+            return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark, markTint: MarkTint.of(row),
                                                 pick: pictures ? row.avatarPick : nil, removable: worn,
                                                 customColor: pictures ? row.customIconColor : nil,
                                                 icons: pictures && EntityIconActions.icons(session),
-                                                art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session)))]
+                                                art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session),
+                                                editable: row.editable || row.canRename))]
         }
         guard EntityIconActions.offered(session) else { return [] }
         let icons = EntityIconActions.icons(session), art = EntityIconActions.art(session), emoji = EntityIconActions.emoji(session)
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
-            return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark,
+            return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark, markTint: MarkTint.of(row),
                                                 pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
                                                 icons: icons, art: art, emoji: emoji))]
         }
@@ -1283,10 +1287,23 @@ final class HomeViewController: UIViewController {
             case .open: true
             case .cloud(let permissions): permissions?.owner == true
             }
-            guard owner || row.channelAdmin else { return [] }
-            return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark,
+            return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark, markTint: MarkTint.of(row),
                                                 pick: row.avatarPick, removable: row.ownIcon, customColor: row.customIconColor,
-                                                icons: icons, art: art, emoji: emoji))]
+                                                icons: icons, art: art, emoji: emoji, editable: owner || row.channelAdmin))]
+        }
+        guard EntityIconActions.everywhere(session) else { return [] }
+        if row.targetKind == "automaton" {
+            // Its picture alone: its name is its own to change elsewhere.
+            return [entityIcons.menuItems(.init(target: .automaton(id), name: row.label, renamable: false, mark: row.mark, markTint: MarkTint.of(row),
+                                                pick: row.avatarPick, removable: row.ownIcon, icons: icons, art: art, emoji: emoji,
+                                                editable: session.gate.allows(.contentWrite)))]
+        }
+        if let artifactId = row.artifactId {
+            let editable = session.gate.allows(.contentWrite)
+            return [[MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline", disabled: !editable) { [weak entityIcons] in
+                guard editable else { return }
+                Task { await entityIcons?.editArtifact(artifactId, name: row.label, mark: row.mark, tint: MarkTint.of(row)) }
+            }]]
         }
         return []
     }

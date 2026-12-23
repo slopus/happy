@@ -76,8 +76,12 @@ public struct LinkPreview: Equatable, Sendable {
         /// avatar, a photo, an artifact's cover), read with the account's
         /// auth like any other; its digest may be unknown.
         public var served: String?
+        /// An emoji avatar's character (`happy.image.avatar`): drawn as
+        /// text, its bytes never read.
+        public var emoji: String?
 
-        public init(digest: String, width: Double, height: Double, thumbhash: String?, served: String? = nil) {
+        public init(digest: String, width: Double, height: Double, thumbhash: String?, served: String? = nil, emoji: String? = nil) {
+            self.emoji = emoji
             self.digest = digest
             self.width = width
             self.height = height
@@ -142,6 +146,9 @@ public struct LinkPreview: Equatable, Sendable {
     /// A Happy link's picture: a path on the server's own `/v0/` routes,
     /// never another origin; a size it does not say is drawn square.
     private static func happyImage(_ value: JSONValue) -> Image? {
+        if value["avatar"]?["kind"]?.stringValue == "emoji", let emoji = value["avatar"]?["emoji"]?.stringValue, !emoji.isEmpty {
+            return Image(digest: "", width: 1, height: 1, thumbhash: nil, emoji: emoji)
+        }
         guard let served = value["url"]?.stringValue, served.hasPrefix("/v0/"), !served.contains("//"), !served.contains(".."),
               !served.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0.value < 0x20 || $0 == "\\" }) else { return nil }
         func side(_ key: String) -> Double? { value[key]?.numberValue.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }

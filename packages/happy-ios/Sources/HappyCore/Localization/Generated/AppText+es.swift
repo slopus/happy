@@ -6524,7 +6524,7 @@ extension SpanishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No se pudo cambiar el nombre de «\(name)»."
     }
-    public var native_entityIcons_tabArt: String { "Color" }
+    public var native_entityIcons_tabMinimal: String { "Minimalista" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Buscar emoji" }
     public var native_entityIcons_category_smileys: String { "Emoticonos" }

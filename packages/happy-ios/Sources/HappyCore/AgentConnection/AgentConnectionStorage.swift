@@ -20,6 +20,12 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     public var avatar: Data?
     public var avatarETag: String?
     public var thumbhash: String?
+    /// The server's picture is an icon, art or an emoji
+    /// (`capabilities.entityAvatarsEverywhere`): how it stands on its tile.
+    /// An emoji's is drawn here, its bytes never read.
+    public var face: EntityFace? = nil
+    /// What the picker starts from.
+    public var pick: EntityPick? = nil
     public var revoked: Bool = false
     public var status: ConnectionStatus = .paused
     public var addedAt: Date

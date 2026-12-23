@@ -165,6 +165,9 @@ extension AgentWire {
             public var entityArt: Bool?
             /// Emoji as avatars (`{"kind":"emoji"}`); missing is none.
             public var entityEmoji: Bool?
+            /// Automata, artifacts, repositories and the server itself take
+            /// every avatar kind too; missing is none.
+            public var entityAvatarsEverywhere: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?

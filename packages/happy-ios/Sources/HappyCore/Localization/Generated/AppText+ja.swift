@@ -6524,7 +6524,7 @@ extension JapaneseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "「\(name)」の名前を変更できませんでした。"
     }
-    public var native_entityIcons_tabArt: String { "カラー" }
+    public var native_entityIcons_tabMinimal: String { "ミニマル" }
     public var native_entityIcons_tabEmoji: String { "絵文字" }
     public var native_entityIcons_searchEmoji: String { "絵文字を検索" }
     public var native_entityIcons_category_smileys: String { "スマイリー" }

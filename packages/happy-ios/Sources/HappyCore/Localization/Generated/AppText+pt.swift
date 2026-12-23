@@ -6524,7 +6524,7 @@ extension PortugueseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Não foi possível renomear “\(name)”."
     }
-    public var native_entityIcons_tabArt: String { "Cor" }
+    public var native_entityIcons_tabMinimal: String { "Minimalista" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Pesquisar emoji" }
     public var native_entityIcons_category_smileys: String { "Smileys" }

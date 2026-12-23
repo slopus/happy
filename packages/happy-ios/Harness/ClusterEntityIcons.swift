@@ -162,7 +162,11 @@ enum ClusterEntityIcons {
         if method == "GET", route == "/v0/entity-icons" {
             func list(_ values: [String]) -> String { "[" + values.map { "\"\($0)\"" }.joined(separator: ",") + "]" }
             let emojis = emoji.map { #"{"emoji":"\#($0.emoji)","name":"\#($0.name)","category":"\#($0.category)","keywords":\#(list($0.keywords))}"# }.joined(separator: ",")
-            return ok(#"{"icons":\#(list(icons)),"colors":\#(list(colors)),"darkColors":\#(list(darkColors)),"art":\#(list(art.map(\.name))),"emoji":[\#(emojis)]}"#)
+            // `-artsections`: the art as `{name, section}`, in three runs.
+            let pieces = ProcessInfo.processInfo.arguments.contains("-artsections")
+                ? "[" + art.enumerated().map { #"{"name":"\#($1.name)","section":"\#(["work", "nature", "fun"][$0 % 3])"}"# }.joined(separator: ",") + "]"
+                : list(art.map(\.name))
+            return ok(#"{"icons":\#(list(icons)),"colors":\#(list(colors)),"darkColors":\#(list(darkColors)),"art":\#(pieces),"emoji":[\#(emojis)]}"#)
         }
         if method == "GET", route.hasPrefix("/v0/entity-icons/art/"), route.hasSuffix(".png") {
             return render(.art(String(route.dropFirst("/v0/entity-icons/art/".count).dropLast(4))), size: size(path)).map(png)
@@ -397,7 +401,8 @@ enum ClusterEntityIcons {
         let path = "/v0/messaging/channels/stickers/avatar"
         let face: EntityFace? = if let color = wornCustom ?? worn?.color { EntityFace(color: color, darkColor: dark(color)) } else if case .emoji(let emoji)? = wornPick { EntityFace(emoji: emoji) } else if wornPick != nil { .neutral } else { nil }
         let mark: Row.Mark = face.map { .icon(path: path, face: $0) } ?? .glyph("hash")
-        actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: mark, pick: wornPick ?? worn.map(EntityPick.icon),
+        actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: mark,
+                             markTint: face == nil ? (Palette.tileBlue, Palette.tileBlueFill) : nil, pick: wornPick ?? worn.map(EntityPick.icon),
                              removable: worn != nil || wornCustom != nil || wornPick != nil, customColor: wornCustom, icons: true, art: true, emoji: true))
         try? await Task.sleep(for: .seconds(1.5))
         guard let navigation = host.presentedViewController as? UINavigationController,

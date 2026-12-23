@@ -6524,7 +6524,7 @@ extension RussianText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Не удалось переименовать «\(name)»."
     }
-    public var native_entityIcons_tabArt: String { "Цвет" }
+    public var native_entityIcons_tabMinimal: String { "Минимализм" }
     public var native_entityIcons_tabEmoji: String { "Эмодзи" }
     public var native_entityIcons_searchEmoji: String { "Поиск эмодзи" }
     public var native_entityIcons_category_smileys: String { "Смайлики" }

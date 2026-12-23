@@ -6524,7 +6524,7 @@ extension TraditionalChineseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "無法重新命名「\(name)」。"
     }
-    public var native_entityIcons_tabArt: String { "彩色" }
+    public var native_entityIcons_tabMinimal: String { "極簡" }
     public var native_entityIcons_tabEmoji: String { "表情符號" }
     public var native_entityIcons_searchEmoji: String { "搜尋表情符號" }
     public var native_entityIcons_category_smileys: String { "笑臉" }

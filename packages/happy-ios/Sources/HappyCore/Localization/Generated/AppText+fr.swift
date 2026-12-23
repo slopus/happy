@@ -6524,7 +6524,7 @@ extension FrenchText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossible de renommer « \(name) »."
     }
-    public var native_entityIcons_tabArt: String { "Couleur" }
+    public var native_entityIcons_tabMinimal: String { "Minimal" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Rechercher un emoji" }
     public var native_entityIcons_category_smileys: String { "Smileys" }

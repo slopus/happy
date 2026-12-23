@@ -147,6 +147,39 @@ final class EntityIconTests: XCTestCase {
         XCTAssertNil(unpaired.darkColor("#1a73e8"))
     }
 
+    /// Art comes as names or as `{name, section}`: in runs by section in
+    /// the catalog's order, one unnamed run where none is named.
+    func testArtSections() throws {
+        let plain = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(#"{"icons":[],"colors":[],"art":["a","b"]}"#.utf8))
+        XCTAssertEqual(plain.artBySection.map(\.section), [nil])
+        XCTAssertEqual(plain.artBySection.map(\.names), [["a", "b"]])
+        let json = #"{"icons":[],"colors":[],"art":[{"name":"a","section":"work"},{"name":"b","section":"food"},{"name":"c","section":"work"},"d",{"section":"x"}]}"#
+        let sectioned = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(sectioned.art, ["a", "b", "c", "d"])
+        XCTAssertEqual(sectioned.artBySection.map(\.section), ["work", "food", nil])
+        XCTAssertEqual(sectioned.artBySection.map(\.names), [["a", "c"], ["b"], ["d"]])
+    }
+
+    /// Every entity's targets and an automaton's union: an emoji with no
+    /// thumbhash is still its own face.
+    func testEveryEntitysAvatar() throws {
+        XCTAssertEqual(EntityIconTarget.automaton("a1").path, "/v0/automata/a1/avatar")
+        XCTAssertEqual(EntityIconTarget.artifact("r1").path, "/v0/artifacts/r1/image")
+        XCTAssertEqual(EntityIconTarget.repository("p1").path, "/v0/repositories/p1/avatar")
+        XCTAssertEqual(EntityIconTarget.server.path, "/v0/node/avatar")
+        XCTAssertTrue(EntityIconTarget.artifact("r1").needsVersion)
+        XCTAssertFalse(EntityIconTarget.automaton("a1").needsVersion)
+        let automaton = try JSONDecoder().decode(Automaton.self, from: Data(##"{"id":"a1","name":"Digest","avatar":{"kind":"emoji","emoji":"🚀"}}"##.utf8))
+        XCTAssertEqual(automaton.mark, .icon(path: "/v0/automata/a1/avatar", face: EntityFace(emoji: "🚀")))
+        XCTAssertEqual(automaton.pick, .emoji("🚀"))
+        let plain = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a2","name":"Digest"}"#.utf8))
+        XCTAssertEqual(plain.mark, .placeholder(seed: "a2"))
+        let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"), "title": .string("Notes"),
+                                                                    "avatar": .object(["kind": .string("art"), "name": .string("sunrise")])])))
+        XCTAssertEqual(artifact.faceMark, .icon(path: "/v0/artifacts/r1/image", face: .neutral))
+        XCTAssertEqual(artifact.pick, .art("sunrise"))
+    }
+
     func testTheIconsBodyAndTilePath() {
         let icon = EntityIcon(name: "rocket", color: "#FF8800")
         XCTAssertEqual(icon.body, .object(["kind": .string("icon"), "name": .string("rocket"), "color": .string("#ff8800")]))

@@ -109,7 +109,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
                 guard let agentId = automaton.agentId else { continue }
                 let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
-                let mark: Row.Mark = automaton.avatarPath.map { .image(path: $0, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 }) } ?? .placeholder(seed: automaton.id)
+                let mark = automaton.mark
                 hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }

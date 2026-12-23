@@ -9477,7 +9477,7 @@
   "native.entityIcons.icons": "Icons",
   "native.entityIcons.upload": "Upload image",
   "native.entityIcons.renameFailed": "Could not rename “${name}”.",
-  "native.entityIcons.tabArt": "Color",
+  "native.entityIcons.tabMinimal": "Minimal",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Search emoji",
   "native.entityIcons.category.smileys": "Smileys",

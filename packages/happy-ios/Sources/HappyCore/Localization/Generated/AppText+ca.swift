@@ -6524,7 +6524,7 @@ extension CatalanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No s’ha pogut canviar el nom de «\(name)»."
     }
-    public var native_entityIcons_tabArt: String { "Color" }
+    public var native_entityIcons_tabMinimal: String { "Minimalista" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Cerca emojis" }
     public var native_entityIcons_category_smileys: String { "Cares" }

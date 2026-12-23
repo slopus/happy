@@ -6524,7 +6524,7 @@ extension PolishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Nie udało się zmienić nazwy „\(name)”."
     }
-    public var native_entityIcons_tabArt: String { "Kolor" }
+    public var native_entityIcons_tabMinimal: String { "Minimalne" }
     public var native_entityIcons_tabEmoji: String { "Emoji" }
     public var native_entityIcons_searchEmoji: String { "Szukaj emoji" }
     public var native_entityIcons_category_smileys: String { "Buźki" }

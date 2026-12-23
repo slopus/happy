@@ -162,6 +162,9 @@ public struct References: Equatable, Sendable {
     /// (`capabilities.entityArt`, `capabilities.entityEmoji`).
     public var servesEntityArt = false
     public var servesEntityEmoji = false
+    /// Whether automata, artifacts, repositories and the server take them
+    /// too (`capabilities.entityAvatarsEverywhere`).
+    public var servesEntityAvatarsEverywhere = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

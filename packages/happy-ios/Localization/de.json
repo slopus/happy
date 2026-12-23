@@ -4448,7 +4448,7 @@
   "native.entityIcons.icons": "Symbole",
   "native.entityIcons.upload": "Bild hochladen",
   "native.entityIcons.renameFailed": "„${name}“ konnte nicht umbenannt werden.",
-  "native.entityIcons.tabArt": "Farbe",
+  "native.entityIcons.tabMinimal": "Minimal",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Emoji suchen",
   "native.entityIcons.category.smileys": "Smileys",

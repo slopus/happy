@@ -7,6 +7,8 @@ struct MenuItem {
     var title: String
     var icon: String
     var destructive = false
+    /// Shown greyed and not picked: the person may not do it here.
+    var disabled = false
     /// A submenu (Share's): picked, the menu shows these in its place,
     /// under a row back to it.
     var children: [MenuItem] = []
@@ -474,7 +476,8 @@ private final class HoldMenuItemView: UIControl {
     init(item: MenuItem, frame: HoldLayout.Menu.Item, font: UIFont, pick: @escaping () -> Void) {
         self.pick = pick
         super.init(frame: frame.frame)
-        let ink = UIColor(item.destructive ? Palette.holdDestructive : Palette.holdInk)
+        let ink = UIColor(item.destructive ? Palette.holdDestructive : Palette.holdInk).withAlphaComponent(item.disabled ? 0.35 : 1)
+        isEnabled = !item.disabled
         highlight.frame = bounds
         highlight.backgroundColor = UIColor(Palette.holdHighlight)
         highlight.alpha = 0
@@ -501,7 +504,7 @@ private final class HoldMenuItemView: UIControl {
         }
         isAccessibilityElement = true
         accessibilityLabel = item.title
-        accessibilityTraits = .button
+        accessibilityTraits = item.disabled ? [.button, .notEnabled] : .button
         addAction(UIAction { [weak self] _ in self?.pick() }, for: .touchUpInside)
     }
 

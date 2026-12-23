@@ -4527,7 +4527,7 @@
   "native.entityIcons.icons": "Icones",
   "native.entityIcons.upload": "Puja una imatge",
   "native.entityIcons.renameFailed": "No s’ha pogut canviar el nom de «${name}».",
-  "native.entityIcons.tabArt": "Color",
+  "native.entityIcons.tabMinimal": "Minimalista",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Cerca emojis",
   "native.entityIcons.category.smileys": "Cares",

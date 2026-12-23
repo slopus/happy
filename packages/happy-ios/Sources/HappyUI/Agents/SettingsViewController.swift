@@ -1128,8 +1128,16 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         // The profile's picture over its name, the one the accounts card
         // shows; only a connection's has the pencil and the agent's menu.
         agentButton.isHidden = searching
-        agentButton.editable = profile.isAgentConnection && mayAsk(profile.id)
+        let session = profile.isAgentConnection ? Session.session(for: profile.id, context: context) : nil
+        let everywhere = session.map(EntityIconActions.everywhere) ?? false
+        agentButton.editable = profile.isAgentConnection && (everywhere || mayAsk(profile.id))
         agentButton.nameable = nameable(profile.id)
+        if everywhere, let session {
+            let run: @MainActor () -> Void = { [weak self] in self?.editServer() }
+            agentButton.edit = (enabled: session.gate.allows(.configManage), run: run)
+        } else {
+            agentButton.edit = nil
+        }
         agentButton.picture = images[profile.id]
         agentButton.liveSeed = liveSeeds[profile.id]
         empty.isHidden = !(searching && !(query ?? "").isEmpty && rows.isEmpty)
@@ -1236,6 +1244,26 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         Analytics.shared.controlUsed(prefill == .agentName ? .agentEditName : .agentEditAvatar, on: .settings)
         ChiefOfStaffAsk.open(prefill, session: session, from: self)
+    }
+
+    /// The server's Edit: its name (a Happy Cloud server's is renamed
+    /// here) and its picture, icon, art or emoji, in the shared picker.
+    private var serverEdits: EntityIconActions?
+
+    private func editServer() {
+        guard isTop, let profile = shown, let session = Session.session(for: profile.id, context: context),
+              let account = context.account.agentConnections.accounts.first(where: { $0.id == profile.id }) else { return }
+        let path = EntityIconTarget.server.path
+        let mark: Row.Mark = account.face.map { .icon(path: path, face: $0) }
+            ?? (account.thumbhash != nil ? .image(path: path, thumbhash: account.thumbhash) : .placeholder(seed: context.account.agentConnections.placeholderSeed(for: profile.id) ?? profile.id))
+        let connections = context.account.agentConnections
+        let id = profile.id
+        let edits = EntityIconActions(session: session, controller: self)
+        serverEdits = edits
+        edits.changed = { _ in Task { await connections.reread(id) } }
+        edits.choose(EntityIconActions.everywhere(.init(target: .server, name: account.name, renamable: ServerRename.renames(session) && session.gate.allows(.configManage),
+                                                        mark: mark, pick: account.pick, removable: account.face != nil || account.thumbhash != nil,
+                                                        rename: { name in try await connections.rename(id, to: name) }), session: session))
     }
 
     private func setPrioritizing(_ on: Bool) {

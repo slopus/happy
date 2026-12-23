@@ -15,6 +15,8 @@ final class ArtifactActions {
     private weak var controller: UIViewController?
     private var picking: String?
     private lazy var picker = ProfilePhotoPicker(maxSide: ProfilePhotoPicker.entityMaxSide) { [weak self] in self?.picked($0) }
+    /// Edit's picker, where the server gives artifacts every avatar kind.
+    private lazy var edits = controller.map { EntityIconActions(session: session, controller: $0) }
 
     init(session: Session, controller: UIViewController) {
         self.session = session
@@ -38,10 +40,21 @@ final class ArtifactActions {
         UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { return completion([]) }
             Task { @MainActor in
+                if EntityIconActions.everywhere(self.session) { return completion(self.edit(artifactId)) }
                 guard self.session.gate.allows(.contentWrite) else { return completion([]) }
                 completion(await self.iconElements(artifactId))
             }
         }
+    }
+
+    /// Edit, for its name and picture together (`entityAvatarsEverywhere`):
+    /// greyed where the person's role may not write.
+    private func edit(_ artifactId: String) -> [UIMenuElement] {
+        let editable = session.gate.allows(.contentWrite)
+        return [UIAction(title: Strings.EntityIcons.edit, image: Glyphs.image("create-outline", size: 20), identifier: .init("entity-edit"),
+                         attributes: editable ? [] : .disabled) { [weak self] _ in
+            Task { await self?.edits?.editArtifact(artifactId) }
+        }]
     }
 
     /// Whether the computer keeps artifacts' pictures.
@@ -51,6 +64,7 @@ final class ArtifactActions {
     }
 
     private func elements(_ artifactId: String, renamed: ((String) -> Void)?) async -> [UIMenuElement] {
+        if EntityIconActions.everywhere(session) { return edit(artifactId) }
         guard session.gate.allows(.contentWrite) else { return [] }
         let artifact = await session.engine.artifacts.current.items.first { $0.id == artifactId }
         let rename: [UIMenuElement] = [

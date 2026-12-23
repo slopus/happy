@@ -648,6 +648,13 @@ public final class AgentConnections {
         startConnections()
     }
 
+    /// Reads the computer's name and picture again, after its picture was
+    /// changed here: its identity loop starts over.
+    public func reread(_ id: String) async {
+        await stop(id)
+        startConnections()
+    }
+
     public func remove(_ id: String) async throws {
         await farewell(id)?.value
         // Await teardown before deleting credentials. The loop can no longer

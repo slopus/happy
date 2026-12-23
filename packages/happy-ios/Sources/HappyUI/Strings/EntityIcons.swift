@@ -17,9 +17,9 @@ extension Strings {
         static var color: String { L.native_entityIcons_color }
         static var icons: String { L.native_entityIcons_icons }
         static var upload: String { L.native_entityIcons_upload }
-        /// The sheet's tabs past Icons (`capabilities.entityArt`,
-        /// `.entityEmoji`), and the emoji's search and categories.
-        static var tabArt: String { L.native_entityIcons_tabArt }
+        /// The sheet's tab of tinted icons beside Icons (the colour art,
+        /// `capabilities.entityArt`), and the emoji's search and categories.
+        static var tabMinimal: String { L.native_entityIcons_tabMinimal }
         static var tabEmoji: String { L.native_entityIcons_tabEmoji }
         static var searchEmoji: String { L.native_entityIcons_searchEmoji }
         /// A category the server names, in the reader's words; one it

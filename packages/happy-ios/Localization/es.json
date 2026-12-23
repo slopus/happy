@@ -4557,7 +4557,7 @@
   "native.entityIcons.icons": "Iconos",
   "native.entityIcons.upload": "Subir imagen",
   "native.entityIcons.renameFailed": "No se pudo cambiar el nombre de «${name}».",
-  "native.entityIcons.tabArt": "Color",
+  "native.entityIcons.tabMinimal": "Minimalista",
   "native.entityIcons.tabEmoji": "Emoji",
   "native.entityIcons.searchEmoji": "Buscar emoji",
   "native.entityIcons.category.smileys": "Emoticonos",

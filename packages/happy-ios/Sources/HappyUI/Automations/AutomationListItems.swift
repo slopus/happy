@@ -37,14 +37,13 @@ enum AutomationListItems {
     static let faceKind = "face"
 
     /// The overlay key of an automaton's face: its picture, or its placeholder.
-    nonisolated static func faceKey(_ automaton: Automaton) -> String { "\(automaton.id)|\(automaton.avatar ?? "-")" }
+    nonisolated static func faceKey(_ automaton: Automaton) -> String {
+        "\(automaton.id)|\(automaton.avatar ?? "-")|\(automaton.face?.color ?? "")|\(automaton.face?.emoji ?? "")|\(automaton.pick.map { "\($0)" } ?? "")"
+    }
 
     /// The face an automaton wears: its picture, else the placeholder its
     /// ID picks, as a bot's.
-    nonisolated static func face(_ automaton: Automaton) -> Row.Mark {
-        guard let path = automaton.avatarPath else { return .placeholder(seed: automaton.id) }
-        return .image(path: path, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 })
-    }
+    nonisolated static func face(_ automaton: Automaton) -> Row.Mark { automaton.mark }
 
     nonisolated static func items(_ input: AutomationListInput) -> [CardItem] {
         guard input.width > 0 else { return [] }

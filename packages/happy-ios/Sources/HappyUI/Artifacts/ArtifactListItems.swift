@@ -69,6 +69,10 @@ enum ArtifactListItems {
     /// The artifact's own picture over its slot, keyed by its ThumbHash,
     /// so a new picture is read again.
     static let pictureKind = "picture"
+    static let faceKind = "face"
+    nonisolated static func faceKey(_ artifact: ArtifactSummary) -> String {
+        "face|\(artifact.id)|\(artifact.face?.color ?? "")|\(artifact.face?.emoji ?? "")|\(artifact.pick.map { "\($0)" } ?? "")|\(artifact.image ?? "")"
+    }
     nonisolated static func pictureKey(_ artifact: ArtifactSummary) -> String { "picture|\(artifact.id)|\(artifact.image ?? "")" }
 
     /// What a cover sits on: the artifact's background, else a neutral fill.
@@ -140,6 +144,10 @@ enum ArtifactListItems {
                 drawing.marks.append(.tile(frame, radius: radius, coverGround(artifact)))
                 let picture = ArtifactCoverSlot.picture(ratio: ratio, in: frame, scale: input.displayScale)
                 overlays.append(CardOverlay(kind: coverKind, key: coverKey(path), frame: picture, radius: fills ? radius : 0))
+            } else if let face = artifact.face, artifact.faceMark != nil {
+                // Its icon, art or emoji on its own tile.
+                drawing.marks.append(.tile(frame, radius: radius, MarkTint.tile(face)))
+                overlays.append(CardOverlay(kind: faceKind, key: faceKey(artifact), frame: frame, radius: radius))
             } else {
                 let look = tile(artifact)
                 drawing.marks.append(.tile(frame, radius: radius, look.fill))

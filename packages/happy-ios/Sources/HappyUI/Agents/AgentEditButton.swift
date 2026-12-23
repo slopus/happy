@@ -88,10 +88,22 @@ final class AgentEditButton: UIButton {
         avatar.contentMode = .scaleAspectFill
     }
 
+    /// The server's own Edit, where it takes every avatar kind
+    /// (`entityAvatarsEverywhere`): one item for its name and picture, in
+    /// place of the asks; greyed where the person may not change it.
+    var edit: (enabled: Bool, run: @MainActor () -> Void)? {
+        didSet { showEditable() }
+    }
+
     private func showEditable() {
         badge.isHidden = !editable
         showsMenuAsPrimaryAction = editable
-        menu = editable ? Self.menu(nameable: nameable) { [weak self] in self?.ask?($0) } : nil
+        if let edit, editable {
+            menu = UIMenu(children: [UIAction(title: Strings.EntityIcons.edit, image: Glyphs.image("create-outline", size: 20), identifier: .init("entity-edit"),
+                                              attributes: edit.enabled ? [] : .disabled) { _ in edit.run() }])
+        } else {
+            menu = editable ? Self.menu(nameable: nameable) { [weak self] in self?.ask?($0) } : nil
+        }
         isUserInteractionEnabled = editable
         accessibilityIdentifier = editable ? "settings-agent-menu" : "settings-avatar"
         accessibilityLabel = editable ? Strings.AgentMenu.button : nil

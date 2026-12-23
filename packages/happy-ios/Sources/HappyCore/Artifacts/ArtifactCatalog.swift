@@ -143,6 +143,10 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     /// The concurrency version a rename or a picture change names in
     /// `If-Match`; nil from a list kept before it was read.
     public var version: String?
+    /// Its icon, art or emoji, where it wears one (`avatar`): how it
+    /// stands on its tile, and what the picker starts from.
+    public var face: EntityFace? = nil
+    public var pick: EntityPick? = nil
 
     public init(id: String, type: String, title: String, latestVersion: Int, entry: Entry?, fileCount: Int = 1, live: Bool = false, createdAt: Double, updatedAt: Double, deleted: Bool = false, cover: Cover? = nil, summary: String? = nil, background: String? = nil, image: String? = nil, version: String? = nil) {
         self.id = id
@@ -180,7 +184,23 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
         summary = Self.summary(json["summary"])
         background = Self.background(json["background"])
         image = Self.image(json["image"])
+        (face, pick) = Self.avatar(json["avatar"])
         version = json["version"]?.stringValue
+    }
+
+    /// An `avatar` union's icon, art or emoji: how it stands on its tile
+    /// and what the picker starts from (`capabilities.entityAvatarsEverywhere`).
+    static func avatar(_ json: JSONValue?) -> (EntityFace?, EntityPick?) {
+        guard let json, json.objectValue != nil,
+              let avatar = try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode(json)) else { return (nil, nil) }
+        return (avatar.face, avatar.pick)
+    }
+
+    /// Where its icon, art or emoji is read, drawn on its tile: nil for a
+    /// picture or nothing.
+    public var faceMark: Row.Mark? {
+        guard let face, !deleted else { return nil }
+        return .icon(path: EntityIconTarget.artifact(id).path, face: face)
     }
 
     /// The types people and agents keep editing in place, whose content is
@@ -318,6 +338,7 @@ public enum ArtifactCatalog {
             if changes["summary"] != nil { artifact.summary = ArtifactSummary.summary(changes["summary"]) }
             if changes["background"] != nil { artifact.background = ArtifactSummary.background(changes["background"]) }
             if changes["image"] != nil { artifact.image = ArtifactSummary.image(changes["image"]) }
+            if changes["avatar"] != nil || payload["avatar"] != nil { (artifact.face, artifact.pick) = ArtifactSummary.avatar(changes["avatar"] ?? payload["avatar"]) }
             if let version = payload["version"]?.stringValue { artifact.version = version }
             guard artifact != next[index] else { return .none }
             next[index] = artifact
