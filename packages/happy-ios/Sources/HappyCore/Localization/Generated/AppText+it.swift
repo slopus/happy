@@ -6493,8 +6493,7 @@ extension ItalianText {
     public var native_entityIcons_failedUnnamed: String { "Impossibile cambiare l'icona." }
     public var native_entityIcons_title: String { "Icona" }
     public var native_entityIcons_name: String { "Nome" }
-    public var native_entityIcons_shape: String { "Forma" }
-    public var native_entityIcons_fill: String { "Riempimento" }
+    public var native_entityIcons_color: String { "Colore" }
     public var native_entityIcons_icons: String { "Icone" }
     public var native_entityIcons_upload: String { "Carica" }
     public func native_entityIcons_renameFailed(name: String) -> String {

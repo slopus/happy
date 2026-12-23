@@ -6493,8 +6493,7 @@ extension PolishText {
     public var native_entityIcons_failedUnnamed: String { "Nie udało się zmienić ikony." }
     public var native_entityIcons_title: String { "Ikona" }
     public var native_entityIcons_name: String { "Nazwa" }
-    public var native_entityIcons_shape: String { "Kształt" }
-    public var native_entityIcons_fill: String { "Wypełnienie" }
+    public var native_entityIcons_color: String { "Kolor" }
     public var native_entityIcons_icons: String { "Ikony" }
     public var native_entityIcons_upload: String { "Prześlij" }
     public func native_entityIcons_renameFailed(name: String) -> String {

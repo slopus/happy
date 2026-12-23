@@ -6493,8 +6493,7 @@ extension FrenchText {
     public var native_entityIcons_failedUnnamed: String { "Impossible de modifier l’icône." }
     public var native_entityIcons_title: String { "Icône" }
     public var native_entityIcons_name: String { "Nom" }
-    public var native_entityIcons_shape: String { "Forme" }
-    public var native_entityIcons_fill: String { "Remplissage" }
+    public var native_entityIcons_color: String { "Couleur" }
     public var native_entityIcons_icons: String { "Icônes" }
     public var native_entityIcons_upload: String { "Importer" }
     public func native_entityIcons_renameFailed(name: String) -> String {

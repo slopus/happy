@@ -6493,8 +6493,7 @@ extension GermanText {
     public var native_entityIcons_failedUnnamed: String { "Das Symbol konnte nicht geändert werden." }
     public var native_entityIcons_title: String { "Symbol" }
     public var native_entityIcons_name: String { "Name" }
-    public var native_entityIcons_shape: String { "Form" }
-    public var native_entityIcons_fill: String { "Füllung" }
+    public var native_entityIcons_color: String { "Farbe" }
     public var native_entityIcons_icons: String { "Symbole" }
     public var native_entityIcons_upload: String { "Hochladen" }
     public func native_entityIcons_renameFailed(name: String) -> String {

@@ -6493,8 +6493,7 @@ extension SpanishText {
     public var native_entityIcons_failedUnnamed: String { "No se pudo cambiar el icono." }
     public var native_entityIcons_title: String { "Icono" }
     public var native_entityIcons_name: String { "Nombre" }
-    public var native_entityIcons_shape: String { "Forma" }
-    public var native_entityIcons_fill: String { "Relleno" }
+    public var native_entityIcons_color: String { "Color" }
     public var native_entityIcons_icons: String { "Iconos" }
     public var native_entityIcons_upload: String { "Subir" }
     public func native_entityIcons_renameFailed(name: String) -> String {

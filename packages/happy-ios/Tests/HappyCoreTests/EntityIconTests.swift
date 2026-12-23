@@ -100,30 +100,28 @@ final class EntityIconTests: XCTestCase {
     /// over its thumbhash, and Remove Icon takes it away; its name and
     /// colours only preselect the picker.
     func testABuiltInIconIsDrawnAsAPicture() throws {
-        let json = ##"{"kind":"icon","name":"rocket","primary":"#ff8800","secondary":"#112233","thumbhash":"\##(Self.hash)"}"##
+        let json = ##"{"kind":"icon","name":"rocket","color":"#ff8800","thumbhash":"\##(Self.hash)"}"##
         let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
         XCTAssertTrue(avatar.isOwn)
-        XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", primary: "#ff8800", secondary: "#112233"))
+        XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", color: "#ff8800"))
         XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .image(path: "/v0/tasks/t1/avatar", thumbhash: Self.hash))
         XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
         XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "emoji"), path: "/x"))
     }
 
     func testTheIconsBodyAndTilePath() {
-        let icon = EntityIcon(name: "rocket", primary: "#FF8800", secondary: "#112233")
-        XCTAssertEqual(icon.body, .object(["kind": .string("icon"), "name": .string("rocket"), "primary": .string("#ff8800"), "secondary": .string("#112233")]))
-        XCTAssertEqual(icon.path, "/v0/entity-icons/rocket.png?primary=%23ff8800&secondary=%23112233")
+        let icon = EntityIcon(name: "rocket", color: "#FF8800")
+        XCTAssertEqual(icon.body, .object(["kind": .string("icon"), "name": .string("rocket"), "color": .string("#ff8800")]))
+        XCTAssertEqual(icon.path, "/v0/entity-icons/rocket.png?color=%23ff8800")
     }
 
-    /// The grid and the colour rows are the server's, in its order; what a
+    /// The grid and the colour row are the server's, in its order; what a
     /// PUT wouldn't take is left out.
     func testTheCatalogIsTheServers() throws {
-        let json = ##"{"icons":["rocket","star",null,"rocket",""],"palette":[{"primary":"#5F6368","secondary":"#dadce0"},{"primary":"red","secondary":"#f6aea9"},{"primary":"#1a73e8"}]}"##
+        let json = ##"{"icons":["rocket","star",null,"rocket",""],"colors":["#5F6368","red",null,"#1a73e8","#5f6368"]}"##
         let catalog = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
         XCTAssertEqual(catalog.icons, ["rocket", "star"])
-        XCTAssertEqual(catalog.palette, [EntityIconCatalog.Pair(primary: "#5f6368", secondary: "#dadce0")])
-        XCTAssertEqual(catalog.secondary(for: "#5F6368"), "#dadce0")
-        XCTAssertNil(catalog.secondary(for: "#000000"))
+        XCTAssertEqual(catalog.colors, ["#5f6368", "#1a73e8"])
     }
 
     private struct NoComputer: AgentTransport {

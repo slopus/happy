@@ -12,8 +12,7 @@ extension Strings {
         /// The picker's sheet (`capabilities.entityIcons`).
         static var title: String { L.native_entityIcons_title }
         static var name: String { L.native_entityIcons_name }
-        static var shape: String { L.native_entityIcons_shape }
-        static var fill: String { L.native_entityIcons_fill }
+        static var color: String { L.native_entityIcons_color }
         static var icons: String { L.native_entityIcons_icons }
         static var upload: String { L.native_entityIcons_upload }
         static func renameFailed(_ name: String) -> String { L.native_entityIcons_renameFailed(name: name) }

@@ -5,10 +5,9 @@ import UIKit
 
 /// Change Icon…'s sheet for a task, a Space or a channel, as desktop's
 /// picker has it: the title beside the icon as it stands, the server's
-/// icons with an Upload tile after them, and a shape colour and a fill
-/// colour from its palette (`GET /v0/entity-icons`). The server renders
-/// every icon; a tile is its picture in the colours chosen, read again
-/// when a colour changes. Done sets what changed and closes once the
+/// icons with an Upload tile after them, and its colours
+/// (`GET /v0/entity-icons`). The server renders every icon; a tile is its
+/// picture in the colour chosen, read again when the colour changes. Done sets what changed and closes once the
 /// server took it; the rows follow its answer and events, never this sheet.
 @MainActor
 final class EntityIconPickerViewController: UIViewController, UITextFieldDelegate {
@@ -40,23 +39,18 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     private let remove: () async -> Bool
 
     private var icons: [String] = []
-    private var palette: [EntityIconCatalog.Pair] = []
+    private var colors: [String] = []
     private var picked: String?
-    private var primary = ""
-    private var secondary = ""
-    /// The person chose the fill: a new shape colour no longer moves it.
-    private var fillChosen = false
+    private var color = ""
     private var busy = false
 
     private let scroll = UIScrollView()
     private let preview = UIImageView()
     private let previewPicture = MarkPicture()
     private let field = UITextField()
-    private let shapeLabel = UILabel()
-    private let fillLabel = UILabel()
+    private let colorLabel = UILabel()
     private let gridLabel = UILabel()
-    private var shapes: [UIButton] = []
-    private var fills: [UIButton] = []
+    private var swatches: [UIButton] = []
     private var tiles: [IconTile] = []
     private let uploadTile = UIButton(type: .system)
     private let removeButton = UIButton(type: .system)
@@ -72,8 +66,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         super.init(nibName: nil, bundle: nil)
         if let icon = subject.icon {
             picked = icon.name
-            primary = icon.primary
-            secondary = icon.secondary
+            color = icon.color
         }
     }
 
@@ -98,7 +91,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         preview.clipsToBounds = true
         preview.layer.cornerRadius = EntityIconPickerMetrics.previewRadius
         preview.layer.cornerCurve = .continuous
-        preview.backgroundColor = UIColor(Palette.surface)
+        preview.backgroundColor = UIColor(Palette.inputBackground)
         scroll.addSubview(preview)
 
         field.text = subject.name
@@ -106,7 +99,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.borderStyle = .none
-        field.backgroundColor = UIColor(Palette.surface)
+        field.backgroundColor = UIColor(Palette.inputBackground)
         field.layer.cornerRadius = 10
         field.layer.cornerCurve = .continuous
         field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 1))
@@ -119,7 +112,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         field.accessibilityIdentifier = "entity-icon-name"
         scroll.addSubview(field)
 
-        for (label, text) in [(shapeLabel, Strings.EntityIcons.shape), (fillLabel, Strings.EntityIcons.fill), (gridLabel, Strings.EntityIcons.icons)] {
+        for (label, text) in [(colorLabel, Strings.EntityIcons.color), (gridLabel, Strings.EntityIcons.icons)] {
             label.text = text.uppercased()
             label.font = .preferredFont(forTextStyle: .footnote)
             label.adjustsFontForContentSizeCategory = true
@@ -132,7 +125,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         upload.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
         uploadTile.configuration = upload
         uploadTile.tintColor = UIColor(Palette.text)
-        uploadTile.backgroundColor = UIColor(Palette.surface)
+        uploadTile.backgroundColor = UIColor(Palette.inputBackground)
         uploadTile.layer.cornerRadius = EntityIconPickerMetrics.tileRadius
         uploadTile.layer.cornerCurve = .continuous
         uploadTile.accessibilityLabel = Strings.EntityIcons.upload
@@ -144,7 +137,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         removeButton.setTitleColor(UIColor(Palette.textDestructive), for: .normal)
         removeButton.titleLabel?.font = .preferredFont(forTextStyle: .body)
         removeButton.titleLabel?.adjustsFontForContentSizeCategory = true
-        removeButton.backgroundColor = UIColor(Palette.surface)
+        removeButton.backgroundColor = UIColor(Palette.inputBackground)
         removeButton.layer.cornerRadius = 10
         removeButton.layer.cornerCurve = .continuous
         removeButton.isHidden = !subject.removable
@@ -165,16 +158,13 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         scroll.frame = view.bounds
         let label = ceil(gridLabel.sizeThatFits(CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height)
         let safe = LayoutInsets(top: 0, left: view.safeAreaInsets.left, bottom: view.safeAreaInsets.bottom, right: view.safeAreaInsets.right)
-        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, colors: palette.count, tiles: icons.count + 1,
+        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, colors: colors.count, tiles: icons.count + 1,
                                             removable: subject.removable, label: label)
         preview.frame = layout.preview
         field.frame = layout.field
-        shapeLabel.isHidden = layout.shapeLabel == nil
-        fillLabel.isHidden = layout.fillLabel == nil
-        shapeLabel.frame = layout.shapeLabel ?? .zero
-        fillLabel.frame = layout.fillLabel ?? .zero
-        for (button, frame) in zip(shapes, layout.shapes) { button.frame = frame; button.layer.cornerRadius = frame.height / 2 }
-        for (button, frame) in zip(fills, layout.fills) { button.frame = frame; button.layer.cornerRadius = frame.height / 2 }
+        colorLabel.isHidden = layout.colorLabel == nil
+        colorLabel.frame = layout.colorLabel ?? .zero
+        for (button, frame) in zip(swatches, layout.colors) { button.frame = frame; button.layer.cornerRadius = frame.height / 2 }
         gridLabel.frame = layout.gridLabel
         for (tile, frame) in zip(tiles, layout.tiles) {
             tile.frame = frame
@@ -189,17 +179,10 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     private func take(_ catalog: EntityIconCatalog) {
         icons = catalog.icons
-        palette = catalog.palette
-        guard !palette.isEmpty else { icons = []; return }
-        if !palette.contains(where: { $0.primary == primary }) {
-            primary = palette[0].primary
-            secondary = palette[0].secondary
-        }
-        // A fill that isn't its shape's pair was chosen by someone.
-        fillChosen = catalog.secondary(for: primary) != secondary
-        if !palette.contains(where: { $0.secondary == secondary }) { secondary = catalog.secondary(for: primary) ?? palette[0].secondary }
-        shapes = palette.map { swatch($0.primary, shape: true) }
-        fills = palette.map { swatch($0.secondary, shape: false) }
+        colors = catalog.colors
+        guard !colors.isEmpty else { icons = []; return }
+        if !colors.contains(color) { color = colors[0] }
+        swatches = colors.map(swatch)
         tiles = icons.map { name in
             let tile = IconTile()
             tile.accessibilityLabel = name
@@ -212,25 +195,19 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         view.setNeedsLayout()
     }
 
-    private func swatch(_ color: String, shape: Bool) -> UIButton {
+    private func swatch(_ color: String) -> UIButton {
         let button = UIButton(type: .custom)
-        button.backgroundColor = UIColor(ColorToken(color))
-        button.accessibilityLabel = (shape ? Strings.EntityIcons.shape : Strings.EntityIcons.fill) + " " + color
-        button.accessibilityIdentifier = (shape ? "entity-icon-shape-" : "entity-icon-fill-") + color.dropFirst()
-        button.addAction(UIAction { [weak self] _ in shape ? self?.chooseShape(color) : self?.chooseFill(color) }, for: .primaryActionTriggered)
+        let rgba = RGBA(hex: color) ?? .clear
+        button.backgroundColor = UIColor(ColorToken(light: rgba, dark: rgba))
+        button.accessibilityLabel = Strings.EntityIcons.color + " " + color
+        button.accessibilityIdentifier = "entity-icon-color-" + color.dropFirst()
+        button.addAction(UIAction { [weak self] _ in self?.choose(color) }, for: .primaryActionTriggered)
         scroll.addSubview(button)
         return button
     }
 
-    private func chooseShape(_ color: String) {
-        primary = color
-        if !fillChosen, let pair = palette.first(where: { $0.primary == color }) { secondary = pair.secondary }
-        showColors()
-    }
-
-    private func chooseFill(_ color: String) {
-        secondary = color
-        fillChosen = true
+    private func choose(_ color: String) {
+        self.color = color
         showColors()
     }
 
@@ -239,12 +216,11 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         showColors()
     }
 
-    /// The rows' rings, every tile in the colours, and the preview.
+    /// The row's ring, every tile in the colour, and the preview.
     private func showColors() {
-        for (button, pair) in zip(shapes, palette) { ring(button, on: pair.primary == primary) }
-        for (button, pair) in zip(fills, palette) { ring(button, on: pair.secondary == secondary) }
+        for (button, each) in zip(swatches, colors) { ring(button, on: each == color) }
         for (tile, name) in zip(tiles, icons) {
-            let icon = EntityIcon(name: name, primary: primary, secondary: secondary)
+            let icon = EntityIcon(name: name, color: color)
             tile.show(icon.path, images: images, pixels: Int(EntityIconPickerMetrics.tileIcon * traitCollection.displayScale))
             tile.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
             tile.isSelected = name == picked
@@ -261,8 +237,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     private func showPreview() {
         let pixels = Int(EntityIconPickerMetrics.preview * max(1, traitCollection.displayScale))
-        if let picked, !primary.isEmpty {
-            previewPicture.load(EntityIcon(name: picked, primary: primary, secondary: secondary).path, thumbhash: nil, pixels: pixels, images: images, into: preview)
+        if let picked, !color.isEmpty {
+            previewPicture.load(EntityIcon(name: picked, color: color).path, thumbhash: nil, pixels: pixels, images: images, into: preview)
         } else if case .image(let path, let thumbhash)? = subject.mark {
             previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
         }
@@ -274,8 +250,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var change = Change()
         let typed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if subject.renamable, !typed.isEmpty, typed != subject.name { change.name = typed }
-        if let picked, !primary.isEmpty {
-            let icon = EntityIcon(name: picked, primary: primary, secondary: secondary)
+        if let picked, !color.isEmpty {
+            let icon = EntityIcon(name: picked, color: color)
             if icon != subject.icon { change.icon = icon }
         }
         return change
@@ -314,6 +290,17 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         }
     }
 
+    #if DEBUG || HAPPY_FIXTURES
+    /// The harness's taps: a tile and a colour; `bottom` scrolls to the end.
+    func drive(pick name: String?, color: String?, bottom: Bool = false) {
+        if let color, colors.contains(color) { choose(color) }
+        if let name, icons.contains(name) { pick(name) }
+        guard bottom else { return }
+        view.layoutIfNeeded()
+        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+    }
+    #endif
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         textField.resignFirstResponder()
         return true
@@ -327,7 +314,6 @@ private final class IconTile: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = UIColor(Palette.surface)
         layer.cornerRadius = EntityIconPickerMetrics.tileRadius
         layer.cornerCurve = .continuous
         picture.contentMode = .scaleAspectFit
