@@ -3017,6 +3017,8 @@
   "native.scanner.close": "Tanca",
   "native.scan.notHappyTitle": "No és un codi de Happy",
   "native.scan.notHappy": "A l’ordinador, obre Happy, tria Link Mobile App i escaneja el codi que mostra.",
+  "native.scan.downloadCodeTitle": "Ja tens Happy",
+  "native.scan.downloadCode": "Aquest codi serveix per baixar l’app. A l’ordinador, fes clic a «Mostra el QR de vinculació» i escaneja el codi que hi surt. Si no veus aquest botó, segueix els passos que hi ha al costat d’aquest codi.",
   "native.scan.alreadyUsedTitle": "El codi ja s’ha fet servir",
   "native.scan.alreadyUsed": "Aquest codi ja s’ha fet servir o ha caducat. Mostra’n un de nou a l’ordinador i torna’l a escanejar.",
   "native.scan.deviceNeedsAccountTitle": "No hi ha cap compte per compartir",

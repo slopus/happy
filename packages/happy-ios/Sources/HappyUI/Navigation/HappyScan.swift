@@ -396,6 +396,8 @@ enum HappyScan {
         switch problem {
         case .notHappy:
             Alerts.show(Strings.Scan.notHappyTitle, Strings.Scan.notHappy, on: controller)
+        case .downloadCode:
+            Alerts.show(Strings.Scan.downloadCodeTitle, Strings.Scan.downloadCode, on: controller)
         case .invalidTerminal, .invalidAccount:
             Alerts.show(Strings.Common.error, Strings.Modals.invalidAuthUrl, on: controller)
         case .agentConnection(let error):

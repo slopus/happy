@@ -60,6 +60,7 @@ class ScanRouteTableTest {
     private val pairing = "happy://direct?eyJ2IjoxfQ"
     private val unknownHappy = "happy://something?else"
     private val notHappy = "https://example.com"
+    private val download = "https://link.happy.engineering/download"
     private val server = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=https%3A%2F%2Fhappy.acme.example%2F"
     private val serverAtPath = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=https%3A%2F%2Facme.example%2Fhappy%2F"
     private val serverMalformed = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=http%3A%2F%2Fhappy.acme.example%2F"
@@ -70,6 +71,7 @@ class ScanRouteTableTest {
     private val cloudInviteMalformed = "https://${HappyCloud.webHost}/join#short"
 
     private val notHappyHere = "This QR code isn't a Happy code."
+    private val downloadCode = "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don't see that button, follow the steps next to this code."
     private val terminalElsewhere = "This code connects a terminal. Scan it from Settings › Scan QR code to authenticate."
     private val accountElsewhere = "This code links a new device. Scan it from Settings › Backup & Restore › Link New Device."
     private val accountNeedsPhone = "This code asks for a Happy CLI account. Add one on this phone first."
@@ -91,6 +93,7 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Add, account, Lands.Says(accountNeedsPhone)),
         Triple(ConnectKind.Add, unknownHappy, Lands.Says(notHappyHere)),
         Triple(ConnectKind.Add, notHappy, Lands.Says(notHappyHere)),
+        Triple(ConnectKind.Add, download, Lands.Says(downloadCode)),
         Triple(ConnectKind.Add, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Add, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Add, serverMalformed, Lands.Says(serverInvalid)),
@@ -105,6 +108,7 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Terminal, account, Lands.Says(accountElsewhere)),
         Triple(ConnectKind.Terminal, unknownHappy, Lands.Says(notHappyHere)),
         Triple(ConnectKind.Terminal, notHappy, Lands.Says(notHappyHere)),
+        Triple(ConnectKind.Terminal, download, Lands.Says(downloadCode)),
         Triple(ConnectKind.Terminal, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Terminal, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Terminal, serverMalformed, Lands.Says(serverInvalid)),
@@ -119,6 +123,7 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Account, terminal, Lands.Says(terminalElsewhere)),
         Triple(ConnectKind.Account, unknownHappy, Lands.Says(notHappyHere)),
         Triple(ConnectKind.Account, notHappy, Lands.Says(notHappyHere)),
+        Triple(ConnectKind.Account, download, Lands.Says(downloadCode)),
         Triple(ConnectKind.Account, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Account, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Account, serverMalformed, Lands.Says(serverInvalid)),

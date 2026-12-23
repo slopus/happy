@@ -4808,6 +4808,8 @@ extension RussianText {
     public var native_scanner_close: String { "Закрыть" }
     public var native_scan_notHappyTitle: String { "Это не код Happy" }
     public var native_scan_notHappy: String { "На компьютере откройте Happy, выберите Link Mobile App и отсканируйте показанный код." }
+    public var native_scan_downloadCodeTitle: String { "Happy у вас уже есть" }
+    public var native_scan_downloadCode: String { "Этот код нужен, чтобы скачать приложение. На компьютере нажмите «Показать QR-код» и отсканируйте показанный код. Если такой кнопки нет, следуйте шагам рядом с этим кодом." }
     public var native_scan_alreadyUsedTitle: String { "Код уже использован" }
     public var native_scan_alreadyUsed: String { "Этот код уже использован или истёк. Покажите новый на компьютере и отсканируйте снова." }
     public var native_scan_deviceNeedsAccountTitle: String { "Нет аккаунта для передачи" }

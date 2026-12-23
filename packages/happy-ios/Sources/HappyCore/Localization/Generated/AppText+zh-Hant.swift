@@ -4808,6 +4808,8 @@ extension TraditionalChineseText {
     public var native_scanner_close: String { "關閉" }
     public var native_scan_notHappyTitle: String { "不是 Happy 代碼" }
     public var native_scan_notHappy: String { "請在電腦上開啟 Happy 並選擇「連結行動 App」，然後掃描它顯示的代碼。" }
+    public var native_scan_downloadCodeTitle: String { "你已經有 Happy 了" }
+    public var native_scan_downloadCode: String { "此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。" }
     public var native_scan_alreadyUsedTitle: String { "代碼已使用過" }
     public var native_scan_alreadyUsed: String { "此代碼已被使用或已過期。請在電腦上顯示新的代碼，然後重新掃描。" }
     public var native_scan_deviceNeedsAccountTitle: String { "沒有可共用的帳戶" }

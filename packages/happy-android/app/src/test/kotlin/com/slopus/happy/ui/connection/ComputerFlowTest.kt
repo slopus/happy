@@ -258,6 +258,11 @@ class ComputerFlowTest {
         camera.codes += "https://example.com"
         scan()
         await("This isn't a sign-in code.")
+        // The code for downloading this app says so in an alert, and the step scans again after it.
+        camera.codes += "https://link.happy.engineering/download"
+        scan()
+        await("You already have Happy")
+        rule.onNodeWithText("OK").performClick()
         camera.codes += computer.link
         scan()
         assertCompare()

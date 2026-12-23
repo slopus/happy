@@ -4808,6 +4808,8 @@ extension CatalanText {
     public var native_scanner_close: String { "Tanca" }
     public var native_scan_notHappyTitle: String { "No és un codi de Happy" }
     public var native_scan_notHappy: String { "A l’ordinador, obre Happy, tria Link Mobile App i escaneja el codi que mostra." }
+    public var native_scan_downloadCodeTitle: String { "Ja tens Happy" }
+    public var native_scan_downloadCode: String { "Aquest codi serveix per baixar l’app. A l’ordinador, fes clic a «Mostra el QR de vinculació» i escaneja el codi que hi surt. Si no veus aquest botó, segueix els passos que hi ha al costat d’aquest codi." }
     public var native_scan_alreadyUsedTitle: String { "El codi ja s’ha fet servir" }
     public var native_scan_alreadyUsed: String { "Aquest codi ja s’ha fet servir o ha caducat. Mostra’n un de nou a l’ordinador i torna’l a escanejar." }
     public var native_scan_deviceNeedsAccountTitle: String { "No hi ha cap compte per compartir" }

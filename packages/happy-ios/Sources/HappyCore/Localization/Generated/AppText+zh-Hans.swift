@@ -4808,6 +4808,8 @@ extension SimplifiedChineseText {
     public var native_scanner_close: String { "关闭" }
     public var native_scan_notHappyTitle: String { "不是 Happy 代码" }
     public var native_scan_notHappy: String { "在电脑上打开 Happy 并选择“Link Mobile App”，然后扫描它显示的代码。" }
+    public var native_scan_downloadCodeTitle: String { "你已经有 Happy 了" }
+    public var native_scan_downloadCode: String { "此代码用于下载 App。请在电脑上点按“显示配对二维码”，然后扫描它显示的代码。如果没有看到该按钮，请按照此代码旁边的步骤操作。" }
     public var native_scan_alreadyUsedTitle: String { "代码已被使用" }
     public var native_scan_alreadyUsed: String { "此代码已被使用或已过期。请在电脑上显示新的代码并重新扫描。" }
     public var native_scan_deviceNeedsAccountTitle: String { "没有可共享的账户" }

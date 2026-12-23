@@ -4808,6 +4808,8 @@ extension PortugueseText {
     public var native_scanner_close: String { "Fechar" }
     public var native_scan_notHappyTitle: String { "Não é um código do Happy" }
     public var native_scan_notHappy: String { "No computador, abra o Happy, escolha Vincular app para celular e escaneie o código que ele mostrar." }
+    public var native_scan_downloadCodeTitle: String { "Você já tem o Happy" }
+    public var native_scan_downloadCode: String { "Este código serve para baixar o app. No computador, clique em “Mostrar QR de pareamento” e escaneie o código que aparecer. Se você não vir esse botão, siga os passos ao lado deste código." }
     public var native_scan_alreadyUsedTitle: String { "Código já usado" }
     public var native_scan_alreadyUsed: String { "Este código já foi usado ou expirou. Mostre um novo no computador e escaneie de novo." }
     public var native_scan_deviceNeedsAccountTitle: String { "Nenhuma conta para compartilhar" }

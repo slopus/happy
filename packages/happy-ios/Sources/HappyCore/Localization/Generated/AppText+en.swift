@@ -4808,6 +4808,8 @@ extension EnglishText {
     public var native_scanner_close: String { "Close" }
     public var native_scan_notHappyTitle: String { "Not a Happy code" }
     public var native_scan_notHappy: String { "On your computer, open Happy and choose Link Mobile App, then scan the code it shows." }
+    public var native_scan_downloadCodeTitle: String { "You already have Happy" }
+    public var native_scan_downloadCode: String { "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this code." }
     public var native_scan_alreadyUsedTitle: String { "Code already used" }
     public var native_scan_alreadyUsed: String { "This code was already used or has expired. Show a new one on your computer and scan it again." }
     public var native_scan_deviceNeedsAccountTitle: String { "No account to share" }

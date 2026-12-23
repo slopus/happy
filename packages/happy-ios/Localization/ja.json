@@ -2923,6 +2923,8 @@
   "native.scanner.close": "閉じる",
   "native.scan.notHappyTitle": "Happy のコードではありません",
   "native.scan.notHappy": "コンピューターで Happy を開いて「Link Mobile App」を選び、表示されるコードをスキャンしてください。",
+  "native.scan.downloadCodeTitle": "Happy はすでに入っています",
+  "native.scan.downloadCode": "これはアプリをダウンロードするためのコードです。コンピューターで「ペアリング用 QR を表示」をクリックし、表示されるコードをスキャンしてください。ボタンが見当たらない場合は、このコードの横にある手順に従ってください。",
   "native.scan.alreadyUsedTitle": "使用済みのコードです",
   "native.scan.alreadyUsed": "このコードは使用済みか、有効期限が切れています。コンピューターで新しいコードを表示して、もう一度スキャンしてください。",
   "native.scan.deviceNeedsAccountTitle": "共有できるアカウントがありません",

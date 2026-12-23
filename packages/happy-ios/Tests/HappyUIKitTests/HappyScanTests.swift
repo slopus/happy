@@ -117,6 +117,8 @@ final class HappyScanTests: XCTestCase {
 
             let garbage = try await shown("garbage", intent, context: context)
             XCTAssertEqual(garbage, "\(Strings.Scan.notHappyTitle) | \(Strings.Scan.notHappy)", "\(intent)")
+            let download = try await shown("https://link.happy.engineering/download", intent, context: context)
+            XCTAssertEqual(download, "\(Strings.Scan.downloadCodeTitle) | \(Strings.Scan.downloadCode)", "\(intent)")
         }
         await controller.signOut()
     }

@@ -4808,6 +4808,8 @@ extension JapaneseText {
     public var native_scanner_close: String { "閉じる" }
     public var native_scan_notHappyTitle: String { "Happy のコードではありません" }
     public var native_scan_notHappy: String { "コンピューターで Happy を開いて「Link Mobile App」を選び、表示されるコードをスキャンしてください。" }
+    public var native_scan_downloadCodeTitle: String { "Happy はすでに入っています" }
+    public var native_scan_downloadCode: String { "これはアプリをダウンロードするためのコードです。コンピューターで「ペアリング用 QR を表示」をクリックし、表示されるコードをスキャンしてください。ボタンが見当たらない場合は、このコードの横にある手順に従ってください。" }
     public var native_scan_alreadyUsedTitle: String { "使用済みのコードです" }
     public var native_scan_alreadyUsed: String { "このコードは使用済みか、有効期限が切れています。コンピューターで新しいコードを表示して、もう一度スキャンしてください。" }
     public var native_scan_deviceNeedsAccountTitle: String { "共有できるアカウントがありません" }
