@@ -523,13 +523,17 @@ public struct MarkdownLayout: Equatable, Sendable {
     }
 
     /// RenderTableBlock's column widths: the longest cell's character count
-    /// at 8.5 pt a character plus padding, clamped to 80…360.
-    public static func columnWidths(lengths: [[Int]]) -> [CGFloat] {
+    /// at 8.5 pt a character plus padding, clamped to 80…360. The estimate
+    /// knows no font, so a bold or large word may need more: `words`, each
+    /// column's widest unbreakable word as drawn, widens it to keep the
+    /// word on one line, up to the same 360.
+    public static func columnWidths(lengths: [[Int]], words: [CGFloat] = []) -> [CGFloat] {
         let columns = lengths.first?.count ?? 0
         return (0..<columns).map { column in
             let longest = lengths.map { column < $0.count ? $0[column] : 0 }.max() ?? 0
             let estimate = CGFloat(longest) * Metrics.tableCharWidth + 2 * Metrics.tableCellPaddingH
-            return min(Metrics.tableMaxColumn, max(Metrics.tableMinColumn, estimate))
+            let word = column < words.count && words[column] > 0 ? words[column].rounded(.up) + 2 * Metrics.tableCellPaddingH + Metrics.tableBorder : 0
+            return min(Metrics.tableMaxColumn, max(Metrics.tableMinColumn, estimate, word))
         }
     }
 

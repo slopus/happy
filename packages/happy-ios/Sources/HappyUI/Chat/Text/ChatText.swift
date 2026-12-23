@@ -472,6 +472,22 @@ final class MeasuredText {
         Measurable { [self] width in CGSize(width: layout(width: width).trailingWidth, height: 0) }
     }
 
+    /// Its widest piece no line can break inside (a word, without the
+    /// spaces after it), on one line.
+    var widestWord: CGFloat {
+        let text = string.string as NSString
+        guard text.length > 0 else { return 0 }
+        let tokens = CFStringTokenizerCreate(nil, text as CFString, CFRange(location: 0, length: text.length), kCFStringTokenizerUnitLineBreak, nil)
+        var widest: CGFloat = 0
+        while !CFStringTokenizerAdvanceToNextToken(tokens).isEmpty {
+            let token = CFStringTokenizerGetCurrentTokenRange(tokens)
+            var range = NSRange(location: token.location, length: token.length)
+            while range.length > 0, let last = Unicode.Scalar(text.character(at: NSMaxRange(range) - 1)), CharacterSet.whitespacesAndNewlines.contains(last) { range.length -= 1 }
+            if range.length > 0 { widest = max(widest, string.attributedSubstring(from: range).size().width) }
+        }
+        return widest
+    }
+
     /// How far its last line's glyphs are raised off the line's foot: the
     /// `baselineOffset` a style with a line height sets.
     var lift: CGFloat {
