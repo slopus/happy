@@ -5594,6 +5594,33 @@ extension TraditionalChineseText {
     public var native_vaults_selected: String { "已選取" }
     public var native_vaults_settingsLoading: String { "正在讀取設定…" }
     public var native_vaults_saveFailed: String { "無法儲存設定。" }
+    public var native_clientTools_question_getCurrentView: String { "告訴智慧代理你螢幕上的內容？" }
+    public var native_clientTools_question_openLink: String { "開啟此連結？" }
+    public var native_clientTools_question_switchTab: String { "切換到此版塊？" }
+    public var native_clientTools_question_createDraft: String { "將此草稿放入輸入框？" }
+    public var native_clientTools_question_openWebPage: String { "開啟此網頁？" }
+    public var native_clientTools_title_getCurrentView: String { "查看螢幕內容" }
+    public var native_clientTools_title_openLink: String { "開啟連結" }
+    public var native_clientTools_title_switchTab: String { "切換版塊" }
+    public var native_clientTools_title_createDraft: String { "撰寫草稿" }
+    public var native_clientTools_title_openWebPage: String { "開啟網頁" }
+    public var native_clientTools_conversation: String { "對話" }
+    public var native_clientTools_address: String { "地址" }
+    public var native_clientTools_link: String { "連結" }
+    public var native_clientTools_section: String { "版塊" }
+    public var native_clientTools_draftFor: String { "草稿對象" }
+    public var native_clientTools_text: String { "文字" }
+    public var native_clientTools_newTask: String { "新任務" }
+    public var native_clientTools_unknownConversation: String { "未知對話" }
+    public var native_clientTools_unattended: String { "這不是由你啟動的。「一律允許」僅適用於你自己啟動的工作。" }
+    public var native_clientTools_allowOnce: String { "允許一次" }
+    public var native_clientTools_alwaysAllow: String { "一律允許" }
+    public var native_clientTools_dontAllow: String { "不允許" }
+    public var native_clientTools_settings_title: String { "智慧代理操作" }
+    public var native_clientTools_settings_footer: String { "智慧代理在此 App 中無需詢問即可執行的操作，僅限此伺服器上由你自己啟動的工作。" }
+    public var native_clientTools_settings_empty: String { "尚無項目。你選擇「一律允許」的操作會顯示在這裡。" }
+    public var native_clientTools_settings_revoke: String { "每次詢問" }
+    public var native_clientTools_settings_revokeQuestion: String { "恢復為每次詢問？" }
     public var native_viewers_title: String { "檢視者" }
     public var native_viewers_someone: String { "某人" }
     public func native_viewers_badge(minutes: Int) -> String {

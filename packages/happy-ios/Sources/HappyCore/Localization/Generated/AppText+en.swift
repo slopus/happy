@@ -5594,6 +5594,33 @@ extension EnglishText {
     public var native_vaults_selected: String { "Selected" }
     public var native_vaults_settingsLoading: String { "Reading the settings…" }
     public var native_vaults_saveFailed: String { "The settings couldn’t be saved." }
+    public var native_clientTools_question_getCurrentView: String { "Tell the agent what’s on your screen?" }
+    public var native_clientTools_question_openLink: String { "Open this link?" }
+    public var native_clientTools_question_switchTab: String { "Switch to this section?" }
+    public var native_clientTools_question_createDraft: String { "Put this draft in the composer?" }
+    public var native_clientTools_question_openWebPage: String { "Open this web page?" }
+    public var native_clientTools_title_getCurrentView: String { "See what’s on screen" }
+    public var native_clientTools_title_openLink: String { "Open links" }
+    public var native_clientTools_title_switchTab: String { "Switch sections" }
+    public var native_clientTools_title_createDraft: String { "Write drafts" }
+    public var native_clientTools_title_openWebPage: String { "Open web pages" }
+    public var native_clientTools_conversation: String { "Conversation" }
+    public var native_clientTools_address: String { "Address" }
+    public var native_clientTools_link: String { "Link" }
+    public var native_clientTools_section: String { "Section" }
+    public var native_clientTools_draftFor: String { "Draft for" }
+    public var native_clientTools_text: String { "Text" }
+    public var native_clientTools_newTask: String { "New task" }
+    public var native_clientTools_unknownConversation: String { "Unknown conversation" }
+    public var native_clientTools_unattended: String { "You didn’t start this. “Always allow” covers only what you start yourself." }
+    public var native_clientTools_allowOnce: String { "Allow once" }
+    public var native_clientTools_alwaysAllow: String { "Always allow" }
+    public var native_clientTools_dontAllow: String { "Don’t allow" }
+    public var native_clientTools_settings_title: String { "Agent actions" }
+    public var native_clientTools_settings_footer: String { "What agents may do in this app without asking, on this server and only in work you start yourself." }
+    public var native_clientTools_settings_empty: String { "Nothing yet. When you choose “Always allow” for an action, it appears here." }
+    public var native_clientTools_settings_revoke: String { "Ask every time" }
+    public var native_clientTools_settings_revokeQuestion: String { "Ask every time again?" }
     public var native_viewers_title: String { "Viewers" }
     public var native_viewers_someone: String { "Someone" }
     public func native_viewers_badge(minutes: Int) -> String {
