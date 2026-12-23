@@ -92,6 +92,22 @@ class ShareUiFixturesActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+    /** A fixture-drawn menu that is open until its Share is picked. */
+    private var fixtureMenu by androidx.compose.runtime.mutableStateOf(true)
+
+    /**
+     * Its Share: a tap in a menu's popup never reaches [dispatchTouchEvent], so the Share menu
+     * drops down where the fixture menu was, as the press that opened a real one leaves it.
+     */
+    private fun shareFrom(sheet: ShareSheet?, xDp: Float, yDp: Float, shareable: Shareable) {
+        val density = resources.displayMetrics.density
+        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, xDp * density, yDp * density, 0)
+        ShareTouches.touched(down)
+        down.recycle()
+        fixtureMenu = false
+        sheet?.open(shareable)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -171,10 +187,10 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 VaultList(folder = true)
                 // The entry's own menu, as its More or a long press opens it.
                 Box(Modifier.fillMaxSize().padding(top = 150.dp, end = 16.dp), contentAlignment = Alignment.TopEnd) {
-                    Box { HappyDropdownMenu(true, onDismissRequest = {}) {
+                    Box { HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, resources.displayMetrics.widthPixels / resources.displayMetrics.density - 220f, 150f, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
                         HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })
@@ -185,9 +201,9 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 Box {
                     androidx.compose.material3.IconButton(onClick = {}) { com.slopus.happy.ui.components.Icon(Ionicon.EllipsisHorizontal, 24.dp, HappyTheme.colors.text) }
                     // The document's More, open: as the artifact menu lists it.
-                    HappyDropdownMenu(true, onDismissRequest = {}) {
+                    HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.Reference(HappyReferenceKind.Artifact, "roadmaproadmaproadmap000"), "Roadmap")) })
+                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, resources.displayMetrics.widthPixels / resources.displayMetrics.density - 220f, 90f, Shareable(HappyLink.Reference(HappyReferenceKind.Artifact, "roadmaproadmaproadmap000"), "Roadmap")) })
                         HappyMenuItem(stringResource(R.string.artifact_history), onClick = {})
                     }
                 }
@@ -203,11 +219,11 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
                 Box(Modifier.fillMaxSize().padding(top = if (case == "14-entry-photo") 330.dp else 570.dp, start = 60.dp)) {
                     Box {
-                        HappyDropdownMenu(true, onDismissRequest = {}) {
+                        HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                             HappyMenuItem(stringResource(R.string.messaging_reply), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
                             HappyMenuItem(stringResource(R.string.messaging_forward), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowRedoOutline) })
                             val sheet = LocalShareSheet.current
-                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, 60f, if (case == "14-entry-photo") 330f else 570f, Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
                             HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
                             HappyMenuItem(stringResource(if (case == "14-entry-photo") R.string.media_export_save_gallery else R.string.media_export_save_downloads), onClick = {}, leading = { MenuGlyph(Ionicon.ImageOutline) })
                         }
