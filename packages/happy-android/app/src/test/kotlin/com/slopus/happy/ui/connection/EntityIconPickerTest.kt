@@ -145,7 +145,8 @@ class EntityIconPickerTest {
     @Test fun shot2Light() = shot(dark = false)
     @Test fun shot3PicturesOnly() {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
-        show(EntityIcon("/v0/bots/b1/avatar", null), builtIn = false)
+        // A bot wearing a built-in icon (`capabilities.entityPictures`): the same picker as a task's.
+        show(EntityIcon("/v0/bots/b1/avatar", null, EntityIconLook.Catalog("star", "#9334e6")))
         settle()
         save(dir, "entity-icon-picker-bot-light")
     }

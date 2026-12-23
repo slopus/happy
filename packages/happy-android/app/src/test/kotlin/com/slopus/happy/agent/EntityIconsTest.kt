@@ -26,7 +26,7 @@ class EntityIconsTest {
 
     @Test fun aPictureFromBeforeKindsIsAPicture() {
         assertEquals(EntityIcon("/v0/bots/b1/avatar", "h"), EntityIcon.bot(bot(buildJsonObject { put("thumbhash", "h") })))
-        assertEquals(EntityIcon("/v0/bots/b1/avatar", "h"), EntityIcon.bot(bot(buildJsonObject { put("kind", "image"); put("thumbhash", "h"); put("source", "upload") }))))
+        assertEquals(EntityIcon("/v0/bots/b1/avatar", "h"), EntityIcon.bot(bot(buildJsonObject { put("kind", "image"); put("thumbhash", "h"); put("source", "upload") })))
         assertNull(EntityIcon.bot(bot(null)))
     }
 

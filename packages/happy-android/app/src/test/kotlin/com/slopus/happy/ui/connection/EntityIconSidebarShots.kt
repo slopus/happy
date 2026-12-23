@@ -103,6 +103,8 @@ class EntityIconSidebarShots {
             EntityIcon.channelPath("c3") to photo(),
             EntityIcon.spacePath("s1") to icon("calendar", 0x9334e6),
             EntityIcon.taskPath("t5") to icon("brain", 0x12858a),
+            EntityIcon.botPath("b1") to icon("star", 0xd01884),
+            EntityIcon.botPath("b2") to photo(),
         )
         val looks = mapOf("t1" to EntityIconLook.Catalog("rocket", "#1a73e8"), "t2" to EntityIconLook.Catalog("bug", "#d93025"), "t3" to EntityIconLook.Catalog("chart", "#188038"), "t5" to EntityIconLook.Custom("#12858a"))
         val pictures = AgentPictures("c1") { path -> if (loading) kotlinx.coroutines.awaitCancellation() else pics.getValue(path.substringBefore('?')).bytes }
@@ -119,12 +121,25 @@ class EntityIconSidebarShots {
             AgentFeedRow.Channel("c3", "design", icon = EntityIcon(EntityIcon.channelPath("c3"), pics.getValue(EntityIcon.channelPath("c3")).hash)),
         )
         val space = AgentFeedRow.OpenSpace("s1", "Team calendar", false, EntityIcon(EntityIcon.spacePath("s1"), pics.getValue(EntityIcon.spacePath("s1")).hash, EntityIconLook.Catalog("calendar", "#9334e6")))
+        // Bots as the feed reads them (`capabilities.entityPictures`): a built-in icon, and a picture from before kinds.
+        fun bot(id: String, title: String, avatar: kotlinx.serialization.json.JsonObject): AgentFeedRow.Conversation {
+            val icon = EntityIcon.bot(kotlinx.serialization.json.buildJsonObject { put("id", kotlinx.serialization.json.JsonPrimitive(id)); put("avatar", avatar) })!!
+                .let { it.copy(thumbhash = pics.getValue(it.path).hash) }
+            return AgentFeedRow.Conversation(agentId = "a-$id", title = title, kind = ConversationKind.Bot, depth = 0, picture = icon.path, thumbhash = icon.thumbhash, seed = id, botId = id, icon = icon)
+        }
+        val bots = listOf(
+            bot("b1", "Release bot (icon)", kotlinx.serialization.json.buildJsonObject {
+                put("kind", kotlinx.serialization.json.JsonPrimitive("icon")); put("source", kotlinx.serialization.json.JsonPrimitive("catalog"))
+                put("name", kotlinx.serialization.json.JsonPrimitive("star")); put("color", kotlinx.serialization.json.JsonPrimitive("#d01884"))
+            }),
+            bot("b2", "Research bot (picture)", kotlinx.serialization.json.JsonObject(emptyMap())),
+        )
         fun rows(list: List<AgentFeedRow>) = list.mapIndexed { i, r -> AgentHomeItem.Row(r, i == 0, i == list.lastIndex) }
         rule.setHappyContent(dark) {
             CompositionLocalProvider(LocalAgentPictures provides pictures) {
                 Column(Modifier.fillMaxSize().background(HappyTheme.colors.grouped.background)) {
                     LazyColumn(Modifier.weight(1f)) {
-                        agentHomeRows(rows(tasks) + listOf(AgentHomeItem.Gap(com.slopus.happy.agent.AgentFeedSection.Channels, first = false)) + rows(channels), false, {}, {}, {})
+                        agentHomeRows(rows(bots) + listOf(AgentHomeItem.Gap(com.slopus.happy.agent.AgentFeedSection.Tasks, first = false)) + rows(tasks) + listOf(AgentHomeItem.Gap(com.slopus.happy.agent.AgentFeedSection.Channels, first = false)) + rows(channels), false, {}, {}, {})
                     }
                     // Pinned tiles' avatars (44, radius 10) beside a # tile and one without an icon, a Space's mark (30), the page header (88, radius 19).
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +148,8 @@ class EntityIconSidebarShots {
                         com.slopus.happy.ui.messaging.MarkTile(size = HomeLayoutSpec.avatar) { ink -> Text("#", style = com.slopus.happy.ui.messaging.MessagingHomeSpec.markGlyph, color = ink) }
                         ConversationMark(plain, HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
                         Box(Modifier.size(AgentHomeSpec.mark)) { PlaceMark(space) }
-                        ConversationMark(tasks[0], com.slopus.happy.ui.components.ProfileHeaderSpec.mark, com.slopus.happy.ui.conversation.AgentPageSpec.markRadius)
+                        ConversationMark(bots[0], HomeLayoutSpec.avatar, HomeLayoutSpec.avatarRadius)
+                        ConversationMark(bots[0], com.slopus.happy.ui.components.ProfileHeaderSpec.mark, com.slopus.happy.ui.conversation.AgentPageSpec.markRadius)
                     }
                     Text(if (loading) "Loading: placeholders only" else "", color = HappyTheme.colors.textSecondary, modifier = Modifier.padding(start = 16.dp, bottom = 16.dp))
                 }
