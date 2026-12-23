@@ -88,10 +88,10 @@ class EntityIconPickerTest {
         assertDp("inset", EntityIconPickerSpec.inset, first.left)
         val swatch = rule.node(EntityIconPickerTags.color(0)).bounds
         assertDp("swatch", EntityIconPickerSpec.swatch + EntityIconPickerSpec.ring * 3, swatch.right - swatch.left)
-        // Title row, then Upload image across the column, the colours, the icons.
+        // Title row, then Upload image (the row's first half), the colours, the icons.
         val upload = rule.node(EntityIconPickerTags.UPLOAD).bounds
         assertDp("upload left", EntityIconPickerSpec.inset, upload.left)
-        assertDp("upload right", PHONE_WIDTH.dp - EntityIconPickerSpec.inset, upload.right)
+        assertDp("upload right", (PHONE_WIDTH.dp - EntityIconPickerSpec.buttonGap) / 2, upload.right)
         assertTrue("upload under the title", upload.top >= rule.node(EntityIconPickerTags.PREVIEW).bounds.bottom)
         assertTrue("colours under upload", swatch.top > upload.bottom)
         assertTrue("icons under the colours", first.top > swatch.bottom)
