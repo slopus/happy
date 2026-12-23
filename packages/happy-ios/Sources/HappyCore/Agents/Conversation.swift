@@ -265,7 +265,13 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// acts for, by user ID. Drawn as Happy's, "for" them.
     public var agentOwner: String? { didSet { revision = 0 } }
     /// The message it answers, quoted over it; a tap goes there.
-    public var replyTo: ReplyQuote? { didSet { revision = 0 } }
+    // A quote can carry a full Media value. Keep it off the stack when a
+    // background transcript rebuild compares and stamps many ChatItems.
+    private var quoted: Boxed<ReplyQuote>?
+    public var replyTo: ReplyQuote? {
+        get { quoted?.value }
+        set { quoted = newValue.map(Boxed.value); revision = 0 }
+    }
     /// How its turn ended, said at the foot of its bubble: the planner's
     /// (Always use bubbles), in place of the turn's own row for it.
     public var ended: TurnEnd? { didSet { revision = 0 } }
@@ -331,7 +337,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
             && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished && lhs.canAnswerWhileWorking == rhs.canAnswerWhileWorking
-            && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
+            && lhs.agentOwner == rhs.agentOwner && lhs.quoted == rhs.quoted && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
 
     /// Stamps unique across the app, so items of two conversations are never
