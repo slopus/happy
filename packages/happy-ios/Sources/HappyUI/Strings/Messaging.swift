@@ -198,7 +198,7 @@ extension Strings {
             return L.native_messaging_forwardedFromIn(name: name, channel: channel)
         }
 
-        static var forwardTo: String { L.native_messaging_forwardTo }
+        static var forwardMessage: String { L.native_messaging_forwardMessage }
         static func forwardingFrom(_ name: String) -> String { L.native_messaging_forwardingFrom(name: name) }
         static var cancelForward: String { L.native_messaging_cancelForward }
         static var messageDeleted: String { L.native_messaging_messageDeleted }

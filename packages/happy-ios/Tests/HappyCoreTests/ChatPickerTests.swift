@@ -111,8 +111,8 @@ final class ChatPickerTests: XCTestCase {
     func testASearchFindsHiddenChatsTheOneItIsInAndPeopleWithoutADM() {
         let team = ["olga": "Olga Petrova", "ollie": "Ollie Ash", "steve": "Steve"].map { TeamUser(id: $0.key, name: $0.value) }
         let picker = ChatPicker.make(home: home([], arranged: nil), messaging: state([channel("holiday", hidden: true), channel("olympics"), dm("d", with: ["olga"])]), teammates: team, agents: false)
-        XCTAssertEqual(picker.sections(excluding: .channel("olympics")).flatMap(\.chats).map(\.title), ["Olga Petrova"])
-        let found = picker.sections(query: "ol", excluding: .channel("olympics"))
+        XCTAssertEqual(Set(picker.sections().flatMap(\.chats).map(\.title)), ["Olga Petrova", "olympics"])
+        let found = picker.sections(query: "ol")
         XCTAssertEqual(found.map(\.title), [nil, .people])
         XCTAssertEqual(Set(found[0].chats.map(\.title)), ["olympics", "Olga Petrova", "holiday"])
         XCTAssertEqual(found[0].chats.last?.title, "holiday", "best match first")

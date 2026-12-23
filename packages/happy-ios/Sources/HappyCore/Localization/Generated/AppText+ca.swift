@@ -6611,7 +6611,7 @@ extension CatalanText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Reenviat de \(name) a #\(channel)"
     }
-    public var native_messaging_forwardTo: String { "Reenvia a…" }
+    public var native_messaging_forwardMessage: String { "Reenvia el missatge" }
     public var native_messaging_searchChats: String { "Cerca xats" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "Reenviant de \(name)"

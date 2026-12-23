@@ -1373,7 +1373,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                 guard let self else { return }
                 // Only a public channel is previewed.
                 let isPublic = joined.map { $0.channel.kind == .channel && $0.channel.visibility == .public } ?? true
-                Forwarding.start(MessageForward(message, isPublic: isPublic), session: session, from: self)
+                let url = CopyLinkItem.link(.message(.init(conversation: .channel(channelId), messageId: message.id)), in: session)
+                ShareSending.forward(MessageForward(message, isPublic: isPublic), link: url, session: session, from: self)
             } : nil
         // The pack of a sticker anybody may look at.
         let pack = stickerPackItem(message.attachments.lazy.compactMap { $0.isSticker ? $0.sticker?.packId : nil }.first, session: session)

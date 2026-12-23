@@ -4527,7 +4527,7 @@
   "native.messaging.inReplyTo": "Als Antwort an ${name}: ${words}",
   "native.messaging.forwardedFrom": "Weitergeleitet von ${name}",
   "native.messaging.forwardedFromIn": "Weitergeleitet von ${name} in #${channel}",
-  "native.messaging.forwardTo": "Weiterleiten an …",
+  "native.messaging.forwardMessage": "Nachricht weiterleiten",
   "native.messaging.searchChats": "Chats suchen",
   "native.messaging.forwardingFrom": "Weiterleiten von ${name}",
   "native.messaging.cancelForward": "Weiterleiten abbrechen",

@@ -4607,7 +4607,7 @@
   "native.messaging.inReplyTo": "In risposta a ${name}: ${words}",
   "native.messaging.forwardedFrom": "Inoltrato da ${name}",
   "native.messaging.forwardedFromIn": "Inoltrato da ${name} in #${channel}",
-  "native.messaging.forwardTo": "Inoltra a…",
+  "native.messaging.forwardMessage": "Inoltra messaggio",
   "native.messaging.searchChats": "Cerca chat",
   "native.messaging.forwardingFrom": "Inoltro da ${name}",
   "native.messaging.cancelForward": "Annulla inoltro",

@@ -4606,7 +4606,7 @@
   "native.messaging.inReplyTo": "En resposta a ${name}: ${words}",
   "native.messaging.forwardedFrom": "Reenviat de ${name}",
   "native.messaging.forwardedFromIn": "Reenviat de ${name} a #${channel}",
-  "native.messaging.forwardTo": "Reenvia a…",
+  "native.messaging.forwardMessage": "Reenvia el missatge",
   "native.messaging.searchChats": "Cerca xats",
   "native.messaging.forwardingFrom": "Reenviant de ${name}",
   "native.messaging.cancelForward": "Cancel·la el reenviament",

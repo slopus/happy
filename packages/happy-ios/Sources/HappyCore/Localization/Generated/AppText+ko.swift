@@ -6611,7 +6611,7 @@ extension KoreanText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "#\(channel)의 \(name)에게서 전달됨"
     }
-    public var native_messaging_forwardTo: String { "전달 대상…" }
+    public var native_messaging_forwardMessage: String { "메시지 전달" }
     public var native_messaging_searchChats: String { "채팅 검색" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "\(name) 님의 메시지 전달"
