@@ -268,7 +268,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     /// A glyph's tile, by what the row opens (`RowView.tint`), with a key to tell them apart.
     private static func tint(_ row: Row) -> (key: String, ink: ColorToken, fill: ColorToken)? {
         guard let tint = RowView.tint(row) else { return nil }
-        let icon = if case .icon(_, let color) = row.mark { "|" + color } else { "" }
+        let icon = if case .icon(_, let face) = row.mark { "|" + (face.color ?? "") + "|" + (face.darkColor ?? "") } else { "" }
         return ("\(row.targetKind ?? "")|\(row.surfaceType ?? "")" + icon, tint.ink, tint.fill)
     }
 
@@ -314,10 +314,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             picture.contentMode = .scaleAspectFill
             picture.layer.cornerRadius = radius
             placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
-        case .icon(let path, _):
+        case .icon(let path, let face):
             // On its tinted tile, two thirds of it (`layoutSubviews`).
             picture.isHidden = false
-            markPicture.loadIcon(path, points: Metrics.mark, scale: traitCollection.displayScale, images: item.owner?.images, into: picture)
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: item.owner?.images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false

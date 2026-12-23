@@ -176,9 +176,10 @@ final class BotSettingsViewController: UIViewController, UITextFieldDelegate, UI
         let pictures = EntityIconActions.pictures(session)
         let worn = avatar.mark
         icons.choose(.init(target: .bot(botId), name: bot.name, renamable: true, mark: worn,
-                           icon: pictures ? bot.avatar?.builtIn : nil, removable: bot.avatar != nil,
+                           pick: pictures ? bot.avatar?.pick : nil, removable: bot.avatar != nil,
                            customColor: pictures && bot.avatar?.isCustomIcon == true ? bot.avatar?.iconColor : nil,
-                           icons: pictures && EntityIconActions.icons(session)))
+                           icons: pictures && EntityIconActions.icons(session),
+                           art: pictures && EntityIconActions.art(session), emoji: pictures && EntityIconActions.emoji(session)))
     }
 
     /// The bot again after the picker changed it: its face, and its version

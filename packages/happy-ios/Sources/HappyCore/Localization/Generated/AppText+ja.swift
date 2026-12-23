@@ -6513,6 +6513,18 @@ extension JapaneseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "「\(name)」の名前を変更できませんでした。"
     }
+    public var native_entityIcons_tabArt: String { "カラー" }
+    public var native_entityIcons_tabEmoji: String { "絵文字" }
+    public var native_entityIcons_searchEmoji: String { "絵文字を検索" }
+    public var native_entityIcons_category_smileys: String { "スマイリー" }
+    public var native_entityIcons_category_people: String { "人" }
+    public var native_entityIcons_category_animals: String { "動物と自然" }
+    public var native_entityIcons_category_food: String { "食べ物と飲み物" }
+    public var native_entityIcons_category_travel: String { "旅行と場所" }
+    public var native_entityIcons_category_activities: String { "アクティビティ" }
+    public var native_entityIcons_category_objects: String { "オブジェクト" }
+    public var native_entityIcons_category_symbols: String { "記号" }
+    public var native_entityIcons_category_flags: String { "旗" }
     public var native_handbook_title: String { "ハンドブック" }
     public var native_handbook_search: String { "ハンドブックを検索" }
     public var native_handbook_private: String { "プライベート" }

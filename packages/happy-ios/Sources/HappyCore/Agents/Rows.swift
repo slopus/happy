@@ -93,10 +93,10 @@ public struct Row: Equatable, Sendable, Identifiable {
         case image(path: String, thumbhash: String?)
         /// An icon (`capabilities.entityIcons`), a catalog one or a custom
         /// one, read from `path` as the server renders it (its margin baked
-        /// in), drawn over the whole of a tile tinted with its own `color`
-        /// (`#rrggbb`), as a glyph's tile is. The tile is its placeholder;
-        /// it has no thumbhash.
-        case icon(path: String, color: String)
+        /// in), drawn over the whole of a tile tinted with its own colour
+        /// (`face`), as a glyph's tile is; art and an emoji the same, on a
+        /// neutral tile. The tile is its placeholder; it has no thumbhash.
+        case icon(path: String, face: EntityFace)
 
         /// A built-in icon, drawn inset on its tinted tile.
         public var isIcon: Bool { if case .icon = self { true } else { false } }
@@ -177,6 +177,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// The colour of the custom icon it wears, if it does: the picker
     /// re-tints it.
     public var customIconColor: String?
+    /// What the picker starts from: the catalog icon, art or emoji it wears.
+    public var avatarPick: EntityPick?
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false
@@ -471,7 +473,7 @@ public enum Rows {
     static func mark(_ space: AgentWire.Space, places: Places) -> Row.Mark {
         if places.isHappy(space), places.bot(space.target.id)?.avatar == nil { return .happy }
         // A bot in an icon of its own: its tinted tile, wherever it is drawn.
-        if space.target.kind == "bot", let bot = places.bot(space.target.id), bot.avatar?.iconColor != nil,
+        if space.target.kind == "bot", let bot = places.bot(space.target.id), bot.avatar?.face != nil,
            let icon = AgentWire.Avatar.icon(bot.avatar, path: EntityIconTarget.bot(bot.id).path) { return icon }
         switch space.icon {
         case .seedling?: return .seedling(seed: space.id)

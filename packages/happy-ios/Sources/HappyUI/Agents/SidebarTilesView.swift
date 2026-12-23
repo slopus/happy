@@ -316,13 +316,13 @@ final class SidebarTileView: UIView {
             picture.image = Glyphs.image(name, size: glyphTile.isHidden ? Metrics.glyph : GroupedSidebarMetrics.tileGlyph)
         case .placeholder(let seed):
             placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
-        case .icon(let path, let color):
-            // On its tinted tile, two thirds of it (`layoutSubviews`).
+        case .icon(let path, let face):
+            // On its tinted tile (`layoutSubviews`).
             glyphTile.isHidden = false
-            glyphTile.backgroundColor = UIColor(MarkTint.icon(color))
+            glyphTile.backgroundColor = UIColor(MarkTint.tile(face))
             picture.contentMode = .scaleAspectFit
             picture.layer.cornerRadius = 0
-            markPicture.loadIcon(path, points: side, scale: traitCollection.displayScale, images: images, into: picture)
+            markPicture.loadIcon(path, face: face, points: side, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             markPicture.load(path, thumbhash: thumbhash, pixels: Int(side * 3), images: images, into: picture)
         }

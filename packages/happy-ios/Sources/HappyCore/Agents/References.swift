@@ -158,6 +158,10 @@ public struct References: Equatable, Sendable {
     /// Whether bots wear icons too and a Space is renamed
     /// (`capabilities.entityPictures`).
     public var servesEntityPictures = false
+    /// Whether it has colour art and emoji to set
+    /// (`capabilities.entityArt`, `capabilities.entityEmoji`).
+    public var servesEntityArt = false
+    public var servesEntityEmoji = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

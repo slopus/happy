@@ -6513,6 +6513,18 @@ extension CatalanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No s’ha pogut canviar el nom de «\(name)»."
     }
+    public var native_entityIcons_tabArt: String { "Color" }
+    public var native_entityIcons_tabEmoji: String { "Emoji" }
+    public var native_entityIcons_searchEmoji: String { "Cerca emojis" }
+    public var native_entityIcons_category_smileys: String { "Cares" }
+    public var native_entityIcons_category_people: String { "Persones" }
+    public var native_entityIcons_category_animals: String { "Animals i natura" }
+    public var native_entityIcons_category_food: String { "Menjar i beure" }
+    public var native_entityIcons_category_travel: String { "Viatges i llocs" }
+    public var native_entityIcons_category_activities: String { "Activitats" }
+    public var native_entityIcons_category_objects: String { "Objectes" }
+    public var native_entityIcons_category_symbols: String { "Símbols" }
+    public var native_entityIcons_category_flags: String { "Banderes" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Cerca al manual" }
     public var native_handbook_private: String { "Privat" }

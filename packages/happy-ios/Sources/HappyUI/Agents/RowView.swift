@@ -191,10 +191,10 @@ final class RowView: UIView {
             picture.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             picture.layer.cornerCurve = .continuous
             placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
-        case .icon(let path, _):
-            // On its tinted tile, two thirds of it (`layoutSubviews`).
+        case .icon(let path, let face):
+            // On its tinted tile (`layoutSubviews`).
             picture.isHidden = false
-            markPicture.loadIcon(path, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false

@@ -96,6 +96,7 @@ public enum SidebarRows {
                 row.ownIcon = owner?.avatar?.isOwn == true
                 row.builtInIcon = owner?.avatar?.builtIn
                 row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
+                row.avatarPick = owner?.avatar?.pick
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
@@ -348,7 +349,7 @@ public enum SidebarRows {
         if kind == "bot", let avatar = owner.avatar {
             let path = EntityIconTarget.bot(owner.id).path
             // An icon on its tinted tile; any other picture, an older one's too, as a picture.
-            if avatar.iconColor != nil, let icon = AgentWire.Avatar.icon(avatar, path: path) { return icon }
+            if avatar.face != nil, let icon = AgentWire.Avatar.icon(avatar, path: path) { return icon }
             return .image(path: path, thumbhash: avatar.thumbhash)
         }
         if kind == "task", let icon = AgentWire.Avatar.icon(owner.avatar, path: EntityIconTarget.task(owner.id).path) { return icon }

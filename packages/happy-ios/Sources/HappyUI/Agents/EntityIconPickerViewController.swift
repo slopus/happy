@@ -4,14 +4,16 @@ import HappyDrawing
 import HappyLayout
 import UIKit
 
-/// Change Icon…'s sheet for a task, a Space or a channel, as desktop's
-/// picker has it: the title beside the icon as it stands, Upload image
-/// under it, then the server's colours and icons
-/// (`GET /v0/entity-icons`). The server renders every icon; a tile is its
-/// picture in the colour chosen, read again when the colour changes. Done sets what changed and closes once the
-/// server took it; the rows follow its answer and events, never this sheet.
+/// Edit's sheet for a task, a Space, a channel or a bot, as desktop's
+/// picker has it: the title beside its face as it stands, Upload image under
+/// it, then the server's faces (`GET /v0/entity-icons`) in tabs: Icons in a
+/// colour, its colour art, and emoji to search. The server renders every
+/// face; a tile is its picture, read again when the colour or the
+/// appearance changes (dark mode has its own tones). Done sets what changed
+/// and closes once the server took it; the rows follow its answer and
+/// events, never this sheet.
 @MainActor
-final class EntityIconPickerViewController: UIViewController, UITextFieldDelegate {
+final class EntityIconPickerViewController: UIViewController, UITextFieldDelegate, UICollectionViewDataSource, UICollectionViewDelegate {
     struct Subject {
         var target: EntityIconTarget
         /// Its name as the person reads it, and as the field edits it.
@@ -21,9 +23,9 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var renamable: Bool
         /// What it wears now, drawn until another is picked.
         var mark: Row.Mark?
-        /// The catalog icon it wears, if it does: picked at the start.
-        var icon: EntityIcon?
-        /// Whether it has an icon of its own to remove.
+        /// The catalog icon, art or emoji it wears, if it does: picked at the start.
+        var pick: EntityPick?
+        /// Whether it has a face of its own to remove.
         var removable: Bool
         /// The colour of the custom icon it wears, if it does: chosen at
         /// the start, and a colour chosen re-tints it.
@@ -34,14 +36,26 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var icons = false
         /// A Space's version, which its rename names (`If-Match`).
         var version: String? = nil
+        /// Whether the server has colour art and emoji for it
+        /// (`capabilities.entityArt`, `.entityEmoji`), where it has icons.
+        var art = false
+        var emoji = false
     }
 
-    /// What Done asks for: a new name, and a catalog icon or the custom
+    /// What Done asks for: a new name, and a face to set or the custom
     /// icon it wears in a new colour.
     struct Change {
         var name: String?
-        var icon: EntityIcon?
+        var pick: EntityPick?
         var retint: String?
+    }
+
+    enum Tab: Equatable { case icons, art, emoji }
+
+    /// A run of tiles under its label: the icons, the art, or an emoji category.
+    private struct GridSection {
+        var title: String?
+        var picks: [EntityPick]
     }
 
     private let subject: Subject
@@ -51,20 +65,27 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     private let upload: () -> Void
     private let remove: () async -> Bool
 
-    private var icons: [String] = []
-    private var colors: [String] = []
-    private var picked: String?
+    private var served = EntityIconCatalog(icons: [], colors: [])
+    private var tabs: [Tab] = []
+    private var shownTab: Tab = .icons
+    /// The tile picked: an icon by name (drawn in `color`), art or an emoji.
+    private var picked: EntityPick?
     private var color = ""
+    private var query = ""
+    private var sections: [GridSection] = []
     private var busy = false
 
-    private let scroll = UIScrollView()
+    private let grid = PickerGridLayout()
+    private lazy var list = UICollectionView(frame: .zero, collectionViewLayout: grid)
     private let preview = UIImageView()
     private let previewPicture = MarkPicture()
     private let field = UITextField()
     private let colorLabel = UILabel()
-    private let gridLabel = UILabel()
+    /// Measures a section label's height.
+    private let measure = UILabel()
     private var swatches: [UIButton] = []
-    private var tiles: [IconTile] = []
+    private let segments = UISegmentedControl()
+    private let search = UISearchTextField()
     private let uploadButton = UIButton(type: .system)
     private let removeButton = UIButton(type: .system)
 
@@ -77,8 +98,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         self.upload = upload
         self.remove = remove
         super.init(nibName: nil, bundle: nil)
-        if let icon = subject.icon {
-            picked = icon.name
+        picked = subject.pick
+        if case .icon(let icon)? = subject.pick {
             color = icon.color
         } else if let custom = subject.customColor {
             color = custom
@@ -98,16 +119,22 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         done.accessibilityIdentifier = "entity-icon-done"
         navigationItem.rightBarButtonItem = done
 
-        scroll.alwaysBounceVertical = true
-        scroll.keyboardDismissMode = .interactive
-        view.addSubview(scroll)
+        list.backgroundColor = .clear
+        list.alwaysBounceVertical = true
+        list.keyboardDismissMode = .interactive
+        list.dataSource = self
+        list.delegate = self
+        list.register(PickerTileCell.self, forCellWithReuseIdentifier: PickerTileCell.reuse)
+        list.register(PickerSectionLabel.self, forSupplementaryViewOfKind: PickerGridLayout.label, withReuseIdentifier: PickerSectionLabel.reuse)
+        list.accessibilityIdentifier = "entity-icon-grid"
+        view.addSubview(list)
 
         preview.contentMode = .scaleAspectFill
         preview.clipsToBounds = true
         preview.layer.cornerRadius = EntityIconPickerMetrics.previewRadius
         preview.layer.cornerCurve = .continuous
         preview.backgroundColor = UIColor(Palette.inputBackground)
-        scroll.addSubview(preview)
+        list.addSubview(preview)
 
         field.text = subject.name
         field.placeholder = Strings.EntityIcons.name
@@ -125,15 +152,29 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         field.isEnabled = subject.renamable
         field.textColor = UIColor(subject.renamable ? Palette.text : Palette.textSecondary)
         field.accessibilityIdentifier = "entity-icon-name"
-        scroll.addSubview(field)
+        list.addSubview(field)
 
-        for (label, text) in [(colorLabel, Strings.EntityIcons.color), (gridLabel, Strings.EntityIcons.icons)] {
-            label.text = text.uppercased()
+        for label in [colorLabel, measure] {
             label.font = .preferredFont(forTextStyle: .footnote)
             label.adjustsFontForContentSizeCategory = true
             label.textColor = UIColor(Palette.groupedSectionTitle)
-            scroll.addSubview(label)
         }
+        colorLabel.text = Strings.EntityIcons.color.uppercased()
+        measure.text = Strings.EntityIcons.icons.uppercased()
+        list.addSubview(colorLabel)
+
+        segments.isHidden = true
+        segments.accessibilityIdentifier = "entity-icon-tabs"
+        segments.addAction(UIAction { [weak self] _ in self?.tabChosen() }, for: .valueChanged)
+        list.addSubview(segments)
+
+        search.placeholder = Strings.EntityIcons.searchEmoji
+        search.isHidden = true
+        search.returnKeyType = .search
+        search.delegate = self
+        search.accessibilityIdentifier = "entity-icon-search"
+        search.addAction(UIAction { [weak self] _ in self?.searched() }, for: .editingChanged)
+        list.addSubview(search)
 
         var upload = UIButton.Configuration.plain()
         upload.title = Strings.EntityIcons.upload
@@ -152,7 +193,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         uploadButton.layer.cornerCurve = .continuous
         uploadButton.accessibilityIdentifier = "entity-icon-upload"
         uploadButton.addAction(UIAction { [weak self] _ in self?.uploadTapped() }, for: .primaryActionTriggered)
-        scroll.addSubview(uploadButton)
+        list.addSubview(uploadButton)
 
         removeButton.setTitle(Strings.EntityIcons.remove, for: .normal)
         removeButton.setTitleColor(UIColor(Palette.textDestructive), for: .normal)
@@ -164,9 +205,10 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         removeButton.isHidden = !subject.removable
         removeButton.accessibilityIdentifier = "entity-icon-remove"
         removeButton.addAction(UIAction { [weak self] _ in self?.removeTapped() }, for: .primaryActionTriggered)
-        scroll.addSubview(removeButton)
+        list.addSubview(removeButton)
 
         showPreview()
+        // Dark mode draws the tiles, the preview and the rings in its own tones.
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.showColors() }
         Task { [weak self] in
             guard let catalog = await self?.catalog(), let self else { return }
@@ -176,77 +218,132 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        scroll.frame = view.bounds
-        let label = ceil(gridLabel.sizeThatFits(CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height)
+        list.frame = view.bounds
+        let label = ceil(measure.sizeThatFits(CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height)
         let safe = LayoutInsets(top: 0, left: view.safeAreaInsets.left, bottom: view.safeAreaInsets.bottom, right: view.safeAreaInsets.right)
-        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, colors: colors.count, tiles: icons.count,
+        let layout = EntityIconPickerLayout(width: view.bounds.width, safe: safe, segments: tabs.count > 1, colors: shownTab == .icons ? swatches.count : 0,
+                                            search: shownTab == .emoji, grids: sections.map { .init(count: $0.picks.count, labeled: $0.title != nil) },
+                                            tile: shownTab == .emoji ? EntityIconPickerMetrics.emojiTile : EntityIconPickerMetrics.tile,
                                             removable: subject.removable, label: label)
         preview.frame = layout.preview
         field.frame = layout.field
         uploadButton.frame = layout.upload
+        segments.isHidden = layout.segments == nil
+        segments.frame = layout.segments ?? .zero
         colorLabel.isHidden = layout.colorLabel == nil
         colorLabel.frame = layout.colorLabel ?? .zero
+        for button in swatches { button.isHidden = shownTab != .icons }
         for (button, frame) in zip(swatches, layout.colors) { button.frame = frame; button.layer.cornerRadius = frame.height / 2 }
-        gridLabel.isHidden = layout.gridLabel == nil
-        gridLabel.frame = layout.gridLabel ?? .zero
-        for (tile, frame) in zip(tiles, layout.tiles) {
-            tile.frame = frame
-            tile.picture.frame = CGRect(origin: .zero, size: frame.size)
-        }
+        search.isHidden = layout.search == nil
+        search.frame = layout.search ?? .zero
         removeButton.frame = layout.remove ?? .zero
-        scroll.contentSize = CGSize(width: view.bounds.width, height: layout.contentHeight)
+        if grid.frames != layout {
+            grid.frames = layout
+            grid.invalidateLayout()
+        }
     }
 
-    // MARK: The server's icons
+    // MARK: The server's faces
 
     private func take(_ catalog: EntityIconCatalog) {
-        icons = catalog.icons
-        colors = catalog.colors
-        guard !colors.isEmpty else { icons = []; return }
-        if !colors.contains(color) { color = colors[0] }
-        swatches = colors.map(swatch)
-        tiles = icons.map { name in
-            let tile = IconTile()
-            tile.accessibilityLabel = name
-            tile.accessibilityIdentifier = "entity-icon-" + name
-            tile.addAction(UIAction { [weak self] _ in self?.pick(name) }, for: .primaryActionTriggered)
-            scroll.addSubview(tile)
-            return tile
+        served = catalog
+        tabs = []
+        if subject.icons, !catalog.icons.isEmpty, !catalog.colors.isEmpty { tabs.append(.icons) }
+        if subject.art, !catalog.art.isEmpty { tabs.append(.art) }
+        if subject.emoji, !catalog.emoji.isEmpty { tabs.append(.emoji) }
+        if tabs.contains(.icons) {
+            if !catalog.colors.contains(color) { color = catalog.colors[0] }
+            swatches = catalog.colors.map(swatch)
         }
+        segments.removeAllSegments()
+        for (index, each) in tabs.enumerated() { segments.insertSegment(withTitle: Self.title(each), at: index, animated: false) }
+        // It opens on what it wears.
+        shownTab = switch picked {
+        case .art?: .art
+        case .emoji?: .emoji
+        default: .icons
+        }
+        if !tabs.contains(shownTab) { shownTab = tabs.first ?? .icons }
+        segments.selectedSegmentIndex = tabs.firstIndex(of: shownTab) ?? UISegmentedControl.noSegment
+        fill()
         showColors()
+    }
+
+    private static func title(_ tab: Tab) -> String {
+        switch tab {
+        case .icons: Strings.EntityIcons.icons
+        case .art: Strings.EntityIcons.tabArt
+        case .emoji: Strings.EntityIcons.tabEmoji
+        }
+    }
+
+    /// The tab's sections: the icons, the art, or the emoji found, by category.
+    private func fill() {
+        guard tabs.contains(shownTab) else { sections = []; return reload() }
+        switch shownTab {
+        case .icons:
+            sections = [GridSection(title: Strings.EntityIcons.icons, picks: served.icons.map { .icon(EntityIcon(name: $0, color: color)) })]
+        case .art:
+            sections = [GridSection(title: nil, picks: served.art.map { .art($0) })]
+        case .emoji:
+            let found = served.emoji.filter { $0.matches(query) }
+            var order = EntityEmoji.categories
+            for each in found where !order.contains(each.category) { order.append(each.category) }
+            let grouped = Dictionary(grouping: found, by: \.category)
+            sections = order.compactMap { category in
+                grouped[category].map { GridSection(title: Strings.EntityIcons.category(category), picks: $0.map { .emoji($0.emoji) }) }
+            }
+        }
+        reload()
+    }
+
+    private func reload() {
+        list.reloadData()
         view.setNeedsLayout()
+    }
+
+    private func tabChosen() {
+        guard tabs.indices.contains(segments.selectedSegmentIndex) else { return }
+        shownTab = tabs[segments.selectedSegmentIndex]
+        if shownTab != .emoji { search.resignFirstResponder() }
+        fill()
+        list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+    }
+
+    private func searched() {
+        query = search.text ?? ""
+        fill()
     }
 
     private func swatch(_ color: String) -> UIButton {
         let button = UIButton(type: .custom)
-        let rgba = RGBA(hex: color) ?? .clear
-        button.backgroundColor = UIColor(ColorToken(light: rgba, dark: rgba))
+        let light = RGBA(hex: color) ?? .clear, dark = served.darkColor(color).flatMap { RGBA(hex: $0) } ?? light
+        button.backgroundColor = UIColor(ColorToken(light: light, dark: dark))
         button.accessibilityLabel = Strings.EntityIcons.color + " " + color
         button.accessibilityIdentifier = "entity-icon-color-" + color.dropFirst()
         button.addAction(UIAction { [weak self] _ in self?.choose(color) }, for: .primaryActionTriggered)
-        scroll.addSubview(button)
+        list.addSubview(button)
         return button
     }
 
     private func choose(_ color: String) {
         self.color = color
+        if case .icon(let icon)? = picked { picked = .icon(EntityIcon(name: icon.name, color: color)) }
+        if shownTab == .icons { fill() }
         showColors()
     }
 
-    private func pick(_ name: String) {
-        picked = name
-        showColors()
+    private func pick(_ pick: EntityPick) {
+        picked = pick
+        for case let cell as PickerTileCell in list.visibleCells { cell.chosen = cell.pick.map { Self.same($0, pick) } ?? false }
+        showPreview()
     }
 
-    /// The row's ring, every tile in the colour, and the preview.
+    /// The row's ring, the tiles in the colour and the appearance, and the preview.
     private func showColors() {
-        for (button, each) in zip(swatches, colors) { ring(button, on: each == color) }
-        for (tile, name) in zip(tiles, icons) {
-            let icon = EntityIcon(name: name, color: color)
-            tile.show(icon.path, images: images, points: EntityIconPickerMetrics.tile, scale: traitCollection.displayScale)
-            tile.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
-            tile.isSelected = name == picked
-        }
+        for (button, each) in zip(swatches, served.colors) { ring(button, on: each == color) }
+        for case let cell as PickerTileCell in list.visibleCells { cell.ring = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor }
+        list.reloadItems(at: list.indexPathsForVisibleItems)
         showPreview()
     }
 
@@ -257,20 +354,69 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         button.accessibilityTraits = on ? [.button, .selected] : .button
     }
 
+    /// Whether a tile of `pick` has a dark tone (`theme=dark`).
+    private func themed(_ pick: EntityPick) -> Bool {
+        if case .icon = pick { !served.darkColors.isEmpty } else { false }
+    }
+
     private func showPreview() {
         let scale = traitCollection.displayScale, points = EntityIconPickerMetrics.preview
         let pixels = Int(points * max(1, scale))
         preview.backgroundColor = UIColor(Palette.inputBackground)
-        if let picked, !color.isEmpty {
-            preview.backgroundColor = UIColor(MarkTint.icon(color))
-            previewPicture.loadIcon(EntityIcon(name: picked, color: color).path, points: points, scale: scale, images: images, into: preview)
-        } else if case .icon(let path, let worn)? = subject.mark {
-            // A custom icon: the server's, in the colour it wears until Done.
-            preview.backgroundColor = UIColor(MarkTint.icon(color.isEmpty ? worn : color))
-            previewPicture.loadIcon(path, points: points, scale: scale, images: images, into: preview)
-        } else if case .image(let path, let thumbhash)? = subject.mark {
-            preview.contentMode = .scaleAspectFill
-            previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
+        switch picked {
+        case .icon(let icon)?:
+            let shown = EntityIcon(name: icon.name, color: color.isEmpty ? icon.color : color)
+            preview.backgroundColor = UIColor(MarkTint.icon(shown.color, dark: served.darkColor(shown.color)))
+            previewPicture.loadIcon(shown.path, points: points, scale: scale, themed: themed(.icon(shown)), images: images, into: preview)
+        case let pick?:
+            preview.backgroundColor = UIColor(Palette.tileNeutralFill)
+            previewPicture.loadIcon(pick.path, points: points, scale: scale, images: images, into: preview)
+        case nil:
+            if case .icon(let path, let face)? = subject.mark {
+                // A custom icon: the server's, in the colour it wears until Done.
+                let tint = color.isEmpty || face.color == nil ? MarkTint.tile(face) : MarkTint.icon(color, dark: served.darkColor(color) ?? face.darkColor)
+                preview.backgroundColor = UIColor(tint)
+                previewPicture.loadIcon(path, face: face, points: points, scale: scale, images: images, into: preview)
+            } else if case .image(let path, let thumbhash)? = subject.mark {
+                preview.contentMode = .scaleAspectFill
+                previewPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: images, into: preview)
+            }
+        }
+    }
+
+    // MARK: The grid
+
+    func numberOfSections(in collectionView: UICollectionView) -> Int { sections.count }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { sections[section].picks.count }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PickerTileCell.reuse, for: indexPath) as! PickerTileCell
+        let pick = sections[indexPath.section].picks[indexPath.item]
+        let side = shownTab == .emoji ? EntityIconPickerMetrics.emojiTile : EntityIconPickerMetrics.tile
+        cell.ring = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
+        cell.show(pick, themed: themed(pick), images: images, points: side, scale: traitCollection.displayScale)
+        cell.chosen = Self.same(pick, picked)
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
+        let label = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: PickerSectionLabel.reuse, for: indexPath) as! PickerSectionLabel
+        label.text.text = sections[indexPath.section].title?.uppercased()
+        return label
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        // The ring is the picker's own (`chosen`), not the list's selection.
+        collectionView.deselectItem(at: indexPath, animated: false)
+        pick(sections[indexPath.section].picks[indexPath.item])
+    }
+
+    /// An icon tile is the one picked whatever its colour.
+    private static func same(_ tile: EntityPick, _ picked: EntityPick?) -> Bool {
+        switch (tile, picked) {
+        case (.icon(let a), .icon(let b)?): a.name == b.name
+        default: tile == picked
         }
     }
 
@@ -280,9 +426,10 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var change = Change()
         let typed = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if subject.renamable, !typed.isEmpty, typed != subject.name { change.name = typed }
-        if let picked, !color.isEmpty {
-            let icon = EntityIcon(name: picked, color: color)
-            if icon != subject.icon { change.icon = icon }
+        if let picked {
+            // The light colour is what is set; the server keeps its dark tone.
+            let chosen: EntityPick = if case .icon(let icon) = picked { .icon(EntityIcon(name: icon.name, color: color.isEmpty ? icon.color : color)) } else { picked }
+            if chosen != subject.pick { change.pick = chosen }
         } else if let custom = subject.customColor, !color.isEmpty, color != custom {
             change.retint = color
         }
@@ -291,7 +438,7 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
 
     private func done() {
         let change = change
-        guard change.name != nil || change.icon != nil || change.retint != nil else { return dismiss(animated: true) }
+        guard change.name != nil || change.pick != nil || change.retint != nil else { return dismiss(animated: true) }
         run { [commit] in await commit(change) }
     }
 
@@ -323,13 +470,28 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     }
 
     #if DEBUG || HAPPY_FIXTURES
-    /// The harness's taps: a tile and a colour; `bottom` scrolls to the end.
-    func drive(pick name: String?, color: String?, bottom: Bool = false) {
-        if let color, colors.contains(color) { choose(color) }
-        if let name, icons.contains(name) { pick(name) }
-        guard bottom else { return }
+    /// The harness's taps: a tab, a tile and a colour, a search; `bottom`
+    /// scrolls to the end.
+    func drive(tab: Tab? = nil, pick name: String?, color: String?, search text: String? = nil, bottom: Bool = false) {
+        if let tab, let index = tabs.firstIndex(of: tab) {
+            segments.selectedSegmentIndex = index
+            tabChosen()
+        }
+        if let color, served.colors.contains(color) { choose(color) }
+        if let name {
+            switch tab ?? shownTab {
+            case .icons: if served.icons.contains(name) { pick(.icon(EntityIcon(name: name, color: color ?? self.color))) }
+            case .art: if served.art.contains(name) { pick(.art(name)) }
+            case .emoji: pick(.emoji(name))
+            }
+        }
+        if let text {
+            search.text = text
+            searched()
+        }
         view.layoutIfNeeded()
-        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+        guard bottom else { return }
+        list.setContentOffset(CGPoint(x: 0, y: max(0, list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom)), animated: false)
     }
     #endif
 
@@ -339,50 +501,144 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
     }
 }
 
-/// One of the server's icons in the grid, as it renders it.
-private final class IconTile: UIControl {
-    let picture = UIImageView()
-    private let loader = MarkPicture()
+/// The picker's grid as `EntityIconPickerLayout` places it: its tiles and
+/// section labels, under the controls the sheet places itself.
+private final class PickerGridLayout: UICollectionViewLayout {
+    static let label = "entity-icon-section"
+    var frames: EntityIconPickerLayout?
+
+    override var collectionViewContentSize: CGSize {
+        CGSize(width: collectionView?.bounds.width ?? 0, height: frames?.contentHeight ?? 0)
+    }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        guard let frames else { return [] }
+        var shown: [UICollectionViewLayoutAttributes] = []
+        for (section, each) in frames.sections.enumerated() {
+            if let label = each.label, label.intersects(rect) {
+                let attributes = UICollectionViewLayoutAttributes(forSupplementaryViewOfKind: Self.label, with: IndexPath(item: 0, section: section))
+                attributes.frame = label
+                shown.append(attributes)
+            }
+            for (item, frame) in each.tiles.enumerated() where frame.intersects(rect) {
+                let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: item, section: section))
+                attributes.frame = frame
+                shown.append(attributes)
+            }
+        }
+        return shown
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard let frames, frames.sections.indices.contains(indexPath.section),
+              frames.sections[indexPath.section].tiles.indices.contains(indexPath.item) else { return nil }
+        let attributes = UICollectionViewLayoutAttributes(forCellWith: indexPath)
+        attributes.frame = frames.sections[indexPath.section].tiles[indexPath.item]
+        return attributes
+    }
+
+    override func layoutAttributesForSupplementaryView(ofKind elementKind: String, at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        guard let frames, frames.sections.indices.contains(indexPath.section), let label = frames.sections[indexPath.section].label else { return nil }
+        let attributes = UICollectionViewLayoutAttributes(forSupplementaryViewOfKind: elementKind, with: indexPath)
+        attributes.frame = label
+        return attributes
+    }
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
+        newBounds.width != collectionView?.bounds.width
+    }
+}
+
+/// A section's label: Icons, or an emoji category.
+private final class PickerSectionLabel: UICollectionReusableView {
+    static let reuse = "label"
+    let text = UILabel()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerRadius = EntityIconPickerMetrics.tileRadius
-        layer.cornerCurve = .continuous
+        text.font = .preferredFont(forTextStyle: .footnote)
+        text.adjustsFontForContentSizeCategory = true
+        text.textColor = UIColor(Palette.groupedSectionTitle)
+        addSubview(text)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        text.frame = bounds
+    }
+}
+
+/// One of the server's faces in the grid, as it renders it.
+private final class PickerTileCell: UICollectionViewCell {
+    static let reuse = "tile"
+    private let picture = UIImageView()
+    private let loader = MarkPicture()
+    private(set) var pick: EntityPick?
+    var ring: CGColor? {
+        didSet { contentView.layer.borderColor = ring }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.layer.cornerRadius = EntityIconPickerMetrics.tileRadius
+        contentView.layer.cornerCurve = .continuous
         picture.contentMode = .scaleAspectFit
-        picture.isUserInteractionEnabled = false
-        addSubview(picture)
+        contentView.addSubview(picture)
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    override var isSelected: Bool {
+    /// The face picked: ringed.
+    var chosen = false {
         didSet {
-            layer.borderWidth = isSelected ? 2 : 0
-            accessibilityTraits = isSelected ? [.button, .selected] : .button
+            contentView.layer.borderWidth = chosen ? 2 : 0
+            accessibilityTraits = chosen ? [.button, .selected] : .button
         }
     }
 
-    func show(_ path: String, images: Images?, points: CGFloat, scale: CGFloat) {
-        loader.loadIcon(path, points: points, scale: scale, images: images, into: picture)
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        picture.frame = contentView.bounds
+    }
+
+    func show(_ pick: EntityPick, themed: Bool, images: Images?, points: CGFloat, scale: CGFloat) {
+        // A reused cell drops the face it drew before it reads another.
+        if self.pick != pick { picture.image = nil }
+        self.pick = pick
+        switch pick {
+        case .icon(let icon):
+            accessibilityLabel = icon.name
+            accessibilityIdentifier = "entity-icon-" + icon.name
+        case .art(let name):
+            accessibilityLabel = name
+            accessibilityIdentifier = "entity-art-" + name
+        case .emoji(let emoji):
+            accessibilityLabel = emoji
+            accessibilityIdentifier = "entity-emoji-" + EntityEmoji.codepoints(emoji)
+        }
+        loader.loadIcon(pick.path, points: points, scale: scale, themed: themed, images: images, into: picture)
     }
 }
-/// An icon on its own tinted tile, where a picture would be drawn
-/// edge to edge (a Space's card).
+
+/// A face on its own tile, where a picture would be drawn edge to edge (a
+/// Space's card): an icon's tinted, art's and an emoji's neutral.
 final class EntityIconTileView: UIView {
     private let picture = UIImageView()
     private let loader = MarkPicture()
 
-    init(path: String, color: String, frame: CGRect, radius: CGFloat, displayScale: CGFloat, images: Images?) {
+    init(path: String, face: EntityFace, frame: CGRect, radius: CGFloat, displayScale: CGFloat, images: Images?) {
         super.init(frame: frame)
-        backgroundColor = UIColor(MarkTint.icon(color))
+        backgroundColor = UIColor(MarkTint.tile(face))
         layer.cornerRadius = radius
         layer.cornerCurve = .continuous
         picture.contentMode = .scaleAspectFit
         addSubview(picture)
         let side = EntityIconMark.icon(in: CGRect(origin: .zero, size: frame.size)).width
-        loader.loadIcon(path, points: side, scale: displayScale, images: images, into: picture)
+        loader.loadIcon(path, face: face, points: side, scale: displayScale, images: images, into: picture)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
