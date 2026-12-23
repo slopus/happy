@@ -299,7 +299,7 @@ fun BotSettingsScreen(
                             .padding(horizontal = BotSettingsSpec.buttonPadding),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(stringResource(R.string.settings_change_photo), style = ItemSpec.title, color = colors.textLink)
+                        Text(stringResource(R.string.entity_icon_edit), style = ItemSpec.title, color = colors.textLink)
                     }
                 }
             }
