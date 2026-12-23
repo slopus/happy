@@ -25,6 +25,7 @@
         <activity
             android:name=".ui.stickers.StickerFixturesActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
         <activity

@@ -748,14 +748,18 @@ private fun ComposerLayout(
             val field = slot(Slot.FIELD)!!.measure(Constraints(minWidth = fieldWidth, maxWidth = fieldWidth, maxHeight = (constraints.maxHeight - rowHeight).coerceAtLeast(0)))
             val label = slot(Slot.LABEL)?.measure(Constraints(maxWidth = (width - more.width - primary.width - gap).coerceAtLeast(0), maxHeight = rowHeight))
             val height = field.height + rowHeight
-            // The buttons stand at the foot, which stays where it is; the card grows up from it, uncovering the words.
+            // The buttons stand at the foot, which stays where it is; the card grows up from it.
             val shown = growth.shown(height, still).coerceIn(minOf(rowHeight, height), maxOf(height, constraints.maxHeight))
             val row = shown - rowHeight
             layout(width, shown) {
                 if (row >= field.height) field.place(inset, 0)
                 else field.placeWithLayer(inset, 0) {
+                    // The words come in with the room for their first line, never cut through; a line more is there
+                    // at once, over the empty top of the buttons' row, and only what would reach the buttons waits.
+                    alpha = (row / minOf(rowHeight, field.height).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    val foot = row + (rowHeight - 24.dp.roundToPx()).coerceAtLeast(0) / 2
                     clip = true
-                    shape = androidx.compose.foundation.shape.GenericShape { size, _ -> addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, row.toFloat())) }
+                    shape = androidx.compose.foundation.shape.GenericShape { size, _ -> addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, foot.toFloat())) }
                 }
                 expand?.place(width - expand.width, (rowHeight - expand.height) / 2)
                 more.place(0, row + (rowHeight - more.height) / 2)

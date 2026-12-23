@@ -346,13 +346,32 @@ class StickerLayoutTest {
     /** While a forward waits the panel is emoji alone, and the tab chosen is still chosen after. */
     @Test fun aForwardsEmojiAreNoChoice() {
         var view by mutableStateOf(StickerFixtures.channel.copy(forward = StickerFixtures.forward))
-        switched { ChannelScreen(view, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(), onAddAttachments = {}) }
+        switched { ChannelScreen(view, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(onDropForward = { view = view.copy(forward = null) }), onAddAttachments = {}) }
         rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
         rule.waitForIdle()
         gone(StickerPanelTags.STICKERS)
         assertEquals(PanelTab.Stickers, EmojiKeyboard.get(context).state.value.tab)
-        view = StickerFixtures.channel
+        // Dropped where it stands, over the open panel.
+        rule.onNodeWithTag(ChannelTags.FORWARD_CANCEL).performTouchInput { click() }
         rule.waitForIdle()
+        rule.onAllNodesWithTag(ChannelTags.FORWARDING).assertCountEquals(0)
+        rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
+    }
+
+    /** As over an agent's composer, by the fixture's own wiring. */
+    @Test fun aForwardOverAnAgentsComposerIsDroppedWithThePanelUp() {
+        var waiting by mutableStateOf(true)
+        val state = com.slopus.happy.conversation.ConversationState(created = true, loaded = true)
+        switched {
+            com.slopus.happy.ui.conversation.ConversationScreen(
+                state, com.slopus.happy.ui.conversation.ConversationScreenActions(), forwarding = if (waiting) StickerFixtures.forwarding { waiting = false } else null,
+            )
+        }
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(ChannelTags.FORWARD_CANCEL).performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(ChannelTags.FORWARDING).assertCountEquals(0)
         rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
     }
 
