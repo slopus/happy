@@ -7,9 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -78,11 +78,22 @@ internal fun ClientToolsEffect(graph: AppGraph, nav: NavHostController, connecti
     val screen = remember(session, nav, panel, links, opener, overlays) { AppClientToolsScreen(session, nav, panel, links, opener, overlays) { places(it) } }
     val feed by session.feed.collectAsStateWithLifecycle()
     val tabs = remember(feed) { ClientToolTabs.of(feed) }
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val started = lifecycle.isAtLeast(Lifecycle.State.STARTED)
-    val active = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(tools, screen, tabs, started, active) { if (started) tools.show(screen, tabs, active) else tools.hide(screen) }
-    DisposableEffect(tools, screen) { onDispose { tools.hide(screen) } }
+    val shownTabs by rememberUpdatedState(tabs)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    fun tell() {
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) tools.show(screen, shownTabs, active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        else tools.hide(screen)
+    }
+    // From the lifecycle itself: nothing is composed any more once the activity has stopped.
+    DisposableEffect(tools, screen, lifecycle) {
+        val observer = LifecycleEventObserver { _, _ -> tell() }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            tools.hide(screen)
+        }
+    }
+    LaunchedEffect(tools, screen, tabs) { tell() }
     val prompts by tools.prompts.collectAsStateWithLifecycle()
     prompts.firstOrNull()?.let { prompt ->
         ClientToolPromptDialog(prompt, title = session::conversationTitle) { tools.decide(prompt, it) }

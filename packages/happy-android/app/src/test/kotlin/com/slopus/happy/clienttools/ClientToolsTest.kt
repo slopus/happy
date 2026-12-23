@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -85,6 +86,8 @@ class ClientToolsTest {
     private val screen = Screen()
     private val allowances = ClientToolAllowances(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("client-tools-test", Context.MODE_PRIVATE).also { it.edit().clear().commit() })
     private val process = ClientToolsProcess(allowances) { ClientToolsDevice("device-1", tablet = false, name = "Pixel", appVersion = "1.2.3") }
+        // Read on another thread the first time, which virtual time doesn't wait for.
+        .also { runBlocking { it.device() } }
     private val tabs = listOf("home", "files", "settings")
 
     private fun TestScope.tools(connection: String = "c1") =
