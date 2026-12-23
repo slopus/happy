@@ -11888,9 +11888,9 @@ public protocol AppText: Sendable {
     /// native.messaging.forwardedFromIn: Forwarded from ${name} in #${channel}
     /// - Note: Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected.
     func native_messaging_forwardedFromIn(name: String, channel: String) -> String
-    /// native.messaging.forwardTo: Forward to…
+    /// native.messaging.forwardMessage: Forward message
     /// - Note: Title of the sheet that picks the chat a message is forwarded to.
-    var native_messaging_forwardTo: String { get }
+    var native_messaging_forwardMessage: String { get }
     /// native.messaging.searchChats: Search chats
     /// - Note: Search field placeholder: channels and direct messages.
     var native_messaging_searchChats: String { get }
@@ -18013,7 +18013,7 @@ extension TranslationCatalog {
         index["native.messaging.inReplyTo"] = { text, values in text.native_messaging_inReplyTo(name: values.text("name"), words: values.text("words")) }
         index["native.messaging.forwardedFrom"] = { text, values in text.native_messaging_forwardedFrom(name: values.text("name")) }
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
-        index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
+        index["native.messaging.forwardMessage"] = { text, _ in text.native_messaging_forwardMessage }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
         index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }

@@ -4569,7 +4569,7 @@
   "native.messaging.inReplyTo": "Em resposta a ${name}: ${words}",
   "native.messaging.forwardedFrom": "Encaminhada de ${name}",
   "native.messaging.forwardedFromIn": "Encaminhada de ${name} em #${channel}",
-  "native.messaging.forwardTo": "Encaminhar para…",
+  "native.messaging.forwardMessage": "Encaminhar mensagem",
   "native.messaging.searchChats": "Buscar conversas",
   "native.messaging.forwardingFrom": "Encaminhando de ${name}",
   "native.messaging.cancelForward": "Cancelar encaminhamento",

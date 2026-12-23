@@ -33,7 +33,6 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
     public var actions: [Action] = []
     private var header: UIView?
 
-    private let excluding: ChatPicker.Destination?
     private let images: Images?
     private let choose: Choose
     private let close: @MainActor () -> Void
@@ -46,9 +45,7 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
     /// The clock the rows' times are said by.
     private let now: Date
 
-    /// `excluding` is left out of the list and still found by a search.
-    public init(title: String, excluding: ChatPicker.Destination? = nil, images: Images?, now: Date = Date(), close: @escaping @MainActor () -> Void, choose: @escaping Choose) {
-        self.excluding = excluding
+    public init(title: String, images: Images?, now: Date = Date(), close: @escaping @MainActor () -> Void, choose: @escaping Choose) {
         self.images = images
         self.now = now
         self.close = close
@@ -174,7 +171,7 @@ public final class ChatPickerViewController: UIViewController, UITableViewDataSo
 
     private func reload() {
         guard isViewLoaded else { return }
-        sections = picker?.sections(query: query, excluding: excluding) ?? []
+        sections = picker?.sections(query: query) ?? []
         table.backgroundView = picker != nil && sections.isEmpty ? nothing : nil
         table.reloadData()
     }

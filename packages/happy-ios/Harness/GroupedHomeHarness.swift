@@ -976,11 +976,11 @@ final class GroupedHomeHarness {
                         guard let link = ShareActions.link(subject, session: session) else { break }
                         let prefill = ChatPrefill.sharedLink(title: subject.title, link: link)
                         await session.drafts.keep("crash-agent", Draft(text: "Before the release, compare with", updatedAt: Date().timeIntervalSince1970 * 1000, synced: true))
-                        ShareSending.start(prefill, session: session, from: top)
+                        ShareSending.start(.append(prefill), session: session, from: top)
                         guard arguments[index + 1] == "sendToTask" else { break }
                         try? await Task.sleep(for: .seconds(4))
                         let task = ChatPicker.Chat(destination: .agent("crash-agent"), kind: .task, title: "Fix login crash", mark: .placeholder(seed: "crash-agent"))
-                        ShareSending.choose(task, prefill: prefill, session: session, host: top) {}
+                        ShareSending.choose(task, choice: .append(prefill), session: session, host: top) {}
                     }
                 }
             }
