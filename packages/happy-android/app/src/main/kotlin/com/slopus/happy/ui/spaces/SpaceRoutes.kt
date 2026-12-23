@@ -192,7 +192,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share…).
+        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share).
         onShareLink = shareSheet?.let { sheet -> { space -> sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title)) } },
         onMore = { joined -> if (!loading && !busy) {
             loading = true

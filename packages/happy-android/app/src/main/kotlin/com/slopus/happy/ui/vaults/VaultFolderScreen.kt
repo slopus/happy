@@ -486,7 +486,7 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
         return
     }
     if (entry.isFile) HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = { close(); actions.openElsewhere(entry) }, leading = { MenuGlyph(Ionicon.OpenOutline) })
-    // Share…: the share sheet on its link (`surfaces/<vault>/files/<path>`); Share file…: the file itself, to another app.
+    // Share: the share sheet on its link (`surfaces/<vault>/files/<path>`); Share file: the file itself, to another app.
     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     if (sheet != null && path != null) {
         HappyMenuItem(stringResource(R.string.media_export_share), onClick = {

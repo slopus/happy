@@ -24,7 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The one share sheet: "Share <name>", Copy link and Share…, then the same chats whatever Share opened it. */
+/** The one share sheet: "Share <name>", Copy link and Share, then the same chats whatever Share opened it. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 class ShareSheetTest {

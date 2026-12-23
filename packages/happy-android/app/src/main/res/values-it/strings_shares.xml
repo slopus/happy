@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shares_share">Condividi…</string>
+    <string name="shares_share">Condividi</string>
     <string name="shares_share_link">Condividi link</string>
     <string name="shares_title">Condividi «%1$s»</string>
     <string name="shares_search_people">Cerca persone</string>

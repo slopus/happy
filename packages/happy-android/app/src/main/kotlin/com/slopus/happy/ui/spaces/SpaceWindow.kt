@@ -86,7 +86,7 @@ internal fun SpaceFrame(safe: Sides, back: () -> Unit, content: @Composable (Spa
 /**
  * The Space's own controls, mirroring the back button at the window's top end (`space.controls`): who
  * else is on it ([ViewersSlot], the same slot documents and conversations wear) and, for a Space the
- * reader may share, Share…, on the same 66% black ground. While it is on screen the viewers stream
+ * reader may share, Share, on the same 66% black ground. While it is on screen the viewers stream
  * names it, which also tells the server a share of it was seen; opened here, a new share stops being
  * new at once. Only where the server has shares ([AgentSession.sharesAvailable]); a draft names nothing.
  */

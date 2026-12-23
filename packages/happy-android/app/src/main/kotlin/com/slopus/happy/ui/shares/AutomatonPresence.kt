@@ -19,7 +19,7 @@ import com.slopus.happy.viewers.ViewerTarget
  * An automaton's side of its conversation's bar, after the viewers slot: while the conversation of an
  * automaton the reader sees ([com.slopus.happy.shares.SharesStore.State.automatonOf]) is on screen,
  * the viewers stream names the automaton beside the conversation, and a new share of it stops being
- * new; Share… where the reader may share it. Nothing on any other conversation, or where the server
+ * new; Share where the reader may share it. Nothing on any other conversation, or where the server
  * has no shares.
  */
 @Composable

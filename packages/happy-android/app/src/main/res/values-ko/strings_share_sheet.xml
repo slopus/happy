@@ -31,6 +31,6 @@
     <plurals name="share_preview_members">
         <item quantity="other">멤버 %d명</item>
     </plurals>
-    <string name="share_sheet_share_file">파일 공유…</string>
+    <string name="share_sheet_share_file">파일 공유</string>
     <string name="share_sheet_title">%1$s 공유</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="media_export_share">Поделиться…</string>
+    <string name="media_export_share">Поделиться</string>
     <string name="media_export_save_gallery">Сохранить в галерею</string>
     <string name="media_export_save_downloads">Сохранить в «Загрузки»</string>
     <string name="media_export_copy_image">Копировать изображение</string>

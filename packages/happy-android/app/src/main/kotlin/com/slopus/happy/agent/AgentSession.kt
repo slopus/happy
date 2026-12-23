@@ -595,7 +595,7 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE, value) } },
     )
 
-    /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
+    /** Health's `capabilities.shares`: Share shows, and shared things join Recent. */
     val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
 
     /** Whose conversations are automata's and whose aren't, as anything but their list and the catalog said it. */

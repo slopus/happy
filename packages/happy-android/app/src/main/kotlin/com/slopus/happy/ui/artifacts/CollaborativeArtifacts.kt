@@ -247,7 +247,7 @@ internal fun ArtifactMenu(
                 }
             }
             if (shareLink != null) {
-                // Share: the Share menu (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
+                // Share: the Share menu (Copy link, Send to…, Share); Copy link alone outside an account's stack.
                 val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
                 val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }
                 if (shareable != null) {

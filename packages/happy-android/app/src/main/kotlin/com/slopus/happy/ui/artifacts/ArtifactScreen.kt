@@ -224,7 +224,7 @@ fun ArtifactScreen(
                 }
             }
             if (export != null) com.slopus.happy.ui.conversation.MediaExportButton(export, tag = ArtifactTags.EXPORT)
-            // Share: the Share menu on its link (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
+            // Share: the Share menu on its link (Copy link, Send to…, Share); Copy link alone outside an account's stack.
             val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
             val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }?.takeIf { sheet != null }
             if (shareable != null) {

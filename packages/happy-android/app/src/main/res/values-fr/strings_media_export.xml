@@ -4,7 +4,7 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="media_export_share">Partager…</string>
+    <string name="media_export_share">Partager</string>
     <string name="media_export_save_gallery">Enregistrer dans la galerie</string>
     <string name="media_export_save_downloads">Enregistrer dans Téléchargements</string>
     <string name="media_export_copy_image">Copier l’image</string>

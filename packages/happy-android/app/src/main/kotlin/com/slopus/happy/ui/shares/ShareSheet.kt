@@ -74,7 +74,7 @@ data class Shareable(val link: HappyLink, val title: String, val role: HappyShar
  * The one share sheet of an account's stack ([LocalShareSheet]): every Share in the app opens it
  * with what it shares, and nothing else (Steve, 2026-12-23: "share and then opens modal with
  * ability to copy link or to send to a chat"). The same on every client: "Share <name>", then
- * Copy link (copied, said briefly, never shown) and Share… (the system's sheet), then the person's
+ * Copy link (copied, said briefly, never shown) and Share (the system's sheet), then the person's
  * chats under a search ([rememberShareChats], whichever Share opened it). The chat picked opens with
  * `[Title](link)` at the end of its draft ([sendLinkTo]). The link is [shareLink]: on a Happy Cloud
  * server its web app link, elsewhere link.happy.page; a settings page is its own

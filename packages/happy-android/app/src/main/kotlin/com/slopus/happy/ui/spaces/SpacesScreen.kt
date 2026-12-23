@@ -95,7 +95,7 @@ internal fun SpacesScreen(
     onDraft: (Space, Boolean) -> Unit = { _, _ -> },
     onFork: (SpaceTarget) -> Unit = {},
     onMemory: (SpaceTarget) -> Unit = {},
-    /** Share… for a Space the reader may share; null where the server has no shares. */
+    /** Share for a Space the reader may share; null where the server has no shares. */
     onShareWith: ((Space) -> Unit)? = null,
     onShareLink: ((Space) -> Unit)? = null,
     /** Edit name and icon… for a Space the reader manages; null where the server keeps no icons. */

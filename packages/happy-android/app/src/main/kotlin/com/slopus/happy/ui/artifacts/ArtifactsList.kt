@@ -563,7 +563,7 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
                     modifier = Modifier.testTag(ArtifactsTags.MENU_COPY),
                 )
                 shareLink(item.artifact)?.let { link ->
-                    // Share… puts up the share sheet (Copy link is in it); outside an account's stack, Copy link alone.
+                    // Share puts up the share sheet (Copy link is in it); outside an account's stack, Copy link alone.
                     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
                     val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(link, item.title)?.takeIf { sheet != null }
                     if (sheet != null && shareable != null) {

@@ -681,11 +681,11 @@ internal fun AgentHomeCardRow(
     }
 }
 
-/** What a shared row does: opens it, and its hold's Share… and Share link where it has them. */
+/** What a shared row does: opens it, and its hold's Share and Share link where it has them. */
 @Immutable
 class SharedRowActions(
     val onOpen: (AgentFeedRow.Shared) -> Unit,
-    /** Share… on: null where the server has no shares. */
+    /** Share on: null where the server has no shares. */
     val onShare: ((AgentFeedRow.Shared) -> Unit)? = null,
     /** Its link to the Android sharesheet; null where it has none. */
     val link: (AgentFeedRow.Shared) -> String? = { null },
@@ -705,7 +705,7 @@ internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = Agen
 /**
  * A Space or an automaton shared with the person, in Recent: its mark and title. While it is new
  * (unopened) the title is semibold over "Shared by <name>", with a "New" pill at its end; opened,
- * it is a plain one-line row. A hold offers Share… where the person may share it on, and its link.
+ * it is a plain one-line row. A hold offers Share where the person may share it on, and its link.
  */
 @Composable
 private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) {

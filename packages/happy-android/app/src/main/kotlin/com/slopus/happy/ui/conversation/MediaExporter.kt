@@ -242,7 +242,7 @@ object MediaExportTags {
 
 /**
  * The actions [offered] for one item, as a drop-down from what it is
- * anchored in: Share…, Save to Gallery, Save to Downloads, Copy Image. A
+ * anchored in: Share, Save to Gallery, Save to Downloads, Copy Image. A
  * pick closes it and runs the action on [exporter] with [stage].
  */
 @Composable

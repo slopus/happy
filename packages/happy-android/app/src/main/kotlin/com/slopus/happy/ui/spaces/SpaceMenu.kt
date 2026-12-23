@@ -35,7 +35,7 @@ internal fun SpaceMenu(
     space: Space, people: Map<String, TeamUser>, busy: Boolean,
     preview: () -> Unit, share: (Set<String>?) -> Unit, draft: (Boolean) -> Unit,
     fork: (SpaceTarget) -> Unit, memory: (SpaceTarget) -> Unit,
-    /** Share… with people on the server; null where the server has no shares or the reader may not. */
+    /** Share with people on the server; null where the server has no shares or the reader may not. */
     shareWith: (() -> Unit)? = null,
     /** Its link to the Android sharesheet; null where it has none. */
     shareLink: (() -> Unit)? = null,

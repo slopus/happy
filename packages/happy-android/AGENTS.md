@@ -4574,14 +4574,14 @@ results are. Words are `strings_shares.xml` in every locale.
 Everything with a link is shared through **one share sheet** (`ui/shares/ShareSheet.kt`,
 `LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "share and then
 opens modal with ability to copy link or to send to a chat", the same on iOS and desktop). A
-bar's Share button, or a single **Share…** row in a hold or More (no submenu), puts up the
+bar's Share button, or a single **Share** row in a hold or More (no submenu), puts up the
 bottom sheet (`ShareSheetHost`/`ShareSheetModal`; a Space's window puts up its own): the title
 "Share <name>" (`share_sheet_title`), a row of two actions, **Copy link** (copied; it reads
-"Copied" for a moment; the link is never shown) and **Share…** (the system's chooser,
+"Copied" for a moment; the link is never shown) and **Share** (the system's chooser,
 `shareLinkSheet`), then the chat picker's search and list (`ChatPickerBody`, the one
 `ChatPickerScreen` draws). An artifact row's More offers Copy link alone only outside an account's
-stack. A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held
-picture or video, a vault entry), kept apart from Share….
+stack. A file's own bytes to another app are "Share file" (`share_sheet_share_file`: a held
+picture or video, a vault entry), kept apart from Share.
 
 **The chats come from one place**, `rememberShareChats` (`ui/shares/SendTo.kt`), on the sheet's
 own session, whatever opened it: what a Share passes is only its `Shareable` (link, title, role),

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="media_export_share">Comparteix…</string>
+    <string name="media_export_share">Comparteix</string>
     <string name="media_export_save_gallery">Desa a la galeria</string>
     <string name="media_export_save_downloads">Desa a Baixades</string>
     <string name="media_export_copy_image">Copia la imatge</string>

@@ -101,7 +101,7 @@ class MessagingShots {
         org.junit.Assert.assertEquals(listOf("c-general"), edits)
     }
 
-    /** A bot's hold, as home builds it: Share…, then the one Edit name and icon…, and no asks of the Chief of Staff. */
+    /** A bot's hold, as home builds it: Share, then the one Edit name and icon…, and no asks of the Chief of Staff. */
     @Test fun botHold() {
         show {
             val share = androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.share_sheet_share)

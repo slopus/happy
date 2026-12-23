@@ -78,7 +78,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * "Share anything" for review across the three apps, over one set of fixed data (server Acme):
- * where Share is offered, the share sheet (Copy link, Share…, then the chats), a chat after one is
+ * where Share is offered, the share sheet (Copy link, Share, then the chats), a chat after one is
  * picked, and the server's preview cards. Each case is the app's own screen with that data; the two whose menus need a live
  * vault or document (a vault file's, a document's) are those menus' own rows on their page.
  *
@@ -87,7 +87,7 @@ import java.io.ByteArrayOutputStream
 class ShareUiFixturesActivity : ComponentActivity() {
     private var case by androidx.compose.runtime.mutableStateOf("")
 
-    /** A fixture-drawn menu that is open until its Share… is picked. */
+    /** A fixture-drawn menu that is open until its Share is picked. */
     private var fixtureMenu by androidx.compose.runtime.mutableStateOf(true)
 
     private fun shareFrom(sheet: ShareSheet?, shareable: Shareable) {
