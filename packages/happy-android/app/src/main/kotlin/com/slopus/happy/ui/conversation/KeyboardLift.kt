@@ -318,6 +318,11 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 }
 
+/** Told of each [KeyboardLift] made, for a debug screen that measures the composer's frames; off unless one sets [seen]. */
+internal object KeyboardProbe {
+    @Volatile var seen: ((KeyboardLift) -> Unit)? = null
+}
+
 /** Telegram's keyboard motion (AdjustPanLayoutHelper's `keyboardDuration` and `keyboardInterpolator`, ChatListItemAnimator's). */
 object KeyboardSpec {
     const val DURATION_MS = 250L
@@ -345,7 +350,7 @@ fun rememberKeyboardLift(): KeyboardLift {
             hold(false)
         }
     }
-    return remember(motion) { KeyboardLift(motion) }
+    return remember(motion) { KeyboardLift(motion).also { KeyboardProbe.seen?.invoke(it) } }
 }
 
 /**
