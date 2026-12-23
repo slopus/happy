@@ -985,6 +985,8 @@ internal fun CloudFlowPage(graph: AppGraph, account: CloudAccount, nav: NavHostC
                 },
                 onBack = back,
                 canGoBack = home?.onlyChats == false && screen is Screen.Chatting,
+                // The flow's Back would sign out of an account with nothing but this chat: closed instead, and opened again it is the chat.
+                onLeave = { driver.send(Event.Dismissed) },
                 steps = steps,
                 surface = surface,
                 onRead = { avatar ->
