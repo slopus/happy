@@ -3135,12 +3135,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     private func focusIfReady() {
         guard let id = focusMessageId, chat.loaded, !focusReading, view.window != nil else { return }
-        if ultra.focus(id) {
+        let projected = chat.display == .automatonReplies ? chat.items.first { $0.enclosingMessageId == id } : nil
+        if ultra.focus(projected?.id ?? id) {
             focusMessageId = nil
             return
         }
         // Laid out but not handed to the list yet: the next pass finds it.
-        if chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") || $0.id.hasPrefix(id + "/") }) { return }
+        if projected != nil || chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") || $0.id.hasPrefix(id + "/") }) { return }
         // Its window is held and it shows in no row.
         if chat.windowAround == id {
             focusMessageId = nil
@@ -3177,7 +3178,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func link(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
-        let messageId = String(id.prefix { $0 != "/" })
+        let messageId = item.enclosingMessageId
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
     }
 
@@ -3186,7 +3187,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func share(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
-        let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: String(id.prefix { $0 != "/" }))
+        let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: item.enclosingMessageId)
         return ShareActions.holdItem(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
             ?? link(forPlan: id)
     }
@@ -3243,7 +3244,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Pin or Unpin on a held message the server holds.
     private func pinItem(forPlan id: String) -> MenuItem? {
         guard let pinned, let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id) else { return nil }
-        return pinned.item(for: String(id.prefix { $0 != "/" }))
+        return pinned.item(for: item.enclosingMessageId)
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -3251,7 +3252,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func liftReactions(forPlan id: String) -> LiftReactions? {
         guard session.home.serves("reactions"), let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent,
               !AgentWire.Message.isLocal(id), !media.agentId.isEmpty else { return nil }
-        let messageId = String(id.prefix { $0 != "/" })
+        let messageId = item.enclosingMessageId
         let chips = chat.items.first { $0.reactionsOn == messageId }?.reactions ?? []
         let held = MessageReactions(reactions: chips.map { .init(emoji: $0.emoji, count: $0.count) }, mine: chips.filter(\.mine).map(\.emoji))
         let emoji = MessageReactions.quick.filter(held.admits)
