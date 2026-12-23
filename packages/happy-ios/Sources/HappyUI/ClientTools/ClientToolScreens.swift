@@ -141,6 +141,10 @@ final class ClientToolScreens: ClientToolHost {
         return label.isEmpty || label == named.id ? nil : label
     }
 
+    /// Has a push or pop just asked for begin now, not at the app's next
+    /// layout: what a tool says is done is then on screen.
+    private func begin(in shell: ShellViewController) { shell.view.layoutIfNeeded() }
+
     // MARK: The tools
 
     func currentView() throws -> ClientToolView {
@@ -198,6 +202,7 @@ final class ClientToolScreens: ClientToolHost {
             chat.open(file)
         default:
             openLink(link)
+            begin(in: shell)
         }
     }
 
@@ -232,6 +237,7 @@ final class ClientToolScreens: ClientToolHost {
         if let open = navigation.viewControllers.last(where: { ($0 as? ChatViewController)?.shownAgentId == agentId }) as? ChatViewController {
             if navigation.topViewController !== open {
                 navigation.popToViewController(open, animated: true)
+                begin(in: shell)
                 if prefill != nil { await CallScreens.settle(navigation.transitionCoordinator) }
             }
             if let prefill { open.append(prefill) }
@@ -248,6 +254,7 @@ final class ClientToolScreens: ClientToolHost {
     private func show(_ chat: ChatViewController, in shell: ShellViewController, prefill: ChatPrefill?) async throws -> Bool {
         chat.keepsPrefill = prefill != nil
         CallScreens.put(chat, in: shell) { _ in false }
+        begin(in: shell)
         guard let prefill else { return true }
         try await prefilled(chat, within: .seconds(5))
         await CallScreens.settle(chat.navigationController?.transitionCoordinator)
@@ -295,6 +302,7 @@ final class ClientToolScreens: ClientToolHost {
                 shell.showInMain(screen, animated: true)
             }
         }
+        begin(in: shell)
     }
 
     func draft(_ text: String, agentId: String?) async throws -> Bool {

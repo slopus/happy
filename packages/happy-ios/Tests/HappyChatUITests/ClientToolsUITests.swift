@@ -108,7 +108,7 @@ final class ClientToolsUITests: XCTestCase {
         always.tap()
         // The next one is not asked about, though the page is still open.
         hears("page2:completed", app)
-        XCTAssertFalse(log(app).contains("page2:confirming"))
+        XCTAssertFalse(app.buttons["client-tool-allow-once"].exists)
         hears("settings3:completed", app)
         Thread.sleep(forTimeInterval: 1)
         let privacy = app.descendants(matching: .any)["settings:privacy-settings"].firstMatch
