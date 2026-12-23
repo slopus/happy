@@ -123,21 +123,21 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
     /** Ends every request and stream under way, as a lost network does. */
     fun drop() {
         Log.i(TAG, "dropping ${open.size} connections")
-        open.forEach(::close)
+        open.forEach(::end)
     }
 
-    private fun close(socket: Socket) {
+    private fun end(socket: Socket) {
         open.remove(socket)
         runCatching { socket.close() }
     }
 
     /** Closing the socket is what ends a blocked read when the caller is cancelled. */
     private suspend fun <T> io(socket: Socket, block: () -> T): T = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { close(socket) }
+        continuation.invokeOnCancellation { end(socket) }
         Dispatchers.IO.dispatch(continuation.context) {
             val result = runCatching(block)
             result.exceptionOrNull()?.let {
-                close(socket)
+                end(socket)
                 continuation.resumeWithException(if (it is IOException) AgentConnectionException(AgentConnectionException.Reason.Unavailable).initCause(it) else it)
             } ?: continuation.resumeWith(result)
         }
@@ -173,7 +173,7 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
                     }
                 }
             } finally {
-                close(socket)
+                end(socket)
             }
         } catch (e: AgentConnectionException) {
             Log.i(TAG, "$method $route ${e.reason}")
@@ -189,14 +189,18 @@ private class LoopbackHttpTransport(private val port: Int) : Transport {
             override suspend fun read(): ByteArray = this@LoopbackHttpTransport.read(socket)
             override fun close() {
                 Log.i(TAG, "stream closed")
-                close(socket)
+                end(socket)
             }
         })
     }
 
-    override suspend fun reset() = open.forEach(::close)
+    override suspend fun reset() {
+        open.forEach(::end)
+    }
 
-    override suspend fun close() = reset()
+    override suspend fun close() {
+        reset()
+    }
 
     private companion object {
         const val TAG = "LiveApp"
