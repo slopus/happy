@@ -89,8 +89,12 @@ enum ClusterPresence {
     }
 
     /// What `-open` shows of these; nil for anything else.
-    @MainActor static func screens(_ open: String, session: Session) -> [UIViewController]? {
+    @MainActor static func screens(_ open: String, session: Session) async -> [UIViewController]? {
         guard served else { return nil }
+        if open == "statuseditor" {
+            session.profile.refresh()
+            for _ in 0..<100 where session.profile.state.profile == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        }
         let own = ProfileViewController(source: session.profile)
         switch open {
         case "presenceprofile": return [UserProfileViewController(session: session, user: TeamUser(id: "olga", name: "Olga"))]
