@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <activity android:name=".agent.NetworkTrialActivity" android:exported="true" android:permission="android.permission.DUMP" />
         <!-- The bundled Gen UI render documents, listed and drawn (ui/genui/GenUiFixturesActivity); its own launcher icon. -->
         <activity
             android:name=".ui.genui.GenUiFixturesActivity"
