@@ -569,6 +569,18 @@ final class ClientToolRegistryTests: XCTestCase {
         XCTAssertEqual(ClientTools.all.filter { $0.confirmation == .always }.map(\.name), ["open_web_page"])
     }
 
+    func testTheSectionsAreHomesPlacesInTheDrawersOrder() {
+        func row(_ kind: String, _ label: String, depth: Int = 0) -> Row {
+            var row = Row(id: kind, nodeId: kind, kind: .space, label: label, mark: .none, targetKind: kind)
+            row.depth = depth
+            return row
+        }
+        let rows = [row("files", "Files"), row("bot", "Happy"), row("inbox", "Activity"), row("artifacts", "Nested", depth: 1)]
+        XCTAssertEqual(Drawer.sections(rows, home: "Home", settings: "Settings"), [
+            .init(id: "home", label: "Home"), .init(id: "inbox", label: "Activity"), .init(id: "files", label: "Files"), .init(id: "settings", label: "Settings"),
+        ])
+    }
+
     func testOutcomesKeepToTheirLimits() {
         let long = ClientToolOutcome.failed(String(repeating: "x", count: 5_000)).json(clientId: "c")
         XCTAssertEqual(long["error"]?.stringValue?.count, 1_024)

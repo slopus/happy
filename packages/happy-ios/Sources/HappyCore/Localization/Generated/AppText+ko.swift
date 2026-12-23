@@ -5618,7 +5618,8 @@ extension KoreanText {
     public var native_clientTools_dontAllow: String { "허용 안 함" }
     public var native_clientTools_settings_title: String { "에이전트 동작" }
     public var native_clientTools_settings_footer: String { "이 서버에서 직접 시작한 작업에 한해, 에이전트가 이 앱에서 묻지 않고 할 수 있는 동작입니다." }
-    public var native_clientTools_settings_empty: String { "아직 없습니다. ‘항상 허용’을 선택한 동작이 여기에 표시됩니다." }
+    public var native_clientTools_settings_empty: String { "아직 없습니다" }
+    public var native_clientTools_settings_emptyFooter: String { "‘항상 허용’을 선택한 동작이 여기에 표시됩니다." }
     public var native_clientTools_settings_revoke: String { "매번 묻기" }
     public var native_clientTools_settings_revokeQuestion: String { "다시 매번 물을까요?" }
     public var native_viewers_title: String { "보고 있는 사람" }

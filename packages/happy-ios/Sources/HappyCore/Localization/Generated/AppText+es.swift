@@ -5618,7 +5618,8 @@ extension SpanishText {
     public var native_clientTools_dontAllow: String { "No permitir" }
     public var native_clientTools_settings_title: String { "Acciones de agentes" }
     public var native_clientTools_settings_footer: String { "Lo que los agentes pueden hacer en esta app sin preguntar, en este servidor y solo en el trabajo que inicias tú." }
-    public var native_clientTools_settings_empty: String { "Nada todavía. Las acciones para las que elijas «Permitir siempre» aparecerán aquí." }
+    public var native_clientTools_settings_empty: String { "Nada todavía" }
+    public var native_clientTools_settings_emptyFooter: String { "Las acciones para las que elijas «Permitir siempre» aparecerán aquí." }
     public var native_clientTools_settings_revoke: String { "Preguntar siempre" }
     public var native_clientTools_settings_revokeQuestion: String { "¿Volver a preguntar siempre?" }
     public var native_viewers_title: String { "Espectadores" }

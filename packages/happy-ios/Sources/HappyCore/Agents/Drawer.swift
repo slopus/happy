@@ -33,6 +33,15 @@ public enum Drawer {
         Row(id: settingsId, nodeId: settingsId, kind: .space, label: label, mark: .glyph("settings-outline"), targetKind: "settings")
     }
 
+    /// The main sections an agent may switch to (`ClientTools`): Home, the
+    /// places the server and the role give, and Settings, by the names the
+    /// app shows them under.
+    public static func sections(_ rows: [Row], home: String, settings: String) -> [ClientToolScope.Tab] {
+        let top = rows.filter { $0.depth == 0 && $0.kind == .space }
+        let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind }.map { ClientToolScope.Tab(id: kind, label: $0.label) } }
+        return [.init(id: "home", label: home)] + places + [.init(id: "settings", label: settings)]
+    }
+
     /// When Spaces are open, show the account's visible bots directly
     /// above them. The phone keeps its usual Home list as well.
     public static func items(_ rows: [Row], home: Row) -> [Row] {

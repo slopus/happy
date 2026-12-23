@@ -8178,7 +8178,8 @@
   "native.clientTools.dontAllow": "Don’t allow",
   "native.clientTools.settings.title": "Agent actions",
   "native.clientTools.settings.footer": "What agents may do in this app without asking, on this server and only in work you start yourself.",
-  "native.clientTools.settings.empty": "Nothing yet. When you choose “Always allow” for an action, it appears here.",
+  "native.clientTools.settings.empty": "Nothing yet",
+  "native.clientTools.settings.emptyFooter": "When you choose “Always allow” for an action, it appears here.",
   "native.clientTools.settings.revoke": {
     "t": "Ask every time",
     "note": "The button that ends Always allow for one action."

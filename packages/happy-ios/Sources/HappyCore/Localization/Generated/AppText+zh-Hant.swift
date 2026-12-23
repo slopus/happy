@@ -5618,7 +5618,8 @@ extension TraditionalChineseText {
     public var native_clientTools_dontAllow: String { "不允許" }
     public var native_clientTools_settings_title: String { "智慧代理操作" }
     public var native_clientTools_settings_footer: String { "智慧代理在此 App 中無需詢問即可執行的操作，僅限此伺服器上由你自己啟動的工作。" }
-    public var native_clientTools_settings_empty: String { "尚無項目。你選擇「一律允許」的操作會顯示在這裡。" }
+    public var native_clientTools_settings_empty: String { "尚無項目" }
+    public var native_clientTools_settings_emptyFooter: String { "你選擇「一律允許」的操作會顯示在這裡。" }
     public var native_clientTools_settings_revoke: String { "每次詢問" }
     public var native_clientTools_settings_revokeQuestion: String { "恢復為每次詢問？" }
     public var native_viewers_title: String { "檢視者" }

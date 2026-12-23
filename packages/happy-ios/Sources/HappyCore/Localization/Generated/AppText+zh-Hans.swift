@@ -5618,7 +5618,8 @@ extension SimplifiedChineseText {
     public var native_clientTools_dontAllow: String { "不允许" }
     public var native_clientTools_settings_title: String { "智能体操作" }
     public var native_clientTools_settings_footer: String { "智能体在此应用中无需询问即可执行的操作，仅限此服务器上由你自己启动的工作。" }
-    public var native_clientTools_settings_empty: String { "暂无。你选择“始终允许”的操作会显示在这里。" }
+    public var native_clientTools_settings_empty: String { "暂无" }
+    public var native_clientTools_settings_emptyFooter: String { "你选择“始终允许”的操作会显示在这里。" }
     public var native_clientTools_settings_revoke: String { "每次询问" }
     public var native_clientTools_settings_revokeQuestion: String { "恢复为每次询问？" }
     public var native_viewers_title: String { "查看者" }

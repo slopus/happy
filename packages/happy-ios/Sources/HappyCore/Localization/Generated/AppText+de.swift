@@ -5618,7 +5618,8 @@ extension GermanText {
     public var native_clientTools_dontAllow: String { "Nicht erlauben" }
     public var native_clientTools_settings_title: String { "Aktionen von Agenten" }
     public var native_clientTools_settings_footer: String { "Was Agenten in dieser App ohne Nachfrage tun dürfen, auf diesem Server und nur bei Arbeit, die du selbst startest." }
-    public var native_clientTools_settings_empty: String { "Noch nichts. Aktionen, für die du „Immer erlauben“ wählst, erscheinen hier." }
+    public var native_clientTools_settings_empty: String { "Noch nichts" }
+    public var native_clientTools_settings_emptyFooter: String { "Aktionen, für die du „Immer erlauben“ wählst, erscheinen hier." }
     public var native_clientTools_settings_revoke: String { "Jedes Mal fragen" }
     public var native_clientTools_settings_revokeQuestion: String { "Wieder jedes Mal fragen?" }
     public var native_viewers_title: String { "Gesehen von" }

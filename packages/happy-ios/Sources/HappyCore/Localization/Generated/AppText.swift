@@ -10259,8 +10259,10 @@ public protocol AppText: Sendable {
     var native_clientTools_settings_title: String { get }
     /// native.clientTools.settings.footer: What agents may do in this app without asking, on this server and only in work you start yourself.
     var native_clientTools_settings_footer: String { get }
-    /// native.clientTools.settings.empty: Nothing yet. When you choose “Always allow” for an action, it appears here.
+    /// native.clientTools.settings.empty: Nothing yet
     var native_clientTools_settings_empty: String { get }
+    /// native.clientTools.settings.emptyFooter: When you choose “Always allow” for an action, it appears here.
+    var native_clientTools_settings_emptyFooter: String { get }
     /// native.clientTools.settings.revoke: Ask every time
     /// - Note: The button that ends Always allow for one action.
     var native_clientTools_settings_revoke: String { get }
@@ -12123,7 +12125,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5276)
+        index.reserveCapacity(5277)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17228,6 +17230,7 @@ extension TranslationCatalog {
         index["native.clientTools.settings.title"] = { text, _ in text.native_clientTools_settings_title }
         index["native.clientTools.settings.footer"] = { text, _ in text.native_clientTools_settings_footer }
         index["native.clientTools.settings.empty"] = { text, _ in text.native_clientTools_settings_empty }
+        index["native.clientTools.settings.emptyFooter"] = { text, _ in text.native_clientTools_settings_emptyFooter }
         index["native.clientTools.settings.revoke"] = { text, _ in text.native_clientTools_settings_revoke }
         index["native.clientTools.settings.revokeQuestion"] = { text, _ in text.native_clientTools_settings_revokeQuestion }
         index["native.viewers.title"] = { text, _ in text.native_viewers_title }
@@ -17423,10 +17426,10 @@ extension TranslationCatalog {
         index["native.references.untitledArtifact"] = { text, _ in text.native_references_untitledArtifact }
         index["native.references.subagent"] = { text, _ in text.native_references_subagent }
         index["native.toolFields.command"] = { text, _ in text.native_toolFields_command }
-        index["native.toolFields.file"] = { text, _ in text.native_toolFields_file }
     }
 
     private static func fill23(_ index: inout [String: Lookup]) {
+        index["native.toolFields.file"] = { text, _ in text.native_toolFields_file }
         index["native.toolFields.folder"] = { text, _ in text.native_toolFields_folder }
         index["native.toolFields.path"] = { text, _ in text.native_toolFields_path }
         index["native.toolFields.workingDirectory"] = { text, _ in text.native_toolFields_workingDirectory }
@@ -17626,10 +17629,10 @@ extension TranslationCatalog {
         index["native.composerAutocomplete.stopCurrentOperation"] = { text, _ in text.native_composerAutocomplete_stopCurrentOperation }
         index["native.composerAutocomplete.abortCurrentOperation"] = { text, _ in text.native_composerAutocomplete_abortCurrentOperation }
         index["native.composerAutocomplete.cancelCurrentOperation"] = { text, _ in text.native_composerAutocomplete_cancelCurrentOperation }
-        index["native.chatHistory.couldNotLoadMessages"] = { text, _ in text.native_chatHistory_couldNotLoadMessages }
     }
 
     private static func fill24(_ index: inout [String: Lookup]) {
+        index["native.chatHistory.couldNotLoadMessages"] = { text, _ in text.native_chatHistory_couldNotLoadMessages }
         index["native.conversationPresentation.you"] = { text, _ in text.native_conversationPresentation_you }
         index["native.conversationPresentation.thinking"] = { text, _ in text.native_conversationPresentation_thinking }
         index["native.conversationPresentation.agent"] = { text, _ in text.native_conversationPresentation_agent }
@@ -17829,10 +17832,10 @@ extension TranslationCatalog {
         index["native.failure.internal"] = { text, values in text.native_failure_internal(detail: values.text("detail")) }
         index["native.failure.tomorrowAt"] = { text, values in text.native_failure_tomorrowAt(time: values.text("time")) }
         index["native.failure.dayAt"] = { text, values in text.native_failure_dayAt(day: values.text("day"), time: values.text("time")) }
-        index["native.configurationChanges.providerChanged"] = { text, values in text.native_configurationChanges_providerChanged(from: values.text("from"), to: values.text("to")) }
     }
 
     private static func fill25(_ index: inout [String: Lookup]) {
+        index["native.configurationChanges.providerChanged"] = { text, values in text.native_configurationChanges_providerChanged(from: values.text("from"), to: values.text("to")) }
         index["native.cloudProviders.unreachable"] = { text, values in text.native_cloudProviders_unreachable(vendor: values.text("vendor")) }
         index["native.cloudProviders.refused"] = { text, values in text.native_cloudProviders_refused(vendor: values.text("vendor")) }
         index["native.happyReferences.unavailableKind"] = { text, values in text.native_happyReferences_unavailableKind(kind: values.text("kind")) }
@@ -18080,10 +18083,10 @@ extension TranslationCatalog {
         index["native.newTab.handbookDetail"] = { text, _ in text.native_newTab_handbookDetail }
         index["native.newTab.memoryDetail"] = { text, _ in text.native_newTab_memoryDetail }
         index["native.newTab.filesDetail"] = { text, _ in text.native_newTab_filesDetail }
-        index["native.computerHandoff.cardTitle"] = { text, _ in text.native_computerHandoff_cardTitle }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.computerHandoff.cardTitle"] = { text, _ in text.native_computerHandoff_cardTitle }
         index["native.computerHandoff.cardBody"] = { text, _ in text.native_computerHandoff_cardBody }
         index["native.computerHandoff.continue"] = { text, _ in text.native_computerHandoff_continue }
         index["native.computerHandoff.screenTitle"] = { text, _ in text.native_computerHandoff_screenTitle }

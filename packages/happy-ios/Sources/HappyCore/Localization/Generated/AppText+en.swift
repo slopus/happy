@@ -5618,7 +5618,8 @@ extension EnglishText {
     public var native_clientTools_dontAllow: String { "Don’t allow" }
     public var native_clientTools_settings_title: String { "Agent actions" }
     public var native_clientTools_settings_footer: String { "What agents may do in this app without asking, on this server and only in work you start yourself." }
-    public var native_clientTools_settings_empty: String { "Nothing yet. When you choose “Always allow” for an action, it appears here." }
+    public var native_clientTools_settings_empty: String { "Nothing yet" }
+    public var native_clientTools_settings_emptyFooter: String { "When you choose “Always allow” for an action, it appears here." }
     public var native_clientTools_settings_revoke: String { "Ask every time" }
     public var native_clientTools_settings_revokeQuestion: String { "Ask every time again?" }
     public var native_viewers_title: String { "Viewers" }

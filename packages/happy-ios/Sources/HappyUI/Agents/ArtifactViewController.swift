@@ -30,7 +30,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
     }
 
     private let session: Session
-    private let artifact: Artifact
+    let artifact: Artifact
     private let vault: Vault?
     /// Opened from a link in another of its files: that version, that file.
     private let opened: (version: AgentWire.ArtifactVersion, path: String)?

@@ -5618,7 +5618,8 @@ extension RussianText {
     public var native_clientTools_dontAllow: String { "Не разрешать" }
     public var native_clientTools_settings_title: String { "Действия агентов" }
     public var native_clientTools_settings_footer: String { "Что агенты могут делать в этом приложении без запроса — на этом сервере и только в работе, которую вы запустили сами." }
-    public var native_clientTools_settings_empty: String { "Пока ничего. Действия, для которых вы выберете «Разрешать всегда», появятся здесь." }
+    public var native_clientTools_settings_empty: String { "Пока ничего" }
+    public var native_clientTools_settings_emptyFooter: String { "Действия, для которых вы выберете «Разрешать всегда», появятся здесь." }
     public var native_clientTools_settings_revoke: String { "Спрашивать каждый раз" }
     public var native_clientTools_settings_revokeQuestion: String { "Снова спрашивать каждый раз?" }
     public var native_viewers_title: String { "Просматривают" }
