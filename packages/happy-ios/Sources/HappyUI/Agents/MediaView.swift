@@ -23,9 +23,12 @@ protocol ChatMediaSource: AnyObject {
     func download(_ key: String) -> ChatDownload?
     /// Puts where the download is on the board, read off the main thread.
     func publishDownload(_ key: String)
+    /// A sticker's whole file; nil when it can't be read now.
+    func stickerData(_ key: String) async -> Data?
 }
 
 extension ChatMediaSource {
+    func stickerData(_ key: String) async -> Data? { nil }
     func download(_ key: String) -> ChatDownload? { nil }
     func publishDownload(_ key: String) {}
 }
@@ -168,6 +171,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         picture.layer.removeAllAnimations()
         picture.alpha = 1
         picture.image = nil
+        isAccessibilityElement = media?.thumbnail != true
         accessibilityLabel = media?.label
         accessibilityTraits = media?.isVideo == true ? .button : .image
         accessibilityValue = Strings.mediaLoading
@@ -247,7 +251,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
 
     /// Follows the download behind the tile, once its source can be found.
     private func followDownload() {
-        let found = media.flatMap { $0.upload == nil ? source()?.download($0.key) : nil }
+        let found = media.flatMap { $0.upload == nil && !$0.thumbnail ? source()?.download($0.key) : nil }
         if let old = download?.boardKey, old != found?.boardKey { DownloadRings.shared.forget(self, key: old) }
         download = found
         guard let found else {

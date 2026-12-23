@@ -111,7 +111,7 @@ internal fun ArtifactSpaces(graph: AppGraph, nav: NavHostController, connectionI
 private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: String, session: AgentSession, client: SpacesClient, revision: Int, refresh: () -> Unit, query: String) {
     val people by session.team.users.collectAsStateWithLifecycle()
     val sharesAvailable by session.sharesAvailable.collectAsStateWithLifecycle()
-    val shareLauncher = com.slopus.happy.ui.shares.rememberShareLauncher(session)
+    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -188,11 +188,8 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        onShareWith = if (sharesAvailable) { space -> shareLauncher.open(com.slopus.happy.ui.shares.ShareTarget(com.slopus.happy.shares.ShareItem.Space(space.id), space.title)) } else null,
-        onShareLink = { space ->
-            com.slopus.happy.ui.connection.shareLink(graph, connectionId, com.slopus.happy.agent.HappyLink.Space(space.id))
-                ?.let { com.slopus.happy.ui.shares.shareLinkSheet(context, it) }
-        },
+        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share…).
+        onShareLink = shareSheet?.let { sheet -> { space -> sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title)) } },
         onMore = { joined -> if (!loading && !busy) {
             loading = true
             if (joined) joinedDepth++ else discoverDepth++

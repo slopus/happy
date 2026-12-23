@@ -1075,6 +1075,8 @@ final class ChatUltraQAProbe: NSObject {
         case .react(let messageId, let emoji): "react:\(messageId):\(emoji)"
         case .openSpace(let id, _): "space:\(id)"
         case .openReply(let messageId): "reply:\(messageId)"
+        case .openForwarded(let channelId, let messageId): "forwarded:\(channelId):\(messageId)"
+        case .playSticker(let id): "sticker:\(id)"
         case .openURL(let url): "url:\(url.prefix(60))"
         case .linkButton(let url, _): "linkButton:\(url.prefix(60))"
         case .copyMenu: "copyMenu"

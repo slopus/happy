@@ -228,6 +228,10 @@ public enum MessagingWire {
         public var channel: Channel
         public var membership: Membership
         public var read: ReadState
+        /// The message at the channel's `lastSeq`, deleted and service ones
+        /// too; nil in an empty channel, and while it isn't known (an older
+        /// server, a channel read on its own).
+        public var lastMessage: Message?
         public var id: String { channel.id }
 
         public var supportsDefault: Bool { channel.kind == .channel && channel.defaultNotify != nil }
@@ -244,7 +248,8 @@ public enum MessagingWire {
             if notifyChoice == .inherited, let level = channel.defaultNotify { membership.notify = level }
         }
 
-        public init(channel: Channel, membership: Membership, read: ReadState) {
+        public init(channel: Channel, membership: Membership, read: ReadState, lastMessage: Message? = nil) {
+            self.lastMessage = lastMessage
             self.channel = channel
             self.membership = membership
             self.read = read
@@ -267,6 +272,37 @@ public enum MessagingWire {
             public init(agentId: String, ownerUserId: String) {
                 self.agentId = agentId
                 self.ownerUserId = ownerUserId
+            }
+        }
+
+        /// Where a forwarded message came from: the original's author and
+        /// time, `agent` set (its owner the author) for a member's @happy
+        /// agent's. `channelId` and `messageId` only where the original was
+        /// in a public channel, so a private one is never named.
+        public struct ForwardedFrom: Codable, Equatable, Sendable {
+            public var authorUserId: String
+            public var agent: Agent?
+            public var createdAt: Double
+            public var channelId: String?
+            public var messageId: String?
+
+            public init(authorUserId: String, agent: Agent? = nil, createdAt: Double = 0, channelId: String? = nil, messageId: String? = nil) {
+                self.authorUserId = authorUserId
+                self.agent = agent
+                self.createdAt = createdAt
+                self.channelId = channelId
+                self.messageId = messageId
+            }
+
+            enum CodingKeys: String, CodingKey { case authorUserId, agent, createdAt, channelId, messageId }
+
+            public init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                authorUserId = try c.decode(String.self, forKey: .authorUserId)
+                agent = (try? c.decodeIfPresent(Agent.self, forKey: .agent)) ?? nil
+                createdAt = (try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? 0
+                channelId = (try? c.decodeIfPresent(String.self, forKey: .channelId)) ?? nil
+                messageId = (try? c.decodeIfPresent(String.self, forKey: .messageId)) ?? nil
             }
         }
 
@@ -395,8 +431,10 @@ public enum MessagingWire {
         public var agent: Agent?
         /// The message this one answers; nil for none.
         public var replyToId: String?
-        /// What an agent's message carries: artifacts, Spaces, Gen UI cards.
+        /// What an agent's message carries, and a forward of one: artifacts, Spaces, Gen UI cards.
         public var embeds: [Embed]
+        /// A forwarded message's original; nil on any other, and once deleted.
+        public var forwardedFrom: ForwardedFrom?
         /// A person's message whose `@happy` woke their agent.
         public var summonsHappy: Bool
         /// Its writer's `@channel`: every member but them is mentioned. Set
@@ -415,7 +453,9 @@ public enum MessagingWire {
 
         public init(id: String, channelId: String, seq: Int, authorUserId: String, kind: Kind = .user, service: Service? = nil, text: String, mentions: [String] = [],
                     attachments: [File] = [], status: Status = .active, createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "",
-                    agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false, mentionsChannel: Bool = false) {
+                    agent: Agent? = nil, replyToId: String? = nil, embeds: [Embed] = [], summonsHappy: Bool = false, mentionsChannel: Bool = false,
+                    forwardedFrom: ForwardedFrom? = nil) {
+            self.forwardedFrom = forwardedFrom
             self.mentionsChannel = mentionsChannel
             self.agent = agent
             self.replyToId = replyToId
@@ -439,7 +479,7 @@ public enum MessagingWire {
 
         enum CodingKeys: String, CodingKey {
             case id, channelId, seq, authorUserId, kind, service, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version, reactions, myReactions, reactionsRevision,
-                 agent, replyToId, embeds, summonsHappy, mentionsChannel
+                 agent, replyToId, embeds, summonsHappy, mentionsChannel, forwardedFrom
         }
 
         public init(from decoder: Decoder) throws {
@@ -469,11 +509,14 @@ public enum MessagingWire {
             embeds = ((try? c.decodeIfPresent([Lossy<Embed>].self, forKey: .embeds)) ?? []).compactMap(\.value)
             summonsHappy = (try? c.decodeIfPresent(Bool.self, forKey: .summonsHappy)) ?? false
             mentionsChannel = (try? c.decodeIfPresent(Bool.self, forKey: .mentionsChannel)) ?? false
+            forwardedFrom = (try? c.decodeIfPresent(ForwardedFrom.self, forKey: .forwardedFrom)) ?? nil
         }
 
         public var isService: Bool { kind == .service }
         /// Posted by a member's @happy agent, for `agent.ownerUserId`.
         public var isAgent: Bool { kind == .agent }
+        /// May be answered and forwarded: a person's or an agent's, still there.
+        public var isAnswerable: Bool { status == .active && !isService }
 
         /// Written by `me` themselves: not a service line, and not their
         /// agent's message, which is someone else's to them.
@@ -497,25 +540,68 @@ public enum MessagingWire {
 
     public struct MessagePage: Decodable, Equatable, Sendable {
         public var messages: [Message]
+        /// The messages answered by the page's that aren't in it; none on
+        /// an older server.
+        public var referencedMessages: [Message]
         public var nextBeforeSeq: Int?
         public var nextAfterSeq: Int?
         public var cursor: String?
+        /// The previews of the page's links, as the server wrote them.
+        public var linkPreviews: [JSONValue] = []
 
-        public init(messages: [Message], nextBeforeSeq: Int? = nil, nextAfterSeq: Int? = nil, cursor: String? = nil) {
+        public init(messages: [Message], referencedMessages: [Message] = [], nextBeforeSeq: Int? = nil, nextAfterSeq: Int? = nil, cursor: String? = nil) {
             self.messages = messages
+            self.referencedMessages = referencedMessages
             self.nextBeforeSeq = nextBeforeSeq
             self.nextAfterSeq = nextAfterSeq
             self.cursor = cursor
         }
 
-        enum CodingKeys: String, CodingKey { case messages, nextBeforeSeq, nextAfterSeq, cursor }
+        enum CodingKeys: String, CodingKey { case messages, referencedMessages, nextBeforeSeq, nextAfterSeq, cursor, linkPreviews }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             messages = ((try? c.decodeIfPresent([Lossy<Message>].self, forKey: .messages)) ?? []).compactMap(\.value)
+            referencedMessages = ((try? c.decodeIfPresent([Lossy<Message>].self, forKey: .referencedMessages)) ?? []).compactMap(\.value)
             nextBeforeSeq = try? c.decodeIfPresent(Int.self, forKey: .nextBeforeSeq)
             nextAfterSeq = try? c.decodeIfPresent(Int.self, forKey: .nextAfterSeq)
             cursor = try c.decodeIfPresent(String.self, forKey: .cursor)
+            linkPreviews = (try? c.decodeIfPresent([JSONValue].self, forKey: .linkPreviews)) ?? []
+        }
+    }
+
+    /// What a post, an edit and a deletion answer: the message, and
+    /// beside it the one it answers, if any.
+    public struct MessageAnswer: Decodable, Equatable, Sendable {
+        public var message: Message
+        public var referencedMessages: [Message]
+        /// What the server read about the links the message holds, the
+        /// reader's own Happy links among them.
+        public var linkPreviews: [JSONValue] = []
+
+        public init(message: Message, referencedMessages: [Message] = []) {
+            self.message = message
+            self.referencedMessages = referencedMessages
+        }
+
+        enum CodingKeys: String, CodingKey { case message, referencedMessages, linkPreviews }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            message = try c.decode(Message.self, forKey: .message)
+            referencedMessages = ((try? c.decodeIfPresent([Lossy<Message>].self, forKey: .referencedMessages)) ?? []).compactMap(\.value)
+            linkPreviews = (try? c.decodeIfPresent([JSONValue].self, forKey: .linkPreviews)) ?? []
+        }
+    }
+
+    /// The message a forward carries, by where it is.
+    public struct ForwardSource: Codable, Equatable, Sendable {
+        public var channelId: String
+        public var messageId: String
+
+        public init(channelId: String, messageId: String) {
+            self.channelId = channelId
+            self.messageId = messageId
         }
     }
 

@@ -1125,6 +1125,41 @@
     "cloudInvites.revokeMessage": {
       "t": "給 ${email} 的邀請將失效。你之後可以重新傳送邀請。"
     },
-    "cloudInvites.revokeLinkMessage": "此邀請連結將失效。你之後可以建立新連結。"
+    "cloudInvites.revokeLinkMessage": "此邀請連結將失效。你之後可以建立新連結。",
+    "stickers.tabEmoji": "表情符號",
+    "stickers.tabStickers": "貼圖",
+    "stickers.open": "表情符號與貼圖",
+    "stickers.keyboard": "鍵盤",
+    "stickers.search": "搜尋貼圖",
+    "stickers.clearSearch": "清除搜尋",
+    "stickers.recent": "最近使用",
+    "stickers.serverRecent": "此伺服器上使用過",
+    "stickers.noResults": "找不到貼圖",
+    "stickers.assistant": {
+      "t": "${name} 負責製作和新增貼圖"
+    },
+    "stickers.loadFailed": "無法載入貼圖",
+    "stickers.sticker": "貼圖",
+    "stickers.described": {
+      "t": "貼圖，${description}"
+    },
+    "stickers.excerpt": "🎉 貼圖",
+    "stickers.viewPack": "查看貼圖包",
+    "stickers.pack": "貼圖包",
+    "stickers.packAuthor": {
+      "t": "作者：${name}"
+    },
+    "stickers.packUnavailable": "此貼圖包已無法使用",
+    "stickers.gone": "此貼圖已無法使用",
+    "stickers.backspace": "退格",
+    "stickers.emojiPeople": "笑臉與人物",
+    "stickers.emojiNature": "動物與自然",
+    "stickers.emojiFood": "食物與飲料",
+    "stickers.emojiTravel": "旅行與地點",
+    "stickers.emojiActivities": "活動",
+    "stickers.emojiObjects": "物品",
+    "stickers.emojiSymbols": "符號",
+    "stickers.emojiFlags": "旗幟",
+    "stickers.offers": "此表情符號的貼圖"
   }
 }

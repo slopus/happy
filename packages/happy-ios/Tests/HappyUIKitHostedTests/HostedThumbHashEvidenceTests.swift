@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import Foundation
+import HappyDrawing
 @testable import HappyCore
 import HappyLayout
 @testable import HappyUI
@@ -46,7 +47,7 @@ final class HostedThumbHashEvidenceTests: XCTestCase {
         }
         /// What the conversation's loader did before placeholders were made where they are shown.
         func placeholder(_ thumbhash: String) async -> UIImage? {
-            await Task.detached { AccountPictureImages.placeholder(thumbhash)?.picture as? UIImage }.value
+            await Task.detached { ThumbHashImages.placeholder(thumbhash)?.picture as? UIImage }.value
         }
     }
 

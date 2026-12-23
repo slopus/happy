@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Fehlgeschlagen nach %1$s</string>
     <string name="turn_worked">Gearbeitet</string>
     <string name="turn_worked_for">%1$s gearbeitet</string>
-    <string name="turn_copy_final">Letzte Nachricht kopieren</string>
-    <string name="turn_final_copied">Letzte Nachricht kopiert</string>
     <string name="turn_view_traces">Schritte anzeigen</string>
     <string name="turn_hide_traces">Schritte ausblenden</string>
     <plurals name="turn_tools">
@@ -78,7 +76,6 @@
     <string name="turn_tool_wait_subagents">Auf Subagenten warten</string>
     <string name="turn_tool_workflow">Workflow</string>
     <string name="conversation_show_full">Alles anzeigen</string>
-    <string name="markdown_copy_code">Code kopieren</string>
     <string name="agent_settings_completion_sound">Abschlusston</string>
     <string name="agent_settings_completion_sound_always">Immer</string>
     <string name="agent_settings_completion_sound_focused">Im Vordergrund</string>
@@ -104,6 +101,8 @@
     <string name="agent_settings_highlight_subtasks_footer">Die Zeile einer Teilaufgabe auf der Startseite zeigt den Ungelesen-Punkt wie bei einer Aufgabe. Wenn aus, zeigen ihn nur Aufgaben und Bots.</string>
     <string name="agent_settings_show_thinking">Denkprozess anzeigen</string>
     <string name="agent_settings_show_thinking_footer">Der Denkprozess des Agenten erscheint als Zitat unter „Denkt nach“, immer aufgeklappt. Wenn aus, lassen Chats ihn weg.</string>
+    <string name="agent_settings_always_bubbles">Immer Sprechblasen verwenden</string>
+    <string name="agent_settings_always_bubbles_footer">Im Chat eines Agenten sind auch Antworten und Tool-Aufrufe Sprechblasen, auf dem Hintergrund von Kanälen und Direktnachrichten. Standardmäßig an.</string>
     <string name="agent_settings_message_sound">Nachrichtenton</string>
     <string name="agent_settings_message_sound_footer">Ein Ton, wenn jemand in einem Kanal oder einer Direktnachricht schreibt, die dich benachrichtigt. Das ist nicht der Signalton des Agenten, und er bleibt still für die geöffnete Unterhaltung und wenn das Smartphone stumm ist.</string>
     <string name="notification_channel_humans">Nachrichten von Personen</string>

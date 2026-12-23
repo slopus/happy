@@ -49,6 +49,7 @@ final class ComputeViewController: SettingsPageViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "compute"
+        navigationItem.rightBarButtonItem = SettingsLinks.shareItem(.computes, title: title ?? "", session: session, from: self)
         accessWatch = session.watchAccess { [weak self] in
             guard let self, !invalidated else { return }
             if visible { monitor.appear(allowed: Self.offered(session)) }

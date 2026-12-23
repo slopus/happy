@@ -112,8 +112,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     private var graceEnd: Int64?
     private let graceTask = TaskHolder()
     /// The agent message whose copy button shows its tick.
-    private var copiedMessageId: String?
-    private let copiedTask = TaskHolder()
     private var observation: ApplyObservation?
     /// Moves each time the screen leaves a chat, so nothing worked out for
     /// that chat is applied after.
@@ -760,8 +758,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         checkoutSessionId = nil
         graceTask.task?.cancel()
         graceEnd = nil
-        copiedTask.task?.cancel()
-        copiedMessageId = nil
         facts = nil
         sentRowsView = ChatRowsView()
         windowRequests = ChatWindowRequests()
@@ -2076,7 +2072,6 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
             permissionBusy: permissionBusy,
             expandedTools: expandedTools,
             diffExpanded: diffExpanded,
-            copiedMessageId: copiedMessageId,
             questionDrafts: questionDrafts,
             requests: windowRequests,
             pin: pin,
@@ -2141,18 +2136,8 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
 
     func chatList(_ list: ChatListView, perform action: ChatRowAction) {
         switch action {
-        case .copyMessage(let id, let text):
+        case .copyMessage(_, let text):
             UIPasteboard.general.string = text
-            // MessageCopyButton: a tick for 1.5 s.
-            copiedMessageId = id
-            copiedTask.task?.cancel()
-            copiedTask.task = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(1500))
-                guard !Task.isCancelled, let self else { return }
-                self.copiedMessageId = nil
-                self.scheduleMeasure()
-            }
-            scheduleMeasure()
         case .toggleGroup(let id):
             windowRequests.toggles.append(id)
             scheduleMeasure()
@@ -2207,8 +2192,8 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         case .copyMenu, .selectable, .markdownSelectable:
             // Long presses; see `chatList(_:hold:frame:at:)`.
             break
-        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton, .openPerson, .openCall, .react, .openSpace, .openReply:
-            // Only V2 conversations show media, artifacts, turns and tool screens.
+        case .openMedia, .openArtifact, .openPipelineRun, .toggleTurn, .openURL, .linkButton, .openPerson, .openCall, .react, .openSpace, .openReply, .openForwarded, .playSticker:
+            // Only V2 conversations show media, artifacts, stickers, turns and tool screens.
             break
         case .toggleDownload(let ref):
             chatAttachments?.toggle(ref)

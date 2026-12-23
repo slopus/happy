@@ -526,6 +526,8 @@ public struct MessageLayout: Equatable, Sendable {
         case page(height: CGFloat)
         /// A sidebar Prioritizing proposed, at the column's left.
         case proposal(SidebarProposalLayout.Input)
+        /// A sticker, at the column's left, its picture's pixels.
+        case sticker(CGSize)
     }
 
     public enum Placed: Equatable, Sendable {
@@ -537,6 +539,7 @@ public struct MessageLayout: Equatable, Sendable {
         case page(CGRect)
         /// The card's frame; its insides are `layout`'s, from the frame's origin.
         case proposal(SidebarProposalLayout, frame: CGRect)
+        case sticker(CGRect)
     }
 
     public var size: CGSize
@@ -573,6 +576,10 @@ public struct MessageLayout: Equatable, Sendable {
     /// bubble that holds the name's bar and what is under it. The pictures
     /// under the bar have no round corners at their top.
     public var mediaBubble: CGRect? = nil
+    /// Where a forwarded message came from, and the quote of the message
+    /// it answers (`MessageLead`), under the name.
+    public var forwarded: CGRect? = nil
+    public var quote: ReplyQuoteLayout? = nil
 
     /// The first Markdown run, for an agent message that is only text.
     public var markdown: MarkdownLayout? {
@@ -636,6 +643,10 @@ public struct MessageLayout: Equatable, Sendable {
                 let proposal = SidebarProposalLayout(width: inner, input: input)
                 placed.append(.proposal(proposal, frame: CGRect(origin: CGPoint(x: left, y: y), size: proposal.size)))
                 y += proposal.size.height
+            case .sticker(let pixels):
+                let size = StickerLayout.size(width: pixels.width, height: pixels.height, available: inner)
+                placed.append(.sticker(CGRect(origin: CGPoint(x: left, y: y), size: size)))
+                y += size.height
             }
         }
         return MessageLayout(size: CGSize(width: max(0, width), height: y + bottom), parts: placed, bubble: nil, text: nil, pictures: [], status: nil)
@@ -685,11 +696,13 @@ public struct MessageLayout: Equatable, Sendable {
     /// `trailing` measuring the text's last line (its width, at a width);
     /// with no text, it goes on the last picture.
     /// `author` lays out another person's message, against the left.
+    /// `lead` is what a channel's message opens with, over its words, or in
+    /// a bar over pictures or a file sent alone, as another's name is.
     /// `top` and `bottom` are the room over and under the message
     /// (`runMargins` in a channel).
     public static func user(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, text: Measurable?, fold: Fold? = nil, pictures: [MediaFlow.Image] = [], cards: Int = 0,
                             artifactCard: Bool = false, linkCard: LinkPreviewCardLayout.Content? = nil, showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
-                            author: Author? = nil, bubbles: Bubbles = .chat, top: CGFloat = Metrics.marginV, bottom margin: CGFloat = Metrics.marginV) -> MessageLayout {
+                            author: Author? = nil, lead: MessageLead? = nil, bubbles: Bubbles = .chat, top: CGFloat = Metrics.marginV, bottom margin: CGFloat = Metrics.marginV) -> MessageLayout {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let inner = max(0, column.width - 2 * M.marginH)
@@ -710,7 +723,7 @@ public struct MessageLayout: Equatable, Sendable {
         let (padTop, padBottom) = (padV - bubbles.lift, padV + bubbles.lift)
         func place(_ width: CGFloat) -> CGFloat { author == nil ? right - width : left }
         var bottom = top
-        var nameFrame: CGRect?
+        var head: MessageLead.Head?
         var bubble: CGRect?
         var textFrame: CGRect?
         var cut = false
@@ -764,12 +777,13 @@ public struct MessageLayout: Equatable, Sendable {
                 content = placement.content
                 placedDelivery = placement.frame
             }
-            // Their name heads the bubble, which is never narrower than
-            // it; the time still ends at the bubble's far edge.
-            let nameSize = author?.name?.size(fitting: measure)
-            if let nameSize, nameSize.width > content.width {
-                placedDelivery = placedDelivery?.offsetBy(dx: nameSize.width - content.width, dy: 0)
-                content.width = nameSize.width
+            // Their name and the lead head the bubble, which is never
+            // narrower than they are; the time still ends at the bubble's
+            // far edge.
+            let headWidth = MessageLead.Head.width(name: author?.name, lead: lead, available: measure)
+            if headWidth > content.width {
+                placedDelivery = placedDelivery?.offsetBy(dx: headWidth - content.width, dy: 0)
+                content.width = headWidth
             }
             if bubbles.time != nil {
                 // Rounded up and a point over, so the words never wrap anew
@@ -780,30 +794,30 @@ public struct MessageLayout: Equatable, Sendable {
                     placedDelivery = CGRect(x: content.width - box.width + (bubbles.time?.overhang ?? 0), y: box.minY, width: box.width, height: box.height)
                 }
             }
-            let head = nameSize.map { bubbles.nameTop + $0.height + bubbles.nameGap } ?? padTop
+            var over = MessageLead.Head(name: author?.name, lead: lead, width: content.width, padTop: padTop, nameTop: bubbles.nameTop, nameGap: bubbles.nameGap)
             let bubbleWidth = content.width + 2 * padH
-            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: head + content.height + padBottom)
+            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: over.next + content.height + padBottom)
             bubble = frame
-            if let nameSize {
-                nameFrame = CGRect(x: frame.minX + padH, y: frame.minY + bubbles.nameTop, width: nameSize.width, height: nameSize.height)
-            }
-            let placed = CGRect(x: frame.minX + padH, y: frame.minY + head, width: textSize.width, height: textSize.height)
+            let placed = CGRect(x: frame.minX + padH, y: frame.minY + over.next, width: textSize.width, height: textSize.height)
             textFrame = placed
             linkFrame = card?.offsetBy(dx: placed.minX, dy: placed.minY + cardTop)
             deliveryFrame = placedDelivery?.offsetBy(dx: placed.minX, dy: placed.minY)
             if let controlSize {
                 foldControl = CGRect(x: placed.minX, y: placed.maxY + M.foldGap, width: controlSize.width, height: controlSize.height)
             }
+            over.offset(dx: frame.minX + padH, dy: frame.minY)
+            head = over
             bottom = frame.maxY
         }
-        // Sent with no words, their name is a bar over the first of what
-        // was sent, the two one bubble.
-        let barName = bubble == nil ? author?.name : nil
+        // Sent with no words, their name and the lead are a bar over the
+        // first of what was sent, the two one bubble.
+        let hasBar = bubble == nil && (author?.name != nil || lead != nil)
         var mediaBubble: CGRect?
-        func bar(over block: CGRect, name: Measurable) -> CGFloat {
-            let size = name.size(fitting: max(0, block.width - 2 * padH))
-            let height = bubbles.nameTop + size.height + M.nameBarBottom
-            nameFrame = CGRect(x: block.minX + padH, y: block.minY + bubbles.nameTop, width: size.width, height: size.height)
+        func bar(over block: CGRect) -> CGFloat {
+            var over = MessageLead.Head(name: author?.name, lead: lead, width: max(0, block.width - 2 * padH), padTop: padTop, nameTop: bubbles.nameTop, nameGap: bubbles.nameGap)
+            let height = over.foot + M.nameBarBottom
+            over.offset(dx: block.minX + padH, dy: block.minY)
+            head = over
             mediaBubble = CGRect(x: block.minX, y: block.minY, width: block.width, height: height + block.height)
             return height
         }
@@ -815,8 +829,8 @@ public struct MessageLayout: Equatable, Sendable {
             let media = MediaLayout(width: measure, items: items, columns: 0, limits: MediaFlow.message, alignEnd: author == nil)
             // The photos hug the bubble's edge as the bubble does.
             pictureFrames = media.frames.map { $0.offsetBy(dx: author == nil ? right - measure : left, dy: bottom) }
-            if let barName, !pictureFrames.isEmpty {
-                let height = bar(over: pictureFrames.reduce(CGRect.null) { $0.union($1) }, name: barName)
+            if hasBar, !pictureFrames.isEmpty {
+                let height = bar(over: pictureFrames.reduce(CGRect.null) { $0.union($1) })
                 pictureFrames = pictureFrames.map { $0.offsetBy(dx: 0, dy: height) }
                 bottom += height
             }
@@ -833,8 +847,8 @@ public struct MessageLayout: Equatable, Sendable {
             for _ in 0..<cards {
                 if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
                 var frame = CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ResultCardLayout.height)
-                if let barName, pictureFrames.isEmpty, cardFrames.isEmpty {
-                    frame = frame.offsetBy(dx: 0, dy: bar(over: frame, name: barName))
+                if hasBar, pictureFrames.isEmpty, cardFrames.isEmpty {
+                    frame = frame.offsetBy(dx: 0, dy: bar(over: frame))
                 }
                 cardFrames.append(frame)
                 bottom = frame.maxY
@@ -847,8 +861,8 @@ public struct MessageLayout: Equatable, Sendable {
             let measure = min(maxBubble, MediaFlow.messageMaxWidth)
             if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += bubbles.blockGap }
             var frame = CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ArtifactCardLayout.height(width: measure))
-            if let barName, pictureFrames.isEmpty, cardFrames.isEmpty {
-                frame = frame.offsetBy(dx: 0, dy: bar(over: frame, name: barName))
+            if hasBar, pictureFrames.isEmpty, cardFrames.isEmpty {
+                frame = frame.offsetBy(dx: 0, dy: bar(over: frame))
             }
             artifactFrame = frame
             bottom = frame.maxY
@@ -867,7 +881,8 @@ public struct MessageLayout: Equatable, Sendable {
         return MessageLayout(
             size: CGSize(width: max(0, width), height: bottom + margin),
             parts: [], bubble: bubble, text: textFrame, cut: cut, foldControl: foldControl, pictures: pictureFrames, status: status,
-            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, artifactCard: artifactFrame, linkCard: linkFrame, name: nameFrame, face: faceFrame, mediaBubble: mediaBubble
+            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, artifactCard: artifactFrame, linkCard: linkFrame, name: head?.name, face: faceFrame, mediaBubble: mediaBubble,
+            forwarded: head?.forwarded, quote: head?.quote
         )
     }
 }

@@ -160,7 +160,7 @@ extension Strings {
         static var noHappyYet: String { L.native_messaging_noHappyYet }
         static var noHappyYetBody: String { L.native_messaging_noHappyYetBody }
         /// A reply's quote when the message it answers isn't here.
-        static var originalMessage: String { L.native_messaging_originalMessage }
+        nonisolated static var earlierMessage: String { L.native_messaging_earlierMessage }
         /// Whom the reader's own agent's message is for.
         static var forYou: String { L.native_messaging_forYou }
         /// A Space's card on Happy's message.
@@ -172,18 +172,47 @@ extension Strings {
         /// The header's line while members' agents work: "Happy (for Olga)
         /// is thinking…", the reader's own "for you".
         nonisolated static func thinking(_ owners: [String]) -> String {
-            #if canImport(Darwin)
-            let list = ListFormatter()
-            list.locale = AppLocalization.locale
-            let names = list.string(from: owners) ?? owners.joined(separator: ", ")
-            #else
-            let names = owners.joined(separator: ", ")
-            #endif
-            return L.native_messaging_thinking(names: names)
+            return L.native_messaging_thinking(names: listed(owners))
         }
 
         /// A reply's quote: who wrote what it answers, Happy's as Happy's.
         nonisolated static func quoted(_ name: String, byAgent: Bool) -> String { byAgent ? "\(happy) (\(happyFor(name)))" : name }
+
+        // Replies and forwards.
+
+        static var reply: String { L.native_messaging_reply }
+        static var forward: String { L.native_messaging_forward }
+        static func replyingTo(_ name: String) -> String { L.native_messaging_replyingTo(name: name) }
+        static var cancelReply: String { L.native_messaging_cancelReply }
+        nonisolated static var deletedMessage: String { L.native_messaging_deletedMessage }
+        static var replyDeleted: String { L.native_messaging_replyDeleted }
+        /// What VoiceOver says before a reply's own words.
+        nonisolated static func inReplyTo(_ name: String, words: String) -> String { L.native_messaging_inReplyTo(name: name, words: words) }
+
+        /// A message on one line: its words, or what it is without any.
+        nonisolated static func excerpt(_ excerpt: MessageExcerpt) -> String { excerpt.words }
+
+        /// Over a forwarded message; `channel`, the public channel it was in, where it is known.
+        nonisolated static func forwardedFrom(_ name: String, channel: String?) -> String {
+            guard let channel, !channel.isEmpty else { return L.native_messaging_forwardedFrom(name: name) }
+            return L.native_messaging_forwardedFromIn(name: name, channel: channel)
+        }
+
+        static var forwardTo: String { L.native_messaging_forwardTo }
+        static func forwardingFrom(_ name: String) -> String { L.native_messaging_forwardingFrom(name: name) }
+        static var cancelForward: String { L.native_messaging_cancelForward }
+        static var messageDeleted: String { L.native_messaging_messageDeleted }
+
+        /// Names in one line, as the language joins them.
+        nonisolated static func listed(_ names: [String]) -> String {
+            #if canImport(Darwin)
+            let list = ListFormatter()
+            list.locale = AppLocalization.locale
+            return list.string(from: names) ?? names.joined(separator: ", ")
+            #else
+            return names.joined(separator: ", ")
+            #endif
+        }
 
         /// What VoiceOver says before a message of Happy's.
         nonisolated static func happyMessage(for name: String) -> String { "\(happy), \(happyFor(name))" }

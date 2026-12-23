@@ -1056,4 +1056,34 @@
     <string name="cloud_invites_revoke_title">이 초대를 철회하시겠습니까?</string>
     <string name="cloud_invites_revoke_message">%1$s에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다.</string>
     <string name="cloud_invites_revoke_link_message">이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다.</string>
+
+    <string name="stickers_tab_emoji">이모지</string>
+    <string name="stickers_tab_stickers">스티커</string>
+    <string name="stickers_open">이모지 및 스티커</string>
+    <string name="stickers_keyboard">키보드</string>
+    <string name="stickers_search">스티커 검색</string>
+    <string name="stickers_clear_search">검색어 지우기</string>
+    <string name="stickers_recent">최근 사용</string>
+    <string name="stickers_server_recent">이 서버에서 사용</string>
+    <string name="stickers_no_results">스티커를 찾을 수 없습니다</string>
+    <string name="stickers_assistant">%1$s: 스티커 제작 및 추가</string>
+    <string name="stickers_load_failed">스티커를 불러올 수 없습니다</string>
+    <string name="stickers_sticker">스티커</string>
+    <string name="stickers_described">스티커, %1$s</string>
+    <string name="stickers_excerpt">🎉 스티커</string>
+    <string name="stickers_view_pack">팩 보기</string>
+    <string name="stickers_pack">스티커 팩</string>
+    <string name="stickers_pack_author">제작: %1$s</string>
+    <string name="stickers_pack_unavailable">이 스티커 팩은 더 이상 사용할 수 없습니다</string>
+    <string name="stickers_gone">이 스티커는 더 이상 사용할 수 없습니다</string>
+    <string name="stickers_backspace">한 글자 지우기</string>
+    <string name="stickers_emoji_people">표정 및 사람</string>
+    <string name="stickers_emoji_nature">동물 및 자연</string>
+    <string name="stickers_emoji_food">음식 및 음료</string>
+    <string name="stickers_emoji_travel">여행 및 장소</string>
+    <string name="stickers_emoji_activities">활동</string>
+    <string name="stickers_emoji_objects">사물</string>
+    <string name="stickers_emoji_symbols">기호</string>
+    <string name="stickers_emoji_flags">깃발</string>
+    <string name="stickers_offers">이 이모지의 스티커</string>
 </resources>

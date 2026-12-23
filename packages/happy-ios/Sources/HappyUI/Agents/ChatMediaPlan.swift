@@ -104,6 +104,25 @@ enum ChatMediaPlan {
         var file: Media? = nil
     }
 
+    /// A Happy link's card in an agent's message: its kind's glyph, what
+    /// it names and the server's line on it; a tap opens it.
+    static func happyCard(_ preview: LinkPreview) -> Card {
+        let glyph: String = switch preview.happy?.type {
+        case "agent": "chatbubbles-outline"
+        case "channel": "people-outline"
+        case "user": "person-outline"
+        case "artifact": "document-text-outline"
+        case "space": "apps-outline"
+        case "vaultFile", "file": "document-outline"
+        case "message": "chatbubble-outline"
+        case "settings": "settings-outline"
+        default: "link-outline"
+        }
+        // The server's line already names its kind ("Task · Working").
+        let detail = [preview.description, preview.siteName].compactMap { $0?.isEmpty == false ? $0 : nil }.first ?? ""
+        return Card(glyph: .ionicons(glyph), title: preview.title ?? "", detail: detail, action: .openURL(preview.url))
+    }
+
     static func card(file media: Media) -> Card {
         Card(
             glyph: .ionicons("document-outline"), title: media.item.name,
@@ -186,6 +205,7 @@ enum ChatMediaPlan {
             case .page: .page
             case .image: .image
             case .video: .video
+            case .happy: .page
             }
             return LinkPreviewCardLayout.Content(kind: kind, image: preview.image.map { CGSize(width: $0.width, height: $0.height) },
                                                  title: title?.measurable, description: description?.measurable)

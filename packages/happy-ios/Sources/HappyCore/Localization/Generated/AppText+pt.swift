@@ -928,6 +928,41 @@ extension PortugueseText {
     public var status_syncing: String { "sincronizando" }
     public var status_unknown: String { "desconhecido" }
     public var status_unread: String { "novos resultados" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) cria e adiciona figurinhas"
+    }
+    public var stickers_backspace: String { "Apagar" }
+    public var stickers_clearSearch: String { "Limpar busca" }
+    public func stickers_described(description: String) -> String {
+        "Figurinha, \(description)"
+    }
+    public var stickers_emojiActivities: String { "Atividades" }
+    public var stickers_emojiFlags: String { "Bandeiras" }
+    public var stickers_emojiFood: String { "Comidas e bebidas" }
+    public var stickers_emojiNature: String { "Animais e natureza" }
+    public var stickers_emojiObjects: String { "Objetos" }
+    public var stickers_emojiPeople: String { "Carinhas e pessoas" }
+    public var stickers_emojiSymbols: String { "Símbolos" }
+    public var stickers_emojiTravel: String { "Viagens e lugares" }
+    public var stickers_excerpt: String { "🎉 Figurinha" }
+    public var stickers_gone: String { "Esta figurinha não está mais disponível" }
+    public var stickers_keyboard: String { "Teclado" }
+    public var stickers_loadFailed: String { "Não foi possível carregar as figurinhas" }
+    public var stickers_noResults: String { "Nenhuma figurinha encontrada" }
+    public var stickers_offers: String { "Figurinhas para este emoji" }
+    public var stickers_open: String { "Emoji e figurinhas" }
+    public var stickers_pack: String { "Pacote de figurinhas" }
+    public func stickers_packAuthor(name: String) -> String {
+        "Por \(name)"
+    }
+    public var stickers_packUnavailable: String { "Este pacote de figurinhas não está mais disponível" }
+    public var stickers_recent: String { "Usadas recentemente" }
+    public var stickers_search: String { "Buscar figurinhas" }
+    public var stickers_serverRecent: String { "Usadas neste servidor" }
+    public var stickers_sticker: String { "Figurinha" }
+    public var stickers_tabEmoji: String { "Emoji" }
+    public var stickers_tabStickers: String { "Figurinhas" }
+    public var stickers_viewPack: String { "Ver pacote" }
     public var tabs_inbox: String { "Caixa de entrada" }
     public var tabs_sessions: String { "Sessões" }
     public var tabs_settings: String { "Configurações" }
@@ -1132,6 +1167,12 @@ extension PortugueseText {
     public var native_automations_failure: String { "Falhou" }
     public var native_automations_canceled: String { "Cancelada" }
     public var native_automations_restricted: String { "Só algumas pessoas podem vê-la" }
+    public var native_automations_showCanvas: String { "Mostrar a tela" }
+    public var native_automations_showChat: String { "Mostrar o chat" }
+    public var native_automations_needsInput: String { "Precisa da sua resposta" }
+    public var native_automations_recenter: String { "Centralizar na automação" }
+    public var native_automations_updateToSee: String { "Atualize o Happy para ver isto" }
+    public var native_automations_archived: String { "Esta automação está arquivada e não recebe mensagens." }
     public var native_automations_updatedJustNow: String { "Atualizada agora mesmo" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "Atualizada há \(TextNumber.format(count, "pt")) s"
@@ -6365,7 +6406,6 @@ extension PortugueseText {
     public var native_messaging_openMyHappy: String { "Abrir minha conversa com o Happy" }
     public var native_messaging_noHappyYet: String { "Ainda não há conversa com o Happy" }
     public var native_messaging_noHappyYetBody: String { "Mencione @happy aqui para perguntar ao seu Happy. A conversa dele abre daqui assim que começar." }
-    public var native_messaging_originalMessage: String { "Mensagem original" }
     public var native_messaging_forYou: String { "você" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6545,101 @@ extension PortugueseText {
     public var native_computerHandoff_screenTitle: String { "Continue no seu computador" }
     public var native_computerHandoff_waitingTitle: String { "Continuando no seu computador" }
     public var native_computerHandoff_waitingBody: String { "Termine a configuração no seu computador. Esta tela avança sozinha quando terminar." }
+    public var native_messaging_reply: String { "Responder" }
+    public var native_messaging_forward: String { "Encaminhar" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "Respondendo a \(name)"
+    }
+    public var native_messaging_cancelReply: String { "Cancelar resposta" }
+    public var native_messaging_photo: String { "Foto" }
+    public var native_messaging_video: String { "Vídeo" }
+    public var native_messaging_card: String { "Cartão" }
+    public var native_messaging_deletedMessage: String { "Mensagem excluída" }
+    public var native_messaging_earlierMessage: String { "Mensagem anterior" }
+    public var native_messaging_replyDeleted: String { "A mensagem que você está respondendo foi excluída." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "Em resposta a \(name): \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "Encaminhada de \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "Encaminhada de \(name) em #\(channel)"
+    }
+    public var native_messaging_forwardTo: String { "Encaminhar para…" }
+    public var native_messaging_searchChats: String { "Buscar conversas" }
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "Encaminhando de \(name)"
+    }
+    public var native_messaging_cancelForward: String { "Cancelar encaminhamento" }
+    public var native_messaging_messageDeleted: String { "A mensagem foi excluída." }
+    public var native_chatPicker_nothingFound: String { "Nenhuma conversa encontrada" }
+    public var native_chatPicker_pinned: String { "Fixados" }
+    public var native_chatPicker_recent: String { "Recentes" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "Enviar para…" }
+    public var native_share_openHappy: String { "Abra o Happy primeiro" }
+    public var native_share_openHappyBody: String { "Abra o Happy, volte aqui e toque em Tentar novamente. O que você está compartilhando continua aqui." }
+    public var native_share_signIn: String { "Entre no Happy primeiro" }
+    public var native_share_signInBody: String { "Abra o Happy e entre, depois volte aqui e toque em Tentar novamente." }
+    public var native_share_unavailable: String { "O compartilhamento não está disponível aqui" }
+    public var native_share_unavailableBody: String { "Não foi possível acessar este agente. Verifique a conexão e tente de novo." }
+    public var native_share_nothing: String { "O Happy não consegue abrir isto." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): as fotos podem ter no máximo \(TextNumber.format(maxMb, "pt")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): os arquivos podem ter no máximo \(TextNumber.format(maxMb, "pt")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): não foi possível ler"
+    }
+    public var native_share_picture: String { "Imagem" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) é grande demais para compartilhar por aqui. Anexe a imagem diretamente no Happy."
+    }
+    public var native_share_item: String { "Item" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "Fora da mensagem: \(TextNumber.format(count, "pt")). Uma mensagem aceita no máximo \(TextNumber.format(max, "pt")) anexos."
+    }
+    public var native_share_message: String { "Mensagem" }
+    public var native_share_unsupported: String { "Esta sessão não aceita esse tipo ou tamanho de arquivo." }
+    public var native_share_failed: String { "Não enviado. Verifique sua conexão e tente novamente." }
+    public var native_share_refused: String { "Não enviado. Talvez você não tenha mais acesso a esta conversa." }
+    public var native_share_tryAgain: String { "Tentar novamente" }
+    public func native_share_remove(name: String) -> String {
+        "Remover \(name)"
+    }
+    public var native_shares_copyLink: String { "Copiar link" }
+    public var native_shares_access: String { "Pessoas com acesso…" }
+    public var native_shares_sendTo: String { "Enviar para…" }
+    public var native_shares_fileGoneTitle: String { "Não foi possível abrir o arquivo" }
+    public var native_shares_fileGone: String { "Este arquivo não está mais no cofre ou você não pode abri-lo." }
+    public var native_happyCards_noAccess: String { "Sem acesso" }
+    public var native_happyCards_noAccessDetail: String { "Você não tem acesso a isto." }
+    public var native_happyCards_loading: String { "Carregando…" }
+    public var native_happyCards_message: String { "Mensagem" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "Em \(name)"
+    }
+    public var native_happyCards_file: String { "Arquivo" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "Tarefa" }
+    public var native_happyCards_bot: String { "Bot" }
+    public var native_happyCards_subtask: String { "Subtarefa" }
+    public var native_happyCards_conversation: String { "Conversa" }
+    public var native_happyCards_untitled: String { "Sem título" }
+    public var native_happyCards_working: String { "Trabalhando" }
+    public var native_happyCards_artifact: String { "Artefato" }
+    public var native_happyCards_person: String { "Pessoa" }
+    public var native_happyCards_you: String { "Você" }
+    public var native_happyCards_directMessage: String { "Mensagem direta" }
+    public var native_happyCards_channel: String { "Canal" }
+    public var native_happyCards_vault: String { "Cofre" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.portuguese(count, one: "\(TextNumber.format(count, "pt")) membro", many: "\(TextNumber.format(count, "pt")) de membros", other: "\(TextNumber.format(count, "pt")) membros")
+    }
 }

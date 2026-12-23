@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automaton_show_canvas">Show canvas</string>
+    <string name="automaton_show_chat">Show chat</string>
+    <string name="automaton_needs_input">Waiting for your answer</string>
+    <string name="automaton_thinking_for">Thinking · %1$s</string>
+    <string name="automaton_recenter">Recenter</string>
+    <string name="automaton_widget_unavailable">This can’t be shown here yet.</string>
+    <string name="automaton_open_file">Open</string>
+    <string name="automaton_log">Log</string>
+</resources>

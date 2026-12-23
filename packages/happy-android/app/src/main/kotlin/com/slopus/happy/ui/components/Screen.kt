@@ -130,7 +130,11 @@ fun StackHeader(
                         .then(if (titleAlpha != null) Modifier.graphicsLayer { alpha = titleAlpha() } else Modifier),
                 )
             },
-            actions = actions,
+            actions = {
+                // The page's own Share, where its route says what it is (a settings page).
+                com.slopus.happy.ui.shares.LocalPageShare.current?.let { com.slopus.happy.ui.shares.ShareButton(it) }
+                actions()
+            },
         )
     }
 }

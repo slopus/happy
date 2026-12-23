@@ -72,6 +72,7 @@
     <string name="reference_unavailable_service">ein nicht verfügbarer Dienst</string>
     <string name="reference_unavailable_user">eine nicht verfügbare Person</string>
     <string name="reference_unavailable_surface">eine nicht verfügbare Surface</string>
+    <string name="reference_unavailable_channel">ein nicht verfügbarer Kanal</string>
     <string name="reference_unavailable">ein nicht verfügbarer Verweis</string>
     <string name="reference_no_access_agent">ein Agent, auf den du keinen Zugriff hast</string>
     <string name="reference_no_access_agent_note">Du hast keinen Zugriff auf diese Unterhaltung.</string>

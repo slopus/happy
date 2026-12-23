@@ -186,11 +186,23 @@ public final class LocalSettings: Sendable {
 
     /// Settings › Appearance › Always use bubbles: an agent's chat is drawn
     /// as a channel's is, the agent's words in another person's bubble at
-    /// the left, over the channels' wallpaper; off (the default), the
-    /// agent's words lie on the plain ground.
+    /// the left and its tool calls in quieter ones, over the channels'
+    /// wallpaper (on unless turned off); off, they lie on the plain ground.
     public var alwaysBubbles: Bool {
-        get { storage.string(forKey: Keys.alwaysBubbles) == "true" }
-        set { storage.set(newValue ? "true" : nil, forKey: Keys.alwaysBubbles) }
+        get { storage.string(forKey: Keys.alwaysBubbles) != "false" }
+        set { storage.set(newValue ? nil : "false", forKey: Keys.alwaysBubbles) }
+    }
+
+    /// The tab the composer's emoji and stickers panel was last on.
+    public var composerPanelStickers: Bool {
+        get { storage.string(forKey: Keys.composerPanel) == "stickers" }
+        set { storage.set(newValue ? "stickers" : nil, forKey: Keys.composerPanel) }
+    }
+
+    /// The emoji last put into a message from that panel, the newest first.
+    public var recentEmoji: [String] {
+        get { storage.string(forKey: Keys.recentEmoji)?.split(separator: " ").map(String.init) ?? [] }
+        set { storage.set(newValue.isEmpty ? nil : newValue.joined(separator: " "), forKey: Keys.recentEmoji) }
     }
 
     /// The projects showing every worktree on the grouped home list
@@ -238,7 +250,7 @@ public final class LocalSettings: Sendable {
     }
 
     public func clear() {
-        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, Keys.alwaysBubbles, NewSessionDraft.storageKey] {
+        for key in [Keys.linkComputerChecklist, Keys.composerPanel, Keys.recentEmoji, Keys.themePreference, Keys.customTheme, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, Keys.alwaysBubbles, NewSessionDraft.storageKey] {
             storage.set(nil, forKey: key)
         }
     }
@@ -274,5 +286,7 @@ public final class LocalSettings: Sendable {
         static let subtasksHighlighted = "subtasksHighlighted"
         static let thinkingShown = "thinkingShown"
         static let alwaysBubbles = "alwaysBubbles"
+        static let composerPanel = "composerPanel"
+        static let recentEmoji = "recentEmoji"
     }
 }

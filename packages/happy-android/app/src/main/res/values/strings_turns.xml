@@ -17,8 +17,6 @@
     <string name="turn_failed_after">Failed after %1$s</string>
     <string name="turn_worked">Worked</string>
     <string name="turn_worked_for">Worked for %1$s</string>
-    <string name="turn_copy_final">Copy final message</string>
-    <string name="turn_final_copied">Final message copied</string>
 
     <!-- A finished turn's fold control. -->
     <string name="turn_view_traces">View traces</string>
@@ -101,8 +99,6 @@
     <string name="turn_tool_workflow">Workflow</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">Show full</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">Copy code</string>
     <!-- Desktop's Completion sound for an agent connection, on its Appearance page (happy-desktop.completionSound). -->
     <string name="agent_settings_completion_sound">Completion sound</string>
     <string name="agent_settings_completion_sound_always">Always</string>
@@ -132,6 +128,8 @@
     <string name="agent_settings_highlight_subtasks_footer">A subtask’s row on home shows the unread dot, as a task’s does. Off, only tasks and bots show it.</string>
     <string name="agent_settings_show_thinking">Show thinking</string>
     <string name="agent_settings_show_thinking_footer">The agent’s thinking shows as a quote under “Thinking”, always open. Off, chats leave it out.</string>
+    <string name="agent_settings_always_bubbles">Always use bubbles</string>
+    <string name="agent_settings_always_bubbles_footer">In an agent’s chat, its replies and tool calls are bubbles too, on the wallpaper channels and direct messages have. On by default.</string>
     <string name="agent_settings_message_sound">Message sound</string>
     <string name="agent_settings_message_sound_footer">A sound when a person writes in a channel or a direct message that notifies you. It is not the agent’s chime, and it stays quiet for the conversation you have open and when the phone is silent.</string>
     <string name="notification_channel_humans">Messages from people</string>

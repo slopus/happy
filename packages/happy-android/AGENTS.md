@@ -1114,6 +1114,19 @@ chat's in-flight reads to finish. Delivery remains independent; there is no
 transport scheduler or connection reservation. Existing git renewals continue
 after startup.
 
+**Cloud reconnects.** `LinkRetry` gives a Cloud outage one 75–125 ms retry.
+Another failure uses the existing jittered backoff, including a succession
+of greetings followed immediately by EOF. A second of verified uptime
+rearms the quick attempt. A comment counts as activity. After 20 seconds
+of silence on a verified Cloud link with a cursor, `JournalReader` races
+one new SSE request on a separate connection against the outstanding read.
+Any original bytes, including a late heartbeat, can win. Only a parsed
+`hello` with a cursor can take over. Preserve its parser and any replay
+frames in that same read. Both streams share the original 25 second limit.
+A gap or rejected cursor still requires a verified owner snapshot. Close
+the delivery gate at background and network changes before waiting for
+transport cleanup. `JournalReaderTest` covers the timing and handoff.
+
 **Store merges** (`HappyStore`). Writes merge instead of overwrite: each
 versioned document (metadata, agentState, daemonState) keeps the higher
 version, presence the newer `activeAt`, counters the maximum, so a slow page
@@ -2617,7 +2630,7 @@ change its wire behaviour on Android alone.
   browser (from any page but that web app's own), the scanner and paste
   (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
   paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
-  `/surfaces/`, `/users/`, `/spaces/`; not `/settings/`, whose pages the
+  `/surfaces/`, `/users/`, `/spaces/`, `/channels/` (a channel message's link); not `/settings/`, whose pages the
   phone lacks open in a Custom Tab, which a claimed path would send straight
   back to the app) with `autoVerify`; a
   wildcard host verifies against the bare domain's
@@ -3085,13 +3098,41 @@ Each run of a Happy Agent conversation is a turn, drawn as desktop draws it
 / `toolGlyph`, so it reads "Shell ls", "Edit x.ts +3 −1" or "Explored a.ts",
 in the present tense while the call runs. `ui/chat/ToolView` is not used
 here. Once a run has `endedAt`, `Conversation.derive` adds a
-`ConversationRow.TurnEnd` ("Completed in 12s", which also copies the final
-answer, so that answer has no copy button of its own). `conversation/TurnFold`
-then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
+`ConversationRow.TurnEnd` ("Completed in 12s", light 12/16 italics).
+`conversation/TurnFold` then folds the turn behind a `Trace` row ("View traces · N tools"). Folded,
 the turn keeps the person's words, the answer, file edits, media, artifacts
 and failures. `Conversation.toggleTurn` opens or folds it, and
 `FoldHold` in ConversationScreen keeps the trace row where it was on screen.
 Words are in `strings_turns.xml`.
+
+**Always use bubbles** (an Appearance switch kept on the phone,
+`AlwaysBubblesSetting`, on unless turned off, as iOS's; off draws the chat
+on the plain page). `ui/conversation/AgentBubbles.kt` draws the agent's
+words, and cards that are its reply, in another person's bubble
+(`PeerSpec`), and its work (tool lines and sections, traces, thinking,
+notes) in quieter bubbles of their own: flat, outlined, greyer
+(`AgentBubbleSpec`, iOS `QuietBubbleLayout`; change both together), as wide
+as what they say but for a live section. Words and work each make their own
+runs. `AgentBubbles.of` moves how the turn ended to the foot of its answer's
+bubble, at the start of the time's line, for display only: the state keeps
+its `TurnEnd` row. The page is the channels' wallpaper. A question, a
+failure and a message that can't be shown are in the words' bubble too, so
+everything the agent says starts at one edge. In the Chief of Staff's own
+conversation its face (28, round) is beside the last of its bubbles, which
+all start after its lane (48 in); a column under 380 wide has neither
+(`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
+together). No other agent's face shows.
+
+**Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
+`MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),
+8 from what is over and under it, starting at the bubbles' edge. One too wide
+scrolls whole across the pane, edge to edge, so that row takes the pane's
+width and finds the content column in it (`WindowLayout.contentColumn`). The
+foot is in the last bubble, alone there under a table that ends the answer.
+A quoted table, and every table elsewhere, stays a bordered grid (`TableBlock`).
+
+**No copy buttons**: no message, code block, quote or turn end has one.
+A hold offers Copy and Select.
 
 **Group tool calls** (desktop's tool sections, an agent connection's
 Appearance switch kept on the phone, `ToolCallsGroupedSetting`, on unless
@@ -3159,11 +3200,7 @@ name over its version and how it ended, the cluster's `summary` as sent
 when the run is read. A run's result still `pending` isn't drawn: the
 cluster may withdraw it. The kept history keeps both fields (version 3).
 
-Code in a Happy Agent chat works as on desktop (3365ef9f, 3e08585d).
-ConversationScreen provides `LocalCodeCopy` = `CodeCopy.Icon`, so
-MarkdownView's code block shows a quiet 14 copy glyph in a 24 box, 6 in
-from its corner, which turns into a check for 1.6 s. The relay chat keeps
-its "Copy" pill. `proseSpans` marks inline code with `INLINE_CODE`. A long
+A code block or quote has no copy button. `proseSpans` marks inline code with `INLINE_CODE`. A long
 press on that code selects the whole span, both in place (`SelectionStart`)
 and in the lift's Select (`LiftSelection`).
 
@@ -3798,10 +3835,14 @@ is `packages/happy-ios`. The wire keeps its own names
   file client never drops the event stream; a stack out of connections
   (`RESOURCE_LIMIT`) is busy, not gone, and is kept. A new call site that
   moves bytes passes `RequestCategory.File` (`TailcatClientsTest` pins the
-  existing ones). `HttpsTransport` (an agent with a public URL) has no
-  clients: each socket is its own TLS connection tagged with its category,
-  so `reset(category)` closes only that category's, with the same
-  deadlines; `AgentEndpointTransport` passes the category on. A session
+  existing ones). `HttpsTransport` gives each Happy Cloud team account its own
+  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs and text
+  sends with stable IDs share HTTP/2 with HTTP/1.1 fallback. Redirects,
+  cookies, caches and automatic send retries are disabled. The outbox owns
+  retries. A fresh probe retires the old pool without killing active calls.
+  Files, progress bodies, other mutations and non-Cloud HTTPS keep individual
+  TLS sockets. `reset(category)` closes only that category's exchanges.
+  `AgentEndpointTransport` passes the category on. A session
   kept through the background (`AppGraph.setForeground` →
   `AgentSessions.backgrounded`) resumes its transport before its link next
   runs, open then or later (`Transport.resumed`, iOS's): every client is
@@ -4505,7 +4546,8 @@ Behind health's `capabilities.shares` (`ConversationFeatures.shares`,
 `AgentSession.sharesAvailable`). `shares/Shares.kt` is the wire and
 `SharesStore`: `GET /v0/shares`, read on every connect, on `sidebar.updated` and
 when home resumes; `GET /v0/automata`, mapped by `agentId`, read on connect
-and on any `automaton.*`. Mobile never reads `GET /v0/sidebar`. Opening a
+and on any `automaton.*` but `automaton.canvas`, and kept on the phone. It is
+the only list of automata (see "An automaton's chat and canvas"). Mobile never reads `GET /v0/sidebar`. Opening a
 shared item (`SharesStore.seen`) clears its New at once, and `POST
 /v0/shares/seen` goes once, with one mutation ID, only when the item was new. The
 viewers stream naming the item clears it on the server too.
@@ -4526,6 +4568,120 @@ stream names `{type:"space"}` or `{type:"automaton"}`
 `ViewersSlot`. Search finds open and shared Spaces and the automata locally
 (`AgentSearchSources.spaces`/`automata`), drawn and opened as the daemon's
 results are. Words are `strings_shares.xml` in every locale.
+
+### Share anything (Steve, 2026-12-22)
+
+Everything with a link is shared through **one Share menu** (`ui/shares/ShareSheet.kt`,
+`LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "a simple menu
+share"). No sheet and no visible link: a plain dropdown (`ShareMenuHost`) dropped down where the
+person last touched (`ShareTouches`, fed by `MainActivity.dispatchTouchEvent`), so under a bar's
+Share it hangs from the button, and a Share picked inside another menu (a hold, More) opens where
+that menu was, as its submenu. Its rows, worded and ordered as on iOS and desktop: **Copy link**
+(copied, a brief "Link copied"), **Send to…**, **Share…** (the system's chooser, `shareLinkSheet`).
+Where a hold or More offers Share, it stands in for that menu's own Copy link (an artifact's bar Share replaces its Copy link icon; a Space's rows and window have one Share). A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held picture or video, a vault entry), kept apart from the menu's Share…. Send to… is
+`SendToRoute`/`SendToPage`
+(`ui/shares/SendTo.kt`): the chat picker (`rememberChatPickerContent`, `subtasks = true`) over
+the person's channels, DMs and people, and the bots, tasks, automata and subtasks their role
+writes to (`CONTENT_WRITE`), recent first. One pick, no note: the chat opens in the picker's
+place and `[Title](link)` (`ShareSheet.message`) goes at the **end** of its draft, after a space
+or a newline (`MessagingTextDrafts.after`), never in its place; the caret goes after it and the
+keyboard comes up. Nothing is sent. A channel's or a person's DM (opened or made with `openDm`)
+uses `MessagingSource.drafts.append` then `compose` (which focuses its composer); an agent's
+uses `AgentSession.sharedLinks.append`, which `SharedWords` hands to
+`Conversation.appendToDraft` as the chat opens (held on disk until the agent has it). Nothing
+calls `POST /v0/shares`; Spaces and automata (`rememberShareLauncher`/`ShareTarget`) open the
+same menu. The link is `shareLink`: on a Happy Cloud server its web app link
+(`https://<server>.happybases.com/<path>`, `CloudWebLinks`), elsewhere link.happy.page; a
+settings page is its own `happy://settings/<page>`, which has no share form.
+
+Where it is offered: the agent page's bar (task, bot, subtask, subagent, session, `as=`), every
+conversation's hold on home, a channel's or DM's details bar (`surfaces/<channelId>`), a
+person's profile, the artifact viewer's and artifact rows' menus (collaborative ones too), a
+Surface's bar (vault, chat, todo list, document, calendar: `LocalPageShare` read by
+`PlaceScaffold` and `StackHeader`), a vault entry's menu (`surfaces/<vault>/files/<path>`),
+a workspace file's bar, every message's hold in conversations and channels (a picture's,
+video's or file's link is its message's), Spaces and automata as before, and the settings pages
+with a link (general, account, sharing, voice, members, instructions, computes, secrets,
+providers; `SettingsPageShare`). Screens the link grammar has no URL for (home's tabs: inbox,
+feed, automations, widgets, pipelines, plugins, handbook, memory) have no Share.
+
+The share links also carry `spaces/<id>`, `agents|channels/<id>/messages/<id>` and
+`surfaces/<id>/files/<path>` (`HappyShareLinks`, `ShareAnythingLinksTest`, the same payloads as
+desktop's and link.happy.page's), and `HappyUrls` reads `happy://surfaces/<id>/files/<path>`
+(`HappyLink.SurfaceFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
+A `surfaces/<id>` link naming a channel or DM the person is in opens the channel, and reads as
+its name (`ReferenceReader`'s `channels`); a `users/<id>` link opens the profile.
+
+**Preview cards** (`ui/shares/HappyLinkCard.kt`): a person's message (conversation, channel,
+DM) that shares a Happy link (`HappyReferences.firstLink`: Markdown or bare, not a mention or a
+tag, not in code) closes its bubble with the link's card, the artifact card's box: its picture
+(artifact cover, face) or its kind's glyph, its live name, its kind and what else is known
+(members, role, "Working", the vault). It is filled at once from what the phone holds
+(`LinkPreviews.of` over the references, Surfaces, channels, team), and what is missing is read
+in the background through the reference reader (kept per connection) or, for a Space, `GET
+/v0/spaces/:id` (kept while the app runs). Another server's link, or one the reader may not
+see, is a neutral "No access" card. A tap opens it through `HappyLinks`.
+
+**Server previews** (`capabilities.happyLinkPreviews`, `ConversationFeatures.happyLinkPreviews`):
+agent and channel message pages (and a send's or edit's answer) carry `linkPreviews` entries with
+`kind: "happy"` (`shares/HappyPreviews.kt`: `HappyPreview` = type, access, title, subtitle,
+agentRole, status, image `{url,digest,width,height,thumbhash}`, snippet), read onto
+`Message.linkPreviews`/`ChannelMessage.linkPreviews` by URL as written, and handed to the card
+through the row (`ConversationRow.User.preview`, and `ConversationRow.Text.link`/`preview`: an
+agent's message closes its last words with its first Happy link's card too). A message that came by
+an event carries none: the card asks `GET /v0/link-previews?url=` once (`AgentSession.happyPreviews`,
+per connection, never shared across accounts). The server's title and subtitle are said as given;
+`access: false` is the "No access" card; `image.url` is an authenticated `/v0/…` route read through
+`AgentPictures` over its ThumbHash. Until the server's preview is in, and on a server without the
+capability, the phone's own fill (`LinkPreviews.of`) stands in. Tests: `HappyPreviewsTest`.
+
+Debug fixtures: `ui.shares.ShareUiFixturesActivity --es case <name>` (every case of the cross-platform review, one set of data: server Acme), and
+`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet|sendto`. Words are
+`strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
+
+### An automaton's chat and canvas
+
+An automaton's conversation is its root agent's, shown reduced. The
+conversation route decides it from the agent ID alone (`AutomatonLookup`,
+`rememberAutomatonChat`), so no way in has to say so. An agent the catalog
+knows the owner of is ordinary at once, and an automaton on the kept list is
+one at once. Other evidence is kept in `AgentKinds`, so it works offline too: a
+share or a search result naming an automaton, a search result's or an inbox
+entry's task or bot, and every ordinary chat opened before. An inbox entry's
+`automatonId` is its root agent's owner, so the agent's own record first says
+whether it is a subtask. A chat nothing knows shows only the bar and a spinner
+(`deciding`) until the list, asked for as it opened, answers. **It never falls
+back to the whole agent**: offline, after a failed read or after 8 s
+(`stalled`) the load-failed page offers Retry, which asks again. A list read
+before the chat opened can't make it ordinary.
+
+- **Chat:** `TranscriptDisplay.AutomatonReplies` keeps people's messages, each
+  `automaton_reply` as text and each `gen_ui` card, signed
+  (`ConversationRow.Signature`) where the automaton's run begins. With Always
+  use bubbles they are in the words' bubbles, the signature starting where
+  those do; the canvas stays on the plain page. No model
+  chips, no Stop, and the title opens nothing. A send needs no model: the
+  server runs the automaton's own, so `mode` is left out where none is known
+  (`CloudSend.automaton` in the outbox). Any other chat still needs one.
+  A channel message is forwarded here as to any agent, `mode` left out too, and
+  a sticker is sent so. Of its agent's tools `send_sticker` shows too, as the
+  sticker, under the signature.
+  Thinking follows
+  `replyPending`, and the person's own send until the automaton's `version`
+  changes.
+- **Canvas:** `automata/` reads and follows it (`AutomatonCanvasSource`),
+  `ui/automata/` draws it. One `graphicsLayer` holds every widget, so a pan or
+  a pinch composes nothing. A completed or missing activity's card, and every
+  arrow to it, isn't shown. `CanvasWebView` scales touches back to the page.
+- **Fixture:** debug `ui.automata.AutomataFixturesActivity`, `--es
+  automata.scene automations|chat|canvas|toggle|agent`, `--el automata.cold
+  <ms>` for a late list. `AutomataAppActivity` is the whole app over
+  `AutomataAppServer`, a Happy Cloud server in memory with no model set up, for
+  every way in: search, a share, the inbox, a `happy://` link, a notification
+  and a tablet; its KDoc lists the extras (offline, a failing or late list).
+- Words are `strings_automata.xml` in every locale. Tests:
+  `AutomatonLookupTest`, `AutomataTest`, `AutomatonTranscriptTest`,
+  `AutomatonScreenTest`.
 
 ### Read receipts
 
@@ -4573,6 +4729,68 @@ which is what moves the reader's receipt.
 
 Words are in `strings_conversation_social.xml` in every locale. Tests:
 `ReceiptBoardTest`, `ReadReceiptsTest`, `DeliveryMarkTest`, `ServerSettingsTest`.
+
+### Stickers
+
+happy-cluster's docs/stickers.md, behind health's `capabilities.stickers`
+(`AgentSession.stickersAvailable`, kept for a start with no network). Without it `LocalStickers` is null: no smiley,
+panel, offers or View pack. The first three also need `available` of
+`GET /v0/stickers` (`StickersStore.available`), the server's word on whether the
+member has any to send: false when the server's owners turned them off (§8), and
+never worked out from the lists. It is live, kept on the phone for the next
+start, and none kept is no smiley until the first read; an open panel closes as
+Back closes it (`ComposerPanelHost`'s `offered`). View pack is the capability's
+alone. What carries a `sticker` field draws as one either
+way (`LocalStickerArt`), from its message's own file where the picture's route
+answers 404. Capabilities are read on connecting, so the smiley outlives the
+flag until then; a send meanwhile is a 404, said as `stickers.gone`. The app
+picks, sends and shows; making, adding and ordering are the Chief of Staff's
+tools, and the switches the owners' tools, so there is no control for any of them here (Steve). Don't add one.
+
+- **Wire** (`stickers/Stickers.kt`): a file, a channel attachment or a `media`
+  presentation's item with `sticker` (`StickerMark`) and `animated` (`true` or
+  absent). A send is `content: [{type: "sticker", stickerId}]` with no `text`
+  (`Conversation.sendSticker`, through the outbox); a channel's is `stickerId`
+  alone (`ChannelFeed.sendSticker`). Neither touches the draft or its files.
+  `sticker_changed` is sent once more by itself; `sticker_not_found` says so
+  and reads the picker again.
+- **Replies and forwards**: `replyToId` may stand beside `stickerId`, so with a
+  reply waiting a sticker is sent as it and closes the bar. A forward is main's
+  own, and the sticker stays one: its field is kept with a waiting forward
+  (`MessageJson`) and goes into `mediaItem()`. Alone it says whose it was in the
+  pill over it; over a comment to an agent it stands in that bubble
+  (`OriginalSticker`). No sticker goes with a forward (`sticker_alone`): with one
+  waiting there are no offers, and the panel is emoji alone (`sends`).
+- **Reads** (`StickersStore`): `GET /v0/stickers` on connect,
+  `stickers.updated` and `stickers.recents.updated`; a failed one changes
+  nothing. Pictures by digest are kept in memory and on disk (`StickerImages`).
+- **Drawing** (`StickerArt`, `ui/stickers/StickerView.kt`): the outline and
+  shadow follow the alpha, worked out once per picture off the main thread. They
+  are only ever those of the frame drawn: neither shows while one plays. It
+  plays once when first seen, holds its last frame, and again on a tap; still
+  until tapped with animations removed; its first frame below Android 9.
+- **Rows** (`StickerMessage.kt`): 180 on the longest side from the stated
+  shape, no bubble, never in an album, the viewer or shared media. An agent's
+  has no tool line, and with Always use bubbles no bubble either: it stands
+  where they start (`StickerLane`), parts the runs around it, and leaves how
+  the turn ended its own row. A held one has View pack where it names a pack, and no Copy,
+  Select or Edit (`LiftSource.lift(words = false)`).
+- **Panel** (`ComposerPanel.kt`, `StickerPanel.kt`): `KeyboardLift` carries it as
+  a second keyboard at the keyboard's height, so swapping them moves nothing.
+  The emoji are `assets/emoji/emoji.txt`, written by `tools/emoji/generate.py`.
+- **Offers** (`StickerOffers.kt`): a draft of exactly one emoji.
+- **Words**: `stickers.*` in happy-i18n. Quotes, the reply and forward bars and the
+  chat picker read its first emoji and the word ("✨ Sticker"; "🎉 Sticker" with
+  none), never the description, which is the accessibility label.
+
+`StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
+true`, `--ez forward true`, `--el switched 6000`) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `StickerArtTest`,
+`StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
+`StickerShots` with `HAPPY_SHOTS_DIR`.
+
+The transcript is drawn lower through `Modifier.drawnLower`, not a
+`graphicsLayer` block: that block could stop being run, and left the list low,
+its newest row behind the composer (`SentStickerPlaceTest`).
 
 ### Plugins
 
@@ -4965,7 +5183,8 @@ way.
   own ground colour. The tile is the one every platform uses (320dp,
   seamless line doodles, vectors made from the design's SVG): ground
   `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
-  change it on every platform together. The agent chat has no wallpaper.
+  change it on every platform together. An agent chat has it with Always
+  use bubbles on, and none with it off.
 - **Attachments are the agent chat's.** A channel has no tile, viewer,
   player or file card of its own, and must not grow one.
   `MessagingMediaAccess` is the boundary: it turns a message's files into
@@ -5001,9 +5220,7 @@ way.
   owner) are never the owner's bubble (`writtenBy`): they are another's,
   signed "Happy" in Happy's one colour with "for <owner>" after it
   (`PeerBubble.note`) and Happy's face (`ChiefOfStaffMark`), named and faced
-  even in a DM, and a run of their own. A reply (`replyToId`) is one quoted
-  line at the bubble's top in the quoted author's colour that brings the
-  original on screen (`ReplyQuoteLine`, `ChannelFeed.goTo`). Embeds
+  even in a DM, and a run of their own. Embeds
   (`ConversationRow.Embeds`): artifacts and Spaces close the bubble as the
   artifact link card does (`SpaceLinkCard`), Gen UI goes under it on the
   bubble's ground, display-only (`EmbeddedGenUiCard`: nothing acts, its
@@ -5026,7 +5243,99 @@ way.
   `mentionsChannel` mentions every member but its author
   (`ChannelMessage.mentioning`, for the local mention count and sound), and
   `@channel` is a chip, the reader's own where it mentions them.
-- `MessagingLayoutTest` pins all of this, the bar against the agent chat's
+- **Replies** (happy-cluster docs/messaging-replies-forwards.md): a reply
+  (`replyToId`) is one quoted line at the bubble's top in the quoted author's
+  colour that brings the original on screen (`ReplyQuoteLine`,
+  `ChannelFeed.goTo`). The original is the history's own copy, else
+  `ChannelView.referenced`: the `referencedMessages` of every page, answer and
+  event, by ID. Only quotes read that map; never put it in `messages`, paging
+  or unread. An update of a message in it is laid in before `receive` leaves
+  out what the history doesn't hold. Reply in the menu (where health has
+  `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
+  over the composer; which message is answered is kept with the channel's
+  draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
+  sent, closed or its original is deleted. `409 reply_deleted` leaves the
+  message unsent with its words and no reply, so sending again works.
+- **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
+  and is never editable. Forward in the menu (`capabilities.channelForwards`)
+  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
+  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
+  comes to the picker. Nothing is sent before Send, which posts what was typed
+  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
+  the forward never goes before its comment, and a retry repeats neither. The
+  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
+  too); a reply and a forward take each other's place. `409 deleted` says so
+  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
+  files are read from the original's channel
+  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
+  hold: its tile's menu has Reply and Forward too
+  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+- **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
+  person's own sidebar and knows nothing of what goes there: its owner gives it
+  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
+  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  shown space, a split as its two items; the order is held still while it is
+  up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
+  A chat's last line is `JoinedChannel.preview`: the joined list's
+  `lastMessage`, kept current by the events, unknown on an older server or once
+  the channel moved on without saying to what.
+- `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
+- **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
+  that writes, the picker lists bots, tasks and shared automata too, mixed in
+  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
+  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
+  `forward` and the typed words as its comment, never a command, an answer or
+  the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
+  The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
+  its first `blocks` are the agent's to read and never shown. With no comment
+  the row is the original's alone; with one, the original stands over it as a
+  quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
+  nothing: the words go back to an empty composer, or stay as a failed message
+  without the forward. `AgentForwardTest` and `ConversationTest` pin it.
+- **Shares from other apps** (`share/`, `ui/share/`): one `SEND` and
+  `SEND_MULTIPLE` filter for `*/*` on `.MainActivity`, and no other exported
+  component. What arrives is another app's word for it, so `SharedAddresses`
+  reads only `content://` and never an authority of this app's own;
+  `SharedReader` copies into `cacheDir/shares/<id>` at once, off the main
+  thread and in no screen's scope (the grant goes with the sharing app), holds
+  each file to its limit as the bytes come, makes its name safe, and goes by
+  the bytes for its type. Never log or count a share's words, names or
+  addresses. `SharedInbox` holds one share until `ShareEffect` has a connection
+  whose home may show, through signing in and setting up; MainActivity gives it
+  a new intent once (not from Recents, not again on rotation) and only the
+  share's ID outlives the process. `SharePage` is the chat picker over the open
+  account's chats; the chat chosen opens with everything in its own composer
+  and **nothing is sent before Send**. Behind the open account's picture is
+  every other this phone has (`ShareServers`): servers, paired computers, Happy
+  CLI accounts, and those that can't be used now, which say why (`unusable`; a
+  computer that gives no answer is `AgentSessions.unreachable`, and a server is
+  never said to be down). On a Happy CLI account (`CliSharePage`) it lists the
+  sessions home does outside the archive, newest activity first, in home's own
+  row (`FlatSessionPickRow`, no swipe or menu). A session takes what
+  `AttachAccepts.relay` says, as its attachment sheet does; each file it doesn't
+  is named with the reason (`forSession`, `NotTaken`), and one it takes nothing
+  of leaves the share in the picker. The words go over its draft
+  (`SessionComposer.prepend`). On every kind of account the words are stored
+  first and the share is taken after (`SharedInbox.place`, in no page's scope,
+  one chat at a time): a write that fails is said and leaves the share in the
+  picker. Sessions are not offered in the system's sheet: a
+  shortcut has no link that opens one. What
+  didn't come along is always said (`ShareAlerts`), and Back goes to the app it
+  came from. `ShareTargets` offers the chats the person has sent to in the
+  system's sheet, only the open account's; `ShareTargetsEffect` takes them back
+  when the chat or the account goes. The ID in a share only picks a chat the
+  account has. `ShareTeam` (tests) is a whole server in memory for it, and `ShareCliFlowTest` puts it beside the in-memory relay. Words
+  shared to an agent wait on disk (`AgentSession.sharedWords`) until its draft
+  has them (`Conversation.putInDraft`; `prefill` still saves nothing). Files in
+  an agent's composer are the page's, as picked ones are: leaving the chat lets
+  go of them. Copies older than two days are swept at each new share and once
+  after the first screen is up (`SharedInbox.sweep`).
+- The bar stands on the composer's own glass, so a chat's wallpaper never
+  shows through its words.
+- `RepliesLayoutTest` and `ChannelRepliesTest` pin replies and forwards;
+  `RepliesShots` writes them.
+- `MessagingLayoutTest` pins the rest, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.
 
@@ -5087,3 +5396,47 @@ link as "@Name" in the strong face through an `OutputTransformation`
 (`ui/autocomplete/ComposerMentions`, desktop's composer mention): the caret
 steps over it and a delete into it takes it whole, keyboard or IME. Debug
 builds' `ViewersFixturesActivity` chat offers its people.
+
+`@` and `#` are one list in every composer (`autocomplete/Mentions`, over
+`searchMentions` and `searchChannels` in `autocomplete/SuggestionPlaces.kt`):
+an agent chat's, new work's, a channel's or DM's differ only in their people,
+the chat itself (never offered) and a channel's leading `@happy` and
+`@channel` rows. `@` offers people, the chat's own first (in an agent chat
+those who wrote there; in a channel or DM its members) and then anyone on the
+server, five together; then, five of each, the reader's tasks, bots, project
+chats, automata, artifacts (the catalog), Spaces (the joined ones, read as
+Spaces' own list reads them) and Surfaces, each written as its
+`happy://users|agents|artifacts|spaces|surfaces` link (Steve: "just like in
+tasks"). The list follows what loads while it shows (`SuggestionSource.updates`):
+a composer opened from launch or a push, before the places are derived, fills
+in as they come. `#` (at the start or after a space; a space closes it, so `# Heading`
+stays Markdown) offers every channel the reader can open (`searchChannels`):
+their own, then every public one on the server, which the first `#` reads
+(`MessagingSource.readPublic`, `GET …/channels/browse`, once while the app
+runs, into `browsed`), never a DM or an archived one, five at most, written
+`[name](happy://channels/<id>)`. Both read `AgentSession.mentionPlaces`
+(`MentionSource`) through `LocalMentionPlaces`. The field shows a
+person, agent, artifact, Space or Surface link as "@Name" and a channel link as "#name", one
+token each (`composerMentions`). Only the channel's members go into a
+message's `mentions`, which the server holds to them (`channelDraftMessage`):
+a member's link is sent as "@Name" with their ID, anyone else's stays its
+link in the words, so sending or editing it is never refused. `happy://channels/<id>` is a reference of kind `channel`
+(`HappyReferenceKind.Channel`, distinct from `…/messages/<id>`): a message
+shows it as a "#name" chip in the mention's face with the live name
+(`References.channels`, which a link to an unknown channel fills by reading
+the public ones) that opens the channel, and one the reader can't see as
+"#label", inert. A Space link reads as the Space's title now where the reader joined it
+(`References.spaces`). In a message, agent chat or channel alike, every
+Happy reference link the reader's references resolve (a person, task, bot,
+chat, automaton, artifact, Space, Surface or channel) is a mention chip
+(Steve): `HappyReferences.markdown` titles it `"mention"` (`MENTION_TITLE`,
+never in an artifact's document, where labels stand), the Markdown parser
+reads that as `SpanStyle.Mention`, and the row draws it in the mention's
+semibold and tint, with no underline, opening what it names. A share or web
+link, a file link, an agent the reader may not see and anything unavailable
+keep their own look; an artifact keeps its card too. In the reader's own
+filled bubble a chip is tinted with the bubble's white ink instead
+(`inkMentions`, `SpanStyle.InkMention`). `MentionChipShots` and
+`MessagingShots`' `channel-chip` show each kind. `MessagingShots`' `channel-at`, `channel-places`,
+`channel-hash` and `channel-chip` show it, the places derived from a loaded
+connection and arriving after the picker opens.

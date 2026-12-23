@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What other apps share with Happy (ui/share/): the picker's title, what is said when nothing or not
+  everything of it can be taken, and signing in first. left_out: how many past the message's limit.
+-->
+<resources>
+    <string name="share_title">Send to…</string>
+    <string name="share_nothing">Happy can\'t open this.</string>
+    <string name="share_partial_title">Some things were left out</string>
+    <string name="share_sign_in_title">Sign in to Happy first</string>
+    <string name="share_sign_in_message">What you shared waits here while you sign in. Nothing is sent until you choose a chat and tap Send.</string>
+    <string name="share_not_taken_words">\"%1$s\" was left out. This session takes text only.</string>
+    <string name="share_not_taken_pictures">\"%1$s\" was left out. This session takes pictures only.</string>
+    <string name="share_not_taken">\"%1$s\" was left out. This session doesn\'t take this kind of file.</string>
+    <string name="share_target_gone">This chat is no longer available here.</string>
+    <string name="share_not_kept">What you shared couldn\'t be added. Try again.</string>
+    <plurals name="share_left_out">
+        <item quantity="one">%1$d more item was left out. A message here takes up to %2$d.</item>
+        <item quantity="other">%1$d more items were left out. A message here takes up to %2$d.</item>
+    </plurals>
+</resources>

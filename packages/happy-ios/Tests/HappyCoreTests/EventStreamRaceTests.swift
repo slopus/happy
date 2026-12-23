@@ -5,10 +5,12 @@ import XCTest
 private actor RaceFixture {
     var sources: [AsyncThrowingStream<ServerSentEvent, Error>.Continuation] = []
     var cursors: [String?] = []
+    var fresh: [Bool] = []
     var cancelled: Set<Int> = []
     var frames: [ServerSentEvent] = []
 
     func open(_ cursor: String?) -> AsyncThrowingStream<ServerSentEvent, Error> {
+        fresh.append(CloudHTTPPool.freshConnection)
         let index = sources.count
         let (stream, source) = AsyncThrowingStream<ServerSentEvent, Error>.makeStream()
         source.onTermination = { [weak self] _ in Task { await self?.ended(index) } }
@@ -70,6 +72,8 @@ final class EventStreamRaceTests: XCTestCase {
         try await eventually { await fixture.count() == 1 }
         await race.race(after: "current")
         try await eventually { await fixture.count() == 2 }
+        let attempts = await fixture.fresh
+        XCTAssertEqual(attempts, [false, false])
         let cursor = await fixture.cursor(1)
         XCTAssertEqual(cursor, "current")
         await fixture.fail(0)
@@ -106,6 +110,43 @@ final class EventStreamRaceTests: XCTestCase {
         let failed = await reading.value
         XCTAssertTrue(failed, "the stream ends as one gone silent")
         try await eventually { await fixture.bothStopped() }
+    }
+
+    func testExpiredProbeKeepsOriginalReaderUntilItsOwnWatchdogFires() async throws {
+        let fixture = RaceFixture()
+        let race = EventStreamRace { await fixture.open($0) }
+        let reading = reader(race, fixture)
+        await race.start(after: nil)
+        try await eventually { await fixture.count() == 1 }
+        await fixture.emit(0, id: "original")
+        try await eventually { await fixture.heard() == ["original"] }
+        await race.race(after: "original", within: .milliseconds(80))
+        try await eventually { await fixture.count() == 2 }
+        // The original can be hearing only SSE comments. The parser filters
+        // them out, so the race cannot tell it is still working.
+        try await eventually { await fixture.stopped(1) }
+        let attempts = await fixture.fresh
+        XCTAssertEqual(attempts, [false, true])
+        let lost = await fixture.stopped(0)
+        XCTAssertFalse(lost)
+        await fixture.emit(0, id: "still-live")
+        try await eventually { await fixture.heard() == ["original", "still-live"] }
+        await race.close(); await reading.value
+    }
+
+    func testProbeDoesNotWaitForeverWhenOriginalReaderEnds() async throws {
+        let fixture = RaceFixture()
+        let race = EventStreamRace { await fixture.open($0) }
+        let reading = reader(race, fixture)
+        await race.start(after: nil)
+        try await eventually { await fixture.count() == 1 }
+        await fixture.emit(0, id: "live")
+        try await eventually { await fixture.heard() == ["live"] }
+        await race.race(after: "live", within: .milliseconds(80))
+        try await eventually { await fixture.count() == 2 }
+        await fixture.fail(0)
+        try await eventually { await fixture.bothStopped() }
+        await reading.value
     }
 
     func testClosingRaceClosesBothCandidates() async throws {

@@ -928,6 +928,41 @@ extension SimplifiedChineseText {
     public var status_syncing: String { "同步中" }
     public var status_unknown: String { "未知" }
     public var status_unread: String { "新结果" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name) 负责制作和添加贴纸"
+    }
+    public var stickers_backspace: String { "退格" }
+    public var stickers_clearSearch: String { "清除搜索" }
+    public func stickers_described(description: String) -> String {
+        "贴纸，\(description)"
+    }
+    public var stickers_emojiActivities: String { "活动" }
+    public var stickers_emojiFlags: String { "旗帜" }
+    public var stickers_emojiFood: String { "食物和饮品" }
+    public var stickers_emojiNature: String { "动物和自然" }
+    public var stickers_emojiObjects: String { "物品" }
+    public var stickers_emojiPeople: String { "笑脸和人物" }
+    public var stickers_emojiSymbols: String { "符号" }
+    public var stickers_emojiTravel: String { "旅行和地点" }
+    public var stickers_excerpt: String { "🎉 贴纸" }
+    public var stickers_gone: String { "此贴纸已不可用" }
+    public var stickers_keyboard: String { "键盘" }
+    public var stickers_loadFailed: String { "无法加载贴纸" }
+    public var stickers_noResults: String { "未找到贴纸" }
+    public var stickers_offers: String { "此表情的贴纸" }
+    public var stickers_open: String { "表情和贴纸" }
+    public var stickers_pack: String { "贴纸包" }
+    public func stickers_packAuthor(name: String) -> String {
+        "作者：\(name)"
+    }
+    public var stickers_packUnavailable: String { "此贴纸包已不可用" }
+    public var stickers_recent: String { "最近使用" }
+    public var stickers_search: String { "搜索贴纸" }
+    public var stickers_serverRecent: String { "此服务器上使用过" }
+    public var stickers_sticker: String { "贴纸" }
+    public var stickers_tabEmoji: String { "表情" }
+    public var stickers_tabStickers: String { "贴纸" }
+    public var stickers_viewPack: String { "查看贴纸包" }
     public var tabs_inbox: String { "收件箱" }
     public var tabs_sessions: String { "会话" }
     public var tabs_settings: String { "设置" }
@@ -1132,6 +1167,12 @@ extension SimplifiedChineseText {
     public var native_automations_failure: String { "失败" }
     public var native_automations_canceled: String { "已取消" }
     public var native_automations_restricted: String { "仅部分人可见" }
+    public var native_automations_showCanvas: String { "显示画布" }
+    public var native_automations_showChat: String { "显示聊天" }
+    public var native_automations_needsInput: String { "需要你的输入" }
+    public var native_automations_recenter: String { "回到自动化卡片" }
+    public var native_automations_updateToSee: String { "更新 Happy 后即可查看" }
+    public var native_automations_archived: String { "此自动化已归档，不再接收消息。" }
     public var native_automations_updatedJustNow: String { "刚刚更新" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "zh-Hans")) 秒前更新"
@@ -6365,7 +6406,6 @@ extension SimplifiedChineseText {
     public var native_messaging_openMyHappy: String { "打开我的 Happy 对话" }
     public var native_messaging_noHappyYet: String { "还没有 Happy 对话" }
     public var native_messaging_noHappyYetBody: String { "在这里提及 @happy 即可询问你的 Happy。对话开始后，可从这里打开。" }
-    public var native_messaging_originalMessage: String { "原消息" }
     public var native_messaging_forYou: String { "你" }
     public var native_messaging_space: String { "Space" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6545,101 @@ extension SimplifiedChineseText {
     public var native_computerHandoff_screenTitle: String { "在你的电脑上继续" }
     public var native_computerHandoff_waitingTitle: String { "正在电脑上继续" }
     public var native_computerHandoff_waitingBody: String { "在电脑上完成设置。完成后此页面会自动继续。" }
+    public var native_messaging_reply: String { "回复" }
+    public var native_messaging_forward: String { "转发" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "回复 \(name)"
+    }
+    public var native_messaging_cancelReply: String { "取消回复" }
+    public var native_messaging_photo: String { "照片" }
+    public var native_messaging_video: String { "视频" }
+    public var native_messaging_card: String { "卡片" }
+    public var native_messaging_deletedMessage: String { "已删除的消息" }
+    public var native_messaging_earlierMessage: String { "之前的消息" }
+    public var native_messaging_replyDeleted: String { "你要回复的消息已被删除。" }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "回复 \(name)：\(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "转发自 \(name)"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "转发自 #\(channel) 的 \(name)"
+    }
+    public var native_messaging_forwardTo: String { "转发到…" }
+    public var native_messaging_searchChats: String { "搜索聊天" }
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "转发自 \(name)"
+    }
+    public var native_messaging_cancelForward: String { "取消转发" }
+    public var native_messaging_messageDeleted: String { "消息已被删除。" }
+    public var native_chatPicker_nothingFound: String { "未找到聊天" }
+    public var native_chatPicker_pinned: String { "已置顶" }
+    public var native_chatPicker_recent: String { "最近" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name)：\(words)"
+    }
+    public var native_share_sendTo: String { "发送给…" }
+    public var native_share_openHappy: String { "请先打开 Happy" }
+    public var native_share_openHappyBody: String { "打开 Happy，然后回到这里点按“重试”。你要分享的内容会保留在这里。" }
+    public var native_share_signIn: String { "请先登录 Happy" }
+    public var native_share_signInBody: String { "打开 Happy 并登录，然后回到这里点按“重试”。" }
+    public var native_share_unavailable: String { "此处无法分享" }
+    public var native_share_unavailableBody: String { "无法连接到此智能体。请检查连接并重试。" }
+    public var native_share_nothing: String { "Happy 无法打开此内容。" }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：照片最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name)：文件最大 \(TextNumber.format(maxMb, "zh-Hans")) MB"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name)：无法读取"
+    }
+    public var native_share_picture: String { "图片" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name)太大，无法从这里分享。请在 Happy 中直接添加附件。"
+    }
+    public var native_share_item: String { "项目" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "未包含：\(TextNumber.format(count, "zh-Hans")) 项。一条消息最多可带 \(TextNumber.format(max, "zh-Hans")) 个附件。"
+    }
+    public var native_share_message: String { "消息" }
+    public var native_share_unsupported: String { "此会话不支持这种文件类型或大小。" }
+    public var native_share_failed: String { "未发送。请检查网络连接后重试。" }
+    public var native_share_refused: String { "未发送。你可能已无法访问此聊天。" }
+    public var native_share_tryAgain: String { "重试" }
+    public func native_share_remove(name: String) -> String {
+        "移除 \(name)"
+    }
+    public var native_shares_copyLink: String { "复制链接" }
+    public var native_shares_access: String { "有权访问的人…" }
+    public var native_shares_sendTo: String { "发送到…" }
+    public var native_shares_fileGoneTitle: String { "无法打开文件" }
+    public var native_shares_fileGone: String { "此文件已不在保险库中，或者你无法打开它。" }
+    public var native_happyCards_noAccess: String { "无访问权限" }
+    public var native_happyCards_noAccessDetail: String { "你无权访问此内容。" }
+    public var native_happyCards_loading: String { "正在加载…" }
+    public var native_happyCards_message: String { "消息" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "在 \(name) 中"
+    }
+    public var native_happyCards_file: String { "文件" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "任务" }
+    public var native_happyCards_bot: String { "机器人" }
+    public var native_happyCards_subtask: String { "子任务" }
+    public var native_happyCards_conversation: String { "对话" }
+    public var native_happyCards_untitled: String { "未命名" }
+    public var native_happyCards_working: String { "进行中" }
+    public var native_happyCards_artifact: String { "工件" }
+    public var native_happyCards_person: String { "成员" }
+    public var native_happyCards_you: String { "你" }
+    public var native_happyCards_directMessage: String { "私信" }
+    public var native_happyCards_channel: String { "频道" }
+    public var native_happyCards_vault: String { "保险库" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hans")) 位成员")
+    }
 }

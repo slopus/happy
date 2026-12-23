@@ -108,6 +108,12 @@ class VaultActions internal constructor(
     /** The folder whose entries this screen shows: its name, and whether it is at the root. Null at the root. */
     internal var within by mutableStateOf<Pair<String, Boolean>?>(null)
 
+    /** Where the page's entries are, from the vault's root ("" at the root): a row's Share link names its path. Null until read. */
+    internal var folderPath by mutableStateOf<String?>(null)
+
+    /** [entry]'s path from the vault's root, as its share link names it; null while unknown. */
+    internal fun pathOf(entry: VaultItem): String? = folderPath?.let { if (it.isEmpty()) entry.name else "$it/${entry.name}" }
+
     /** Whether [entry] may be renamed, moved or deleted. */
     fun canChange(entry: VaultItem): Boolean =
         writable && !(policy && PolicyPlaces.fixed(entry, within?.first, within?.second == true))

@@ -68,12 +68,16 @@ class CloudRecoveryTest {
 
     private val mode = """{"providerId":"codex","modelId":"openai/gpt-5.6-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
     private val disk = File(context.cacheDir, "recovery-${System.nanoTime()}/catalog.json")
+    private val sendProgress = CopyOnWriteArrayList<Boolean>()
     private val sends = CopyOnWriteArrayList<JsonObject>()
     private val tasks = CopyOnWriteArrayList<JsonObject>()
     private val uploads = CopyOnWriteArrayList<String>()
     private val resumeSend = CompletableDeferred<Unit>()
     private val homes = AtomicInteger()
     private val reads = AtomicInteger()
+    private val bootstraps = AtomicInteger()
+    @Volatile private var historyGate: CompletableDeferred<Unit>? = null
+    @Volatile private var homeGate: CompletableDeferred<Unit>? = null
     @Volatile private var loseNextHome = false
     @Volatile private var failRead = false
     @Volatile private var newer = false
@@ -90,6 +94,7 @@ class CloudRecoveryTest {
         ): TransportResponse {
             if (path == "/v0/bootstrap/desktop") {
                 homes.incrementAndGet()
+                homeGate?.await()
                 if (loseNextHome) {
                     loseNextHome = false
                     throw SocketException("Connection reset")
@@ -107,8 +112,10 @@ class CloudRecoveryTest {
             }
             if (path.endsWith("/send")) {
                 val request = json(body!!.decodeToString())
+                sendProgress += kotlinx.coroutines.currentCoroutineContext()[BodyProgress] != null
                 sends += request
                 if (path.contains("/at/")) when (failKind) {
+                    "acknowledge" -> return ok("""{"message":${msg(request.getValue("id").jsonPrimitive.content, "accepted")}}""")
                     "stall" -> resumeSend.await()
                     "reset" -> throw SocketException("Connection reset")
                     "refused" -> return TransportResponse(400, mapOf("content-type" to "application/json"), """{"error":{"code":"invalid_message"}}""".toByteArray())
@@ -126,11 +133,14 @@ class CloudRecoveryTest {
             }
             if (path.endsWith("/draft")) return ok("{}")
             if (path.endsWith("/bootstrap") && path.contains("/agents/")) {
+                bootstraps.incrementAndGet()
+                historyGate?.await()
                 val name = path.substringBeforeLast('/').substringAfterLast('/')
                 return ok("""{"agent":${CloudWire.agent(name, name)},"mode":$mode,"pending":[],"cursor":"c0"}""")
             }
             if (path.startsWith("/v0/agents/") && path.contains("/messages?")) {
                 reads.incrementAndGet()
+                historyGate?.await()
                 if (failRead) throw SocketException("Connection reset")
                 val rows = mutableListOf<String>()
                 if (!path.contains("after=")) rows += run("r1", msg("m1", "old"))
@@ -162,6 +172,152 @@ class CloudRecoveryTest {
     private suspend fun Conversation.commit(text: String) = assertTrue(submit(text, emptyList(), emptyList()))
     private suspend fun drained(s: AgentSession) = eventually({ s.cloudOutbox!!.pending.value }) { it.isEmpty() }
 
+    @Test fun openingHelloJoinsAPreparedReadStillWaitingForBothReplies() = runBlocking {
+        val gate = CompletableDeferred<Unit>().also { historyGate = it }
+        val s = AgentSession(id, connections, disk, foreground, scope, { testTransport }, openChat = { "at" }, initiallyActive = true)
+        val chat = s.makeConversation("at", null).also { it.start() }
+        eventually({ chat.state.value }) { it.syncing && reads.get() == 1 && bootstraps.get() == 1 && agent.streamReads.get() >= 2 }
+        val before = agent.streamReads.get()
+        agent.frames.send(Wire.hello("c0"))
+        // The stream has emitted hello. Cross the conversation's lane before releasing the replies.
+        eventually({ agent.streamReads.get() }) { it > before }
+        chat.restoreSends()
+        gate.complete(Unit)
+        eventually({ chat.state.value }) { it.synced }
+        assertEquals(1, reads.get())
+        assertEquals(1, bootstraps.get())
+        s.close()
+    }
+
+    @Test fun freshOfflineSendsDrainInOrderWithNoSelectedChatWhileHistoryWaits() = runBlocking {
+        val s = connect()
+        val chat = open(s)
+        foreground.value = false
+        eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        val gate = CompletableDeferred<Unit>().also { historyGate = it }
+        chat.commit("one")
+        chat.commit("two")
+        val ids = s.cloudOutbox!!.pending.value.map { it.id }
+        val before = agent.streamCursors.size
+        foreground.value = true
+        eventually({ agent.streamCursors.size }) { it > before }
+        assertTrue(sends.isEmpty())
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ chat.state.value }) { it.syncing }
+        drained(s)
+        assertEquals(ids, sends.map { it.getValue("id").jsonPrimitive.content })
+        assertEquals(listOf("one", "two"), sends.map { it.getValue("text").jsonPrimitive.content })
+        assertEquals(listOf(false, false), sendProgress.toList())
+        gate.complete(Unit)
+        eventually({ chat.state.value }) { it.synced && !it.syncing }
+        assertEquals(listOf("two", "one", "old"), chat.users().map { it.text })
+        s.close()
+    }
+
+    @Test fun visibleResumeWaitsForVerificationButAnOlderPreloadCannotEraseThePostReply() = runBlocking {
+        val s = AgentSession(id, connections, disk, foreground, scope, { testTransport }, openChat = { "at" }, initiallyActive = true)
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ s.phase.value }) { it == SyncPhase.Verified }
+        val chat = open(s)
+        foreground.value = false
+        eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        val history = CompletableDeferred<Unit>().also { historyGate = it }
+        val home = CompletableDeferred<Unit>().also { homeGate = it }
+        failKind = "acknowledge"
+        chat.commit("one")
+        val id = s.cloudOutbox!!.pending.value.single().id
+        foreground.value = true
+        eventually({ reads.get() }) { it == 2 }
+        agent.frames.send(Wire.hello("c0", gap = true))
+        eventually({ s.phase.value }) { it == SyncPhase.P0Live && homes.get() == 2 }
+        assertTrue(sends.isEmpty())
+        home.complete(Unit)
+        drained(s)
+        eventually({ chat.state.value }) { it.syncing }
+        assertEquals(id, sends.single().getValue("id").jsonPrimitive.content)
+        history.complete(Unit)
+        eventually({ chat.state.value }) { it.synced && !it.syncing }
+        assertEquals(listOf("accepted", "old"), chat.users().map { it.text })
+        assertEquals(3, reads.get()) // The gap invalidated even a preload at the same cursor.
+        s.close()
+    }
+
+    @Test fun disconnectedPostReconcilesBeforeAnyLaterSendEvenWhenCovered() = runBlocking {
+        val s = connect()
+        val chat = open(s)
+        failKind = "stall"
+        chat.commit("already accepted")
+        eventually({ sends.size }) { it == 1 }
+        posted = sends.single().getValue("id").jsonPrimitive.content
+        chat.setObserving(false)
+        eventually({ chat.state.value }) { !it.synced }
+        foreground.value = false
+        eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        val history = CompletableDeferred<Unit>().also { historyGate = it }
+        failKind = "none"
+        chat.commit("second")
+        foreground.value = true
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ reads.get() }) { it == 2 }
+        assertEquals(1, sends.size)
+        history.complete(Unit)
+        drained(s)
+        assertEquals(listOf("already accepted", "second"), sends.map { it.getValue("text").jsonPrimitive.content })
+        assertTrue(!chat.state.value.synced)
+        s.close()
+    }
+
+    @Test fun aRestoredQueueReusesItsEarlyReadOnlyAfterHelloProvesCoverage() = runBlocking {
+        val first = connect()
+        failKind = "stall"
+        open(first).commit("restore")
+        eventually({ sends.size }) { it == 1 }
+        first.close()
+        failKind = "none"
+        val resumed = AgentSession(id, connections, disk, foreground, scope, { testTransport }, openChat = { "at" }, initiallyActive = true)
+        val hold = resumed.conversations.hold("at") { resumed.makeConversation("at", null) }
+        eventually({ hold.conversation.state.value }) { it.synced && it.holdsSends }
+        assertEquals(1, sends.size)
+        assertEquals(2, reads.get())
+        agent.frames.send(Wire.hello("c0"))
+        drained(resumed)
+        assertEquals(2, reads.get())
+        assertEquals(2, bootstraps.get())
+        assertEquals(listOf(sends.first(), sends.first()), sends.toList())
+        hold.release()
+        resumed.close()
+    }
+
+    @Test fun aPostThatLosesVerificationDuringAuthorizationWaitsForTheNewLink() = runBlocking {
+        val s = connect()
+        val chat = open(s)
+        val atWire = CompletableDeferred<Unit>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        s.client.observeAsk = { method, path ->
+            if (method == "POST" && path.endsWith("/send")) {
+                atWire.complete(Unit)
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        }
+        try {
+            chat.commit("one")
+            withTimeout(10_000) { atWire.await() }
+            foreground.value = false
+            eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        } finally {
+            s.client.observeAsk = null
+            release.countDown()
+        }
+        chat.restoreSends() // A turn on the writer's lane after authorization returned.
+        assertTrue(sends.isEmpty())
+        val id = s.cloudOutbox!!.pending.value.single().id
+        foreground.value = true
+        agent.frames.send(Wire.hello("c0"))
+        drained(s)
+        assertEquals(id, sends.single().getValue("id").jsonPrimitive.content)
+        s.close()
+    }
+
     @Test fun restartResumesWithoutOpeningTheChat() = runBlocking {
         val session = connect()
         val chat = open(session)
@@ -176,6 +332,24 @@ class CloudRecoveryTest {
         eventually({ sends.size }) { it > before }
         drained(resumed)
         assertEquals(listOf(sends.first()), sends.distinct())
+        resumed.close()
+    }
+
+    @Test fun aForwardOnItsWaySurvivesARestartWhole() = runBlocking {
+        val session = connect()
+        val chat = open(session)
+        failKind = "reset"
+        val forward = com.slopus.happy.messaging.PendingForward.of(com.slopus.happy.messaging.ChannelMessage("m7", "d-grace", 7, "u-grace", "The budget is ready."), public = false)
+        assertTrue(chat.submit("", emptyList(), emptyList(), forward = forward))
+        eventually({ sends.size }) { it > 0 }
+        session.close()
+        val before = sends.size
+        failKind = "none"
+        val resumed = connect()
+        eventually({ sends.size }) { it > before }
+        drained(resumed)
+        assertEquals(listOf(sends.first()), sends.distinct())
+        assertEquals("""{"channelId":"d-grace","messageId":"m7"}""", sends.first()["forward"].toString())
         resumed.close()
     }
 
@@ -365,9 +539,22 @@ class CloudRecoveryTest {
         val s = connect()
         val before = agent.streamCursors.size
         s.backgrounded()
+        assertEquals(SyncPhase.Offline, s.phase.value)
         s.foregrounded()
         eventually({ agent.streamCursors.size }) { it > before }
         assertEquals(AgentLinkStatus.Connecting, s.status.value)
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ s.phase.value }) { it == SyncPhase.Verified }
+        s.close()
+    }
+
+    @Test fun networkMoveClosesTheDeliveryGateBeforeRedial() = runBlocking {
+        val s = connect()
+        val before = agent.streamCursors.size
+        s.networkMoved()
+        assertTrue(s.phase.value != SyncPhase.Verified)
+        eventually({ agent.streamCursors.size }) { it > before }
+        assertTrue(s.phase.value != SyncPhase.Verified)
         agent.frames.send(Wire.hello("c0"))
         eventually({ s.phase.value }) { it == SyncPhase.Verified }
         s.close()

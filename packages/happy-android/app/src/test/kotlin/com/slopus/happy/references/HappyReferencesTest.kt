@@ -227,8 +227,9 @@ class HappyReferencesTest {
         // The label is never what a Happy link reads as: the current name, or the placeholder; the address stays as written.
         // What opens nothing is words, unless it is a share link, which still says so when tapped.
         assertEquals(
-            "Ask [Chef]($share), see [Q3 report](happy://artifacts/r1) or **[Q3 report]($bold)**, " +
-                "an unavailable agent, an unavailable agent, [@Steve](happy://users/u1) and $share.",
+            // A Happy reference link that resolved is titled a mention chip; a share link stays a link.
+            "Ask [Chef]($share), see [Q3 report](happy://artifacts/r1 \"mention\") or **[Q3 report]($bold)**, " +
+                "an unavailable agent, an unavailable agent, [@Steve](happy://users/u1 \"mention\") and $share.",
             HappyReferences.markdown(text, references, here = here),
         )
         val foreign = "https://link.happy.page/#1/zyxwvutsrqponmlkjihgfedc/agents/ab"
@@ -324,7 +325,26 @@ class HappyReferencesTest {
         val surfaces = References.surfaces(catalog)
         assertEquals(mapOf("s1" to "Groceries"), surfaces)
         val references = References(surfaces = surfaces + ("s4" to " "))
-        assertEquals("[Groceries](happy://surfaces/s1) and [Untitled](happy://surfaces/s4) but an unavailable surface",
+        assertEquals("[Groceries](happy://surfaces/s1 \"mention\") and [Untitled](happy://surfaces/s4) but an unavailable surface",
             HappyReferences.markdown("[list](happy://surfaces/s1) and <happy-surface id=\"s4\"/> but [](happy://surfaces/s2)", references))
+    }
+
+    @Test
+    fun aResolvedReferenceLinkIsAChipAndTheRestStayLinks() {
+        val references = References(
+            agents = mapOf("at" to References.Entity("Plan", "at")),
+            agentTitles = mapOf("ap" to References.AgentTitle.Private),
+            channels = mapOf("c1" to "ops"),
+            spaces = mapOf("launchboard0000000000001" to "Board"),
+        )
+        fun chips(text: String) = com.slopus.happy.chat.markdown.parseMessageMarkdown(HappyReferences.markdown(text, references))
+            .flatMap { (it as com.slopus.happy.chat.markdown.MarkdownBlock.Text).content }
+            .filter { it.url != null }.associate { it.text to (com.slopus.happy.chat.markdown.SpanStyle.Mention in it.styles) }
+        assertEquals(
+            mapOf("Plan" to true, "#ops" to true, "Board" to true, "an agent you don't have access to" to false, "docs" to false),
+            chips("[x](happy://agents/at) [y](happy://channels/c1) [z](happy://spaces/launchboard0000000000001) [w](happy://agents/ap) [docs](https://example.com)"),
+        )
+        // In an artifact's document, where a label may stand, a link is no chip.
+        assertEquals("[](happy://agents/at)".let { HappyReferences.markdown(it, references, labels = true) }, "[Plan](happy://agents/at)")
     }
 }

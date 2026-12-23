@@ -103,6 +103,7 @@ data class KeptConversation(
                 message.pipelineRun?.let { put("pipelineRun", it) }
                 message.genUiAction?.let { put("genUiAction", it) }
                 message.genUiForm?.let { put("genUiForm", it) }
+                message.forwarded?.let { put("forwarded", it.toJson()) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }
@@ -128,6 +129,8 @@ data class KeptConversation(
                 block.height?.let { put("height", it) }
                 block.thumbhash?.let { put("thumbhash", it) }
                 block.scale?.let { put("scale", it) }
+                if (block.animated) put("animated", true)
+                block.sticker?.let { put("sticker", it.json()) }
             }
             is Block.ToolCall -> buildJsonObject {
                 put("type", "tool_call")
@@ -292,6 +295,8 @@ data class KeptConversation(
             item.scale?.let { put("scale", it) }
             item.thumbhash?.let { put("thumbhash", it) }
             item.size?.let { put("size", it) }
+            if (item.animated) put("animated", true)
+            item.sticker?.let { put("sticker", it.json()) }
         }
 
         private fun agentJson(agent: AgentInfo): JsonObject = buildJsonObject {

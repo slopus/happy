@@ -67,12 +67,25 @@ internal fun FocusRequests(entry: NavBackStackEntry, routed: String?, enabled: B
     }
 }
 
-/** "Copy link" for [link]: the message's Happy URL on the clipboard. */
+/** "Copy link" for [link]: the message's share link on the clipboard, else (no instance) its Happy URL. */
 @Composable
 internal fun copyLinkAction(link: HappyLink.Message, tag: String): CopyMenuAction {
     val copy = rememberCopyText()
-    val url = HappyUrls.format(link)
+    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    val url = sheet?.linkOf(com.slopus.happy.ui.shares.Shareable(link, "")) ?: HappyUrls.format(link)
     return CopyMenuAction(stringResource(R.string.link_menu_copy), Ionicon.LinkOutline, tag) { copy(url) }
+}
+
+/**
+ * "Share" for [link]: the share sheet on the message, whose link opens it, scrolled to and
+ * marked, on every client; a picture's, a video's or a file's link is its message's. Null outside
+ * an account's stack.
+ */
+@Composable
+internal fun shareMessageAction(link: HappyLink.Message, tag: String): CopyMenuAction? {
+    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current ?: return null
+    val title = stringResource(R.string.share_kind_message)
+    return CopyMenuAction(stringResource(R.string.share_sheet_share), Ionicon.ShareOutline, tag) { sheet.open(com.slopus.happy.ui.shares.Shareable(link, title)) }
 }
 
 private const val FOCUS = "happy.focus"

@@ -79,6 +79,9 @@ final class Session {
     /// Where the reader left each conversation, to open there again while
     /// the app runs, as desktop keeps it; none for one left at its newest.
     var scrollPlaces: [String: AgentChatUltraList.Place] = [:]
+    /// The Spaces the person joined, as an `@` last read them
+    /// (`MentionPlacesFeed`): kept while the app runs.
+    var mentionSpaces: (read: Date, spaces: [SpaceApp])?
     /// The person's settings for this phone.
     let localSettings: LocalSettings
     /// What this computer's placeholder picture is picked by, when it has
@@ -112,6 +115,11 @@ final class Session {
     private var connectionFollowing: Task<Void, Never>?
     /// What home lists for this computer (`SidebarRows`), as it last came.
     private(set) var home = HomeSnapshot()
+    /// The channels and DMs home lists, as links in messages read them.
+    private var channels: [String: References.Channel] = [:]
+    /// Automata named by what was opened from (the inbox, a search), by
+    /// agent, for a chat opened before home has read them.
+    var namedAutomata: [String: Automaton] = [:]
     /// The name this server's Chief of Staff goes by, said wherever the
     /// screens would say "Chief of Staff": the bootstrap's, else the one
     /// last heard here (`ChiefOfStaffName`), else the generic words.
@@ -260,12 +268,17 @@ final class Session {
         models.load()
         homeCards = HomeCards(client: client)
         forms = FormInbox.fixtures ?? FormInbox()
+        warm.agentFace = { [weak self] in self?.agentFace($0) }
+        warm.automaton = { [weak self] agentId in self.flatMap { $0.home.automata[agentId] ?? $0.home.automataArchived[agentId] } }
         let updates = store.updates
         following = Task { [weak self] in
             for await snapshot in updates {
                 guard let self else { return }
                 // Back after a gap: the pictures it couldn't read then.
                 if snapshot.live, !self.snapshot.live { images.retryFailed(); reconnected() }
+                var snapshot = snapshot
+                // Its links name the person's channels and DMs too, as home lists them.
+                snapshot.references.chats = self.channels
                 self.snapshot = snapshot
                 for watcher in self.watchers.values { watcher(snapshot) }
             }
@@ -580,7 +593,15 @@ final class Session {
     /// A snapshot from the engine (or a test standing in for it).
     func receive(home snapshot: HomeSnapshot) {
         if snapshot.live, !home.live { images.retryFailed(); reconnected() }
+        let automata = snapshot.automata != home.automata || snapshot.automataArchived != home.automataArchived
         home = snapshot
+        if automata { warm.automataChanged() }
+        let channels = References.Channel.all(in: snapshot.allRows)
+        if channels != self.channels {
+            self.channels = channels
+            self.snapshot.references.chats = channels
+            for watcher in watchers.values { watcher(self.snapshot) }
+        }
         ChiefOfStaffName.keep(snapshot.chiefOfStaffName, for: accountID)
         madeProfile?.placeholderSeed = personSeed
         diagnose(snapshot)
@@ -631,6 +652,15 @@ final class Watch {
         } else {
             DispatchQueue.main.async { cancel() }
         }
+    }
+}
+
+extension Session {
+    /// The picture beside an agent's bubbles in its conversation: the Chief
+    /// of Staff's, as its row wears it; nil for every other agent.
+    func agentFace(_ agentId: String) -> Row.Mark? {
+        let row = snapshot.allRows.first { $0.isHappy && $0.agentId == agentId } ?? home.allRows.first { $0.isHappy && $0.agentId == agentId }
+        return row?.mark ?? (snapshot.happyAgentId == agentId ? .happy : nil)
     }
 }
 #endif

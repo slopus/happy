@@ -101,13 +101,15 @@ final class HappyLinkTests: XCTestCase {
         XCTAssertEqual(HappyLink("happy://\(instance)/channels/\(workspace)/messages/\(message)"),
                        HappyLink(.message(.init(conversation: .channel(workspace), messageId: message)), instanceId: instance))
         for url in [
-            "happy://channels/\(workspace)", "happy://agents/\(agent)/messages/", "happy://agents/\(agent)/messages/\(message)/",
+            "happy://channels/\(workspace)/messages", "happy://agents/\(agent)/messages/", "happy://agents/\(agent)/messages/\(message)/",
             "happy://agents/\(agent)/messages/a.b", "happy://workspaces/\(workspace)/messages/\(message)",
             "happy://channels/\(workspace)/messages/\(message)?x=1",
         ] {
             XCTAssertNil(HappyLink(url), url)
         }
         XCTAssertNil(HappyLink(.message(.init(conversation: .agent("a/b"), messageId: message))).url)
+        // The channel itself is a reference, never one of its messages.
+        XCTAssertEqual(HappyLink("happy://channels/\(workspace)"), HappyLink(.reference(.init(kind: .channel, id: workspace))))
     }
 
     func testSettingsLinksAreAClosedListOfPages() {

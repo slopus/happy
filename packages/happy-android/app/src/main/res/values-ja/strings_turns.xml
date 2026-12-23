@@ -10,8 +10,6 @@
     <string name="turn_failed_after">%1$s後に失敗</string>
     <string name="turn_worked">作業</string>
     <string name="turn_worked_for">%1$s作業</string>
-    <string name="turn_copy_final">最終メッセージをコピー</string>
-    <string name="turn_final_copied">最終メッセージをコピーしました</string>
     <string name="turn_view_traces">トレースを表示</string>
     <string name="turn_hide_traces">トレースを隠す</string>
     <plurals name="turn_tools">
@@ -77,8 +75,6 @@
     <string name="turn_tool_workflow">ワークフロー</string>
     <!-- A person's long message, cut at its first lines (iOS Strings.showFull); Show less is machine_launcher_show_less. -->
     <string name="conversation_show_full">すべて表示</string>
-    <!-- A code block's copy button in a Happy Agent chat, said by a screen reader (desktop CopyButton "Copy code"). -->
-    <string name="markdown_copy_code">コードをコピー</string>
     <string name="agent_settings_completion_sound">完了サウンド</string>
     <string name="agent_settings_completion_sound_always">常に</string>
     <string name="agent_settings_completion_sound_focused">フォーカス時</string>
@@ -103,6 +99,8 @@
     <string name="agent_settings_highlight_subtasks_footer">ホームのサブタスクの行にも、タスクと同じく未読の点を表示します。オフにすると、タスクとボットだけに表示します。</string>
     <string name="agent_settings_show_thinking">思考を表示</string>
     <string name="agent_settings_show_thinking_footer">エージェントの思考を「思考中」の下に引用として常に展開して表示します。オフにすると、チャットに表示しません。</string>
+    <string name="agent_settings_always_bubbles">常に吹き出しを使用</string>
+    <string name="agent_settings_always_bubbles_footer">エージェントのチャットで、返信とツール呼び出しも吹き出しで表示し、チャンネルやDMと同じ壁紙を使います。デフォルトでオンです。</string>
     <string name="agent_settings_message_sound">メッセージ音</string>
     <string name="agent_settings_message_sound_footer">通知対象のチャンネルやダイレクトメッセージで人が書き込んだときの音です。エージェントのチャイムとは別で、開いている会話やサイレント時には鳴りません。</string>
     <string name="notification_channel_humans">人からのメッセージ</string>

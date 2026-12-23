@@ -15,7 +15,7 @@ final class AvatarPlaceholderImagesTests: XCTestCase {
             XCTAssertEqual(image.cgImage?.width, 384, name)
             XCTAssertEqual(image.cgImage?.height, 384, name)
         }
-        XCTAssertNotNil(Bundle.module.url(forResource: "LICENSE-craftedstudios-shaders", withExtension: "txt"), "the shaders' MIT notice ships with them")
+        XCTAssertNotNil(AvatarPlaceholderImages.notice, "the shaders' MIT notice ships with them")
     }
 
     func testDecodedAtTheSizeDrawnAndKept() async throws {

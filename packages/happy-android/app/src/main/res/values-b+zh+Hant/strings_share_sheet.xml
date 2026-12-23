@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">分享</string>
+    <string name="share_sheet_copy_link">複製連結</string>
+    <string name="share_sheet_link_copied">已複製連結</string>
+    <string name="share_sheet_no_link">此內容在這台伺服器上沒有連結。</string>
+    <string name="share_preview_unavailable">無法開啟。請再試一次。</string>
+    <string name="share_preview_no_access">無權存取</string>
+    <string name="share_preview_working">工作中</string>
+    <string name="share_kind_task">任務</string>
+    <string name="share_kind_bot">機器人</string>
+    <string name="share_kind_subtask">子任務</string>
+    <string name="share_kind_subagent">子代理</string>
+    <string name="share_kind_session">對話</string>
+    <string name="share_kind_artifact">製品</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">頻道</string>
+    <string name="share_kind_dm">私訊</string>
+    <string name="share_kind_person">成員</string>
+    <string name="share_kind_vault">保險庫</string>
+    <string name="share_kind_surface">共享項目</string>
+    <string name="share_kind_file">檔案</string>
+    <string name="share_kind_message">訊息</string>
+    <string name="share_kind_settings">設定</string>
+    <string name="share_kind_workspace">工作區</string>
+    <string name="share_kind_project">專案</string>
+    <plurals name="share_preview_members">
+        <item quantity="other">%d 位成員</item>
+    </plurals>
+    <string name="share_sheet_share_file">分享檔案…</string>
+</resources>

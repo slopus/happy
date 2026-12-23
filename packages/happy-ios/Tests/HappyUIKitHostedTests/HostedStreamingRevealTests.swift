@@ -358,7 +358,7 @@ final class HostedStreamingRevealTests: XCTestCase {
         sampler.stop()
         assertGrowsSmoothly(sampler.frames, "after tools", growsIn: true)
         assertFollowsByTheBudget(sampler.frames, "after tools", budget: ChatFollow.budget(body: ChatTextStyles.text, scale: .standard))
-        XCTAssertEqual(screen.chat.plans.suffix(3).map(\.id), ["tools:trace", "tools-m", "tools:status"], "the tool calls folded behind their traces")
+        XCTAssertEqual(screen.chat.plans.suffix(2).map(\.id), ["tools:trace", "tools-m"], "the tool calls folded behind their traces")
     }
 
     /// Not a check: the reply streaming for a screen recording, with the

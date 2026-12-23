@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Replies and forwards in Happy Messaging (messaging/, ui/messaging/): a message's Reply and Forward, the
+  composer's reply bar, a reply's quote, the "Forwarded from" line and the bar over the composer that forwards. The English is
+  every platform's. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="messaging_reply">Reply</string>
+    <string name="messaging_forward">Forward</string>
+    <string name="messaging_reply_photo">Photo</string>
+    <string name="messaging_reply_video">Video</string>
+    <string name="messaging_reply_card">Card</string>
+    <string name="messaging_reply_earlier">Earlier message</string>
+    <string name="messaging_reply_deleted">Deleted message</string>
+    <string name="messaging_reply_open">Show original message</string>
+    <string name="messaging_reply_gone">The message you\'re replying to was deleted.</string>
+    <string name="messaging_reply_cancel">Cancel reply</string>
+    <string name="messaging_agent_name">Happy (for %1$s)</string>
+    <string name="messaging_forwarded_from">Forwarded from %1$s</string>
+    <string name="messaging_forwarded_from_in">Forwarded from %1$s in #%2$s</string>
+    <string name="messaging_forward_to">Forward to…</string>
+    <string name="messaging_forwarding_from">Forwarding from %1$s</string>
+    <string name="messaging_forward_cancel">Cancel forward</string>
+    <string name="messaging_forward_gone">The message was deleted.</string>
+</resources>

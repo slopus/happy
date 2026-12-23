@@ -59,8 +59,6 @@ struct ChatRowInput: Equatable, Sendable {
     /// For the person's own message: the time it shows, in ms, which is
     /// the first it showed (`ChatRowsApplied.times`); nil is its `createdAt`.
     var time: Int64?
-    /// For an agent's message: copied a moment ago, so its button shows a tick.
-    var copied = false
     /// The heights the row's diagrams reported, by their place in the row.
     var mermaid: [Int: CGFloat] = [:]
     var style: ChatRowStyle
@@ -97,7 +95,7 @@ enum ChatRowRenderer {
             case .userText(let user):
                 let status = input.userStatus ?? userStatus(user, delivery: input.delivery, now: Int64(Date().timeIntervalSince1970 * 1000))
                 return userText(user, delivery: input.delivery, status: status, outgoing: input.outgoing, time: input.time, diagrams: diagrams, width: width, style: input.style)
-            case .agentText(let agent): return agentText(agent, copied: input.copied, diagrams: diagrams, width: width, style: input.style)
+            case .agentText(let agent): return agentText(agent, diagrams: diagrams, width: width, style: input.style)
             case .toolCall(let call):
                 let views = ChatToolViews(question: input.question, diffExpanded: input.diffExpanded, diagrams: diagrams, delivery: input.delivery)
                 return toolCall(call, expanded: input.expanded, busy: input.permissionBusy, views: views, width: width, style: input.style)
@@ -288,21 +286,15 @@ enum ChatRowRenderer {
 
     // MARK: Agent rows
 
-    /// MessageView's agent text: the markdown, then the copy button, which
-    /// shows a tick for a moment after copying.
-    static func agentText(_ message: AgentTextMessage, copied: Bool, diagrams: ChatMermaidHeights, width: CGFloat, style: ChatRowStyle) -> ChatRowPlan {
+    /// MessageView's agent text: the markdown. A long press copies it.
+    static func agentText(_ message: AgentTextMessage, diagrams: ChatMermaidHeights, width: CGFloat, style: ChatRowStyle) -> ChatRowPlan {
         let markdown = MarkdownPiece(message.text, color: Palette.text, diagrams: diagrams, syntax: style.render.codeSyntax, in: style.text.environment, chatMath: .legacy)
         let layout = AgentTextLayout(width: width, maxContentWidth: style.maxContentWidth, blocks: markdown.blocks)
         let drawn = markdown.draw(layout.markdown, origin: layout.markdownOrigin)
-        let slop = AgentTextLayout.Metrics.copyHitSlop
-        let copyTarget = CGRect(
-            x: layout.copyButton.minX - slop.left, y: layout.copyButton.minY - slop.top,
-            width: layout.copyButton.width + slop.left + slop.right, height: layout.copyButton.height + slop.top + slop.bottom
-        )
         return ChatRowPlan(
             id: message.id, size: layout.size,
-            items: drawn.items + [.icon(.ionicons(copied ? "checkmark" : "copy-outline"), size: AgentTextLayout.Metrics.copyIconSize, frame: layout.copyIcon, tint: Palette.text)],
-            hits: [ChatHit(frame: copyTarget, action: .copyMessage(id: message.id, text: message.text))] + drawn.hits,
+            items: drawn.items,
+            hits: drawn.hits,
             accessibilityLabel: message.text,
             revealable: true,
             selection: .covering(drawn.items, texts: drawn.texts, whole: message.text)
@@ -418,22 +410,13 @@ struct MarkdownPiece {
     /// A busy link's band is mixed toward `ground`, what the text sits on.
     /// `copied`: what Select Text shows and copies, the message exactly as
     /// written where `markdown` is what it reads as.
-    /// `copies`: its code blocks and outermost quotes have copy buttons.
     init(
         _ markdown: String, color: ColorToken, selectable: Bool = true, diagrams: ChatMermaidHeights, syntax: CodeSyntaxService, in environment: TextEnvironment?,
         body: ChatTextStyle = ChatTextStyles.markdownText, header: (Int) -> ChatTextStyle = ChatTextStyles.markdownHeader,
         document: MarkdownDocument? = nil, links: References? = nil, server: String? = nil, ground: ColorToken = Palette.surface, copied: String? = nil,
-        chatMath: ChatMathParsing? = nil, copies: ChatBlockCopies? = nil
+        chatMath: ChatMathParsing? = nil
     ) {
         let copied = copied ?? markdown
-        var copyIndex = 0
-
-        /// The next copy button's id, for a block at `depth`.
-        func copy(depth: Int) -> ChatBlockCopies.Button? {
-            guard depth == 0, let copies else { return nil }
-            defer { copyIndex += 1 }
-            return copies.button(copyIndex)
-        }
 
         func opens(_ url: String) -> Bool {
             links.map { ChatLinks.opens(url, references: $0, server: server) } ?? false
@@ -503,13 +486,12 @@ struct MarkdownPiece {
                     drawers.append(Self.listDrawer(rows.map { ($0.0, $0.1, Self.copiedMarker("\($0.3).", depth: $0.2)) }, ground: ground, hold: hold))
 
                 case .codeBlock(let language, let content):
-                    Self.code(language: language, content: content, syntax: syntax, environment: environment, copy: copy(depth: depth), blocks: &blocks, drawers: &drawers, hold: hold)
+                    Self.code(language: language, content: content, syntax: syntax, environment: environment, blocks: &blocks, drawers: &drawers, hold: hold)
 
-                case .quote(let inner, let text):
-                    let button = copy(depth: depth)
+                case .quote(let inner, _):
                     let quoted = build(inner, depth: depth + 1)
                     paragraph = nil
-                    blocks.append(.quote(quoted.blocks, copies: button != nil))
+                    blocks.append(.quote(quoted.blocks))
                     drawers.append { placed, origin in
                         guard case .quote(let quote) = placed else { return Drawn(items: [], hits: []) }
                         let frame = quote.frame.offsetBy(dx: origin.x, dy: origin.y)
@@ -522,10 +504,6 @@ struct MarkdownPiece {
                             items += drawn.items
                             hits += drawn.hits
                             texts += drawn.texts
-                        }
-                        if let button, let copy = quote.copy, let glyph = quote.glyph {
-                            items += button.draw(glyph.offsetBy(dx: frame.minX, dy: frame.minY))
-                            hits.insert(button.hit(copy.offsetBy(dx: frame.minX, dy: frame.minY), text: text), at: 0)
                         }
                         return Drawn(items: items, hits: hits, texts: texts)
                     }
@@ -595,7 +573,7 @@ struct MarkdownPiece {
                     let measured = all.enumerated().map { rowIndex, row in
                         row.map { MeasuredText(string($0, style: rowIndex == 0 ? ChatTextStyles.tableHeader : ChatTextStyles.tableCell)) }
                     }
-                    let lengths = all.map { row in row.map { $0.reduce(0) { $0 + $1.text.utf16.count } } }
+                    let lengths = all.map { row in row.map { $0.reduce(0) { $0 + MarkdownLayout.cellLength($1.text.utf16.count, code: $1.styles.contains(.code)) } } }
                     blocks.append(.table(.init(columnWidths: MarkdownLayout.columnWidths(lengths: lengths), rows: measured.map { $0.map(\.measurable) })))
                     drawers.append { placed, origin in
                         guard case .table(let table) = placed else { return Drawn(items: [], hits: []) }
@@ -606,11 +584,19 @@ struct MarkdownPiece {
                         // The border stays put; the grid inside scrolls sideways,
                         // clipped to the border's rounded inside (overflow: hidden).
                         var grid: [ChatDrawItem] = []
-                        if let header = table.rows.first {
+                        if let card = table.card {
+                            // A card of its own: a bubble's ground, moving whole.
+                            let radius = MessageLayout.Metrics.messagingRadius
+                            let corners = MessageLayout.Corners(radius)
+                            grid.append(.box(ChatBox(frame: card, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)))
+                            if let header = table.rows.first {
+                                grid.append(.box(ChatBox(frame: header, fill: Palette.tableHead, radius: radius, radii: table.rows.count > 1 ? corners.squareBottom : corners)))
+                            }
+                        } else if let header = table.rows.first {
                             grid.append(.box(ChatBox(frame: header, fill: Palette.surfaceHigh)))
                         }
                         for separator in table.separators {
-                            grid.append(.box(ChatBox(frame: separator, fill: Palette.legacyDivider)))
+                            grid.append(.box(ChatBox(frame: separator, fill: table.card == nil ? Palette.legacyDivider : Palette.tableLine)))
                         }
                         var hits: [ChatHit] = []
                         for (rowIndex, cells) in table.cells.enumerated() where rowIndex < measured.count {
@@ -623,6 +609,7 @@ struct MarkdownPiece {
                             }
                         }
                         let content = ChatRowPlan(id: "table", size: table.contentSize, items: grid, hits: hits)
+                        if table.card != nil { return Drawn(items: [.scroller(content, frame: scroll)], hits: [], texts: texts) }
                         return Drawn(items: [
                             .box(ChatBox(frame: frame, border: Palette.legacyDivider, borderWidth: MarkdownLayout.Metrics.tableBorder, radius: MarkdownLayout.Metrics.tableRadius)),
                             .scroller(
@@ -730,12 +717,12 @@ struct MarkdownPiece {
     /// A code block, unwrapped like happy-app's: the language on top, the
     /// code scrolling sideways under it.
     private static func code(
-        language: String?, content: String, syntax: CodeSyntaxService, environment: TextEnvironment?, copy button: ChatBlockCopies.Button?,
+        language: String?, content: String, syntax: CodeSyntaxService, environment: TextEnvironment?,
         blocks: inout [MarkdownLayout.Block], drawers: inout [Drawer], hold: @escaping (CGRect, String) -> [ChatHit]
     ) {
         let label = language.map { MeasuredText(ChatTextStyles.codeLanguage.string($0, color: Palette.textSecondary, in: environment), maxLines: 1) }
         let code = ChatTextLayout(unwrapped: ChatSyntax.string(content, language: language, service: syntax, in: environment))
-        blocks.append(.code(language: label?.measurable, code: code.size, copies: button != nil))
+        blocks.append(.code(language: label?.measurable, code: code.size))
         drawers.append { placed, origin in
             guard case .code(let placedCode) = placed else { return Drawn(items: [], hits: []) }
             let frame = placedCode.frame.offsetBy(dx: origin.x, dy: origin.y)
@@ -748,51 +735,8 @@ struct MarkdownPiece {
             items.append(.scroller(strip, frame: scroll))
             // The code as written, its lines kept; the language isn't copied.
             let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll)
-            var hits = hold(frame, content)
-            if let button, let copy = placedCode.copy, let glyph = placedCode.glyph {
-                // On the code's fill, over the code scrolled under it.
-                let shown = copy.offsetBy(dx: frame.minX, dy: frame.minY)
-                items.append(.box(ChatBox(frame: shown, fill: Palette.surfaceHighest, radius: MarkdownLayout.Metrics.copyInset)))
-                items += button.draw(glyph.offsetBy(dx: frame.minX, dy: frame.minY))
-                hits.insert(button.hit(shown, text: content), at: 0)
-            }
-            return Drawn(items: items, hits: hits, texts: [text])
+            return Drawn(items: items, hits: hold(frame, content), texts: [text])
         }
-    }
-}
-
-/// The copy buttons of a message's code blocks and quotes: each copies its
-/// block and shows the turn's check for a moment, as the turn's own does.
-struct ChatBlockCopies: Sendable {
-    /// What the buttons' ids start with (`button`).
-    var id: String
-    /// The id of the button copied a moment ago, if any.
-    var copied: String?
-
-    struct Button: Sendable {
-        var id: String
-        var copied: Bool
-
-        /// The turn's glyph, in `glyph`.
-        func draw(_ glyph: CGRect) -> [ChatDrawItem] {
-            [.icon(.ionicons(copied ? "checkmark-outline" : "copy-outline"), size: MarkdownLayout.Metrics.copyGlyph, frame: glyph, tint: copied ? Palette.success : Palette.textSecondary)]
-        }
-
-        /// A finger's room around the button at `frame`.
-        func hit(_ frame: CGRect, text: String) -> ChatHit {
-            ChatHit(frame: frame.insetBy(dx: -10, dy: -10), action: .copyMessage(id: id, text: text))
-        }
-    }
-
-    /// The `index`th button, in reading order.
-    func button(_ index: Int) -> Button {
-        let id = "\(id).\(index)"
-        return Button(id: id, copied: copied == id)
-    }
-
-    /// Whether `copied` is one of message `item`'s buttons, or the message's own.
-    static func belongs(_ copied: String, to item: String) -> Bool {
-        copied == item || copied.hasPrefix(item + "#")
     }
 }
 

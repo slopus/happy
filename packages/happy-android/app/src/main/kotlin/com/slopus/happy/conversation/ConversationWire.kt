@@ -6,6 +6,7 @@ import com.slopus.happy.chat.long
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import com.slopus.happy.stickers.StickerMark
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -66,6 +67,12 @@ data class MediaItem(
     val size: Double? = null,
     /** A recording's length in seconds, when stated: its tile says it before any of it is read. */
     val seconds: Double? = null,
+    /** It moves: a sticker then plays once. */
+    val animated: Boolean = false,
+    /** It is a sticker, drawn as one ([com.slopus.happy.ui.stickers.StickerView]) where the server has them. */
+    val sticker: StickerMark? = null,
+    /** The digest its bytes are known by, where a sticker's is. */
+    val digest: String? = null,
 ) {
     val isVisual: Boolean get() = kind == "image" || kind == "video"
 
@@ -82,6 +89,8 @@ data class MediaItem(
                 thumbhash = o["thumbhash"].str,
                 size = o["size"].num,
                 seconds = o["durationMs"].num?.div(1000.0),
+                animated = o["animated"].bool == true,
+                sticker = StickerMark.parse(o["sticker"]),
             )
         }
     }
@@ -359,6 +368,9 @@ sealed interface Block {
         val height: Double? = null,
         val thumbhash: String? = null,
         val scale: Double? = null,
+        val animated: Boolean = false,
+        /** It was sent as a sticker (happy-cluster's docs/stickers.md §2). */
+        val sticker: StickerMark? = null,
     ) : Block {
         /** As the media a tool presents: block [index] of message [messageId]. An unknown kind is a file. */
         fun ref(messageId: String, index: Int): MediaRef = MediaRef(
@@ -373,6 +385,9 @@ sealed interface Block {
                 scale = scale,
                 thumbhash = thumbhash,
                 size = size?.toDouble(),
+                animated = animated,
+                sticker = sticker,
+                digest = attachment.takeIf { sticker != null },
             ),
             attachment,
         )
@@ -471,7 +486,7 @@ sealed interface Block {
                     val attachment = o["attachment"].str
                     val name = o["name"].str
                     if (attachment != null && name != null) {
-                        File(attachment, name, o["mimeType"].str, o["size"].num?.toLong(), o["kind"].str, o["width"].num, o["height"].num, o["thumbhash"].str, o["scale"].num)
+                        File(attachment, name, o["mimeType"].str, o["size"].num?.toLong(), o["kind"].str, o["width"].num, o["height"].num, o["thumbhash"].str, o["scale"].num, o["animated"].bool == true, StickerMark.parse(o["sticker"]))
                     } else {
                         Unknown(type)
                     }
@@ -504,6 +519,8 @@ data class Message(
     val genUiAction: JsonObject? = null,
     /** A Gen UI form's answer this person's message tells the agent of (`metadata.genUiForm`), kept as sent. */
     val genUiForm: JsonObject? = null,
+    /** What the person forwarded with it from Happy Messaging (`metadata.forwarded`); null for none. */
+    val forwarded: ForwardedMessage? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -521,6 +538,8 @@ data class Message(
     val localId: Boolean = false,
     /** Its emoji reactions (happy-cluster's §8); null where the server sent none, as an older one or an event's copy. */
     val reactions: Reactions? = null,
+    /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`). */
+    val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
 ) {
     val text: String get() = content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
@@ -568,12 +587,14 @@ data class Message(
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
                 genUiForm = o["metadata"].obj?.get("genUiForm").obj,
+                forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,
                 undisplayable = o["undisplayable"].str,
                 localId = o["localId"].bool == true,
                 reactions = Reactions.of(o),
+                linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
             )
         }
     }

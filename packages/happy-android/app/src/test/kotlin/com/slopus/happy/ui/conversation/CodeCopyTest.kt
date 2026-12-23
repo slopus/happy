@@ -1,34 +1,26 @@
 package com.slopus.happy.ui.conversation
 
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.chat.markdown.parseMarkdown
+import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.conversation.AgentInfo
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.ui.PHONE
-import com.slopus.happy.ui.assertDp
-import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.chat.LiftSelected
 import com.slopus.happy.ui.chat.MarkdownTags
 import com.slopus.happy.ui.chat.MessageCallbacks
@@ -41,16 +33,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Code in a Happy Agent chat, as desktop's (3365ef9f, 3e08585d): a fenced
- * block offers a quiet copy icon that is a check for 1.6 s, and a long
- * press on inline code takes the span whole. Pictures go under
- * build/conversation-screens.
+ * Copying in a Happy Agent chat: nothing on the page offers it, a hold
+ * does, and a long press on inline code takes the span whole. Pictures go
+ * under build/conversation-screens.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -62,7 +52,6 @@ class CodeCopyTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val typesetter: Typesetter get() = Typesetter.of(context)
     private val agent = AgentInfo("a1", "w1", null, "Fix the login redirect", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
-    private val clipboard get() = RuntimeEnvironment.getApplication().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     private val markdown = """
         Run `npm test -- --watch` before you push.
@@ -71,8 +60,10 @@ class CodeCopyTest {
         await setSession(token)
         redirect(next)
         ```
+
+        > Ship it once the tests pass.
     """.trimIndent()
-    private val answer = ConversationRow.Text("a:0", markdown, parseMarkdown(markdown))
+    private val answer = ConversationRow.Text("a:0", markdown, parseMessageMarkdown(markdown))
 
     @After fun relax() {
         ProseSelection.selected = null
@@ -90,7 +81,9 @@ class CodeCopyTest {
         File(dir, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun said(label: String) = SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(label))
+    /** How many things on screen say [label], in words or to a screen reader. */
+    private fun nodesSaying(label: String) =
+        rule.onAllNodes(hasText(label) or hasContentDescription(label), useUnmergedTree = true).fetchSemanticsNodes().size
 
     /** Where inline code sits on the drawn paragraph, in its segment's pixels. */
     private fun codePoint(): Offset {
@@ -101,41 +94,14 @@ class CodeCopyTest {
         return Offset(piece.x + box.center.x, segment.tops[0] + piece.y + box.center.y)
     }
 
-    @Test fun `a fenced block's copy is a 24 icon 6 in from its corner, a check for 1·6 s once copied`() {
+    @Test fun `a fenced block, a quote and an answer have no copy button`() {
         showScreen()
-        rule.onNodeWithText("Copy").assertDoesNotExist()
-        val block = rule.node(MarkdownTags.CODE_BLOCK).bounds
-        val glyph = rule.node(MarkdownTags.CODE_COPY_GLYPH).bounds
-        assertDp("glyph", 14, glyph.width)
-        // The 24 box sits 6 in from the top and right: the 14 glyph 5 inside it.
-        assertDp("from the right", 6 + 5, block.right - glyph.right)
-        assertDp("from the top", 6 + 5, glyph.top - block.top)
-        val copy = rule.node(MarkdownTags.CODE_COPY)
-        copy.assert(said("Copy code"))
-        assertDp("reached 40 around", 40, copy.bounds.height)
-        shot("code-copy-icon")
-        copy.performClick()
-        rule.waitForIdle()
-        assertEquals("await setSession(token)\nredirect(next)", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
-        rule.node(MarkdownTags.CODE_COPY).assert(said("Copied"))
-        shot("code-copy-copied")
-        rule.mainClock.advanceTimeBy(1_450)
-        rule.node(MarkdownTags.CODE_COPY).assert(said("Copied"))
-        rule.mainClock.advanceTimeBy(200)
-        rule.waitForIdle()
-        rule.node(MarkdownTags.CODE_COPY).assert(said("Copy code"))
-    }
-
-    @Test fun `dark, the icon is on the code's own colour`() {
-        showScreen(dark = true)
-        rule.node(MarkdownTags.CODE_COPY).assert(said("Copy code"))
-        shot("code-copy-icon-dark")
-    }
-
-    @Test fun `outside a Happy Agent chat the block keeps its Copy pill`() {
-        rule.setHappyContent { ConversationRowView(answer, userMessageBubblePalette(null, false), ConversationRowActions(MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) })) }
-        rule.onNodeWithText("Copy", useUnmergedTree = true).assertExists()
-        rule.node(MarkdownTags.CODE_COPY_GLYPH).assertDoesNotExist()
+        rule.node(MarkdownTags.CODE_BLOCK).assertExists()
+        rule.node(MarkdownTags.QUOTE).assertExists()
+        for (label in listOf("Copy", "Copy code")) {
+            assertEquals(label, 0, nodesSaying(label))
+        }
+        shot("code-no-copy")
     }
 
     @Test fun `a long press on inline code selects the span whole, not its word`() {

@@ -25,7 +25,8 @@ import com.slopus.happy.ui.theme.HappyColors
  * it. A light tile and a dark one, by the app's theme and not the
  * system's. [ground] is the tile's own ground colour: what the glass of
  * the bar and the dock tints with, and what shows before the tile is read.
- * The agent chat has none: its answers are prose on the page.
+ * An agent's chat has it too with Always use bubbles
+ * ([com.slopus.happy.ui.conversation.AgentBubbles]).
  */
 object ChannelWallpaperSpec {
     fun tile(dark: Boolean): Int = if (dark) R.drawable.messaging_wallpaper_dark else R.drawable.messaging_wallpaper_light

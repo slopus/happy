@@ -31,6 +31,7 @@ import com.slopus.happy.ui.connect.DeepLink
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.files.openWorkspaceFile
+import com.slopus.happy.ui.surfaces.openSurface
 
 /**
  * Opens Happy URLs (edge SSO contract §7) in one account's back stack.
@@ -137,7 +138,14 @@ class HappyLinks internal constructor(
 
     private fun go(connectionId: String, link: HappyLink) {
         if (link is HappyLink.Space && graph.agentSessions.session(connectionId)?.spacesAvailable?.value != true) return
-        if (link is HappyLink.Settings) nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query) else nav.openHappyLink(connectionId, link)
+        if (link is HappyLink.Settings) return nav.openSettingsLink(graph, connectionId, link.page, openWeb, link.query)
+        // A channel or DM is shared by its Surface link: one the person is in opens as the channel, any other Surface as ever.
+        if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Surface) {
+            val session = graph.agentSessions.session(connectionId)
+            if (session?.messaging?.list?.value?.channels?.any { it.channel.id == link.id } == true) return nav.openChannel(connectionId, link.id)
+            if (session != null) return nav.openSurface(graph, connectionId, link.id)
+        }
+        nav.openHappyLink(connectionId, link)
     }
 
     companion object {
@@ -196,9 +204,10 @@ fun rememberHappyLinks(graph: AppGraph, nav: NavHostController, openConnection: 
 }
 
 /**
- * [link] on [connectionId]: an artifact, a conversation, a Surface,
- * a workspace's file at its line. What the phone has no screen for
- * (a workspace, project, service or person) opens the connection's home.
+ * [link] on [connectionId]: an artifact, a conversation, a Surface, a channel,
+ * a workspace's file at its line, a vault's file by its path, a person's
+ * profile. What the phone has no screen for (a workspace, project or
+ * service) opens the connection's home.
  */
 fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
     when (link) {
@@ -208,6 +217,8 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             )
             HappyReferenceKind.Agent -> openConversation(connectionId, link.id)
             HappyReferenceKind.Surface -> navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, link.id))
+            HappyReferenceKind.Channel -> openChannel(connectionId, link.id)
+            HappyReferenceKind.User -> navigate(MemberProfileRoute(connectionId, link.id))
             else -> popBackStack(HomeRoute, inclusive = false)
         }
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).
@@ -215,6 +226,7 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
         is HappyLink.Space -> openSpace(com.slopus.happy.ui.spaces.SpaceRoute(connectionId, link.id, link.preview))
         is HappyLink.Channel -> openChannel(connectionId, link.channelId)
         is HappyLink.Message -> openMessage(connectionId, link)
+        is HappyLink.SurfaceFile -> navigate(com.slopus.happy.ui.vaults.VaultPathRoute(connectionId, link.surfaceId, link.path))
         // The file itself, in the viewer at its first line (unit files' entry).
         is HappyLink.File -> when (val target = link.target) {
             is HappyLink.Target.Agent -> openWorkspaceFile(connectionId, link.path, agentId = target.agentId, line = link.lines?.first)

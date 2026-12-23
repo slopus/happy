@@ -53,14 +53,46 @@ sealed interface Suggestion {
     data class Person(val user: TeamUser, override val text: String) : Suggestion {
         override val key get() = "user-${user.id}"
     }
+
+    /** One of the reader's Surfaces, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    data class SurfacePlace(val surface: MentionSurface, override val text: String) : Suggestion {
+        override val key get() = "surface-${surface.id}"
+    }
+
+    /** One of the reader's artifacts, offered by `@`; picking it writes its link, which the composer shows as "@Title". */
+    data class ArtifactPlace(val artifact: MentionArtifact, override val text: String) : Suggestion {
+        override val key get() = "artifact-${artifact.id}"
+    }
+
+    /** One of the reader's Spaces, offered by `@`; picking it writes its link (`happy://spaces/<id>`), which the composer shows as "@Title". */
+    data class SpacePlace(val space: MentionSpace, override val text: String) : Suggestion {
+        override val key get() = "space-${space.id}"
+    }
+
+    /** One of the reader's bots, tasks, project chats or automata, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    data class AgentPlace(val agent: MentionAgent, override val text: String) : Suggestion {
+        override val key get() = "agent-${agent.agentId}"
+    }
+
+    /**
+     * A channel `#` names ([MentionChannel]); picking it writes its link
+     * (`[name](happy://channels/<id>)`), which the composer shows as "#name".
+     * Not [Channel], which is the `@channel` that notifies everyone.
+     */
+    data class ChannelReference(val channel: MentionChannel, override val text: String) : Suggestion {
+        override val key get() = "channel-${channel.id}"
+    }
 }
 
 /** What the composer asks for suggestions: an active word such as `/co` or `@src/ma`. */
 fun interface SuggestionSource {
     suspend fun suggestions(query: String): List<Suggestion>
 
-    /** The query [text] asks about with the cursor at [selection]: the `@` or `/` word there, by default. */
-    fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, COMPOSER_PREFIXES)?.activeWord
+    /** The query [text] asks about with the cursor at [selection]: the `@`, `/` or `#` word there, by default ([channelWord] for `#`). */
+    fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, COMPOSER_PREFIXES)?.activeWord?.let(::channelWord)
+
+    /** What a list showing for one query follows: each value asks again, as what it offers loads. Null asks once. */
+    val updates: kotlinx.coroutines.flow.Flow<*>? get() = null
 
     /** A row was picked; true when this took it (ran it), so the draft is cleared rather than completed. */
     fun pick(suggestion: Suggestion): Boolean = false

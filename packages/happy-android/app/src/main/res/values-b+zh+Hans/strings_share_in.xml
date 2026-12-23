@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">发送给…</string>
+    <string name="share_nothing">Happy 无法打开此内容。</string>
+    <string name="share_partial_title">部分内容未添加</string>
+    <string name="share_sign_in_title">请先登录 Happy</string>
+    <string name="share_sign_in_message">登录期间，你分享的内容会保留在这里。在你选择聊天并点按“发送”之前，不会发送任何内容。</string>
+    <string name="share_not_taken_words">“%1$s”未添加。此会话只接受文字。</string>
+    <string name="share_not_taken_pictures">“%1$s”未添加。此会话只接受图片。</string>
+    <string name="share_not_taken">“%1$s”未添加。此会话不接受这类文件。</string>
+    <string name="share_target_gone">此聊天在这里已不可用。</string>
+    <string name="share_not_kept">无法添加你分享的内容。请重试。</string>
+    <plurals name="share_left_out">
+        <item quantity="other">另有 %1$d 项未添加。这里的一条消息最多可包含 %2$d 项。</item>
+    </plurals>
+</resources>

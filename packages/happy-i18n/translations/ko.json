@@ -1115,6 +1115,41 @@
     "cloudInvites.revokeMessage": {
       "t": "${email}에 대한 초대가 무효가 됩니다. 나중에 다시 초대할 수 있습니다."
     },
-    "cloudInvites.revokeLinkMessage": "이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다."
+    "cloudInvites.revokeLinkMessage": "이 초대 링크가 무효가 됩니다. 나중에 새 링크를 만들 수 있습니다.",
+    "stickers.tabEmoji": "이모지",
+    "stickers.tabStickers": "스티커",
+    "stickers.open": "이모지 및 스티커",
+    "stickers.keyboard": "키보드",
+    "stickers.search": "스티커 검색",
+    "stickers.clearSearch": "검색어 지우기",
+    "stickers.recent": "최근 사용",
+    "stickers.serverRecent": "이 서버에서 사용",
+    "stickers.noResults": "스티커를 찾을 수 없습니다",
+    "stickers.assistant": {
+      "t": "${name}: 스티커 제작 및 추가"
+    },
+    "stickers.loadFailed": "스티커를 불러올 수 없습니다",
+    "stickers.sticker": "스티커",
+    "stickers.described": {
+      "t": "스티커, ${description}"
+    },
+    "stickers.excerpt": "🎉 스티커",
+    "stickers.viewPack": "팩 보기",
+    "stickers.pack": "스티커 팩",
+    "stickers.packAuthor": {
+      "t": "제작: ${name}"
+    },
+    "stickers.packUnavailable": "이 스티커 팩은 더 이상 사용할 수 없습니다",
+    "stickers.gone": "이 스티커는 더 이상 사용할 수 없습니다",
+    "stickers.backspace": "한 글자 지우기",
+    "stickers.emojiPeople": "표정 및 사람",
+    "stickers.emojiNature": "동물 및 자연",
+    "stickers.emojiFood": "음식 및 음료",
+    "stickers.emojiTravel": "여행 및 장소",
+    "stickers.emojiActivities": "활동",
+    "stickers.emojiObjects": "사물",
+    "stickers.emojiSymbols": "기호",
+    "stickers.emojiFlags": "깃발",
+    "stickers.offers": "이 이모지의 스티커"
   }
 }

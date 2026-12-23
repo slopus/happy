@@ -305,6 +305,20 @@ data class AgentFeed(
     companion object {
         val Empty = AgentFeed()
 
+        /** Home's row for a channel or direct message [me] is in, with [users]' names and faces. */
+        fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel, me: String?, users: Map<String, TeamUser>): AgentFeedRow {
+            val read = joined.read
+            return if (joined.channel.isDm) {
+                val people = joined.channel.others(me).map { id -> users[id] ?: TeamUser(id) }
+                AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+            } else {
+                AgentFeedRow.Channel(
+                    joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify,
+                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin,
+                )
+            }
+        }
+
         /**
          * iOS's home (SidebarRows.swift), in the agent's own orders, never
          * by activity, so nothing moves while nothing is done: desktop's places
@@ -501,18 +515,7 @@ data class AgentFeed(
                     mentions = id?.let(taskMentions::get) ?: 0,
                 )
             }
-            fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow {
-                val read = joined.read
-                return if (joined.channel.isDm) {
-                    val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
-                    AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
-                } else {
-                    AgentFeedRow.Channel(
-                        joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify,
-                        joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin,
-                    )
-                }
-            }
+            fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)
 
             // The drawer's order (Steve): the inbox, Activity, Artifacts, Automations, then Plugins, Pipelines and Widgets;
             // then the team's Handbook, Memory and Files.

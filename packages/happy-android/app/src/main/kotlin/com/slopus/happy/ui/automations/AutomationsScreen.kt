@@ -203,7 +203,7 @@ private fun AutomationRow(automaton: AutomatonInfo, now: Long, onOpen: (() -> Un
         if (status != null) {
             Spacer(Modifier.width(ItemSpec.rightSectionGap))
             Column(horizontalAlignment = Alignment.End) {
-                StatusPill(status, Modifier.testTag(AutomationsTags.pill(automaton.id)))
+                AutomatonStatusPill(status, Modifier.testTag(AutomationsTags.pill(automaton.id)))
                 Spacer(Modifier.size(AutomationsSpec.pillGap))
                 Text(updatedText(resources, status.updatedAt, now), style = ItemSpec.subtitle, color = colors.textSecondary, maxLines = 1)
             }
@@ -221,7 +221,7 @@ private fun AutomationRow(automaton: AutomatonInfo, now: Long, onOpen: (() -> Un
  * them, else the state's, a completed one's with how it ended.
  */
 @Composable
-private fun StatusPill(status: AutomatonStatus, modifier: Modifier = Modifier) {
+internal fun AutomatonStatusPill(status: AutomatonStatus, modifier: Modifier = Modifier) {
     val dark = HappyTheme.colors.dark
     val tone = when (status.state) {
         AutomatonState.Ongoing -> RowTile.Blue

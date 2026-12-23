@@ -10,8 +10,6 @@
     <string name="turn_failed_after">Échec après %1$s</string>
     <string name="turn_worked">Travail effectué</string>
     <string name="turn_worked_for">Travail : %1$s</string>
-    <string name="turn_copy_final">Copier le message final</string>
-    <string name="turn_final_copied">Message final copié</string>
 
     <string name="turn_view_traces">Afficher les traces</string>
     <string name="turn_hide_traces">Masquer les traces</string>
@@ -86,7 +84,6 @@
     <string name="turn_tool_wait_subagents">Attendre les sous-agents</string>
     <string name="turn_tool_workflow">Workflow</string>
     <string name="conversation_show_full">Tout afficher</string>
-    <string name="markdown_copy_code">Copier le code</string>
     <string name="agent_settings_completion_sound">Son de fin</string>
     <string name="agent_settings_completion_sound_always">Toujours</string>
     <string name="agent_settings_completion_sound_focused">Au premier plan</string>
@@ -113,6 +110,8 @@
     <string name="agent_settings_highlight_subtasks_footer">La ligne d’une sous-tâche sur l’accueil affiche le point non lu, comme celle d’une tâche. Si l’option est désactivée, seuls les tâches et les bots l’affichent.</string>
     <string name="agent_settings_show_thinking">Afficher la réflexion</string>
     <string name="agent_settings_show_thinking_footer">La réflexion de l’agent s’affiche en citation sous « Réflexion », toujours dépliée. Si l’option est désactivée, les discussions ne l’affichent pas.</string>
+    <string name="agent_settings_always_bubbles">Toujours utiliser des bulles</string>
+    <string name="agent_settings_always_bubbles_footer">Dans la discussion d’un agent, ses réponses et ses appels d’outils sont aussi des bulles, sur le fond des canaux et des messages directs. Activé par défaut.</string>
     <string name="agent_settings_message_sound">Son des messages</string>
     <string name="agent_settings_message_sound_footer">Un son quand une personne écrit dans un canal ou un message privé qui vous notifie. Ce n’est pas le carillon de l’agent, et il reste silencieux pour la conversation ouverte et lorsque le téléphone est en mode silencieux.</string>
     <string name="notification_channel_humans">Messages de personnes</string>

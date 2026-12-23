@@ -41,7 +41,9 @@ private class FakeAgent {
     var page = """{"runs":[],"hasMore":false}"""
     var failSends = 0
     var failOlder = false
+    var refuseDrafts = false
     var sendStatus = 202
+    var sendRefusal = """{"error":"Unknown model.","code":"invalid_request"}"""
     var beforeBootstrap: suspend () -> Unit = {}
     /** `POST /v0/tasks` and `/v0/bots` answer with this status and error instead. */
     var refuseCreate: Int? = null
@@ -130,7 +132,7 @@ private class FakeAgent {
                 TransportResponse(202, body = "{}".toByteArray())
             }
             route.endsWith("/send") && failSends > 0 -> { failSends--; TransportResponse(503, body = """{"error":"busy"}""".toByteArray()) }
-            route.endsWith("/send") -> TransportResponse(sendStatus, body = """{"error":"Unknown model.","code":"invalid_request"}""".toByteArray())
+            route.endsWith("/send") -> TransportResponse(sendStatus, body = sendRefusal.toByteArray())
             route.endsWith("/answer") && answerStatus != null -> TransportResponse(answerStatus!!, body = """{"error":"busy"}""".toByteArray())
             method == "POST" && "/slash-commands/" in route -> if (commandStatus == 202) {
                 TransportResponse(202, body = """{"agent":{"id":"a1","workspaceId":"w1","status":"working","title":"Fix it"},"profiles":[],"slashCommands":$commandsAfter,"command":{"name":"compact","hasArguments":false,"description":"Summarize."},"cursor":"c1"}""".toByteArray())
@@ -145,6 +147,7 @@ private class FakeAgent {
                     else -> skillPages[cursor]?.let(::ok) ?: TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
                 }
             }
+            route.endsWith("/draft") && refuseDrafts -> throw java.io.IOException("offline")
             route.endsWith("/draft") -> ok("""{"draft":${(body as JsonObject).let { """{"value":${it["draft"]},"updatedAt":${it["updatedAt"]}}""" }}}""")
             else -> ok("{}")
         }
@@ -795,6 +798,154 @@ class ConversationTest {
         assertEquals(2, sent)
     }
 
+    private val budget = com.slopus.happy.messaging.PendingForward.of(
+        com.slopus.happy.messaging.ChannelMessage(
+            "m7", "d-grace", 7, "u-grace", "The budget is ready.",
+            attachments = listOf(com.slopus.happy.messaging.MessagingFile("sha256:pdf", "Budget.pdf", "application/pdf", 84_000, com.slopus.happy.messaging.MessagingFileKind.Document)),
+        ),
+        public = false,
+    )
+
+    @Test fun `a forward goes in one send with its comment, which is never a command`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        agent.gate = CompletableDeferred()
+        assertTrue(chat.submit("/compact this?", emptyList(), emptyList(), forward = budget))
+        runCurrent()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("/compact this?", row.text)
+        assertEquals("The budget is ready.", row.original!!.text)
+        assertEquals("read from the chat it is in until then", "/v0/messaging/channels/d-grace/files/sha256%3Apdf", ConversationApi.mediaPath("a1", row.original!!.files.single()))
+        assertEquals("u-grace", row.forwardedFrom!!.authorUserId)
+        assertNull("a direct message is never named", row.forwardedFrom!!.channelId)
+        agent.gate!!.complete(Unit)
+        advanceUntilIdle()
+        val body = agent.requests.single { it.second.endsWith("/send") }.third!!
+        assertEquals("/compact this?", body["text"]!!.jsonPrimitive.content)
+        assertEquals("""{"channelId":"d-grace","messageId":"m7"}""", body["forward"].toString())
+        assertNull(body["content"])
+    }
+
+    @Test fun `a forward needs no words, and reads as the original alone`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        assertFalse(chat.send(" "))
+        assertTrue(chat.send(" ", forward = budget))
+        advanceUntilIdle()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("The budget is ready.", row.text)
+        assertNull(row.original)
+        assertEquals("Budget.pdf", row.files.single().item.name)
+        assertEquals("", agent.requests.single { it.second.endsWith("/send") }.third!!["text"]!!.jsonPrimitive.content)
+    }
+
+    @Test fun `a forward whose original is gone sends nothing and gives its words back`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This message was deleted.","code":"deleted"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("Look at this", forward = budget)
+        advanceUntilIdle()
+        assertTrue(chat.state.value.rows.isEmpty())
+        assertEquals(Problem.ForwardGone, chat.state.value.alert)
+        assertEquals("Look at this", chat.state.value.draft)
+        assertEquals("nothing goes on its own", 1, agent.requests.count { it.second.endsWith("/send") })
+        // Over a newer draft they stay as a message to send again without it, or drop.
+        chat.send("And this", forward = budget)
+        chat.setDraft("Something newer")
+        advanceUntilIdle()
+        assertEquals("Something newer", chat.state.value.draft)
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals(Delivery.Failed(Problem.ForwardGone), failed.delivery)
+        assertNull(failed.forwardedFrom)
+        agent.sendStatus = 202
+        chat.retrySend(failed.messageId)
+        advanceUntilIdle()
+        assertNull(agent.requests.last { it.second.endsWith("/send") }.third!!["forward"])
+    }
+
+    @Test fun `another refusal keeps the forward to send again under the same id`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This can't be forwarded.","code":"service_message"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("", forward = budget)
+        advanceUntilIdle()
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("u-grace", failed.forwardedFrom!!.authorUserId)
+        agent.sendStatus = 202
+        chat.retrySend(failed.messageId)
+        advanceUntilIdle()
+        val sends = agent.requests.filter { it.second.endsWith("/send") }.map { it.third!! }
+        assertEquals(2, sends.size)
+        assertEquals(sends[0], sends[1])
+    }
+
+    @Test fun `a sent forward reads from its metadata, never from the server's framing`() {
+        fun message(own: String) = """{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,"content":[
+            {"type":"text","text":"[Forwarded message from Grace]\n> The budget is ready."},
+            {"type":"file","attachment":"d1","name":"Budget.pdf","mimeType":"application/pdf"}$own],
+            "metadata":{"userId":"u-me","quotedBlocks":2,"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5,"channelId":"c-1","messageId":"m7"},"text":"The budget is ready.","blocks":2}}}"""
+        fun row(text: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement(text), "x")
+            assertNull(read.undisplayable)
+            // As the phone keeps it, too.
+            val kept = Message.parse(KeptConversation.messageJson(read))!!
+            assertEquals(read.forwarded, kept.forwarded)
+            return ConversationRowBuilder.build(kept, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        val alone = row(message(""))
+        assertEquals("The budget is ready.", alone.text)
+        assertNull(alone.original)
+        assertEquals("d1", alone.files.single().attachment)
+        assertEquals("m7", alone.forwardedFrom!!.messageId)
+        val both = row(message(""",{"type":"text","text":"What do you think?"},{"type":"file","attachment":"d2","name":"Mine.pdf","mimeType":"application/pdf"}"""))
+        assertEquals("What do you think?", both.text)
+        assertEquals("d2", both.files.single().attachment)
+        assertEquals(1 + 2, both.files.single().index)
+        assertEquals("The budget is ready.", both.original!!.text)
+        assertEquals("d1", both.original!!.files.single().attachment)
+    }
+
+    /** happy-cluster's docs/stickers.md: the frame, the sticker's `file`, the frame's end, then the comment. */
+    @Test fun `a forwarded sticker is one, alone and over a comment`() {
+        val wand = com.slopus.happy.ui.stickers.StickerFixtures.block(com.slopus.happy.ui.stickers.StickerFixtures.wand)
+        fun row(own: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement("""{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,"content":[
+                {"type":"text","text":"[Forwarded message from Grace]"},$wand,{"type":"text","text":"[End]"}$own],
+                "metadata":{"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5,"channelId":null,"messageId":null},"text":"","blocks":3}}}"""), "x")
+            assertNull(read.undisplayable)
+            return ConversationRowBuilder.build(Message.parse(KeptConversation.messageJson(read))!!, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        val alone = row("")
+        assertEquals("", alone.text)
+        assertNull(alone.original)
+        assertEquals("s-wand", alone.files.single().item.sticker!!.stickerId)
+        assertTrue(alone.files.single().item.animated)
+        assertEquals("u-grace", alone.forwardedFrom!!.authorUserId)
+        val over = row(""",{"type":"text","text":"Look"}""")
+        assertEquals("Look", over.text)
+        assertTrue(over.files.isEmpty())
+        assertEquals("", over.original!!.text)
+        assertEquals("s-wand", over.original!!.files.single().item.sticker!!.stickerId)
+        val shared = Shared.of(listOf(alone, over))
+        assertTrue("no sticker is shared media", shared.media.isEmpty())
+    }
+
+    @Test fun `a forwarded sticker is drawn as one on its way`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        assertTrue(chat.send("", forward = com.slopus.happy.ui.stickers.StickerFixtures.forward))
+        advanceUntilIdle()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("", row.text)
+        assertEquals("s-wand", row.files.single().item.sticker!!.stickerId)
+        val body = agent.requests.single { it.second.endsWith("/send") }.third!!
+        assertEquals("""{"channelId":"c-releases","messageId":"f1"}""", body["forward"].toString())
+        assertNull("no sticker beside a forward", body["content"])
+    }
+
     @Test fun `a refused send fails, retries under the same id, and discards back to the composer`() = runTest {
         val agent = FakeAgent()
         agent.sendStatus = 400
@@ -1239,6 +1390,67 @@ class ConversationTest {
         advanceUntilIdle()
         assertEquals("Change this agent connection's avatar: ", chat.state.value.draft)
         assertEquals(1, chat.state.value.draftArrivals)
+    }
+
+    @Test fun `shared words are the agent's draft at once, over its own, and said kept once it has them`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = agent.bootstrap.replace(
+            """"draft":{"value":null,"updatedAt":null}""",
+            """"draft":{"value":{"text":"keep me","providerId":"claude","modelId":"anthropic/opus-5","effort":"high","serviceTier":null,"permissionMode":"auto"},"updatedAt":900}""",
+        )
+        var kept = 0
+        val chat = conversation(agent)
+        chat.putInDraft("Shared") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Shared\n\nkeep me", chat.state.value.draft)
+        assertEquals("Shared".length, chat.state.value.composerFocus?.cursor)
+        val saved = agent.requests.last { it.second.endsWith("/draft") }.third!!
+        assertTrue("nothing typed, and the agent has it", "Shared\\n\\nkeep me" in saved.toString())
+        assertEquals(1, kept)
+        // Asked again by a chat opened before that was heard: not doubled.
+        chat.putInDraft("Shared") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Shared\n\nkeep me", chat.state.value.draft)
+        assertEquals(2, kept)
+    }
+
+    @Test fun `a link sent here goes at the end of the draft, never in its place, with the caret after it`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = agent.bootstrap.replace(
+            """"draft":{"value":null,"updatedAt":null}""",
+            """"draft":{"value":{"text":"Can you check","providerId":"claude","modelId":"anthropic/opus-5","effort":"high","serviceTier":null,"permissionMode":"auto"},"updatedAt":900}""",
+        )
+        var kept = 0
+        val chat = conversation(agent)
+        chat.appendToDraft("[Plan](https://acme.happybases.com/spaces/s1)") { kept++ }
+        advanceUntilIdle()
+        val draft = "Can you check [Plan](https://acme.happybases.com/spaces/s1)"
+        assertEquals(draft, chat.state.value.draft)
+        assertEquals(draft.length, chat.state.value.composerFocus?.cursor)
+        assertEquals(1, kept)
+        // Asked again by a chat opened before that was heard: not doubled.
+        chat.appendToDraft("[Plan](https://acme.happybases.com/spaces/s1)") { kept++ }
+        advanceUntilIdle()
+        assertEquals(draft, chat.state.value.draft)
+    }
+
+    @Test fun `shared words the agent couldn't be told of are not said kept until sent or cleared`() = runTest {
+        val agent = FakeAgent()
+        agent.refuseDrafts = true
+        var kept = 0
+        val chat = conversation(agent)
+        chat.putInDraft("One") { kept++ }
+        advanceUntilIdle()
+        assertEquals("One", chat.state.value.draft)
+        assertEquals(0, kept)
+        // More is shared before the first is kept: whoever holds them holds both.
+        chat.putInDraft("Two\n\nOne") { kept++ }
+        advanceUntilIdle()
+        assertEquals("Two\n\nOne", chat.state.value.draft)
+        assertEquals(0, kept)
+        chat.setDraft("")
+        advanceUntilIdle()
+        assertEquals(1, kept)
     }
 
     @Test fun `the chief of staff is the active bot with its system key`() = runTest {
@@ -2721,8 +2933,8 @@ class ConversationTest {
         val ended = chat.state.value.rows[0] as ConversationRow.TurnEnd
         assertEquals(ConversationRow.TurnEnd("r1:status", "r1", "completed", 12_000, 2, "Done", endedAt = 13_000), ended)
         assertTrue(ended.complete)
-        // Its copy is the turn's: the answer has none of its own.
-        assertFalse((chat.state.value.rows[1] as ConversationRow.Text).copies)
+        // When the agent's message was written, for its bubble's foot.
+        assertEquals(mapOf("m2" to 2L), chat.state.value.times)
         assertEquals(ConversationRow.Trace("r1:trace", "r1", false, 2), chat.state.value.rows[2])
         val edit = (chat.state.value.rows[3] as ConversationRow.Tool).tool
         assertEquals("apply_patch", edit.name)

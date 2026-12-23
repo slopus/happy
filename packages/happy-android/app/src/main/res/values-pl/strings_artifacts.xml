@@ -74,6 +74,7 @@
     <string name="reference_unavailable_service">niedostępna usługa</string>
     <string name="reference_unavailable_user">niedostępny użytkownik</string>
     <string name="reference_unavailable_surface">niedostępna przestrzeń</string>
+    <string name="reference_unavailable_channel">niedostępny kanał</string>
     <string name="reference_unavailable">niedostępne odwołanie</string>
     <string name="reference_no_access_agent">agent, do którego nie masz dostępu</string>
     <string name="reference_no_access_agent_note">Nie masz dostępu do tej rozmowy.</string>

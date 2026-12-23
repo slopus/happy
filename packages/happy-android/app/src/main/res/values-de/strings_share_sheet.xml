@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Teilen</string>
+    <string name="share_sheet_copy_link">Link kopieren</string>
+    <string name="share_sheet_link_copied">Link kopiert</string>
+    <string name="share_sheet_no_link">Dies hat auf diesem Server keinen Link.</string>
+    <string name="share_preview_unavailable">Konnte nicht geöffnet werden. Versuche es erneut.</string>
+    <string name="share_preview_no_access">Kein Zugriff</string>
+    <string name="share_preview_working">Arbeitet</string>
+    <string name="share_kind_task">Aufgabe</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Teilaufgabe</string>
+    <string name="share_kind_subagent">Subagent</string>
+    <string name="share_kind_session">Unterhaltung</string>
+    <string name="share_kind_artifact">Artefakt</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Kanal</string>
+    <string name="share_kind_dm">Direktnachricht</string>
+    <string name="share_kind_person">Person</string>
+    <string name="share_kind_vault">Tresor</string>
+    <string name="share_kind_surface">Geteiltes Element</string>
+    <string name="share_kind_file">Datei</string>
+    <string name="share_kind_message">Nachricht</string>
+    <string name="share_kind_settings">Einstellungen</string>
+    <string name="share_kind_workspace">Arbeitsbereich</string>
+    <string name="share_kind_project">Projekt</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d Mitglied</item>
+        <item quantity="other">%d Mitglieder</item>
+    </plurals>
+    <string name="share_sheet_share_file">Datei teilen…</string>
+</resources>

@@ -30,12 +30,28 @@ extension UIViewController {
                 SettingsLinks.open(page, options: link.providerOptions, session: session, from: self)
                 return true
             case .file(let linked):
+                // A vault's file opens in its vault.
+                if case .surface(let vault) = linked.target {
+                    VaultLinks.open(surfaceId: vault, path: linked.path, session: session, from: self)
+                    return true
+                }
                 if let file { file(linked); return true }
             case .message(let message):
                 openMessage(message, rows: rows, session: session)
                 return true
             }
-        case .mention, .words:
+        case .channel(let channel):
+            guard case .reference(let named) = channel.target else { return true }
+            navigationController?.pushViewController(ChannelViewController(session: session, channelId: named.id), animated: true)
+            return true
+        case .mention:
+            // A person a shared link names: their profile, where the server has them.
+            if !HappyLink.isHappyURL(text), case .reference(let named) = link.target, named.kind == .user, UserProfileViewController.offered(session) {
+                let name = references.users[named.id] ?? ""
+                navigationController?.pushViewController(UserProfileViewController(session: session, user: TeamUser(id: named.id, name: name)), animated: true)
+            }
+            return true
+        case .words:
             return true
         case .elsewhere, .web:
             break
@@ -88,6 +104,12 @@ extension UIViewController {
         if reference.kind == "surface" {
             // A todo list, document or calendar kept its ID when it became
             // an artifact: a link naming no Surface opens the artifact.
+            // A channel or DM is a Surface too: its conversation.
+            if references.surfaces[reference.id] == nil, let channel = references.chats[reference.id] {
+                let title = channel.isDM ? channel.name : "# " + channel.name
+                navigationController?.pushViewController(ChannelViewController(session: session, channelId: reference.id, title: title), animated: true)
+                return
+            }
             guard let surface = references.surfaces[reference.id] else {
                 return openReference(.init(kind: "artifact", id: reference.id), references: references, rows: rows, session: session)
             }

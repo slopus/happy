@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_title">送信先…</string>
+    <string name="share_nothing">Happyではこれを開けません。</string>
+    <string name="share_partial_title">一部の項目は追加されませんでした</string>
+    <string name="share_sign_in_title">先にHappyにサインインしてください</string>
+    <string name="share_sign_in_message">サインインしている間、共有した内容はここに保持されます。チャットを選んで「送信」をタップするまで、何も送信されません。</string>
+    <string name="share_not_taken_words">「%1$s」は追加されませんでした。このセッションで送れるのはテキストのみです。</string>
+    <string name="share_not_taken_pictures">「%1$s」は追加されませんでした。このセッションで送れるファイルは画像のみです。</string>
+    <string name="share_not_taken">「%1$s」は追加されませんでした。このセッションではこの種類のファイルを送れません。</string>
+    <string name="share_target_gone">このチャットはここでは利用できなくなりました。</string>
+    <string name="share_not_kept">共有した内容を追加できませんでした。もう一度お試しください。</string>
+    <plurals name="share_left_out">
+        <item quantity="other">ほかに%1$d件が追加されませんでした。ここでは1件のメッセージに最大%2$d件まで追加できます。</item>
+    </plurals>
+</resources>

@@ -18,17 +18,22 @@ extension AgentWire {
         public var height: Double?
         public var thumbhash: String?
         public var scale: Double?
+        /// An image that moves; absent for a still one.
+        public var animated: Bool?
+        /// What makes the image a sticker.
+        public var sticker: StickerMark?
 
         public init(attachment: String, name: String, mimeType: String? = nil, size: Double? = nil, kind: String? = nil,
-                    width: Double? = nil, height: Double? = nil, thumbhash: String? = nil, scale: Double? = nil) {
+                    width: Double? = nil, height: Double? = nil, thumbhash: String? = nil, scale: Double? = nil, animated: Bool? = nil, sticker: StickerMark? = nil) {
             self.attachment = attachment; self.name = name; self.mimeType = mimeType; self.size = size; self.kind = kind
             self.width = width; self.height = height; self.thumbhash = thumbhash; self.scale = scale
+            self.animated = animated; self.sticker = sticker
         }
 
         /// Shown as a tool's media item is; an unknown kind is a file.
         public var item: MediaItem {
             MediaItem(kind: ["image", "video", "document"].contains(kind ?? "") ? kind! : "file", name: name, mimeType: mimeType ?? "application/octet-stream",
-                      size: size, width: width, height: height, thumbhash: thumbhash, scale: scale, source: nil)
+                      size: size, width: width, height: height, thumbhash: thumbhash, scale: scale, source: nil, animated: animated, sticker: sticker)
         }
     }
 }
@@ -226,7 +231,8 @@ extension AgentClient {
     /// is hashed and sent from its queued copy a piece at a time.
     func deliverAttached(_ message: QueuedMessage, pictureKeys: [String], fileKeys: [String], board: UploadProgressBoard, media: MediaStore?,
                          retryDelay: Duration) async throws {
-        guard let mode = message.mode else { throw AgentClientError.invalidResponse }
+        let mode = message.mode
+        guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
         var blocks: [JSONValue] = []
         func attached(_ source: AttachmentBytes, id: String, name: String, mimeType: String, key: String) async throws {
             try Task.checkCancellation()
@@ -253,7 +259,7 @@ extension AgentClient {
             try await attached(.file(file.fileURL, size: file.size), id: id, name: AttachmentRules.safeName(file.name), mimeType: file.mimeType, key: fileKeys[index])
         }
         try Task.checkCancellation()
-        let caption = message.text.isEmpty ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
-        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, mode: mode)
+        let caption = message.text.isEmpty && message.forward == nil ? Attachments.caption(images: message.pictures.count, files: message.files?.count ?? 0) : message.text
+        try await sendMessage(message.agentID, id: message.id, text: caption, images: [], files: blocks, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode)
     }
 }

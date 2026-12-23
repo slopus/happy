@@ -74,18 +74,43 @@ enum class ProseKind {
     Reasoning,
     /** A bubble between people (a channel, a DM), anybody's: the Markdown in a bubble a share of the column wide ([PeerSpec.bubbleWidth]). */
     Peer,
+    /** The agent's words in their bubble (Always use bubbles, [AgentBubbles]): [Peer]'s, as wide as [AgentBubbleSpec.inner]. */
+    AgentBubble,
+    /** [Collaborator] and [Reasoning] in the agent's work's bubble, as wide. */
+    CollaboratorBubble,
+    ReasoningBubble,
+    /** The three above after the Chief of Staff's face's lane, where the column has one ([AgentBubbleSpec.side]). */
+    FacedAgentBubble,
+    FacedCollaboratorBubble,
+    FacedReasoningBubble,
     ;
 
+    /** This kind as Always use bubbles draws it, [faced] in a conversation whose agent's face shows. */
+    fun bubbled(faced: Boolean): ProseKind = when (this) {
+        Answer -> if (faced) FacedAgentBubble else AgentBubble
+        Collaborator -> if (faced) FacedCollaboratorBubble else CollaboratorBubble
+        Reasoning -> if (faced) FacedReasoningBubble else ReasoningBubble
+        else -> this
+    }
+
+    /** One of the agent's bubbles, laid out for the face's lane. */
+    private val faced: Boolean get() = this == FacedAgentBubble || this == FacedCollaboratorBubble || this == FacedReasoningBubble
+    private val agents: Boolean get() = faced || this == AgentBubble || this == CollaboratorBubble || this == ReasoningBubble
+
+    /** Wraps its words: its lines are a bubble's, no wider than their longest. */
+    internal val tight: Boolean get() = this == Peer || this == AgentBubble || this == FacedAgentBubble
+
     /** Between the column's edges and the text, both sides together. */
-    fun margins(geometry: ProseGeometry): Int = when (this) {
-        User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
-        Peer -> geometry.column - available(geometry)
+    fun margins(geometry: ProseGeometry): Int = when {
+        this == User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
+        this == Peer || agents -> geometry.column - available(geometry)
         else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
-    fun available(geometry: ProseGeometry): Int = when (this) {
-        Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+    fun available(geometry: ProseGeometry): Int = when {
+        this == Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+        agents -> AgentBubbleSpec.inner(geometry.column, geometry.density, faced)
         else -> (geometry.column - margins(geometry)).coerceAtLeast(1)
     }
 
@@ -94,7 +119,7 @@ enum class ProseKind {
      * own width. A bubble between people is a share of the column, which its
      * width doesn't give back to the pixel: its row reports the column itself.
      */
-    val reportsColumn: Boolean get() = this != Peer
+    val reportsColumn: Boolean get() = this != Peer && !agents
 }
 
 /**
@@ -228,16 +253,20 @@ internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnot
             background = com.slopus.happy.ui.chat.messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
+            textDecoration = com.slopus.happy.ui.chat.strikeThrough(span),
         )
         val url = span.url
-        if (url != null && HappyReferences.mention(url) && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
-            // A channel's @mention: highlighted as it was, and a link that opens the person where the page opens people.
+        if (url != null && (SpanStyle.Mention in span.styles || SpanStyle.OwnMention in span.styles)) {
+            // A mention chip (a person, a channel, a task, bot, chat, artifact, Space or Surface): highlighted, no underline, and a link that opens it.
             withLink(LinkAnnotation.Url(url)) { withStyle(style) { append(span.text) } }
         } else if (url != null && HappyReferences.mention(url)) {
             // A person: in the strong face, opening nothing (desktop's MessageMention).
             withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) }
+        } else if (url != null && HappyReferences.channel(url) != null) {
+            // A channel: "#name" in a person's strong face, with no underline, opening the channel.
+            withLink(LinkAnnotation.Url(url)) { withStyle(style.copy(fontWeight = FontWeight.SemiBold)) { append(span.text) } }
         } else if (url != null && (isHttpMarkdownLink(url) || HappyReferences.opensInApp(url))) {
-            withLink(LinkAnnotation.Url(url)) { withStyle(style.merge(LinkUnderline)) { append(span.text) } }
+            withLink(LinkAnnotation.Url(url)) { withStyle(LinkUnderline.merge(style)) { append(span.text) } }
         } else if (SpanStyle.Code in span.styles) {
             // A long press on it takes it whole (desktop 3e08585d), not the word under the finger.
             pushStringAnnotation(INLINE_CODE, "")
@@ -309,11 +338,11 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
             drawn += part
         }
         when (source.kind) {
-            ProseKind.Reasoning -> add(reasoning(source.text, geometry, available))
+            ProseKind.Reasoning, ProseKind.ReasoningBubble, ProseKind.FacedReasoningBubble -> add(reasoning(source.text, geometry, available))
             else -> {
                 source.label?.let { label -> add(reusedLabel ?: label(label, geometry, available)) }
                 for (block in source.blocks) {
-                    val part = reuse[block] ?: part(block, geometry, available, tight = source.kind == ProseKind.Peer)
+                    val part = reuse[block] ?: part(block, geometry, available, tight = source.kind.tight)
                     if (part == null) {
                         flush()
                         segments += ComposedSegment(block)

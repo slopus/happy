@@ -1,0 +1,166 @@
+#if canImport(UIKit)
+import HappyCore
+import ImageIO
+import UIKit
+
+/// Pictures the daemon serves (bot avatars, media), read once over the
+/// tunnel and decoded off the main thread at the size they are drawn.
+/// A row's picture is kept on disk with the computer's offline copy, by
+/// its path and hash, and drawn from there before (or without) the tunnel.
+@MainActor
+public final class Images {
+    private let client: AgentClient?
+    private let offline: (any PictureKeep)?
+    private let cache = NSCache<NSString, UIImage>()
+    private var loading: [String: Task<UIImage?, Never>] = [:]
+
+    /// Without a client, only what is kept is drawn.
+    public init(client: AgentClient?, offline: (any PictureKeep)? = nil) {
+        self.client = client
+        self.offline = offline
+    }
+
+    /// A row's picture: kept bytes at once, then the computer's.
+    public func picture(_ path: String, thumbhash: String?, pixels: Int) async -> UIImage? {
+        let key = "\(pixels):\(path)#\(thumbhash ?? "")"
+        if let cached = cache.object(forKey: key as NSString) { return cached }
+        if let task = loading[key] { return await task.value }
+        let client = client
+        let offline = offline
+        let task = Task<UIImage?, Never>.detached(priority: .userInitiated) {
+            if let kept = offline?.picture(path, thumbhash: thumbhash), let image = Self.decode(kept, maxPixels: pixels) { return image }
+            guard let data = try? await client?.image(path) else { return nil }
+            offline?.keepPicture(data, path: path, thumbhash: thumbhash)
+            return Self.decode(data, maxPixels: pixels)
+        }
+        loading[key] = task
+        let image = await task.value
+        loading.removeValue(forKey: key)
+        if let image { cache.setObject(image, forKey: key as NSString) }
+        return image
+    }
+
+    /// A picture's bytes as served, kept on disk as `picture` keeps them:
+    /// a cover that moves plays from them (`CoverAnimation`).
+    public func bytes(_ path: String, thumbhash: String?) async -> Data? {
+        let client = client
+        let offline = offline
+        return await Task.detached(priority: .utility) {
+            if let kept = offline?.picture(path, thumbhash: thumbhash) { return kept }
+            guard let data = try? await client?.image(path) else { return nil }
+            offline?.keepPicture(data, path: path, thumbhash: thumbhash)
+            return data
+        }.value
+    }
+
+    public func cachedPicture(_ path: String, thumbhash: String?, pixels: Int) -> UIImage? {
+        cache.object(forKey: "\(pixels):\(path)#\(thumbhash ?? "")" as NSString)
+    }
+
+    /// The computer answers again: every picture that couldn't be read is
+    /// asked for again (`MarkPicture`).
+    public func retryFailed() {
+        NotificationCenter.default.post(name: Self.retry, object: self)
+    }
+
+    public nonisolated static let retry = Notification.Name("Images.retry")
+
+    public nonisolated static func decode(_ data: Data, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return thumbnail(source, maxPixels: maxPixels)
+    }
+
+    /// A file's picture, read from the file as far as it takes: a large
+    /// file that is no picture is never read whole.
+    public nonisolated static func decode(_ url: URL, maxPixels: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return thumbnail(source, maxPixels: maxPixels)
+    }
+
+    private nonisolated static func thumbnail(_ source: CGImageSource, maxPixels: Int) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+/// A mark's picture from the computer (a bot's, a project's, a member's):
+/// its thumbhash at once, the picture faded in over it; one that couldn't
+/// be read (the computer away, as a launch draws the kept rows before it
+/// answers) is asked for again when it is back (`Images.retryFailed`),
+/// not left on its thumbhash.
+@MainActor
+public final class MarkPicture: NSObject {
+    private var job: Task<Void, Never>?
+    private var wanted: (path: String, thumbhash: String?, pixels: Int)?
+    private weak var images: Images?
+    private weak var view: UIImageView?
+    private var missing = false
+    private var failed: (@MainActor () -> Void)?
+    private var shown: (@MainActor () -> Void)?
+
+    public override init() {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(retry(_:)), name: Images.retry, object: nil)
+    }
+
+    /// `failed` draws what stands in while it can't be read (a seed's
+    /// placeholder where there is no thumbhash); `shown` runs once the
+    /// picture is in, to take that away.
+    public func load(_ path: String, thumbhash: String?, pixels: Int, images: Images?, into view: UIImageView,
+              failed: (@MainActor () -> Void)? = nil, shown: (@MainActor () -> Void)? = nil) {
+        cancel()
+        wanted = (path, thumbhash, pixels)
+        self.images = images
+        self.view = view
+        self.failed = failed
+        self.shown = shown
+        if let cached = images?.cachedPicture(path, thumbhash: thumbhash, pixels: pixels) {
+            view.image = cached
+            shown?()
+            return
+        }
+        view.image = ThumbHashImages.image(thumbhash)
+        read(fade: true)
+    }
+
+    /// Lets go of what it was reading; the view shows something else.
+    public func cancel() {
+        job?.cancel()
+        job = nil
+        wanted = nil
+        missing = false
+        failed = nil
+        shown = nil
+    }
+
+    private func read(fade: Bool) {
+        guard let wanted, let images else { return }
+        missing = false
+        job = Task { [weak self] in
+            let image = await images.picture(wanted.path, thumbhash: wanted.thumbhash, pixels: wanted.pixels)
+            guard !Task.isCancelled, let self else { return }
+            job = nil
+            guard let image, let view else {
+                missing = true
+                if view?.image == nil { failed?() }
+                return
+            }
+            shown?()
+            ImageFade.show(image, in: view, fade: fade)
+        }
+    }
+
+    @objc private func retry(_ notification: Notification) {
+        guard missing, job == nil, notification.object as AnyObject? === images else { return }
+        read(fade: true)
+    }
+
+    deinit { job?.cancel() }
+}
+#endif

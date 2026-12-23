@@ -928,6 +928,41 @@ extension KoreanText {
     public var status_syncing: String { "동기화 중" }
     public var status_unknown: String { "알 수 없음" }
     public var status_unread: String { "새 결과" }
+    public func stickers_assistant(name: String) -> String {
+        "\(name): 스티커 제작 및 추가"
+    }
+    public var stickers_backspace: String { "한 글자 지우기" }
+    public var stickers_clearSearch: String { "검색어 지우기" }
+    public func stickers_described(description: String) -> String {
+        "스티커, \(description)"
+    }
+    public var stickers_emojiActivities: String { "활동" }
+    public var stickers_emojiFlags: String { "깃발" }
+    public var stickers_emojiFood: String { "음식 및 음료" }
+    public var stickers_emojiNature: String { "동물 및 자연" }
+    public var stickers_emojiObjects: String { "사물" }
+    public var stickers_emojiPeople: String { "표정 및 사람" }
+    public var stickers_emojiSymbols: String { "기호" }
+    public var stickers_emojiTravel: String { "여행 및 장소" }
+    public var stickers_excerpt: String { "🎉 스티커" }
+    public var stickers_gone: String { "이 스티커는 더 이상 사용할 수 없습니다" }
+    public var stickers_keyboard: String { "키보드" }
+    public var stickers_loadFailed: String { "스티커를 불러올 수 없습니다" }
+    public var stickers_noResults: String { "스티커를 찾을 수 없습니다" }
+    public var stickers_offers: String { "이 이모지의 스티커" }
+    public var stickers_open: String { "이모지 및 스티커" }
+    public var stickers_pack: String { "스티커 팩" }
+    public func stickers_packAuthor(name: String) -> String {
+        "제작: \(name)"
+    }
+    public var stickers_packUnavailable: String { "이 스티커 팩은 더 이상 사용할 수 없습니다" }
+    public var stickers_recent: String { "최근 사용" }
+    public var stickers_search: String { "스티커 검색" }
+    public var stickers_serverRecent: String { "이 서버에서 사용" }
+    public var stickers_sticker: String { "스티커" }
+    public var stickers_tabEmoji: String { "이모지" }
+    public var stickers_tabStickers: String { "스티커" }
+    public var stickers_viewPack: String { "팩 보기" }
     public var tabs_inbox: String { "받은 편지함" }
     public var tabs_sessions: String { "세션" }
     public var tabs_settings: String { "설정" }
@@ -1132,6 +1167,12 @@ extension KoreanText {
     public var native_automations_failure: String { "실패" }
     public var native_automations_canceled: String { "취소됨" }
     public var native_automations_restricted: String { "일부 사용자만 볼 수 있습니다" }
+    public var native_automations_showCanvas: String { "캔버스 보기" }
+    public var native_automations_showChat: String { "채팅 보기" }
+    public var native_automations_needsInput: String { "입력이 필요합니다" }
+    public var native_automations_recenter: String { "자동화를 가운데로" }
+    public var native_automations_updateToSee: String { "이 항목을 보려면 Happy를 업데이트하세요" }
+    public var native_automations_archived: String { "이 자동화는 보관되어 메시지를 받지 않습니다." }
     public var native_automations_updatedJustNow: String { "방금 업데이트됨" }
     public func native_automations_updatedSeconds(count: Int) -> String {
         "\(TextNumber.format(count, "ko"))초 전 업데이트됨"
@@ -6365,7 +6406,6 @@ extension KoreanText {
     public var native_messaging_openMyHappy: String { "내 Happy 대화 열기" }
     public var native_messaging_noHappyYet: String { "아직 Happy 대화가 없어요" }
     public var native_messaging_noHappyYetBody: String { "여기에서 @happy를 멘션해 내 Happy에게 요청해 보세요. 대화가 시작되면 여기서 열 수 있어요." }
-    public var native_messaging_originalMessage: String { "원본 메시지" }
     public var native_messaging_forYou: String { "본인" }
     public var native_messaging_space: String { "스페이스" }
     public func native_messaging_happyFor(name: String) -> String {
@@ -6505,4 +6545,101 @@ extension KoreanText {
     public var native_computerHandoff_screenTitle: String { "컴퓨터에서 계속하기" }
     public var native_computerHandoff_waitingTitle: String { "컴퓨터에서 계속하는 중" }
     public var native_computerHandoff_waitingBody: String { "컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다." }
+    public var native_messaging_reply: String { "답장" }
+    public var native_messaging_forward: String { "전달" }
+    public func native_messaging_replyingTo(name: String) -> String {
+        "\(name)에게 답장"
+    }
+    public var native_messaging_cancelReply: String { "답장 취소" }
+    public var native_messaging_photo: String { "사진" }
+    public var native_messaging_video: String { "동영상" }
+    public var native_messaging_card: String { "카드" }
+    public var native_messaging_deletedMessage: String { "삭제된 메시지" }
+    public var native_messaging_earlierMessage: String { "이전 메시지" }
+    public var native_messaging_replyDeleted: String { "답장하려는 메시지가 삭제되었습니다." }
+    public func native_messaging_inReplyTo(name: String, words: String) -> String {
+        "\(name)에 대한 답장: \(words)"
+    }
+    public func native_messaging_forwardedFrom(name: String) -> String {
+        "\(name)에게서 전달됨"
+    }
+    public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
+        "#\(channel)의 \(name)에게서 전달됨"
+    }
+    public var native_messaging_forwardTo: String { "전달 대상…" }
+    public var native_messaging_searchChats: String { "채팅 검색" }
+    public func native_messaging_forwardingFrom(name: String) -> String {
+        "\(name) 님의 메시지 전달"
+    }
+    public var native_messaging_cancelForward: String { "전달 취소" }
+    public var native_messaging_messageDeleted: String { "메시지가 삭제되었습니다." }
+    public var native_chatPicker_nothingFound: String { "채팅을 찾을 수 없음" }
+    public var native_chatPicker_pinned: String { "고정됨" }
+    public var native_chatPicker_recent: String { "최근" }
+    public func native_chatPicker_line(name: String, words: String) -> String {
+        "\(name): \(words)"
+    }
+    public var native_share_sendTo: String { "보낼 곳…" }
+    public var native_share_openHappy: String { "먼저 Happy를 여세요" }
+    public var native_share_openHappyBody: String { "Happy를 연 다음 여기로 돌아와 다시 시도를 탭하세요. 공유하려는 내용은 그대로 있습니다." }
+    public var native_share_signIn: String { "먼저 Happy에 로그인하세요" }
+    public var native_share_signInBody: String { "Happy를 열고 로그인한 다음 여기로 돌아와 다시 시도를 탭하세요." }
+    public var native_share_unavailable: String { "여기서는 공유할 수 없습니다" }
+    public var native_share_unavailableBody: String { "이 에이전트에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요." }
+    public var native_share_nothing: String { "Happy에서 열 수 없습니다." }
+    public func native_share_photoTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): 사진은 최대 \(TextNumber.format(maxMb, "ko"))MB까지 가능합니다"
+    }
+    public func native_share_fileTooLarge(maxMb: Int, name: String) -> String {
+        "\(name): 파일은 최대 \(TextNumber.format(maxMb, "ko"))MB까지 가능합니다"
+    }
+    public func native_share_unreadable(name: String) -> String {
+        "\(name): 읽을 수 없습니다"
+    }
+    public var native_share_picture: String { "사진" }
+    public func native_share_pictureTooLarge(name: String) -> String {
+        "\(name) 크기가 너무 커서 여기에서 공유할 수 없습니다. Happy에서 직접 첨부하세요."
+    }
+    public var native_share_item: String { "항목" }
+    public func native_share_leftOut(count: Int, max: Int) -> String {
+        "제외됨: \(TextNumber.format(count, "ko"))개. 메시지 하나에 첨부 파일을 최대 \(TextNumber.format(max, "ko"))개까지 넣을 수 있습니다."
+    }
+    public var native_share_message: String { "메시지" }
+    public var native_share_unsupported: String { "이 세션은 이 파일 형식 또는 크기를 지원하지 않습니다." }
+    public var native_share_failed: String { "보내지 못했습니다. 연결을 확인하고 다시 시도하세요." }
+    public var native_share_refused: String { "보내지 못했습니다. 이 채팅에 더 이상 접근할 수 없을 수 있습니다." }
+    public var native_share_tryAgain: String { "다시 시도" }
+    public func native_share_remove(name: String) -> String {
+        "\(name) 제거"
+    }
+    public var native_shares_copyLink: String { "링크 복사" }
+    public var native_shares_access: String { "액세스 권한이 있는 사람…" }
+    public var native_shares_sendTo: String { "보내기…" }
+    public var native_shares_fileGoneTitle: String { "파일을 열 수 없음" }
+    public var native_shares_fileGone: String { "이 파일이 더 이상 보관함에 없거나 열 수 없습니다." }
+    public var native_happyCards_noAccess: String { "접근 권한 없음" }
+    public var native_happyCards_noAccessDetail: String { "이 항목에 접근할 수 없습니다." }
+    public var native_happyCards_loading: String { "불러오는 중…" }
+    public var native_happyCards_message: String { "메시지" }
+    public func native_happyCards_messageIn(name: String) -> String {
+        "\(name)에서"
+    }
+    public var native_happyCards_file: String { "파일" }
+    public var native_happyCards_space: String { "Space" }
+    public var native_happyCards_task: String { "작업" }
+    public var native_happyCards_bot: String { "봇" }
+    public var native_happyCards_subtask: String { "하위 작업" }
+    public var native_happyCards_conversation: String { "대화" }
+    public var native_happyCards_untitled: String { "제목 없음" }
+    public var native_happyCards_working: String { "작업 중" }
+    public var native_happyCards_artifact: String { "아티팩트" }
+    public var native_happyCards_person: String { "사람" }
+    public var native_happyCards_you: String { "나" }
+    public var native_happyCards_directMessage: String { "다이렉트 메시지" }
+    public var native_happyCards_channel: String { "채널" }
+    public var native_happyCards_vault: String { "보관함" }
+    public var native_happyCards_surface: String { "Happy" }
+    public func native_happyCards_members(count: Int) -> String {
+        Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")
+    }
 }

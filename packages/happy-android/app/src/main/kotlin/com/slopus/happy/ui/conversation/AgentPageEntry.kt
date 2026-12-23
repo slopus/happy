@@ -246,6 +246,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             kept = kept,
             onModeChange = { mode -> held?.setMode(mode) },
             link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
+            share = com.slopus.happy.ui.shares.Shareable(HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), "", kind?.shareRole()),
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },
             onAskChief = { draft -> nav.openChiefOfStaff(route.connectionId, draft) },
             // Put back where the server refuses: the switch shows what holds.

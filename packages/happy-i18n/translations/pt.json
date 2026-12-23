@@ -1200,6 +1200,41 @@
     "cloudInvites.revokeMessage": {
       "t": "O convite para ${email} deixará de ser válido. Você poderá enviar outro mais tarde."
     },
-    "cloudInvites.revokeLinkMessage": "Este link de convite deixará de funcionar. Você poderá criar outro mais tarde."
+    "cloudInvites.revokeLinkMessage": "Este link de convite deixará de funcionar. Você poderá criar outro mais tarde.",
+    "stickers.tabEmoji": "Emoji",
+    "stickers.tabStickers": "Figurinhas",
+    "stickers.open": "Emoji e figurinhas",
+    "stickers.keyboard": "Teclado",
+    "stickers.search": "Buscar figurinhas",
+    "stickers.clearSearch": "Limpar busca",
+    "stickers.recent": "Usadas recentemente",
+    "stickers.serverRecent": "Usadas neste servidor",
+    "stickers.noResults": "Nenhuma figurinha encontrada",
+    "stickers.assistant": {
+      "t": "${name} cria e adiciona figurinhas"
+    },
+    "stickers.loadFailed": "Não foi possível carregar as figurinhas",
+    "stickers.sticker": "Figurinha",
+    "stickers.described": {
+      "t": "Figurinha, ${description}"
+    },
+    "stickers.excerpt": "🎉 Figurinha",
+    "stickers.viewPack": "Ver pacote",
+    "stickers.pack": "Pacote de figurinhas",
+    "stickers.packAuthor": {
+      "t": "Por ${name}"
+    },
+    "stickers.packUnavailable": "Este pacote de figurinhas não está mais disponível",
+    "stickers.gone": "Esta figurinha não está mais disponível",
+    "stickers.backspace": "Apagar",
+    "stickers.emojiPeople": "Carinhas e pessoas",
+    "stickers.emojiNature": "Animais e natureza",
+    "stickers.emojiFood": "Comidas e bebidas",
+    "stickers.emojiTravel": "Viagens e lugares",
+    "stickers.emojiActivities": "Atividades",
+    "stickers.emojiObjects": "Objetos",
+    "stickers.emojiSymbols": "Símbolos",
+    "stickers.emojiFlags": "Bandeiras",
+    "stickers.offers": "Figurinhas para este emoji"
   }
 }

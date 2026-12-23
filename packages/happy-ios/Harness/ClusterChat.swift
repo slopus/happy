@@ -17,6 +17,7 @@ enum ClusterChat {
             return #"{"agent":{"id":"\#(agentId)","workspaceId":"cos-w","status":"idle"},"pending":[],"slashCommands":[]}"#
         }
         guard path.hasPrefix("/v0/agents/\(agentId)/messages?") else { return nil }
+        if ClusterStickers.served { return ClusterPipelines.encode(["hasMore": false, "runs": ClusterStickers.runs]) }
         // `-earlier`: its first turns alone, to see them without scrolling.
         let earlier = ProcessInfo.processInfo.arguments.contains("-earlier")
         // `-bubbles`: the bubbles a DM's twin (`channel:twin`) holds, for one beside the other.
@@ -105,6 +106,10 @@ enum ClusterChat {
                  run: pipelineRun("r-gone", "importer", "Old importer", version: 2, "aborted")),
              "The old import was stopped before it finished.")
         turn(own("Look at the inbox again.", explanation: nil), "Nothing new in the inbox.")
+        // `-entries`: a link to an automation, as an agent writes one.
+        if ClusterAutomata.servesEntries {
+            turn(person("Who is shipping the release?"), "[Release Captain](happy://agents/agent-release)")
+        }
         return turns
     }
 }

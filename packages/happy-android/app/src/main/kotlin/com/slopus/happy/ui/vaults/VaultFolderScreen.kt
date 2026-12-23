@@ -190,6 +190,7 @@ private fun VaultFolderPage(session: AgentSession, surfaceId: String, folderId: 
     val uploads = remember(tasks, folderId) { tasks.filter { it.surfaceId == surfaceId && it.parentId == folderId } }
     val actions = rememberVaultActions(session, surfaceId, open)
     actions.within = place?.item?.let { it.name to (it.parentId == null) }
+    actions.folderPath = if (folderId == null) "" else place?.path?.trim('/')?.ifEmpty { null }
     var viewing by remember { mutableStateOf<Pair<List<VaultItem>, Int>?>(null) }
     val vaultName = surface?.name.orEmpty()
     val title = if (folderId == null) surfaceTitle(session, vaultName.ifEmpty { name }) else place?.item?.shownName ?: VaultNames.shown(name)
@@ -477,7 +478,7 @@ internal fun MenuGlyph(icon: Ionicon) = Icon(icon, 20.dp, HappyTheme.colors.text
 
 /** What can be done to [entry], as menu rows: open in another app, share, save, history, rename, move, a new version, delete; in the Trash, restore. */
 @Composable
-internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActions, close: () -> Unit, inTrash: Boolean = false) {
+internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActions, close: () -> Unit, inTrash: Boolean = false, path: String? = actions.pathOf(entry)) {
     if (inTrash || entry.deletedAt != null) {
         if (entry.deletedAt != null && actions.writable) HappyMenuItem(stringResource(R.string.vaults_restore), onClick = { close(); actions.restore(entry) }, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = { close(); actions.save(entry) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
@@ -485,7 +486,15 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
         return
     }
     if (entry.isFile) HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = { close(); actions.openElsewhere(entry) }, leading = { MenuGlyph(Ionicon.OpenOutline) })
-    HappyMenuItem(stringResource(R.string.vaults_share), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+    // Share: the Share menu on its link (`surfaces/<vault>/files/<path>`); Share file…: the file itself, to another app.
+    val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    if (sheet != null && path != null) {
+        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = {
+            close()
+            sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.SurfaceFile(entry.surfaceId.ifEmpty { actions.surfaceId }, path), entry.shownName))
+        }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+    }
+    HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.DocumentOutline) })
     HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = { close(); actions.save(entry) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
     HappyMenuItem(stringResource(R.string.vaults_history), onClick = { close(); actions.history(entry) }, leading = { MenuGlyph(Ionicon.TimeOutline) })
     val changes = actions.canChange(entry)

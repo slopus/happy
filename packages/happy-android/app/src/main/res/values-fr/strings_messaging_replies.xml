@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Répondre</string>
+    <string name="messaging_forward">Transférer</string>
+    <string name="messaging_reply_photo">Photo</string>
+    <string name="messaging_reply_video">Vidéo</string>
+    <string name="messaging_reply_card">Carte</string>
+    <string name="messaging_reply_earlier">Message antérieur</string>
+    <string name="messaging_reply_deleted">Message supprimé</string>
+    <string name="messaging_reply_open">Afficher le message d\'origine</string>
+    <string name="messaging_reply_gone">Le message auquel vous répondez a été supprimé.</string>
+    <string name="messaging_reply_cancel">Annuler la réponse</string>
+    <string name="messaging_agent_name">Happy (pour %1$s)</string>
+    <string name="messaging_forwarded_from">Transféré de %1$s</string>
+    <string name="messaging_forwarded_from_in">Transféré de %1$s dans #%2$s</string>
+    <string name="messaging_forward_to">Transférer à…</string>
+    <string name="messaging_forwarding_from">Transfert de %1$s</string>
+    <string name="messaging_forward_cancel">Annuler le transfert</string>
+    <string name="messaging_forward_gone">Le message a été supprimé.</string>
+</resources>

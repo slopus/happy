@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import Foundation
 @testable import HappyCore
+import HappyDrawing
 import HappyLayout
 import HappyWire
 @testable import HappyUI
@@ -202,7 +203,7 @@ final class HostedThumbHashPlaceholderTests: XCTestCase {
         for round in 0..<25 {
             for hash in hashes {
                 let start = ContinuousClock.now
-                _ = AccountPictureImages.placeholder(hash)
+                _ = ThumbHashImages.placeholder(hash)
                 let took = ContinuousClock.now - start
                 if round > 0 { worst = max(worst, took) }
                 total += took

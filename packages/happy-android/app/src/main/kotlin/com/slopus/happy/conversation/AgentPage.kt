@@ -211,7 +211,7 @@ data class Shared(val media: List<SharedMedia> = emptyList(), val links: List<Sh
         /**
          * What [rows] show, newest first as the transcript holds them: a
          * person's pictures, the agent's inline ones, what tools presented,
-         * and the links in what either side wrote. Another agent's messages
+         * and the links in what either side wrote; never a sticker. Another agent's messages
          * share nothing here.
          */
         fun of(rows: List<ConversationRow>): Shared {
@@ -221,12 +221,13 @@ data class Shared(val media: List<SharedMedia> = emptyList(), val links: List<Sh
                 when (row) {
                     is ConversationRow.User -> {
                         row.pictures.forEachIndexed { index, image -> media += SharedMedia.Picture(row.key, index, image) }
-                        row.files.forEach { media += SharedMedia.Presented(it) }
+                        (row.original?.files.orEmpty() + row.files).forEach { if (it.item.sticker == null) media += SharedMedia.Presented(it) }
+                        row.original?.let { links += links(it.text) }
                         links += links(row.text)
                     }
                     is ConversationRow.Text -> links += links(row.current)
                     is ConversationRow.Picture -> media += SharedMedia.Picture(row.key, 0, row.image)
-                    is ConversationRow.Media -> row.items.forEach { media += SharedMedia.Presented(it) }
+                    is ConversationRow.Media -> row.items.forEach { if (it.item.sticker == null) media += SharedMedia.Presented(it) }
                     else -> Unit
                 }
             }

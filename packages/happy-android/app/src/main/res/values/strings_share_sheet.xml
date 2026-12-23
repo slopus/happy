@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The one share sheet (Copy link, Send to…, Share…) and the preview cards
+  of Happy links in messages. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="share_sheet_share">Share</string>
+    <string name="share_sheet_copy_link">Copy link</string>
+    <string name="share_sheet_link_copied">Link copied</string>
+    <string name="share_sheet_no_link">This has no link on this server.</string>
+    <string name="share_preview_unavailable">Couldn’t open this. Try again.</string>
+    <string name="share_preview_no_access">No access</string>
+    <string name="share_preview_working">Working</string>
+    <string name="share_kind_task">Task</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Subtask</string>
+    <string name="share_kind_subagent">Subagent</string>
+    <string name="share_kind_session">Conversation</string>
+    <string name="share_kind_artifact">Artifact</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Channel</string>
+    <string name="share_kind_dm">Direct message</string>
+    <string name="share_kind_person">Person</string>
+    <string name="share_kind_vault">Vault</string>
+    <string name="share_kind_surface">Shared item</string>
+    <string name="share_kind_file">File</string>
+    <string name="share_kind_message">Message</string>
+    <string name="share_kind_settings">Settings</string>
+    <string name="share_kind_workspace">Workspace</string>
+    <string name="share_kind_project">Project</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d member</item>
+        <item quantity="other">%d members</item>
+    </plurals>
+    <string name="share_sheet_share_file">Share file…</string>
+</resources>

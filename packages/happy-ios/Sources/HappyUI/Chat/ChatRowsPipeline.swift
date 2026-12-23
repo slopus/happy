@@ -26,7 +26,6 @@ struct ChatRowsView: Equatable, Sendable {
     var permissionBusy: [String: PermissionButton.Kind] = [:]
     var expandedTools: Set<String> = []
     var diffExpanded: [String: [Int: Set<Int>]] = [:]
-    var copiedMessageId: String?
     var questionDrafts: [String: ChatQuestionState] = [:]
     var requests = ChatWindowRequests()
     /// `pins` counts requests, so each is used once.
@@ -295,8 +294,6 @@ enum ChatRows {
                     graceEnd = min(graceEnd ?? end, end)
                 }
             }
-            var copied = false
-            if case .message(.agentText(let message)) = item { copied = message.id == view.copiedMessageId }
             var expanded = false
             if case .workHeader(let group, _) = item {
                 expanded = groups.isExpanded(group, inForeground: view.inForeground)
@@ -319,7 +316,7 @@ enum ChatRows {
             }
             return ChatRowInput(
                 item: item, delivery: delivery, expanded: expanded, permissionBusy: busy, question: question, diffExpanded: diffs,
-                userStatus: userStatus, outgoing: outgoing, time: outgoing == nil ? nil : times[item.id], copied: copied, mermaid: view.mermaidHeights[item.id] ?? [:], style: style
+                userStatus: userStatus, outgoing: outgoing, time: outgoing == nil ? nil : times[item.id], mermaid: view.mermaidHeights[item.id] ?? [:], style: style
             )
         }
     }

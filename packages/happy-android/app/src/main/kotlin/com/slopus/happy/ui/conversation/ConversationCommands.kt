@@ -1,12 +1,11 @@
 package com.slopus.happy.ui.conversation
 
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.autocomplete.MentionSource
+import com.slopus.happy.autocomplete.Mentions
 import com.slopus.happy.autocomplete.Suggestion
 import com.slopus.happy.autocomplete.SuggestionSource
 import com.slopus.happy.autocomplete.TextSelection
-import com.slopus.happy.autocomplete.findActiveWord
-import com.slopus.happy.autocomplete.mentionMarkdown
-import com.slopus.happy.autocomplete.searchPeople
 import com.slopus.happy.conversation.SlashCommand
 import com.slopus.happy.conversation.SlashCommands
 
@@ -18,33 +17,34 @@ import com.slopus.happy.conversation.SlashCommands
  * asked to do, as desktop's palette has it (4078fd44). A new chat has no
  * [agentId] yet and offers the computer's skills.
  *
- * Anywhere else, an `@` word at the cursor offers the team's [people]
- * ([searchPeople], [self] left out), as desktop's mention list does; a
- * picked person goes in as their mention ([mentionMarkdown]).
+ * Anywhere else, `@` and `#` are the composers' one mention list
+ * ([Mentions]): the team's [people] (those [present] here first, [self]
+ * never), then the reader's tasks, bots, chats (this one left out),
+ * automata, artifacts, Spaces and Surfaces, and `#` the channels, all from
+ * [places]. A pick goes in as the link that names it.
  */
 class ConversationCommands(
     private val agentId: String?,
     private val commands: () -> List<SlashCommand>,
-    private val people: () -> List<TeamUser> = { emptyList() },
-    private val self: () -> String? = { null },
+    people: () -> List<TeamUser> = { emptyList() },
+    self: () -> String? = { null },
+    places: MentionSource? = null,
+    present: () -> Set<String> = { emptySet() },
     private val run: (SlashCommand) -> Boolean,
 ) : SuggestionSource {
-    override fun query(text: String, selection: TextSelection): String? =
-        SlashCommands.query(text, commands())?.let { "/$it" }
-            ?: findActiveWord(text, selection, MENTION_PREFIXES)?.activeWord?.takeIf { people().isNotEmpty() }
+    private val mentions = Mentions(places, people, present, self, current = agentId)
 
-    override suspend fun suggestions(query: String): List<Suggestion> = when {
-        query.startsWith("@") -> searchPeople(people(), query.substring(1), self())
-            .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
-        else -> SlashCommands.matching(commands(), query.removePrefix("/")).map { Suggestion.AgentCommand(it, agentId) }
-    }
+    override fun query(text: String, selection: TextSelection): String? =
+        SlashCommands.query(text, commands())?.let { "/$it" } ?: mentions.query(text, selection)
+
+    override suspend fun suggestions(query: String): List<Suggestion> =
+        if (query.startsWith("/")) SlashCommands.matching(commands(), query.removePrefix("/")).map { Suggestion.AgentCommand(it, agentId) }
+        else mentions.suggestions(query)
+
+    override val updates get() = mentions.updates
 
     override fun pick(suggestion: Suggestion): Boolean =
         suggestion is Suggestion.AgentCommand && !suggestion.command.isSkill && run(suggestion.command)
 
     override fun draft(suggestion: Suggestion): String? = (suggestion as? Suggestion.AgentCommand)?.let { "/${it.command.name} " }
-
-    private companion object {
-        val MENTION_PREFIXES = listOf('@')
-    }
 }

@@ -1100,4 +1100,34 @@
     <string name="cloud_invites_revoke_title">Revogar este convite?</string>
     <string name="cloud_invites_revoke_message">O convite para %1$s deixará de ser válido. Você poderá enviar outro mais tarde.</string>
     <string name="cloud_invites_revoke_link_message">Este link de convite deixará de funcionar. Você poderá criar outro mais tarde.</string>
+
+    <string name="stickers_tab_emoji">Emoji</string>
+    <string name="stickers_tab_stickers">Figurinhas</string>
+    <string name="stickers_open">Emoji e figurinhas</string>
+    <string name="stickers_keyboard">Teclado</string>
+    <string name="stickers_search">Buscar figurinhas</string>
+    <string name="stickers_clear_search">Limpar busca</string>
+    <string name="stickers_recent">Usadas recentemente</string>
+    <string name="stickers_server_recent">Usadas neste servidor</string>
+    <string name="stickers_no_results">Nenhuma figurinha encontrada</string>
+    <string name="stickers_assistant">%1$s cria e adiciona figurinhas</string>
+    <string name="stickers_load_failed">Não foi possível carregar as figurinhas</string>
+    <string name="stickers_sticker">Figurinha</string>
+    <string name="stickers_described">Figurinha, %1$s</string>
+    <string name="stickers_excerpt">🎉 Figurinha</string>
+    <string name="stickers_view_pack">Ver pacote</string>
+    <string name="stickers_pack">Pacote de figurinhas</string>
+    <string name="stickers_pack_author">Por %1$s</string>
+    <string name="stickers_pack_unavailable">Este pacote de figurinhas não está mais disponível</string>
+    <string name="stickers_gone">Esta figurinha não está mais disponível</string>
+    <string name="stickers_backspace">Apagar</string>
+    <string name="stickers_emoji_people">Carinhas e pessoas</string>
+    <string name="stickers_emoji_nature">Animais e natureza</string>
+    <string name="stickers_emoji_food">Comidas e bebidas</string>
+    <string name="stickers_emoji_travel">Viagens e lugares</string>
+    <string name="stickers_emoji_activities">Atividades</string>
+    <string name="stickers_emoji_objects">Objetos</string>
+    <string name="stickers_emoji_symbols">Símbolos</string>
+    <string name="stickers_emoji_flags">Bandeiras</string>
+    <string name="stickers_offers">Figurinhas para este emoji</string>
 </resources>

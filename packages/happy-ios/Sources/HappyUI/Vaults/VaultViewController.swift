@@ -3,6 +3,7 @@ import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
+import HappyWire
 import UIKit
 import UltraView
 
@@ -180,6 +181,19 @@ final class VaultViewController: UIViewController {
         navigationItem.rightBarButtonItems = [more, add] + viewers
     }
 
+    /// The vault's or this folder's Share, in its "…" menu: the bar has
+    /// no room for a button of its own beside the viewers on a phone.
+    private var shareSubject: ShareSubject {
+        guard let folder else { return ShareSubject(.reference(.init(kind: .surface, id: surfaceId)), title: vaultName) }
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: ancestors.map(\.name), entry: folder), title: folder.shownName)
+    }
+
+    /// A file's or folder's link in this one.
+    private func shareSubject(_ entry: VaultEntry) -> ShareSubject {
+        let folders = folder.map { ancestors.map(\.name) + [$0.name] } ?? []
+        return ShareSubject(VaultLinks.target(surfaceId: surfaceId, folders: folders, entry: entry), title: entry.shownName)
+    }
+
     private func addMenu() -> UIMenu {
         let parent = folder?.id
         return UIMenu(children: [
@@ -207,7 +221,8 @@ final class VaultViewController: UIViewController {
         ])
         let zipTitle = folder == nil ? Strings.Vaults.downloadVault : Strings.Vaults.downloadFolder
         let folder = folder
-        return [
+        let shares = ShareActions.actions(shareSubject, session: session, from: self, item: navigationItem.rightBarButtonItems?.first)
+        return (shares.isEmpty ? [] : [UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)]) + [
             sortMenu,
             UIMenu(options: .displayInline, children: [
                 UIAction(title: zipTitle, image: Glyphs.image("download-outline", size: 20)) { [weak self] _ in self?.actions.share(folder, from: self?.navigationItem.rightBarButtonItems?.first) },
@@ -419,9 +434,15 @@ final class VaultViewController: UIViewController {
         guard let entry = entry(id) else { return nil }
         let view = list.rowView(id)
         var open: [UIMenuElement] = [UIAction(title: Strings.Vaults.open, image: Glyphs.image("chevron-forward", size: 20)) { [weak self] _ in self?.open(id) }]
-        open.append(UIAction(title: entry.kind == .file ? Strings.Vaults.share : Strings.Vaults.downloadZip, image: Glyphs.image("share-outline", size: 20)) { [weak self] _ in
+        // Share: its link (Copy link, Send to…, Share…), then the file
+        // itself, or a folder as a zip, under its name.
+        let export = UIAction(title: entry.kind == .file ? Strings.Shares.share : Strings.Vaults.downloadZip,
+                              image: Glyphs.image(entry.kind == .file ? "document-outline" : "download-outline", size: 20)) { [weak self] _ in
             self?.actions.share(entry, view: view)
-        })
+        }
+        let links = ShareActions.actions(shareSubject(entry), session: session, from: self, source: view)
+        open.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20),
+                           children: links + [UIMenu(title: entry.shownName, options: .displayInline, children: [export])]))
         if !entry.isFolder {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }

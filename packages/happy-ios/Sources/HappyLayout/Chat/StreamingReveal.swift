@@ -282,7 +282,19 @@ public struct RevealMap: Equatable, Sendable {
         public var isBlock: Bool
     }
 
+    /// A bubble the words are in, drawn under them as far as they have come.
+    public struct Ground: Equatable, Sendable {
+        public var frame: CGRect
+        public var corners: MessageLayout.Corners
+
+        public init(frame: CGRect, corners: MessageLayout.Corners) {
+            self.frame = frame
+            self.corners = corners
+        }
+    }
+
     public let lines: [Line]
+    public let grounds: [Ground]
     /// The whole row's size, everything shown.
     public let size: CGSize
     /// Where each line's characters start in the count.
@@ -291,7 +303,8 @@ public struct RevealMap: Equatable, Sendable {
     /// The row's room under its last line, shown with the last line.
     public let bottomPadding: CGFloat
 
-    public init(lines: [Line], size: CGSize) {
+    public init(lines: [Line], size: CGSize, grounds: [Ground] = []) {
+        self.grounds = grounds
         let lines = lines.filter { $0.length > 0 }
         self.lines = lines
         self.size = size
@@ -329,6 +342,27 @@ public struct RevealMap: Equatable, Sendable {
             bottom = max(bottom, line.frame.maxY)
         }
         return min(size.height, bottom + bottomPadding)
+    }
+
+    /// The bubbles with `count` characters shown: each one the words have
+    /// reached (the first even with none), down to its lowest line shown and
+    /// its own room under its words, so its foot is always drawn.
+    public func grounds(showing count: Int) -> [Ground] {
+        guard count < length else { return grounds }
+        var shown: [Ground] = []
+        for (index, ground) in grounds.enumerated() {
+            var foot: CGFloat?
+            var last: CGFloat = 0
+            for (at, line) in lines.enumerated() where line.frame.midY > ground.frame.minY && line.frame.midY < ground.frame.maxY {
+                if starts[at] < count || (index == 0 && foot == nil) { foot = max(foot ?? 0, line.frame.maxY) }
+                last = max(last, line.frame.maxY)
+            }
+            guard let foot else { continue }
+            var ground = ground
+            ground.frame.size.height = min(ground.frame.maxY, foot + max(0, ground.frame.maxY - last)) - ground.frame.minY
+            shown.append(ground)
+        }
+        return shown
     }
 
     /// What of the row shows with `count` characters shown: everything above

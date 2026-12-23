@@ -439,6 +439,26 @@ class CloudOnboardingFlowTest {
         rule.barSkip().assertIsDisplayed()
     }
 
+    /** Back from Stripe with the server slow to answer: Add card opens it again and Skip works, nothing waited out (Kirill, 2026-12-22). */
+    @Test
+    fun theCardStepIsThePersonsWhileTheServerIsAsked() {
+        val owner = Owner()
+        val answer = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = CardHost(null, start = { asked += "setup"; "https://checkout.stripe.com/x" }, open = { asked += "open" }, sync = { asked += "sync"; answer.await() })
+        showCard(CloudOnboarding(false, gates = listOf(cardGate)), slow, owner)
+        rule.onNodeWithText("Add card").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.STARTED }
+        rule.runOnIdle { owner.registry.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open", "sync"), asked)
+        rule.barSkip().assertIsEnabled()
+        rule.onNodeWithText("Add card").assertIsEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("setup", "open", "sync", "setup", "open"), asked)
+        answer.complete(Unit)
+    }
+
     /** Claimed or not eligible: plain words, no credit promised, and still what credit buys (Steve, 2026-12-16). */
     @Test
     fun aClaimedBonusPromisesNothingButSellsTheCredit() = calmButSelling(Promotion.Status.Claimed)

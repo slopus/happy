@@ -15,10 +15,22 @@ final class InboxViewController: SettingsPageViewController {
     private var failed = false
     private var readingOn = false
     private var following: Task<Void, Never>?
+    /// The automations' names, by their conversation's agent: home has no
+    /// row for one, which the inbox names all the same.
+    private var automations: [String: String]
+    private var watch: Watch?
 
     init(session: Session) {
         self.session = session
+        automations = session.home.automata.mapValues(\.name)
         super.init(title: Strings.Inbox.title)
+        watch = session.watchHome { [weak self] home in
+            guard let self else { return }
+            let names = home.automata.mapValues(\.name)
+            guard names != automations else { return }
+            automations = names
+            reload()
+        }
         session.viewerPeople.watch(self) { [weak self] in self?.reload() }
     }
 
@@ -129,7 +141,8 @@ final class InboxViewController: SettingsPageViewController {
         switch entry.conversation {
         case .channel(let channelId):
             navigationController?.pushViewController(ChannelViewController(session: session, channelId: channelId, title: channelTitle(channelId), focusing: entry.messageId), animated: true)
-        case .agent(let agentId, _):
+        case .agent(let agentId, _, let automatonId):
+            if let automatonId { session.namedAutomata[agentId] = .hint(id: automatonId, name: conversationTitle(agentId) ?? "", agentId: agentId) }
             session.warm.tap(agentId)
             navigationController?.pushViewController(ChatViewController(session: session, agentId: agentId, title: conversationTitle(agentId) ?? "", spaceId: nil, intro: nil,
                                                                         focusing: entry.messageId), animated: true)
@@ -151,7 +164,7 @@ final class InboxViewController: SettingsPageViewController {
         if actor.kind == "user" {
             return session.viewerPeople.user(actor.id).map { $0.name.isEmpty ? Strings.Viewers.someone : $0.name } ?? Strings.Viewers.someone
         }
-        return agents[actor.id]?.label ?? Strings.Inbox.anAgent
+        return agents[actor.id]?.label ?? automations[actor.id] ?? Strings.Inbox.anAgent
     }
 
     private func channelTitle(_ channelId: String) -> String? {
@@ -159,14 +172,14 @@ final class InboxViewController: SettingsPageViewController {
     }
 
     private func conversationTitle(_ agentId: String) -> String? {
-        rowsByAgent[agentId]?.label
+        rowsByAgent[agentId]?.label ?? automations[agentId]
     }
 
     private func place(_ entry: InboxEntry, agents: [String: Row]) -> String? {
         switch entry.conversation {
         // "#design" in a sentence, the bar's "# design" closed up.
         case .channel(let channelId): channelTitle(channelId).map { $0.hasPrefix("# ") ? "#" + $0.dropFirst(2) : $0 }
-        case .agent(let agentId, _): agents[agentId]?.label
+        case .agent(let agentId, _, _): agents[agentId]?.label ?? automations[agentId]
         case nil: nil
         }
     }

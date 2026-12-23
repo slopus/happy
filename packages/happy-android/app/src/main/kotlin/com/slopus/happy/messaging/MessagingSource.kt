@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,6 +37,20 @@ data class MessagingList(
     val loaded: Boolean = false,
 ) {
     operator fun get(channelId: String): JoinedChannel? = channels.firstOrNull { it.id == channelId }
+
+    /**
+     * The channels a `#` names, joined or not: the reader's own channels (never
+     * a DM or an archived one) in [named]'s order, then [browsed]'s public ones
+     * they aren't in, by name. Each with whether the reader is in it.
+     */
+    fun linkable(browsed: List<Channel>): List<Pair<Channel, Boolean>> {
+        val joined = named.filter { it.channel.archivedAt == null && !it.channel.name.isNullOrBlank() }.map { it.channel to true }
+        val ids = joined.mapTo(HashSet()) { it.first.id }
+        val others = browsed.filter { it.id !in ids && !it.isDm && !it.isPrivate && it.archivedAt == null && !it.name.isNullOrBlank() }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
+            .map { it to false }
+        return joined + others
+    }
 
     /** Default channel first, then channels by name. */
     val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(
@@ -64,10 +79,12 @@ class MessagingSource(
     private val keep: suspend (JsonObject) -> Unit = {},
     fileClient: AgentClient? = null,
     keptDrafts: suspend () -> JsonObject? = { null },
-    keepDrafts: suspend (JsonObject) -> Unit = {},
+    keepDrafts: suspend (JsonObject) -> Boolean = { true },
     /** Plays the sound of a person's message ([HumanSound]); [sounds] decides which are heard. */
     private val humanSound: () -> Unit = {},
     private val sounds: HumanSoundWatch = HumanSoundWatch(),
+    /** A sticker sent was refused as gone: what the picker offers is out of date. */
+    internal val onStickerGone: () -> Unit = {},
 ) {
     /** The channel or DM on the screen, which is read there and not heard; null where none is. */
     @Volatile var onScreen: String? = null
@@ -110,6 +127,14 @@ class MessagingSource(
     }
     private val state = MutableStateFlow(MessagingList())
     val list: StateFlow<MessagingList> = state.asStateFlow()
+
+    private val browsedState = MutableStateFlow<List<Channel>>(emptyList())
+    /**
+     * Every public channel on the server, joined or not, as the last [browse]
+     * or [readPublic] found them: a `#` offers them, and a link to one reads
+     * as a chip that opens it. Kept while the app runs, not across launches.
+     */
+    val browsed: StateFlow<List<Channel>> = browsedState.asStateFlow()
 
     private val workingState = MutableStateFlow<Map<String, List<AgentWorking>>>(emptyMap())
     /** Each channel's @happy agents at work now: every snapshot's `agentsWorking`, and `messaging.agent_working` between. */
@@ -202,7 +227,18 @@ class MessagingSource(
         return JoinedChannel(
             latest, incoming.membership.following(latest),
             if (covers && fresh) incoming.read else read,
+            newerLast(lastMessage, incoming.lastMessage),
         )
+    }
+
+    private fun newerLast(held: ChannelMessage?, incoming: ChannelMessage?): ChannelMessage? =
+        ChannelFeed.merge(listOfNotNull(held), listOfNotNull(incoming)).lastOrNull()
+
+    /** [message], new or changed, as its channel's last line where it is the newest. */
+    private fun noteLast(message: ChannelMessage) {
+        val held = state.value[message.channelId] ?: return
+        val next = newerLast(held.lastMessage, message.forLastLine())
+        if (next != held.lastMessage) change { list -> list.map { if (it.id == held.id) it.copy(lastMessage = next) else it } }
     }
 
     /** What a snapshot of [channel] says is at work there stands, over whatever events said before it. */
@@ -301,6 +337,7 @@ class MessagingSource(
             }
             MESSAGE_UPDATED -> {
                 val message = ChannelMessage.parse(data["message"]) ?: return
+                noteLast(message)
                 // Edits can change mentions; deletions can change both unread counts.
                 if (state.value[message.channelId]?.read?.readSeq?.let { message.seq > it } == true) refresh()
             }
@@ -316,11 +353,13 @@ class MessagingSource(
      * A service message only moves the channel on: it is nobody's to read, and the reader's own joining doesn't read the rest.
      */
     private fun arrived(message: ChannelMessage) {
+        noteLast(message)
         val joined = state.value[message.channelId]
         if (joined == null) {
             // Joined somewhere else (a DM someone started): read it in.
             scope.launch {
                 fetch(message.channelId)
+                synchronized(this@MessagingSource) { noteLast(message) }
                 hear(message)
             }
             return
@@ -345,11 +384,16 @@ class MessagingSource(
         }
         // A new message shows a hidden channel again to every member, as the server does.
         val membership = joined.membership.copy(hidden = false)
-        change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, membership, read) else it } }
+        change { list -> list.map { if (it.id == joined.id) it.copy(channel = channel, membership = membership, read = read) else it } }
     }
+
+    private val sends = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Each channel or DM the person sent to, by its ID, as it arrived. */
+    internal val sentTo: SharedFlow<String> = sends
 
     @Synchronized
     internal fun sent(message: ChannelMessage) {
+        sends.tryEmit(message.channelId)
         if (state.value[message.channelId] != null) arrived(message)
     }
 
@@ -408,7 +452,38 @@ class MessagingSource(
 
     suspend fun openDm(userIds: List<String>): JoinedChannel = backend.openDm(userIds).also(::put)
 
-    suspend fun browse(): List<Channel> = backend.browse().filter { state.value[it.id] == null && it.archivedAt == null }
+    suspend fun browse(): List<Channel> = backend.browse()
+        .also { found -> browsedState.value = found.filter { !it.isDm && !it.isPrivate && it.archivedAt == null } }
+        .filter { state.value[it.id] == null && it.archivedAt == null }
+
+    private val publicRead = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var publicLoaded = false
+
+    /**
+     * Reads the server's public channels into [browsed] once while the app
+     * runs (`GET /v0/messaging/channels/browse`), for a `#` and its chips;
+     * one read at a time, and a failed one is tried again the next time
+     * it is asked for. Never throws.
+     */
+    suspend fun readPublic() {
+        if (publicLoaded) return
+        publicRead.withLock {
+            if (publicLoaded) return
+            try {
+                browse()
+                publicLoaded = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Offline or refused: the joined channels still offer, and the next `#` asks again.
+            }
+        }
+    }
+
+    /** [readPublic] in the source's own scope, for a reader that can't wait. */
+    fun askPublic() {
+        if (!publicLoaded) scope.launch { readPublic() }
+    }
 
     /** [change] to [channel] against the version shown; a stale one is read again and tried once more. */
     suspend fun update(channel: Channel, change: ChannelChange, mutationId: String = AgentClient.newId()): Channel {
@@ -437,7 +512,36 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
+    /** The message a forward picker is up for, as the page it was picked on held it. */
+    @Volatile private var forwarding: PendingForward? = null
+
+    /** Forward was chosen on [message], of a channel that is [public] or not. */
+    fun pickForward(message: ChannelMessage, public: Boolean) {
+        forwarding = PendingForward.of(message, public)
+    }
+
+    /** What was picked to forward: held since [pickForward], else (the process was gone meanwhile) read again. */
+    suspend fun pickedForward(channelId: String, messageId: String): PendingForward {
+        forwarding?.takeIf { it.message.id == messageId && it.message.channelId == channelId }?.let { return it }
+        val message = backend.messagesAround(channelId, messageId, limit = 1).messages.firstOrNull { it.id == messageId } ?: throw MessagingException(MessagingRefusal.NotFound)
+        if (!message.isQuotable) throw MessagingException(MessagingRefusal.Conflict(ClusterMessaging.DELETED, null))
+        val channel = state.value[channelId]?.channel ?: backend.preview(channelId)
+        return PendingForward.of(message, channel?.isPrivate == false).also { forwarding = it }
+    }
+
+    /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
+    internal val composing = MutableStateFlow<String?>(null)
+
+    /** Puts [forward] over [channelId]'s composer (or an agent's, [agentDraft]), to go with its next send. */
+    fun attachForward(channelId: String, forward: PendingForward) {
+        drafts.forward(channelId, forward)
+        composing.value = channelId
+    }
+
     companion object {
+        /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
+        fun agentDraft(agentId: String) = "agent:$agentId"
+
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"
         const val MEMBER_UPDATED = "messaging.member.updated"
@@ -484,6 +588,7 @@ class MessagingSource(
                 put("notifyInherited", joined.membership.notifyInherited)
                 put("hidden", joined.membership.hidden)
             })
+            joined.lastMessage?.let { put("lastMessage", it.toJson()) }
             put("read", buildJsonObject {
                 put("readSeq", joined.read.readSeq)
                 put("lastSeq", joined.read.lastSeq)
