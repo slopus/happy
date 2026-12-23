@@ -7,9 +7,10 @@ import UIKit
 /// Someone's profile on a Happy Cloud server, opened from a person search
 /// found: their picture large, their name, job title and whether they are
 /// an owner; whether they are online or when they were last, and their
-/// status, kept current while it shows; what they have done as tiles (tasks, active tasks, active
-/// days in the last 30, when they were last active); the teams they are
-/// in; their tokens over the past hour, day, week and month, summed
+/// status, kept current while it shows; what they have done as tiles
+/// (tasks, active tasks, active days in the last 30 and, on a server that
+/// can't say when they were last here, when their tasks last did
+/// anything); the teams they are in; their tokens over the past hour, day, week and month, summed
 /// across providers and models; then the tasks they were last at, each
 /// opening its chat. A
 /// conversation's detail draws the same way, so its pieces are reused, at
@@ -159,6 +160,8 @@ final class UserProfileViewController: UIViewController {
             (stats?.lastActivityAt.map { Text.ago(DetailFormat.age(since: $0, now: now)) } ?? Strings.none, Text.lastActive),
         ]
         for (tile, (value, label)) in zip(tiles, values) { tile.show(value: value, label: label) }
+        // Their tasks' last activity would contradict "last seen".
+        tiles[3].isHidden = session.home.serves("presence")
         let teams = profile == nil ? [] : standing?.teams ?? []
         sections.show((teams.isEmpty ? [] : [ProfileSection(id: "teams", heading: Text.teams, rows: teams.enumerated().map { index, name in
             SettingsRow(id: "team-\(index)", title: name, accessory: .none)
@@ -168,6 +171,8 @@ final class UserProfileViewController: UIViewController {
             })]
         } ?? []))
     }
+
+    private var tilesShown: [DetailTileView] { tiles.filter { !$0.isHidden } }
 
     private var tasks: [AgentWire.Task] { profile?.recentTasks ?? [] }
 
@@ -197,10 +202,10 @@ final class UserProfileViewController: UIViewController {
         let width = scroll.readableColumn(width: view.bounds.width)
         let layout = SessionDetailLayout(
             width: width, nameHeight: header.nameHeight, nameWidth: header.nameWidth, subtitleHeight: header.subtitleHeight, lineHeights: header.lineHeights(width: width),
-            tiles: tiles.count, sections: sections.specs(width: width), family: nil, running: tasks.count, completed: 0, open: false
+            tiles: tilesShown.count, sections: sections.specs(width: width), family: nil, running: tasks.count, completed: 0, open: false
         )
         header.place(layout.header, width: width)
-        for (tile, frame) in zip(tiles, layout.tiles) { tile.place(frame) }
+        for (tile, frame) in zip(tilesShown, layout.tiles) { tile.place(frame) }
         sections.place(layout.sections)
         tasksHeading.isHidden = layout.activityHeading == nil
         if let frame = layout.activityHeading { tasksHeading.frame = frame }
@@ -222,7 +227,7 @@ final class UserProfileViewController: UIViewController {
 
     // MARK: Tests
 
-    var shownTiles: [String?] { tiles.map(\.accessibilityValue) }
+    var shownTiles: [String?] { tilesShown.map(\.accessibilityValue) }
     var shownTeams: [String] { sections.sections.first { $0.id == "teams" }?.rows.map(\.title) ?? [] }
     var shownTaskCount: Int { tasks.count }
     func selectTask(_ index: Int) { openTask(index) }

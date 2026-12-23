@@ -20,6 +20,12 @@ final class PresenceLayoutTests: XCTestCase {
         XCTAssertEqual(detail.tiles.first?.frame.minY, 218)
     }
 
+    /// Three tiles, without "Last active": the third takes its row.
+    func testThreeTilesLeaveNoGap() {
+        let detail = SessionDetailLayout(width: 402, nameHeight: 34, nameWidth: 200, subtitleHeight: 22, tiles: 3, family: nil, running: 0, completed: 0, open: false)
+        XCTAssertEqual(detail.tiles.map(\.frame), [CGRect(x: 16, y: 196, width: 180, height: 80), CGRect(x: 206, y: 196, width: 180, height: 80), CGRect(x: 16, y: 286, width: 370, height: 80)])
+    }
+
     func testTheStatusPage() {
         let page = StatusEditorLayout(size: CGSize(width: 402, height: 874), width: 402, barFoot: 116, clears: true)
         XCTAssertEqual(page.card, CGRect(x: 16, y: 132, width: 370, height: 52))
