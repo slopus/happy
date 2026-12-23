@@ -136,7 +136,7 @@ final class HostedStickerPanelMotionTests: XCTestCase {
 
     private func heights(_ chat: ChatViewController) -> String {
         let panel = chat.stickers.panel
-        return "PANEL heights kept=\(KeyboardHeightWatch.shared.heights.kept) panel frame=\(panel?.frame.height ?? 0) asked=\(panel?.height ?? 0) offered=\(StickerPanelLayout.estimate(size: chat.view.window?.bounds.size ?? .zero, safeBottom: chat.view.window?.safeAreaInsets.bottom ?? 0))"
+        return "PANEL heights kept=\(KeyboardHeightWatch.shared.heights.kept) panel frame=\(panel?.frame.height ?? 0) asked=\(chat.stickers.input?.size.height ?? 0) offered=\(StickerPanelLayout.estimate(size: chat.view.window?.bounds.size ?? .zero, safeBottom: chat.view.window?.safeAreaInsets.bottom ?? 0))"
     }
 
     /// A move that differs in height is one ease, never a step.

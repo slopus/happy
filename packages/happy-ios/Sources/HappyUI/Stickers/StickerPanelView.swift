@@ -3,11 +3,28 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The composer's emoji and stickers, in the keyboard's place as its text
+/// What stands in the keyboard's place, on its material, holding the panel.
+/// The system keeps an `inputView` at the height it first had there, so
+/// another height is another one of these.
+final class StickerPanelInput: UIInputView {
+    let size: CGSize
+
+    init(_ panel: StickerPanelView, size: CGSize) {
+        self.size = size
+        super.init(frame: CGRect(origin: .zero, size: size), inputViewStyle: .keyboard)
+        autoresizingMask = [.flexibleWidth]
+        panel.frame = bounds
+        addSubview(panel)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+}
+
+/// The composer's emoji and stickers, in the keyboard's place in its text
 /// view's `inputView` (`StickerPanelLayout`): a strip of what the grid
 /// holds, the grid, and the two tabs with the delete key. It offers and
 /// sends; what stickers there are is Happy's to change.
-final class StickerPanelView: UIInputView {
+final class StickerPanelView: UIView {
     let emoji = StickerGridView(style: .emoji)
     let stickers = StickerGridView(style: .stickers)
     let tabs = UISegmentedControl(items: [Strings.Stickers.emojiTab, Strings.Stickers.stickersTab])
@@ -46,18 +63,9 @@ final class StickerPanelView: UIInputView {
         }
     }
 
-    /// Its height, safe area included. Told to the system as its own size
-    /// too: one shown before keeps the frame it had there otherwise.
-    var height: CGFloat = 0 {
-        didSet { if height != oldValue { invalidateIntrinsicContentSize() } }
-    }
-
-    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: height) }
-
     init(images: Images) {
-        super.init(frame: .zero, inputViewStyle: .keyboard)
-        allowsSelfSizing = true
-        autoresizingMask = [.flexibleWidth]
+        super.init(frame: .zero)
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
         accessibilityIdentifier = "sticker-panel"
         for grid in [emoji, stickers] {
             grid.images = images
