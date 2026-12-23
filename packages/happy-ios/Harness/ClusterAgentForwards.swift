@@ -33,7 +33,7 @@ struct ClusterAgentForwards {
         case ("GET", "messages"):
             if agent == "t1-agent", runs[agent] == nil, ProcessInfo.processInfo.arguments.contains("forwardtask") {
                 let time = (Date().timeIntervalSince1970 * 1000).rounded() - 60000
-                let ask: [String: Any] = ["id":"sample-request", "role":"user", "createdAt":time, "status":"accepted", "delivery":"steer", "metadata":["userId":"steve"], "content":[["type":"text", "text":"How are the release notes coming along?"]]]
+                let ask: [String: Any] = ["id":"sample-request", "role":"user", "createdAt":time, "status":"accepted", "delivery":"steer", "mode":NSNull(), "runId":"sample-run", "metadata":["userId":"steve"], "content":[["type":"text", "text":"How are the release notes coming along?"]]]
                 let answer: [String: Any] = ["id":"sample-answer", "role":"agent", "createdAt":time + 1000, "metadata":[:] as [String:Any], "content":[["type":"text", "text":Self.sampleText]]]
                 runs[agent] = [["id":"sample-run", "status":"completed", "startedAt":time, "endedAt":time + 1000, "reason":"completed", "messages":[ask,answer]]]
             }
@@ -72,7 +72,7 @@ struct ClusterAgentForwards {
         let (now, run) = ((Date().timeIntervalSince1970 * 1000).rounded(), "run-\(id)")
         let message: [String: Any] = ["id": id, "role": "user", "createdAt": now, "status": "accepted", "delivery": "steer", "mode": NSNull(), "runId": run, "metadata": metadata, "content": content]
         let reply: [String: Any] = ["id": "\(id)-reply", "role": "agent", "createdAt": now + 1000, "metadata": [:] as [String: Any],
-                                    "content": [text(words.isEmpty ? "Got it: a message from #release. What should I do with it?" : "Looking into it.")]]
+                                    "content": [text(sent?["forward"]?["agentId"] != nil ? "Got it. I’ll check the release notes." : words.isEmpty ? "Got it: a message from #release. What should I do with it?" : "Looking into it.")]]
         let started: [String: Any] = ["id": run, "status": "running", "startedAt": now]
         let finished: [String: Any] = ["id": run, "status": "completed", "startedAt": now, "endedAt": now + 1000, "reason": "completed"]
         var kept = finished
