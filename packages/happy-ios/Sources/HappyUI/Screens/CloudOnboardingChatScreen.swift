@@ -81,6 +81,12 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     private var handedOff = false
     /// Back shows: the account has other servers to go back to.
     private(set) var offersBack = false
+    /// Back, where it shows: with other servers, or once Complete failed, so
+    /// the person is never held here. Without other servers it leaves the
+    /// flow signed in (`CloudFlowDriver.left`).
+    private var showsBack: Bool {
+        if case .complete? = state.problem { true } else { offersBack }
+    }
 
     private let scroll = UIScrollView()
     /// Holds the transcript, which runs to the screen's foot under the
@@ -235,7 +241,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-onboarding-chat"
-        navigationItem.hidesBackButton = !offersBack
+        navigationItem.hidesBackButton = !showsBack
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
         scroll.keyboardDismissMode = .interactive
@@ -328,11 +334,11 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
     @objc private func foregrounded() { resume() }
     @objc private func backgrounded() { pause() }
 
-    /// Back, and the edge swipe with it, only where there is somewhere to go.
+    /// Back, and the edge swipe with it, only where it may be used (`showsBack`).
     private func placeBack() {
-        navigationItem.setHidesBackButton(!offersBack, animated: false)
+        navigationItem.setHidesBackButton(!showsBack, animated: false)
         guard navigationController?.topViewController === self else { return }
-        navigationController?.interactivePopGestureRecognizer?.isEnabled = offersBack
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = showsBack
     }
 
     /// Read while on screen and in front: never under another screen.
@@ -394,6 +400,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
         dispatchPrecondition(condition: .onQueue(.main))
         let old = self.state
         self.state = state
+        if isViewLoaded, state.problem != old.problem { placeBack() }
         // The chat's first page: who the person meets, once per arrival.
         if old.status == nil, state.status != nil {
             met = true
@@ -807,7 +814,11 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
 
         if let shown = state.problem {
             problem.label.string = Strings.CloudOnboardingChat.problem(shown)
-            problem.offersRetry = { if case .read = shown { true } else { false } }()
+            problem.offersRetry = switch shown {
+            case .read: true
+            case .complete: state.completable
+            case .send: false
+            }
         }
         complete.isLoading = state.completing || handedOff
         if now.bar {
