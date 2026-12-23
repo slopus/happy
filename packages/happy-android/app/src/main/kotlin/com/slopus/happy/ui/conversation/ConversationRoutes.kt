@@ -325,6 +325,7 @@ internal fun AgentSession.makeConversation(
         cloudMetrics = cloudMetrics,
         deliveryPhase = phase.takeIf { cloudOutbox != null },
         deliveryGeneration = { chatGeneration },
+        preloadCovers = history::coversGeneration,
         agentId = agentId,
         newTask = newTask,
         initialDraft = initialDraft,

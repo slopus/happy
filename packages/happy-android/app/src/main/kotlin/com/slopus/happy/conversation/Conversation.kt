@@ -266,6 +266,7 @@ class Conversation(
     private val deliveryPhase: StateFlow<SyncPhase>? = null,
     /** A new greeting can replace a verified link even if a phase collector missed the pause. */
     private val deliveryGeneration: () -> Long = { 0L },
+    private val preloadCovers: (Long) -> Boolean = { false },
     /** The reader's user ID, whose reactions are theirs ([Reactions.mine]); null where nobody is signed in by one. */
     private val self: () -> String? = { null },
     /** How much of the transcript shows at first ([setDisplay]). */
@@ -827,13 +828,14 @@ class Conversation(
             if (!restored) restore()
             publish { it.copy(syncing = true) }
             val failed = refresh?.attempt()
-            val generation = deliveryGeneration().takeIf { deliveryPhase?.value == SyncPhase.Verified }
+            var generation: Long? = null
             try {
                 // Their own scope: a failed read is this read's failure, not the conversation's.
                 val prepared = initialRead()
                 val (start, read) = if (prepared != null) {
                     prepared.first to HistoryRead(prepared.second.runs, prepared.second.hasMore, null)
                 } else coroutineScope {
+                    generation = deliveryGeneration().takeIf { deliveryPhase?.value == SyncPhase.Verified }
                     val bootstrap = async { api.bootstrap(agentId) }
                     val messages = async { readHistory() }
                     bootstrap.await() to messages.await()
@@ -841,7 +843,7 @@ class Conversation(
                 adopt(start, read)
                 refresh?.fresh()
                 failedReads = 0
-                reconciledOn = if (prepared != null && deliveryPhase?.value == SyncPhase.Verified) deliveryGeneration() else generation
+                reconciledOn = generation
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1995,6 +1997,7 @@ class Conversation(
     /** Delivers what waits, oldest first, one at a time. */
     private fun pump() {
         if (pumping?.isActive == true || deliveryPhase?.value?.let { it != SyncPhase.Verified } == true) return
+        val startedOn = deliveryGeneration()
         pumping = scope.launch(lane) {
             while (deliveryPhase == null || deliveryPhase.value == SyncPhase.Verified) {
                 val join = joiningTask
@@ -2011,7 +2014,7 @@ class Conversation(
                 val generation = deliveryGeneration()
                 // A previous socket/process may have died after committing this id. A first
                 // attempt cannot have an echo to find. Never skip over an uncertain head.
-                if (outbox != null && created && next.attempted && next.attemptedOn != generation && reconciledOn != generation) {
+                if (outbox != null && created && next.attempted && next.attemptedOn != generation && !reconciled(generation)) {
                     if (observing) {
                         if (reading?.isActive != true) reload()
                         reading?.join()
@@ -2093,7 +2096,7 @@ class Conversation(
                         }
                     }
                     if (message != null && message.id !in messages) {
-                        if (outbox != null && observing && (held != null || reconciledOn != generation)) acknowledgedDuringRead += message.id
+                        if (outbox != null && observing && (held != null || !reconciled(generation))) acknowledgedDuringRead += message.id
                         showAcknowledgement(message)
                         outgoing.remove(next)
                     }
@@ -2143,7 +2146,16 @@ class Conversation(
                 publish()
             }
         }
+        pumping?.invokeOnCompletion { cause ->
+            // A fast re-verification can conflate the pause while authorization is suspended.
+            if (cause is CancellationException && deliveryPhase != null && startedOn != deliveryGeneration()) {
+                scope.launch(lane) { if (!closed) pump() }
+            }
+        }
     }
+
+    private fun reconciled(generation: Long) = reconciledOn == generation ||
+        snapshot.synced && !snapshot.syncing && preloadCovers(generation)
 
     /**
      * The message [send] forwards was deleted: nothing went, and nothing

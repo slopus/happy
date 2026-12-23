@@ -264,6 +264,57 @@ class CloudRecoveryTest {
         s.close()
     }
 
+    @Test fun aRestoredQueueReusesItsEarlyReadOnlyAfterHelloProvesCoverage() = runBlocking {
+        val first = connect()
+        failKind = "stall"
+        open(first).commit("restore")
+        eventually({ sends.size }) { it == 1 }
+        first.close()
+        failKind = "none"
+        val resumed = AgentSession(id, connections, disk, foreground, scope, { testTransport }, openChat = { "at" }, initiallyActive = true)
+        val hold = resumed.conversations.hold("at") { resumed.makeConversation("at", null) }
+        eventually({ hold.conversation.state.value }) { it.synced && it.holdsSends }
+        assertEquals(1, sends.size)
+        assertEquals(2, reads.get())
+        agent.frames.send(Wire.hello("c0"))
+        drained(resumed)
+        assertEquals(2, reads.get())
+        assertEquals(2, bootstraps.get())
+        assertEquals(listOf(sends.first(), sends.first()), sends.toList())
+        hold.release()
+        resumed.close()
+    }
+
+    @Test fun aPostThatLosesVerificationDuringAuthorizationWaitsForTheNewLink() = runBlocking {
+        val s = connect()
+        val chat = open(s)
+        val atWire = CompletableDeferred<Unit>()
+        val release = java.util.concurrent.CountDownLatch(1)
+        s.client.observeAsk = { method, path ->
+            if (method == "POST" && path.endsWith("/send")) {
+                atWire.complete(Unit)
+                check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        }
+        try {
+            chat.commit("one")
+            withTimeout(10_000) { atWire.await() }
+            foreground.value = false
+            eventually({ s.phase.value }) { it == SyncPhase.Offline }
+        } finally {
+            s.client.observeAsk = null
+            release.countDown()
+        }
+        chat.restoreSends() // A turn on the writer's lane after authorization returned.
+        assertTrue(sends.isEmpty())
+        val id = s.cloudOutbox!!.pending.value.single().id
+        foreground.value = true
+        agent.frames.send(Wire.hello("c0"))
+        drained(s)
+        assertEquals(id, sends.single().getValue("id").jsonPrimitive.content)
+        s.close()
+    }
+
     @Test fun restartResumesWithoutOpeningTheChat() = runBlocking {
         val session = connect()
         val chat = open(session)
