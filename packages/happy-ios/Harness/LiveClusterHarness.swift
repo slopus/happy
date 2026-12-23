@@ -133,7 +133,8 @@ private final class KeptCredentials: AgentConnectionCredentialStore, @unchecked 
 /// (`-screen live -api http://127.0.0.1:<port> -token <access token> -user <userId>`):
 /// `AppCoordinator` in the harness's window over that server, so every
 /// screen talks to the real routes and events. The token comes from the
-/// gym's dev sign-in; it is never stored.
+/// gym's dev sign-in; it is never stored. An `https://localhost:<port>`
+/// address is reached as Happy Cloud is, through `CloudHTTPPool`.
 ///
 /// With `-keep` the connection keeps its ID between launches, so the app
 /// opens from what it kept: launched again with the server stopped, it is
@@ -153,7 +154,12 @@ final class LiveClusterHarness {
 
     private func open(window: HarnessWindow, arguments: [String]) async {
         guard let api = Self.value("-api", arguments).flatMap(URL.init(string:)), let token = Self.value("-token", arguments) else { return }
-        let transport = LoopbackTransport(base: api)
+        // Over TLS, the transport Happy Cloud's servers have, its pool included; the simulator must trust the certificate.
+        let transport: any AgentTransport
+        if api.scheme == "https" {
+            guard let cloud = try? AgentHTTPTransport(cloudOrigin: api.absoluteString) else { return NSLog("live harness: not an origin: %@", api.absoluteString) }
+            transport = cloud
+        } else { transport = LoopbackTransport(base: api) }
         var kept: URL?
         if arguments.contains("-keep") {
             let directory = URL.applicationSupportDirectory.appendingPathComponent("live-harness", isDirectory: true)

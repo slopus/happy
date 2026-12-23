@@ -54,8 +54,11 @@ public actor ClientToolsStore {
     private let permissions: ClientToolPermissions
     private let refresh: Duration
     private let retry: Duration
-    /// How long a status is tried for: the server allows ten seconds for each.
+    /// How long an answer is tried for before it waits to be asked for.
     private let patience: Duration
+    /// A call its stream brings later than this waited unread, as in an app
+    /// that was suspended: it may be long over, so the server is asked.
+    private let fresh: Duration
 
     private weak var host: (any ClientToolHost)?
     private var device: (@Sendable () -> ClientToolDevice?)?
@@ -63,6 +66,8 @@ public actor ClientToolsStore {
     private var served = false
     private var foreground = true
     private var streamId: String?
+    /// The server's clock, in milliseconds, at a moment here.
+    private var serverTime: (at: Double, since: ContinuousClock.Instant)?
 
     private var said = Said.nothing
     private var lastSaid: ContinuousClock.Instant?
@@ -71,6 +76,11 @@ public actor ClientToolsStore {
     private var refused: ClientToolRegistration?
     private var retryAt: ContinuousClock.Instant?
     private var failures = 0
+    /// The next registration is for the calls it is answered with, though
+    /// the server holds the list already.
+    private var asksForCalls = false
+    /// The last answer took long enough to have waited unread, as a frame can.
+    private var answeredLate = false
     private var pump: Task<Void, Never>?
     private var pumpID: UUID?
     private var nap: Task<Void, Never>?
@@ -80,7 +90,7 @@ public actor ClientToolsStore {
     private var answered: [String] = []
 
     public init(routes: any ClientToolRoutes, connection: String, clientId: String = ClientToolsStore.processClientId, permissions: ClientToolPermissions = .shared,
-                refresh: Duration = .seconds(60), retry: Duration = .seconds(2), patience: Duration = .seconds(10)) {
+                refresh: Duration = .seconds(60), retry: Duration = .seconds(2), patience: Duration = .seconds(10), fresh: Duration = .seconds(3)) {
         self.routes = routes
         self.connection = connection
         self.clientId = clientId
@@ -88,6 +98,7 @@ public actor ClientToolsStore {
         self.refresh = refresh
         self.retry = retry
         self.patience = patience
+        self.fresh = fresh
     }
 
     // MARK: The app
@@ -129,6 +140,8 @@ public actor ClientToolsStore {
         guard let id = hello["streamId"]?.stringValue, id != streamId else { return }
         retire()
         streamId = id
+        serverTime = nil
+        if let time = hello["connectedAt"]?.numberValue { heardTime(time) }
         forgetSaid()
         wake()
     }
@@ -143,10 +156,12 @@ public actor ClientToolsStore {
     }
 
     /// The app came to the front or went away. A held stream can come back
-    /// without another `hello`: its tools are registered again.
+    /// without another `hello`: its tools are registered again, and what
+    /// was asked of it meanwhile is heard from the server.
     public func setForeground(_ active: Bool) {
         guard foreground != active else { return }
         foreground = active
+        asksForCalls = active
         wake()
     }
 
@@ -161,7 +176,8 @@ public actor ClientToolsStore {
         guard let json = try? JSONValue.decode(Data(data.utf8)) else { return }
         switch event {
         case ClientToolWire.callEvent:
-            if let call = json["call"].flatMap(ClientToolCall.init) { take(call) }
+            guard let body = json["call"], let call = ClientToolCall(body) else { return }
+            if age(body["createdAt"]?.numberValue) > fresh { askForCalls() } else { take(call) }
         case ClientToolWire.cancelEvent:
             if let id = json["callId"]?.stringValue { end(id) }
         default: break
@@ -215,7 +231,7 @@ public actor ClientToolsStore {
         defer { if pumpID == id { pump = nil; pumpID = nil } }
         while pumpID == id, served, let stream = streamId, let wanted = wanted() {
             let now = ContinuousClock.now
-            let due = said == .registered(wanted) ? (lastSaid ?? now) + refresh : now
+            let due = said == .registered(wanted) && !asksForCalls ? (lastSaid ?? now) + refresh : now
             if refused != nil, refused != wanted { refused = nil; retryAt = nil }
             let next = max(due, retryAt ?? due)
             if next > now {
@@ -225,6 +241,8 @@ public actor ClientToolsStore {
             let before = said, listed = Set(calls.keys)
             // It may be applied though its answer never comes.
             said = .unknown
+            asksForCalls = false
+            let asked = ContinuousClock.now
             do {
                 let open = try await routes.registerClientTools(streamId: stream, wanted)
                 guard pumpID == id else { return }
@@ -237,7 +255,11 @@ public actor ClientToolsStore {
                 // before this was asked, and is not listed, is over.
                 let ids = Set(open.map(\.id))
                 for id in listed where !ids.contains(id) && isOpen(id) { end(id) }
-                open.forEach(take)
+                let waited = asked.duration(to: .now)
+                // Late once, it is asked again; always late, that is how
+                // slow the server is, and the calls have that much less left.
+                answeredLate = waited > fresh && !answeredLate
+                if answeredLate, !open.isEmpty { asksForCalls = true } else { open.forEach { take($0.after(waited)) } }
             } catch let error as AgentClientError where (400..<500).contains(error.status ?? 0) {
                 // A stream it doesn't know, too many clients, a list it
                 // won't have: asking again soon changes nothing.
@@ -264,12 +286,14 @@ public actor ClientToolsStore {
 
     // MARK: Calls
 
-    /// A call from a frame or a registration's answer. One heard before is
-    /// left alone, but for its answer: listed again, that was lost.
+    /// A call from a frame or a registration's answer, begun at once. One
+    /// heard before is left alone, but for its answer: listed again, that
+    /// was lost.
     private func take(_ call: ClientToolCall) {
         switch calls[call.id] {
         case nil:
-            calls[call.id] = .open(Task { await self.perform(call) })
+            guard (call.confirm ? call.confirmTime : call.timeout) > .zero else { return calls[call.id] = .over }
+            calls[call.id] = .open(Task(priority: .userInitiated) { await self.perform(call) })
         case .answered(let outcome, sending: false):
             calls[call.id] = .answered(outcome, sending: true)
             Task { await self.send(outcome, for: call.id) }
@@ -277,7 +301,8 @@ public actor ClientToolsStore {
         }
     }
 
-    /// The server is done with it, whatever was going on: a prompt goes away.
+    /// The server is done with it, whatever was going on: a prompt goes
+    /// away, an act stops where it can. One not heard of yet never starts.
     private func end(_ id: String) {
         if case .open(let task) = calls[id] { task.cancel() }
         calls[id] = .over
@@ -289,8 +314,34 @@ public actor ClientToolsStore {
         return false
     }
 
+    /// How long ago the server made a call its stream brings now. Told by
+    /// the server's clock alone, read off the `hello` and every call: the
+    /// phone's says only how much time went by since.
+    private func age(_ createdAt: Double?) -> Duration {
+        guard let createdAt else { return .zero }
+        heardTime(createdAt)
+        guard let serverTime else { return .zero }
+        return .milliseconds(max(0, serverTime.at + serverTime.since.duration(to: .now).milliseconds - createdAt))
+    }
+
+    /// The server's clock said `time` before this moment: the latest
+    /// reading it allows is the closest to the truth.
+    private func heardTime(_ time: Double) {
+        if let known = serverTime, known.at + known.since.duration(to: .now).milliseconds >= time { return }
+        serverTime = (time, .now)
+    }
+
+    /// Asks the server for the calls still open, with the next registration.
+    private func askForCalls() {
+        asksForCalls = true
+        wake()
+    }
+
     private func perform(_ call: ClientToolCall) async {
-        guard await report(.received, call) else { return }
+        // The time it was given runs from its arrival: the person's to
+        // answer, or the act's own.
+        var expiry = expire(call.id, after: call.confirm ? call.confirmTime : call.timeout)
+        defer { expiry.cancel() }
         guard let tool = ClientTools.offered(scope).first(where: { $0.name == call.tool }) else {
             return await answer(.failed("This app does not offer \(call.tool) now."), call.id)
         }
@@ -298,31 +349,28 @@ public actor ClientToolsStore {
         do { details = try tool.details(call.arguments) } catch { return await answer(.failed(Self.words(error)), call.id) }
         guard canAct, let host else { return await answer(.failed(ClientToolError.away.message), call.id) }
 
-        if call.confirm, !(call.attended && permissions.allows(tool.name, on: connection)) {
-            // Said as soon as it waits its turn, not when it is shown.
-            guard await report(.confirming, call) else { return }
-            let prompt = ClientToolPrompt(callId: call.id, connection: connection, tool: tool.name, question: tool.question(), note: tool.note?(),
-                                          agentId: call.agentId, attended: call.attended, details: details)
-            let expiry = expire(call.id, after: call.confirmTime)
-            let choice = await host.confirm(prompt)
-            expiry.cancel()
-            guard isOpen(call.id) else { return }
-            switch choice {
-            case .allowOnce: break
-            case .alwaysAllow: if call.attended { permissions.allow(tool.name, on: connection) }
-            case .deny: return await answer(.denied, call.id)
-            case nil: return await answer(.failed(ClientToolError.away.message), call.id)
+        if call.confirm {
+            if !(call.attended && permissions.allows(tool.name, on: connection)) {
+                let prompt = ClientToolPrompt(callId: call.id, connection: connection, tool: tool.name, question: tool.question(), note: tool.note?(),
+                                              agentId: call.agentId, attended: call.attended, details: details)
+                let choice = await host.confirm(prompt)
+                guard isOpen(call.id) else { return }
+                switch choice {
+                case .allowOnce: break
+                case .alwaysAllow: if call.attended { permissions.allow(tool.name, on: connection) }
+                case .deny: return await answer(.denied, call.id)
+                case nil: return await answer(.failed(ClientToolError.away.message), call.id)
+                }
+                guard acts(host) else { return await answer(.failed(ClientToolError.away.message), call.id) }
             }
+            expiry.cancel()
+            expiry = expire(call.id, after: call.timeout)
+            sayRunning(call.id)
         }
 
-        guard acts(host) else { return await answer(.failed(ClientToolError.away.message), call.id) }
-        // `running` taken is the licence to act; nothing is done without it.
-        guard await report(.running, call) else { return }
-        guard acts(host) else { return await answer(.failed(ClientToolError.away.message), call.id) }
-        let expiry = expire(call.id, after: call.timeout)
+        guard isOpen(call.id) else { return }
         let outcome: ClientToolOutcome
         do { outcome = .completed(try await tool.run(call.arguments, host)) } catch { outcome = .failed(Self.words(error)) }
-        expiry.cancel()
         guard isOpen(call.id) else { return }
         await answer(outcome, call.id)
     }
@@ -334,20 +382,23 @@ public actor ClientToolsStore {
     private func expire(_ id: String, after time: Duration) -> Task<Void, Never> {
         Task { [weak self] in
             guard (try? await Task.sleep(for: time)) != nil else { return }
-            await self?.end(id)
+            await self?.stopped(id)
         }
     }
 
-    /// Whether the call goes on: the server took the status and it is still open.
-    private func report(_ status: ClientToolStatus, _ call: ClientToolCall) async -> Bool {
-        let reply = await persist { [routes, clientId] in try await routes.reportClientTool(call.id, clientId: clientId, status: status) }
-        guard isOpen(call.id) else { return false }
-        switch reply {
-        case .taken: return true
-        case .over: end(call.id)
-        case .lost: await answer(.failed("The app lost its connection to the server, so nothing was done."), call.id)
+    /// Tells the server the person allowed it, once, beside the act and
+    /// never before it: lost, the server only waits less long.
+    private func sayRunning(_ id: String) {
+        Task.detached(priority: .userInitiated) { [routes, clientId, weak self] in
+            do { try await routes.reportClientTool(id, clientId: clientId, status: .running) } catch let error as AgentClientError where error.status == 409 {
+                // Stopped or timed out meanwhile: as its cancel.
+                await self?.stopped(id)
+            } catch {}
         }
-        return false
+    }
+
+    private func stopped(_ id: String) {
+        if case .open = calls[id] { end(id) }
     }
 
     private func answer(_ outcome: ClientToolOutcome, _ id: String) async {
@@ -364,7 +415,7 @@ public actor ClientToolsStore {
         if case .over = reply { end(id) } else { calls[id] = .answered(outcome, sending: false) }
     }
 
-    /// Repeating a status or a result is harmless, so a lost one goes again.
+    /// Repeating a result is harmless, so a lost one goes again.
     private func persist(_ body: @Sendable () async throws -> Void) async -> Reply {
         let deadline = ContinuousClock.now + patience
         var wait = min(retry, .milliseconds(500))

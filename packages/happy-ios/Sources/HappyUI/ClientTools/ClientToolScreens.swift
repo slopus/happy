@@ -193,11 +193,11 @@ final class ClientToolScreens: ClientToolHost {
         case .file(let file):
             // A vault's opens in its vault; a conversation's over the conversation.
             guard case .agent(let agentId) = file.target else { fallthrough }
-            try await show(conversation: agentId, in: shell).open(file)
+            let chat = try await show(conversation: agentId, in: shell)
+            await CallScreens.settle(shell.stackTransition)
+            chat.open(file)
         default:
             openLink(link)
-            await Task.yield()
-            await CallScreens.settle(shell.stackTransition)
         }
     }
 
@@ -217,7 +217,9 @@ final class ClientToolScreens: ClientToolHost {
         }
     }
 
-    /// The conversation on screen: the one open already, else a new screen of it.
+    /// The conversation on screen: the one open already, else a new screen
+    /// of it. As with every move here, it is done once the app shows it,
+    /// sliding in or not: the next move waits for that (`clear`).
     @discardableResult
     private func show(conversation agentId: String, in shell: ShellViewController) async throws -> ChatViewController {
         try await show(conversation: agentId, in: shell, prefill: nil).chat
@@ -230,7 +232,7 @@ final class ClientToolScreens: ClientToolHost {
         if let open = navigation.viewControllers.last(where: { ($0 as? ChatViewController)?.shownAgentId == agentId }) as? ChatViewController {
             if navigation.topViewController !== open {
                 navigation.popToViewController(open, animated: true)
-                await CallScreens.settle(navigation.transitionCoordinator)
+                if prefill != nil { await CallScreens.settle(navigation.transitionCoordinator) }
             }
             if let prefill { open.append(prefill) }
             return (open, true)
@@ -241,16 +243,33 @@ final class ClientToolScreens: ClientToolHost {
         return (chat, try await show(chat, in: shell, prefill: prefill))
     }
 
-    /// Pushed; with a prefill, once it is in the composer. A composer not
-    /// ready in time finds it in its draft: false.
+    /// Pushed; with a prefill, once it is in the composer, there to see. A
+    /// composer not ready in time finds it in its draft: false.
     private func show(_ chat: ChatViewController, in shell: ShellViewController, prefill: ChatPrefill?) async throws -> Bool {
         chat.keepsPrefill = prefill != nil
-        await CallScreens.place(chat, in: shell) { _ in false }
+        CallScreens.put(chat, in: shell) { _ in false }
         guard let prefill else { return true }
-        for _ in 0..<100 where !chat.prefilled { try await Task.sleep(for: .milliseconds(50)) }
+        try await prefilled(chat, within: .seconds(5))
+        await CallScreens.settle(chat.navigationController?.transitionCoordinator)
         if chat.prefilled { return true }
         await session.drafts.append(prefill, toAgent: chat.shownAgentId, at: Date().timeIntervalSince1970 * 1_000)
         return chat.prefilled
+    }
+
+    /// Returns when `chat` has its prefill in the composer, at once if it
+    /// has it already, or when `limit` ran out.
+    private func prefilled(_ chat: ChatViewController, within limit: Duration) async throws {
+        guard !chat.prefilled else { return }
+        let (over, end) = AsyncStream<Void>.makeStream()
+        chat.onPrefilled = { end.finish() }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            end.finish()
+        }
+        for await _ in over {}
+        timer.cancel()
+        chat.onPrefilled = nil
+        try Task.checkCancellation()
     }
 
     func select(tab: String) async throws {
@@ -276,7 +295,6 @@ final class ClientToolScreens: ClientToolHost {
                 shell.showInMain(screen, animated: true)
             }
         }
-        await CallScreens.settle(shell.stackTransition)
     }
 
     func draft(_ text: String, agentId: String?) async throws -> Bool {
@@ -302,7 +320,6 @@ final class ClientToolScreens: ClientToolHost {
         let (shell, _) = try await clear()
         guard let top = shell.topViewController else { throw ClientToolError.away }
         top.openBrowser(page, session: session)
-        await CallScreens.settle(shell.transitionCoordinator ?? shell.stackTransition)
     }
 }
 

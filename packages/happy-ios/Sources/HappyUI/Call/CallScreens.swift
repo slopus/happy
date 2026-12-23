@@ -13,6 +13,12 @@ enum CallScreens {
     /// over anything else. Returns once it has slid in, so the screen
     /// saying so comes before the next step does, never after it.
     static func place(_ chat: UIViewController, in shell: ShellViewController, isConversation: (UIViewController) -> Bool) async {
+        put(chat, in: shell, isConversation: isConversation)
+        await settle(chat.navigationController?.transitionCoordinator)
+    }
+
+    /// `place`, returning as it starts to slide in.
+    static func put(_ chat: UIViewController, in shell: ShellViewController, isConversation: (UIViewController) -> Bool) {
         let navigation: UINavigationController = shell.isExpanded ? shell.main : shell.phone
         if shell.isExpanded, navigation.viewControllers.allSatisfy({ $0 === shell.placeholder }) {
             shell.showInMain(chat, animated: true)
@@ -21,7 +27,6 @@ enum CallScreens {
             let stack = CallNavigation.opening(chat, over: navigation.viewControllers, isConversation: isConversation)
             navigation.setViewControllers(stack, animated: true)
         }
-        await settle(chat.navigationController?.transitionCoordinator)
     }
 
     /// Back, as the person would: a sheet's own stack first, else what is
