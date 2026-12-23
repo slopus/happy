@@ -10,4 +10,6 @@
     <string name="entity_icon_catalog_failed">アイコンを読み込めませんでした。</string>
     <string name="entity_icon_crop_title">移動と拡大縮小</string>
     <string name="entity_icon_crop_use">使用</string>
+    <string name="entity_icon_upload_icon">アイコンをアップロード</string>
+    <string name="entity_icon_artwork_hint">アイコン：透明な背景に濃い色の絵。中間のグレーは明るい色合いになります。</string>
 </resources>

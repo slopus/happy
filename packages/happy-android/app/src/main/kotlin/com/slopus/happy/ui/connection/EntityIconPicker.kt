@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -69,12 +70,14 @@ object EntityIconPickerTags {
     const val NAME = "entityIconPicker.name"
     const val SAVE = "entityIconPicker.save"
     const val UPLOAD = "entityIconPicker.upload"
+    const val UPLOAD_ICON = "entityIconPicker.uploadIcon"
+    const val HINT = "entityIconPicker.hint"
     const val REMOVE = "entityIconPicker.remove"
     fun icon(name: String) = "entityIconPicker.icon.$name"
     fun color(index: Int) = "entityIconPicker.color.$index"
 }
 
-/** The picker's measures: 24 inset as a sheet's form, a 48 Upload image button, 32 swatches in a 2 ring, 52 tiles, each icon drawn full-tile, at least 6 apart. */
+/** The picker's measures: 24 inset as a sheet's form, 48 Upload image and Upload icon buttons side by side, a muted hint, 32 swatches in a 2 ring, 52 tiles, each icon drawn full-tile, at least 6 apart. */
 object EntityIconPickerSpec {
     val inset = 24.dp
     val preview = 52.dp
@@ -89,6 +92,8 @@ object EntityIconPickerSpec {
     val action = happyTextStyle(16, 21, weight = FontWeight.SemiBold)
     val button = 48.dp
     val buttonRadius = 12.dp
+    val buttonGap = 8.dp
+    val hint = happyTextStyle(13, 18)
 }
 
 /** What the picker is opened on: the task's, Space's or channel's [id], its [name] and its [icon] now. */
@@ -97,8 +102,9 @@ data class EntityIconTarget(val id: String, val name: String, val icon: EntityIc
 
 /**
  * Change icon… where the server offers its built-in icons (`capabilities.entityIcons`), as
- * desktop's picker: the current icon beside the name (editable where [onRename] is given), an
- * Upload image button (the photo picker, [onUpload]), the server's colours in one row, then its
+ * desktop's picker: the current icon beside the name (editable where [onRename] is given), Upload
+ * image (the photo picker, [onUpload]) beside Upload icon (artwork tinted in the colour chosen,
+ * [onUploadIcon]) with a hint under them, the server's colours in one row, then its
  * icons in its order, and Remove icon at the bottom. The icons are drawn by the server in the chosen colour, two-tone as
  * Material's (`GET /v0/entity-icons/{name}.png`), read again when the colour changes. Save hands the changes
  * to the caller, which puts them to the server and shows what it answers; nothing here is optimistic.
@@ -112,6 +118,8 @@ fun EntityIconPicker(
     onRename: ((String) -> Unit)?,
     onIcon: (EntityIconLook) -> Unit,
     onUpload: () -> Unit,
+    /** Upload icon: artwork of the person's as a custom icon, tinted in the colour chosen. */
+    onUploadIcon: (color: String) -> Unit,
     /** Remove icon, offered where [target] has one. */
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
@@ -126,7 +134,7 @@ fun EntityIconPicker(
     ) {
         SheetStatusIcons()
         CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
-            EntityIconPickerForm(target, session::entityIcons, onRename, onIcon, onUpload, onRemove, onDismiss)
+            EntityIconPickerForm(target, session::entityIcons, onRename, onIcon, onUpload, onUploadIcon, onRemove, onDismiss)
         }
     }
 }
@@ -140,6 +148,7 @@ internal fun EntityIconPickerForm(
     onRename: ((String) -> Unit)?,
     onIcon: (EntityIconLook) -> Unit,
     onUpload: () -> Unit,
+    onUploadIcon: (color: String) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -211,18 +220,15 @@ internal fun EntityIconPickerForm(
             )
         }
 
-        // A picture of the person's own, apart from the built-in icons: the photo picker.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = EntityIconPickerSpec.button).clip(RoundedCornerShape(EntityIconPickerSpec.buttonRadius))
-                .background(colors.surfaceHigh)
-                .clickable(role = Role.Button) { onDismiss(); onUpload() }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .testTag(EntityIconPickerTags.UPLOAD),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(Ionicon.ImageOutline, 20.dp, colors.text)
-            Text(stringResource(R.string.entity_icon_upload), style = EntityIconPickerSpec.action, color = colors.text)
+        // The person's own: a picture (the photo picker, cropped square), or artwork the server makes a tintable icon of.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(EntityIconPickerSpec.buttonGap)) {
+                UploadButton(stringResource(R.string.entity_icon_upload), Ionicon.ImageOutline, EntityIconPickerTags.UPLOAD, enabled = true) { onDismiss(); onUpload() }
+                UploadButton(stringResource(R.string.entity_icon_upload_icon), Ionicon.ColorPaletteOutline, EntityIconPickerTags.UPLOAD_ICON, enabled = color != null) {
+                    color?.let { onDismiss(); onUploadIcon(it) }
+                }
+            }
+            Text(stringResource(R.string.entity_icon_artwork_hint), style = EntityIconPickerSpec.hint, color = colors.textSecondary, modifier = Modifier.testTag(EntityIconPickerTags.HINT))
         }
 
         when {
@@ -265,6 +271,24 @@ internal fun EntityIconPickerForm(
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onDismiss(); onRemove() }
                 .heightIn(min = 44.dp).padding(vertical = 11.dp).testTag(EntityIconPickerTags.REMOVE),
         )
+    }
+}
+
+/** Half of the upload row: a tonal button, its glyph beside its label. */
+@Composable
+private fun RowScope.UploadButton(label: String, glyph: Ionicon, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    val colors = HappyTheme.colors
+    Row(
+        Modifier.weight(1f).heightIn(min = EntityIconPickerSpec.button).clip(RoundedCornerShape(EntityIconPickerSpec.buttonRadius))
+            .background(colors.surfaceHigh)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(glyph, 20.dp, if (enabled) colors.text else colors.textSecondary)
+        Text(label, style = EntityIconPickerSpec.action, color = if (enabled) colors.text else colors.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

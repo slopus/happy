@@ -10,4 +10,6 @@
     <string name="entity_icon_catalog_failed">No s\'han pogut carregar les icones.</string>
     <string name="entity_icon_crop_title">Mou i amplia</string>
     <string name="entity_icon_crop_use">Fes servir</string>
+    <string name="entity_icon_upload_icon">Puja una icona</string>
+    <string name="entity_icon_artwork_hint">Icones: dibuix fosc sobre fons transparent; el gris mitjà es converteix en el to més clar.</string>
 </resources>

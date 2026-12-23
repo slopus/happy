@@ -154,6 +154,10 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             }
         }
     }
+    val pickArtwork = com.slopus.happy.ui.connection.rememberArtworkPicker(
+        onPicked = { channelId, color, png -> setIcon(channelId, com.slopus.happy.agent.EntityAvatarChange.Artwork(png, color)) },
+        onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
+    )
     val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
         onPicked = { channelId, jpeg -> setIcon(channelId, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
@@ -176,6 +180,7 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             },
             onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
             onUpload = { pickIcon(target.id) },
+            onUploadIcon = { color -> pickArtwork(target.id, color) },
             onRemove = { setIcon(target.id, null) },
             onDismiss = { picking = null },
         )

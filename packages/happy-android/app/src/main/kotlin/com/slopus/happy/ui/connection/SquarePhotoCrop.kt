@@ -284,3 +284,37 @@ internal fun rememberSquarePhotoPicker(onPicked: (target: String, ByteArray) -> 
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 }
+
+/**
+ * The photo picker for a custom icon's artwork: it opens for a target and the colour chosen in
+ * the icon picker, and hands [onPicked] the artwork as [com.slopus.happy.agent.EntityIconArtwork]
+ * prepares it. No crop: the server trims artwork to its ink.
+ */
+@Composable
+internal fun rememberArtworkPicker(onPicked: (target: String, color: String, png: ByteArray) -> Unit, onFailed: (Exception) -> Unit): (target: String, color: String) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picked by rememberUpdatedState(onPicked)
+    val failed by rememberUpdatedState(onFailed)
+    var asked by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val (forTarget, color) = asked ?: return@rememberLauncherForActivityResult
+        asked = null
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val png = try {
+                withContext(Dispatchers.IO) { com.slopus.happy.agent.EntityIconArtwork.prepare { context.contentResolver.openInputStream(uri) ?: throw IOException("Unreadable") } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed(e)
+                return@launch
+            }
+            picked(forTarget, color, png)
+        }
+    }
+    return { forTarget, color ->
+        asked = listOf(forTarget, color)
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+}

@@ -162,6 +162,10 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             }
         }
     }
+    val pickArtwork = com.slopus.happy.ui.connection.rememberArtworkPicker(
+        onPicked = { id, color, png -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Artwork(png, color)) },
+        onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
+    )
     val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
         onPicked = { id, jpeg -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
@@ -211,6 +215,7 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             onRename = null,
             onIcon = { setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) },
             onUpload = { pickIcon(target.id) },
+            onUploadIcon = { color -> pickArtwork(target.id, color) },
             onRemove = { setIcon(target.id, null) },
             onDismiss = { picking = null },
         )
