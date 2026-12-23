@@ -43,7 +43,7 @@ data class KeptConversation(
     val checked: Boolean = true,
 ) {
     fun json(): JsonObject = buildJsonObject {
-        put("version", if (checked) VERSION else UNCHECKED)
+        put("version", if (checked) VERSION else 3)
         put("runs", JsonArray(runs.map(::runJson)))
         put("pending", JsonArray(pending.map(::messageJson)))
         put("hasMore", hasMore)
@@ -59,15 +59,16 @@ data class KeptConversation(
         /**
          * 2: file blocks keep their kind, size on screen and thumbhash; 3: a message keeps why an agent wrote it
          * and a pipeline run's result. A phone that kept them without reads them again. 4: messages were checked
-         * against the protocol as they came; a 3 still shows, unchecked, until the computer's history is read whole.
+         * against the protocol as they came. 5: a forward keeps its cards, and presented media whether the agent only
+         * looked at it. A 3 or 4 still shows, unchecked, until the computer's history is read whole.
          */
-        private const val VERSION = 4
-        private const val UNCHECKED = 3
+        private const val VERSION = 5
+        private val UNCHECKED = setOf("3", "4")
 
         fun parse(value: JsonObject?): KeptConversation? {
             val o = value ?: return null
             val version = (o["version"] as? JsonPrimitive)?.content
-            if (version != VERSION.toString() && version != UNCHECKED.toString()) return null
+            if (version != VERSION.toString() && version !in UNCHECKED) return null
             return KeptConversation(
                 checked = version == VERSION.toString(),
                 runs = o["runs"].arr?.mapNotNull { Run.parse(it, checked = false) } ?: return null,
@@ -203,6 +204,7 @@ data class KeptConversation(
             is Presentation.Media -> buildJsonObject {
                 put("type", "media")
                 put("items", JsonArray(presentation.items.map(::mediaJson)))
+                if (presentation.read) put("read", true)
                 if (presentation.columns > 0) putJsonObject("layout") { put("type", "columns"); put("columns", presentation.columns) }
             }
             is Presentation.GenUi -> buildJsonObject {

@@ -5329,23 +5329,42 @@ way.
   sent, closed or its original is deleted. `409 reply_deleted` leaves the
   message unsent with its words and no reply, so sending again works.
 - **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
-  and is never editable. Forward in the menu (`capabilities.channelForwards`)
-  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
-  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
-  comes to the picker. Nothing is sent before Send, which posts what was typed
-  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
-  the forward never goes before its comment, and a retry repeats neither. The
-  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
-  too); a reply and a forward take each other's place. `409 deleted` says so
-  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
-  files are read from the original's channel
-  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
-  hold: its tile's menu has Reply and Forward too
-  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+  and is never editable: a bot's or automaton's `agent.name`, else "Happy (for
+  Ann)", else the person (`forwardedName`, which the bar uses too). Forward in
+  the menu (`capabilities.channelForwards`) opens the one share sheet
+  (`Shareable.forward`): what it does differently is its `ShareChoice` alone,
+  `AppendLink` or `Attach`. The chat chosen opens with the message over its
+  composer (`forwardTo`, `PendingForward`, `AttachedBar`); the chat on top
+  already just gets it. While the sheet is up the message waits on disk
+  (`MessagingSource.PICKING`), so it comes back after process death. Nothing
+  is sent before Send, which posts what was typed first, as an ordinary
+  message, then the forward (`OutgoingMessage.afterId`): the forward never
+  goes before its comment, and a retry repeats neither. The bar is kept with
+  the chat's draft (`MessagingTextDrafts.forwards`, on disk too); a reply and
+  a forward take each other's place. `409 deleted`, or `404` for an agent's
+  message, says so and drops the forward (`ChannelFeed.forwardGone`); `409
+  unfinished` leaves it to send again. Until it is posted its files are read
+  from where the original is (`ChannelView.forwardedFileSource`,
+  `forwardedFile`). A picture sent alone has no bubble to hold: its tile's
+  menu has Reply and Forward too (`ConversationRowActions.tileMenu`). Neither
+  capability gates what is shown. A message that came by a forward may hold
+  100,000 characters and more than `MAX_MESSAGING_FILES` files: that limit is
+  only the composer's.
+- **Forwards of agents' messages** (`capabilities.agentMessageForwards`): the
+  source is typed (`ForwardSource.Channel` or `Agent`), sent as `forward:
+  {agentId, messageId}`; a draft kept without one is a channel's. Forward is
+  on every message in `ConversationState.forwardable`, whoever wrote it, never
+  the last of a run still going. What it carries until the server says is
+  `AgentForwards`, which follows the server's rules exactly: change both
+  together. A picture, file or card has no words to hold, so its own hold
+  offers its message's menu (`cardMenu`, `CardHold`). `AgentForwardsTest` pins
+  what is carried, `ForwardFlowTest` the whole flow over `ShareTeam`, and
+  writes its pictures with `HAPPY_SHOTS_DIR`.
 - **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
   person's own sidebar and knows nothing of what goes there: its owner gives it
-  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
-  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  a title and `ChatPickerKinds` (channels and DMs, or bots and tasks too).
+  `ChatPickerScreen` is what another app's share picks from; the share sheet
+  draws the same `ChatPickerBody`. `chatPickerContent` orders it as `homeLayoutSections` draws the
   shown space, a split as its two items; the order is held still while it is
   up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
   A chat's last line is `JoinedChannel.preview`: the joined list's
@@ -5353,14 +5372,15 @@ way.
   the channel moved on without saying to what.
 - `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
 - **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
-  that writes, the picker lists bots, tasks and shared automata too, mixed in
-  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
+  that writes, the share sheet lists agents for a forward too. The chat chosen opens with the same `AttachedBar` over
   the agent's composer (`ForwardingShown`); it waits in the same drafts under
   `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
   `forward` and the typed words as its comment, never a command, an answer or
   the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
   The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
-  its first `blocks` are the agent's to read and never shown. With no comment
+  its first `blocks` are the agent's to read and never shown, and its `embeds`
+  are drawn display-only, their pictures the conversation's own attachments
+  (`shownEmbeds`). With no comment
   the row is the original's alone; with one, the original stands over it as a
   quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
   nothing: the words go back to an empty composer, or stay as a failed message

@@ -18,8 +18,9 @@
     <string name="messaging_agent_name">Happy (for %1$s)</string>
     <string name="messaging_forwarded_from">Forwarded from %1$s</string>
     <string name="messaging_forwarded_from_in">Forwarded from %1$s in #%2$s</string>
-    <string name="messaging_forward_to">Forward to…</string>
+    <string name="messaging_forward_title">Forward message</string>
     <string name="messaging_forwarding_from">Forwarding from %1$s</string>
     <string name="messaging_forward_cancel">Cancel forward</string>
     <string name="messaging_forward_gone">The message was deleted.</string>
+    <string name="messaging_forward_unfinished">That message is still being written. Try again when it’s done.</string>
 </resources>

@@ -283,7 +283,7 @@ internal fun ChannelScreen(
     var replyAsks by remember { mutableIntStateOf(0) }
     val replying = view.replyToId?.takeIf { replies != null && editing == null }?.let { id -> replyQuote(id, view.quoted(id), nameOf, references, ::barPicture) }?.takeUnless { it.deleted }
     val forwarding = view.forward?.takeIf { view.joined != null && editing == null }?.let { forward ->
-        val from = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+        val from = com.slopus.happy.ui.conversation.forwardedName(forwardedLine(forward.from, nameOf) { null })
         replyQuote(forward.message.id, forward.message, nameOf, references, ::barPicture).copy(author = from)
     }
     val attached = forwarding?.let { ComposerAttached(ComposerAttached.Kind.Forward, it) } ?: replying?.let { ComposerAttached(ComposerAttached.Kind.Reply, it) }

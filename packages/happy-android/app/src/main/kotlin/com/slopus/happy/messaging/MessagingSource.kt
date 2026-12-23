@@ -512,23 +512,6 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
-    /** The message a forward picker is up for, as the page it was picked on held it. */
-    @Volatile private var forwarding: PendingForward? = null
-
-    /** Forward was chosen on [message], of a channel that is [public] or not. */
-    fun pickForward(message: ChannelMessage, public: Boolean) {
-        forwarding = PendingForward.of(message, public)
-    }
-
-    /** What was picked to forward: held since [pickForward], else (the process was gone meanwhile) read again. */
-    suspend fun pickedForward(channelId: String, messageId: String): PendingForward {
-        forwarding?.takeIf { it.message.id == messageId && it.message.channelId == channelId }?.let { return it }
-        val message = backend.messagesAround(channelId, messageId, limit = 1).messages.firstOrNull { it.id == messageId } ?: throw MessagingException(MessagingRefusal.NotFound)
-        if (!message.isQuotable) throw MessagingException(MessagingRefusal.Conflict(ClusterMessaging.DELETED, null))
-        val channel = state.value[channelId]?.channel ?: backend.preview(channelId)
-        return PendingForward.of(message, channel?.isPrivate == false).also { forwarding = it }
-    }
-
     /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
     internal val composing = MutableStateFlow<String?>(null)
 
@@ -541,6 +524,9 @@ class MessagingSource(
     companion object {
         /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
         fun agentDraft(agentId: String) = "agent:$agentId"
+
+        /** The key the message the share sheet is up to forward waits under in [drafts], so the sheet comes back with it when the process is gone meanwhile. */
+        const val PICKING = "picking"
 
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"

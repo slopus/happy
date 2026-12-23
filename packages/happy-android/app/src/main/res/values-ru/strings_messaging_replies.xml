@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy (для %1$s)</string>
     <string name="messaging_forwarded_from">Переслано от: %1$s</string>
     <string name="messaging_forwarded_from_in">Переслано от: %1$s, канал #%2$s</string>
-    <string name="messaging_forward_to">Переслать…</string>
+    <string name="messaging_forward_title">Переслать сообщение</string>
     <string name="messaging_forwarding_from">Пересылка от: %1$s</string>
     <string name="messaging_forward_cancel">Отменить пересылку</string>
     <string name="messaging_forward_gone">Сообщение удалено.</string>
+    <string name="messaging_forward_unfinished">Это сообщение ещё пишется. Повторите попытку, когда оно будет готово.</string>
 </resources>

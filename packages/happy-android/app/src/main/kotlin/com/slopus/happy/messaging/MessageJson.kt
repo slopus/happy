@@ -2,7 +2,6 @@ package com.slopus.happy.messaging
 
 import com.slopus.happy.chat.obj
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -41,13 +40,16 @@ internal fun ChannelMessage.toJson(): JsonObject = buildJsonObject {
     forwardedFrom?.let { put("forwardedFrom", it.toJson()) }
 }
 
-/** This message as a list keeps it for its last line: a card's document, which that line never draws, left out. */
+/** This message as a list keeps it for its last line: a card's document, which that line never draws, and the rest of a long text (a forward's is up to 100,000 characters) left out. */
 internal fun ChannelMessage.forLastLine(): ChannelMessage = copy(
     reactions = null,
+    text = if (text.length > LAST_LINE) text.take(LAST_LINE) else text,
     embeds = embeds.map { if (it is MessageEmbed.GenUi) MessageEmbed.GenUi(JsonObject(emptyMap()), emptyList()) else it },
 )
 
-private fun MessageAgent.toJson() = buildJsonObject { maybe("agentId", agentId); put("ownerUserId", ownerUserId) }
+private const val LAST_LINE = 2_000
+
+private fun MessageAgent.toJson() = buildJsonObject { maybe("agentId", agentId); put("ownerUserId", ownerUserId); maybe("name", name) }
 
 internal fun ForwardedFrom.toJson(): JsonObject = buildJsonObject {
     put("authorUserId", authorUserId)
@@ -57,7 +59,7 @@ internal fun ForwardedFrom.toJson(): JsonObject = buildJsonObject {
     maybe("messageId", messageId)
 }
 
-private fun MessageEmbed.toJson(): JsonObject = buildJsonObject {
+internal fun MessageEmbed.toJson(): JsonObject = buildJsonObject {
     when (this@toJson) {
         is MessageEmbed.Artifact -> { put("type", "artifact"); put("artifactId", artifactId); maybe("version", version); put("title", title); maybe("artifactKind", artifactKind) }
         is MessageEmbed.Space -> { put("type", "space"); put("spaceId", spaceId); put("title", title) }
@@ -90,33 +92,3 @@ private fun MessagingFile.toJson(): JsonObject = buildJsonObject {
     sticker?.let { put("sticker", it.json()) }
 }
 
-/**
- * A message waiting over a chat's composer to be forwarded there with the
- * next send ([MessagingTextDrafts.forwards]): the [message] as it read when
- * it was picked, which draws the bar and the forward on its way (the server
- * posts it as it reads then), and whose words it holds, as the forward will
- * say ([from]).
- */
-@androidx.compose.runtime.Immutable
-data class PendingForward(val message: ChannelMessage, val from: ForwardedFrom) {
-    /** Its files are read from the chat it is in until the forward is posted: [digest] is one of them. */
-    fun holds(digest: String): Boolean =
-        message.attachments.any { it.digest == digest } || message.embeds.any { embed -> embed is MessageEmbed.GenUi && embed.media.any { it.digest == digest } }
-
-    internal fun toJson(): JsonObject = buildJsonObject { put("message", message.toJson()); put("from", from.toJson()) }
-
-    companion object {
-        /** [message] of a channel that is [public] (which a forward names) or not. One already forwarded keeps whose it was. */
-        fun of(message: ChannelMessage, public: Boolean): PendingForward = PendingForward(
-            message.copy(reactions = null),
-            message.forwardedFrom ?: ForwardedFrom(
-                message.authorUserId, message.agent, message.createdAt, message.channelId.takeIf { public }, message.id.takeIf { public },
-            ),
-        )
-
-        internal fun parse(value: JsonElement?): PendingForward? {
-            val o = value.obj ?: return null
-            return PendingForward(ChannelMessage.parse(o["message"]) ?: return null, ForwardedFrom.parse(o["from"]) ?: return null)
-        }
-    }
-}

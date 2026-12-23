@@ -236,7 +236,7 @@ open class ConversationApi(
                     else -> text
                 },
             )
-            forward?.let { put("forward", buildJsonObject { put("channelId", it.message.channelId); put("messageId", it.message.id) }) }
+            forward?.let { put("forward", it.source.toJson()) }
             put("delivery", "steer")
             put("clientMetadata", buildJsonObject { put("composer", "mobile") })
             sendingDevice()?.let { put("deviceId", it) }
@@ -476,9 +476,10 @@ open class ConversationApi(
         fun mediaPath(agentId: String, toolCallId: String, index: Int): String =
             "/v0/agents/${escape(agentId)}/tool-calls/${escape(toolCallId)}/media/$index"
 
-        /** A message image is read whole. Attachments and tool media also support ranges. */
+        /** A message image is read whole. Attachments and tool media also support ranges. [agentId]'s, unless [ref] is another conversation's. */
         fun mediaPath(agentId: String, ref: MediaRef): String = when {
             ref.channelFile != null -> "/v0/messaging/channels/${escape(ref.channelFile.channelId)}/files/${escape(ref.channelFile.digest)}"
+            ref.agentId != null -> mediaPath(ref.agentId, ref.copy(agentId = null))
             ref.imageBlob != null -> "/v0/agents/${escape(agentId)}/messages/${escape(ref.toolCallId)}/images/${escape(ref.imageBlob)}"
             ref.attachment != null -> AttachmentUploads.path(agentId, ref.attachment)
             else -> mediaPath(agentId, ref.toolCallId, ref.index)

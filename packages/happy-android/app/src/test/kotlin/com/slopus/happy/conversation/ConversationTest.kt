@@ -865,6 +865,70 @@ class ConversationTest {
         assertNull(agent.requests.last { it.second.endsWith("/send") }.third!!["forward"])
     }
 
+    private val answer = com.slopus.happy.messaging.PendingForward(
+        com.slopus.happy.messaging.ChannelMessage(
+            "m9", "agent:launch", 0, "u-grace", "The plan is ready.",
+            attachments = listOf(com.slopus.happy.messaging.MessagingFile("sha256:att1", "Plan.pdf", "application/pdf", 9, com.slopus.happy.messaging.MessagingFileKind.Document)),
+            embeds = listOf(com.slopus.happy.messaging.MessageEmbed.Artifact("art", null, "Roadmap", "html")),
+        ),
+        com.slopus.happy.messaging.ForwardedFrom("u-grace", com.slopus.happy.messaging.MessageAgent(null, "u-grace")),
+        com.slopus.happy.messaging.ForwardSource.Agent("launch", "m9"),
+    )
+
+    @Test fun `an agent's message is forwarded by its conversation, and drawn from there until it is sent`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        agent.gate = CompletableDeferred()
+        assertTrue(chat.send("Is it?", forward = answer))
+        runCurrent()
+        val original = (chat.state.value.rows.first() as ConversationRow.User).original!!
+        assertEquals("/v0/agents/launch/attachments/att1", ConversationApi.mediaPath("a1", original.files.single()))
+        assertEquals("Roadmap", original.embeds!!.artifacts.single().title)
+        agent.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals("""{"agentId":"launch","messageId":"m9"}""", agent.requests.single { it.second.endsWith("/send") }.third!!["forward"].toString())
+    }
+
+    @Test fun `an agent's message that isn't found was deleted`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 404; sendRefusal = """{"error":"Not found.","code":"not_found"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("Look at this", forward = answer)
+        advanceUntilIdle()
+        assertEquals(Problem.ForwardGone, chat.state.value.alert)
+        assertEquals("Look at this", chat.state.value.draft)
+    }
+
+    @Test fun `one still being written says so and keeps the forward`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"Still being written.","code":"unfinished"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("", forward = answer)
+        advanceUntilIdle()
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals(Delivery.Failed(Problem.ForwardUnfinished), failed.delivery)
+        assertEquals("u-grace", failed.forwardedFrom!!.authorUserId)
+    }
+
+    @Test fun `a sent forward shows its cards, their pictures the conversation's own attachments`() {
+        val hex = "ab".repeat(32)
+        fun row(own: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement("""{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,
+                "content":[{"type":"text","text":"[Forwarded]"}$own],"metadata":{"forwarded":{"from":{"authorUserId":"u-grace","agent":null,"createdAt":5},"text":"See","blocks":1,"embeds":[
+                {"type":"space","spaceId":"s1","title":"Launch"},
+                {"type":"genui","document":{"genuiRender":1,"root":"i","fallback":"Card","elements":{"i":{"type":"image","file":"media/0"}}},"media":[{"index":0,"digest":"sha256:$hex"}]}]}}}"""), "x")
+            assertNull(read.undisplayable)
+            return ConversationRowBuilder.build(Message.parse(KeptConversation.messageJson(read))!!, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        val alone = row("").embeds!!
+        assertEquals("Launch", alone.spaces.single().title)
+        assertEquals("/v0/agents/a1/attachments/$hex", ConversationApi.mediaPath("a1", alone.cards.single().refs.getValue("media/0")))
+        val over = row(""",{"type":"text","text":"Look"}""")
+        assertNull(over.embeds)
+        assertEquals(1, over.original!!.embeds!!.cards.size)
+    }
+
     @Test fun `another refusal keeps the forward to send again under the same id`() = runTest {
         val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"This can't be forwarded.","code":"service_message"}""" }
         val chat = conversation(agent)
@@ -2479,7 +2543,7 @@ class ConversationTest {
     private fun run(id: String, status: String, vararg messages: String) =
         """{"id":"$id","status":"$status","startedAt":1,"messages":[${messages.joinToString(",")}]}"""
 
-    private fun kept(hasMore: Boolean, vararg runs: String, version: Int = 4): JsonObject =
+    private fun kept(hasMore: Boolean, vararg runs: String, version: Int = 5): JsonObject =
         Json.parseToJsonElement("""{"version":$version,"hasMore":$hasMore,"pending":[],"runs":[${runs.joinToString(",")}]}""").jsonObject
 
     private val keptTwoRuns get() = kept(

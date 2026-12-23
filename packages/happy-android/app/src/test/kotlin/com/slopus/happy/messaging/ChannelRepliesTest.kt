@@ -321,6 +321,70 @@ class ChannelRepliesTest {
         }
     }
 
+    private val agents = PendingForward(
+        ChannelMessage("a-m1", "agent:launch", 0, "u-bob", "The plan is ready.", createdAt = 9, attachments = listOf(MessagingFile("tool:call1/0", "plan.png", "image/png", 9, MessagingFileKind.Photo))),
+        ForwardedFrom("u-bob", MessageAgent(null, "u-bob", "Scout"), 9), ForwardSource.Agent("launch", "a-m1"),
+    )
+
+    @Test fun anAgentsMessageIsForwardedByItsConversation() {
+        val server = server { body -> message(body.id(), 43, "The plan is ready.", extra = ""","forwardedFrom":{"authorUserId":"u-bob","agent":{"agentId":null,"ownerUserId":"u-bob","name":"Scout"},"createdAt":9,"channelId":null,"messageId":null}""") }
+        opened(server) { feed, source, _ ->
+            source.attachForward("c1", agents)
+            val waiting = feed.until { it.forward != null }
+            assertEquals("its picture is read from there until it is here", agents.source, waiting.forwardedFileSource("tool:call1/0"))
+            assertNull(waiting.forwardedFileSource("another"))
+            feed.send("", emptyList(), forward = waiting.forward)
+            val sent = feed.until { it.pending.isEmpty() && it.messages.size == 3 }.messages.last()
+            assertEquals(json("""{"agentId":"launch","messageId":"a-m1"}"""), server.posts().single().second!!["forward"])
+            assertEquals(agents.from, sent.forwardedFrom)
+        }
+    }
+
+    @Test fun anAgentsMessageThatIsNotFoundWasDeleted() {
+        val server = server { body -> if ("forward" in body) throw AgentApiException(404, "not_found", "Not found.") else message(body.id(), 43, "Look") }
+        opened(server) { feed, _, _ ->
+            feed.send("Look", emptyList(), forward = agents)
+            withTimeout(5_000) { feed.forwardGone.first() }
+            assertEquals("Look", feed.until { it.pending.isEmpty() }.messages.last().text)
+        }
+    }
+
+    @Test fun oneStillBeingWrittenWaitsToBeSentAgain() {
+        val server = server { _ -> throw AgentApiException(409, "unfinished", "Still being written.") }
+        opened(server) { feed, _, _ ->
+            feed.send("", emptyList(), forward = agents)
+            val failed = feed.until { it.pending.singleOrNull()?.failed != null }.pending.single()
+            assertEquals(ClusterMessaging.UNFINISHED, (failed.failed as MessagingRefusal.Conflict).code)
+            assertEquals(agents, failed.forward)
+        }
+    }
+
+    @Test fun aForwardKeptByAnOlderVersionIsAChannels() {
+        val now = elsewhere.toJson()
+        assertEquals(json("""{"channelId":"c-far","messageId":"f1"}"""), now["source"])
+        assertEquals(elsewhere, PendingForward.parse(JsonObject(now - "source")))
+        assertEquals(ForwardSource.Channel("c-far", "f1"), PendingForward.parse(JsonObject(now - "source"))!!.source)
+        assertEquals(agents, PendingForward.parse(Json.parseToJsonElement(agents.toJson().toString())))
+    }
+
+    @Test fun whoseWordsItHoldsMayBeUnsaid() {
+        fun from(agent: String, author: String = "\"u-bob\"") = ForwardedFrom.parse(json("""{"authorUserId":$author,"agent":$agent,"createdAt":7}"""))!!
+        val task = ForwardedFrom("u-bob", MessageAgent(null, "u-bob"), 7)
+        assertEquals(task, from("""{"agentId":null,"ownerUserId":"u-bob","name":null}"""))
+        assertEquals(task, from("""{"agentId":"","ownerUserId":"u-bob"}"""))
+        assertEquals("Scout", from("""{"ownerUserId":"u-bob","name":"Scout"}""").agent!!.name)
+        assertEquals("", from("null", "null").authorUserId)
+    }
+
+    @Test fun aMessageKeepsAllItsFilesAndItsWholeTextButTheListOnlyItsStart() {
+        val files = (1..25).joinToString(",") { """{"digest":"d$it","name":"$it.pdf","mime":"application/pdf","size":9,"kind":"document","document":{}}""" }
+        val long = "word ".repeat(20_000)
+        val read = ChannelMessage.parse(json(message("m1", 1, long, extra = ""","attachments":[$files]""")))!!
+        assertEquals(25, read.attachments.size)
+        assertEquals(100_000, read.text.length)
+        assertEquals(2_000, read.forLastLine().text.length)
+    }
+
     @Test fun aReplyAndAForwardTakeEachOthersPlace() = opened { feed, source, _ ->
         feed.reply(feed.view.value.quoted("m42"))
         feed.until { it.replyToId == "m42" }

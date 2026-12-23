@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy (para %1$s)</string>
     <string name="messaging_forwarded_from">Encaminhada de %1$s</string>
     <string name="messaging_forwarded_from_in">Encaminhada de %1$s em #%2$s</string>
-    <string name="messaging_forward_to">Encaminhar para…</string>
+    <string name="messaging_forward_title">Encaminhar mensagem</string>
     <string name="messaging_forwarding_from">Encaminhando de %1$s</string>
     <string name="messaging_forward_cancel">Cancelar encaminhamento</string>
     <string name="messaging_forward_gone">A mensagem foi apagada.</string>
+    <string name="messaging_forward_unfinished">Essa mensagem ainda está sendo escrita. Tente de novo quando estiver pronta.</string>
 </resources>

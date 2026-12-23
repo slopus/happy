@@ -13,8 +13,9 @@
     <string name="messaging_agent_name">Happy（為 %1$s）</string>
     <string name="messaging_forwarded_from">轉寄自 %1$s</string>
     <string name="messaging_forwarded_from_in">轉寄自 #%2$s 中的 %1$s</string>
-    <string name="messaging_forward_to">轉寄到…</string>
+    <string name="messaging_forward_title">轉寄訊息</string>
     <string name="messaging_forwarding_from">正在轉寄 %1$s 的訊息</string>
     <string name="messaging_forward_cancel">取消轉寄</string>
     <string name="messaging_forward_gone">該訊息已被刪除。</string>
+    <string name="messaging_forward_unfinished">該訊息仍在產生中，請在完成後再試一次。</string>
 </resources>

@@ -115,6 +115,12 @@ internal class MessagingTextDrafts(
         changes.trySend(Unit)
     }
 
+    /** What waits to be forwarded to [id], once the disk was read; null for none. */
+    suspend fun forwardTo(id: String): PendingForward? {
+        loading.join()
+        return forwardState.value[id]
+    }
+
     /** What goes to channel [id] with its next message: [forward], or nothing with null. */
     @Synchronized
     fun forward(id: String, forward: PendingForward?) {

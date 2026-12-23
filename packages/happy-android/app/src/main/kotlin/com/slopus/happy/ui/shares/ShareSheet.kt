@@ -24,11 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -49,6 +51,8 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyShareRole
 import com.slopus.happy.agent.HappyUrls
+import com.slopus.happy.messaging.MessagingSource
+import com.slopus.happy.messaging.PendingForward
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Toast
@@ -63,12 +67,29 @@ import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.delay
 import com.slopus.happy.ui.theme.HappyTheme
 
+/** What choosing a chat in the share sheet does there; nothing is sent from the sheet. */
+@Immutable
+sealed interface ShareChoice {
+    /** Share: the link goes at the end of the chat's draft. */
+    data object AppendLink : ShareChoice
+
+    /** Forward: [forward] waits over the chat's composer, for its next send. */
+    data class Attach(val forward: PendingForward) : ShareChoice
+}
+
 /**
- * Something the share sheet shares: what [link] names on the open connection, under [title].
- * [role] says what an agent is (`?as=`).
+ * Something the share sheet shares: what [link] names on the open connection (null: it has none), under [title].
+ * [role] says what an agent is (`?as=`); [choice], what a chat chosen gets of it.
  */
 @Immutable
-data class Shareable(val link: HappyLink, val title: String, val role: HappyShareRole? = null)
+data class Shareable(val link: HappyLink?, val title: String, val role: HappyShareRole? = null, val choice: ShareChoice = ShareChoice.AppendLink) {
+    val forward: PendingForward? get() = (choice as? ShareChoice.Attach)?.forward
+
+    companion object {
+        /** The message [forward] holds, to forward; [linked], its own link is offered too. */
+        fun forward(forward: PendingForward, linked: Boolean): Shareable = Shareable(forward.source.link.takeIf { linked }, "", choice = ShareChoice.Attach(forward))
+    }
+}
 
 /**
  * The one share sheet of an account's stack ([LocalShareSheet]): every Share in the app opens it
@@ -78,7 +99,8 @@ data class Shareable(val link: HappyLink, val title: String, val role: HappyShar
  * chats under a search ([rememberShareChats], whichever Share opened it). The chat picked opens with
  * `[Title](link)` at the end of its draft ([sendLinkTo]). The link is [shareLink]: on a Happy Cloud
  * server its web app link, elsewhere link.happy.page; a settings page is its own
- * `happy://settings/<page>`.
+ * `happy://settings/<page>`. Forward opens the same sheet, titled "Forward message": what it does
+ * differently is its [ShareChoice] alone.
  */
 @Stable
 class ShareSheet internal constructor(
@@ -89,34 +111,67 @@ class ShareSheet internal constructor(
     private val fixedLink: ((Shareable) -> String?)? = null,
     internal val fixedChats: ChatPickerContent? = null,
     private val fixedPick: ((Shareable, ChatDestination) -> Unit)? = null,
+    /** In the saved state while a forward is up, where the message waits on disk ([MessagingSource.PICKING]): it comes back once the process does. */
+    private val forwarding: MutableState<String?> = mutableStateOf(null),
 ) {
     internal var shown by mutableStateOf<Shareable?>(null)
 
     fun open(shareable: Shareable) {
+        shareable.forward?.let { forward ->
+            session?.messaging?.drafts?.forward(MessagingSource.PICKING, forward)
+            forwarding.value = saved(linked = shareable.link != null)
+        }
         shown = shareable
     }
+
+    internal fun close() {
+        if (shown?.forward != null) {
+            session?.messaging?.drafts?.forward(MessagingSource.PICKING, null)
+            forwarding.value = null
+        }
+        shown = null
+    }
+
+    /** The forward that was up when the process went, up again. */
+    internal suspend fun restore() {
+        val was = forwarding.value ?: return
+        if (shown != null) return
+        val linked = listOf(true, false).firstOrNull { saved(it) == was }
+        val forward = if (linked == null) null else session?.messaging?.drafts?.forwardTo(MessagingSource.PICKING)
+        if (shown != null) return
+        if (forward == null || linked == null) forwarding.value = null else shown = Shareable.forward(forward, linked)
+    }
+
+    private fun saved(linked: Boolean) = "${connectionId.orEmpty()}|$linked"
 
     /** What leaves the app for [shareable]: its share link, or a settings page's own Happy link; null where there is none. */
     fun linkOf(shareable: Shareable): String? = fixedLink?.let { return it(shareable) } ?: graph?.let { Companion.linkOf(it, connectionId, shareable) }
 
     internal val session: AgentSession? get() = connectionId?.let { graph?.agentSessions?.session(it) }
 
-    /** Whether the sheet lists chats for [shareable]'s [link]: it has one, and a stack and a chat to put it in. */
-    internal fun sends(link: String?, session: AgentSession?): Boolean =
-        fixedChats != null || (link != null && nav != null && connectionId != null && session != null && canSendTo(session))
+    /** Whether the sheet lists chats for [shareable]: it has a [link], or is a message to forward, and there are a stack and a chat to put it in. */
+    internal fun sends(shareable: Shareable, link: String?, session: AgentSession?): Boolean = when {
+        shareable.forward == null && link == null -> false
+        fixedChats != null -> true
+        nav == null || connectionId == null || session == null -> false
+        else -> if (shareable.forward != null) session.messaging != null else canSendTo(session)
+    }
 
-    /** [shareable]'s [link] put at the end of [destination]'s draft, opened; null when done, else what to say. */
-    internal suspend fun send(context: android.content.Context, shareable: Shareable, link: String, session: AgentSession?, destination: ChatDestination): String? {
+    /** [destination] opened with [shareable]'s [link] at the end of its draft, or its message over its composer; null when done, else what to say. */
+    internal suspend fun send(context: android.content.Context, shareable: Shareable, link: String?, session: AgentSession?, destination: ChatDestination): String? {
         fixedPick?.let { pick -> pick(shareable, destination); return null }
         val nav = nav ?: return null
         val id = connectionId ?: return null
         session ?: return null
-        return sendLinkTo(context, session, nav, id, message(shareable.title, link), destination)
+        return when (val choice = shareable.choice) {
+            is ShareChoice.Attach -> forwardTo(session, nav, id, choice.forward, destination).let { null }
+            ShareChoice.AppendLink -> link?.let { sendLinkTo(context, session, nav, id, message(shareable.title, it), destination) }
+        }
     }
 
     companion object {
         fun linkOf(graph: AppGraph, connectionId: String?, shareable: Shareable): String? {
-            val link = shareable.link
+            val link = shareable.link ?: return null
             if (link is HappyLink.Settings) return runCatching { HappyUrls.format(link) }.getOrNull()
             return connectionId?.let { shareLink(graph, it, link, shareable.role?.takeIf { link is HappyLink.Reference && link.kind == com.slopus.happy.agent.HappyReferenceKind.Agent }) }
         }
@@ -154,7 +209,9 @@ val LocalShareSheet = staticCompositionLocalOf<ShareSheet?> { null }
 /** The stack's [ShareSheet] for [connectionId], whose chats open on [nav], and the sheet while it is up. */
 @Composable
 fun rememberShareSheet(graph: AppGraph, connectionId: String?, nav: NavHostController? = null): ShareSheet {
-    val sheet = remember(graph, connectionId, nav) { ShareSheet(graph, connectionId, nav) }
+    val forwarding = rememberSaveable { mutableStateOf<String?>(null) }
+    val sheet = remember(graph, connectionId, nav) { ShareSheet(graph, connectionId, nav, forwarding = forwarding) }
+    LaunchedEffect(sheet) { sheet.restore() }
     ShareSheetHost(sheet)
     return sheet
 }
@@ -170,7 +227,7 @@ object ShareSheetTags {
 @Composable
 fun ShareSheetHost(sheet: ShareSheet) {
     val shown = sheet.shown ?: return
-    ShareSheetModal(sheet, shown) { sheet.shown = null }
+    ShareSheetModal(sheet, shown, sheet::close)
 }
 
 /**
@@ -185,8 +242,8 @@ fun ShareSheetModal(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
     val colors = HappyTheme.colors
     val session = remember(shown) { sheet.session }
     val link = remember(shown) { sheet.linkOf(shown) }
-    val sends = remember(shown, link, session) { sheet.sends(link, session) }
-    val chats = sheet.fixedChats ?: session?.takeIf { sends }?.let { rememberShareChats(it) }
+    val sends = remember(shown, link, session) { sheet.sends(shown, link, session) }
+    val chats = sheet.fixedChats ?: session?.takeIf { sends }?.let { rememberShareChats(it, forwards = shown.forward != null) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val work = remember(scope) { PageWork(scope) }
@@ -203,7 +260,8 @@ fun ShareSheetModal(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
         Box(if (chats != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 Text(
-                    shown.title.lineSequence().firstOrNull()?.trim()?.ifEmpty { null }?.let { stringResource(R.string.share_sheet_title, it) }
+                    if (shown.forward != null) stringResource(R.string.messaging_forward_title)
+                    else shown.title.lineSequence().firstOrNull()?.trim()?.ifEmpty { null }?.let { stringResource(R.string.share_sheet_title, it) }
                         ?: stringResource(R.string.share_sheet_share),
                     style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold),
                     color = colors.text,
@@ -211,9 +269,9 @@ fun ShareSheetModal(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).testTag(ShareSheetTags.TITLE),
                 )
-                if (link == null) {
+                if (link == null && shown.forward == null) {
                     Text(stringResource(R.string.share_sheet_no_link), color = colors.textSecondary, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp))
-                } else {
+                } else if (link != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ShareAction(
                             if (copied) Ionicon.Checkmark else Ionicon.LinkOutline,
@@ -231,7 +289,7 @@ fun ShareSheetModal(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
                         }
                     }
                 }
-                if (chats != null && link != null) {
+                if (chats != null && sends) {
                     ChatPickerBody(
                         chats,
                         onPick = { destination ->

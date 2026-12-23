@@ -50,6 +50,9 @@ sealed interface Problem {
     /** The message forwarded here was deleted before it went. */
     data object ForwardGone : Problem
 
+    /** The message forwarded here is still being written: it can be sent again once it is done. */
+    data object ForwardUnfinished : Problem
+
     /** A sticker sent is no longer the person's to send, or gone (happy-cluster's docs/stickers.md §2, `400 sticker_not_found`). */
     data object StickerGone : Problem
 
