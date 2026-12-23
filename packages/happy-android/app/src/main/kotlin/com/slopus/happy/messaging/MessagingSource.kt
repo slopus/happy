@@ -521,8 +521,14 @@ class MessagingSource(
         composing.value = channelId
     }
 
+    /** The next message to [agentId] answers [message], over its composer. */
+    fun attachReply(agentId: String, message: com.slopus.happy.conversation.RepliedMessage) {
+        drafts.answer(agentDraft(agentId), message)
+        composing.value = agentDraft(agentId)
+    }
+
     companion object {
-        /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
+        /** The key an agent conversation's reply or forward waits under in [drafts], beside the channels' own IDs. */
         fun agentDraft(agentId: String) = "agent:$agentId"
 
         /** The key the message the share sheet is up to forward waits under in [drafts], so the sheet comes back with it when the process is gone meanwhile. */

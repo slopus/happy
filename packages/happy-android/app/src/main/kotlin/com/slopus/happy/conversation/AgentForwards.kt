@@ -32,7 +32,7 @@ object AgentForwards {
         if (message.role == "user" && (message.genUiAction != null || message.genUiForm != null || message.senderAgentId == agentId)) return false
         if (message.forwarded != null) return true
         val replies = repliesOnly(message, agentId, display)
-        return message.content.any { block ->
+        return message.content.drop(message.replyTo?.blocks ?: 0).any { block ->
             when (block) {
                 is Block.Text -> !replies && block.text.isNotBlank()
                 is Block.Image, is Block.ImageBlob, is Block.File -> !replies
@@ -47,23 +47,12 @@ object AgentForwards {
      * and a bot's or an automaton's name; [nameOf] a person's; [self] is the reader, whose message one without an author is.
      */
     fun of(message: Message, agentId: String, display: TranscriptDisplay, self: String?, nameOf: (userId: String) -> String, writer: (agentId: String) -> MessageAgent): PendingForward {
-        val by = message.senderAgentId ?: agentId.takeIf { message.role == "agent" }
-        val agent = by?.let(writer)?.copy(agentId = null)
-        val author = agent?.ownerUserId ?: message.userId ?: self.orEmpty()
-        val replies = repliesOnly(message, agentId, display)
+        val from = from(message, agentId, self, writer)
         val forwarded = message.forwarded
-        val lead = forwarded?.blocks?.coerceAtMost(message.content.size) ?: 0
-        val words = (if (replies) message.content.mapNotNull { (it as? Block.ToolCall)?.takeIf(::done)?.let(AutomatonTranscript::replyText) }
-            else message.content.drop(lead).filterIsInstance<Block.Text>().map { it.text.trim() }).filter { it.isNotEmpty() }.joinToString("\n\n")
-            .let { if (message.senderAgentId != null && message.senderAgentId != agentId) ConversationRowBuilder.inboundText(it, message.senderAgentId).trim() else it }
-        val files = ArrayList<MessagingFile>()
-        val embeds = ArrayList<MessageEmbed>()
-        for (block in message.content.drop(lead)) when {
-            block is Block.ToolCall -> if (shows(block, replies)) present(block, replies, files, embeds)
-            !replies -> file(block)?.let { files += it }
-        }
+        val lead = message.lead
+        val (words, files, embeds) = own(message, agentId, display)
         val passesOn = forwarded != null && words.isEmpty() && files.isEmpty()
-        val carried = message.content.take(lead).mapNotNull(::file)
+        val carried = if (forwarded == null) emptyList() else message.content.take(lead).mapNotNull(::file)
         val text = when {
             forwarded == null -> words
             passesOn -> forwarded.text
@@ -71,13 +60,59 @@ object AgentForwards {
         }
         return PendingForward(
             ChannelMessage(
-                message.id, "agent:$agentId", 0, author, text, createdAt = message.createdAt, attachments = files + carried, agent = agent,
+                message.id, "agent:$agentId", 0, from.authorUserId, text, createdAt = message.createdAt, attachments = files + carried, agent = from.agent,
                 embeds = (embeds + forwarded?.embeds.orEmpty()).lastOfEach(),
             ),
             // One that is itself a forward passes on the first original; with its sender's own words or files it is theirs, the original quoted.
-            if (passesOn) forwarded!!.from else ForwardedFrom(author, agent, message.createdAt),
+            if (passesOn) forwarded!!.from else from,
             ForwardSource.Agent(agentId, message.id),
         )
+    }
+
+    /** [message] as a reply to it quotes it: its sender's own words and files, else what it passes on. */
+    fun answered(message: Message, agentId: String, display: TranscriptDisplay, self: String?, writer: (agentId: String) -> MessageAgent): RepliedMessage {
+        val (words, files, embeds) = own(message, agentId, display)
+        val forwarded = message.forwarded?.takeIf { words.isEmpty() && files.isEmpty() && embeds.isEmpty() }
+        return RepliedMessage(
+            message.id, from(message, agentId, self, writer), RepliedMessage.kept(forwarded?.text ?: words),
+            (if (forwarded == null) files else message.content.take(message.lead).mapNotNull(::file)).map { it.block() },
+            (forwarded?.embeds ?: embeds).lastOfEach().map { embed ->
+                when (embed) {
+                    is MessageEmbed.Artifact -> RepliedMessage.Embed("artifact", embed.title)
+                    is MessageEmbed.Space -> RepliedMessage.Embed("space", embed.title)
+                    is MessageEmbed.GenUi -> RepliedMessage.Embed(RepliedMessage.CARD, embed.document["fallback"].str.orEmpty())
+                }
+            },
+        )
+    }
+
+    /** Whose [message] is, as [of] says it. */
+    private fun from(message: Message, agentId: String, self: String?, writer: (agentId: String) -> MessageAgent): ForwardedFrom {
+        val agent = (message.senderAgentId ?: agentId.takeIf { message.role == "agent" })?.let(writer)?.copy(agentId = null)
+        return ForwardedFrom(agent?.ownerUserId ?: message.userId ?: self.orEmpty(), agent, message.createdAt)
+    }
+
+    /** What [message]'s sender said and showed themselves: nothing they forwarded, and no framing. */
+    private fun own(message: Message, agentId: String, display: TranscriptDisplay): Triple<String, List<MessagingFile>, List<MessageEmbed>> {
+        val replies = repliesOnly(message, agentId, display)
+        val said = message.content.drop(message.lead)
+        val words = (if (replies) said.mapNotNull { (it as? Block.ToolCall)?.takeIf(::done)?.let(AutomatonTranscript::replyText) }
+            else said.filterIsInstance<Block.Text>().map { it.text.trim() }).filter { it.isNotEmpty() }.joinToString("\n\n")
+            .let { if (message.senderAgentId != null && message.senderAgentId != agentId) ConversationRowBuilder.inboundText(it, message.senderAgentId).trim() else it }
+        val files = ArrayList<MessagingFile>()
+        val embeds = ArrayList<MessageEmbed>()
+        for (block in said) when {
+            block is Block.ToolCall -> if (shows(block, replies)) present(block, replies, files, embeds)
+            !replies -> file(block)?.let { files += it }
+        }
+        return Triple(words, files, embeds)
+    }
+
+    /** How many of its first blocks are the server's framing of what it forwards or answers. */
+    private val Message.lead: Int get() = (forwarded?.blocks ?: replyTo?.blocks ?: 0).coerceAtMost(content.size)
+
+    private fun MessagingFile.block(): Block.File = mediaItem().let { item ->
+        Block.File(digest, name, mime, size, item.kind, item.width, item.height, item.thumbhash, animated = animated, sticker = sticker)
     }
 
     /** The original under its sender's own words, as the server writes it, in English everywhere: whose it is and how many of the last files are its, then every line quoted. */

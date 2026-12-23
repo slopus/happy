@@ -36,6 +36,8 @@ data class ConversationFeatures(
     val agentForwards: Boolean = false,
     /** `agentMessageForwards`: a message of an agent's conversation may be forwarded too (`forward: {agentId, messageId}`). */
     val agentMessageForwards: Boolean = false,
+    /** `agentReplies`: a message of an agent's conversation may answer another there (`replyToId` on its send). */
+    val agentReplies: Boolean = false,
     /** `stickers`: the composer's emoji and sticker panel, and stickers drawn as such (docs/stickers.md). */
     val stickers: Boolean = false,
     /** `happyLinkPreviews`: message pages carry Happy links' previews (`linkPreviews`, `kind: "happy"`), and `GET /v0/link-previews` answers one. */
@@ -49,7 +51,7 @@ data class ConversationFeatures(
                 flag("messageWindow"), flag("reactions"), flag("messagePins"), flag("typing"), flag("conversationReads"), flag("conversationMentions"),
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
-                agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
+                agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), agentReplies = flag("agentReplies"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
             )
         }
     }

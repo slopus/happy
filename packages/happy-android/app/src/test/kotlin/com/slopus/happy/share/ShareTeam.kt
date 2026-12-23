@@ -173,7 +173,7 @@ internal class ShareTeam : Transport {
         private const val NO_DRAFT = """{"value":null,"updatedAt":null}"""
         private const val HELLO = "event: hello\ndata: {\"cursor\":\"c0\",\"gap\":false,\"resumed\":true,\"daemonId\":\"d1\"}\n\n"
         private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"k3v9q2x7m4p8r1t6w5y0z2ab",
-            "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"agentMessageForwards":true,"messageWindow":true}}"""
+            "capabilities":{"channelReplies":true,"channelForwards":true,"agentForwards":true,"agentMessageForwards":true,"agentReplies":true,"messageWindow":true}}"""
         private const val MODE = """{"providerId":"codex","modelId":"openai/gpt-6.2-sol","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
         private const val CONFIG = """{"config":{"node":{"name":"Acme","avatar":null},
             "defaults":{"providerId":"codex","modelId":"openai/gpt-6.2-sol","permissionMode":"auto"},

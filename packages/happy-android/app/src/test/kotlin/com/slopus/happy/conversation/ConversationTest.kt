@@ -911,6 +911,99 @@ class ConversationTest {
         assertEquals("u-grace", failed.forwardedFrom!!.authorUserId)
     }
 
+    private val plan = RepliedMessage("m9", com.slopus.happy.messaging.ForwardedFrom("u-grace", com.slopus.happy.messaging.MessageAgent(null, "u-grace"), 5), "Shall I deploy?\nOn Monday?")
+
+    @Test fun `a reply goes with its words, quoted at once`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        agent.gate = CompletableDeferred()
+        assertFalse("it needs words of its own", chat.send(" ", replyTo = plan))
+        assertTrue(chat.submit("Yes", emptyList(), emptyList(), replyTo = plan))
+        runCurrent()
+        val row = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals("Shall I deploy?", row.reply!!.text)
+        assertEquals("m9", row.reply!!.messageId)
+        assertNotNull(row.replyFrom!!.agent)
+        agent.gate!!.complete(Unit)
+        advanceUntilIdle()
+        val body = agent.requests.single { it.second.endsWith("/send") }.third!!
+        assertEquals("m9", body["replyToId"]!!.jsonPrimitive.content)
+        assertEquals("Yes", body["text"]!!.jsonPrimitive.content)
+        assertNull(body["forward"])
+    }
+
+    @Test fun `a reply whose original is gone stays unsent, and goes again without it`() = runTest {
+        for ((code, problem) in mapOf("reply_deleted" to Problem.ReplyGone, "service_message" to Problem.ReplyRefused, "empty" to Problem.ReplyRefused)) {
+            val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"No.","code":"$code"}""" }
+            val chat = conversation(agent)
+            advanceUntilIdle()
+            chat.send("Yes", replyTo = plan)
+            advanceUntilIdle()
+            val failed = chat.state.value.rows.first() as ConversationRow.User
+            assertEquals(Delivery.Failed(problem), failed.delivery)
+            assertEquals(problem, chat.state.value.alert)
+            assertEquals("Yes", failed.text)
+            assertNull(failed.reply)
+            agent.sendStatus = 202
+            chat.retrySend(failed.messageId)
+            advanceUntilIdle()
+            assertNull(agent.requests.last { it.second.endsWith("/send") }.third!!["replyToId"])
+        }
+    }
+
+    @Test fun `one still being written keeps the reply to send again`() = runTest {
+        val agent = FakeAgent().apply { sendStatus = 409; sendRefusal = """{"error":"Wait.","code":"unfinished"}""" }
+        val chat = conversation(agent)
+        advanceUntilIdle()
+        chat.send("Yes", replyTo = plan)
+        advanceUntilIdle()
+        val failed = chat.state.value.rows.first() as ConversationRow.User
+        assertEquals(Delivery.Failed(Problem.ForwardUnfinished), failed.delivery)
+        assertNotNull(failed.reply)
+    }
+
+    @Test fun `a sent reply quotes its metadata, never the server's framing`() {
+        val hex = "ab".repeat(32)
+        fun row(replyTo: String): ConversationRow.User {
+            val read = Message.decode(Json.parseToJsonElement("""{"id":"m1","role":"user","createdAt":9,"status":"accepted","delivery":"steer","mode":null,"runId":null,
+                "content":[{"type":"text","text":"[In reply to]"},{"type":"text","text":"Yes"}],"metadata":{"userId":"u-me","quotedBlocks":1,"replyTo":$replyTo}}"""), "x")
+            assertNull(read.undisplayable)
+            assertEquals("Yes", read.text)
+            val kept = Message.parse(KeptConversation.messageJson(read))!!
+            assertEquals(read.replyTo, kept.replyTo)
+            return ConversationRowBuilder.build(kept, "a1", null, streaming = false).single() as ConversationRow.User
+        }
+        fun to(more: String, text: String = "") = """{"messageId":"m9","from":{"authorUserId":"u-grace","agent":{"agentId":"a1","ownerUserId":"u-grace","name":"Deploy bot"},"createdAt":5},"text":"$text","blocks":1$more}"""
+        val words = row(to(""","truncated":true""", "Shall I deploy on Monday?"))
+        assertEquals("Yes", words.text)
+        assertEquals("Shall I deploy on Monday?", words.reply!!.text)
+        assertEquals("Deploy bot", words.reply!!.named(words.replyFrom!!) { "Someone" }.author)
+        assertEquals("plan.pdf", row(to(""","attachments":[{"type":"file","attachment":"$hex","name":"plan.pdf","mimeType":"application/pdf","size":1234,"kind":"document"}]""")).reply!!.text)
+        val picture = row(to(""","attachments":[{"type":"file","attachment":"$hex","name":"a.png","mimeType":"image/png","size":1234,"kind":"image","width":4,"height":3}]""")).reply!!
+        assertEquals(ConversationRow.QuoteKind.Photo, picture.kind)
+        assertEquals("/v0/agents/a1/attachments/$hex", ConversationApi.mediaPath("a1", picture.media!!))
+        assertEquals("a card by what it says", "Sales are up 5%", row(to(""","embeds":[{"type":"genui","text":"Sales are up 5%"}]""")).reply!!.text)
+        assertEquals("Q3 report", row(to(""","embeds":[{"type":"artifact","artifactId":"x","version":3,"title":"Q3 report","artifactKind":"markdown"}]""")).reply!!.text)
+    }
+
+    @Test fun `a message can be answered while a tool it called runs, and forwarded only after`() = runTest {
+        fun page(content: String, status: String) = """{"runs":[{"id":"r1","status":"$status","startedAt":1,"endedAt":${if (status == "running") "null" else "9"},"reason":null,"messages":[
+            {"id":"u1","role":"user","createdAt":1,"status":"accepted","delivery":"steer","mode":null,"runId":"r1","metadata":{},"content":[{"type":"text","text":"Go"}]},
+            {"id":"m2","role":"agent","createdAt":2,"runId":"r1","metadata":{},"content":[$content]}]}],"hasMore":false}"""
+        val words = """{"type":"text","text":"Checking."}"""
+        val call = """{"type":"tool_call","id":"c1","name":"bash","arguments":{},"status":"running"}"""
+        suspend fun state(content: String, status: String = "running"): ConversationState {
+            val chat = conversation(FakeAgent().apply { page = page(content, status) })
+            advanceUntilIdle()
+            return chat.state.value
+        }
+        state(words).let { assertEquals("still being written", setOf("u1") to setOf("u1"), it.answerable to it.forwardable) }
+        state("$words,$call").let { assertEquals(setOf("u1", "m2") to setOf("u1"), it.answerable to it.forwardable) }
+        assertEquals("nothing to see", setOf("u1"), state(call).answerable)
+        state(words, "completed").let { assertEquals(setOf("u1", "m2") to setOf("u1", "m2"), it.answerable to it.forwardable) }
+    }
+
     @Test fun `a sent forward shows its cards, their pictures the conversation's own attachments`() {
         val hex = "ab".repeat(32)
         fun row(own: String): ConversationRow.User {

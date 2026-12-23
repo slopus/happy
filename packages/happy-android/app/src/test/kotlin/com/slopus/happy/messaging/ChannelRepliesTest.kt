@@ -223,6 +223,26 @@ class ChannelRepliesTest {
         scope.cancel()
     }
 
+    @Test fun anAgentsReplyIsKeptWholeAndTakesAForwardsPlace() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val saved = kotlinx.coroutines.channels.Channel<JsonObject>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val answer = com.slopus.happy.conversation.RepliedMessage("m1", ForwardedFrom("ann", null, 3), "Ship it?")
+        val key = MessagingSource.agentDraft("a1")
+        val drafts = MessagingTextDrafts(scope, { null }) { saved.send(it); true }
+        drafts.answer(key, answer)
+        var kept = saved.receive()
+        while (kept[key] == null) kept = saved.receive()
+        val again = MessagingTextDrafts(scope, { kept }, { true })
+        withTimeout(5_000) { again.answers.first { it.isNotEmpty() } }
+        assertEquals(answer, again.answers.value[key])
+        val forward = PendingForward(ChannelMessage("m2", "c", 1, "ann", "Hi"), ForwardedFrom("ann"))
+        again.forward(key, forward)
+        assertEquals(emptyMap<String, Any>(), again.answers.value)
+        again.answer(key, answer)
+        assertEquals(emptyMap<String, Any>(), again.forwards.value)
+        scope.cancel()
+    }
+
     @Test fun aSentLinkGoesAtTheEndOfTheDraft() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val drafts = MessagingTextDrafts(scope, { json("""{"a":{"text":"Two things:\nfirst","replyToId":"m1"}}""") }) { true }

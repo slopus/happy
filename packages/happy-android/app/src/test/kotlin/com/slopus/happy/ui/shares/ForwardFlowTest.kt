@@ -41,6 +41,7 @@ import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
+import com.slopus.happy.ui.conversation.MessageEmbedTags
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.messaging.ChannelRoute
 import com.slopus.happy.ui.messaging.ChannelTags
@@ -57,7 +58,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Any message of a task's chat forwarded, through the whole app: its menu, the share sheet, the chat chosen, and the send. */
+/** Any message of a task's chat forwarded or answered, through the whole app: its menu, the share sheet and the chat chosen, the bar, and the send. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -212,6 +213,48 @@ class ForwardFlowTest {
         waitFor("said") { shows("The message was deleted.") }
         assertFalse(exists(ChannelTags.FORWARDING))
         assertEquals("the comment was sent on its own", "See this", team.messages["general"]!!.last().text)
+    }
+
+    private fun answer(dark: Boolean) {
+        open()
+        hold("Three things")
+        shot("agent-reply-menu", dark)
+        tap(ConversationScreenTags.MENU_REPLY)
+        waitFor("the bar") { exists(ChannelTags.REPLYING) && shows("Replying to Happy") }
+        restoring.emulateSavedInstanceStateRestore()
+        waitFor("kept with the draft") { exists(ChannelTags.REPLYING) }
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("I'll take the screenshots")
+        shot("agent-reply-bar", dark)
+        tap(ConversationComposerTags.PRIMARY)
+        waitFor("sent") { team.posted.isNotEmpty() }
+        val (to, body) = team.posted.single()
+        assertEquals("launch", to)
+        assertEquals("\"a1\"", body["replyToId"].toString())
+        assertFalse("forward" in body)
+        waitFor("quoted, the bar gone") { exists(MessageEmbedTags.REPLY) && !exists(ChannelTags.REPLYING) }
+        shot("agent-reply-sent", dark)
+        tap(MessageEmbedTags.REPLY)
+        rule.waitForIdle()
+        assertTrue("its original is there", shows(ANSWER))
+    }
+
+    @Test fun anAgentsAnswerIsAnswered() = answer(false)
+    @Test @Config(qualifiers = "+night") fun andAnsweredInDark() = answer(true)
+
+    @Test
+    fun aReplyAndAForwardTakeEachOthersPlace() {
+        open()
+        hold("What is left")
+        tap(ConversationScreenTags.MENU_REPLY)
+        waitFor("the bar") { exists(ChannelTags.REPLYING) && shows("Replying to Sam Reed") }
+        forward("Three things")
+        tap(ChatPickerTags.chat(launch))
+        waitFor("the forward alone") { exists(ChannelTags.FORWARDING) && !exists(ChannelTags.REPLYING) }
+        hold("What is left")
+        tap(ConversationScreenTags.MENU_REPLY)
+        waitFor("the reply alone") { exists(ChannelTags.REPLYING) && !exists(ChannelTags.FORWARDING) }
+        tap(ChannelTags.REPLY_CANCEL)
+        waitFor("closed") { !exists(ChannelTags.REPLYING) }
     }
 
     private companion object {

@@ -267,7 +267,7 @@ class StickerLayoutTest {
         assertEquals("a reply can be a sticker", listOf("s-wand"), sent)
     }
 
-    private fun chat(on: Boolean = true, forwarding: com.slopus.happy.ui.conversation.ForwardingShown? = null, check: () -> Unit) {
+    private fun chat(on: Boolean = true, forwarding: com.slopus.happy.ui.conversation.AttachedShown? = null, check: () -> Unit) {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
         try {
             val conversation = com.slopus.happy.conversation.Conversation(

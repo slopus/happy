@@ -11,6 +11,7 @@ import com.slopus.happy.agent.TaskAccess
 import com.slopus.happy.agent.botName
 import com.slopus.happy.agent.string
 import com.slopus.happy.conversation.Conversation
+import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.messaging.MessageAgent
 import com.slopus.happy.ui.chat.CopyMenuAction
 import com.slopus.happy.ui.components.Ionicon
@@ -33,6 +34,29 @@ internal fun AgentSession.writer(agentId: String): MessageAgent {
     return MessageAgent(null, owner, name)
 }
 
+/** Whether [messageId] is in what [set] says of [conversation]; only its own answer, so a row is not drawn again for every change of the conversation. */
+@Composable
+private fun offers(conversation: Conversation, messageId: String, set: (ConversationState) -> Set<String>): Boolean {
+    val offered by remember(conversation, messageId) { conversation.state.map { messageId in set(it) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(messageId in set(conversation.state.value))
+    return offered
+}
+
+/**
+ * "Reply" for a message of [conversation], by its ID: the next message sent there answers it, its
+ * bar over the composer. Null for one that can't be answered ([ConversationState.answerable]),
+ * where the reader can't write ([writes]), and where the server takes no replies there
+ * (`capabilities.agentReplies`).
+ */
+@Composable
+internal fun replyMessageAction(session: AgentSession, conversation: Conversation, messageId: String, writes: Boolean, scope: CoroutineScope): CopyMenuAction? {
+    val messaging = session.messaging
+    if (!writes || messaging == null || !LocalConversationFeatures.current.agentReplies || !offers(conversation, messageId) { it.answerable }) return null
+    return CopyMenuAction(stringResource(R.string.messaging_reply), Ionicon.ArrowUndoOutline, ConversationScreenTags.MENU_REPLY) {
+        scope.launch { conversation.answered(messageId, session::writer)?.let { messaging.attachReply(conversation.agentId, it) } }
+    }
+}
+
 /**
  * "Forward" for a message of [conversation], by its ID: the share sheet, whose chat chosen opens
  * with the message over its composer. Null for one that can't be forwarded
@@ -44,10 +68,7 @@ internal fun forwardMessageAction(session: AgentSession, conversation: Conversat
     val features = LocalConversationFeatures.current
     val sheet = LocalShareSheet.current
     if (!features.agentMessageForwards || sheet == null || session.messaging == null) return null
-    // Only its own answer: a row is not drawn again for every change of the conversation.
-    val offered by remember(conversation, messageId) { conversation.state.map { messageId in it.forwardable }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(messageId in conversation.state.value.forwardable)
-    if (!offered) return null
+    if (!offers(conversation, messageId) { it.forwardable }) return null
     return CopyMenuAction(stringResource(R.string.messaging_forward), Ionicon.ArrowRedoOutline, ConversationScreenTags.MENU_FORWARD) {
         scope.launch {
             conversation.forward(messageId, nameOf, session::writer)?.let { sheet.open(Shareable.forward(it, linked = features.messageWindow)) }

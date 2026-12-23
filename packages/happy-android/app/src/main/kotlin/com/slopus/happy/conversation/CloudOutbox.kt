@@ -39,6 +39,8 @@ internal data class CloudSend(
     val failed: Boolean = false,
     /** The channel message that goes with it ([com.slopus.happy.messaging.PendingForward]), as the phone keeps one. */
     val forward: JsonObject? = null,
+    /** The message of its conversation it answers ([RepliedMessage]), as the phone keeps one. */
+    val replyTo: JsonObject? = null,
     /** To an automaton, which needs no [mode]: known when it was written, whatever the app knows when it goes. */
     val automaton: Boolean = false,
     /** It is this sticker, as it was when picked: sent by its ID, drawn from the rest until the server's copy comes. */
