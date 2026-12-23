@@ -3178,9 +3178,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if case .collaborator(let other, _) = item.role { speaker = other } else { speaker = agent }
         let home = session.home
         let row = home.allRows.first { $0.agentId == speaker }
-        let bot = row.flatMap { $0.targetKind == "bot" && !$0.isHappy && $0.titled ? $0.label : nil }
-        let name = home.automata[speaker]?.name ?? home.automataListed?.first { $0.agentId == speaker }?.name ?? bot
-        guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId, agentName: name) else { return nil }
+        // Do not reveal a private conversation's name. The server resolves
+        // names for bots whose audience is not present in this snapshot.
+        let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
+        let name = automation?.audience == nil ? automation?.name : nil
+        guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId,
+                                           agentName: name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
         return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
             guard let self else { return }
             let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
