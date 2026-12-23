@@ -54,7 +54,7 @@ object ComposerPanelSpec {
     val clear = 150.dp
     /** How long a keyboard asked for, or away, has before the panel goes without it: nothing moves meanwhile, so a slow phone's has time. */
     const val KEYBOARD_MS = 2_500L
-    /** That with a hardware keyboard, which most often brings none. */
+    /** That with a hardware keyboard, once none came: it is likely to be typed on alone. */
     const val HARDWARE_MS = 600L
     /** How long the keyboard stays put before what was asked of it a moment ago is over: taps on the smiley outrun it. */
     const val QUIET_MS = 500L
@@ -188,7 +188,10 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
 
         /** The keyboard is up and still, and nothing asked of it before takes it away. */
         suspend fun comes(): Boolean {
-            if (!until(if (hardware) ComposerPanelSpec.HARDWARE_MS else ComposerPanelSpec.KEYBOARD_MS) { keyboard.typingTo > 0 || keyboard.floating }) return false
+            if (!until(if (hardware && keyboard.absent) ComposerPanelSpec.HARDWARE_MS else ComposerPanelSpec.KEYBOARD_MS) { keyboard.typingTo > 0 || keyboard.floating }) {
+                keyboard.absent = hardware
+                return false
+            }
             while (true) {
                 if (keyboard.floating) return false
                 snapshotFlow { keyboard.typingRests || keyboard.typingTo == 0 }.first { it }
@@ -198,6 +201,7 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
         }
 
         if (panel.open) {
+            keyboard.learnHeight()
             val height = height()
             if (!panel.searching && (keyboard.typingTo > 0 || keyboard.typing > 0 || keyboard.floating || panel.unanswered)) {
                 keyboard.toPanel(height)

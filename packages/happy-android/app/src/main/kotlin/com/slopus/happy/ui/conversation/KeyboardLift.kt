@@ -99,6 +99,16 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     /** The hinge is half open. */
     internal val bent: Boolean get() = motion.bent
 
+    /** It is as tall as it will be, where it is up and still: the panel about to take its place needn't wait to know ([KeyboardMotion.RESTS_MS]). */
+    internal fun learnHeight() {
+        if (typingRests) motion.learn()
+    }
+
+    /** With a hardware keyboard attached, the last time this one was asked for it never came. */
+    internal var absent: Boolean
+        get() = motion.absent
+        set(value) { motion.absent = value }
+
     /** It is up and still. */
     internal val typingRests: Boolean get() = motion.to > 0 && motion.now == motion.to && motion.rest == motion.to
 
@@ -239,6 +249,9 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     var floating by androidx.compose.runtime.mutableStateOf(false)
         private set
 
+    /** Asked for, it didn't come; until one does. */
+    var absent = false
+
     /** The hinge is half open ([rememberKeyboardLift] watches it). */
     var bent by androidx.compose.runtime.mutableStateOf(false)
 
@@ -287,6 +300,7 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
             val height = above(seen)
             applied(height)
             floating = height == 0 && seen.isVisible(WindowInsetsCompat.Type.ime())
+            if (height > 0 || floating) absent = false
             view.onApplyWindowInsets(insets)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) host.setWindowInsetsAnimationCallback(Follow())
@@ -297,6 +311,8 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
         host.setOnApplyWindowInsetsListener(null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) host.setWindowInsetsAnimationCallback(null)
         settle(applied)
+        // Nothing tells of its going from here on.
+        host.removeCallbacks(learning)
     }
 
     /**
@@ -320,6 +336,7 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 
     private fun begin() {
+        host?.removeCallbacks(learning)
         fallback?.cancel()
         fallback = null
         animating = true
@@ -370,10 +387,24 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
         fromState = height
         toState = height
         if (send) {
-            // Come to rest there: the panel in its place is as tall, on this shape of window.
-            if (height > 0) shape()?.let { heights?.learn(it, height / host!!.resources.displayMetrics.density) }
+            host?.removeCallbacks(learning)
+            restingOn = shape()
+            if (height > 0) host?.postDelayed(learning, RESTS_MS)
             send()
         }
+    }
+
+    /** The shape of window it came to rest on. */
+    private var restingOn: com.slopus.happy.stickers.KeyboardHeights.Shape? = null
+    private val learning = Runnable { learn() }
+
+    /** The panel in its place is as tall as it is now, on this shape of window. */
+    fun learn() {
+        val host = host ?: return
+        host.removeCallbacks(learning)
+        val shape = shape() ?: return
+        if (animating || nowState <= 0 || shape != restingOn) return
+        heights?.learn(shape, nowState / host.resources.displayMetrics.density)
     }
 
     private fun orientation(): Int = if (host?.resources?.configuration?.orientation == Configuration.ORIENTATION_LANDSCAPE) 1 else 0
@@ -401,6 +432,12 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
     }
 
     companion object {
+        /**
+         * How long it stands still to have come to rest: one that closes in jumps, with no motion told
+         * (a key pressed on a hardware keyboard), stands at each for a moment.
+         */
+        const val RESTS_MS = 500L
+
         /** The tallest resting keyboard seen, upright and on its side, for the whole process: a new window starts with it. */
         private val tallest = IntArray(2)
 

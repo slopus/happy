@@ -4861,7 +4861,9 @@ tools, and the switches the owners' tools, so there is no control for any of the
   phone; never `reserve`, the tallest), so swapping them moves nothing. Where the
   coming keyboard is of another height, the composer goes there along the
   keyboard's own motion (`toPanel`, `toKeyboard`) and is held until that begins:
-  no timer moves it. The last tap on the smiley decides (`unanswered`).
+  no timer moves it. A height counts once the keyboard stood there for 0.5 s
+  (`KeyboardMotion.RESTS_MS`): beside a hardware one it closes in jumps, untold.
+  The last tap on the smiley decides (`unanswered`).
   `PanelSwapTest` drives it frame by frame with a keyboard that answers late.
   It opens on Stickers until a tab is chosen; what a waiting forward shows is no
   choice. The smiley stays right after [+], still while the card grows

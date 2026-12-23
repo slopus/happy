@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.stickers
 
+import android.content.res.Configuration
 import android.graphics.Insets
 import android.view.View
 import android.view.WindowInsets
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.conversation.KeyboardLift
+import com.slopus.happy.ui.conversation.KeyboardMotion
 import com.slopus.happy.ui.conversation.rememberKeyboardLift
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -111,13 +114,18 @@ class PanelSwapTest {
 
     private val ime = Ime()
 
-    private fun show() {
+    private fun show(hardware: Boolean = false) {
         rule.setHappyContent {
             val soft = object : SoftwareKeyboardController {
                 override fun show() = ime.ask(true)
                 override fun hide() = ime.ask(false)
             }
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides soft) {
+            val configuration = Configuration(LocalConfiguration.current)
+            if (hardware) {
+                configuration.keyboard = Configuration.KEYBOARD_QWERTY
+                configuration.hardKeyboardHidden = Configuration.HARDKEYBOARDHIDDEN_NO
+            }
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides soft, LocalConfiguration provides configuration) {
                 view = LocalView.current
                 lift = rememberKeyboardLift()
                 panel = rememberComposerPanel(lift)
@@ -148,6 +156,8 @@ class PanelSwapTest {
                 Snapshot.sendApplyNotifications()
             }
             rule.mainClock.advanceTimeByFrame()
+            // The phone's own clock goes with the frames.
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
             places += lift.now
             assertTrue("drawn at ${lift.now}, under its layout at ${lift.rest}", lift.now >= lift.rest)
         }
@@ -255,6 +265,58 @@ class PanelSwapTest {
         assertEquals(0, places.last())
         assertTrue(places.steps().all { it <= 0 })
         assertFalse(panel.open)
+    }
+
+    /** A keyboard closing in jumps, as a hardware key has it, was at rest at none of them. */
+    @Test fun aHeightPassedOnTheWayDownIsNotLearned() {
+        show()
+        typing(780)
+        rule.runOnUiThread { ime.grow(439) }
+        frames(8)
+        rule.runOnUiThread { ime.grow(0) }
+        frames(8)
+        assertEquals(780, places("after a close in jumps") { panel.open() }.last())
+    }
+
+    /** One that stays there was, and is known without the panel having asked. */
+    @Test fun aHeightItStaysAtIsLearned() {
+        show()
+        typing(780)
+        rule.runOnUiThread { ime.grow(660) }
+        frames((KeyboardMotion.RESTS_MS / 16).toInt() + 4)
+        rule.runOnUiThread { ime.grow(0) }
+        frames(8)
+        assertEquals(660, places("after it stood at 660") { panel.open() }.last())
+    }
+
+    /** A software keyboard beside a hardware one may be as slow as any. */
+    @Test fun withAHardwareKeyboardASlowOneIsAwaitedToo() {
+        show(hardware = true)
+        typing(780)
+        frames { panel.open() }
+        ime.latency = 90
+        still(places("hardware attached, slow keyboard", 200) { panel.type() })
+        assertEquals(780, lift.typingTo)
+    }
+
+    /** Once none came, the next wait is short; one coming ends that. */
+    @Test fun withAHardwareKeyboardAloneOnlyTheFirstWaitIsLong() {
+        show(hardware = true)
+        ime.absent = true
+        fun left(): Int {
+            frames { panel.open() }
+            val steps = places("hardware alone", 260) { panel.type() }.steps()
+            assertFalse(panel.open)
+            return steps.indexOfFirst { it != 0 }
+        }
+        val first = left()
+        val next = left()
+        assertTrue("first after $first frames, then $next", first > 140 && next in 30..45)
+        ime.absent = false
+        frames { ime.ask(true) }
+        frames { panel.open() }
+        ime.latency = 90
+        still(places("it came again", 200) { panel.type() })
     }
 
     @Test fun backClosesItWhereTheKeyboardWas() {
