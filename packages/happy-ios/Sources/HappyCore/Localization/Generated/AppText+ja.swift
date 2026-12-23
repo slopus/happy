@@ -6475,7 +6475,7 @@ extension JapaneseText {
     public var native_pipelines_startedByAgent: String { "エージェントによる" }
     public var native_entityIcons_change: String { "アイコンを変更…" }
     public var native_entityIcons_remove: String { "アイコンを削除" }
-    public var native_entityIcons_edit: String { "名前とアイコンを編集…" }
+    public var native_entityIcons_edit: String { "編集" }
     public func native_entityIcons_failed(name: String) -> String {
         "「\(name)」のアイコンを変更できませんでした。"
     }

@@ -46,7 +46,13 @@ final class EntityIconActions {
         session.snapshot.references.servesEntityIcons
     }
 
-    /// A held row's one item, the same for every kind: Edit name and icon….
+    /// Whether bots wear icons and a Space is renamed
+    /// (`capabilities.entityPictures`).
+    static func pictures(_ session: Session) -> Bool {
+        session.snapshot.references.servesEntityPictures
+    }
+
+    /// A held row's one item, the same for every kind: Edit.
     func menuItems(_ subject: Subject) -> [MenuItem] {
         [MenuItem(title: Strings.EntityIcons.edit, icon: "create-outline") { [weak self] in self?.choose(subject) }]
     }
@@ -120,8 +126,10 @@ final class EntityIconActions {
                     if !channel.isEmpty { _ = try await session.engine.messaging.update(id, .init(name: channel)) }
                 case .bot(let id):
                     try await saveBot(id) { $0.name = name }
-                case .space:
-                    break
+                case .space(let id):
+                    guard let version = subject.version else { break }
+                    try await session.client.renameSpace(id, version: version, title: name)
+                    changed?(subject.target)
                 }
             } catch {
                 Alerts.show(Strings.EntityIcons.renameFailed(Self.shown(subject)), Store.describe(error), on: host)
@@ -139,8 +147,12 @@ final class EntityIconActions {
     private func apply(_ subject: Subject, jpeg: Data? = nil, icon: EntityIcon? = nil, retint: String? = nil, on host: UIViewController) async -> Bool {
         if case .bot(let id) = subject.target {
             do {
-                try await saveBot(id) { edit in
-                    if let jpeg { edit.photo = jpeg } else { edit.removesPhoto = true }
+                if icon != nil || retint != nil {
+                    try await setBotIcon(id, icon: icon, retint: retint)
+                } else {
+                    try await saveBot(id) { edit in
+                        if let jpeg { edit.photo = jpeg } else { edit.removesPhoto = true }
+                    }
                 }
                 changed?(subject.target)
                 return true
@@ -172,6 +184,14 @@ final class EntityIconActions {
         change(&edit)
         guard edit.isDirty else { return }
         _ = try await edit.save(with: session.client)
+    }
+
+    /// A bot's icon or re-tint over its version as the server has it now,
+    /// once more over a newer one on a race.
+    private func setBotIcon(_ id: String, icon: EntityIcon?, retint: String?) async throws {
+        let client = session.client
+        if try await client.setBotIcon(id, version: client.bot(id).version ?? "", icon: icon, retint: retint) != nil { return }
+        guard try await client.setBotIcon(id, version: client.bot(id).version ?? "", icon: icon, retint: retint) != nil else { throw AgentClientError.status(409, code: "version_conflict", message: nil) }
     }
 
     /// Its name as an alert says it: a channel's with its hash.

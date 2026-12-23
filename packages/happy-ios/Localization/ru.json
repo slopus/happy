@@ -4572,7 +4572,7 @@
   "native.pipelines.startedByAgent": "агентом",
   "native.entityIcons.change": "Изменить значок…",
   "native.entityIcons.remove": "Удалить значок",
-  "native.entityIcons.edit": "Изменить название и значок…",
+  "native.entityIcons.edit": "Изменить",
   "native.entityIcons.failed": "Не удалось изменить значок «${name}».",
   "native.entityIcons.failedUnnamed": "Не удалось изменить значок.",
   "native.entityIcons.title": "Значок",

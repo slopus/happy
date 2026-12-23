@@ -1262,9 +1262,13 @@ final class HomeViewController: UIViewController {
     private func iconMenu(_ row: Row) -> [[MenuItem]] {
         guard let entityIcons, let session, let id = row.targetId else { return [] }
         if row.targetKind == "bot", row.editable || row.canRename {
-            // A bot's picture is its own icon: Remove Icon takes it away.
-            let pictured = if case .image = row.mark { true } else { false }
-            return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark, icon: nil, removable: pictured))]
+            // A bot's picture or icon is its own: Remove Icon takes it away.
+            let worn = switch row.mark { case .image, .icon: true; default: false }
+            let pictures = EntityIconActions.pictures(session)
+            return [entityIcons.menuItems(.init(target: .bot(id), name: row.label, renamable: true, mark: row.mark,
+                                                icon: pictures ? row.builtInIcon : nil, removable: worn,
+                                                customColor: pictures ? row.customIconColor : nil,
+                                                icons: pictures && EntityIconActions.icons(session)))]
         }
         guard EntityIconActions.offered(session) else { return [] }
         let icons = EntityIconActions.icons(session)

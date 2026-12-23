@@ -4516,7 +4516,7 @@
   "native.pipelines.startedByAgent": "por un agente",
   "native.entityIcons.change": "Cambiar icono…",
   "native.entityIcons.remove": "Quitar icono",
-  "native.entityIcons.edit": "Editar nombre e icono…",
+  "native.entityIcons.edit": "Editar",
   "native.entityIcons.failed": "No se pudo cambiar el icono de “${name}”.",
   "native.entityIcons.failedUnnamed": "No se pudo cambiar el icono.",
   "native.entityIcons.title": "Icono",

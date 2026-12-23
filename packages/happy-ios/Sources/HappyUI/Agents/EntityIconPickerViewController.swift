@@ -16,7 +16,8 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         var target: EntityIconTarget
         /// Its name as the person reads it, and as the field edits it.
         var name: String
-        /// Whether the field renames it; a Space's has no rename here.
+        /// Whether the field renames it: a Space's where the server renames
+        /// Spaces (`capabilities.entityPictures`).
         var renamable: Bool
         /// What it wears now, drawn until another is picked.
         var mark: Row.Mark?
@@ -28,8 +29,11 @@ final class EntityIconPickerViewController: UIViewController, UITextFieldDelegat
         /// the start, and a colour chosen re-tints it.
         var customColor: String? = nil
         /// Whether the server has icons for it: its grid and colours. A
-        /// bot's are pictures alone until the server has icons for bots.
+        /// bot's take them where the server has icons for bots
+        /// (`capabilities.entityPictures`).
         var icons = false
+        /// A Space's version, which its rename names (`If-Match`).
+        var version: String? = nil
     }
 
     /// What Done asks for: a new name, and a catalog icon or the custom

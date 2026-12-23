@@ -346,7 +346,10 @@ public enum SidebarRows {
     /// picture where its computer serves none, else the placeholder its ID picks.
     static func ownerMark(kind: String, _ owner: DesktopSnapshot.Owner, profile: DesktopSnapshot.Profile?, users: [String: TeamUser]) -> Row.Mark {
         if kind == "bot", let avatar = owner.avatar {
-            return .image(path: "/v0/bots/\(AgentClient.escape(owner.id))/avatar", thumbhash: avatar.thumbhash)
+            let path = EntityIconTarget.bot(owner.id).path
+            // An icon on its tinted tile; any other picture, an older one's too, as a picture.
+            if avatar.iconColor != nil, let icon = AgentWire.Avatar.icon(avatar, path: path) { return icon }
+            return .image(path: path, thumbhash: avatar.thumbhash)
         }
         if kind == "task", let icon = AgentWire.Avatar.icon(owner.avatar, path: EntityIconTarget.task(owner.id).path) { return icon }
         if kind == "task", let author = authorMark(owner, profile: profile, users: users) { return author }

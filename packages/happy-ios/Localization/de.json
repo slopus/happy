@@ -4407,7 +4407,7 @@
   "native.pipelines.startedByAgent": "von einem Agenten",
   "native.entityIcons.change": "Symbol ändern…",
   "native.entityIcons.remove": "Symbol entfernen",
-  "native.entityIcons.edit": "Name und Symbol bearbeiten…",
+  "native.entityIcons.edit": "Bearbeiten",
   "native.entityIcons.failed": "Das Symbol von „${name}“ konnte nicht geändert werden.",
   "native.entityIcons.failedUnnamed": "Das Symbol konnte nicht geändert werden.",
   "native.entityIcons.title": "Symbol",

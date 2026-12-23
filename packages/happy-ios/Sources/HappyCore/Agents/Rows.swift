@@ -470,6 +470,9 @@ public enum Rows {
     /// its glyph.
     static func mark(_ space: AgentWire.Space, places: Places) -> Row.Mark {
         if places.isHappy(space), places.bot(space.target.id)?.avatar == nil { return .happy }
+        // A bot in an icon of its own: its tinted tile, wherever it is drawn.
+        if space.target.kind == "bot", let bot = places.bot(space.target.id), bot.avatar?.iconColor != nil,
+           let icon = AgentWire.Avatar.icon(bot.avatar, path: EntityIconTarget.bot(bot.id).path) { return icon }
         switch space.icon {
         case .seedling?: return .seedling(seed: space.id)
         case .library(let slug)? where ClayIcons.contains(slug): return .clay(slug)

@@ -155,6 +155,9 @@ public struct References: Equatable, Sendable {
     /// Whether it has built-in icons to set on them too
     /// (`capabilities.entityIcons`): the picker's grid.
     public var servesEntityIcons = false
+    /// Whether bots wear icons too and a Space is renamed
+    /// (`capabilities.entityPictures`).
+    public var servesEntityPictures = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

@@ -6475,7 +6475,7 @@ extension KoreanText {
     public var native_pipelines_startedByAgent: String { "에이전트가 시작" }
     public var native_entityIcons_change: String { "아이콘 변경…" }
     public var native_entityIcons_remove: String { "아이콘 삭제" }
-    public var native_entityIcons_edit: String { "이름 및 아이콘 편집…" }
+    public var native_entityIcons_edit: String { "편집" }
     public func native_entityIcons_failed(name: String) -> String {
         "‘\(name)’의 아이콘을 바꾸지 못했어요."
     }

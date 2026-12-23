@@ -65,9 +65,21 @@ enum ClusterEntityIcons {
     static func capable(_ bootstrap: String) -> String {
         guard served else { return bootstrap }
         if bootstrap.contains(#""capabilities":{"#) {
-            return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"entityAvatars":true,"entityIcons":true,"#)
+            return bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"entityAvatars":true,"entityIcons":true,"entityPictures":true,"#)
         }
-        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"entityAvatars":true,"entityIcons":true}}}"#
+        return String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"entityAvatars":true,"entityIcons":true,"entityPictures":true}}}"#
+    }
+
+    /// What the helper bot wears (`-boticon rocket:9334e6`, with
+    /// `-botkinds`): set by a PUT too.
+    nonisolated(unsafe) static var botIcon: EntityIcon? = value("-boticon").flatMap { worn in
+        let parts = worn.split(separator: ":").map(String.init)
+        return parts.count == 2 ? EntityIcon(name: parts[0], color: "#" + parts[1]) : nil
+    }
+
+    /// The helper bot's `avatar`, as the server says it.
+    static var botAvatar: String {
+        botIcon.map { #"{"kind":"icon","source":"catalog","name":"\#($0.name)","color":"\#($0.color)"}"# } ?? "null"
     }
 
     static func answer(_ method: String, _ path: String, sent: JSONValue?) -> HTTP1Response? {
@@ -89,6 +101,14 @@ enum ClusterEntityIcons {
             if let icon = dressed[String(id)] { return late(render(icon.name, color: icon.color, size: size(path)).map(png)) }
             if let color = custom[String(id)] { return late(render(customArt, color: color, size: size(path)).map(png)) }
             if photographed.contains(String(id)) { return late(HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: photo)) }
+        }
+        if route == "/v0/bots/helper/avatar" {
+            if method == "GET" { return botIcon.flatMap { render($0.name, color: $0.color, size: size(path)) }.map(png) }
+            if method == "PUT", let name = sent?["name"]?.stringValue, let color = sent?["color"]?.stringValue {
+                botIcon = EntityIcon(name: name, color: color)
+                return ok(#"{"bot":{"id":"helper","name":"Release helper","version":"hv1","avatar":\#(botAvatar)}}"#)
+            }
+            return nil
         }
         if route == "/v0/messaging/channels/stickers/avatar" {
             if method == "GET" {

@@ -6475,7 +6475,7 @@ extension GermanText {
     public var native_pipelines_startedByAgent: String { "von einem Agenten" }
     public var native_entityIcons_change: String { "Symbol ändern…" }
     public var native_entityIcons_remove: String { "Symbol entfernen" }
-    public var native_entityIcons_edit: String { "Name und Symbol bearbeiten…" }
+    public var native_entityIcons_edit: String { "Bearbeiten" }
     public func native_entityIcons_failed(name: String) -> String {
         "Das Symbol von „\(name)“ konnte nicht geändert werden."
     }

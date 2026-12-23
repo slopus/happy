@@ -4338,7 +4338,7 @@
   "native.pipelines.startedByAgent": "由代理",
   "native.entityIcons.change": "更換圖示…",
   "native.entityIcons.remove": "移除圖示",
-  "native.entityIcons.edit": "編輯名稱和圖示…",
+  "native.entityIcons.edit": "編輯",
   "native.entityIcons.failed": "無法變更「${name}」的圖示。",
   "native.entityIcons.failedUnnamed": "無法變更圖示。",
   "native.entityIcons.title": "圖示",

@@ -109,6 +109,31 @@ extension AgentClient {
         try await putEntityIcon(target, .object(["kind": .string("icon"), "color": .string(color.lowercased())]))
     }
 
+    /// A bot's icon (`capabilities.entityPictures`): `icon`, or a re-tint of
+    /// its custom one in `color`, over its `version` (`If-Match`). The bot
+    /// as saved, or nil when the version was stale (409).
+    public func setBotIcon(_ botId: String, version: String, icon: EntityIcon?, retint color: String? = nil) async throws -> AgentWire.Bot? {
+        let body: JSONValue = icon?.body ?? .object(["kind": .string("icon"), "color": .string((color ?? "").lowercased())])
+        do {
+            let response = try await send("PUT", EntityIconTarget.bot(botId).path, json: body, headers: ["If-Match": version])
+            guard let value = try? JSONValue.decode(response.body), let bot = value["bot"],
+                  let decoded = try? JSONDecoder().decode(AgentWire.Bot.self, from: JSONEncoder().encode(bot)) else { throw AgentClientError.invalidResponse }
+            return decoded
+        } catch AgentClientError.status(409, _, _) {
+            return nil
+        }
+    }
+
+    /// `PATCH /v0/spaces/:id` with its new `title` over its `version`
+    /// (`If-Match`, `capabilities.entityPictures`): `{space}`, then
+    /// `spaces.changed`. A stale version is refused (409).
+    @discardableResult
+    public func renameSpace(_ id: String, version: String, title: String) async throws -> JSONValue {
+        let response = try await send("PATCH", "/v0/spaces/\(Self.escape(id))", json: .object(["title": .string(title)]), headers: ["If-Match": version])
+        guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }
+        return answer
+    }
+
     private func putEntityIcon(_ target: EntityIconTarget, _ body: JSONValue) async throws -> JSONValue {
         let response = try await send("PUT", target.path, json: body)
         guard let answer = try? JSONValue.decode(response.body) else { throw AgentClientError.invalidResponse }

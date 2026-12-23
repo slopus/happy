@@ -6475,7 +6475,7 @@ extension ItalianText {
     public var native_pipelines_startedByAgent: String { "da un agente" }
     public var native_entityIcons_change: String { "Cambia icona…" }
     public var native_entityIcons_remove: String { "Rimuovi icona" }
-    public var native_entityIcons_edit: String { "Modifica nome e icona…" }
+    public var native_entityIcons_edit: String { "Modifica" }
     public func native_entityIcons_failed(name: String) -> String {
         "Impossibile cambiare l'icona di “\(name)”."
     }

@@ -9421,8 +9421,8 @@
   "native.entityIcons.change": "Change Icon…",
   "native.entityIcons.remove": "Remove Icon",
   "native.entityIcons.edit": {
-    "t": "Edit name and icon…",
-    "note": "Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon."
+    "t": "Edit",
+    "note": "Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis."
   },
   "native.entityIcons.failed": "Could not change the icon of “${name}”.",
   "native.entityIcons.failedUnnamed": "Could not change the icon.",

@@ -157,6 +157,10 @@ extension AgentWire {
             /// The server's built-in icons for them, in a colour
             /// (`GET /v0/entity-icons`, a JSON `PUT …/avatar`); missing is none.
             public var entityIcons: Bool?
+            /// Pictures and icons for bots too (`/v0/bots/:id/avatar` takes
+            /// the same bodies), and a Space renamed (`PATCH /v0/spaces/:id`);
+            /// missing is none.
+            public var entityPictures: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -313,7 +317,8 @@ extension AgentWire {
         /// A task's, Space's or channel's: `image` for a picture of its own
         /// (`capabilities.entityAvatars`), `icon` for one of the server's
         /// built-in icons in a colour (`capabilities.entityIcons`); a
-        /// bot's says none.
+        /// bot's the same (`capabilities.entityPictures`), an older one's
+        /// none, read as a picture.
         public var kind: String?
         /// Where an `icon` came from: `catalog`, one of the server's,
         /// named; `custom`, artwork of its own, in a colour. An `image`'s

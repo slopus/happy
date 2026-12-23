@@ -743,7 +743,7 @@ actor ClusterServer: AgentTransport {
     /// It keeps a Feed too, so home's first group is drawn whole.
     var botsBootstrap: String {
         let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","editable":false,"status":"active","agent":{"id":"cos-\#(manager ? "steve" : "olga")","workspaceId":"cos-w","status":"idle"}}"#
-        let helper = #"{"id":"helper","name":"\#(helperName)","isAdmin":false,"kind":"personal","editable":\#(manager),"revision":\#(helperVersion),"status":"active","avatar":null,"agent":{"id":"helper-\#(manager ? "steve" : "olga")","workspaceId":"helper-w","status":"idle"}}"#
+        let helper = #"{"id":"helper","name":"\#(helperName)","isAdmin":false,"kind":"personal","editable":\#(manager),"revision":\#(helperVersion),"status":"active","avatar":\#(ClusterEntityIcons.botAvatar),"agent":{"id":"helper-\#(manager ? "steve" : "olga")","workspaceId":"helper-w","status":"idle"}}"#
         let notes = #"{"id":"notes","name":"Meeting notes","isAdmin":false,"kind":"personal","editable":false,"revision":1,"status":"active","agent":{"id":"notes-\#(manager ? "steve" : "olga")","workspaceId":"notes-w","status":"idle"}}"#
         let bots = [chief, helper, notes].joined(separator: ",")
         return #"""
@@ -763,7 +763,8 @@ actor ClusterServer: AgentTransport {
         let bot: JSONValue = .object([
             "id": .string("helper"), "name": .string(helperName), "isAdmin": .bool(false), "kind": .string("personal"),
             "editable": .bool(manager), "instructions": manager ? .string(helperInstructions) : .null, "revision": .number(Double(helperVersion)),
-            "version": .string("hv\(helperVersion)"), "status": .string("active"), "avatar": .null,
+            "version": .string("hv\(helperVersion)"), "status": .string("active"),
+            "avatar": (try? JSONValue.decode(Data(ClusterEntityIcons.botAvatar.utf8))) ?? .null,
         ])
         return String(decoding: try! JSONEncoder().encode(JSONValue.object(["bot": bot])), as: UTF8.self)
     }
@@ -1695,6 +1696,7 @@ final class ClusterHarness {
                     var bot = Row(id: "bot:helper", nodeId: "bot:helper", kind: .space, label: "Release helper", mark: .placeholder(seed: "helper"), targetKind: "bot")
                     bot.targetId = "helper"
                     bot.editable = true
+                    if let worn = ClusterEntityIcons.botIcon { bot.mark = .icon(path: EntityIconTarget.bot("helper").path, color: worn.color) }
                     home.home.holdMenu(label: bot.label, row: bot)
                 } else if let label = value("-holdrow", in: arguments) {
                     home.home.holdMenu(label: label)
@@ -1704,7 +1706,16 @@ final class ClusterHarness {
                 try? await Task.sleep(for: .seconds(1))
                 let actions = EntityIconActions(session: session, controller: navigation)
                 ClusterEntityIcons.keep(actions)
-                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: .placeholder(seed: "helper"), icon: nil, removable: false))
+                let worn = ClusterEntityIcons.botIcon
+                let mark: Row.Mark = worn == nil ? .placeholder(seed: "helper") : .icon(path: EntityIconTarget.bot("helper").path, color: worn!.color)
+                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: mark, icon: worn, removable: worn != nil, icons: true))
+            case "spacepicker":
+                // Edit for a Space, its name editable.
+                try? await Task.sleep(for: .seconds(1))
+                let actions = EntityIconActions(session: session, controller: navigation)
+                ClusterEntityIcons.keep(actions)
+                actions.choose(.init(target: .space("s1"), name: "Launch board", renamable: true, mark: .glyph("layers"), icon: nil, removable: false,
+                                     icons: true, version: "v1"))
             case "iconpicker":
                 session.link.want(.online)
                 await ClusterEntityIcons.open(session: session, host: navigation)

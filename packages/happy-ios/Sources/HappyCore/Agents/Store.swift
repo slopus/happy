@@ -987,6 +987,7 @@ public actor Store {
         references.happyPreviews = capabilities.happyLinkPreviews == true
         references.servesEntityAvatars = capabilities.entityAvatars == true
         references.servesEntityIcons = capabilities.entityIcons == true
+        references.servesEntityPictures = capabilities.entityPictures == true
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing

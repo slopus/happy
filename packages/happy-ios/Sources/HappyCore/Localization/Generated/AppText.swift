@@ -11683,8 +11683,8 @@ public protocol AppText: Sendable {
     var native_entityIcons_change: String { get }
     /// native.entityIcons.remove: Remove Icon
     var native_entityIcons_remove: String { get }
-    /// native.entityIcons.edit: Edit name and icon…
-    /// - Note: Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon.
+    /// native.entityIcons.edit: Edit
+    /// - Note: Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis.
     var native_entityIcons_edit: String { get }
     /// native.entityIcons.failed: Could not change the icon of “${name}”.
     func native_entityIcons_failed(name: String) -> String

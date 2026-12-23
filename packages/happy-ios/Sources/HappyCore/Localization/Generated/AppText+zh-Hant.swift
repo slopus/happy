@@ -6475,7 +6475,7 @@ extension TraditionalChineseText {
     public var native_pipelines_startedByAgent: String { "由代理" }
     public var native_entityIcons_change: String { "更換圖示…" }
     public var native_entityIcons_remove: String { "移除圖示" }
-    public var native_entityIcons_edit: String { "編輯名稱和圖示…" }
+    public var native_entityIcons_edit: String { "編輯" }
     public func native_entityIcons_failed(name: String) -> String {
         "無法變更「\(name)」的圖示。"
     }

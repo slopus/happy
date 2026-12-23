@@ -6475,7 +6475,7 @@ extension EnglishText {
     public var native_pipelines_startedByAgent: String { "by an agent" }
     public var native_entityIcons_change: String { "Change Icon…" }
     public var native_entityIcons_remove: String { "Remove Icon" }
-    public var native_entityIcons_edit: String { "Edit name and icon…" }
+    public var native_entityIcons_edit: String { "Edit" }
     public func native_entityIcons_failed(name: String) -> String {
         "Could not change the icon of “\(name)”."
     }

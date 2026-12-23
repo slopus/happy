@@ -6475,7 +6475,7 @@ extension FrenchText {
     public var native_pipelines_startedByAgent: String { "par un agent" }
     public var native_entityIcons_change: String { "Changer l’icône…" }
     public var native_entityIcons_remove: String { "Retirer l’icône" }
-    public var native_entityIcons_edit: String { "Modifier le nom et l’icône…" }
+    public var native_entityIcons_edit: String { "Modifier" }
     public func native_entityIcons_failed(name: String) -> String {
         "Impossible de modifier l’icône de « \(name) »."
     }
