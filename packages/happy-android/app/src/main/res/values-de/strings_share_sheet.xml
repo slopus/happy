@@ -32,4 +32,5 @@
         <item quantity="one">%d Mitglied</item>
         <item quantity="other">%d Mitglieder</item>
     </plurals>
+    <string name="share_sheet_share_file">Datei teilen…</string>
 </resources>

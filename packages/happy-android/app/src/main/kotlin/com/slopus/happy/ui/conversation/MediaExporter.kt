@@ -263,7 +263,8 @@ fun MediaExportMenu(
         }
         for (action in offered) {
             val (label, icon) = when (action) {
-                MediaExportAction.Share -> stringResource(R.string.media_export_share) to Ionicon.ShareOutline
+                // The file itself, apart from the Share menu's link.
+                MediaExportAction.Share -> stringResource(R.string.share_sheet_share_file) to Ionicon.DocumentOutline
                 MediaExportAction.SaveToGallery -> stringResource(R.string.media_export_save_gallery) to Ionicon.ImageOutline
                 MediaExportAction.SaveToDownloads -> stringResource(R.string.media_export_save_downloads) to Ionicon.DownloadOutline
                 MediaExportAction.CopyImage -> stringResource(R.string.media_export_copy_image) to Ionicon.CopyOutline

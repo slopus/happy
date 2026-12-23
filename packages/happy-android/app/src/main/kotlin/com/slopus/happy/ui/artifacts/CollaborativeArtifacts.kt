@@ -247,14 +247,17 @@ internal fun ArtifactMenu(
                 }
             }
             if (shareLink != null) {
-                HappyMenuItem(
-                    stringResource(R.string.share_link_copy_artifact),
-                    onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
-                    modifier = Modifier.testTag(ArtifactMenuTags.LINK),
-                )
+                // Share: the Share menu (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
                 val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
-                com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }?.let { shareable ->
+                val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }
+                if (shareable != null) {
                     HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                } else {
+                    HappyMenuItem(
+                        stringResource(R.string.share_link_copy_artifact),
+                        onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
+                        modifier = Modifier.testTag(ArtifactMenuTags.LINK),
+                    )
                 }
             }
             if (end != null) {

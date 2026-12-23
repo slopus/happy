@@ -34,4 +34,5 @@
         <item quantity="many">%d участников</item>
         <item quantity="other">%d участника</item>
     </plurals>
+    <string name="share_sheet_share_file">Поделиться файлом…</string>
 </resources>

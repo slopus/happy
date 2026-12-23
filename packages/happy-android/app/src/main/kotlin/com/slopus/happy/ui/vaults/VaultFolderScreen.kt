@@ -486,15 +486,15 @@ internal fun ColumnScope.VaultItemMenuItems(entry: VaultItem, actions: VaultActi
         return
     }
     if (entry.isFile) HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = { close(); actions.openElsewhere(entry) }, leading = { MenuGlyph(Ionicon.OpenOutline) })
-    HappyMenuItem(stringResource(R.string.vaults_share), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
-    // Its link (`surfaces/<vault>/files/<path>`), in the share sheet: copied, sent on, or put in a chat.
+    // Share: the Share menu on its link (`surfaces/<vault>/files/<path>`); Share file…: the file itself, to another app.
     val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
     if (sheet != null && path != null) {
-        HappyMenuItem(stringResource(R.string.shares_share_link), onClick = {
+        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = {
             close()
             sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.SurfaceFile(entry.surfaceId.ifEmpty { actions.surfaceId }, path), entry.shownName))
-        }, leading = { MenuGlyph(Ionicon.LinkOutline) })
+        }, leading = { MenuGlyph(Ionicon.ShareOutline) })
     }
+    HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = { close(); actions.share(entry) }, leading = { MenuGlyph(Ionicon.DocumentOutline) })
     HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = { close(); actions.save(entry) }, leading = { MenuGlyph(Ionicon.DownloadOutline) })
     HappyMenuItem(stringResource(R.string.vaults_history), onClick = { close(); actions.history(entry) }, leading = { MenuGlyph(Ionicon.TimeOutline) })
     val changes = actions.canChange(entry)

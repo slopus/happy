@@ -156,14 +156,14 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 null, "Acme",
                 remember { com.slopus.happy.ui.artifacts.ArtifactActions(onBack = {}, shareLink = { "$WEB/artifacts/$ARTIFACT" }) },
             )
-            "09-entry-space" -> com.slopus.happy.ui.spaces.SpacesScreen(
+            "09-entry-space" -> { val sheet = LocalShareSheet.current; com.slopus.happy.ui.spaces.SpacesScreen(
                 com.slopus.happy.ui.spaces.SpaceList(
                     com.slopus.happy.spaces.SpacesPage(listOf(com.slopus.happy.spaces.Space(SPACE, "html", "Launch dashboard", ANN, "3", 3, null, joined = true, canShare = true))),
                     com.slopus.happy.spaces.SpacesPage(emptyList()),
                 ),
                 "", PEOPLE, {}, { _, _ -> }, {}, {},
-                onShareWith = {}, onShareLink = {},
-            )
+                onShareLink = { space -> sheet?.open(Shareable(HappyLink.Space(space.id), space.title)) },
+            ) }
             "10-entry-vault" -> ProvidePageShare(Shareable(HappyLink.Reference(HappyReferenceKind.Surface, VAULT), "Files")) {
                 com.slopus.happy.ui.artifacts.PlaceScaffold("Files", {}, "vault") { VaultList() }
             }
@@ -173,8 +173,9 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().padding(top = 150.dp, end = 16.dp), contentAlignment = Alignment.TopEnd) {
                     Box { HappyDropdownMenu(true, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
-                        HappyMenuItem(stringResource(R.string.vaults_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                        HappyMenuItem(stringResource(R.string.shares_share_link), onClick = {}, leading = { MenuGlyph(Ionicon.LinkOutline) })
+                        val sheet = LocalShareSheet.current
+                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                        HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })
                     } }
@@ -185,8 +186,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     androidx.compose.material3.IconButton(onClick = {}) { com.slopus.happy.ui.components.Icon(Ionicon.EllipsisHorizontal, 24.dp, HappyTheme.colors.text) }
                     // The document's More, open: as the artifact menu lists it.
                     HappyDropdownMenu(true, onDismissRequest = {}) {
-                        HappyMenuItem(stringResource(R.string.share_link_copy_artifact), onClick = {})
-                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = {})
+                        val sheet = LocalShareSheet.current
+                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.Reference(HappyReferenceKind.Artifact, "roadmaproadmaproadmap000"), "Roadmap")) })
                         HappyMenuItem(stringResource(R.string.artifact_history), onClick = {})
                     }
                 }
@@ -197,7 +198,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                 }
             }
             "13-entry-message", "16-entry-file" -> Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
-            // A held picture's or video's menu: its message's actions (Reply, Forward, Copy link, Share), then the file's, as the tile opens it once its bytes are in.
+            // A held picture's or video's menu: its message's actions (Reply, Forward, Share), then the file's, as the tile opens it once its bytes are in.
             "14-entry-photo", "15-entry-video" -> {
                 Channel(GENERAL_VIEW.copy(messages = listOf(LAUNCH_MESSAGE, VIDEO_MESSAGE, FILE_MESSAGE)))
                 Box(Modifier.fillMaxSize().padding(top = if (case == "14-entry-photo") 330.dp else 570.dp, start = 60.dp)) {
@@ -205,9 +206,9 @@ class ShareUiFixturesActivity : ComponentActivity() {
                         HappyDropdownMenu(true, onDismissRequest = {}) {
                             HappyMenuItem(stringResource(R.string.messaging_reply), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
                             HappyMenuItem(stringResource(R.string.messaging_forward), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowRedoOutline) })
-                            HappyMenuItem(stringResource(R.string.link_menu_copy), onClick = {}, leading = { MenuGlyph(Ionicon.LinkOutline) })
-                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                            HappyMenuItem(stringResource(R.string.media_export_share), onClick = {}, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                            val sheet = LocalShareSheet.current
+                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { sheet?.open(Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
+                            HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
                             HappyMenuItem(stringResource(if (case == "14-entry-photo") R.string.media_export_save_gallery else R.string.media_export_save_downloads), onClick = {}, leading = { MenuGlyph(Ionicon.ImageOutline) })
                         }
                     }

@@ -31,4 +31,5 @@
     <plurals name="share_preview_members">
         <item quantity="other">%d 位成员</item>
     </plurals>
+    <string name="share_sheet_share_file">共享文件…</string>
 </resources>

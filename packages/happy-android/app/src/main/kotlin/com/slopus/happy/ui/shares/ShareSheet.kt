@@ -155,33 +155,41 @@ object ShareSheetTags {
 @Composable
 fun ShareMenuHost(sheet: ShareSheet) {
     val shown = sheet.shown ?: return
+    val touched = remember(shown) { ShareTouches.at }
+    var origin by remember { mutableStateOf<Offset?>(null) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
+        val from = origin ?: return@Box
+        Box(Modifier.offset { (touched - from).round() }.size(1.dp)) {
+            ShareMenu(sheet, shown) { sheet.shown = null }
+        }
+    }
+}
+
+/**
+ * The Share menu on [shown], open, dropped down from where it is placed: the stack's own
+ * ([ShareMenuHost]), or a window's of its own (a Space's), which the stack's can't draw over.
+ */
+@Composable
+fun ShareMenu(sheet: ShareSheet, shown: Shareable, close: () -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val session = remember(shown) { sheet.session }
     val link = remember(shown) { sheet.linkOf(shown) }
     val sendTo = remember(shown, link, session) { sheet.sendTo(shown, link, session) }
     val copied = stringResource(R.string.share_sheet_link_copied)
-    val close = { sheet.shown = null }
-    val touched = remember(shown) { ShareTouches.at }
-    var origin by remember { mutableStateOf<Offset?>(null) }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
-        val from = origin ?: return@Box
-        Box(Modifier.offset { (touched - from).round() }.size(1.dp)) {
-            HappyDropdownMenu(true, onDismissRequest = close, modifier = Modifier.testTag(ShareSheetTags.MENU)) {
-                ShareMenuItems(
-                    link,
-                    onCopy = {
-                        close()
-                        if (link != null && copyToClipboard(context, link)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onSendTo = sendTo?.let { open -> { close(); open() } },
-                    onSystem = { close(); if (link != null) shareLinkSheet(context, link, shown.title) },
-                )
-            }
-        }
+    HappyDropdownMenu(true, onDismissRequest = close, modifier = Modifier.testTag(ShareSheetTags.MENU)) {
+        ShareMenuItems(
+            link,
+            onCopy = {
+                close()
+                if (link != null && copyToClipboard(context, link)) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+            onSendTo = sendTo?.let { open -> { close(); open() } },
+            onSystem = { close(); if (link != null) shareLinkSheet(context, link, shown.title) },
+        )
     }
 }
 

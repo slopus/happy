@@ -224,7 +224,12 @@ fun ArtifactScreen(
                 }
             }
             if (export != null) com.slopus.happy.ui.conversation.MediaExportButton(export, tag = ArtifactTags.EXPORT)
-            if (link != null) {
+            // Share: the Share menu on its link (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
+            val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+            val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }?.takeIf { sheet != null }
+            if (shareable != null) {
+                BarIconButton(Ionicon.ShareOutline, stringResource(R.string.share_sheet_share), { sheet?.open(shareable) }, Modifier.testTag(ArtifactMenuTags.SHARE))
+            } else if (link != null) {
                 BarIconButton(
                     Ionicon.LinkOutline,
                     stringResource(R.string.share_link_copy_artifact),
@@ -237,19 +242,8 @@ fun ArtifactScreen(
             val showsHistory = history?.hasVersions == true
             val deletes = actions.onDelete != null && ready
             val listsFiles = ready && files.isNotEmpty()
-            val start: ArtifactMenuItems? = if (link == null && !showsHistory && !listsFiles) null else ({ close ->
-                if (link != null) {
-                    HappyMenuItem(
-                        stringResource(R.string.share_link_copy_artifact),
-                        onClick = { close(); if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
-                        modifier = Modifier.testTag(ArtifactMenuTags.LINK),
-                    )
-                }
-                val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
-                val shareable = link?.let { com.slopus.happy.ui.shares.ShareSheet.shareableOf(it, named) }
-                if (sheet != null && shareable != null) {
-                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
-                }
+            // Its link is the bar's Share (or Copy link); More keeps the rest.
+            val start: ArtifactMenuItems? = if (!showsHistory && !listsFiles) null else ({ close ->
                 if (showsHistory) HappyMenuItem(stringResource(R.string.artifact_history), onClick = { close(); versions = true }, modifier = Modifier.testTag(ArtifactHistoryTags.ACTION))
                 if (listsFiles) HappyMenuItem(stringResource(R.string.common_files), onClick = { close(); filesOpen = true }, modifier = Modifier.testTag(ArtifactFilesTags.ACTION))
             })

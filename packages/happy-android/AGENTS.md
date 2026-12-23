@@ -4578,7 +4578,7 @@ person last touched (`ShareTouches`, fed by `MainActivity.dispatchTouchEvent`), 
 Share it hangs from the button, and a Share picked inside another menu (a hold, More) opens where
 that menu was, as its submenu. Its rows, worded and ordered as on iOS and desktop: **Copy link**
 (copied, a brief "Link copied"), **Send to…**, **Share…** (the system's chooser, `shareLinkSheet`).
-Where a hold offers Share, it stands in for that hold's own Copy link. Send to… is
+Where a hold or More offers Share, it stands in for that menu's own Copy link (an artifact's bar Share replaces its Copy link icon; a Space's rows and window have one Share). A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held picture or video, a vault entry), kept apart from the menu's Share…. Send to… is
 `SendToRoute`/`SendToPage`
 (`ui/shares/SendTo.kt`): the chat picker (`rememberChatPickerContent`, `subtasks = true`) over
 the person's channels, DMs and people, and the bots, tasks, automata and subtasks their role
