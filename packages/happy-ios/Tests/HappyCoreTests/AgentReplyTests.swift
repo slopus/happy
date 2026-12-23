@@ -66,7 +66,9 @@ final class AgentReplyTests: XCTestCase {
             let message = try JSONDecoder().decode(AgentWire.Message.self, from: Data(json.utf8))
             XCTAssertEqual(message.metadata?.hiddenBlocks, hidden)
             XCTAssertEqual(Shared.of(messages: [message]).links.isEmpty, hidden > 0)
-            let cached = try JSONDecoder().decode(AgentWire.Message.self, from: JSONEncoder().encode(message))
+            let decoder = JSONDecoder()
+            decoder.userInfo[AgentWire.Message.stored] = true
+            let cached = try decoder.decode(AgentWire.Message.self, from: JSONEncoder().encode(message))
             XCTAssertEqual(cached.metadata?.hiddenBlocks, hidden)
         }
     }

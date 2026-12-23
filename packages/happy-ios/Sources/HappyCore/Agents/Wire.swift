@@ -1071,7 +1071,12 @@ extension AgentWire {
         public var quotedBlocks: Int?
         /// Even if a future snapshot cannot be read, never expose the
         /// server's instructions to the model as a person's own words.
-        var hiddenBlocks: Int { max(0, quotedBlocks ?? 0, replyTo?.blocks ?? 0, forwarded?.blocks ?? 0) }
+        private var unreadableQuote: Bool?
+        var hiddenBlocks: Int {
+            // Channel mentions also have quotedBlocks. Their context is visible.
+            guard replyTo != nil || forwarded != nil || unreadableQuote == true else { return 0 }
+            return max(0, quotedBlocks ?? 0, replyTo?.blocks ?? 0, forwarded?.blocks ?? 0)
+        }
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -1081,7 +1086,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded, replyTo, quotedBlocks
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded, replyTo, quotedBlocks, unreadableQuote
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -1097,6 +1102,12 @@ extension AgentWire {
             replyTo = try? container.decodeIfPresent(AgentReply.self, forKey: .replyTo)
             quotedBlocks = try? container.decodeIfPresent(Int.self, forKey: .quotedBlocks)
             forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
+            if (replyTo == nil && container.contains(.replyTo) && (try? container.decodeNil(forKey: .replyTo)) != true)
+                || (forwarded == nil && container.contains(.forwarded) && (try? container.decodeNil(forKey: .forwarded)) != true) {
+                unreadableQuote = true
+            } else if decoder.userInfo[Message.stored] as? Bool == true {
+                unreadableQuote = try? container.decodeIfPresent(Bool.self, forKey: .unreadableQuote)
+            }
         }
     }
 

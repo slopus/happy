@@ -819,6 +819,7 @@ public actor Conversation {
     private var outgoing: [(id: String, text: String, pictures: [(mimeType: String, data: Data)], accepted: Bool, failure: String?)] = []
     private var outgoingFiles: [String: [QueuedFile]] = [:]
     private var outgoingTools: [String: AgentWire.ToolCallRequest] = [:]
+    private var refusedReplies: Set<String> = []
     private var outgoingReplies: [String: AgentReply] = [:]
     private var outgoingForwards: [String: MessageForward] = [:]
     /// Sends that are a sticker, which have no words or files.
@@ -1112,6 +1113,8 @@ public actor Conversation {
                     outgoingFiles[queued.id] = queued.files
                     outgoingTools[queued.id] = queued.toolRequest
                     outgoingReplies[queued.id] = queued.replyTo
+                    if queued.replyRefused == true { refusedReplies.insert(queued.id) }
+                    else { refusedReplies.remove(queued.id) }
                     outgoingForwards[queued.id] = queued.forward
                     outgoingStickers[queued.id] = queued.sticker
                     if outgoingTimes[queued.id] == nil { outgoingTimes[queued.id] = Date().timeIntervalSince1970 * 1000 }
@@ -1126,8 +1129,10 @@ public actor Conversation {
                     case .failed(let id, let reason):
                         failed(id, reason)
                         Happenings.errorShown(.messageSend, nil)
+                    case .replyRefused(let id, let reason): failed(id, reason, replyRefused: true)
                     case .forwardRefused(let id, let reason): forwardRefused(id, reason)
                     case .retrying(let id):
+                        if refusedReplies.remove(id) != nil { outgoingReplies[id] = nil }
                         if let index = outgoing.firstIndex(where: { $0.id == id }), outgoing[index].failure != nil {
                             outgoing[index].failure = nil
                             publish()
@@ -1346,7 +1351,7 @@ public actor Conversation {
             }
         }
         attachmentCleanup.formUnion(echoed)
-        for id in echoed { outgoingReplies[id] = nil }
+        for id in echoed { outgoingReplies[id] = nil; refusedReplies.remove(id) }
         outgoing.removeAll { echoed.contains($0.id) }
         notices.removeAll { echoed.contains($0.id) }
         // A send taken before the daemon started its run keeps the line
@@ -2101,6 +2106,7 @@ public actor Conversation {
         // Either row of a forward and its comment.
         let id = String(id.prefix { $0 != "/" })
         guard let index = outgoing.firstIndex(where: { $0.id == id }), outgoing[index].failure != nil else { return }
+        if refusedReplies.remove(id) != nil { outgoingReplies[id] = nil }
         outgoing[index].failure = nil
         if let mode { outgoingModes[id] = mode }
         publish()
@@ -2254,7 +2260,7 @@ public actor Conversation {
                     // next resync, with the same daemon message ID.
                     publish()
                 } else if outgoingReplies[id] != nil, let error = error as? AgentClientError, let reason = AgentReply.refusal(error) {
-                    failed(id, reason)
+                    failed(id, reason, replyRefused: AgentReply.permanentlyRefused(error))
                 } else if outgoingForwards[id] != nil, let error = error as? AgentClientError, MessageForward.isRefused(error) {
                     forwardRefused(id, MessageForward.refusal(error))
                 } else {
@@ -2559,10 +2565,11 @@ public actor Conversation {
         publish()
     }
 
-    private func failed(_ id: String, _ reason: String) {
+    private func failed(_ id: String, _ reason: String, replyRefused: Bool = false) {
         guard let index = outgoing.firstIndex(where: { $0.id == id }) else { return }
         outgoing[index].failure = reason
-        if outgoingReplies[id] != nil, reason == L.native_messaging_replyDeleted {
+        if replyRefused, outgoingReplies[id] != nil {
+            refusedReplies.insert(id)
             snapshot.forwardRefusal = reason
             snapshot.forwardRefusals += 1
         }

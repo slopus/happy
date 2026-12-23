@@ -32,6 +32,8 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     /// once the server said it is gone.
     public var forward: MessageForward?
     public var replyTo: AgentReply?
+    /// A permanent refusal keeps the quote on the failed row until Retry.
+    var replyRefused: Bool?
     /// A sticker, which is a message of its own; absent from every other send.
     public var sticker: Sticker?
     public init(id: String, agentID: String, text: String, pictures: [Picture], mode: AgentWire.Mode?, files: [QueuedFile]? = nil, workspaceID: String? = nil,
@@ -50,6 +52,7 @@ public enum DeliveryEvent: Sendable {
     /// The message it forwarded is gone, for the reason said: what else it
     /// holds waits as a failed one does, or, with nothing else, it went too.
     case forwardRefused(String, String)
+    case replyRefused(String, String)
     case retrying(String)
     /// The account may deliver again: its computer's owner was checked.
     case allowed

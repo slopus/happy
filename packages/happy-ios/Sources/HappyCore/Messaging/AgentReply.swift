@@ -90,6 +90,11 @@ public struct AgentReply: Codable, Equatable, Sendable {
                      text: words, media: files.first(where: \.isVisual))
     }
 
+    static func permanentlyRefused(_ error: AgentClientError) -> Bool {
+        guard case .status(409, let code?, _) = error else { return false }
+        return code == "reply_deleted" || code == "empty" || code == "service_message"
+    }
+
     static func refusal(_ error: AgentClientError) -> String? {
         switch error {
         case .status(409, "reply_deleted"?, _): L.native_messaging_replyDeleted
