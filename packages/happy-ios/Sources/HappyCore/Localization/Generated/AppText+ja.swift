@@ -6493,8 +6493,7 @@ extension JapaneseText {
     public var native_entityIcons_failedUnnamed: String { "アイコンを変更できませんでした。" }
     public var native_entityIcons_title: String { "アイコン" }
     public var native_entityIcons_name: String { "名前" }
-    public var native_entityIcons_shape: String { "形" }
-    public var native_entityIcons_fill: String { "塗り" }
+    public var native_entityIcons_color: String { "色" }
     public var native_entityIcons_icons: String { "アイコン" }
     public var native_entityIcons_upload: String { "アップロード" }
     public func native_entityIcons_renameFailed(name: String) -> String {

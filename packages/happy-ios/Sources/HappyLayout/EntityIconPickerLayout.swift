@@ -28,24 +28,20 @@ public enum EntityIconPickerMetrics {
 /// The icon picker's sheet, under its navigation bar, scrolling as one:
 ///
 ///     [icon] [ title field            ]
-///     Shape
+///     Colour
 ///     ● ● ● ● ● ● ● ● ●
-///     Fill
-///     ● ● ● ● ● ● ● ● ●
-///     Icon
+///     Icons
 ///     ▢ ▢ ▢ ▢ ▢ ▢     the server's icons, then Upload
 ///     ▢ ▢ ▢ ▢ ▢ ▢
 ///     Remove icon     where it has one
 ///
 /// Without the server's icons (an older server, or none read yet) there
-/// are no colour rows and the grid holds Upload alone.
+/// is no colour row and the grid holds Upload alone.
 public struct EntityIconPickerLayout: Equatable, Sendable {
     public var preview: CGRect
     public var field: CGRect
-    public var shapeLabel: CGRect?
-    public var shapes: [CGRect]
-    public var fillLabel: CGRect?
-    public var fills: [CGRect]
+    public var colorLabel: CGRect?
+    public var colors: [CGRect]
     public var gridLabel: CGRect
     /// The icons' tiles in order, then Upload's.
     public var tiles: [CGRect]
@@ -71,19 +67,13 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
             return (0..<count).map { CGRect(x: (left + CGFloat($0) * (side + gap)).rounded(), y: y, width: side, height: side) }
         }
         if colors > 0 {
-            shapeLabel = CGRect(x: left, y: y, width: across, height: label)
+            colorLabel = CGRect(x: left, y: y, width: across, height: label)
             y += label + M.labelGap
-            shapes = row(colors)
-            y += (shapes.first?.height ?? 0) + M.sectionGap
-            fillLabel = CGRect(x: left, y: y, width: across, height: label)
-            y += label + M.labelGap
-            fills = row(colors)
-            y += (fills.first?.height ?? 0) + M.sectionGap
+            self.colors = row(colors)
+            y += (self.colors.first?.height ?? 0) + M.sectionGap
         } else {
-            shapeLabel = nil
-            shapes = []
-            fillLabel = nil
-            fills = []
+            colorLabel = nil
+            self.colors = []
         }
 
         gridLabel = CGRect(x: left, y: y, width: across, height: label)

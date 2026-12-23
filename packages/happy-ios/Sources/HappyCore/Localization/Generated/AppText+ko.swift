@@ -6493,8 +6493,7 @@ extension KoreanText {
     public var native_entityIcons_failedUnnamed: String { "아이콘을 바꾸지 못했어요." }
     public var native_entityIcons_title: String { "아이콘" }
     public var native_entityIcons_name: String { "이름" }
-    public var native_entityIcons_shape: String { "모양" }
-    public var native_entityIcons_fill: String { "채우기" }
+    public var native_entityIcons_color: String { "색상" }
     public var native_entityIcons_icons: String { "아이콘" }
     public var native_entityIcons_upload: String { "업로드" }
     public func native_entityIcons_renameFailed(name: String) -> String {

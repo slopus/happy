@@ -154,7 +154,7 @@ extension AgentWire {
             /// Icons of their own on tasks, Spaces and channels
             /// (`PUT`/`DELETE …/avatar`), which people may change; missing is none.
             public var entityAvatars: Bool?
-            /// The server's built-in icons for them, in two colours
+            /// The server's built-in icons for them, in a colour
             /// (`GET /v0/entity-icons`, a JSON `PUT …/avatar`); missing is none.
             public var entityIcons: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
@@ -308,22 +308,20 @@ extension AgentWire {
         public var thumbhash: String?
         /// A task's, Space's or channel's: `image` for a picture of its own
         /// (`capabilities.entityAvatars`), `icon` for one of the server's
-        /// built-in icons in two colours (`capabilities.entityIcons`); a
+        /// built-in icons in a colour (`capabilities.entityIcons`); a
         /// bot's says none.
         public var kind: String?
-        /// An `icon`'s name and colours (`#rrggbb`), as the server keeps
+        /// An `icon`'s name and colour (`#rrggbb`), as the server keeps
         /// them: the picker starts from them. The server renders it; the
         /// row draws its avatar route as it draws a picture.
         public var name: String?
-        public var primary: String?
-        public var secondary: String?
+        public var color: String?
 
-        public init(thumbhash: String? = nil, kind: String? = nil, name: String? = nil, primary: String? = nil, secondary: String? = nil) {
+        public init(thumbhash: String? = nil, kind: String? = nil, name: String? = nil, color: String? = nil) {
             self.thumbhash = thumbhash
             self.kind = kind
             self.name = name
-            self.primary = primary
-            self.secondary = secondary
+            self.color = color
         }
 
         /// A picture or an icon a person set, which Remove Icon takes away.
@@ -331,8 +329,8 @@ extension AgentWire {
 
         /// The built-in icon it is, if it is one.
         public var builtIn: EntityIcon? {
-            guard kind == "icon", let name, let primary, let secondary else { return nil }
-            return EntityIcon(name: name, primary: primary, secondary: secondary)
+            guard kind == "icon", let name, let color else { return nil }
+            return EntityIcon(name: name, color: color)
         }
 
         /// A task's, Space's or channel's icon as the row draws it, read

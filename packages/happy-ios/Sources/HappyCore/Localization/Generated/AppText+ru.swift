@@ -6493,8 +6493,7 @@ extension RussianText {
     public var native_entityIcons_failedUnnamed: String { "Не удалось изменить значок." }
     public var native_entityIcons_title: String { "Значок" }
     public var native_entityIcons_name: String { "Название" }
-    public var native_entityIcons_shape: String { "Фигура" }
-    public var native_entityIcons_fill: String { "Заливка" }
+    public var native_entityIcons_color: String { "Цвет" }
     public var native_entityIcons_icons: String { "Значки" }
     public var native_entityIcons_upload: String { "Загрузить" }
     public func native_entityIcons_renameFailed(name: String) -> String {

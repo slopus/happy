@@ -6493,8 +6493,7 @@ extension EnglishText {
     public var native_entityIcons_failedUnnamed: String { "Could not change the icon." }
     public var native_entityIcons_title: String { "Icon" }
     public var native_entityIcons_name: String { "Name" }
-    public var native_entityIcons_shape: String { "Shape" }
-    public var native_entityIcons_fill: String { "Fill" }
+    public var native_entityIcons_color: String { "Color" }
     public var native_entityIcons_icons: String { "Icons" }
     public var native_entityIcons_upload: String { "Upload" }
     public func native_entityIcons_renameFailed(name: String) -> String {
