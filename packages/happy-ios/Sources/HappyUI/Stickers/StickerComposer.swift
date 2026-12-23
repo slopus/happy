@@ -143,6 +143,8 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         isOpen = true
         KeyboardHeightWatch.shared.panel = panel
         card.configuration.emojiPanelUp = true
+        KeyboardHeightWatch.shared.swaps()
+        clearShortcuts()
         card.textView.inputView = panel
         if card.textView.isFirstResponder { swap() } else { card.focus() }
         // It wouldn't focus: nothing is up.
@@ -157,8 +159,30 @@ final class StickerComposer: NSObject, UIGestureRecognizerDelegate {
         KeyboardHeightWatch.shared.panel = nil
         held(nil)
         card.configuration.emojiPanelUp = false
+        KeyboardHeightWatch.shared.swaps()
+        restoreShortcuts()
         card.textView.inputView = nil
         if card.textView.isFirstResponder { swap() }
+    }
+
+    /// An iPad's bar of shortcuts over the keys. The keyboard's height has it
+    /// counted, and it would stand on top of the panel, which is as tall.
+    private var shortcuts: (leading: [UIBarButtonItemGroup], trailing: [UIBarButtonItemGroup])?
+
+    private func clearShortcuts() {
+        guard shortcuts == nil else { return }
+        let item = card.textView.inputAssistantItem
+        shortcuts = (item.leadingBarButtonGroups, item.trailingBarButtonGroups)
+        item.leadingBarButtonGroups = []
+        item.trailingBarButtonGroups = []
+    }
+
+    private func restoreShortcuts() {
+        guard let shortcuts else { return }
+        self.shortcuts = nil
+        let item = card.textView.inputAssistantItem
+        item.leadingBarButtonGroups = shortcuts.leading
+        item.trailingBarButtonGroups = shortcuts.trailing
     }
 
     private func swap() {
