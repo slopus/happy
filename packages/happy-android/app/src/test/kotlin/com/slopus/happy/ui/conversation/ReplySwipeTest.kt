@@ -64,6 +64,8 @@ class ReplySwipeTest {
     private val haptics = mutableListOf<HapticFeedbackType>()
     private val drawer = DrawerState(DrawerValue.Closed)
     private var held = 0
+    /** Off as on a pushed page, where nothing but the reply hears a drag that way. */
+    private var drawerDrags = true
     private var toggled = 0
 
     private fun answer(id: String, text: String) = ConversationRow.Text("$id:0", text, parseMarkdown(text))
@@ -85,7 +87,7 @@ class ReplySwipeTest {
         rule.setHappyContent(dark) {
             val feel = object : HapticFeedback { override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { haptics += hapticFeedbackType } }
             CompositionLocalProvider(LocalHapticFeedback provides feel, LocalLayoutDirection provides direction) {
-                ModalNavigationDrawer({ Box(Modifier.width(320.dp).fillMaxHeight()) }, drawerState = drawer) {
+                ModalNavigationDrawer({ Box(Modifier.width(320.dp).fillMaxHeight()) }, drawerState = drawer, gesturesEnabled = drawerDrags) {
                     if (content != null) content() else ConversationScreen(
                         state,
                         ConversationScreenActions(
@@ -209,11 +211,24 @@ class ReplySwipeTest {
         assertEquals(listOf("a1", "u1"), answered)
     }
 
-    @Test fun aSlowDragIsNoHold() {
+    @Test fun aSlowDragIsNoHold() = slowDrag()
+    @Test fun norOnAPushedPage() {
+        drawerDrags = false
+        slowDrag()
+    }
+
+    private fun slowDrag() {
         show()
         for (text in listOf("Three things", "What is left")) {
-            // 1 dp each 30 ms, as a finger's: a hold's time goes by before the message is its.
-            words(text).performTouchInput { down(center); repeat(100) { moveBy(Offset(-1.dp.toPx(), 0f), delayMillis = 30) }; up() }
+            // 2 dp each 48 ms (whole frames, all the test's clock has): past the slop before a hold's time, the message's only after.
+            words(text).performTouchInput {
+                val hold = viewConfiguration.longPressTimeoutMillis
+                assertTrue("the slop, ${viewConfiguration.touchSlop.toDp()}", viewConfiguration.touchSlop.toDp().value / 2 * 48 < hold - 48)
+                assertTrue(ReplySwipeSpec.begins.value / 2 * 48 > hold + 48)
+                down(center)
+                repeat(50) { moveBy(Offset(-2.dp.toPx(), 0f), delayMillis = 48) }
+                up()
+            }
             rule.waitForIdle()
         }
         assertEquals(listOf("a1", "u1"), answered)
