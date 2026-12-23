@@ -27,7 +27,7 @@ class ClientToolsAppServer(private val server: Transport) : Transport by server 
         private set
     /** Each registration's stream and how many tools it offered. */
     val registrations = CopyOnWriteArrayList<Pair<String, Int>>()
-    /** "<call> <status or outcome> <result or error>", in order. */
+    /** "<call> running", then "<call> <outcome> <result or error>", in order. */
     val log = CopyOnWriteArrayList<String>()
     /** Holds every conversation's page until completed, as a slow network does. */
     @Volatile var holdConversations: CompletableDeferred<Unit>? = null

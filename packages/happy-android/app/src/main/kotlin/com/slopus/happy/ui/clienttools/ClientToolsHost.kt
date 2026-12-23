@@ -41,6 +41,7 @@ import com.slopus.happy.ui.connection.HappyLinks
 import com.slopus.happy.ui.connection.LocalHappyLinks
 import com.slopus.happy.ui.connection.MemberProfileRoute
 import com.slopus.happy.ui.connection.panelKey
+import com.slopus.happy.ui.conversation.ConversationHolder
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.conversation.composeConversation
 import com.slopus.happy.ui.conversation.openConversationInPlace
@@ -56,7 +57,14 @@ import com.slopus.happy.ui.tablet.MainPanelOpener
 import com.slopus.happy.ui.vaults.VaultFileRoute
 import com.slopus.happy.ui.vaults.VaultFolderRoute
 import com.slopus.happy.ui.vaults.VaultPathRoute
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -206,9 +214,12 @@ internal class AppClientToolsScreen(
         if (agentId != null && agentId !in session.catalog.value.agents) throw ClientToolRefusal("The app knows no conversation with this agent ID.")
         clear()
         if (agentId != null) {
-            // On disk until the chat's draft has it, as a link sent there from the share sheet is.
-            if (!session.sharedLinks.append(agentId, text)) throw ClientToolRefusal("The draft could not be saved.")
-            openConversation(agentId)
+            coroutineScope {
+                // On disk until the chat's draft has it, as a link sent there from the share sheet is; its page opens meanwhile.
+                val kept = async { session.sharedLinks.append(agentId, text) }
+                openConversation(agentId)
+                if (!kept.await()) throw ClientToolRefusal("The draft could not be saved.")
+            }
             // Kept whatever the page does: a slow one shows it once it has loaded.
             return shown { it.agentId == agentId && it.state.value.draft.trimEnd().endsWith(text.trimEnd()) } != null
         }
@@ -235,25 +246,27 @@ internal class AppClientToolsScreen(
     /** New work not sent yet: a new chat, or the draft task the server keeps for one. */
     private fun Conversation.isNewWork(): Boolean = !state.value.created || session.catalog.value.isDraft(agentId)
 
-    /** The conversation on top once it is as [wanted]; null if it isn't in a few seconds. */
-    private suspend fun shown(wanted: (Conversation) -> Boolean): Conversation? = withTimeoutOrNull(SHOWN_MILLIS) {
-        var found: Conversation? = null
-        while (found == null) {
-            found = nav.currentBackStackEntry?.shownConversation()?.takeIf(wanted)
-            if (found == null) delay(POLL_MILLIS)
+    /** The conversation on top as soon as it is as [wanted]; null if it isn't in a few seconds. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun shown(wanted: (Conversation) -> Boolean): Conversation? {
+        fun top() = nav.currentBackStackEntry?.shownConversation()
+        top()?.takeIf(wanted)?.let { return it }
+        return withTimeoutOrNull(SHOWN_MILLIS) {
+            // Everything it can turn on: the page on top, its conversation being made, and what either says.
+            combine(nav.currentBackStackEntryFlow, ConversationHolder.composed) { _, _ -> top() }.distinctUntilChanged()
+                .flatMapLatest { page -> if (page == null) emptyFlow() else combine(page.state, session.catalog) { _, _ -> page } }
+                .first { it === top() && wanted(it) }
         }
-        found
     }
 
     /** Menus, sheets and the drawer give way, as to a link from outside. */
     private suspend fun clear() {
         panel?.closeDrawer()
-        overlays?.clear()
+        overlays?.clear(fade = false)
     }
 
     private companion object {
         val NO_PAGE = setOf(HappyReferenceKind.Workspace, HappyReferenceKind.Project, HappyReferenceKind.Service)
         const val SHOWN_MILLIS = 6_000L
-        const val POLL_MILLIS = 50L
     }
 }

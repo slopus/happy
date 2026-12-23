@@ -116,7 +116,7 @@ class ClientToolsFlowTest {
         // Another server's link, one with no page here, and one that isn't a link: nothing moves.
         for (url in listOf("happy://aaaabbbbccccddddeeeeffff/agents/launch", "happy://projects/p1", "https://example.com")) assertTrue(run("open_link", """{"url":"$url"}""").startsWith("failed"))
         assertTrue(at<HomeRoute>())
-        assertFalse("nothing that doesn't confirm asks", server.log.any { "confirming" in it })
+        assertTrue("only results are posted: ${server.log}", server.log.none { it.endsWith(" running") } && server.log.map { it.substringBefore(' ') }.let { it.size == it.toSet().size })
     }
 
     @Test
