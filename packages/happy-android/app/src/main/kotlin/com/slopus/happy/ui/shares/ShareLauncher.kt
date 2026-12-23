@@ -25,13 +25,13 @@ data class ShareTarget(
 class ShareLauncher internal constructor(private val sheet: ShareSheet?) {
     fun open(target: ShareTarget) {
         val link = target.link ?: return
-        sheet?.open(Shareable(link, target.title, item = target.item))
+        sheet?.open(Shareable(link, target.title))
     }
 }
 
 /**
  * Share… for a Space or an automaton on [session]'s server: the one share sheet ([ShareSheet]),
- * whose Send to people also posts `POST /v0/shares`, so the people picked get access.
+ * as for anything else.
  */
 @Composable
 @Suppress("UNUSED_PARAMETER")

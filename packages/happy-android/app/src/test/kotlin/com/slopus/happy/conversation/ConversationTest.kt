@@ -1414,6 +1414,26 @@ class ConversationTest {
         assertEquals(2, kept)
     }
 
+    @Test fun `a link sent here goes at the end of the draft, never in its place, with the caret after it`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = agent.bootstrap.replace(
+            """"draft":{"value":null,"updatedAt":null}""",
+            """"draft":{"value":{"text":"Can you check","providerId":"claude","modelId":"anthropic/opus-5","effort":"high","serviceTier":null,"permissionMode":"auto"},"updatedAt":900}""",
+        )
+        var kept = 0
+        val chat = conversation(agent)
+        chat.appendToDraft("[Plan](https://acme.happybases.com/spaces/s1)") { kept++ }
+        advanceUntilIdle()
+        val draft = "Can you check [Plan](https://acme.happybases.com/spaces/s1)"
+        assertEquals(draft, chat.state.value.draft)
+        assertEquals(draft.length, chat.state.value.composerFocus?.cursor)
+        assertEquals(1, kept)
+        // Asked again by a chat opened before that was heard: not doubled.
+        chat.appendToDraft("[Plan](https://acme.happybases.com/spaces/s1)") { kept++ }
+        advanceUntilIdle()
+        assertEquals(draft, chat.state.value.draft)
+    }
+
     @Test fun `shared words the agent couldn't be told of are not said kept until sent or cleared`() = runTest {
         val agent = FakeAgent()
         agent.refuseDrafts = true

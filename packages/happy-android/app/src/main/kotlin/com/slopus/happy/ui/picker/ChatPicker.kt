@@ -149,6 +149,8 @@ internal fun chatPickerContent(
     laidOut: Boolean = true,
     /** The automata the person sees; home has only those shared with them, and the others are found by their name. */
     automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
+    /** The subtasks under them too (the share sheet's Send to…), where a forward has only the sidebar's own. */
+    subtasks: Boolean = false,
 ): ChatPickerContent {
     val chats = LinkedHashMap<ChatDestination, ChatPickerChat>()
     val joined = messaging.channels.filter { it.channel.archivedAt == null }
@@ -162,8 +164,8 @@ internal fun chatPickerContent(
         val last = channel.preview
         chats[destination] = ChatPickerChat(destination, title, row, detail = last?.let(words::preview), at = last?.createdAt ?: channel.channel.lastMessageAt)
     }
-    // Home's bots and tasks; their subtasks are nested under them and aren't chats of the sidebar's own.
-    if (kinds.agents) for (row in feed.conversations) if (row.depth == 0 && (row.botId != null || row.taskId != null)) {
+    // Home's bots and tasks; their subtasks are nested under them and aren't chats of the sidebar's own, but for [subtasks].
+    if (kinds.agents) for (row in feed.conversations) if ((row.depth == 0 && (row.botId != null || row.taskId != null)) || (subtasks && row.depth > 0)) {
         val destination = ChatDestination.Agent(row.agentId)
         chats[destination] = ChatPickerChat(destination, row.title ?: words.untitled, row, at = row.activityAt.takeIf { it > 0 })
     }

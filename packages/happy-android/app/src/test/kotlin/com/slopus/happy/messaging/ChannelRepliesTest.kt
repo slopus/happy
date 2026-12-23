@@ -223,6 +223,19 @@ class ChannelRepliesTest {
         scope.cancel()
     }
 
+    @Test fun aSentLinkGoesAtTheEndOfTheDraft() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val drafts = MessagingTextDrafts(scope, { json("""{"a":{"text":"Two things:\nfirst","replyToId":"m1"}}""") }) { true }
+        withTimeout(5_000) {
+            assertEquals(true, drafts.append("a", "[Plan](l)"))
+            assertEquals("after the words, never in their place", "Two things:\nfirst\n[Plan](l)", drafts.text.value["a"])
+            assertEquals(true, drafts.append("b", "[Plan](l)"))
+            assertEquals("[Plan](l)", drafts.text.value["b"])
+            assertEquals("the reply stays", "m1", drafts.replies.value["a"])
+        }
+        scope.cancel()
+    }
+
     @Test fun sharedWordsGoOverADraftOnceTheyAreOnDiskOrNotAtAll() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val read = kotlinx.coroutines.CompletableDeferred<JsonObject>()

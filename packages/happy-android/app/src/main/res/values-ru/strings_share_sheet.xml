@@ -8,11 +8,6 @@
     <string name="share_sheet_copy_link">Копировать ссылку</string>
     <string name="share_sheet_link_copied">Ссылка скопирована</string>
     <string name="share_sheet_share_via">Поделиться через…</string>
-    <string name="share_sheet_send_to">Отправить людям</string>
-    <string name="share_sheet_note">Добавьте заметку (необязательно)</string>
-    <string name="share_sheet_send">Отправить</string>
-    <string name="share_sheet_sent">Отправлено</string>
-    <string name="share_sheet_failed">Не удалось отправить: %1$s. Попробуйте ещё раз.</string>
     <string name="share_sheet_no_link">У этого нет ссылки на этом сервере.</string>
     <string name="share_preview_unavailable">Не удалось открыть. Попробуйте ещё раз.</string>
     <string name="share_preview_no_access">Нет доступа</string>

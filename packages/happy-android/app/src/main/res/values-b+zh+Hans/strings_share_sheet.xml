@@ -8,11 +8,6 @@
     <string name="share_sheet_copy_link">复制链接</string>
     <string name="share_sheet_link_copied">已复制链接</string>
     <string name="share_sheet_share_via">通过…分享</string>
-    <string name="share_sheet_send_to">发送给成员</string>
-    <string name="share_sheet_note">添加备注（可选）</string>
-    <string name="share_sheet_send">发送</string>
-    <string name="share_sheet_sent">已发送</string>
-    <string name="share_sheet_failed">无法发送给 %1$s。请重试。</string>
     <string name="share_sheet_no_link">此内容在该服务器上没有链接。</string>
     <string name="share_preview_unavailable">无法打开。请重试。</string>
     <string name="share_preview_no_access">无权访问</string>

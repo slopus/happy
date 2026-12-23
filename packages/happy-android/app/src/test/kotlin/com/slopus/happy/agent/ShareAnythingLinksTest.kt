@@ -67,4 +67,21 @@ class ShareAnythingLinksTest {
         // The Surface itself is still a reference.
         assertEquals(HappyUrl(HappyLink.Reference(HappyReferenceKind.Surface, "v1")), HappyUrls.parse("happy://surfaces/v1"))
     }
+
+    @Test
+    fun happyCloudWritesItsWebAppLinks() {
+        val web = "happybases.com"
+        val cases = listOf(
+            HappyLink.Space("t7bgxjt05aexj73frl6ul37e") to "https://acme.happybases.com/spaces/t7bgxjt05aexj73frl6ul37e",
+            HappyLink.Message(HappyLink.MessagePlace.Agent("a1"), "m1") to "https://acme.happybases.com/agents/a1/messages/m1",
+            HappyLink.Message(HappyLink.MessagePlace.Channel("c1"), "m2") to "https://acme.happybases.com/channels/c1/messages/m2",
+            HappyLink.SurfaceFile("v1", "Docs/My Notes.md") to "https://acme.happybases.com/surfaces/v1/files/Docs/My%20Notes.md",
+            HappyLink.Reference(HappyReferenceKind.Surface, "c1") to "https://acme.happybases.com/surfaces/c1",
+            HappyLink.Reference(HappyReferenceKind.User, "u1") to "https://acme.happybases.com/users/u1",
+        )
+        for ((link, url) in cases) {
+            assertEquals(url, CloudWebLinks.format(link, "acme", web))
+            assertEquals(url, HappyUrl(link, server = "acme"), CloudWebLinks.parse(url, web))
+        }
+    }
 }

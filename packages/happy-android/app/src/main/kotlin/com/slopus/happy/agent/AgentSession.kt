@@ -984,6 +984,18 @@ class AgentSession internal constructor(
     }
 
     /**
+     * Links sent to an agent's chat from the share sheet (Send to…), by its ID, on disk until
+     * the end of its draft has them ([com.slopus.happy.conversation.Conversation.appendToDraft]).
+     */
+    internal val sharedLinks by lazy {
+        com.slopus.happy.messaging.MessagingTextDrafts(
+            scope,
+            kept = { withContext(Dispatchers.IO) { cachedResource(SHARED_LINKS) } },
+            keep = { value -> withContext(Dispatchers.IO) { keepResource(SHARED_LINKS, value) } },
+        )
+    }
+
+    /**
      * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
      * the person's channels and DMs, kept beside the catalog and read on
      * every connect; null on any other server.
@@ -2538,6 +2550,7 @@ class AgentSession internal constructor(
     private companion object {
         /** Where the connection keeps whether it has pipelines. */
         const val SHARED_WORDS = "shared-words"
+        const val SHARED_LINKS = "shared-links"
         const val PIPELINES_AVAILABLE = "pipelines-available"
         const val BILLING_AVAILABLE = "billing-available"
         const val FEATURES_AVAILABLE = "features-available"

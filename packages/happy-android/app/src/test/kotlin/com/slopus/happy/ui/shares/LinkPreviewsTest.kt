@@ -12,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A Happy link's card, filled at once from what the phone holds, and the message Send to people writes. */
+/** A Happy link's card, filled at once from what the phone holds, and the words Send to… puts at the end of a draft. */
 class LinkPreviewsTest {
     private val instance = "k3x9q2m7p0a4b8c1d5e6f7g2"
     private val share = "https://link.happy.page/#1/$instance"
@@ -70,7 +70,17 @@ class LinkPreviewsTest {
 
     @Test
     fun writesTheMessage() {
-        assertEquals("[Q3 plan]($share/artifacts/r1)", ShareSheet.message("  ", "Q3 plan", "$share/artifacts/r1"))
-        assertEquals("Have a look\n\n[a \\[b\\]]($share/artifacts/r1)", ShareSheet.message("Have a look", "a [b]", "$share/artifacts/r1"))
+        assertEquals("[Q3 plan]($share/artifacts/r1)", ShareSheet.message("Q3 plan", "$share/artifacts/r1"))
+        assertEquals("[a \\[b\\]]($share/artifacts/r1)", ShareSheet.message("a [b]\nmore", "$share/artifacts/r1"))
+        assertEquals("$share/artifacts/r1", ShareSheet.message("  ", "$share/artifacts/r1"))
+    }
+
+    @Test
+    fun appendsToTheEndOfADraft() {
+        val after = com.slopus.happy.messaging.MessagingTextDrafts.Companion::after
+        assertEquals("[A](l)", after("", "[A](l)"))
+        assertEquals("[A](l)", after("  \n", "[A](l)"))
+        assertEquals("Look at this [A](l)", after("Look at this ", "[A](l)"))
+        assertEquals("First line\nsecond\n[A](l)", after("First line\nsecond\n\n", "[A](l)"))
     }
 }

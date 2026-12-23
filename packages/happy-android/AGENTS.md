@@ -2630,7 +2630,7 @@ change its wire behaviour on Android alone.
   browser (from any page but that web app's own), the scanner and paste
   (`ScanRoute.Open`) all take it. Every build claims `*.WEB` on the share
   paths (`/artifacts/`, `/agents/`, `/workspaces/`, `/projects/`,
-  `/surfaces/`, `/users/`, `/spaces/`; not `/settings/`, whose pages the
+  `/surfaces/`, `/users/`, `/spaces/`, `/channels/` (a channel message's link); not `/settings/`, whose pages the
   phone lacks open in a Custom Tab, which a claimed path would send straight
   back to the app) with `autoVerify`; a
   wildcard host verifies against the bare domain's
@@ -4573,13 +4573,21 @@ results are. Words are `strings_shares.xml` in every locale.
 
 Everything with a link is shared through **one share sheet** (`ui/shares/ShareSheet.kt`,
 `LocalShareSheet`, one per account stack from `HappyApp`): Copy link, Share via… (the
-system's chooser, `shareLinkSheet`), and Send to people: the server's members, searchable,
-several at once, with an optional note, posted to each person's DM (Happy Messaging's
-`POST /dms`, then the message `note\n\n[Title](link)`, `ShareSheet.message`). A Space or an
-automaton (`Shareable.item`) also posts `POST /v0/shares` first, so the people get access;
-`rememberShareLauncher`/`ShareTarget` now open this sheet. The link is `shareLink` (a share link,
-or a Happy Cloud web app link); a settings page is its own `happy://settings/<page>`, which has
-no share form. Client only: nothing on the server changed.
+system's chooser, `shareLinkSheet`), and Send to… (Steve, 2026-12-23: sharing is navigating to
+a chat with the link in its composer, not posting it). Send to… is `SendToRoute`/`SendToPage`
+(`ui/shares/SendTo.kt`): the chat picker (`rememberChatPickerContent`, `subtasks = true`) over
+the person's channels, DMs and people, and the bots, tasks, automata and subtasks their role
+writes to (`CONTENT_WRITE`), recent first. One pick, no note: the chat opens in the picker's
+place and `[Title](link)` (`ShareSheet.message`) goes at the **end** of its draft, after a space
+or a newline (`MessagingTextDrafts.after`), never in its place; the caret goes after it and the
+keyboard comes up. Nothing is sent. A channel's or a person's DM (opened or made with `openDm`)
+uses `MessagingSource.drafts.append` then `compose` (which focuses its composer); an agent's
+uses `AgentSession.sharedLinks.append`, which `SharedWords` hands to
+`Conversation.appendToDraft` as the chat opens (held on disk until the agent has it). The sheet
+never calls `POST /v0/shares`; Spaces and automata (`rememberShareLauncher`/`ShareTarget`) open
+the same sheet. The link is `shareLink`: on a Happy Cloud server its web app link
+(`https://<server>.happybases.com/<path>`, `CloudWebLinks`), elsewhere link.happy.page; a
+settings page is its own `happy://settings/<page>`, which has no share form.
 
 Where it is offered: the agent page's bar (task, bot, subtask, subagent, session, `as=`), every
 conversation's hold on home, a channel's or DM's details bar (`surfaces/<channelId>`), a
@@ -4608,7 +4616,7 @@ tag, not in code) closes its bubble with the link's card, the artifact card's bo
 in the background through the reference reader (kept per connection) or, for a Space, `GET
 /v0/spaces/:id` (kept while the app runs). Another server's link, or one the reader may not
 see, is a neutral "No access" card. A tap opens it through `HappyLinks`. Debug fixture:
-`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet`. Words are
+`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet|sendto`. Words are
 `strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
 
 ### An automaton's chat and canvas

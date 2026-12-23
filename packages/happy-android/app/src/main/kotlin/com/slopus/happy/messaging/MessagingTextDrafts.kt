@@ -66,24 +66,33 @@ internal class MessagingTextDrafts(
      * both. True once that is on disk; when it can't be, nothing has changed,
      * so asking again never puts them there twice.
      */
-    suspend fun prepend(id: String, words: String): Boolean {
+    suspend fun prepend(id: String, words: String): Boolean = put(id, words, atEnd = false)
+
+    /** As [prepend], but [words] go after what waits ([after]): a link sent here from the share sheet. */
+    suspend fun append(id: String, words: String): Boolean = put(id, words, atEnd = true)
+
+    private suspend fun put(id: String, words: String, atEnd: Boolean): Boolean {
         loading.join()
         return keeping.withLock {
             val kept = synchronized(this) {
                 if (!loaded) return false
-                toJson(state.value + (id to over(id, words)), replyState.value, forwardState.value)
+                toJson(state.value + (id to joined(id, words, atEnd)), replyState.value, forwardState.value)
             }
             // The connection is gone, and its files with it.
             if (!scope.isActive || !keep(kept)) return false
-            // Over what was typed meanwhile, too, which its own change keeps.
-            synchronized(this) { change(id, over(id, words)) }
+            // With what was typed meanwhile, too, which its own change keeps.
+            synchronized(this) { change(id, joined(id, words, atEnd)) }
             true
         }
     }
 
-    private fun over(id: String, words: String): String {
+    private fun joined(id: String, words: String, atEnd: Boolean): String {
         val before = state.value[id].orEmpty()
-        return if (before.isBlank()) words else "$words\n\n$before"
+        return when {
+            before.isBlank() -> words
+            atEnd -> after(before, words)
+            else -> "$words\n\n$before"
+        }
     }
 
     private fun Map<String, JsonElement>.pick(of: (JsonElement) -> String?): Map<String, String> =
@@ -117,6 +126,13 @@ internal class MessagingTextDrafts(
 
     companion object {
         const val RESOURCE = "messagingDrafts"
+
+        /** [words] at the end of [draft]: after a space, or a newline where the draft has lines of its own; never in its place. */
+        fun after(draft: String, words: String): String {
+            val kept = draft.trimEnd()
+            if (kept.isEmpty()) return words
+            return kept + (if ('\n' in kept) "\n" else " ") + words
+        }
         private const val TEXT = "text"
         private const val REPLY = "replyToId"
         private const val FORWARD = "forward"

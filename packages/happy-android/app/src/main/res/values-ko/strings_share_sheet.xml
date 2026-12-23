@@ -8,11 +8,6 @@
     <string name="share_sheet_copy_link">링크 복사</string>
     <string name="share_sheet_link_copied">링크를 복사했습니다</string>
     <string name="share_sheet_share_via">다른 앱으로 공유…</string>
-    <string name="share_sheet_send_to">사람들에게 보내기</string>
-    <string name="share_sheet_note">메모 추가(선택 사항)</string>
-    <string name="share_sheet_send">보내기</string>
-    <string name="share_sheet_sent">보냄</string>
-    <string name="share_sheet_failed">%1$s에게 보내지 못했습니다. 다시 시도하세요.</string>
     <string name="share_sheet_no_link">이 서버에서는 링크가 없습니다.</string>
     <string name="share_preview_unavailable">열 수 없습니다. 다시 시도하세요.</string>
     <string name="share_preview_no_access">접근 권한 없음</string>

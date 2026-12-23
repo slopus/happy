@@ -1913,9 +1913,45 @@ class Conversation(
         }
     }
 
+    /** What [appendToDraft] wrote that the agent hasn't got yet, and who to tell when it has. */
+    private var unappended: Pair<String, () -> Unit>? = null
+
+    /**
+     * [words] at the end of the draft, after what is there (a link sent here
+     * from the share sheet), never in its place, and the caret after them;
+     * kept and told of as [putInDraft]'s are.
+     */
+    fun appendToDraft(words: String, onKept: () -> Unit) {
+        scope.launch(lane) {
+            if (words.isEmpty()) return@launch
+            state.first { it.loaded }
+            val before = unappended?.first
+            unappended = words to onKept
+            if (before == words) return@launch
+            val next = when {
+                draft.isBlank() -> words
+                draft.trimEnd().endsWith(words) -> draft
+                // More came before the first was kept: only the new goes after.
+                before != null && words.startsWith(before) && draft.trimEnd().endsWith(before) -> draft.trimEnd() + words.removePrefix(before)
+                else -> com.slopus.happy.messaging.MessagingTextDrafts.after(draft, words)
+            }
+            val arrived = next != draft
+            setDraftNow(next)
+            if (created) saveDraftSoon(0)
+            publish {
+                it.copy(
+                    draftArrivals = it.draftArrivals + if (arrived) 1 else 0,
+                    composerFocus = ComposerFocus((it.composerFocus?.serial ?: 0) + 1, next.length),
+                )
+            }
+        }
+    }
+
     private fun wordsKept() {
         unkept?.second?.invoke()
         unkept = null
+        unappended?.second?.invoke()
+        unappended = null
     }
 
     /**

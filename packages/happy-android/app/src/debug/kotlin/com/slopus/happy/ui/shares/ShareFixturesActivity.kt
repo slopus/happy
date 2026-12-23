@@ -10,7 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.slopus.happy.agent.Surface
@@ -34,24 +39,26 @@ import com.slopus.happy.ui.messaging.ChannelReferences
 import com.slopus.happy.ui.messaging.ChannelScreen
 import com.slopus.happy.ui.messaging.ChannelScreenActions
 import com.slopus.happy.ui.theme.HappyTheme
-import kotlinx.coroutines.delay
 
 /**
  * "Share anything" over fixed data: a channel whose messages share a task, a channel, a person,
  * an artifact, a vault's file, a Space and another server's agent, each closing its bubble with
- * its preview card; and the share sheet over it.
+ * its preview card; the share sheet over it; and Send to…: the sheet, then the chat picker, then
+ * the task picked, open with the link at the end of its draft and the composer focused.
  *
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.shares.ShareFixturesActivity
- * --es fixture.scene cards|sheet`
+ * --es fixture.scene cards|sheet|sendto`
  */
 class ShareFixturesActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val sheet = intent.getStringExtra(SCENE) == "sheet"
+        val scene = intent.getStringExtra(SCENE)
+        val sheet = scene == "sheet"
         setContent {
             HappyTheme {
+                if (scene == "sendto") ProvideWindowLayout { SendToScene() } else
                 ProvideWindowLayout {
                     CompositionLocalProvider(LocalHeldPreviews provides (HELD to { url -> url.instanceId == INSTANCE })) {
                         Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
@@ -62,17 +69,63 @@ class ShareFixturesActivity : ComponentActivity() {
                                 ShareSheetContent(
                                     title = "Ship the January release",
                                     link = "$SHARE/agents/a-task?as=task",
-                                    people = PEOPLE,
-                                    me = ME,
                                     onCopy = {},
                                     onSystem = {},
-                                    send = { _, _ -> delay(400); null },
+                                    onSendTo = {},
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /** The sheet's Send to…, as the app runs it: the sheet, the picker, then the task picked with the link at the end of its draft. */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun SendToScene() {
+        var step by remember { mutableIntStateOf(0) }
+        // What Send to… puts at the end: the Space's link on a Happy Cloud server, under its title.
+        val words = ShareSheet.message("Launch dashboard", "https://acme.happybases.com/spaces/$SPACE")
+        var draft by remember { mutableStateOf(TYPED) }
+        when (step) {
+            0, 1 -> {
+                Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
+                    ChannelScreen(VIEW, ME, PEOPLE, remember { ChannelScreenActions() })
+                }
+                if (step == 0) ModalBottomSheet(onDismissRequest = ::finish, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = HappyTheme.colors.surface) {
+                    ShareSheetContent(
+                        title = "Launch dashboard",
+                        link = "https://acme.happybases.com/spaces/$SPACE",
+                        onCopy = {},
+                        onSystem = {},
+                        onSendTo = { step = 1 },
+                    )
+                }
+                if (step == 1) Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) {
+                    CompositionLocalProvider(com.slopus.happy.ui.connection.LocalAgentPictures provides null) {
+                        com.slopus.happy.ui.picker.ChatPickerScreen(
+                            title = getString(com.slopus.happy.R.string.share_title),
+                            content = PICKER,
+                            onPick = { destination ->
+                                if (destination == TASK) {
+                                    draft = com.slopus.happy.messaging.MessagingTextDrafts.after(draft, words)
+                                    step = 2
+                                }
+                            },
+                            onBack = { step = 0 },
+                        )
+                    }
+                }
+            }
+            else -> com.slopus.happy.ui.conversation.ConversationScreen(
+                com.slopus.happy.conversation.ConversationState(
+                    created = true, loaded = true, synced = true, knownTitle = "Ship the January release",
+                    draft = draft, draftArrivals = 1, composerFocus = com.slopus.happy.conversation.ComposerFocus(1, draft.length),
+                ),
+                remember { com.slopus.happy.ui.conversation.ConversationScreenActions(onBack = { step = 1 }, onDraftChange = { draft = it }) },
+            )
         }
     }
 
@@ -121,6 +174,37 @@ class ShareFixturesActivity : ComponentActivity() {
         private fun message(seq: Long, author: String, text: String, minutes: Long) = ChannelMessage(
             id = "m$seq", channelId = CHANNEL.id, seq = seq, authorUserId = author, text = text, createdAt = NOW - minutes * 60_000, version = "1",
         )
+
+        private const val TYPED = "Can you check the numbers on"
+        private val TASK = com.slopus.happy.ui.picker.ChatDestination.Agent("a-task")
+        private val PICKER: com.slopus.happy.ui.picker.ChatPickerContent by lazy {
+            fun agent(id: String, title: String, kind: com.slopus.happy.agent.ConversationKind, minutes: Long, depth: Int = 0) =
+                com.slopus.happy.ui.picker.ChatDestination.Agent(id).let { d ->
+                    d to com.slopus.happy.ui.picker.ChatPickerChat(
+                        d, title,
+                        com.slopus.happy.agent.AgentFeedRow.Conversation(
+                            id, title, kind, depth, seed = id, activityAt = NOW - minutes * 60_000,
+                            taskId = if (kind == com.slopus.happy.agent.ConversationKind.Task) "t-$id" else null,
+                            botId = if (kind == com.slopus.happy.agent.ConversationKind.Bot) "b-$id" else null,
+                        ),
+                        at = NOW - minutes * 60_000,
+                    )
+                }
+            val launch = com.slopus.happy.ui.picker.ChatDestination.Channel(CHANNEL.id)
+            val chats = linkedMapOf(
+                agent("a-task", "Ship the January release", com.slopus.happy.agent.ConversationKind.Task, 4),
+                launch to com.slopus.happy.ui.picker.ChatPickerChat(launch, "launch", com.slopus.happy.agent.AgentFeed.channelRow(VIEW.joined!!, ME, PEOPLE), detail = "Dashboard: the link", at = NOW - 6 * 60_000),
+                agent("a-sub", "Check the store listings", com.slopus.happy.agent.ConversationKind.Subtask, 9, depth = 1),
+                agent("a-happy", "Happy", com.slopus.happy.agent.ConversationKind.Bot, 25),
+                agent("a-notes", "Release notes", com.slopus.happy.agent.ConversationKind.Task, 60),
+            )
+            com.slopus.happy.ui.picker.ChatPickerContent(
+                chats,
+                com.slopus.happy.ui.picker.ChatPickerOrder(recent = chats.keys.toList()),
+                listOf(com.slopus.happy.ui.picker.ChatPickerChat(com.slopus.happy.ui.picker.ChatDestination.Person("u-alan"), "Alan Turing", person = PEOPLE.getValue("u-alan"))),
+                settled = true,
+            )
+        }
 
         private val VIEW = ChannelView(
             joined = JoinedChannel(

@@ -8,11 +8,6 @@
     <string name="share_sheet_copy_link">Copiar enlace</string>
     <string name="share_sheet_link_copied">Enlace copiado</string>
     <string name="share_sheet_share_via">Compartir con…</string>
-    <string name="share_sheet_send_to">Enviar a personas</string>
-    <string name="share_sheet_note">Añade una nota (opcional)</string>
-    <string name="share_sheet_send">Enviar</string>
-    <string name="share_sheet_sent">Enviado</string>
-    <string name="share_sheet_failed">No se pudo enviar a %1$s. Inténtalo de nuevo.</string>
     <string name="share_sheet_no_link">Esto no tiene enlace en este servidor.</string>
     <string name="share_preview_unavailable">No se pudo abrir. Inténtalo de nuevo.</string>
     <string name="share_preview_no_access">Sin acceso</string>

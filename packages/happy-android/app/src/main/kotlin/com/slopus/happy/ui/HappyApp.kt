@@ -190,7 +190,7 @@ fun HappyApp(
             // Happy URLs (edge SSO §7): external ones only on their own installation's connection.
             val happyLinks = rememberHappyLinks(graph, nav, agent)
             // The one share sheet every Share in this stack opens (ui/shares/ShareSheet).
-            val shareSheet = com.slopus.happy.ui.shares.rememberShareSheet(graph, agent)
+            val shareSheet = com.slopus.happy.ui.shares.rememberShareSheet(graph, agent, nav)
             // Every scanner, signed in or out, sends happy://direct? codes here.
             val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
             val openSpaces = com.slopus.happy.ui.spaces.rememberOpenedSpaces(graph, nav, connections.firstOrNull { it.id == agent })
