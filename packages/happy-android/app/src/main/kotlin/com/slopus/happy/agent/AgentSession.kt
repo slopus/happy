@@ -342,6 +342,12 @@ class AgentSession internal constructor(
             !waiting && !covers(read)
         }
 
+        /** A preload may have been adopted before the greeting that proves it current. */
+        fun coversGeneration(generation: Long): Boolean = synchronized(chatLock) {
+            val read = chatRead ?: return@synchronized false
+            generation == chatGeneration && read.takenBy === this && !waiting && covers(read)
+        }
+
         private fun covers(read: ChatRead): Boolean {
             val start = read.hello?.data?.string("cursor") ?: return false
             return through?.let { start <= it } == true
