@@ -56,7 +56,7 @@ private struct MentionsServer: AgentTransport {
         "id": .string("r1"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
         "messages": .array([
             message("u1", role: "user", "Draft the launch plan for Monday."),
-            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals; I posted it in [launch](happy://channels/c-launch)."),
+            message("m1", role: "agent", "Here is a first plan. [Anna Petrova](happy://users/anna) could take the visuals; I posted it in [launch](happy://channels/c-launch). See [Launch plan](happy://artifacts/art-plan) and [Launch dashboard](happy://spaces/kd3x9q2m7p0a4b8c1d5e6f7g), ask [Scout](happy://agents/scout-agent), and track it in [Ship the iOS build](happy://agents/ios-agent). Gone: [old](happy://artifacts/art-gone)."),
         ]),
     ])])])
 
@@ -81,7 +81,7 @@ private struct MentionsServer: AgentTransport {
     /// #general's one message: Anna names #launch, and a channel Steve can't see.
     static var generalMessages: Data {
         let message = MessagingWire.Message(id: "g1", channelId: "c-general", seq: 1, authorUserId: "anna",
-                                            text: "Plans are in [launch](happy://channels/c-launch); the old notes are in [archive](happy://channels/c-hidden).", createdAt: 1_000)
+                                            text: "Plans are in [launch](happy://channels/c-launch) and [Launch plan](happy://artifacts/art-plan); the dashboard is [Launch dashboard](happy://spaces/kd3x9q2m7p0a4b8c1d5e6f7g). Ask [Scout](happy://agents/scout-agent) or follow [Plan the launch](happy://agents/launch-agent). The old notes are in [archive](happy://channels/c-hidden).", createdAt: 1_000)
         let encoded = (try? JSONEncoder().encode([message])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return Data(#"{"messages":\#(encoded)}"#.utf8)
     }
@@ -121,6 +121,9 @@ private struct MentionsServer: AgentTransport {
             {"artifacts":[{"id":"art-plan","type":"markdown","title":"Launch plan","latestVersion":2,"createdAt":1000,"updatedAt":3000},
                           {"id":"art-pricing","type":"html","title":"Pricing page","latestVersion":1,"createdAt":1000,"updatedAt":2000}]}
             """#)
+        }
+        if path.hasPrefix("/v0/artifacts/art-plan") {
+            return ok(#"{"artifact":{"id":"art-plan","type":"markdown","title":"Launch plan","latestVersion":2,"createdAt":1000,"updatedAt":3000}}"#)
         }
         if path.hasPrefix("/v0/artifacts/art-pricing") {
             return ok(#"{"artifact":{"id":"art-pricing","type":"html","title":"Pricing page","latestVersion":1,"createdAt":1000,"updatedAt":2000}}"#)

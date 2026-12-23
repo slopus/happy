@@ -109,7 +109,8 @@ enum ChatSpans {
 
     /// `attributes` for words linking to `url`: underlined and carrying it
     /// where a tap goes somewhere, marked busy where its agent works; a
-    /// person in the strong face and the mention's ink, on a tint when it
+    /// person, a channel or anything else a `happy://` reference names in
+    /// the strong face and the mention's ink, a person on a tint when it
     /// is the reader. A team server's code is inert text: only the scanner
     /// takes one.
     private static func link(
@@ -128,7 +129,18 @@ enum ChatSpans {
         }
         switch ChatLinks.kind(url, references: links) {
         case .web, .elsewhere: return linked()
-        case .here(_, let busy): return linked(busy: busy)
+        case .here(let link, let busy):
+            // What a `happy://` reference names (a task, bot, automaton,
+            // chat, artifact, Space or Surface) reads as a mention does,
+            // under its live name, and opens on a tap; a file, settings or
+            // message link, and a share link written out, stay links.
+            guard case .reference = link.target, HappyLink.isHappyURL(url) else { return linked(busy: busy) }
+            attributes[.foregroundColor] = UIColor(Palette.mention)
+            attributes[.font] = style.with(style.strongFace).font(in: environment)
+            attributes[.chatMention] = true
+            attributes[.chatLink] = url
+            if busy { attributes[.chatBusy] = true }
+            return attributes
         case .mention(let me):
             attributes[.foregroundColor] = UIColor(Palette.mention)
             attributes[.font] = style.with(style.strongFace).font(in: environment)
