@@ -15,7 +15,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.BotEditForm
 import com.slopus.happy.agent.BotEditor
 import com.slopus.happy.agent.ConversationKind
-import com.slopus.happy.agent.EntityIcon
+import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.agent.string
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
@@ -30,10 +30,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * A held bot row's Edit name and icon…, where its name is the person's to
- * change ([AgentFeedRow.Conversation.canRename], happy-cluster's `canRename`):
- * the picker tasks, Spaces and channels open, its name, Upload image and,
- * with one, Remove icon. Each goes through [BotEditor] over the catalog's
+ * A held bot row's Edit, where its name is the person's to change
+ * ([AgentFeedRow.Conversation.canRename], happy-cluster's `canRename`): the
+ * picker tasks, Spaces and channels open, the built-in icons in it where the
+ * server draws them for bots (`capabilities.entityPictures`). Each goes through [BotEditor] over the catalog's
  * copy, and its answer to the catalog, so the row wears it at once.
  */
 @Stable
@@ -54,7 +54,7 @@ class BotRowActions internal constructor(
         val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot && row.canRename } ?: return emptyList()
         return listOf(
             HoldAction(edit, Ionicon.CreateOutline) {
-                picking = EntityIconTarget(botId, row.title.orEmpty(), row.picture?.let { EntityIcon(it, row.thumbhash) })
+                picking = EntityIconTarget(botId, row.title.orEmpty(), row.icon)
             },
         )
     }
@@ -69,6 +69,8 @@ class BotRowActions internal constructor(
     }
 
     internal fun setPhoto(botId: String, jpeg: ByteArray) = change(botId) { editor, version -> editor.setAvatar(jpeg, version) }
+
+    internal fun setIcon(botId: String, look: EntityIconLook) = change(botId) { editor, version -> editor.setIcon(look, version) }
 
     internal fun removePhoto(botId: String) = change(botId) { editor, version -> editor.removeAvatar(version) }
 
@@ -88,7 +90,7 @@ class BotRowActions internal constructor(
 
 /** [BotRowActions] for [session]'s home, with the picker, the photo picker and the alerts it opens. */
 @Composable
-fun rememberBotRowActions(session: AgentSession): BotRowActions {
+fun rememberBotRowActions(session: AgentSession, icons: Boolean): BotRowActions {
     val scope = rememberCoroutineScope()
     val edit = stringResource(R.string.entity_icon_edit)
     val actions = remember(session) { BotRowActions(session, scope, edit) }
@@ -103,8 +105,7 @@ fun rememberBotRowActions(session: AgentSession): BotRowActions {
             session,
             target,
             onRename = { actions.renameProblem = actions.rename(target.id, it) },
-            // A bot's avatar takes pictures alone until the server draws icons for bots too.
-            onIcon = null,
+            onIcon = if (icons) ({ actions.setIcon(target.id, it) }) else null,
             onUpload = { actions.photoFor = target.id },
             onRemove = { actions.removePhoto(target.id) },
             onDismiss = { actions.picking = null },

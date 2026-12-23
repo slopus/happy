@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">Changer l’icône…</string>
-    <string name="entity_icon_edit">Modifier le nom et l’icône…</string>
+    <string name="entity_icon_edit">Modifier</string>
     <string name="entity_icon_remove">Retirer l’icône</string>
     <string name="entity_icon_failed">Impossible de modifier l’icône de « %1$s ».</string>
     <string name="entity_icon_failed_unnamed">Impossible de modifier l’icône.</string>

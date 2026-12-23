@@ -545,6 +545,13 @@ class AgentSession internal constructor(
     private val entityIconsAvailability = keptCapability(ENTITY_ICONS_AVAILABLE)
     val entityIconsAvailable: StateFlow<Boolean> get() = entityIconsAvailability.available
 
+    /**
+     * Whether bots wear the built-in icons too, and a Space is renamed (`PATCH /v0/spaces/:id`):
+     * bootstrap health's `capabilities.entityPictures`. Without it, a bot takes pictures alone and a Space's name is as it is.
+     */
+    private val entityPicturesAvailability = keptCapability(ENTITY_PICTURES_AVAILABLE)
+    val entityPicturesAvailable: StateFlow<Boolean> get() = entityPicturesAvailability.available
+
     @Volatile private var entityIconCatalog: EntityIconCatalog? = null
 
     /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
@@ -2101,6 +2108,7 @@ class AgentSession internal constructor(
         artifactImagesAvailability.noteHealth(info.artifactImages)
         entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
         entityIconsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityIcons") == JsonPrimitive(true))
+        entityPicturesAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityPictures") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2577,6 +2585,7 @@ class AgentSession internal constructor(
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
         const val ENTITY_ICONS_AVAILABLE = "entity-icons-available"
+        const val ENTITY_PICTURES_AVAILABLE = "entity-pictures-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"

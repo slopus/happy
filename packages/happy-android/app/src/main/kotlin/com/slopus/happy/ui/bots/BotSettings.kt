@@ -114,6 +114,8 @@ data class BotSettingsState(
     val form: BotEditForm? = null,
     val picture: String? = null,
     val thumbhash: String? = null,
+    /** Its picture or built-in icon ([com.slopus.happy.agent.EntityIcon.bot]), drawn as home's rows draw it. */
+    val icon: com.slopus.happy.agent.EntityIcon? = null,
     val saving: Boolean = false,
     val photoBusy: Boolean = false,
     /** The bot is no longer the person's to change: everything reads only. */
@@ -166,6 +168,7 @@ internal class BotSettingsModel(private val session: AgentSession, private val b
                 form = it.form?.heard(next) ?: BotEditForm.of(next),
                 picture = avatar?.let { "/v0/bots/${AgentClient.escape(botId)}/avatar" },
                 thumbhash = avatar?.string("thumbhash"),
+                icon = com.slopus.happy.agent.EntityIcon.bot(next),
                 editable = botEditable(next),
                 renamable = botCanRename(next),
             )
@@ -281,6 +284,7 @@ fun BotSettingsScreen(
                     val picture = state.picture
                     when {
                         photo != null -> Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(BotSettingsSpec.picture))
+                        state.icon != null -> com.slopus.happy.ui.connection.EntityIconMark(state.icon, BotSettingsSpec.picture, BotSettingsSpec.pictureRadius)
                         picture != null -> AgentPicture(picture, state.thumbhash, BotSettingsSpec.picture, BotSettingsSpec.pictureRadius)
                         else -> PlaceholderAvatar(state.botId, BotSettingsSpec.picture, shape = shape)
                     }

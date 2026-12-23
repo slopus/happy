@@ -371,9 +371,9 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
 internal fun entityIconTint(hex: String): Color =
     hex.removePrefix("#").takeIf { hex.length == 7 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color.Gray
 
-/** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [picture], else its own. */
-internal fun chiefFace(picture: String?, thumbhash: String?): @Composable (Dp) -> Unit = { size ->
-    if (picture != null) AgentPicture(picture, thumbhash, size, size / 2) else ChiefOfStaffMark(size, size / 2)
+/** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [icon] or picture, else its own. */
+internal fun chiefFace(icon: EntityIcon?): @Composable (Dp) -> Unit = { size ->
+    if (icon != null) EntityIconMark(icon, size, size / 2) else ChiefOfStaffMark(size, size / 2)
 }
 
 /** The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`), for one whose computer serves none. */

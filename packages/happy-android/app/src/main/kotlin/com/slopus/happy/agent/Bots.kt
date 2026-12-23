@@ -106,6 +106,10 @@ class BotEditor(private val client: AgentClient, private val botId: String) {
     suspend fun setAvatar(jpeg: ByteArray, version: String): JsonObject =
         retried(version) { current -> client.sendBytes("PUT", "$path/avatar", jpeg, mapOf("Content-Type" to "image/jpeg", "If-Match" to current)).text }
 
+    /** A built-in icon or a re-tint, as tasks' (`capabilities.entityPictures`). */
+    suspend fun setIcon(look: EntityIconLook, version: String): JsonObject =
+        retried(version) { current -> EntityAvatarChange.send(client, "$path/avatar", EntityAvatarChange.Icon(look), mapOf("If-Match" to current)).text }
+
     suspend fun removeAvatar(version: String): JsonObject =
         retried(version) { current -> client.send("DELETE", "$path/avatar", headers = mapOf("If-Match" to current)).text }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">아이콘 변경…</string>
-    <string name="entity_icon_edit">이름 및 아이콘 편집…</string>
+    <string name="entity_icon_edit">편집</string>
     <string name="entity_icon_remove">아이콘 삭제</string>
     <string name="entity_icon_failed">‘%1$s’의 아이콘을 바꾸지 못했어요.</string>
     <string name="entity_icon_failed_unnamed">아이콘을 바꾸지 못했어요.</string>

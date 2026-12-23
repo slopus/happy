@@ -22,6 +22,7 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
         fun taskPath(taskId: String) = "/v0/tasks/${AgentClient.escape(taskId)}/avatar"
         fun spacePath(spaceId: String) = "/v0/spaces/${AgentClient.escape(spaceId)}/avatar"
         fun channelPath(channelId: String) = "/v0/messaging/channels/${AgentClient.escape(channelId)}/avatar"
+        fun botPath(botId: String) = "/v0/bots/${AgentClient.escape(botId)}/avatar"
 
         /** [avatar] as the wire carries it, read from [path]; a kind this app doesn't know is none. */
         fun of(path: String, avatar: JsonElement?): EntityIcon? {
@@ -42,6 +43,13 @@ data class EntityIcon(val path: String, val thumbhash: String?, val look: Entity
 
         /** A task's (its JSON as the catalog keeps it, `changes.avatar` merged in). */
         fun task(task: JsonObject): EntityIcon? = task.string("id")?.let { of(taskPath(it), task["avatar"]) }
+
+        /** A bot's, its `avatar` as tasks' (`capabilities.entityPictures`); a picture from before then, with no `kind`, is a picture. */
+        fun bot(bot: JsonObject): EntityIcon? {
+            val id = bot.string("id") ?: return null
+            val avatar = bot["avatar"] as? JsonObject ?: return null
+            return if (avatar.string("kind") == null) EntityIcon(botPath(id), avatar.string("thumbhash")) else of(botPath(id), avatar)
+        }
     }
 }
 
@@ -92,7 +100,7 @@ data class EntityIconCatalog(val icons: List<String>, val colors: List<String>) 
     }
 }
 
-/** What `PUT …/avatar` puts on a task, Space or channel: a picture of the person's, or a built-in icon. */
+/** What `PUT …/avatar` puts on a task, Space, channel or bot: a picture of the person's, or a built-in icon. */
 sealed interface EntityAvatarChange {
     /** A JPEG the photo picker prepared. */
     class Image(val jpeg: ByteArray) : EntityAvatarChange
@@ -101,15 +109,15 @@ sealed interface EntityAvatarChange {
 
     /** Puts it at [path], or takes the icon away there with null: the server's answer. */
     companion object {
-        suspend fun send(client: AgentClient, path: String, change: EntityAvatarChange?): com.slopus.happy.connection.TransportResponse = when (change) {
-            null -> client.send("DELETE", path)
-            is Image -> client.sendBytes("PUT", path, change.jpeg, mapOf("Content-Type" to "image/jpeg"))
+        suspend fun send(client: AgentClient, path: String, change: EntityAvatarChange?, headers: Map<String, String> = emptyMap()): com.slopus.happy.connection.TransportResponse = when (change) {
+            null -> client.send("DELETE", path, headers = headers)
+            is Image -> client.sendBytes("PUT", path, change.jpeg, headers + ("Content-Type" to "image/jpeg"))
             is Icon -> client.send("PUT", path, buildJsonObject {
                 put("kind", JsonPrimitive("icon"))
                 // A custom icon is tinted again: its colour alone.
                 (change.look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
                 put("color", JsonPrimitive(change.look.color))
-            }, headers = mapOf("Content-Type" to "application/json"))
+            }, headers = headers + ("Content-Type" to "application/json"))
         }
     }
 }

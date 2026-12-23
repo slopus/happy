@@ -210,6 +210,12 @@ class SpacesClient(private val client: AgentClient) {
         return AgentClient.json.decodeFromString(Response.serializer(), answer.text).space.also { require(it.id == id) }
     }
 
+    /** Renames the Space (`PATCH /v0/spaces/:id`, its managers', `capabilities.entityPictures`) over the [Space.version] shown; `spaces.changed` follows. */
+    suspend fun rename(space: Space, title: String): Space {
+        val answer = client.decode<Response>("PATCH", base(space.id), buildJsonObject { put("title", title) }, headers = mapOf("If-Match" to space.version))
+        return answer.space.also { require(it.supported && it.id == space.id) }
+    }
+
     suspend fun draft(space: Space, publish: Boolean): Space = edit(space, "POST", if (publish) "publish" else "discard", buildJsonObject {
         put("draftVersion", requireNotNull(space.draftVersion))
     })

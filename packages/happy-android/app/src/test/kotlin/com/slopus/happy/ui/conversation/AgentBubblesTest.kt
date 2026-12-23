@@ -88,7 +88,7 @@ class AgentBubblesTest {
     private fun show(open: Boolean = false, dark: Boolean = false, bubbles: Boolean = true, chief: Boolean = false, rows: List<ConversationRow> = rows(open)) {
         rule.setHappyContent(dark) {
             ProvideWindowLayout {
-                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles, face = if (chief) com.slopus.happy.ui.connection.chiefFace(null, null) else null)
+                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles, face = if (chief) com.slopus.happy.ui.connection.chiefFace(null) else null)
             }
         }
     }

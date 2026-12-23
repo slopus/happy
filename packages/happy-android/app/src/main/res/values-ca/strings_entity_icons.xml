@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="entity_icon_change">Canvia la icona…</string>
-    <string name="entity_icon_edit">Edita el nom i la icona…</string>
+    <string name="entity_icon_edit">Edita</string>
     <string name="entity_icon_remove">Elimina la icona</string>
     <string name="entity_icon_failed">No s\'ha pogut canviar la icona de «%1$s».</string>
     <string name="entity_icon_failed_unnamed">No s\'ha pogut canviar la icona.</string>

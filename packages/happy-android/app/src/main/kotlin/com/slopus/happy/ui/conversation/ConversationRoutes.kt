@@ -570,10 +570,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val chief by remember(session, conversation) { session.catalog.map { it.chiefOfStaff(conversation.agentId) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(session.catalog.value.chiefOfStaff(conversation.agentId))
     val face = remember(chief) {
-        chief?.let { bot ->
-            val avatar = bot["avatar"] as? kotlinx.serialization.json.JsonObject
-            com.slopus.happy.ui.connection.chiefFace(avatar?.let { "/v0/bots/${com.slopus.happy.agent.AgentClient.escape(bot.string("id").orEmpty())}/avatar" }, avatar?.string("thumbhash"))
-        }
+        chief?.let { bot -> com.slopus.happy.ui.connection.chiefFace(com.slopus.happy.agent.EntityIcon.bot(bot)) }
     }
     com.slopus.happy.ui.components.StartedEffect(conversation) {
         holder.hold.observe(true)

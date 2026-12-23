@@ -482,13 +482,13 @@ data class AgentFeed(
                 val id = bot.string("id") ?: return
                 // Hidden or muted on the desktop, as its sidebar has it (desktop 731c8bbc, 1dc8b566).
                 if (DesktopSettings.botHidden(catalog.settingValues, id) || id in removed) return
-                val avatar = bot["avatar"] as? JsonObject
-                val picture = avatar?.let { "/v0/bots/${AgentClient.escape(id)}/avatar" }
+                // Its picture or built-in icon, as a task's (`capabilities.entityPictures`).
+                val icon = EntityIcon.bot(bot)
                 val happy = bot.string("systemKey") == "chief_of_staff"
                 agentRows(
-                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, picture, avatar?.string("thumbhash"), seed = id, happy = happy,
+                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, icon?.path, icon?.thumbhash, seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
-                    botId = id, canRename = botCanRename(bot),
+                    botId = id, canRename = botCanRename(bot), icon = icon,
                 )
             }
             /** A task's mentions of the person: its conversations' together (§1.8). */

@@ -158,10 +158,6 @@ object AgentPageTags {
     const val PERMISSION = "agentPage.controls.permission"
     /** An editable bot's settings, under the tiles. */
     const val BOT_SETTINGS = "agentPage.botSettings"
-    /** A bot's asks of the Chief of Staff, under the tiles: a new picture, a new name. */
-    const val ASK_CHIEF = "agentPage.askChief"
-    const val ASK_CHIEF_PICTURE = "agentPage.askChief.picture"
-    const val ASK_CHIEF_RENAME = "agentPage.askChief.rename"
     const val DETAILS = "agentPage.details"
     const val DETAILS_ROW = "agentPage.details.row"
     const val CHANGES = "agentPage.details.changes"
@@ -277,8 +273,6 @@ data class AgentPageState(
     val chatMode: Mode? = null,
     /** It is a bot the person may change (its `editable`): a row opens its settings. */
     val botSettings: Boolean = false,
-    /** A bot's asks of the Chief of Staff, where the person may write to it ([com.slopus.happy.ui.bots.BotAsks]); null for none. */
-    val chiefAsks: com.slopus.happy.ui.bots.BotAsks? = null,
     /** Its read receipts as they apply to the reader (§5.4); its switch shows where they may change it. */
     val receipts: com.slopus.happy.conversation.ReceiptPolicy? = null,
     /** A private task the reader owns: its card sets its self-destruct timer and deletes it. */
@@ -316,8 +310,6 @@ class AgentPageActions(
     val share: com.slopus.happy.ui.shares.Shareable? = null,
     /** The bot's settings ([com.slopus.happy.ui.bots.BotSettingsRoute]), where [AgentPageState.botSettings]. */
     val onOpenBotSettings: () -> Unit = {},
-    /** Opens the Chief of Staff's chat with this draft unsent ([AgentPageState.chiefAsks]). */
-    val onAskChief: (String) -> Unit = {},
     /** The conversation's read receipts switched on or off ([AgentPageState.receipts]). */
     val onReceiptsChange: (Boolean) -> Unit = {},
     /** A private task's self-destruct timer picked ([AgentPageState.privateTask]). */
@@ -410,15 +402,6 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
     Spacer(Modifier.height(AgentPageSpec.cardGap))
     if (state.botSettings) {
         BotSettingsCard(actions.onOpenBotSettings)
-        Spacer(Modifier.height(AgentPageSpec.cardGap))
-    }
-    state.chiefAsks?.let { asks ->
-        val chief = state.row?.happy == true
-        AskChiefCard(
-            asks,
-            onPicture = { actions.onAskChief(asks.pictureDraft(state.name, state.agentId, chief)) },
-            onRename = { actions.onAskChief(asks.renameDraft(state.name, state.agentId, chief)) },
-        )
         Spacer(Modifier.height(AgentPageSpec.cardGap))
     }
     state.chatMode?.let {
@@ -1133,31 +1116,6 @@ private fun BotSettingsCard(onClick: () -> Unit) {
             Box(Modifier.width(AgentPageSpec.textX), contentAlignment = Alignment.Center) { GlyphTile(Ionicon.CreateOutline, RowTile.Purple) }
             Text(stringResource(R.string.bot_settings_title), style = AgentPageSpec.title, color = colors.text, maxLines = 1, modifier = Modifier.weight(1f))
             Icon(Ionicon.ChevronForward, 18.dp, colors.textSecondary, Modifier.padding(start = 6.dp))
-        }
-    }
-}
-
-/** A bot's two asks of the Chief of Staff ([com.slopus.happy.ui.bots.BotAsks]), as [BotSettingsCard]'s row each. */
-@Composable
-private fun AskChiefCard(asks: com.slopus.happy.ui.bots.BotAsks, onPicture: () -> Unit, onRename: () -> Unit) {
-    val colors = HappyTheme.colors
-    Card(AgentPageTags.ASK_CHIEF) {
-        listOf(
-            Triple(asks.picture, Ionicon.ImageOutline, AgentPageTags.ASK_CHIEF_PICTURE) to onPicture,
-            Triple(asks.rename, Ionicon.CreateOutline, AgentPageTags.ASK_CHIEF_RENAME) to onRename,
-        ).forEachIndexed { index, (row, onClick) ->
-            val (title, glyph, tag) = row
-            Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag)) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = AgentPageSpec.row).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(AgentPageSpec.textX), contentAlignment = Alignment.Center) { GlyphTile(glyph, RowTile.Purple) }
-                    Text(title, style = AgentPageSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(Ionicon.ChevronForward, 18.dp, colors.textSecondary, Modifier.padding(start = 6.dp))
-                }
-                if (index == 0) Divider(AgentPageSpec.textX)
-            }
         }
     }
 }

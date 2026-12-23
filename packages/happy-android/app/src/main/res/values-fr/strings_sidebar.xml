@@ -23,6 +23,4 @@
     <string name="inbox_pinned">%1$s a épinglé votre message</string>
     <string name="inbox_pinned_in">%1$s a épinglé votre message dans %2$s</string>
     <string name="inbox_more">Afficher les éléments plus anciens</string>
-    <string name="sidebar_ask_chief_picture">Demander une nouvelle image à %1$s</string>
-    <string name="sidebar_ask_chief_rename">Demander à %1$s de renommer</string>
 </resources>

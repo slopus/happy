@@ -1140,7 +1140,10 @@ private fun SignedInAgentHome(
     val serverAvailable = receiptsAvailable && permissions.owner
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
     // A bot's name and picture, in the picker tasks, Spaces and channels open.
-    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(session)
+    val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(
+        session,
+        session.entityPicturesAvailable.collectAsStateWithLifecycle().value && session.entityIconsAvailable.collectAsStateWithLifecycle().value,
+    )
     // A task's own icon, where the server keeps them.
     val taskIcons = rememberTaskIconActions(session, session.entityAvatarsAvailable.collectAsStateWithLifecycle().value, session.entityIconsAvailable.collectAsStateWithLifecycle().value)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
@@ -1358,7 +1361,7 @@ private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Convers
     typesetter.reportPalette(ProsePalette.of(colors))
     typesetter.bubbles = bubbles
     typesetter.faced = row.happy
-    val face = remember(row.happy, row.picture, row.thumbhash) { if (row.happy) chiefFace(row.picture, row.thumbhash) else null }
+    val face = remember(row.happy, row.icon) { if (row.happy) chiefFace(row.icon) else null }
     // The agent's one conversation, the one its screen or a call may hold too: never shown, so never marked read from here.
     val conversation = remember(session, row.agentId) {
         PreviewHold(session.conversations.hold(row.agentId) { session.makeConversation(row.agentId, typesetter) })

@@ -147,6 +147,8 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
     // A Space's own icon, where the server keeps them: the list is read again once the server has it, as `spaces.changed` reads it.
     val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
     val iconPicker by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val renames by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+    var pickingSpace by remember { mutableStateOf<com.slopus.happy.spaces.Space?>(null) }
     var iconFailure by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconFailure?>(null) }
     var picking by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember { HashMap<String, String>() }
@@ -199,15 +201,16 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
         onEditIcon = if (icons) { space ->
             iconNames[space.id] = space.title
+            pickingSpace = space
             picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon)
         } else null,
     ) }
-    // A Space's name is its version's title, which no route renames: the picker shows it as it is.
+    // Its name where the server renames Spaces (`capabilities.entityPictures`), else shown as it is.
     picking?.let { target ->
         com.slopus.happy.ui.connection.EntityIconPicker(
             session,
             target,
-            onRename = null,
+            onRename = pickingSpace?.takeIf { renames }?.let { space -> { title -> run { client.rename(space, title); refresh() } } },
             onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
             onUpload = { pickIcon(target.id) },
             onRemove = { setIcon(target.id, null) },
