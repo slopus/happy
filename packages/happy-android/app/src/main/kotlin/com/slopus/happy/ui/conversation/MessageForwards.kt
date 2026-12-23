@@ -50,11 +50,14 @@ private fun offers(conversation: Conversation, messageId: String, set: (Conversa
  */
 @Composable
 internal fun replyMessageAction(session: AgentSession, conversation: Conversation, messageId: String, writes: Boolean, scope: CoroutineScope): CopyMenuAction? {
-    val messaging = session.messaging
-    if (!writes || messaging == null || !LocalConversationFeatures.current.agentReplies || !offers(conversation, messageId) { it.answerable }) return null
-    return CopyMenuAction(stringResource(R.string.messaging_reply), Ionicon.ArrowUndoOutline, ConversationScreenTags.MENU_REPLY) {
-        scope.launch { conversation.answered(messageId, session::writer)?.let { messaging.attachReply(conversation.agentId, it) } }
-    }
+    if (!writes || session.messaging == null || !LocalConversationFeatures.current.agentReplies || !offers(conversation, messageId) { it.answerable }) return null
+    return CopyMenuAction(stringResource(R.string.messaging_reply), Ionicon.ArrowUndoOutline, ConversationScreenTags.MENU_REPLY) { replyTo(session, conversation, messageId, scope) }
+}
+
+/** The next message sent to [conversation] answers [messageId]: Reply's, in the menu and by a swipe. */
+internal fun replyTo(session: AgentSession, conversation: Conversation, messageId: String, scope: CoroutineScope) {
+    val messaging = session.messaging ?: return
+    scope.launch { conversation.answered(messageId, session::writer)?.let { messaging.attachReply(conversation.agentId, it) } }
 }
 
 /**

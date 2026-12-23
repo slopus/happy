@@ -5376,6 +5376,18 @@ way.
   and `empty` leave the message unsent, answering nothing; `unfinished` keeps
   the reply to send again. A tap on the quote goes to the original
   (`goTo(quietly)`), and does nothing when it is gone.
+- **Swipe to reply** (`ReplySwipe`, in `ConversationTranscript`, so in every
+  chat at once): a message dragged toward the start side does what its menu's
+  Reply does (`swipeReply`, null where Reply isn't offered). It begins 0.4 cm
+  along and three times as far sideways as up or down, answers from 50 dp,
+  stops at 80 and ticks each time it passes 50 (Telegram's numbers, none of
+  its code). The list hears it: until it begins, after what is under the
+  finger, so code, tables and scrubbers keep their drag and the list its
+  scroll; from then on before them, so nothing scrolls, taps or lifts. The
+  other way is the drawer's or back's, and the window's edges the system's:
+  never exclude its gestures here. The drag goes by the message's ID, and
+  Reply is asked for again as the finger lets go. Right to left it is
+  mirrored, as the drawer and the swipe back are. `ReplySwipeTest`.
 - **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
   person's own sidebar and knows nothing of what goes there: its owner gives it
   a title and `ChatPickerKinds` (channels and DMs, or bots and tasks too).
