@@ -752,7 +752,7 @@ class ConversationRowBuilder(
                 // What was forwarded comes first, framed for the agent to read: the row says it from the metadata instead.
                 val forwarded = message.forwarded?.takeUnless { fromManager }
                 val replyTo = message.replyTo?.takeUnless { fromManager }
-                val lead = (forwarded?.blocks ?: replyTo?.blocks ?: 0).coerceAtMost(message.content.size)
+                val lead = (if (fromManager) 0 else message.framing).coerceAtMost(message.content.size)
                 val said = message.content.drop(lead).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
                     .let { if (fromManager && sender != null) inboundText(it, sender) else it }.trim()
                 val pictures = message.content.filterIsInstance<Block.Image>()

@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">正在轉寄 %1$s 的訊息</string>
     <string name="messaging_forward_cancel">取消轉寄</string>
     <string name="messaging_forward_gone">該訊息已被刪除。</string>
+    <string name="messaging_forward_unavailable">該訊息或目標聊天無法使用。</string>
     <string name="messaging_forward_unfinished">該訊息仍在產生中，請在完成後再試一次。</string>
 </resources>

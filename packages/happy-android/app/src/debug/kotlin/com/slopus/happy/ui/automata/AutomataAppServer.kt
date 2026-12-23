@@ -98,7 +98,8 @@ class AutomataAppServer(private val now: Long) : Transport {
                 val said = (asked["text"] as? JsonPrimitive)?.content.orEmpty()
                 val forward = asked["forward"] != null
                 val content = listOfNotNull(FRAMED.takeIf { forward }, """{"type":"text","text":${JsonPrimitive(said)}}""".takeIf { said.isNotBlank() || !forward })
-                val metadata = if (!forward) "{}" else """{"userId":"$ME","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"$ADA","agent":null,"createdAt":${now - 200_000},"channelId":null,"messageId":null},"text":"$DM_WORDS","blocks":1}}"""
+                val answers = (asked["replyToId"] as? JsonPrimitive)?.content
+                val metadata = if (answers != null) """{"userId":"$ME","replyTo":${replied(id, answers) ?: return TransportResponse(409, body = """{"error":"The message you're replying to was deleted.","code":"reply_deleted"}""".toByteArray())}}""" else if (!forward) "{}" else """{"userId":"$ME","quotedBlocks":1,"forwarded":{"from":{"authorUserId":"$ADA","agent":null,"createdAt":${now - 200_000},"channelId":null,"messageId":null},"text":"$DM_WORDS","blocks":1}}"""
                 val message = """{"id":${asked["id"]},"role":"user","createdAt":${System.currentTimeMillis()},"status":"accepted","delivery":"steer","mode":null,"runId":null,"metadata":$metadata,"content":[${content.joinToString(",")}]}"""
                 sent.merge(id, listOf(message)) { a, b -> a + b }
                 ok("""{"message":$message,"runId":null}""")
@@ -119,6 +120,18 @@ class AutomataAppServer(private val now: Long) : Transport {
             "read" -> ok("{}")
             else -> missing()
         }
+    }
+
+    /** What message [answered] of agent [id]'s chat says, as `metadata.replyTo`: its words, an automaton's replies. */
+    private suspend fun replied(id: String, answered: String): String? {
+        val page = Json.parseToJsonElement(agent("GET", id, "messages", "/v0/agents/$id/messages", JsonObject(emptyMap())).body.decodeToString()).jsonObject
+        val message = (page["runs"] as? JsonArray).orEmpty().flatMap { (it.jsonObject["messages"] as? JsonArray).orEmpty() }.map { it.jsonObject }.firstOrNull { (it["id"] as? JsonPrimitive)?.content == answered } ?: return null
+        val name = when (id) { AutomataFixtures.CAPTAIN_AGENT -> "Release Captain"; AutomataFixtures.SCOUT_AGENT -> "Market Scout"; else -> null }
+        val blocks = (message["content"] as? JsonArray).orEmpty().map { it.jsonObject }
+        val replies = blocks.mapNotNull { ((it["arguments"] as? JsonObject)?.get("text") as? JsonPrimitive)?.content }
+        val said = if (name != null && replies.isNotEmpty()) replies else blocks.mapNotNull { (it["text"] as? JsonPrimitive)?.content?.takeIf { _ -> (it["type"] as? JsonPrimitive)?.content == "text" } }
+        val agent = if ((message["role"] as? JsonPrimitive)?.content == "agent") """{"agentId":"$id","ownerUserId":"$ADA","name":${name?.let { "\"$it\"" }}}""" else "null"
+        return """{"messageId":"$answered","from":{"authorUserId":"${if (agent == "null") ME else ADA}","agent":$agent,"createdAt":${message["createdAt"]}},"text":${JsonPrimitive(said.joinToString("\n\n"))},"blocks":0}"""
     }
 
     /** The one message of the direct message with Ada, to forward into an agent's conversation. */
@@ -189,6 +202,6 @@ class AutomataAppServer(private val now: Long) : Transport {
         private const val DM_WORDS = "The store listing still shows last month's screenshots."
         private const val DM_JOINED = """{"channel":{"id":"$DM","kind":"dm","name":null,"topic":"","visibility":"private","dmUserIds":["$ME","$ADA"],"createdBy":"$ADA","createdAt":1,"updatedAt":1,"archivedAt":null,"lastSeq":1,"lastMessageAt":1,"memberCount":2,"version":"v1"},"membership":{"role":"member","joinedAt":1,"notify":"all"},"read":{"readSeq":1,"lastSeq":1,"unread":0,"mentions":0,"markedUnread":false,"updatedAt":1},"lastMessage":"""
         private const val FRAMED = """{"type":"text","text":"[Forwarded message, written elsewhere by Ada Park.]\\n> $DM_WORDS\\n[End of the forwarded message.]"}"""
-        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"forms":true,"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true}}"""
+        private const val HEALTH = """{"ready":true,"version":{"protocol":30,"daemon":"1.0"},"instanceId":"$INSTANCE","capabilities":{"forms":true,"shares":true,"inbox":true,"search":true,"searchV2":true,"messageWindow":true,"channelReplies":true,"channelForwards":true,"agentForwards":true,"agentMessageForwards":true,"agentReplies":true}}"""
     }
 }

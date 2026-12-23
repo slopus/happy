@@ -346,7 +346,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(source, route.channelId) {
         source.composing.collect { if (it == route.channelId) { composeAsks++; source.composing.compareAndSet(it, null) } }
     }
-    LaunchedEffect(feed) { feed.forwardGone.collect { work.notice = resources.getString(R.string.messaging_forward_gone) } }
+    LaunchedEffect(feed) { feed.forwardGone.collect { refusal ->
+        work.notice = if (refusal == MessagingRefusal.NotFound) resources.getString(R.string.messaging_forward_unavailable) else context.messagingRefusalText(refusal)
+    } }
     // The composer's reply goes with what it sends, only where the bar over it can show.
     val answering = { feed.view.value.replyToId.takeIf { features.channelReplies } }
     // Left, archived or removed elsewhere while open: the page goes.

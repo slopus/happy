@@ -32,7 +32,7 @@ object AgentForwards {
         if (message.role == "user" && (message.genUiAction != null || message.genUiForm != null || message.senderAgentId == agentId)) return false
         if (message.forwarded != null) return true
         val replies = repliesOnly(message, agentId, display)
-        return message.content.drop(message.replyTo?.blocks ?: 0).any { block ->
+        return message.content.drop(message.framing).any { block ->
             when (block) {
                 is Block.Text -> !replies && block.text.isNotBlank()
                 is Block.Image, is Block.ImageBlob, is Block.File -> !replies
@@ -102,14 +102,14 @@ object AgentForwards {
         val files = ArrayList<MessagingFile>()
         val embeds = ArrayList<MessageEmbed>()
         for (block in said) when {
-            block is Block.ToolCall -> if (shows(block, replies)) present(block, replies, files, embeds)
+            block is Block.ToolCall -> if (shows(block, replies)) present(block, agentId, replies, files, embeds)
             !replies -> file(block)?.let { files += it }
         }
         return Triple(words, files, embeds)
     }
 
     /** How many of its first blocks are the server's framing of what it forwards or answers. */
-    private val Message.lead: Int get() = (forwarded?.blocks ?: replyTo?.blocks ?: 0).coerceAtMost(content.size)
+    private val Message.lead: Int get() = framing.coerceAtMost(content.size)
 
     private fun MessagingFile.block(): Block.File = mediaItem().let { item ->
         Block.File(digest, name, mime, size, item.kind, item.width, item.height, item.thumbhash, animated = animated, sticker = sticker)
@@ -138,7 +138,7 @@ object AgentForwards {
      */
     fun ref(source: ForwardSource.Agent, digest: String, index: Int = 0, item: MediaItem = MediaItem("file", "", "")): MediaRef = when {
         digest.startsWith(IMAGE) -> MediaRef(source.messageId, index, item, imageBlob = digest.removePrefix(IMAGE), agentId = source.agentId)
-        digest.startsWith(TOOL) -> MediaRef(digest.removePrefix(TOOL).substringBeforeLast('/'), digest.substringAfterLast('/').toIntOrNull() ?: 0, item, agentId = source.agentId)
+        digest.startsWith(TOOL) -> MediaRef(digest.removePrefix(TOOL).removePrefix("${source.agentId}/").substringBeforeLast('/'), digest.substringAfterLast('/').toIntOrNull() ?: 0, item, agentId = source.agentId)
         else -> MediaRef(source.messageId, index, item, attachment = attachmentOf(digest), agentId = source.agentId)
     }
 
@@ -160,16 +160,16 @@ object AgentForwards {
         }
     }
 
-    private fun present(call: Block.ToolCall, replies: Boolean, files: MutableList<MessagingFile>, embeds: MutableList<MessageEmbed>) {
+    private fun present(call: Block.ToolCall, agentId: String, replies: Boolean, files: MutableList<MessagingFile>, embeds: MutableList<MessageEmbed>) {
         when (val shown = call.presentation) {
             is Presentation.GenUi -> (shown.document as? JsonObject)?.let { document ->
                 embeds += MessageEmbed.GenUi(document, if (call.id == null) emptyList() else shown.pictures.mapNotNull { (file, picture) ->
-                    EmbedMedia(file.removePrefix("media/").toIntOrNull() ?: return@mapNotNull null, toolFile(call.id, picture.index), picture.width, picture.height)
+                    EmbedMedia(file.removePrefix("media/").toIntOrNull() ?: return@mapNotNull null, toolFile(agentId, call.id, picture.index), picture.width, picture.height)
                 })
             }
             is Presentation.Artifact -> embeds += MessageEmbed.Artifact(shown.artifactId, shown.version.takeIf { shown.shows != "latest" }, shown.title.orEmpty(), shown.artifactType)
             is Presentation.Media -> if (call.id != null) shown.items.forEachIndexed { index, item ->
-                if (!replies || item.sticker != null) files += item.file(toolFile(call.id, index))
+                if (!replies || item.sticker != null) files += item.file(toolFile(agentId, call.id, index))
             }
             else -> if (!replies) space(call)?.let { embeds += it }
         }
@@ -197,7 +197,8 @@ object AgentForwards {
         width?.toInt()?.takeIf { it > 0 }, height?.toInt()?.takeIf { it > 0 }, thumbhash, seconds?.times(1000)?.toLong(), animated = animated, sticker = sticker,
     )
 
-    private fun toolFile(callId: String, index: Int) = "$TOOL$callId/$index"
+    /** Named by its conversation too: another's call may have the same ID. */
+    private fun toolFile(agentId: String, callId: String, index: Int) = "$TOOL$agentId/$callId/$index"
 
     private val SPACES = setOf("create_space", "save_space_draft", "publish_space", "share_space", "fork_space")
     private const val IMAGE = "image:"

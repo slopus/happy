@@ -50,6 +50,9 @@ sealed interface Problem {
     /** The message forwarded here was deleted before it went. */
     data object ForwardGone : Problem
 
+    /** The message forwarded here, or the chat it was to go to, isn't there for the person (404). */
+    data object ForwardUnavailable : Problem
+
     /** The message forwarded here is still being written: it can be sent again once it is done. */
     data object ForwardUnfinished : Problem
 

@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Encaminhando de %1$s</string>
     <string name="messaging_forward_cancel">Cancelar encaminhamento</string>
     <string name="messaging_forward_gone">A mensagem foi apagada.</string>
+    <string name="messaging_forward_unavailable">A mensagem ou o chat de destino não está disponível.</string>
     <string name="messaging_forward_unfinished">Essa mensagem ainda está sendo escrita. Tente de novo quando estiver pronta.</string>
 </resources>

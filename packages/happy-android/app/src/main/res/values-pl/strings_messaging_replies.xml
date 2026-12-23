@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Przekazywanie od: %1$s</string>
     <string name="messaging_forward_cancel">Anuluj przekazywanie</string>
     <string name="messaging_forward_gone">Wiadomość została usunięta.</string>
+    <string name="messaging_forward_unavailable">Wiadomość lub czat docelowy są niedostępne.</string>
     <string name="messaging_forward_unfinished">Ta wiadomość jest jeszcze pisana. Spróbuj ponownie, gdy będzie gotowa.</string>
 </resources>

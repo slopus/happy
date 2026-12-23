@@ -18,5 +18,6 @@
     <string name="messaging_forwarding_from">Transfert de %1$s</string>
     <string name="messaging_forward_cancel">Annuler le transfert</string>
     <string name="messaging_forward_gone">Le message a été supprimé.</string>
+    <string name="messaging_forward_unavailable">Le message ou la discussion de destination est indisponible.</string>
     <string name="messaging_forward_unfinished">Ce message est encore en cours de rédaction. Réessayez quand il sera terminé.</string>
 </resources>
