@@ -272,3 +272,53 @@ final class PresenceStoreTests: XCTestCase {
         XCTAssertEqual(asked, [])
     }
 }
+
+/// The server's own output (happy-cluster), read as this app reads it.
+final class PresenceSampleTests: XCTestCase {
+    private func sample(_ name: String) throws -> JSONValue {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "Fixtures/presence-samples", withExtension: "json"))
+        return try XCTUnwrap(JSONValue.decode(Data(contentsOf: url))[name], name)
+    }
+
+    private func read<T: Decodable>(_ type: T.Type, _ value: JSONValue?) throws -> T {
+        try JSONDecoder().decode(T.self, from: JSONEncoder().encode(XCTUnwrap(value)))
+    }
+
+    private let vacation = UserStatus(emoji: "🌴", text: "On vacation", updatedAt: 1_798_066_007_408)
+    private let online = Presence(online: true, lastSeenAt: 1_798_066_007_374)
+
+    func testPeopleAndProfiles() throws {
+        let users = try read([PersonPresence].self, sample("GET /v0/users?ids=")["users"])
+        XCTAssertEqual(users, [PersonPresence(id: "rudx0jaszcy909ggtfhlasdz", presence: online, status: vacation),
+                               PersonPresence(id: "do6xxrtabombxmmxhvey5j4a", presence: Presence(online: false), status: nil)])
+        let user = try read(AgentWire.ProfileUser.self, sample("GET /v0/users/{id}/profile (its `user`)"))
+        XCTAssertEqual(user.presence, online)
+        XCTAssertEqual(user.status, vacation)
+        XCTAssertEqual(try read(AgentWire.Profile.self, sample("GET /v0/profile")["profile"]).status, vacation)
+        XCTAssertEqual(try read(UserStatus.self, sample("PUT /v0/profile/status {emoji, text, mutationId}")["status"]), vacation)
+    }
+
+    func testTheEventsMoveWhoIsWatched() async throws {
+        let store = PresenceStore { _ in [] }
+        var bob = await store.watch("rudx0jaszcy909ggtfhlasdz").makeAsyncIterator()
+        await store.receive(try sample("event: presence.updated (came online)"))
+        let came = await bob.next()
+        XCTAssertEqual(came?.presence, online)
+        var alice = await store.watch("do6xxrtabombxmmxhvey5j4a").makeAsyncIterator()
+        await store.receive(try sample("event: presence.updated (went offline)"))
+        let went = await alice.next()
+        XCTAssertEqual(went?.presence, Presence(online: false, lastSeenAt: 1_798_065_977_488))
+    }
+
+    func testTheMarkOnMessagesAndForwards() throws {
+        let page = try read([MessagingWire.Message].self, sample("GET /v0/messaging/channels/{id}/messages")["messages"])
+        XCTAssertEqual(page.map { $0.viaAgent != nil }, [false, true, false])
+        XCTAssertEqual(page.map { $0.forwardedFrom?.viaAgent != nil }, [false, false, true])
+        XCTAssertEqual(page.map(\.isAgent), [true, false, false])
+        let news = try read(MessagingWire.Message.self, sample("event: messaging.message.created (sampleasuser)")["payload"]?["message"])
+        XCTAssertEqual(news.viaAgent?.agentId, "intpvx85865rtxrqe8em05id")
+        let forward = try read(MessagingWire.Message.self, sample("a forward of sampleasuser")["message"])
+        XCTAssertNil(forward.viaAgent)
+        XCTAssertEqual(forward.forwardedFrom?.viaAgent?.agentId, "intpvx85865rtxrqe8em05id")
+    }
+}
