@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">주소</string>
     <string name="client_tools_allow_once">한 번 허용</string>
     <string name="client_tools_always_allow">항상 허용</string>
+    <string name="client_tools_dont_allow">허용 안 함</string>
     <string name="client_tools_settings_allowed">항상 허용됨</string>
     <string name="client_tools_settings_empty">아직 항상 허용한 항목이 없습니다</string>
     <string name="client_tools_settings_footer">끄면 Happy가 다시 물어봅니다. 여기서 허용했더라도 내 메시지 없이 에이전트가 동작할 때는 항상 물어봅니다.</string>

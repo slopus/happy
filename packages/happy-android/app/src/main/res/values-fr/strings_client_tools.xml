@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Adresse</string>
     <string name="client_tools_allow_once">Autoriser une fois</string>
     <string name="client_tools_always_allow">Toujours autoriser</string>
+    <string name="client_tools_dont_allow">Ne pas autoriser</string>
     <string name="client_tools_settings_allowed">Toujours autorisé</string>
     <string name="client_tools_settings_empty">Rien n’est toujours autorisé pour l’instant</string>
     <string name="client_tools_settings_footer">Si vous en désactivez une, Happy vous redemandera. Même pour ce que vous autorisez ici, Happy demande toujours quand un agent agit sans message de votre part.</string>

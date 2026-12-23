@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">アドレス</string>
     <string name="client_tools_allow_once">今回のみ許可</string>
     <string name="client_tools_always_allow">常に許可</string>
+    <string name="client_tools_dont_allow">許可しない</string>
     <string name="client_tools_settings_allowed">常に許可</string>
     <string name="client_tools_settings_empty">常に許可しているものはまだありません</string>
     <string name="client_tools_settings_footer">オフにすると、次からまた確認します。ここで許可していても、あなたのメッセージなしにエージェントが操作するときは必ず確認します。</string>

@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Адрес</string>
     <string name="client_tools_allow_once">Разрешить один раз</string>
     <string name="client_tools_always_allow">Всегда разрешать</string>
+    <string name="client_tools_dont_allow">Не разрешать</string>
     <string name="client_tools_settings_allowed">Всегда разрешено</string>
     <string name="client_tools_settings_empty">Пока ничего не разрешено всегда</string>
     <string name="client_tools_settings_footer">Если выключить действие, Happy снова будет спрашивать. Даже если действие разрешено здесь, Happy всё равно спросит, когда агент действует без вашего сообщения.</string>

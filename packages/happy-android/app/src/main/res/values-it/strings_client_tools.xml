@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Indirizzo</string>
     <string name="client_tools_allow_once">Consenti una volta</string>
     <string name="client_tools_always_allow">Consenti sempre</string>
+    <string name="client_tools_dont_allow">Non consentire</string>
     <string name="client_tools_settings_allowed">Sempre consentito</string>
     <string name="client_tools_settings_empty">Ancora nulla è sempre consentito</string>
     <string name="client_tools_settings_footer">Se ne disattivi una, Happy te lo chiederà di nuovo. Anche per ciò che consenti qui, Happy chiede comunque quando un agente agisce senza un tuo messaggio.</string>

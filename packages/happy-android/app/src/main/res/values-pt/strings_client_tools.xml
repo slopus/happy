@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">Endereço</string>
     <string name="client_tools_allow_once">Permitir uma vez</string>
     <string name="client_tools_always_allow">Permitir sempre</string>
+    <string name="client_tools_dont_allow">Não permitir</string>
     <string name="client_tools_settings_allowed">Sempre permitido</string>
     <string name="client_tools_settings_empty">Nada está sempre permitido ainda</string>
     <string name="client_tools_settings_footer">Se você desativar uma, o Happy volta a perguntar. Mesmo com o que você permite aqui, o Happy ainda pergunta quando um agente age sem uma mensagem sua.</string>

@@ -27,6 +27,7 @@
     <string name="client_tools_detail_address">地址</string>
     <string name="client_tools_allow_once">允许一次</string>
     <string name="client_tools_always_allow">始终允许</string>
+    <string name="client_tools_dont_allow">不允许</string>
     <string name="client_tools_settings_allowed">始终允许</string>
     <string name="client_tools_settings_empty">尚未始终允许任何操作</string>
     <string name="client_tools_settings_footer">关闭后，Happy 会再次询问你。即使在此允许，当智能体在没有你的消息的情况下操作时，Happy 仍会询问。</string>
