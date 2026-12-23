@@ -76,13 +76,23 @@ class NetworkTrialActivity : Activity() {
                         path == "/v0/bootstrap/desktop" -> "home"
                         path.endsWith("/send") -> "send"
                         path.startsWith("/v0/agents/") && path.endsWith("/bootstrap") -> "chat"
+                        path.startsWith("/v0/agents/") && path.substringBefore('?').endsWith("/messages") -> "messages"
                         else -> "other"
                     }
                     val t = tick()
                     if (label != "other") log("$name ask $label")
-                    return base.request(method, path, credential, body, headers, category).also {
-                        if (label != "other") log("$name answer $label status=${it.status} ms=${tick()-t}")
-                    }
+                    suspend fun requestBase() = base.request(method, path, credential, body, headers, category)
+                    val response = if (label == "send") {
+                        try {
+                            requestBase()
+                        } catch (e: Exception) {
+                            val type = (e as? AgentConnectionException)?.reason?.name ?: "-"
+                            log("$name failed send class=${e.javaClass.simpleName} type=$type ms=${tick()-t}")
+                            throw e
+                        }
+                    } else requestBase()
+                    if (label != "other") log("$name answer $label status=${response.status} ms=${tick()-t}")
+                    return response
                 }
             }
         }
@@ -92,7 +102,8 @@ class NetworkTrialActivity : Activity() {
         val credential = OAuthCredential("jwt", "happy", origin.value + "/refresh", "fixture", origin.value, userId = "u1")
         val id = connections.addServer(origin, credential, AccessToken("fixture", null), fallbackName = "acme").id
         log("$name begin")
-        val session = AgentSession(id, connections, disk, active, scope, { transport() }, random = kotlin.random.Random(831))
+        val session = AgentSession(id, connections, disk, active, scope, { transport() }, random = kotlin.random.Random(831),
+            openChat = { if (name.startsWith("sendVisible")) "at" else null })
         val chat = if (name.startsWith("send")) session.makeConversation("at", null) else null
         var connected = false
         var sent = 0
