@@ -349,11 +349,15 @@ fun BoxScope.ChatPreviewOverlay(
                 .testTag(ChatPreviewTags.MENU),
         ) {
             actions.forEachIndexed { index, action ->
-                val tint = if (action.destructive) colors.textDestructive else colors.text
+                val tint = when {
+                    !action.enabled -> colors.textSecondary
+                    action.destructive -> colors.textDestructive
+                    else -> colors.text
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) {
+                        .clickable(enabled = action.enabled, role = Role.Button) {
                             if (preview.opening || preview.closing) return@clickable
                             preview.close()
                             action.run()

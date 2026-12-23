@@ -372,10 +372,7 @@ internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSp
     val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
     // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
     // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
-    val tile = when (look) {
-        is EntityIconLook.Tinted -> entityIconTint(icon.darkColor?.takeIf { dark } ?: look.color).copy(alpha = if (dark) 0.22f else 0.14f)
-        else -> RowTile.Gray.fill(dark)
-    }
+    val tile = entityTile(look, icon.darkColor, dark)
     AgentPicture(
         EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
         background = tile, blurs = false, keepsBackground = true,
@@ -404,6 +401,12 @@ internal fun EmojiGlyph(emoji: String, tile: Dp) {
         softWrap = false,
         modifier = Modifier.wrapContentSize(unbounded = true),
     )
+}
+
+/** The tile under [look]: a tinted icon's colour, its [darkColor] in dark mode, faint; art's and an emoji's the neutral one. */
+internal fun entityTile(look: EntityIconLook, darkColor: String?, dark: Boolean): Color = when (look) {
+    is EntityIconLook.Tinted -> entityIconTint(darkColor?.takeIf { dark } ?: look.color).copy(alpha = if (dark) 0.22f else 0.14f)
+    else -> RowTile.Gray.fill(dark)
 }
 
 /** A built-in icon's colour as the server wrote it, `#rrggbb`. */
@@ -790,7 +793,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
             if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
         }
         com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
-            layoutActions.forEach { action -> com.slopus.happy.ui.components.HappyMenuItem(action.title, { menu = false; action.run() }) }
+            layoutActions.forEach { action -> com.slopus.happy.ui.components.HappyMenuItem(action.title, { menu = false; action.run() }, enabled = action.enabled) }
             if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share(row) })
             if (link != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; actions.onShareLink(link) })
         }

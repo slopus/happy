@@ -133,7 +133,8 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         inherited = row.notifyInherited,
         dm = false,
         actions = actions,
-        icon = if (actions?.onEditIcon != null && (actions.owner || row.admin)) ChannelIconMenu(row.name) else null,
+        // Greyed, never hidden, for whoever may not change it: a channel's admins and the server's owners may.
+        icon = if (actions?.onEditIcon != null) ChannelIconMenu(row.name, editable = actions.owner || row.admin) else null,
         mark = { ChannelMark(row) },
     )
 }
@@ -158,7 +159,7 @@ internal fun DirectMessageMark(row: AgentFeedRow.DirectMessage) {
 }
 
 /** What a channel's hold offers of its icon: its [name], for a refusal, and whether it has one to remove. */
-private data class ChannelIconMenu(val name: String)
+private data class ChannelIconMenu(val name: String, val editable: Boolean = true)
 
 /** A DM's row: the first other person's face, everyone's names. */
 @Composable
@@ -309,7 +310,7 @@ private fun ChannelMenu(
     HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
         if (!levels) {
             for (action in layoutActions) {
-                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, colors.text) })
+                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, if (action.enabled) colors.text else colors.textSecondary) }, enabled = action.enabled)
             }
             if (unread) {
                 HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
@@ -324,7 +325,10 @@ private fun ChannelMenu(
                 leading = { Icon(Ionicon.NotificationsOutline, 20.dp, colors.text) },
             )
             if (icon != null) actions.onEditIcon?.let { edit ->
-                HappyMenuItem(stringResource(R.string.entity_icon_edit), { close(); edit(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_EDIT), leading = { Icon(Ionicon.CreateOutline, 20.dp, colors.text) })
+                HappyMenuItem(
+                    stringResource(R.string.entity_icon_edit), { close(); edit(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_EDIT),
+                    leading = { Icon(Ionicon.CreateOutline, 20.dp, if (icon.editable) colors.text else colors.textSecondary) }, enabled = icon.editable,
+                )
             }
             HappyMenuItem(stringResource(R.string.messaging_hide), { close(); actions.onHide(channelId) }, Modifier.testTag(MessagingTags.HIDE), leading = { Icon(Ionicon.EyeOffOutline, 20.dp, colors.text) })
             if (!dm) {

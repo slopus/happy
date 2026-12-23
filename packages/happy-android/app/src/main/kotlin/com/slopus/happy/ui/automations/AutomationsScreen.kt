@@ -2,7 +2,7 @@ package com.slopus.happy.ui.automations
 
 import android.content.res.Resources
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,11 @@ import com.slopus.happy.ui.components.StartedEffect
 import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
-import com.slopus.happy.ui.connection.AgentPicture
+import com.slopus.happy.ui.connection.ActionMenu
+import com.slopus.happy.ui.connection.EntityAvatarEdits
+import com.slopus.happy.ui.connection.EntityIconTarget
+import com.slopus.happy.ui.connection.HoldAction
+import com.slopus.happy.ui.connection.rememberEntityAvatarEdits
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.conversation.openChiefOfStaff
@@ -102,6 +106,10 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
     val askChief = session?.permissions?.collectAsStateWithLifecycle()?.value?.allows(Permission.BOTS_MANAGE) == true
     val draft = stringResource(R.string.automations_ask_chief_draft)
     val chief = session?.chiefOfStaffName?.collectAsStateWithLifecycle()?.value
+    // Edit, where the server gives automata every avatar kind: greyed for whoever may not change one.
+    val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
+    val writes = session?.permissions?.collectAsStateWithLifecycle()?.value?.canWrite == true
+    val edits = session?.let { rememberEntityAvatarEdits(it) }
     androidx.compose.runtime.CompositionLocalProvider(LocalAgentPictures provides session?.pictures) {
         AutomationsScreen(
             automata = if (session == null) emptyList() else listed,
@@ -109,8 +117,22 @@ private fun AutomationsPage(graph: AppGraph, nav: NavHostController, route: Auto
             onOpen = { agentId -> nav.openConversation(route.connectionId, agentId) },
             onAskChief = if (askChief) ({ nav.openChiefOfStaff(route.connectionId, draft) }) else null,
             chiefName = chief,
+            onEdit = if (everywhere && session != null && edits != null) ({ automaton -> editAutomaton(session, edits, automaton) }) else null,
+            editable = { it.canEdit ?: writes },
         )
     }
+}
+
+/** An automaton's Edit: its picture, icon, art or emoji alone; its name is its own to change elsewhere. */
+internal fun editAutomaton(session: com.slopus.happy.agent.AgentSession, edits: EntityAvatarEdits, automaton: AutomatonInfo) {
+    val target = EntityIconTarget(automaton.id, automaton.name, automaton.icon) { size, radius ->
+        PlaceholderAvatar(automaton.id, size, shape = RoundedCornerShape(radius))
+    }
+    edits.edit(target, change = { change ->
+        com.slopus.happy.agent.EntityAvatarChange.send(session.client, com.slopus.happy.agent.EntityIcon.automatonPath(automaton.id), change)
+        // Its row wears it once the list is read again, as `automaton.updated` has it read.
+        session.shares.askAutomata()
+    })
 }
 
 /**
@@ -130,6 +152,10 @@ fun AutomationsScreen(
     onAskChief: (() -> Unit)? = null,
     chiefName: String? = null,
     now: Long = rememberNow(),
+    /** A held row's Edit (`capabilities.entityAvatarsEverywhere`); null offers none. */
+    onEdit: ((AutomatonInfo) -> Unit)? = null,
+    /** Whether the person may change an automaton: its Edit is greyed where not, never hidden. */
+    editable: (AutomatonInfo) -> Boolean = { true },
 ) {
     val chief = chiefName ?: stringResource(R.string.conversation_chief_of_staff)
     val shown = remember(automata) { automata?.filter { !it.archived } }
@@ -147,69 +173,81 @@ fun AutomationsScreen(
             )
             else -> ItemList(modifier = Modifier.testTag(AutomationsTags.LIST)) {
                 ItemGroup {
-                    shown.forEach { automaton -> AutomationRow(automaton, now, automaton.agentId?.let { agentId -> { onOpen(agentId) } }) }
+                    shown.forEach { automaton ->
+                        AutomationRow(automaton, now, automaton.agentId?.let { agentId -> { onOpen(agentId) } }, onEdit?.let { edit -> { edit(automaton) } }, editable(automaton))
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun AutomationRow(automaton: AutomatonInfo, now: Long, onOpen: (() -> Unit)?) {
+private fun AutomationRow(automaton: AutomatonInfo, now: Long, onOpen: (() -> Unit)?, onEdit: (() -> Unit)? = null, editable: Boolean = true) {
     val colors = HappyTheme.colors
     val resources = LocalResources.current
     val interaction = remember { MutableInteractionSource() }
     val status = automaton.status
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .testTag(AutomationsTags.automation(automaton.id))
-            .then(
-                if (onOpen != null) Modifier.clickable(interactionSource = interaction, indication = ripple(color = colors.text), role = Role.Button, onClick = onOpen)
-                else Modifier,
-            )
-            .defaultMinSize(minHeight = ItemSpec.minHeight)
-            .padding(horizontal = ItemSpec.paddingHorizontal, vertical = ItemSpec.paddingVertical),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val path = automaton.picturePath
-        if (path != null) AgentPicture(path, automaton.thumbhash, ItemSpec.iconSize, AutomationsSpec.avatarRadius)
-        else PlaceholderAvatar(automaton.id, ItemSpec.iconSize, shape = RoundedCornerShape(AutomationsSpec.avatarRadius))
-        Spacer(Modifier.width(ItemSpec.iconGap))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    automaton.name.ifBlank { stringResource(R.string.search_kind_automaton) },
-                    style = ItemSpec.title,
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (automaton.restricted) {
-                    Icon(
-                        Ionicon.LockClosed,
-                        AutomationsSpec.lock,
-                        colors.textSecondary,
-                        Modifier.padding(start = AutomationsSpec.lockGap).testTag(AutomationsTags.lock(automaton.id)),
-                        contentDescription = stringResource(R.string.automations_restricted),
+    var held by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val edit = stringResource(R.string.entity_icon_edit)
+    Box {
+        if (onEdit != null) {
+            ActionMenu(held, listOf(HoldAction(edit, Ionicon.CreateOutline, enabled = editable) { onEdit() }), onDismiss = { held = false })
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .testTag(AutomationsTags.automation(automaton.id))
+                .then(
+                    if (onOpen != null || onEdit != null) Modifier.combinedClickable(
+                        interactionSource = interaction, indication = ripple(color = colors.text), role = Role.Button,
+                        onLongClick = onEdit?.let { { held = true } },
+                        onClick = { onOpen?.invoke() },
                     )
+                    else Modifier,
+                )
+                .defaultMinSize(minHeight = ItemSpec.minHeight)
+                .padding(horizontal = ItemSpec.paddingHorizontal, vertical = ItemSpec.paddingVertical),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.slopus.happy.ui.automata.AutomatonFace(com.slopus.happy.ui.automata.AutomatonSign.of(automaton), ItemSpec.iconSize, AutomationsSpec.avatarRadius)
+            Spacer(Modifier.width(ItemSpec.iconGap))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        automaton.name.ifBlank { stringResource(R.string.search_kind_automaton) },
+                        style = ItemSpec.title,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (automaton.restricted) {
+                        Icon(
+                            Ionicon.LockClosed,
+                            AutomationsSpec.lock,
+                            colors.textSecondary,
+                            Modifier.padding(start = AutomationsSpec.lockGap).testTag(AutomationsTags.lock(automaton.id)),
+                            contentDescription = stringResource(R.string.automations_restricted),
+                        )
+                    }
+                }
+                status?.title?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = ItemSpec.subtitle, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            status?.title?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = ItemSpec.subtitle, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (status != null) {
+                Spacer(Modifier.width(ItemSpec.rightSectionGap))
+                Column(horizontalAlignment = Alignment.End) {
+                    AutomatonStatusPill(status, Modifier.testTag(AutomationsTags.pill(automaton.id)))
+                    Spacer(Modifier.size(AutomationsSpec.pillGap))
+                    Text(updatedText(resources, status.updatedAt, now), style = ItemSpec.subtitle, color = colors.textSecondary, maxLines = 1)
+                }
             }
-        }
-        if (status != null) {
-            Spacer(Modifier.width(ItemSpec.rightSectionGap))
-            Column(horizontalAlignment = Alignment.End) {
-                AutomatonStatusPill(status, Modifier.testTag(AutomationsTags.pill(automaton.id)))
-                Spacer(Modifier.size(AutomationsSpec.pillGap))
-                Text(updatedText(resources, status.updatedAt, now), style = ItemSpec.subtitle, color = colors.textSecondary, maxLines = 1)
+            if (onOpen != null) {
+                Icon(Ionicon.ChevronForward, ItemSpec.chevronSize, colors.grouped.chevron, Modifier.padding(start = ItemSpec.chevronGap))
             }
-        }
-        if (onOpen != null) {
-            Icon(Ionicon.ChevronForward, ItemSpec.chevronSize, colors.grouped.chevron, Modifier.padding(start = ItemSpec.chevronGap))
         }
     }
 }

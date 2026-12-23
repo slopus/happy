@@ -299,12 +299,18 @@ fun AgentConnectionSettingsScreen(
     voice: AgentVoiceSummary = AgentVoiceSummary(CallAllowance.FREE_MILLIS),
     /** The Language row's value: the language picked, or System's with the one it gives. */
     languageDetail: String? = null,
+    /** The picture's Edit, the server's avatar in the picker (`capabilities.entityAvatarsEverywhere`), in place of its asks; null offers the asks. */
+    onEditServer: (() -> Unit)? = null,
+    /** Whether the person may change the server's avatar (`config.manage`): Edit is greyed where not, never hidden. */
+    serverEditable: Boolean = true,
 ) {
     val namePrefix = stringResource(R.string.agent_settings_edit_name_prefix)
     val avatarPrefix = stringResource(R.string.agent_settings_edit_avatar_prefix)
     val changeAvatar = stringResource(R.string.settings_change_avatar)
     val editName = stringResource(R.string.settings_edit_name)
-    val edit = actions.onAskChief?.let { ask ->
+    val editWord = stringResource(R.string.entity_icon_edit)
+    val edit = if (onEditServer != null) listOf(SettingsEditItem(editWord, Ionicon.CreateOutline, SettingsPageTags.EDIT_SERVER, serverEditable, onEditServer))
+    else actions.onAskChief?.let { ask ->
         listOf(
             SettingsEditItem(changeAvatar, Ionicon.ImageOutline, SettingsPageTags.EDIT_AVATAR) { ask(avatarPrefix) },
             SettingsEditItem(editName, Ionicon.Pencil, SettingsPageTags.EDIT_NAME) { ask(namePrefix) },
@@ -713,6 +719,10 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     // Asked of the server's health each time Settings shows: only a Cloud server that lists the account's devices has the row.
     val devices by produceState(false, session, cloud) { value = cloud && session?.client?.let(::AccountDevicesSource)?.offered() == true }
     val clientTools = clientToolsAvailable(graph, connectionId, session)
+    // The server's own Edit, where it takes every avatar kind: greyed for whoever may not manage its configuration.
+    val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
+    val serverEdits = session?.let { rememberEntityAvatarEdits(it) }
+    val (face, faceDark) = com.slopus.happy.ui.home.serverFace(agent)
     val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing, devices, server, clientTools) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
@@ -755,6 +765,8 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             subtitle = kindSubtitle(stringResource(R.string.account_kind_agent), statusText(status)),
             imageUri = agent.avatarFile?.let { "file://$it" },
             thumbhash = agent.thumbhash,
+            face = face,
+            faceDark = faceDark,
         ),
         accounts = accounts,
         actions = actions,
@@ -778,5 +790,23 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         daemonVersion = agent.daemonVersion,
         languageDetail = Languages.byCode(language)?.nativeName
             ?: stringResource(R.string.settings_language_system_named, Languages.detectedName(graph.language.deviceLocales())),
+        onEditServer = if (everywhere && session != null && serverEdits != null) ({ editServer(session, serverEdits, agent) }) else null,
+        serverEditable = permissions?.allows(Permission.CONFIG_MANAGE) == true,
     )
+}
+
+/**
+ * The server's Edit (`capabilities.entityAvatarsEverywhere`): its picture, icon, art or emoji in the
+ * picker (`/v0/node/avatar`); its connection keeps what the server answers.
+ */
+private fun editServer(session: com.slopus.happy.agent.AgentSession, edits: EntityAvatarEdits, agent: com.slopus.happy.connection.AgentConnection) {
+    val own = agent.face?.let { com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.NODE_PATH, it) }
+        ?: agent.avatarFile?.let { com.slopus.happy.agent.EntityIcon(com.slopus.happy.agent.EntityIcon.NODE_PATH, agent.thumbhash) }
+    val target = EntityIconTarget(agent.id, agent.name, own) { size, radius ->
+        com.slopus.happy.ui.components.avatar.PlaceholderAvatar(agent.id, size, shape = androidx.compose.foundation.shape.RoundedCornerShape(radius))
+    }
+    edits.edit(target, change = { change ->
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(session.client, com.slopus.happy.agent.EntityIcon.NODE_PATH, change)
+        (com.slopus.happy.agent.AgentClient.json.parseToJsonElement(answer.text) as? kotlinx.serialization.json.JsonObject)?.let { session.noteNodeAvatar(it) }
+    })
 }

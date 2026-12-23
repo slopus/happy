@@ -572,6 +572,13 @@ class AgentSession internal constructor(
     private val entityEmojiAvailability = keptCapability(ENTITY_EMOJI_AVAILABLE)
     val entityEmojiAvailable: StateFlow<Boolean> get() = entityEmojiAvailability.available
 
+    /**
+     * Whether automata, artifacts, repositories and the server itself take every avatar kind and Edit's
+     * picker too: bootstrap health's `capabilities.entityAvatarsEverywhere`.
+     */
+    private val entityAvatarsEverywhereAvailability = keptCapability(ENTITY_AVATARS_EVERYWHERE_AVAILABLE)
+    val entityAvatarsEverywhereAvailable: StateFlow<Boolean> get() = entityAvatarsEverywhereAvailability.available
+
     @Volatile private var entityIconCatalog: EntityIconCatalog? = null
 
     /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
@@ -1507,6 +1514,18 @@ class AgentSession internal constructor(
         catalogLock.withLock { catalogState.update { it.withTask(task, body["membership"] as? JsonObject) } }
     }
 
+    /**
+     * The server's own avatar as `PUT` or `DELETE /v0/node/avatar` answered (`{ config }`,
+     * `capabilities.entityAvatarsEverywhere`): kept on its connection, its picture read again.
+     */
+    suspend fun noteNodeAvatar(answer: JsonObject) {
+        val avatar = ((answer["config"] as? JsonObject)?.get("node") as? JsonObject)?.get("avatar") as? JsonObject
+        val face = avatar?.takeIf { com.slopus.happy.connection.isFace(it) }
+        val picture = if (avatar == null || face?.string("kind") == "emoji") com.slopus.happy.connection.NodeAvatar.None
+            else AgentIdentity.avatar(client.requester, null, client.isOAuth())
+        connections.update(connectionId, picture) { it.copy(thumbhash = avatar?.string("thumbhash"), face = face) }
+    }
+
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
@@ -2153,6 +2172,7 @@ class AgentSession internal constructor(
         entityPicturesAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityPictures") == JsonPrimitive(true))
         entityArtAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityArt") == JsonPrimitive(true))
         entityEmojiAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityEmoji") == JsonPrimitive(true))
+        entityAvatarsEverywhereAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatarsEverywhere") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2182,7 +2202,7 @@ class AgentSession internal constructor(
             val member = bootstrap.profile?.string("userId")
             connections.update(connectionId, info.avatar) {
                 val pairing = it.server == null && said
-                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
+                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, face = if (hasNode) info.face else it.face, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
             }
         }
     }
@@ -2666,6 +2686,7 @@ class AgentSession internal constructor(
         const val ENTITY_PICTURES_AVAILABLE = "entity-pictures-available"
         const val ENTITY_ART_AVAILABLE = "entity-art-available"
         const val ENTITY_EMOJI_AVAILABLE = "entity-emoji-available"
+        const val ENTITY_AVATARS_EVERYWHERE_AVAILABLE = "entity-avatars-everywhere-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"

@@ -108,6 +108,18 @@ open class ArtifactClient(private val client: AgentClient) {
         }
     }
 
+    /**
+     * Puts [change] as the artifact's avatar, an icon, art or emoji as JSON, or takes it away with
+     * null (`capabilities.entityAvatarsEverywhere`), over its version; answers the artifact.
+     */
+    open suspend fun setAvatar(artifactId: String, change: com.slopus.happy.agent.EntityAvatarChange?): JsonObject {
+        if (change is com.slopus.happy.agent.EntityAvatarChange.Image) return setImage(artifactId, change.jpeg)
+        return matching(artifactId) { version ->
+            val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, artifactImagePath(artifactId), change, mapOf("If-Match" to version))
+            AgentClient.json.parseToJsonElement(answer.text) as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        }
+    }
+
     /** Takes the artifact's picture away (`DELETE .../image`); answers the artifact. */
     open suspend fun removeImage(artifactId: String): JsonObject {
         val mutationId = AgentClient.newId()

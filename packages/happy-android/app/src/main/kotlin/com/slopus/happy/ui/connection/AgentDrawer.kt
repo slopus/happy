@@ -243,7 +243,7 @@ private fun AgentDrawerHeader(name: String, accounts: AccountMenu, onSwitch: (St
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (active != null) {
-                Avatar(active.seed, AgentDrawerSpec.headerAvatar, imageUri = active.imageUrl, thumbhash = active.thumbhash, animated = active.liveSeed != null)
+                Avatar(active.seed, AgentDrawerSpec.headerAvatar, imageUri = active.imageUrl, thumbhash = active.thumbhash, face = active.face, faceDark = active.faceDark, animated = active.liveSeed != null)
             } else {
                 Icon(Ionicon.PersonCircleOutline, AgentDrawerSpec.headerAvatar, colors.text)
             }

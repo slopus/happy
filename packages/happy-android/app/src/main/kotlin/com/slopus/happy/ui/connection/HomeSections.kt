@@ -137,9 +137,9 @@ private fun SectionAdd(section: AgentFeedSection, adds: HomeSectionAdds?) {
     }
 }
 
-/** One thing a held row's menu does. */
+/** One thing a held row's menu does; shown greyed, and doing nothing, where the person may not ([enabled]). */
 @Immutable
-data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val run: () -> Unit)
+data class HoldAction(val title: String, val icon: Ionicon, val destructive: Boolean = false, val enabled: Boolean = true, val run: () -> Unit)
 
 /** [actions] as a Material drop-down. */
 @Composable
@@ -147,10 +147,15 @@ internal fun ActionMenu(expanded: Boolean, actions: List<HoldAction>, onDismiss:
     val colors = HappyTheme.colors
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         for (action in actions) {
-            val tint = if (action.destructive) colors.textDestructive else colors.text
+            val tint = when {
+                !action.enabled -> colors.textSecondary
+                action.destructive -> colors.textDestructive
+                else -> colors.text
+            }
             DropdownMenuItem(
                 text = { Text(action.title, color = tint) },
                 leadingIcon = { Icon(action.icon, 20.dp, tint) },
+                enabled = action.enabled,
                 onClick = {
                     onDismiss()
                     action.run()

@@ -140,6 +140,8 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
     val link = rememberShownLinkState(if (session == null) LinkState.Online else status.linkState(syncing, rememberNetworkPath()))
     val writes = session?.permissions?.collectAsStateWithLifecycle()?.value?.canWrite == true
     val hasSpaces = session?.spacesAvailable?.collectAsStateWithLifecycle()?.value == true
+    val everywhere = session?.entityAvatarsEverywhereAvailable?.collectAsStateWithLifecycle()?.value == true
+    val edits = session?.let { com.slopus.happy.ui.connection.rememberEntityAvatarEdits(it) }
     com.slopus.happy.ui.feed.WithPictures(graph, route.connectionId) { ArtifactsScreen(
         state = state,
         onBack = { nav.popBackStack() },
@@ -155,6 +157,8 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
             session.artifacts.known(artifact)
             artifact["id"].str?.let { nav.navigate(ArtifactRoute(route.connectionId, it, type = type, title = title)) }
         },
+        onEdit = if (everywhere && session != null && edits != null) ({ artifact -> editArtifact(session, edits, ArtifactClient(session.client), artifact.id, artifact.title, artifact) }) else null,
+        editable = { it.canEdit ?: writes },
     ) }
 }
 

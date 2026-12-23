@@ -149,7 +149,7 @@ internal fun SpacesScreen(
                                         fork = onFork, memory = onMemory,
                                         shareWith = onShareWith?.takeIf { space.canShare && space.publishedVersion != null }?.let { { it(space) } },
                                         shareLink = onShareLink?.takeIf { space.publishedVersion != null }?.let { { it(space) } },
-                                        editIcon = onEditIcon?.takeIf { space.managed }?.let { { it(space) } })
+                                        editIcon = onEditIcon?.let { { it(space) } }, editable = space.managed)
                                 }
                             }
                         },

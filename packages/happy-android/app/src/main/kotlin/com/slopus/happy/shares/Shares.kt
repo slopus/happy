@@ -111,14 +111,19 @@ data class AutomatonInfo(
     /** Since when a person's message waits for its reply (`replyPending.since`, ms); null while none does. */
     val replyPendingSince: Long? = null,
     val version: String = "",
+    /** Its picture, icon, art or emoji (`avatar`, every kind with `capabilities.entityAvatarsEverywhere`); null without one. */
+    val icon: com.slopus.happy.agent.EntityIcon? = null,
+    /** Whether the person may change it (`canEdit`); null where the server doesn't say. */
+    val canEdit: Boolean? = null,
 ) {
-    val picturePath: String? get() = thumbhash?.let { "/v0/automata/${AgentClient.escape(id)}/avatar" }
+    val picturePath: String? get() = thumbhash?.let { com.slopus.happy.agent.EntityIcon.automatonPath(id) }
 
     companion object {
         fun parse(element: JsonElement?): AutomatonInfo? {
             val o = element.obj ?: return null
+            val id = o["id"].str ?: return null
             return AutomatonInfo(
-                id = o["id"].str ?: return null,
+                id = id,
                 name = o["name"].str.orEmpty(),
                 agentId = o["agentId"].str,
                 username = o["username"].str,
@@ -129,6 +134,8 @@ data class AutomatonInfo(
                 status = AutomatonStatus.parse(o["status"]),
                 replyPendingSince = o["replyPending"].obj?.get("since").long,
                 version = o["version"].str.orEmpty(),
+                icon = com.slopus.happy.agent.EntityIcon.pictured(com.slopus.happy.agent.EntityIcon.automatonPath(id), o["avatar"]),
+                canEdit = o["canEdit"].bool,
             )
         }
     }

@@ -269,7 +269,7 @@ fun settingsProfileEntries(accounts: AccountMenu, onSwitch: (String) -> Unit): L
         SettingsEntry(
             id = SettingsSearchTags.profile(entry.id),
             title = entry.name ?: if (entry.agent) agentKind else cliKind,
-            icon = { Avatar(entry.seed, SettingsPageSpec.accountAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = entry.liveSeed != null) },
+            icon = { Avatar(entry.seed, SettingsPageSpec.accountAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, face = entry.face, faceDark = entry.faceDark, animated = entry.liveSeed != null) },
             detail = if (entry.agent) agentKind else cliKind,
             onClick = { if (!entry.active) onSwitch(entry.id) },
             closesSearch = true,

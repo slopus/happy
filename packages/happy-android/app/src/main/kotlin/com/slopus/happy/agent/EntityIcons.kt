@@ -43,6 +43,10 @@ data class EntityIcon(
         fun spacePath(spaceId: String) = "/v0/spaces/${AgentClient.escape(spaceId)}/avatar"
         fun channelPath(channelId: String) = "/v0/messaging/channels/${AgentClient.escape(channelId)}/avatar"
         fun botPath(botId: String) = "/v0/bots/${AgentClient.escape(botId)}/avatar"
+        fun automatonPath(automatonId: String) = "/v0/automata/${AgentClient.escape(automatonId)}/avatar"
+        fun artifactPath(artifactId: String) = "/v0/artifacts/${AgentClient.escape(artifactId)}/image"
+        fun repositoryPath(repositoryId: String) = "/v0/repositories/${AgentClient.escape(repositoryId)}/avatar"
+        const val NODE_PATH = "/v0/node/avatar"
 
         /** [avatar] as the wire carries it, read from [path]; a kind this app doesn't know is none. */
         fun of(path: String, avatar: JsonElement?): EntityIcon? {
@@ -68,10 +72,15 @@ data class EntityIcon(
         fun task(task: JsonObject): EntityIcon? = task.string("id")?.let { of(taskPath(it), task["avatar"]) }
 
         /** A bot's, its `avatar` as tasks' (`capabilities.entityPictures`); a picture from before then, with no `kind`, is a picture. */
-        fun bot(bot: JsonObject): EntityIcon? {
-            val id = bot.string("id") ?: return null
-            val avatar = bot["avatar"] as? JsonObject ?: return null
-            return if (avatar.string("kind") == null) EntityIcon(botPath(id), avatar.string("thumbhash")) else of(botPath(id), avatar)
+        fun bot(bot: JsonObject): EntityIcon? = bot.string("id")?.let { pictured(botPath(it), bot["avatar"]) }
+
+        /**
+         * [avatar] at [path] where a picture from before every kind (`capabilities.entityAvatarsEverywhere`)
+         * has no `kind`: an automaton's, an artifact's, a repository's, the server's, a bot's.
+         */
+        fun pictured(path: String, avatar: JsonElement?): EntityIcon? {
+            val o = avatar as? JsonObject ?: return null
+            return if (o.string("kind") == null) EntityIcon(path, o.string("thumbhash")) else of(path, o)
         }
     }
 }
@@ -196,24 +205,27 @@ sealed interface EntityAvatarChange {
         suspend fun send(client: AgentClient, path: String, change: EntityAvatarChange?, headers: Map<String, String> = emptyMap()): com.slopus.happy.connection.TransportResponse = when (change) {
             null -> client.send("DELETE", path, headers = headers)
             is Image -> client.sendBytes("PUT", path, change.jpeg, headers + ("Content-Type" to "image/jpeg"))
-            is Icon -> client.send("PUT", path, buildJsonObject {
-                when (val look = change.look) {
-                    is EntityIconLook.Tinted -> {
-                        put("kind", JsonPrimitive("icon"))
-                        // A custom icon is tinted again: its colour alone, the light one; the server keeps its dark tone.
-                        (look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
-                        put("color", JsonPrimitive(look.color))
-                    }
-                    is EntityIconLook.Art -> {
-                        put("kind", JsonPrimitive("art"))
-                        put("name", JsonPrimitive(look.name))
-                    }
-                    is EntityIconLook.Emoji -> {
-                        put("kind", JsonPrimitive("emoji"))
-                        put("emoji", JsonPrimitive(look.emoji))
-                    }
+            is Icon -> client.send("PUT", path, body(change.look), headers = headers + ("Content-Type" to "application/json"))
+        }
+
+        /** The JSON that puts [look] (`{ kind: "icon", name?, color }`, `{ kind: "art", name }` or `{ kind: "emoji", emoji }`). */
+        fun body(look: EntityIconLook): JsonObject = buildJsonObject {
+            when (look) {
+                is EntityIconLook.Tinted -> {
+                    put("kind", JsonPrimitive("icon"))
+                    // A custom icon is tinted again: its colour alone, the light one; the server keeps its dark tone.
+                    (look as? EntityIconLook.Catalog)?.let { put("name", JsonPrimitive(it.name)) }
+                    put("color", JsonPrimitive(look.color))
                 }
-            }, headers = headers + ("Content-Type" to "application/json"))
+                is EntityIconLook.Art -> {
+                    put("kind", JsonPrimitive("art"))
+                    put("name", JsonPrimitive(look.name))
+                }
+                is EntityIconLook.Emoji -> {
+                    put("kind", JsonPrimitive("emoji"))
+                    put("emoji", JsonPrimitive(look.emoji))
+                }
+            }
         }
     }
 }

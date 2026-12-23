@@ -68,6 +68,7 @@ object SettingsPageTags {
     const val EDIT = "settings.edit"
     const val EDIT_AVATAR = "settings.edit.avatar"
     const val EDIT_NAME = "settings.edit.name"
+    const val EDIT_SERVER = "settings.edit.server"
     const val NAME = "settings.name"
     const val SUBTITLE = "settings.subtitle"
     const val ADD_AGENT = "settings.addAgent"
@@ -134,9 +135,12 @@ data class SettingsProfile(
     val thumbhash: String? = null,
     /** What picks the placeholder picture: an agent's own seed, else [id]. */
     val seed: String = id,
+    /** An agent connection's icon, art or emoji, drawn on its tile; null for a picture or none. */
+    val face: com.slopus.happy.agent.EntityIconLook? = null,
+    val faceDark: String? = null,
 ) {
     /** Its placeholder's seed when it has no picture: it moves with Animated Avatars on ([AvatarPlaceholder.liveSeed]). */
-    val liveSeed: String? get() = AvatarPlaceholder.liveSeed(seed, imageUri, thumbhash)
+    val liveSeed: String? get() = if (face != null) null else AvatarPlaceholder.liveSeed(seed, imageUri, thumbhash)
 }
 
 /** The kind, then what else says which one it is (iOS's `AccountKind.subtitle`): "Happy CLI · @steve", "Happy Agent · Connected". */
@@ -144,7 +148,7 @@ fun kindSubtitle(kind: String, detail: String?): String = if (detail.isNullOrEmp
 
 /** One item of the picture's menu. */
 @Immutable
-data class SettingsEditItem(val title: String, val icon: Ionicon, val tag: String, val onClick: () -> Unit)
+data class SettingsEditItem(val title: String, val icon: Ionicon, val tag: String, val enabled: Boolean = true, val onClick: () -> Unit)
 
 /**
  * The top of the page (SettingsLayout's picture, name and subtitle): the
@@ -191,6 +195,8 @@ fun SettingsHeader(profile: SettingsProfile, edit: List<SettingsEditItem>? = nul
                 imageUri = profile.imageUri,
                 thumbhash = profile.thumbhash,
                 animated = profile.liveSeed != null,
+                face = profile.face,
+                faceDark = profile.faceDark,
             )
             if (edit != null) {
                 Box(
@@ -207,11 +213,12 @@ fun SettingsHeader(profile: SettingsProfile, edit: List<SettingsEditItem>? = nul
                     for (item in edit) {
                         HappyMenuItem(
                             label = item.title,
-                            leading = { Icon(item.icon, MenuSpec.icon, colors.text) },
+                            leading = { Icon(item.icon, MenuSpec.icon, if (item.enabled) colors.text else colors.textSecondary) },
                             onClick = {
                                 open = false
                                 item.onClick()
                             },
+                            enabled = item.enabled,
                             modifier = Modifier.testTag(item.tag),
                         )
                     }
@@ -281,7 +288,7 @@ fun AccountsCard(accounts: AccountMenu, actions: AccountsCardActions) {
                 Item(
                     title = name,
                     subtitle = entry.detail,
-                    icon = { Avatar(entry.seed, SettingsPageSpec.accountAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = entry.liveSeed != null) },
+                    icon = { Avatar(entry.seed, SettingsPageSpec.accountAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, face = entry.face, faceDark = entry.faceDark, animated = entry.liveSeed != null) },
                     rightElement = when {
                         entry.active -> { { Icon(Ionicon.Checkmark, SettingsPageSpec.check, colors.textLink) } }
                         entry.attention -> { { Icon(Ionicon.AlertCircleOutline, SettingsPageSpec.check, colors.textDestructive) } }

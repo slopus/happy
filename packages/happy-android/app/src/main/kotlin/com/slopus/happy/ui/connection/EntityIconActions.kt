@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentFeedRow
@@ -122,4 +123,63 @@ fun rememberTaskIconActions(session: AgentSession, offered: Boolean, icons: Bool
     }
     actions.failure?.let { EntityIconFailureAlert(it) { actions.failure = null } }
     return actions
+}
+
+/**
+ * Edit for an automaton, an artifact or the server itself (`capabilities.entityAvatarsEverywhere`):
+ * the picker on its [EntityAvatarEdit.target], each change put through its own route
+ * ([EntityAvatarEdit.change]), its name changed where it has one that can be ([EntityAvatarEdit.rename]).
+ * Nothing changes on screen until the server answers.
+ */
+@Stable
+class EntityAvatarEdits internal constructor(private val scope: CoroutineScope) {
+    internal var open by mutableStateOf<EntityAvatarEdit?>(null)
+    /** The edit whose photo is being picked. */
+    internal var photoFor by mutableStateOf<EntityAvatarEdit?>(null)
+    internal var failure by mutableStateOf<EntityIconFailure?>(null)
+
+    /** Opens the picker on [target]. */
+    fun edit(target: EntityIconTarget, change: suspend (EntityAvatarChange?) -> Unit, rename: (suspend (String) -> Unit)? = null) {
+        open = EntityAvatarEdit(target, change, rename)
+    }
+
+    internal fun run(edit: EntityAvatarEdit, call: suspend () -> Unit) {
+        scope.launch {
+            try {
+                call()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = entityIconFailure(edit.target.name, e)
+            }
+        }
+    }
+}
+
+/** What [EntityAvatarEdits] has the picker open on. */
+internal class EntityAvatarEdit(val target: EntityIconTarget, val change: suspend (EntityAvatarChange?) -> Unit, val rename: (suspend (String) -> Unit)?)
+
+/** [EntityAvatarEdits] for [session], with the picker, the photo picker and the refusal it opens. */
+@Composable
+fun rememberEntityAvatarEdits(session: AgentSession): EntityAvatarEdits {
+    val scope = rememberCoroutineScope()
+    val edits = remember(session) { EntityAvatarEdits(scope) }
+    val icons by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val choose = rememberSquarePhotoPicker(
+        onPicked = { id, jpeg -> edits.photoFor?.takeIf { it.target.id == id }?.let { edit -> edits.photoFor = null; edits.run(edit) { edit.change(EntityAvatarChange.Image(jpeg)) } } },
+        onFailed = { edits.failure = EntityIconFailure(edits.photoFor?.target?.name.orEmpty(), null) },
+    )
+    edits.open?.let { edit ->
+        EntityIconPicker(
+            session,
+            edit.target,
+            onRename = edit.rename?.let { rename -> { name: String -> edits.run(edit) { rename(name) } } },
+            onIcon = if (icons) ({ look -> edits.run(edit) { edit.change(EntityAvatarChange.Icon(look)) } }) else null,
+            onUpload = { edits.photoFor = edit; choose(edit.target.id) },
+            onRemove = { edits.run(edit) { edit.change(null) } },
+            onDismiss = { edits.open = null },
+        )
+    }
+    edits.failure?.let { EntityIconFailureAlert(it) { edits.failure = null } }
+    return edits
 }

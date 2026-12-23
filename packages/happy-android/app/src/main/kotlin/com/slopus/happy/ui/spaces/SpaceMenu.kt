@@ -41,6 +41,8 @@ internal fun SpaceMenu(
     shareLink: (() -> Unit)? = null,
     /** Edit name and icon…, the picker; null where it isn't offered. */
     editIcon: (() -> Unit)? = null,
+    /** Whether the person may change it: Edit is greyed where not, never hidden. */
+    editable: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -62,7 +64,7 @@ internal fun SpaceMenu(
                 HappyMenuItem(stringResource(R.string.spaces_fork) + " · " + spaceVersion(true, requireNotNull(space.draftVersion)),
                     { menu = false; fork(SpaceTarget(space, true)) })
             }
-            if (editIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_edit), { menu = false; editIcon() })
+            if (editIcon != null) HappyMenuItem(stringResource(R.string.entity_icon_edit), { menu = false; editIcon() }, enabled = editable)
             if (space.managed) {
                 HappyMenuItem(stringResource(R.string.spaces_sharing), { menu = false; sharing = true })
                 if (hasDraft) {

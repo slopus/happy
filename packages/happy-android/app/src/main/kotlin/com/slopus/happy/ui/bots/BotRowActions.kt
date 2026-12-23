@@ -15,6 +15,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.BotEditForm
 import com.slopus.happy.agent.BotEditor
 import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.agent.botCanEdit
 import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.agent.string
 import com.slopus.happy.ui.components.Alert
@@ -56,9 +57,12 @@ class BotRowActions internal constructor(
     }
 
     fun actions(row: AgentFeedRow.Conversation): List<HoldAction> {
-        val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot && row.canRename } ?: return emptyList()
+        // Every bot's, the Chief of Staff's too: greyed, never hidden, for whoever may not change it.
+        val botId = row.botId?.takeIf { row.kind == ConversationKind.Bot } ?: return emptyList()
+        val bot = session.catalog.value.bots[botId]
+        val editable = bot?.let(::botCanEdit) ?: row.canRename
         return listOf(
-            HoldAction(edit, Ionicon.CreateOutline) {
+            HoldAction(edit, Ionicon.CreateOutline, enabled = editable) {
                 picking = EntityIconTarget(botId, row.title.orEmpty(), row.icon) { size, radius ->
                     com.slopus.happy.ui.connection.ConversationMark(row.copy(icon = null), size, radius)
                 }

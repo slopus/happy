@@ -31,6 +31,8 @@ data class AgentConnection(
     /** The agent's own picture, kept on this phone, and the ETag it came with. */
     val avatarFile: String? = null,
     val avatarETag: String? = null,
+    /** Its avatar's icon, art or emoji (`config.node.avatar`), drawn on its tile over [avatarFile]; null for a picture or none. */
+    val face: kotlinx.serialization.json.JsonObject? = null,
     /** The agent removed this phone (401/403); it must be paired again. */
     val revoked: Boolean = false,
     val addedAt: Long,
@@ -231,6 +233,7 @@ class AgentConnections(
                     id = id,
                     name = agent?.name ?: previous?.name ?: fallbackName,
                     thumbhash = agent?.thumbhash ?: previous?.thumbhash,
+                    face = if (agent != null) agent.face else previous?.face,
                     avatarFile = previous?.avatarFile,
                     avatarETag = previous?.avatarETag,
                     addedAt = previous?.addedAt ?: now(),
@@ -333,6 +336,7 @@ class AgentConnections(
                             id = id,
                             name = agent?.name ?: existing?.name ?: fallbackName,
                             thumbhash = agent?.thumbhash ?: existing?.thumbhash,
+                            face = if (agent != null) agent.face else existing?.face,
                             avatarFile = existing?.avatarFile,
                             avatarETag = existing?.avatarETag,
                             addedAt = existing?.addedAt ?: now(),

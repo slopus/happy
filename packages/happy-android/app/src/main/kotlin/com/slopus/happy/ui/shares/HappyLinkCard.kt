@@ -415,6 +415,7 @@ internal fun LinkCard(preview: LinkPreview, onOpen: (() -> Unit)?, thumbnails: A
                 preview.noAccess -> Box(Modifier.fillMaxSize().background(RowTile.Gray.fill(colors.dark)), contentAlignment = Alignment.Center) {
                     Icon(Ionicon.LockClosedOutline, 18.dp, RowTile.Gray.ink(colors.dark))
                 }
+                preview.image?.icon != null -> com.slopus.happy.ui.connection.EntityIconMark(preview.image.icon, PeerSpec.linkCardThumb, PeerSpec.linkCardRadius - PeerSpec.linkCardPadding)
                 preview.image != null -> com.slopus.happy.ui.connection.AgentPicture(
                     preview.image.url, preview.image.thumbhash, Modifier.fillMaxSize(), if (preview.kind == LinkKind.Person) androidx.compose.foundation.shape.CircleShape else square,
                 )
