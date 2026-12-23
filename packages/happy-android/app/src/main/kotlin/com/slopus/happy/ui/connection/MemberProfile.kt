@@ -132,6 +132,7 @@ internal fun MemberProfileEntry(graph: AppGraph, nav: NavHostController, route: 
             state = state,
             person = now ?: (state as? MemberProfileSource.State.Loaded)?.profile?.user?.now
                 ?.let { read -> read.copy(presence = read.presence.takeIf { features.presence }, status = read.status.takeIf { features.userStatus }) },
+            presence = features.presence,
             members = members,
             onOpenTask = { agentId -> nav.openConversation(route.connectionId, agentId) },
             onRetry = source::retry,
@@ -146,7 +147,7 @@ internal fun MemberProfileEntry(graph: AppGraph, nav: NavHostController, route: 
  * picks, centred; their name (28/34) and, under it, their job title and
  * what they are on the server ([memberStanding], from [members]; until those
  * are read, the profile's own `teamRole`); then Usage's tiles (tasks, active tasks, active days of the
- * last 30, last active), Tokens' tiles (the past hour, day, week and
+ * last 30, and last active unless [presence]), Tokens' tiles (the past hour, day, week and
  * month, every provider and model summed), and Recent activity, their
  * latest tasks newest first, each opening its conversation. While it is
  * read the header and tiles shimmer in place.
@@ -160,6 +161,8 @@ fun MemberProfileScreen(
     onBack: () -> Unit,
     now: Long = System.currentTimeMillis(),
     person: PersonNow? = null,
+    /** The server says when people were last here, so when their tasks last were isn't said beside it: "last active" is left out. */
+    presence: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -205,7 +208,7 @@ fun MemberProfileScreen(
             else -> Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Spacer(Modifier.height(barInsetTop()))
                 Column(Modifier.contentMaxWidth(LocalWindowLayout.current)) {
-                    Page(profile, members, onOpenTask, now, person)
+                    Page(profile, members, onOpenTask, now, person, presence)
                 }
             }
         }
@@ -213,7 +216,7 @@ fun MemberProfileScreen(
 }
 
 @Composable
-private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -> Unit, now: Long, person: PersonNow?) {
+private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -> Unit, now: Long, person: PersonNow?, presence: Boolean) {
     val user = profile?.user
     val member = user?.let { members?.member(it.id) }
     val standing = when {
@@ -232,11 +235,11 @@ private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -
     Section(stringResource(R.string.member_profile_usage)) {
         Tiles(
             MemberProfileTags.TILES,
-            listOf(
+            listOfNotNull(
                 profile?.totalTasks?.toString() to stringResource(R.string.member_profile_tasks),
                 profile?.activeTasks?.toString() to stringResource(R.string.member_profile_active_tasks),
                 profile?.activeDays?.toString() to stringResource(R.string.member_profile_active_days),
-                (profile?.let { it.lastActivityAt?.let { at -> profileStartedText(at, now) } ?: stringResource(R.string.agent_page_none) }) to
+                if (presence) null else (profile?.let { it.lastActivityAt?.let { at -> profileStartedText(at, now) } ?: stringResource(R.string.agent_page_none) }) to
                     stringResource(R.string.member_profile_last_active),
             ),
         )
@@ -289,7 +292,7 @@ private fun PersonNowLines(person: PersonNow) {
     }
 }
 
-/** Two tiles to a row, 10 apart; a value not read yet shimmers. */
+/** Two tiles to a row, 10 apart, an odd last one across its whole row; a value not read yet shimmers. */
 @Composable
 private fun Tiles(tag: String, tiles: List<Pair<String?, String>>) {
     Column(

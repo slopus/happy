@@ -71,7 +71,7 @@ class PresenceShots {
     @Test fun memberProfile() = shot("profile") {
         MemberProfileScreen(
             MemberProfileSource.State.Loaded(MemberProfile(user = MemberProfileUser("u-grace", "Grace Hopper", role = "Compilers"), totalTasks = 12, activeTasks = 3, activeDays = 9, lastActivityAt = MessagingFixtures.NOW - 3_600_000)), null,
-            onOpenTask = {}, onRetry = {}, onBack = {}, now = MessagingFixtures.NOW, person = PresenceFixtures.away.copy(status = PresenceFixtures.vacation),
+            onOpenTask = {}, onRetry = {}, onBack = {}, now = MessagingFixtures.NOW, person = PresenceFixtures.away.copy(status = PresenceFixtures.vacation), presence = true,
         )
     }
 
