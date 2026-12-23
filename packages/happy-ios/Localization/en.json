@@ -9444,6 +9444,7 @@
   "native.entityIcons.icons": "Icons",
   "native.entityIcons.upload": "Upload image",
   "native.entityIcons.renameFailed": "Could not rename “${name}”.",
+  "native.squareCrop.choose": "Choose",
   "native.handbook.title": {
     "t": "Handbook",
     "note": "Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow."

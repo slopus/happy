@@ -4528,6 +4528,7 @@
   "native.entityIcons.icons": "Iconos",
   "native.entityIcons.upload": "Subir imagen",
   "native.entityIcons.renameFailed": "No se pudo cambiar el nombre de «${name}».",
+  "native.squareCrop.choose": "Elegir",
   "native.handbook.title": "Manual",
   "native.handbook.search": "Buscar en el manual",
   "native.handbook.private": "Privado",

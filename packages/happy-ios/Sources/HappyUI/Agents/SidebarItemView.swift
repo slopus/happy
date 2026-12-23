@@ -317,7 +317,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         case .icon(let path, _):
             // On its tinted tile, two thirds of it (`layoutSubviews`).
             picture.isHidden = false
-            markPicture.load(path, thumbhash: nil, pixels: Int(Metrics.mark * 3), images: item.owner?.images, into: picture)
+            markPicture.loadIcon(path, points: Metrics.mark, scale: traitCollection.displayScale, images: item.owner?.images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false

@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 import HappyWire
 import UIKit
 
@@ -18,7 +19,7 @@ final class EntityIconActions {
     private let session: Session
     private weak var controller: UIViewController?
     private var picking: Subject?
-    private lazy var picker = ProfilePhotoPicker { [weak self] in self?.picked($0) }
+    private lazy var picker = ProfilePhotoPicker(maxSide: SquareCropLayout.Metrics.maxSide) { [weak self] in self?.picked($0) }
     /// The server's icons and palette, read once the picker first opens.
     private var catalog: EntityIconCatalog?
     /// The server took a change to `target`'s icon.
@@ -126,16 +127,18 @@ final class EntityIconActions {
                 return false
             }
         }
-        guard let icon = change.icon else { return true }
-        return await apply(subject, icon: icon, on: host)
+        if let icon = change.icon { return await apply(subject, icon: icon, on: host) }
+        if let color = change.retint { return await apply(subject, retint: color, on: host) }
+        return true
     }
 
     /// Sets `jpeg` (nil takes the icon away) or `icon` and hands the server's
     /// answer on; whether it took it.
     @discardableResult
-    private func apply(_ subject: Subject, jpeg: Data? = nil, icon: EntityIcon? = nil, on host: UIViewController) async -> Bool {
+    private func apply(_ subject: Subject, jpeg: Data? = nil, icon: EntityIcon? = nil, retint: String? = nil, on host: UIViewController) async -> Bool {
         do {
             let answer = if let icon { try await session.client.setEntityIcon(subject.target, icon: icon) }
+                         else if let retint { try await session.client.retintEntityIcon(subject.target, color: retint) }
                          else { try await session.client.setEntityIcon(subject.target, jpeg: jpeg) }
             if case .channel = subject.target, let value = answer["channel"],
                let channel = try? JSONDecoder().decode(MessagingWire.Channel.self, from: JSONEncoder().encode(value)) {

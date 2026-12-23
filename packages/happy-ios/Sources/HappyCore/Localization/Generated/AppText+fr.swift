@@ -6499,6 +6499,7 @@ extension FrenchText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossible de renommer « \(name) »."
     }
+    public var native_squareCrop_choose: String { "Choisir" }
     public var native_handbook_title: String { "Manuel" }
     public var native_handbook_search: String { "Rechercher dans le manuel" }
     public var native_handbook_private: String { "Privé" }

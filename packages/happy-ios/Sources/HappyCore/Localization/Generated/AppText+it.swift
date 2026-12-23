@@ -6499,6 +6499,7 @@ extension ItalianText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossibile rinominare “\(name)”."
     }
+    public var native_squareCrop_choose: String { "Scegli" }
     public var native_handbook_title: String { "Manuale" }
     public var native_handbook_search: String { "Cerca nel manuale" }
     public var native_handbook_private: String { "Privato" }

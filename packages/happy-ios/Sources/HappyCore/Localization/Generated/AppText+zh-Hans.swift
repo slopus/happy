@@ -6499,6 +6499,7 @@ extension SimplifiedChineseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "无法重命名“\(name)”。"
     }
+    public var native_squareCrop_choose: String { "选取" }
     public var native_handbook_title: String { "手册" }
     public var native_handbook_search: String { "搜索手册" }
     public var native_handbook_private: String { "私人" }

@@ -4570,6 +4570,7 @@
   "native.entityIcons.icons": "Ikony",
   "native.entityIcons.upload": "Prześlij obraz",
   "native.entityIcons.renameFailed": "Nie udało się zmienić nazwy „${name}”.",
+  "native.squareCrop.choose": "Wybierz",
   "native.handbook.title": "Podręcznik",
   "native.handbook.search": "Szukaj w podręczniku",
   "native.handbook.private": "Prywatne",

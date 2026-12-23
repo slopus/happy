@@ -4519,6 +4519,7 @@
   "native.entityIcons.icons": "Icônes",
   "native.entityIcons.upload": "Importer une image",
   "native.entityIcons.renameFailed": "Impossible de renommer « ${name} ».",
+  "native.squareCrop.choose": "Choisir",
   "native.handbook.title": "Manuel",
   "native.handbook.search": "Rechercher dans le manuel",
   "native.handbook.private": "Privé",

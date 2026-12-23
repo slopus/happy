@@ -164,3 +164,17 @@ public final class MarkPicture: NSObject {
     deinit { job?.cancel() }
 }
 #endif
+
+#if canImport(UIKit)
+extension MarkPicture {
+    /// An icon's picture (`Row.Mark.icon`, a picker's tile): asked for at
+    /// the size it is drawn, `points` at the screen's `scale`
+    /// (`EntityIcon.sized`), with no thumbhash; its tinted tile stands in.
+    public func loadIcon(_ path: String, points: CGFloat, scale: CGFloat, images: Images?, into view: UIImageView) {
+        // Before it is on a screen a view's scale is 0: a phone's 3 then.
+        let pixels = Int((points * (scale > 0 ? scale : 3)).rounded(.up))
+        view.contentMode = .scaleAspectFit
+        load(EntityIcon.sized(path, pixels: pixels), thumbhash: nil, pixels: pixels, images: images, into: view)
+    }
+}
+#endif

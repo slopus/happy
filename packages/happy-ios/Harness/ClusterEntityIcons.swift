@@ -17,7 +17,10 @@ import UIKit
 /// them S seconds late, to see the placeholder.
 /// `-open iconpicker` puts Change Icon…'s sheet up for #release;
 /// `-pick <name>` and `-color <hex>` tap a tile and a colour in it,
-/// `-detent large` raises it, `-bottom` scrolls to Upload and Remove.
+/// `-detent large` raises it, `-bottom` scrolls to Upload and Remove;
+/// `-worncustom <hex>` has #release wear a custom icon in that colour,
+/// which a colour picked re-tints. `-open squarecrop` puts the crop up
+/// for a wide photo.
 enum ClusterEntityIcons {
     static let served = ProcessInfo.processInfo.arguments.contains("-entityicons")
     static let icons = ["rocket", "star", "heart", "bolt", "flame", "house", "briefcase", "folder", "book", "bulb", "chat", "mail", "bell",
@@ -32,9 +35,17 @@ enum ClusterEntityIcons {
         return parts.count == 2 ? EntityIcon(name: parts[0], color: "#" + parts[1]) : nil
     }
 
-    /// The sidebar's channels in their own icons (`-iconavatars`).
+    /// The custom icon's colour #release wears instead, if it does.
+    nonisolated(unsafe) static var wornCustom: String? = value("-worncustom").map { "#" + $0 }
+
+    /// The sidebar's channels in their own icons (`-iconavatars`): two
+    /// catalog ones, and #media a custom one (its artwork stands in as a
+    /// leaf, `-custom <hex>` its colour).
     static let dressed: [String: EntityIcon] = ProcessInfo.processInfo.arguments.contains("-iconavatars")
         ? ["general": EntityIcon(name: "rocket", color: "#1a73e8"), "launch": EntityIcon(name: "flame", color: "#e8710a")] : [:]
+    nonisolated(unsafe) static var custom: [String: String] = ProcessInfo.processInfo.arguments.contains("-iconavatars")
+        ? ["jump": "#" + (value("-custom") ?? "12858a")] : [:]
+    static let customArt = "plant"
     static let photographed: Set<String> = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? ["humans"] : []
 
     /// `channels` wearing what `-iconavatars` gives them.
@@ -42,7 +53,9 @@ enum ClusterEntityIcons {
         channels.map { joined in
             var joined = joined
             if let icon = dressed[joined.channel.id], let png = render(icon.name, color: icon.color) {
-                joined.channel.avatar = AgentWire.Avatar(thumbhash: png.isEmpty ? nil : thumbhash(png), kind: "icon", name: icon.name, color: icon.color)
+                joined.channel.avatar = AgentWire.Avatar(thumbhash: png.isEmpty ? nil : thumbhash(png), kind: "icon", source: "catalog", name: icon.name, color: icon.color)
+            } else if let color = custom[joined.channel.id], let png = render(customArt, color: color) {
+                joined.channel.avatar = AgentWire.Avatar(thumbhash: thumbhash(png), kind: "icon", source: "custom", color: color)
             } else if photographed.contains(joined.channel.id) {
                 joined.channel.avatar = AgentWire.Avatar(thumbhash: thumbhash(photo), kind: "image")
             }
@@ -70,18 +83,25 @@ enum ClusterEntityIcons {
         if method == "GET", route.hasPrefix("/v0/entity-icons/"), route.hasSuffix(".png") {
             let name = String(route.dropFirst("/v0/entity-icons/".count).dropLast(4))
             let color = URLComponents(string: path)?.queryItems?.first { $0.name == "color" }?.value ?? colors[0]
-            return render(name, color: color).map(png)
+            return render(name, color: color, size: size(path)).map(png)
         }
         if method == "GET", route.hasPrefix("/v0/messaging/channels/"), route.hasSuffix("/avatar") {
             let id = route.split(separator: "/")[3]
-            if let icon = dressed[String(id)] { return late(render(icon.name, color: icon.color).map(png)) }
+            if let icon = dressed[String(id)] { return late(render(icon.name, color: icon.color, size: size(path)).map(png)) }
+            if let color = custom[String(id)] { return late(render(customArt, color: color, size: size(path)).map(png)) }
             if photographed.contains(String(id)) { return late(HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: photo)) }
         }
         if route == "/v0/messaging/channels/stickers/avatar" {
-            if method == "GET" { return worn.flatMap { render($0.name, color: $0.color) }.map(png) }
-            if method == "PUT", let name = sent?["name"]?.stringValue, let color = sent?["color"]?.stringValue { worn = EntityIcon(name: name, color: color) }
-            if method == "DELETE" { worn = nil }
-            let avatar = worn.map { #"{"kind":"icon","name":"\#($0.name)","color":"\#($0.color)"}"# } ?? "null"
+            if method == "GET" {
+                if let color = wornCustom { return render(customArt, color: color, size: size(path)).map(png) }
+                return worn.flatMap { render($0.name, color: $0.color, size: size(path)) }.map(png)
+            }
+            if method == "PUT", let color = sent?["color"]?.stringValue {
+                if let name = sent?["name"]?.stringValue { (worn, wornCustom) = (EntityIcon(name: name, color: color), nil) } else if wornCustom != nil { wornCustom = color }
+            }
+            if method == "DELETE" { (worn, wornCustom) = (nil, nil) }
+            let avatar = wornCustom.map { #"{"kind":"icon","source":"custom","color":"\#($0)"}"# }
+                ?? worn.map { #"{"kind":"icon","source":"catalog","name":"\#($0.name)","color":"\#($0.color)"}"# } ?? "null"
             return ok(#"{"channel":{"id":"stickers","kind":"channel","name":"release","visibility":"public","createdBy":"steve","lastSeq":0,"memberCount":4,"version":"preview","avatar":\#(avatar)}}"#)
         }
         return nil
@@ -179,21 +199,29 @@ enum ClusterEntityIcons {
         return Data(hash).base64EncodedString()
     }
 
-    /// The icon in `color`, as the server draws it.
-    private static func render(_ name: String, color: String) -> Data? {
+    /// `?size=N` as the server takes it: the smallest of 64, 128, 256 and
+    /// 512 that is at least N; 512 without one.
+    private static func size(_ path: String) -> Int {
+        let asked = URLComponents(string: path)?.queryItems?.first { $0.name == "size" }?.value.flatMap(Int.init)
+        return asked.map(EntityIcon.size) ?? 512
+    }
+
+    /// The icon in `color`, `size` pixels square, as the server draws it:
+    /// a sixth of each side left clear.
+    private static func render(_ name: String, color: String, size: Int = 512) -> Data? {
         let rgba = RGBA(hex: color) ?? .black
         let ink = UIColor(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: 1)
-        let side = CGSize(width: 160, height: 160)
+        let side = CGSize(width: size, height: size)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let folder = value("-iconmasks").map(URL.init(fileURLWithPath:))
         let primary = folder.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent("\(name).primary.png").path) }
         let secondary = folder.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent("\(name).secondary.png").path) }
         return UIGraphicsImageRenderer(size: side, format: format).pngData { _ in
-            let bounds = CGRect(origin: .zero, size: side)
+            let bounds = CGRect(origin: .zero, size: side).insetBy(dx: side.width / 6, dy: side.height / 6)
             guard let primary else {
                 ink.setFill()
-                UIBezierPath(ovalIn: bounds.insetBy(dx: 40, dy: 40)).fill()
+                UIBezierPath(ovalIn: bounds).fill()
                 return
             }
             secondary?.withTintColor(ink.withAlphaComponent(0.3), renderingMode: .alwaysOriginal).draw(in: bounds)
@@ -207,6 +235,27 @@ enum ClusterEntityIcons {
         return arguments[index + 1]
     }
 
+    /// The crop over `host`, for a wide photo, as Upload image puts it up.
+    @MainActor static func crop(host: UIViewController) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 1600, height: 1000)
+        let wide = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let colors = [UIColor(red: 0.98, green: 0.62, blue: 0.29, alpha: 1).cgColor, UIColor(red: 0.85, green: 0.32, blue: 0.45, alpha: 1).cgColor,
+                          UIColor(red: 0.16, green: 0.29, blue: 0.55, alpha: 1).cgColor]
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 0.55, 1])!
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 620), options: [])
+            UIColor(red: 1, green: 0.9, blue: 0.6, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 1080, y: 380, width: 240, height: 240)).fill()
+            UIColor(red: 0.1, green: 0.2, blue: 0.4, alpha: 1).setFill()
+            UIRectFill(CGRect(x: 0, y: 620, width: 1600, height: 380))
+            UIColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 1).setFill()
+            UIBezierPath(rect: CGRect(x: 220, y: 380, width: 60, height: 240)).fill()
+            UIBezierPath(ovalIn: CGRect(x: 130, y: 220, width: 240, height: 220)).fill()
+        }
+        host.present(SquareCropViewController(picture: wide) { _ in }, animated: false)
+    }
+
     /// Kept while the sheet is up: its actions hold the sheet's callbacks.
     @MainActor private static var actions: EntityIconActions?
 
@@ -215,7 +264,9 @@ enum ClusterEntityIcons {
         let actions = EntityIconActions(session: session, controller: host)
         self.actions = actions
         for _ in 0..<40 where !session.snapshot.references.servesEntityIcons { try? await Task.sleep(for: .milliseconds(250)) }
-        actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: .glyph("hash"), icon: worn, removable: worn != nil))
+        let mark: Row.Mark = wornCustom.map { .icon(path: "/v0/messaging/channels/stickers/avatar", color: $0) } ?? .glyph("hash")
+        actions.choose(.init(target: .channel("stickers"), name: "release", renamable: true, mark: mark, icon: worn,
+                             removable: worn != nil || wornCustom != nil, customColor: wornCustom))
         try? await Task.sleep(for: .seconds(1.5))
         guard let navigation = host.presentedViewController as? UINavigationController,
               let picker = navigation.viewControllers.first as? EntityIconPickerViewController else { return }

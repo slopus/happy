@@ -3,11 +3,12 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// A built-in icon's mark (`Row.Mark.icon`): drawn as a glyph's tile is,
-/// tinted with its own colour, the icon two thirds of the tile's side in
-/// its middle, the same proportion in rows, pinned tiles and headers.
+/// An icon's mark (`Row.Mark.icon`): drawn as a glyph's tile is, tinted
+/// with its own colour, the icon over the whole tile: the server bakes its
+/// margin (a sixth a side) into the picture, the same in rows, pinned
+/// tiles and headers.
 public enum EntityIconMark {
-    public static let scale: CGFloat = 2.0 / 3.0
+    public static let scale: CGFloat = 1
     /// The tile's fill: the icon's colour at this opacity.
     public static let lightFill: CGFloat = 0.14
     public static let darkFill: CGFloat = 0.22

@@ -11711,6 +11711,8 @@ public protocol AppText: Sendable {
     var native_entityIcons_upload: String { get }
     /// native.entityIcons.renameFailed: Could not rename “${name}”.
     func native_entityIcons_renameFailed(name: String) -> String
+    /// native.squareCrop.choose: Choose
+    var native_squareCrop_choose: String { get }
     /// native.handbook.title: Handbook
     /// - Note: Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow.
     var native_handbook_title: String { get }
@@ -12026,7 +12028,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5227)
+        index.reserveCapacity(5228)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -17914,6 +17916,7 @@ extension TranslationCatalog {
         index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
+        index["native.squareCrop.choose"] = { text, _ in text.native_squareCrop_choose }
         index["native.handbook.title"] = { text, _ in text.native_handbook_title }
         index["native.handbook.search"] = { text, _ in text.native_handbook_search }
         index["native.handbook.private"] = { text, _ in text.native_handbook_private }
@@ -17983,10 +17986,10 @@ extension TranslationCatalog {
         index["native.messaging.forwardedFromIn"] = { text, values in text.native_messaging_forwardedFromIn(name: values.text("name"), channel: values.text("channel")) }
         index["native.messaging.forwardTo"] = { text, _ in text.native_messaging_forwardTo }
         index["native.messaging.searchChats"] = { text, _ in text.native_messaging_searchChats }
-        index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.messaging.forwardingFrom"] = { text, values in text.native_messaging_forwardingFrom(name: values.text("name")) }
         index["native.messaging.cancelForward"] = { text, _ in text.native_messaging_cancelForward }
         index["native.messaging.messageDeleted"] = { text, _ in text.native_messaging_messageDeleted }
         index["native.chatPicker.nothingFound"] = { text, _ in text.native_chatPicker_nothingFound }

@@ -4352,6 +4352,7 @@
   "native.entityIcons.icons": "アイコン",
   "native.entityIcons.upload": "画像をアップロード",
   "native.entityIcons.renameFailed": "「${name}」の名前を変更できませんでした。",
+  "native.squareCrop.choose": "選択",
   "native.handbook.title": "ハンドブック",
   "native.handbook.search": "ハンドブックを検索",
   "native.handbook.private": "プライベート",

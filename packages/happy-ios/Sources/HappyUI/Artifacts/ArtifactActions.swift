@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 import UIKit
 
 /// What a person does to an artifact beside opening it, from the Artifacts
@@ -13,7 +14,7 @@ final class ArtifactActions {
     private let session: Session
     private weak var controller: UIViewController?
     private var picking: String?
-    private lazy var picker = ProfilePhotoPicker { [weak self] in self?.picked($0) }
+    private lazy var picker = ProfilePhotoPicker(maxSide: SquareCropLayout.Metrics.maxSide) { [weak self] in self?.picked($0) }
 
     init(session: Session, controller: UIViewController) {
         self.session = session

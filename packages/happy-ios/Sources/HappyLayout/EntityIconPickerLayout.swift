@@ -16,9 +16,8 @@ public enum EntityIconPickerMetrics {
     /// A colour's dot: as large as this, smaller where a row has to fit.
     public static let swatch: CGFloat = 32
     public static let swatchMinGap: CGFloat = 6
-    /// A grid tile, and the icon drawn in it.
+    /// A grid tile; its icon fills it, margin and all.
     public static let tile: CGFloat = 56
-    public static let tileIcon: CGFloat = 40
     public static let tileRadius: CGFloat = 12
     public static let tileMinGap: CGFloat = 8
     /// Upload image and Remove icon: full-width buttons.
@@ -115,11 +114,5 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
             remove = nil
         }
         contentHeight = y + M.bottom + max(0, safe.bottom)
-    }
-
-    /// The icon drawn in a tile at `tile`.
-    public static func icon(in tile: CGRect) -> CGRect {
-        let side = EntityIconPickerMetrics.tileIcon
-        return CGRect(x: tile.minX + ((tile.width - side) / 2).rounded(), y: tile.minY + ((tile.height - side) / 2).rounded(), width: side, height: side)
     }
 }

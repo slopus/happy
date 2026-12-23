@@ -6499,6 +6499,7 @@ extension CatalanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No s’ha pogut canviar el nom de «\(name)»."
     }
+    public var native_squareCrop_choose: String { "Tria" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Cerca al manual" }
     public var native_handbook_private: String { "Privat" }

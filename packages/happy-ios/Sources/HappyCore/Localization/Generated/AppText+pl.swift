@@ -6499,6 +6499,7 @@ extension PolishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Nie udało się zmienić nazwy „\(name)”."
     }
+    public var native_squareCrop_choose: String { "Wybierz" }
     public var native_handbook_title: String { "Podręcznik" }
     public var native_handbook_search: String { "Szukaj w podręczniku" }
     public var native_handbook_private: String { "Prywatne" }

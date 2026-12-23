@@ -4498,6 +4498,7 @@
   "native.entityIcons.icons": "Icones",
   "native.entityIcons.upload": "Puja una imatge",
   "native.entityIcons.renameFailed": "No s’ha pogut canviar el nom de «${name}».",
+  "native.squareCrop.choose": "Tria",
   "native.handbook.title": "Manual",
   "native.handbook.search": "Cerca al manual",
   "native.handbook.private": "Privat",

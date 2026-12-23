@@ -6499,6 +6499,7 @@ extension PortugueseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Não foi possível renomear “\(name)”."
     }
+    public var native_squareCrop_choose: String { "Escolher" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Pesquisar no manual" }
     public var native_handbook_private: String { "Privado" }

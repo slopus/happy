@@ -4419,6 +4419,7 @@
   "native.entityIcons.icons": "Symbole",
   "native.entityIcons.upload": "Bild hochladen",
   "native.entityIcons.renameFailed": "„${name}“ konnte nicht umbenannt werden.",
+  "native.squareCrop.choose": "Auswählen",
   "native.handbook.title": "Handbuch",
   "native.handbook.search": "Handbuch durchsuchen",
   "native.handbook.private": "Privat",

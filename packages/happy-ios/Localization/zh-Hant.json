@@ -4350,6 +4350,7 @@
   "native.entityIcons.icons": "圖示",
   "native.entityIcons.upload": "上傳圖片",
   "native.entityIcons.renameFailed": "無法重新命名「${name}」。",
+  "native.squareCrop.choose": "選取",
   "native.handbook.title": "手冊",
   "native.handbook.search": "搜尋手冊",
   "native.handbook.private": "私人",

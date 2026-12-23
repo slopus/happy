@@ -6499,6 +6499,7 @@ extension RussianText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Не удалось переименовать «\(name)»."
     }
+    public var native_squareCrop_choose: String { "Выбрать" }
     public var native_handbook_title: String { "Справочник" }
     public var native_handbook_search: String { "Поиск по справочнику" }
     public var native_handbook_private: String { "Личное" }

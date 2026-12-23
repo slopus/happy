@@ -1242,7 +1242,7 @@ final class HomeViewController: UIViewController {
         guard let entityIcons, let session, EntityIconActions.offered(session), let id = row.targetId else { return [] }
         if row.targetKind == "task", row.kind == .space, row.depth == 0, !row.isDraft {
             return [entityIcons.menuItems(.init(target: .task(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon))]
+                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor))]
         }
         if row.isChannel {
             let owner: Bool = switch session.gate {
@@ -1251,7 +1251,7 @@ final class HomeViewController: UIViewController {
             }
             guard owner || row.channelAdmin else { return [] }
             return [entityIcons.menuItems(.init(target: .channel(id), name: row.label, renamable: true, mark: row.mark,
-                                                icon: row.builtInIcon, removable: row.ownIcon))]
+                                                icon: row.builtInIcon, removable: row.ownIcon, customColor: row.customIconColor))]
         }
         return []
     }

@@ -293,10 +293,12 @@ actor ClusterServer: AgentTransport {
         func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
         // `-pinsicons`: the pins as an icons widget, with #launch, #humans and #colours.
         let icons = ProcessInfo.processInfo.arguments.contains("-pinsicons")
-        let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", "channel:seven", "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
+        // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
+        let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
+        let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
         let recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !pinned.contains($0) }
         let entries = zip(pinned, "abcdef").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
-        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
+        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
         return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
     }()
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
@@ -1674,6 +1676,8 @@ final class ClusterHarness {
             case "iconpicker":
                 session.link.want(.online)
                 await ClusterEntityIcons.open(session: session, host: navigation)
+            case "squarecrop":
+                ClusterEntityIcons.crop(host: navigation)
             case "pipelines":
                 let pipelines = PipelinesViewController(session: session)
                 navigation.pushViewController(pipelines, animated: false)

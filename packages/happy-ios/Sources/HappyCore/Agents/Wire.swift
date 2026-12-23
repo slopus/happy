@@ -311,15 +311,20 @@ extension AgentWire {
         /// built-in icons in a colour (`capabilities.entityIcons`); a
         /// bot's says none.
         public var kind: String?
-        /// An `icon`'s name and colour (`#rrggbb`), as the server keeps
-        /// them: the picker starts from them. The server renders it; the
-        /// row draws its avatar route as it draws a picture.
+        /// Where an `icon` came from: `catalog`, one of the server's,
+        /// named; `custom`, artwork of its own, in a colour. An `image`'s
+        /// says who set it.
+        public var source: String?
+        /// An `icon`'s name (a catalog one's) and colour (`#rrggbb`), as
+        /// the server keeps them: the picker starts from them. The server
+        /// renders it at its avatar route.
         public var name: String?
         public var color: String?
 
-        public init(thumbhash: String? = nil, kind: String? = nil, name: String? = nil, color: String? = nil) {
+        public init(thumbhash: String? = nil, kind: String? = nil, source: String? = nil, name: String? = nil, color: String? = nil) {
             self.thumbhash = thumbhash
             self.kind = kind
+            self.source = source
             self.name = name
             self.color = color
         }
@@ -327,18 +332,24 @@ extension AgentWire {
         /// A picture or an icon a person set, which Remove Icon takes away.
         public var isOwn: Bool { kind == "image" || kind == "icon" }
 
-        /// The built-in icon it is, if it is one.
+        /// The catalog icon it is, if it is one.
         public var builtIn: EntityIcon? {
-            guard kind == "icon", let name, let color else { return nil }
+            guard kind == "icon", source != "custom", let name, let color else { return nil }
             return EntityIcon(name: name, color: color)
         }
+
+        /// An icon's colour, a catalog one's or a custom one's.
+        public var iconColor: String? { kind == "icon" ? color?.lowercased() : nil }
+
+        /// Artwork of its own in a colour: the picker re-tints it.
+        public var isCustomIcon: Bool { kind == "icon" && source == "custom" }
 
         /// A task's, Space's or channel's icon as the row draws it, read
         /// from `path`: a picture over its ThumbHash, a built-in icon on
         /// its tinted tile. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
             guard let avatar else { return nil }
-            if let icon = avatar.builtIn { return .icon(path: path, color: icon.color) }
+            if let color = avatar.iconColor { return .icon(path: path, color: color) }
             return avatar.kind == "image" ? .image(path: path, thumbhash: avatar.thumbhash) : nil
         }
     }

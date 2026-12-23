@@ -6499,6 +6499,7 @@ extension SpanishText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No se pudo cambiar el nombre de «\(name)»."
     }
+    public var native_squareCrop_choose: String { "Elegir" }
     public var native_handbook_title: String { "Manual" }
     public var native_handbook_search: String { "Buscar en el manual" }
     public var native_handbook_private: String { "Privado" }

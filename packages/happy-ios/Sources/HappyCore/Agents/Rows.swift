@@ -91,10 +91,11 @@ public struct Row: Equatable, Sendable, Identifiable {
         case clay(String)
         /// A picture read from the daemon, drawn as a rounded square.
         case image(path: String, thumbhash: String?)
-        /// One of the server's built-in icons (`capabilities.entityIcons`),
-        /// read from `path` as the server renders it, drawn as a glyph is:
-        /// on a tile tinted with its own `color` (`#rrggbb`), two thirds of
-        /// its side. The tile is its placeholder; it has no thumbhash.
+        /// An icon (`capabilities.entityIcons`), a catalog one or a custom
+        /// one, read from `path` as the server renders it (its margin baked
+        /// in), drawn over the whole of a tile tinted with its own `color`
+        /// (`#rrggbb`), as a glyph's tile is. The tile is its placeholder;
+        /// it has no thumbhash.
         case icon(path: String, color: String)
 
         /// A built-in icon, drawn inset on its tinted tile.
@@ -173,6 +174,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// The server's built-in icon it wears, if it does
     /// (`capabilities.entityIcons`): the picker starts from it.
     public var builtInIcon: EntityIcon?
+    /// The colour of the custom icon it wears, if it does: the picker
+    /// re-tints it.
+    public var customIconColor: String?
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false

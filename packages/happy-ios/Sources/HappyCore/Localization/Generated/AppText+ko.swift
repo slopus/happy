@@ -6499,6 +6499,7 @@ extension KoreanText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "“\(name)”의 이름을 바꿀 수 없습니다."
     }
+    public var native_squareCrop_choose: String { "선택" }
     public var native_handbook_title: String { "핸드북" }
     public var native_handbook_search: String { "핸드북 검색" }
     public var native_handbook_private: String { "비공개" }

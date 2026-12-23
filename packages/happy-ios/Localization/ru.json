@@ -4584,6 +4584,7 @@
   "native.entityIcons.icons": "Значки",
   "native.entityIcons.upload": "Загрузить изображение",
   "native.entityIcons.renameFailed": "Не удалось переименовать «${name}».",
+  "native.squareCrop.choose": "Выбрать",
   "native.handbook.title": "Справочник",
   "native.handbook.search": "Поиск по справочнику",
   "native.handbook.private": "Личное",

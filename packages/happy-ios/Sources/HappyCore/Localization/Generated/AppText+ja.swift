@@ -6499,6 +6499,7 @@ extension JapaneseText {
     public func native_entityIcons_renameFailed(name: String) -> String {
         "「\(name)」の名前を変更できませんでした。"
     }
+    public var native_squareCrop_choose: String { "選択" }
     public var native_handbook_title: String { "ハンドブック" }
     public var native_handbook_search: String { "ハンドブックを検索" }
     public var native_handbook_private: String { "プライベート" }
