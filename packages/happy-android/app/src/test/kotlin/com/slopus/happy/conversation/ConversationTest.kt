@@ -999,6 +999,8 @@ class ConversationTest {
         assertEquals(ConversationRow.QuoteKind.Photo, picture.kind)
         assertEquals("/v0/agents/a1/attachments/$hex", ConversationApi.mediaPath("a1", picture.media!!))
         assertEquals("a card by what it says", "Sales are up 5%", row(to(""","embeds":[{"type":"genui","text":"Sales are up 5%"}]""")).reply!!.text)
+        val marked = row(to("", "## The **checkout** total\\n\\nIt was `wrong`.")).reply!!.text
+        assertEquals("without its marks", "The checkout total", marked)
         assertEquals("Q3 report", row(to(""","embeds":[{"type":"artifact","artifactId":"x","version":3,"title":"Q3 report","artifactKind":"markdown"}]""")).reply!!.text)
     }
 

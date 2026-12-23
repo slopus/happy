@@ -235,7 +235,7 @@ internal fun replyQuote(
     if (original == null) return ConversationRow.ReplyQuote(id)
     if (original.deleted) return ConversationRow.ReplyQuote(id, deleted = true)
     val author = if (original.isAgent) HappyAgent.NAME else nameOf(original.authorUserId)
-    val line = references.plain(original.text).lineSequence().map(String::trim).firstOrNull { it.isNotEmpty() }?.take(REPLY_QUOTE_CHARS)
+    val line = com.slopus.happy.chat.markdown.markdownFirstLine(references.plain(original.text), REPLY_QUOTE_CHARS)
     // With no words it is what it carries: a file or an agent's link by its name.
     val file = original.attachments.firstOrNull()
     val sticker = original.attachments.firstNotNullOfOrNull { it.sticker }
