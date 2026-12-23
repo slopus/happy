@@ -197,9 +197,16 @@ public actor SyncStorage {
             """, arguments: [key, data, version])
     }
 
+    // A conversation may have started another delivery before it received
+    // confirmation. INSERT OR IGNORE alone cannot protect a row already
+    // removed. Cover in-flight enqueues on this actor, without retaining
+    // message bodies or changing persistent storage.
+    private var recentConfirmations: [String] = []
+
     @discardableResult
     public func enqueueMessage(_ message: QueuedMessage) throws -> Bool {
         try checkOpen()
+        guard !recentConfirmations.contains(message.id) else { return false }
         let data = try JSONEncoder().encode(message)
         return try database.write { db in
             // A duplicate enqueue never changes an already accepted payload.
@@ -283,7 +290,7 @@ public actor SyncStorage {
     @discardableResult
     public func acknowledgeMessage(_ id: String, for agentID: String? = nil) throws -> Bool {
         try checkOpen()
-        return try database.write { db in
+        let removed = try database.write { db in
             if let agentID {
                 // A stream echo can be from any conversation on the account.
                 // Only decode the destination, never the queued picture bytes.
@@ -294,6 +301,11 @@ public actor SyncStorage {
             try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
             return db.changesCount > 0
         }
+        if removed, agentID != nil {
+            recentConfirmations.append(id)
+            if recentConfirmations.count > 256 { recentConfirmations.removeFirst() }
+        }
+        return removed
     }
 }
 
