@@ -70,9 +70,9 @@ class MemberProfileTest {
         listOf(ServerTeam("owners", "Owners", "owners"), ServerTeam("members", "Members", "members"), ServerTeam("reviewers", "Reviewers")),
     )
 
-    private fun show(state: MemberProfileSource.State, members: Team? = this.members) {
+    private fun show(state: MemberProfileSource.State, members: Team? = this.members, presence: Boolean = false) {
         rule.setHappyContent {
-            MemberProfileScreen(state, members, onOpenTask = { opened += it }, onRetry = { retries++ }, onBack = {}, now = now)
+            MemberProfileScreen(state, members, onOpenTask = { opened += it }, onRetry = { retries++ }, onBack = {}, now = now, presence = presence)
         }
         rule.waitForIdle()
     }
@@ -113,6 +113,16 @@ class MemberProfileTest {
         assertDp("two to a row, 10 apart in the 16-inset column", ((PHONE_WIDTH - 32 - 10) / 2.0).dp, width)
         for (text in listOf("12", "3", "9", "Tasks", "Active tasks", "Active days, last 30", "Last active")) rule.onNodeWithText(text).assertIsDisplayed()
         for (text in listOf("0", "1.5K", "13K", "1.2M")) rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun `where the server has presence last active is left out and leaves no gap`() {
+        show(MemberProfileSource.State.Loaded(profile), presence = true)
+        rule.onNodeWithText("Last active").assertDoesNotExist()
+        val tiles = rule.onAllNodesWithTag(ProfileHeaderTags.TILE, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(7, tiles.size)
+        val width = with(rule.density) { tiles[2].boundsInRoot.width.toDp() }
+        assertDp("active days takes its whole row", (PHONE_WIDTH - 32).dp, width)
+        rule.onNodeWithText("Active days, last 30").assertIsDisplayed()
     }
 
     @Test fun `a recent task opens its conversation`() {

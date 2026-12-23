@@ -2515,7 +2515,8 @@ change its wire behaviour on Android alone.
   Cloud only): the agent page's header and tiles with their picture round,
   job title and their teams and owner flag (from `/v0/members`; the
   profile's `teamRole` until that is read), Usage (tasks, active tasks, active days of the
-  last 30, last active), Tokens per window (input plus output, which
+  last 30, and last active, their tasks', only where the server has no
+  `presence`: it would contradict "last seen"), Tokens per window (input plus output, which
   already hold cache and reasoning, summed over providers and models) and
   Recent activity, their latest ten tasks, each opening its conversation. The
   API lists servers without a role now (`CloudServer.role` is
