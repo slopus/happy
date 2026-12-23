@@ -15,16 +15,20 @@ actor EventStreamRace {
     private let output: AsyncThrowingStream<ServerSentEvent, Error>.Continuation
     private let open: Open
     private let limit: Duration
+    /// Hears the winner's frames as they arrive, ahead of whoever reads
+    /// `stream`, which can be behind on the frames before.
+    private let direct: (@Sendable (ServerSentEvent) async -> Void)?
     private var readers: [UUID: Task<Void, Never>] = [:]
     private var winner: UUID?
     private var incumbent: UUID?
     private var deadline: Task<Void, Never>?
     private var closed = false
 
-    init(id: UUID = UUID(), limit: Duration = .seconds(5), open: @escaping Open) {
+    init(id: UUID = UUID(), limit: Duration = .seconds(5), direct: (@Sendable (ServerSentEvent) async -> Void)? = nil, open: @escaping Open) {
         self.id = id
         self.open = open
         self.limit = limit
+        self.direct = direct
         (stream, output) = AsyncThrowingStream.makeStream()
     }
 
@@ -91,7 +95,7 @@ actor EventStreamRace {
         }
     }
 
-    private func receive(_ frame: ServerSentEvent, from id: UUID) {
+    private func receive(_ frame: ServerSentEvent, from id: UUID) async {
         guard !closed, readers[id] != nil else { return }
         if winner == nil, readers.count > 1 || incumbent != nil {
             if let incumbent, id != incumbent, frame.event != "hello" { return }
@@ -102,6 +106,7 @@ actor EventStreamRace {
         if winner == nil { select(id) }
         guard winner == id else { return }
         output.yield(frame)
+        await direct?(frame)
     }
 
     private func select(_ id: UUID) {

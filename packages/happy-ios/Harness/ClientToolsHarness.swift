@@ -95,7 +95,7 @@ private actor ClientToolsServer: AgentTransport {
             let id = "\(name)\(index)"
             await withCheckedContinuation { done in
                 over[id] = done
-                let json = #"{"id":"\#(id)","agentId":"cos-agent","tool":"\#(call.tool)","arguments":\#(call.arguments),"confirm":\#(call.confirm),"attended":\#(call.attended),"confirmMs":120000,"timeoutMs":15000,"createdAt":1}"#
+                let json = #"{"id":"\#(id)","agentId":"cos-agent","tool":"\#(call.tool)","arguments":\#(call.arguments),"confirm":\#(call.confirm),"attended":\#(call.attended),"confirmMs":120000,"timeoutMs":15000,"createdAt":\#(Date().timeIntervalSince1970 * 1_000)}"#
                 open = (id, json)
                 stream?.yield(Data("event: client_tool.call\ndata: {\"call\":\(json)}\n\n".utf8))
             }
@@ -106,7 +106,7 @@ private actor ClientToolsServer: AgentTransport {
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         stream = continuation
-        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"streamId\":\"stream-tools\",\"daemonId\":\"daemon-1\"}\n\n".utf8))
+        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"cursor-1\",\"streamId\":\"stream-tools\",\"daemonId\":\"daemon-1\",\"connectedAt\":\(Date().timeIntervalSince1970 * 1_000)}\n\n".utf8))
         return HTTP1Stream(status: 200, body: body)
     }
 

@@ -940,7 +940,8 @@ public final class AgentClient: Sendable {
                             if !opened, frame.event == "hello" { opened = true }
                             continuation.yield(frame)
                         }
-                        if opened, parser.heardComment { await onHeartbeat?() }
+                        // Beside the stream: a busy listener holds back no frame.
+                        if opened, parser.heardComment, let onHeartbeat { Task { await onHeartbeat() } }
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }

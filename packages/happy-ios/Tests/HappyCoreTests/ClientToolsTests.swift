@@ -5,8 +5,8 @@ import XCTest
 import HappyWire
 
 /// The three routes as happy-cluster's `docs/client-tools.md` has them,
-/// with each call's own state: a status already passed is taken again, a
-/// call that is over answers 409, and nothing completes before `running`.
+/// with each call's own state: any result ends an open call, and a call
+/// that is over answers 409.
 private actor FakeToolServer: ClientToolRoutes {
     enum Failure { case none, dropped, lostAnswer }
     struct Held { var state: String; var call: ClientToolCall; var outcome: ClientToolOutcome? }
@@ -17,7 +17,7 @@ private actor FakeToolServer: ClientToolRoutes {
     private var registerStatus: Int?
     private var endOnRunning = false
     private var resultFailures: (Failure, Int) = (.none, 0)
-    private var statusFailures: [ClientToolStatus: (Failure, Int)] = [:]
+    private var losesRunning = false
     /// Held `running` answers, to put something between the ask and its answer.
     private var holdsRunning = false
     private var runningWaiters: [CheckedContinuation<Void, Never>] = []
@@ -25,24 +25,24 @@ private actor FakeToolServer: ClientToolRoutes {
     func refuseRegistrations(_ status: Int?) { registerStatus = status }
     func endWhenRunning() { endOnRunning = true }
     func failResults(_ failure: Failure, _ count: Int) { resultFailures = (failure, count) }
-    func fail(_ status: ClientToolStatus, _ failure: Failure, _ count: Int) { statusFailures[status] = (failure, count) }
+    func loseRunning() { losesRunning = true }
     func holdRunning() { holdsRunning = true }
     func releaseRunning() { holdsRunning = false; runningWaiters.forEach { $0.resume() }; runningWaiters = [] }
     var isHoldingRunning: Bool { !runningWaiters.isEmpty }
 
     /// Routes a call: the frame's data.
-    func send(_ call: ClientToolCall) -> String {
-        held[call.id] = Held(state: "sent", call: call)
-        return Self.frame(call)
+    func send(_ call: ClientToolCall, createdAt: Double = Date().timeIntervalSince1970 * 1_000) -> String {
+        held[call.id] = Held(state: call.confirm ? "confirming" : "running", call: call)
+        return Self.frame(call, createdAt: createdAt)
     }
     func cancel(_ id: String) -> String {
         held[id]?.state = "ended"
         return #"{"callId":"\#(id)","reason":"aborted"}"#
     }
-    static func frame(_ call: ClientToolCall) -> String {
+    static func frame(_ call: ClientToolCall, createdAt: Double = Date().timeIntervalSince1970 * 1_000) -> String {
         let json: JSONValue = .object(["call": .object([
             "id": .string(call.id), "agentId": .string(call.agentId), "tool": .string(call.tool), "arguments": call.arguments,
-            "confirm": .bool(call.confirm), "attended": .bool(call.attended), "confirmMs": .number(120_000), "timeoutMs": .number(15_000), "createdAt": .number(1),
+            "confirm": .bool(call.confirm), "attended": .bool(call.attended), "confirmMs": .number(Double(call.confirmTime / .milliseconds(1))), "timeoutMs": .number(Double(call.timeout / .milliseconds(1))), "createdAt": .number(createdAt),
         ])])
         return String(decoding: try! JSONEncoder().encode(json), as: UTF8.self)
     }
@@ -59,18 +59,12 @@ private actor FakeToolServer: ClientToolRoutes {
 
     func reportClientTool(_ callId: String, clientId: String, status: ClientToolStatus) async throws {
         heard.append("\(callId):\(status.rawValue)")
-        let failure = take(&statusFailures[status, default: (.none, 0)])
-        if failure == .dropped { throw URLError(.networkConnectionLost) }
-        guard var call = held[callId] else { throw AgentClientError.status(404, code: "not_found", message: nil) }
-        if status == .running {
-            if holdsRunning { await withCheckedContinuation { runningWaiters.append($0) } }
-            if endOnRunning { held[callId]?.state = "ended" }
-        }
-        call = held[callId]!
-        guard call.state != "ended" else { throw AgentClientError.status(409, code: "call_ended", message: nil) }
-        let order = ["sent", "received", "confirming", "running"]
-        if order.firstIndex(of: status.rawValue)! > order.firstIndex(of: call.state)! { held[callId]?.state = status.rawValue }
-        if failure == .lostAnswer { throw URLError(.networkConnectionLost) }
+        if losesRunning { throw URLError(.networkConnectionLost) }
+        if holdsRunning { await withCheckedContinuation { runningWaiters.append($0) } }
+        if endOnRunning { held[callId]?.state = "ended" }
+        guard let call = held[callId] else { throw AgentClientError.status(404, code: "not_found", message: nil) }
+        guard call.state != "ended" || call.outcome != nil else { throw AgentClientError.status(409, code: "call_ended", message: nil) }
+        if call.state == "confirming" { held[callId]?.state = "running" }
     }
 
     func finishClientTool(_ callId: String, clientId: String, outcome: ClientToolOutcome) async throws {
@@ -82,8 +76,6 @@ private actor FakeToolServer: ClientToolRoutes {
             if call.outcome == outcome { return }
             throw AgentClientError.status(409, code: "call_ended", message: nil)
         }
-        if case .completed = outcome, call.state != "running" { throw AgentClientError.status(409, code: "call_not_running", message: nil) }
-        if case .denied = outcome, call.state == "running" { throw AgentClientError.status(409, code: "call_not_running", message: nil) }
         held[callId]?.state = "ended"
         held[callId]?.outcome = outcome
         if failure == .lostAnswer { throw URLError(.networkConnectionLost) }
@@ -116,7 +108,17 @@ private final class FakeScreens: ClientToolHost {
     func confirm(_ prompt: ClientToolPrompt) async -> ClientToolAnswer? { await prompts.ask(prompt) }
     func currentView() throws -> ClientToolView { done.append("view"); return ClientToolView(url: "happy://agents/a1", kind: "conversation", title: "Fix login") }
     func open(link: HappyLink) async throws { if let refusal { throw refusal }; done.append("link") }
-    func select(tab: String) async throws { done.append("tab:\(tab)") }
+    /// Moves begun and not finished until `finish`, or stopped.
+    var isSlow = false
+    private(set) var stopped = false
+    private var finishing: CheckedContinuation<Void, Never>?
+    func select(tab: String) async throws {
+        done.append("tab:\(tab)")
+        guard isSlow else { return }
+        await withTaskCancellationHandler { await withCheckedContinuation { finishing = $0 } } onCancel: { Task { @MainActor in self.stopped = true; self.finish() } }
+        try Task.checkCancellation()
+    }
+    func finish() { finishing?.resume(); finishing = nil }
     var showsDrafts = true
     func draft(_ text: String, agentId: String?) async throws -> Bool { done.append("draft:\(agentId ?? "new"):\(text)"); return showsDrafts }
     func open(page: URL) async throws { done.append("page:\(page.absoluteString)") }
@@ -163,8 +165,8 @@ final class ClientToolsStoreTests: XCTestCase {
     private func page(_ id: String, attended: Bool = true) -> ClientToolCall {
         ClientToolCall(id: id, agentId: "a1", tool: "open_web_page", arguments: .object(["url": .string("https://example.com/\(id)")]), confirm: true, attended: attended)
     }
-    private func tab(_ id: String) -> ClientToolCall {
-        ClientToolCall(id: id, agentId: "a1", tool: "switch_tab", arguments: .object(["tab": .string("inbox")]))
+    private func tab(_ id: String, confirm: Bool = false) -> ClientToolCall {
+        ClientToolCall(id: id, agentId: "a1", tool: "switch_tab", arguments: .object(["tab": .string("inbox")]), confirm: confirm)
     }
 
     // MARK: Registering
@@ -308,20 +310,18 @@ final class ClientToolsStoreTests: XCTestCase {
 
     // MARK: A call's life
 
-    func testACallThatNeedsNoAnswerRunsOnceItsRunningIsTaken() async {
+    func testACallThatNeedsNoAnswerIsDoneAtOnceAndOnlyItsResultIsSaid() async {
         let server = FakeToolServer(), screens = await FakeScreens()
         let store = await ready(server, screens)
-        await server.holdRunning()
+        await MainActor.run { screens.isSlow = true }
         await store.frame("client_tool.call", data: await server.send(tab("c1")))
-        await eventually("asked to run") { await server.isHoldingRunning }
-        var done = await screens.done
-        XCTAssertEqual(done, [], "nothing is done before running is answered")
-        await server.releaseRunning()
+        await eventually("begun") { await screens.done == ["tab:inbox"] }
+        var heard = await server.heard
+        XCTAssertEqual(heard, [], "nothing is said before it is done")
+        await screens.finish()
         await eventually("completed") { await server.state("c1") == "ended" }
-        done = await screens.done
-        XCTAssertEqual(done, ["tab:inbox"])
-        let heard = await server.heard
-        XCTAssertEqual(heard, ["c1:received", "c1:running", "c1:completed"])
+        heard = await server.heard
+        XCTAssertEqual(heard, ["c1:completed"])
         let outcome = await server.outcome("c1")
         XCTAssertEqual(outcome, .completed(.object(["done": .bool(true)])))
     }
@@ -343,12 +343,14 @@ final class ClientToolsStoreTests: XCTestCase {
         let prompt = await screens.shown
         XCTAssertEqual(prompt?.agentId, "a1")
         XCTAssertEqual(prompt?.details, [.address("https://example.com/c1")])
-        let state = await server.state("c1")
-        XCTAssertEqual(state, "confirming")
+        var heard = await server.heard
+        XCTAssertEqual(heard, [], "nothing is said while they decide")
         await screens.answer(.allowOnce)
         await eventually("completed") { await server.outcome("c1")?.word == "completed" }
-        let heard = await server.heard, done = await screens.done
-        XCTAssertEqual(heard, ["c1:received", "c1:confirming", "c1:running", "c1:completed"])
+        await eventually("told they allowed it") { await server.heard.count == 2 }
+        heard = await server.heard
+        let done = await screens.done
+        XCTAssertEqual(Set(heard), ["c1:running", "c1:completed"])
         XCTAssertEqual(done, ["page:https://example.com/c1"])
         XCTAssertEqual(permissions.allowed(on: "server-1"), [])
     }
@@ -361,7 +363,7 @@ final class ClientToolsStoreTests: XCTestCase {
         await screens.answer(.deny)
         await eventually("denied") { await server.outcome("c1") == .denied }
         let heard = await server.heard, done = await screens.done
-        XCTAssertEqual(heard, ["c1:received", "c1:confirming", "c1:denied"])
+        XCTAssertEqual(heard, ["c1:denied"])
         XCTAssertEqual(done, [])
     }
 
@@ -374,36 +376,105 @@ final class ClientToolsStoreTests: XCTestCase {
         await eventually("gone") { await screens.shown == nil }
         await pause()
         let heard = await server.heard, done = await screens.done
-        XCTAssertEqual(heard, ["c1:received", "c1:confirming"], "nothing more is said of it")
+        XCTAssertEqual(heard, [], "nothing is said of it")
         XCTAssertEqual(done, [])
     }
 
-    func testACallEndedOnRunningNeverActs() async {
-        let server = FakeToolServer(), screens = await FakeScreens()
-        let store = await ready(server, screens)
-        await server.endWhenRunning()
-        await store.frame("client_tool.call", data: await server.send(page("c1")))
-        await eventually("asked") { await screens.shown != nil }
-        await screens.answer(.allowOnce)
-        await eventually("told it runs") { await server.heard.last == "c1:running" }
-        await pause()
-        let heard = await server.heard, done = await screens.done
-        XCTAssertEqual(heard.last, "c1:running")
-        XCTAssertEqual(done, [])
-    }
-
-    func testACallCancelledWhileRunningIsAskedNeverActs() async {
+    func testAnAllowedCallIsDoneWithoutWaitingForItsRunning() async {
         let server = FakeToolServer(), screens = await FakeScreens()
         let store = await ready(server, screens)
         await server.holdRunning()
-        let sent = tab("c1")
-        await store.frame("client_tool.call", data: await server.send(sent))
-        await eventually("asked to run") { await server.isHoldingRunning }
-        await store.frame("client_tool.cancel", data: #"{"callId":"c1","reason":"timeout"}"#)
+        await store.frame("client_tool.call", data: await server.send(page("c1")))
+        await eventually("asked") { await screens.shown != nil }
+        await screens.answer(.allowOnce)
+        await eventually("completed") { await server.outcome("c1")?.word == "completed" }
+        await eventually("still unanswered") { await server.isHoldingRunning }
         await server.releaseRunning()
         await pause()
+        // Taken after the result, it changes nothing: the call listed again is not done again.
+        await store.frame("client_tool.call", data: FakeToolServer.frame(page("c1")))
+        await pause()
         let done = await screens.done
+        XCTAssertEqual(done, ["page:https://example.com/c1"])
+    }
+
+    func testACallOverWhenItsRunningIsSaidIsStoppedAsByACancel() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        await MainActor.run { screens.isSlow = true }
+        await server.endWhenRunning()
+        await store.frame("client_tool.call", data: await server.send(tab("c1", confirm: true)))
+        await eventually("asked") { await screens.shown != nil }
+        await screens.answer(.allowOnce)
+        await eventually("stopped") { await screens.stopped }
+        await pause()
+        let heard = await server.heard
+        XCTAssertEqual(heard, ["c1:running"], "nothing is said of it after")
+    }
+
+    func testALostRunningIsNotSaidAgainAndTheResultStands() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        await server.loseRunning()
+        await store.frame("client_tool.call", data: await server.send(page("c1")))
+        await eventually("asked") { await screens.shown != nil }
+        await screens.answer(.allowOnce)
+        await eventually("completed") { await server.outcome("c1")?.word == "completed" }
+        await pause()
+        let heard = await server.heard
+        XCTAssertEqual(heard.filter { $0 == "c1:running" }.count, 1)
+    }
+
+    func testACancelStopsAnUnfinishedActAndNothingIsSaid() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        await MainActor.run { screens.isSlow = true }
+        await store.frame("client_tool.call", data: await server.send(tab("c1")))
+        await eventually("begun") { await !screens.done.isEmpty }
+        await store.frame("client_tool.cancel", data: await server.cancel("c1"))
+        await eventually("stopped") { await screens.stopped }
+        await pause()
+        let heard = await server.heard
+        XCTAssertEqual(heard, [])
+    }
+
+    func testACancelBeforeItsCallIsRemembered() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        let call = await server.send(tab("c1")), prompt = await server.send(page("c2"))
+        await store.frame("client_tool.cancel", data: await server.cancel("c1"))
+        await store.frame("client_tool.cancel", data: await server.cancel("c2"))
+        await store.frame("client_tool.call", data: call)
+        await store.frame("client_tool.call", data: prompt)
+        await pause()
+        let heard = await server.heard, done = await screens.done, shown = await screens.shown
+        XCTAssertEqual(heard, [])
         XCTAssertEqual(done, [])
+        XCTAssertNil(shown)
+    }
+
+    func testAPromptClosesWhenItsTimeRanOutAndAnActStopsAtItsOwn() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        var asked = page("c1")
+        asked.confirmTime = .milliseconds(150)
+        await store.frame("client_tool.call", data: await server.send(asked))
+        await eventually("asked") { await screens.shown != nil }
+        await eventually("closed") { await screens.shown == nil }
+        await MainActor.run { screens.isSlow = true }
+        var slow = tab("c2")
+        slow.timeout = .milliseconds(100)
+        await store.frame("client_tool.call", data: await server.send(slow))
+        await eventually("begun") { await !screens.done.isEmpty }
+        await eventually("stopped") { await screens.stopped }
+        // One with no time left is not begun.
+        slow.id = "c3"
+        slow.timeout = .zero
+        await store.frame("client_tool.call", data: await server.send(slow))
+        await pause()
+        let heard = await server.heard, done = await screens.done
+        XCTAssertEqual(heard, [], "the server's own time says so")
+        XCTAssertEqual(done, ["tab:inbox"])
     }
 
     func testTheSameCallTwiceActsOnce() async {
@@ -437,7 +508,7 @@ final class ClientToolsStoreTests: XCTestCase {
         await screens.answer(.allowOnce)
         await eventually("completed") { await server.outcome("c1") != nil }
         let heard = await server.heard.filter { $0.hasPrefix("c1") }
-        XCTAssertEqual(heard, ["c1:received", "c1:confirming", "c1:running", "c1:completed"])
+        XCTAssertEqual(Set(heard), ["c1:running", "c1:completed"])
     }
 
     func testAnAnswerThatWasLostIsSentAgainWhenTheCallIsListedAgain() async {
@@ -474,27 +545,86 @@ final class ClientToolsStoreTests: XCTestCase {
         XCTAssertNil(shown)
     }
 
-    func testALostRunningIsAskedAgainAndOneNeverTakenDoesNothing() async {
-        let server = FakeToolServer(), screens = await FakeScreens()
-        let store = await ready(server, screens, patience: .milliseconds(100))
-        await server.fail(.running, .lostAnswer, 1)
-        await store.frame("client_tool.call", data: await server.send(tab("c1")))
-        await eventually("completed") { await server.outcome("c1")?.word == "completed" }
-        await server.fail(.running, .dropped, 100)
-        await store.frame("client_tool.call", data: await server.send(tab("c2")))
-        await eventually("failed") { await server.outcome("c2")?.word == "failed" }
-        let done = await screens.done
+    // MARK: Suspended
+
+    /// Frames read long after the server made their calls, as by an app that slept.
+    func testCallsThatWaitedUnreadAreNotDoneButAskedFor() async {
+        let server = FakeToolServer(), screens = await FakeScreens(), device = device
+        let store = makeStore(server)
+        await store.serve(true)
+        await store.attach(screens, scope: scope) { device }
+        // The server's clock is nothing like the phone's.
+        await store.opened(.object(["streamId": .string("s1"), "connectedAt": .number(1_000_000)]))
+        await eventually("registered") { await server.registrations.count == 1 }
+        await store.frame("client_tool.call", data: await server.send(tab("c1"), createdAt: 1_000_010))
+        await eventually("fresh: done") { await screens.done.count == 1 }
+        let asked = await server.registrations.count
+        XCTAssertEqual(asked, 1)
+
+        // Over by now: the server lists it no more.
+        let over = await server.send(tab("c2"), createdAt: 990_000)
+        _ = await server.cancel("c2")
+        await store.frame("client_tool.call", data: over)
+        await eventually("asked for") { await server.registrations.count == 2 }
+        await pause()
+        var done = await screens.done
         XCTAssertEqual(done, ["tab:inbox"])
+
+        // Open still: done, once, by the list.
+        await store.frame("client_tool.call", data: await server.send(tab("c3"), createdAt: 990_000))
+        await eventually("listed and done") { await server.outcome("c3") != nil }
+        done = await screens.done
+        XCTAssertEqual(done, ["tab:inbox", "tab:inbox"])
+        let heard = await server.heard
+        XCTAssertEqual(heard, ["c1:completed", "c3:completed"])
+    }
+
+    /// The hello itself was read late: the calls say what the time is.
+    func testTheServersClockIsReadOffItsCallsToo() async {
+        let server = FakeToolServer(), screens = await FakeScreens(), device = device
+        let store = makeStore(server)
+        await store.serve(true)
+        await store.attach(screens, scope: scope) { device }
+        await store.opened(.object(["streamId": .string("s1"), "connectedAt": .number(1_000_000)]))
+        await eventually("registered") { await server.registrations.count == 1 }
+        await store.frame("client_tool.call", data: await server.send(tab("c1"), createdAt: 1_020_000))
+        await eventually("fresh") { await screens.done.count == 1 }
+        let late = await server.send(tab("c2"), createdAt: 1_010_000)
+        _ = await server.cancel("c2")
+        await store.frame("client_tool.call", data: late)
+        await eventually("asked for") { await server.registrations.count == 2 }
+        await pause()
+        let done = await screens.done
+        XCTAssertEqual(done.count, 1)
+    }
+
+    func testBackInFrontItAlwaysAsksWhatIsStillOpen() async {
+        let server = FakeToolServer(), screens = await FakeScreens()
+        let store = await ready(server, screens)
+        // Away and back before the empty list could be said.
+        await server.refuseRegistrations(503)
+        await store.setForeground(false)
+        _ = await server.send(tab("c1"))
+        await server.refuseRegistrations(nil)
+        await store.setForeground(true)
+        await eventually("done") { await server.outcome("c1")?.word == "completed" }
+    }
+
+    func testACallListedInAnAnswerThatTookLongHasThatMuchLessTime() {
+        var call = tab("c1").after(.seconds(5))
+        XCTAssertEqual(call.timeout, .seconds(10))
+        call = page("c2").after(.seconds(5))
+        XCTAssertEqual(call.confirmTime, .seconds(115))
+        XCTAssertEqual(call.timeout, .seconds(15), "the act's time begins when they allow it")
     }
 
     // MARK: Asking
 
-    func testPromptsComeOneAtATimeAndTheOnesWaitingSaySoAtOnce() async {
+    func testPromptsComeOneAtATime() async {
         let server = FakeToolServer(), screens = await FakeScreens()
         let store = await ready(server, screens)
         for id in ["c1", "c2", "c3"] {
             await store.frame("client_tool.call", data: await server.send(page(id)))
-            await eventually("\(id) confirming") { await server.state(id) == "confirming" }
             await pause(20)
         }
         var shown = await screens.shown?.callId
@@ -525,7 +655,7 @@ final class ClientToolsStoreTests: XCTestCase {
         await store.frame("client_tool.call", data: await server.send(page("c2")))
         await eventually("not asked") { await server.outcome("c2") != nil }
         let heard = await server.heard.filter { $0.hasPrefix("c2") }
-        XCTAssertEqual(heard, ["c2:received", "c2:running", "c2:completed"])
+        XCTAssertEqual(Set(heard), ["c2:running", "c2:completed"])
 
         await store.frame("client_tool.call", data: await server.send(page("c3", attended: false)))
         await eventually("an unattended run asks all the same") { await screens.shown?.callId == "c3" }
@@ -552,7 +682,6 @@ final class ClientToolsStoreTests: XCTestCase {
         let store = await ready(server, screens)
         for (id, attended) in [("c1", true), ("c2", true), ("c3", false)] {
             await store.frame("client_tool.call", data: await server.send(page(id, attended: attended)))
-            await eventually("\(id) confirming") { await server.state(id) == "confirming" }
             await pause(20)
         }
         await screens.answer(.alwaysAllow)
@@ -582,7 +711,7 @@ final class ClientToolsStoreTests: XCTestCase {
         }
         let done = await screens.done, heard = await server.heard
         XCTAssertEqual(done, [])
-        XCTAssertFalse(heard.contains { $0.hasSuffix("confirming") || $0.hasSuffix("running") })
+        XCTAssertFalse(heard.contains { $0.hasSuffix("running") })
     }
 
     func testAwayOrRefusedByTheScreensItFailsWithTheReason() async {
@@ -732,10 +861,9 @@ final class ClientToolsEngineTests: XCTestCase {
         XCTAssertEqual(registered.body?["tools"]?.arrayValue?.count, 5)
 
         await transport.emit("client_tool.call", #"{"call":{"id":"c1","agentId":"a1","tool":"switch_tab","arguments":{"tab":"inbox"},"confirm":false,"attended":true,"confirmMs":120000,"timeoutMs":15000,"createdAt":1}}"#)
-        await eventually("answered") { await transport.tools.count == 4 }
+        await eventually("answered") { await transport.tools.count == 2 }
         let answered = await transport.tools.dropFirst()
-        XCTAssertEqual(answered.map(\.path), ["/v0/client-tools/calls/c1/status", "/v0/client-tools/calls/c1/status", "/v0/client-tools/calls/c1/result"])
-        XCTAssertEqual(answered.first?.body, .object(["clientId": clientId!, "status": .string("received")]))
+        XCTAssertEqual(answered.map(\.path), ["/v0/client-tools/calls/c1/result"])
         XCTAssertEqual(answered.last?.body, .object(["clientId": clientId!, "outcome": .string("completed"), "result": .object(["done": .bool(true)])]))
         let done = await screens.done
         XCTAssertEqual(done, ["tab:inbox"])
