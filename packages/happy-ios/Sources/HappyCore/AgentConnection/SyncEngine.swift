@@ -119,6 +119,9 @@ public actor SyncEngine {
     public nonisolated let documents: DocumentLibrary
     /// Who else looks at the conversations and Surfaces on screen.
     public nonisolated let viewers: ViewersStore
+    /// What agents may do in this app over this server (`ClientTools`).
+    public nonisolated let clientTools: ClientToolsStore
+    private var servesClientTools = false
     /// The todo lists open on this account or with changes on their way.
     public nonisolated let todos: TodoLibrary
     /// The vaults' folders, Trash and settings open on this account, and
@@ -397,6 +400,7 @@ public actor SyncEngine {
         self.intents = intents
         documents = DocumentLibrary(client: client, directory: directory)
         viewers = ViewersStore { streamId, targets in try await client.putViewers(streamId: streamId, targets: targets) }
+        clientTools = ClientToolsStore(routes: client, connection: connectionID ?? "")
         let spaces = Store(client: client, offline: offline, intents: intents)
         self.spaces = spaces
         let keep = EngineResources()
@@ -488,7 +492,7 @@ public actor SyncEngine {
         await arrangement.setOnline(false)
         // Only a verified stream is held: a held winner brings no hello to verify.
         // Unheld, its close ends what it looked at on the server.
-        guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await pause(); return }
+        guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await clientTools.setForeground(false); await pause(); return }
         let id = UUID()
         holdID = id
         let deadline = ContinuousClock.now + streamHoldDuration
@@ -496,13 +500,14 @@ public actor SyncEngine {
         let release = await streamHold { [weak self] in Task { await self?.expireHold(id) } }
         guard holdID == id else { await release?(); return }
         releaseHold = release
-        guard release != nil else { await viewers.setForeground(false); await expireHold(id); return }
+        guard release != nil else { await viewers.setForeground(false); await clientTools.setForeground(false); await expireHold(id); return }
         holdTimer = Task {
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             await self.expireHold(id)
         }
         // Held, the stream stays: the store says `[]` on it within the hold.
         await viewers.setForeground(false)
+        await clientTools.setForeground(false)
         await intents.setOnline(false)
     }
 
@@ -521,6 +526,7 @@ public actor SyncEngine {
         }
         backgrounded = false
         await viewers.setForeground(true)
+        await clientTools.setForeground(true)
         holdID = nil; holdDeadline = nil
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
@@ -610,6 +616,7 @@ public actor SyncEngine {
         guard generation == pausedGeneration else { return false }
         await documents.closed()
         await viewers.closed()
+        await clientTools.closed()
         await spaces.pause()
         guard generation == pausedGeneration else { return false }
         if snapshot.live { streamHeard = .now }
@@ -678,6 +685,7 @@ public actor SyncEngine {
         await spaces.stop()
         await documents.stop()
         await viewers.stop()
+        await clientTools.stop()
         await todos.stop()
         await vaults.stop()
         await feed.stop()
@@ -893,6 +901,7 @@ public actor SyncEngine {
                         // The documents on screen, as the chat on screen.
                         await documents.opened(hello)
                         await viewers.opened(hello)
+                        await clientTools.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
@@ -914,6 +923,10 @@ public actor SyncEngine {
                     }
                     if ViewersStore.isViewersFrame(frame.event) {
                         await viewers.frame(frame.data)
+                        continue
+                    }
+                    if ClientToolWire.isFrame(frame.event) {
+                        await clientTools.frame(frame.event, data: frame.data)
                         continue
                     }
                     guard let event = try? JSONValue.decode(Data(frame.data.utf8)) else { continue }
@@ -1064,6 +1077,7 @@ public actor SyncEngine {
             if resetStream { await resetCarrier() }
             await documents.closed()
             await viewers.closed()
+            await clientTools.closed()
             guard current(generation) else { return }
             snapshot.live = false
             snapshot.reconnecting = true
@@ -1620,6 +1634,7 @@ public actor SyncEngine {
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
+            serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
@@ -1632,6 +1647,12 @@ public actor SyncEngine {
         }
         shareDirectory()
         if publishing { publish() }
+    }
+
+    private func serveClientTools(_ served: Bool) {
+        guard served != servesClientTools else { return }
+        servesClientTools = served
+        Task { await clientTools.serve(servesClientTools) }
     }
 
     /// The bots, tasks and Surfaces to `spaces`, which names and opens

@@ -5597,6 +5597,33 @@ extension PortugueseText {
     public var native_vaults_selected: String { "Selecionado" }
     public var native_vaults_settingsLoading: String { "Lendo os ajustes…" }
     public var native_vaults_saveFailed: String { "Não foi possível salvar os ajustes." }
+    public var native_clientTools_question_getCurrentView: String { "Dizer ao agente o que está na sua tela?" }
+    public var native_clientTools_question_openLink: String { "Abrir este link?" }
+    public var native_clientTools_question_switchTab: String { "Mudar para esta seção?" }
+    public var native_clientTools_question_createDraft: String { "Colocar este rascunho no campo de mensagem?" }
+    public var native_clientTools_question_openWebPage: String { "Abrir esta página da web?" }
+    public var native_clientTools_title_getCurrentView: String { "Ver o que está na tela" }
+    public var native_clientTools_title_openLink: String { "Abrir links" }
+    public var native_clientTools_title_switchTab: String { "Mudar de seção" }
+    public var native_clientTools_title_createDraft: String { "Escrever rascunhos" }
+    public var native_clientTools_title_openWebPage: String { "Abrir páginas da web" }
+    public var native_clientTools_conversation: String { "Conversa" }
+    public var native_clientTools_address: String { "Endereço" }
+    public var native_clientTools_link: String { "Link" }
+    public var native_clientTools_section: String { "Seção" }
+    public var native_clientTools_draftFor: String { "Rascunho para" }
+    public var native_clientTools_text: String { "Texto" }
+    public var native_clientTools_newTask: String { "Nova tarefa" }
+    public var native_clientTools_unknownConversation: String { "Conversa desconhecida" }
+    public var native_clientTools_unattended: String { "Você não iniciou isto. “Permitir sempre” vale só para o que você mesmo inicia." }
+    public var native_clientTools_allowOnce: String { "Permitir uma vez" }
+    public var native_clientTools_alwaysAllow: String { "Permitir sempre" }
+    public var native_clientTools_dontAllow: String { "Não permitir" }
+    public var native_clientTools_settings_title: String { "Ações dos agentes" }
+    public var native_clientTools_settings_footer: String { "O que os agentes podem fazer neste app sem perguntar, neste servidor e só no trabalho que você inicia." }
+    public var native_clientTools_settings_empty: String { "Nada ainda. As ações para as quais você escolher “Permitir sempre” aparecerão aqui." }
+    public var native_clientTools_settings_revoke: String { "Perguntar sempre" }
+    public var native_clientTools_settings_revokeQuestion: String { "Voltar a perguntar sempre?" }
     public var native_viewers_title: String { "Visualizações" }
     public var native_viewers_someone: String { "Alguém" }
     public func native_viewers_badge(minutes: Int) -> String {

@@ -8154,6 +8154,48 @@
   "native.vaults.selected": "Selected",
   "native.vaults.settingsLoading": "Reading the settings…",
   "native.vaults.saveFailed": "The settings couldn’t be saved.",
+  "native.clientTools.question.getCurrentView": {
+    "t": "Tell the agent what’s on your screen?",
+    "note": "The prompt when an agent asks what the person has on screen."
+  },
+  "native.clientTools.question.openLink": "Open this link?",
+  "native.clientTools.question.switchTab": "Switch to this section?",
+  "native.clientTools.question.createDraft": "Put this draft in the composer?",
+  "native.clientTools.question.openWebPage": "Open this web page?",
+  "native.clientTools.title.getCurrentView": {
+    "t": "See what’s on screen",
+    "note": "Settings’ names of what agents may do in this app."
+  },
+  "native.clientTools.title.openLink": "Open links",
+  "native.clientTools.title.switchTab": "Switch sections",
+  "native.clientTools.title.createDraft": "Write drafts",
+  "native.clientTools.title.openWebPage": "Open web pages",
+  "native.clientTools.conversation": "Conversation",
+  "native.clientTools.address": "Address",
+  "native.clientTools.link": "Link",
+  "native.clientTools.section": "Section",
+  "native.clientTools.draftFor": {
+    "t": "Draft for",
+    "note": "Label before the conversation whose composer gets the draft."
+  },
+  "native.clientTools.text": "Text",
+  "native.clientTools.newTask": "New task",
+  "native.clientTools.unknownConversation": "Unknown conversation",
+  "native.clientTools.unattended": {
+    "t": "You didn’t start this. “Always allow” covers only what you start yourself.",
+    "note": "Under a request from a run the person did not start."
+  },
+  "native.clientTools.allowOnce": "Allow once",
+  "native.clientTools.alwaysAllow": "Always allow",
+  "native.clientTools.dontAllow": "Don’t allow",
+  "native.clientTools.settings.title": "Agent actions",
+  "native.clientTools.settings.footer": "What agents may do in this app without asking, on this server and only in work you start yourself.",
+  "native.clientTools.settings.empty": "Nothing yet. When you choose “Always allow” for an action, it appears here.",
+  "native.clientTools.settings.revoke": {
+    "t": "Ask every time",
+    "note": "The button that ends Always allow for one action."
+  },
+  "native.clientTools.settings.revokeQuestion": "Ask every time again?",
   "native.viewers.title": "Viewers",
   "native.viewers.someone": "Someone",
   "native.viewers.badge": {

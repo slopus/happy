@@ -5597,6 +5597,33 @@ extension CatalanText {
     public var native_vaults_selected: String { "Seleccionat" }
     public var native_vaults_settingsLoading: String { "Llegint la configuració…" }
     public var native_vaults_saveFailed: String { "No s’ha pogut desar la configuració." }
+    public var native_clientTools_question_getCurrentView: String { "Vols dir a l’agent què tens a la pantalla?" }
+    public var native_clientTools_question_openLink: String { "Vols obrir aquest enllaç?" }
+    public var native_clientTools_question_switchTab: String { "Vols canviar a aquesta secció?" }
+    public var native_clientTools_question_createDraft: String { "Vols posar aquest esborrany al camp del missatge?" }
+    public var native_clientTools_question_openWebPage: String { "Vols obrir aquesta pàgina web?" }
+    public var native_clientTools_title_getCurrentView: String { "Veure què hi ha en pantalla" }
+    public var native_clientTools_title_openLink: String { "Obrir enllaços" }
+    public var native_clientTools_title_switchTab: String { "Canviar de secció" }
+    public var native_clientTools_title_createDraft: String { "Escriure esborranys" }
+    public var native_clientTools_title_openWebPage: String { "Obrir pàgines web" }
+    public var native_clientTools_conversation: String { "Conversa" }
+    public var native_clientTools_address: String { "Adreça" }
+    public var native_clientTools_link: String { "Enllaç" }
+    public var native_clientTools_section: String { "Secció" }
+    public var native_clientTools_draftFor: String { "Esborrany per a" }
+    public var native_clientTools_text: String { "Text" }
+    public var native_clientTools_newTask: String { "Tasca nova" }
+    public var native_clientTools_unknownConversation: String { "Conversa desconeguda" }
+    public var native_clientTools_unattended: String { "Això no ho has iniciat tu. «Permet sempre» només cobreix el que inicies tu." }
+    public var native_clientTools_allowOnce: String { "Permet una vegada" }
+    public var native_clientTools_alwaysAllow: String { "Permet sempre" }
+    public var native_clientTools_dontAllow: String { "No ho permetis" }
+    public var native_clientTools_settings_title: String { "Accions dels agents" }
+    public var native_clientTools_settings_footer: String { "Què poden fer els agents en aquesta app sense preguntar, en aquest servidor i només en la feina que inicies tu." }
+    public var native_clientTools_settings_empty: String { "Encara res. Les accions per a les quals triïs «Permet sempre» apareixeran aquí." }
+    public var native_clientTools_settings_revoke: String { "Pregunta cada vegada" }
+    public var native_clientTools_settings_revokeQuestion: String { "Vols que torni a preguntar cada vegada?" }
     public var native_viewers_title: String { "Visualitzadors" }
     public var native_viewers_someone: String { "Algú" }
     public func native_viewers_badge(minutes: Int) -> String {

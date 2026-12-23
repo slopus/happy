@@ -5597,6 +5597,33 @@ extension FrenchText {
     public var native_vaults_selected: String { "Sélectionné" }
     public var native_vaults_settingsLoading: String { "Lecture des réglages…" }
     public var native_vaults_saveFailed: String { "Impossible d’enregistrer les réglages." }
+    public var native_clientTools_question_getCurrentView: String { "Dire à l’agent ce qui est à l’écran ?" }
+    public var native_clientTools_question_openLink: String { "Ouvrir ce lien ?" }
+    public var native_clientTools_question_switchTab: String { "Passer à cette section ?" }
+    public var native_clientTools_question_createDraft: String { "Mettre ce brouillon dans le champ de message ?" }
+    public var native_clientTools_question_openWebPage: String { "Ouvrir cette page web ?" }
+    public var native_clientTools_title_getCurrentView: String { "Voir ce qui est à l’écran" }
+    public var native_clientTools_title_openLink: String { "Ouvrir des liens" }
+    public var native_clientTools_title_switchTab: String { "Changer de section" }
+    public var native_clientTools_title_createDraft: String { "Écrire des brouillons" }
+    public var native_clientTools_title_openWebPage: String { "Ouvrir des pages web" }
+    public var native_clientTools_conversation: String { "Conversation" }
+    public var native_clientTools_address: String { "Adresse" }
+    public var native_clientTools_link: String { "Lien" }
+    public var native_clientTools_section: String { "Section" }
+    public var native_clientTools_draftFor: String { "Brouillon pour" }
+    public var native_clientTools_text: String { "Texte" }
+    public var native_clientTools_newTask: String { "Nouvelle tâche" }
+    public var native_clientTools_unknownConversation: String { "Conversation inconnue" }
+    public var native_clientTools_unattended: String { "Vous n’avez pas lancé ceci. « Toujours autoriser » ne couvre que ce que vous lancez vous-même." }
+    public var native_clientTools_allowOnce: String { "Autoriser une fois" }
+    public var native_clientTools_alwaysAllow: String { "Toujours autoriser" }
+    public var native_clientTools_dontAllow: String { "Ne pas autoriser" }
+    public var native_clientTools_settings_title: String { "Actions des agents" }
+    public var native_clientTools_settings_footer: String { "Ce que les agents peuvent faire dans cette app sans demander, sur ce serveur et seulement dans le travail que vous lancez vous-même." }
+    public var native_clientTools_settings_empty: String { "Rien pour l’instant. Les actions pour lesquelles vous choisissez « Toujours autoriser » apparaîtront ici." }
+    public var native_clientTools_settings_revoke: String { "Demander à chaque fois" }
+    public var native_clientTools_settings_revokeQuestion: String { "Redemander à chaque fois ?" }
     public var native_viewers_title: String { "Vu par" }
     public var native_viewers_someone: String { "Une personne" }
     public func native_viewers_badge(minutes: Int) -> String {
