@@ -249,6 +249,41 @@ final class ChannelRepliesUITests: XCTestCase {
         keep("task-\(kind)-sent-\(suffix)")
     }
 
+    private func replyToAgent(automation: Bool, dark: Bool) {
+        let app = XCUIApplication()
+        let target = automation ? ["-automata", "-looks", "-open", "automaton"] : ["-messaging", "-shell", "-online", "-open", "forwardtask"]
+        app.launchArguments = ["-screen", "cluster", "-replies"] + Self.agents + target + (dark ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let words = automation ? "Where should Android go?" : "The release notes are ready for review."
+        let row = element(app, words)
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        sleep(2)
+        let start = row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: automation ? 45 : 18))
+        start.press(forDuration: 1.2)
+        let action = app.buttons["Reply"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Forward"].firstMatch.exists)
+        action.tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 6))
+        XCTAssertTrue(bar(app).label.contains(words))
+        let prefix = "reply-" + (automation ? "automaton" : "task") + (dark ? "-dark" : "-light")
+        sleep(1)
+        keep(prefix + "-bar")
+        let input = app.textViews["composer"].firstMatch
+        input.typeText(automation ? "Use the internal track." : "Please send them to me.")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 5))
+        sleep(2)
+        XCTAssertFalse(element(app, "Private quote framing").exists)
+        keep(prefix + "-sent")
+    }
+
+    func testReplyTaskLight() { replyToAgent(automation: false, dark: false) }
+    func testReplyTaskDark() { replyToAgent(automation: false, dark: true) }
+    func testReplyAutomatonLight() { replyToAgent(automation: true, dark: false) }
+    func testReplyAutomatonDark() { replyToAgent(automation: true, dark: true) }
+
     func testTaskToChannelLight() { forwardTask("light", destination: "channel-general") }
     func testTaskToChannelDark() { forwardTask("dark", destination: "channel-general") }
     func testTaskToAgentLight() { forwardTask("light", destination: "agent-t1-agent") }
