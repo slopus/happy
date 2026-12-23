@@ -243,7 +243,7 @@ final class AgentChatBubbleTests: XCTestCase {
     /// views only for the part near the screen.
     func testATallReplyWithTablesShowsItsWordsAtItsTop() async throws {
         let paragraph = "The example is an issue tracker backend. Its definitions generate its types, its schema, its service and its client, and both versions pass the same tests."
-        let long = Array(repeating: paragraph, count: 8).joined(separator: "\n\n")
+        let long = Array(repeating: paragraph, count: 16).joined(separator: "\n\n")
         let table = "| Change | By hand |\n|---|---|\n| Add a due date | 4 |\n| Add labels | 56 |"
         let text = ["First words.", long, table, long, table, long, "Last words."].joined(separator: "\n\n")
         var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
