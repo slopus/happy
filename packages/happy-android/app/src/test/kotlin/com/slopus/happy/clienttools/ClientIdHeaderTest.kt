@@ -14,6 +14,7 @@ import com.slopus.happy.auth.ExpoSecureStore
 import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.AgentOrigin
+import com.slopus.happy.connection.HttpsTransport
 import com.slopus.happy.connection.OAuthCredential
 import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
@@ -36,6 +37,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockResponseBody
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
+import okio.BufferedSink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -107,8 +117,8 @@ class ClientIdHeaderTest {
         ClientToolsDevice("device-1", tablet = false, name = "Pixel", appVersion = "1.2.3")
     }
 
-    private suspend fun connect(process: ClientToolsProcess): AgentSession {
-        val session = AgentSession(id, connections, disk, foreground, scope, { transport }, clientToolsProcess = process)
+    private suspend fun connect(process: ClientToolsProcess, over: Transport = transport): AgentSession {
+        val session = AgentSession(id, connections, disk, foreground, scope, { over }, clientToolsProcess = process)
         agent.frames.send(Wire.hello("c0"))
         eventually { session.phase.value == SyncPhase.Verified }
         return session
@@ -157,6 +167,70 @@ class ClientIdHeaderTest {
         session.onboardingClient(connections.grant(id)).send("POST", "/v0/onboarding/chief/start")
         assertEquals(process.clientId, asked.single { it.call == "POST /v0/onboarding/chief/start" }.clientId)
         session.close()
+    }
+
+    /**
+     * The transport the app makes for a Happy Cloud server, over TLS to a server that answers as [transport] does:
+     * reads, plain sends and the event stream go through OkHttp, the rest through sockets of its own, and each
+     * makes its own request head.
+     */
+    @Test fun theClientsIdIsOnTheWireToHappyCloud(): Unit = runBlocking {
+        serve(clientTools = true)
+        val certificate = HeldCertificate.Builder().addSubjectAlternativeName("127.0.0.1").build()
+        val roots = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        val http = OkHttpClient.Builder().sslSocketFactory(roots.sslSocketFactory(), roots.trustManager).build()
+        val overHttp2 = CopyOnWriteArrayList<String>()
+        val server = MockWebServer().apply {
+            useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = runBlocking {
+                    val headers = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER).apply { request.headers.forEach { (name, value) -> put(name, value) } }
+                    if (request.version == "HTTP/2") overHttp2 += "${request.method} ${request.target}"
+                    if (request.target.startsWith("/v0/events/stream")) {
+                        val events = transport.stream(request.target, "", headers, 60_000)
+                        MockResponse.Builder().addHeader("content-type", "text/event-stream").body(object : MockResponseBody {
+                            override val contentLength = -1L
+                            override fun writeTo(sink: BufferedSink) = runBlocking {
+                                while (true) { sink.write(events.read()?.takeIf { it.isNotEmpty() } ?: break); sink.flush() }
+                            }
+                        }).build()
+                    } else {
+                        val answer = transport.request(request.method, request.target, "", request.body?.toByteArray(), headers, RequestCategory.Query)
+                        MockResponse.Builder().code(answer.status).addHeader("content-type", "application/json").body(answer.body.decodeToString()).build()
+                    }
+                }
+            }
+            start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        }
+        server.use {
+            val real = HttpsTransport(AgentOrigin.parse("https://127.0.0.1:${server.port}"), roots.sslSocketFactory(), cloudClient = http)
+            val process = process()
+            val session = connect(process, over = real)
+            try {
+                val said = sayEverything(session)
+                assertEquals(said.mapValues { process.clientId }, said.mapValues { it.value.clientId })
+                session.client.send("GET", "/v0/health")
+                val tools = AgentClientToolsBackend(session.client)
+                tools.register("st1", ClientToolsWire.registration(process.clientId, process.device(), active = true, tools = emptyList()))
+                tools.running("k1", process.clientId)
+                tools.result("k1", process.clientId, ClientToolOutcome.Denied)
+                for (call in listOf("GET /v0/health", "PUT /v0/client-tools/streams/st1", "POST /v0/client-tools/calls/k1/status", "POST /v0/client-tools/calls/k1/result")) {
+                    assertEquals(call, process.clientId, asked.last { it.call == call }.clientId)
+                }
+                // Both ways out were taken: the pooled one, and the sockets the other requests have.
+                assertTrue("$overHttp2", overHttp2.containsAll(listOf("GET /v0/health", "POST /v0/agents/at/send")))
+                assertTrue(overHttp2.none { it.startsWith("PUT ") })
+                // The next stream says it too, health having been read.
+                asked.clear()
+                session.networkMoved()
+                eventually { asked.any { it.call.startsWith("STREAM ") } }
+                assertEquals(process.clientId, asked.first { it.call.startsWith("STREAM ") }.clientId)
+            } finally {
+                agent.frames.close()
+                session.close()
+                real.close()
+            }
+        }
     }
 
     @Test fun aServerWithoutClientToolsIsNotTold(): Unit = runBlocking {
