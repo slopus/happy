@@ -21,34 +21,38 @@ public enum EntityIconPickerMetrics {
     public static let tileIcon: CGFloat = 40
     public static let tileRadius: CGFloat = 12
     public static let tileMinGap: CGFloat = 8
-    public static let remove: CGFloat = 44
+    /// Upload image and Remove icon: full-width buttons.
+    public static let button: CGFloat = 44
+    public static let buttonGap: CGFloat = 16
     public static let bottom: CGFloat = 24
 }
 
 /// The icon picker's sheet, under its navigation bar, scrolling as one:
 ///
 ///     [icon] [ title field            ]
+///     [ 🖼 Upload image                ]
 ///     Colour
 ///     ● ● ● ● ● ● ● ● ●
 ///     Icons
-///     ▢ ▢ ▢ ▢ ▢ ▢     the server's icons, then Upload
+///     ▢ ▢ ▢ ▢ ▢ ▢     the server's icons
 ///     ▢ ▢ ▢ ▢ ▢ ▢
-///     Remove icon     where it has one
+///     [ Remove icon                    ]   where it has one
 ///
 /// Without the server's icons (an older server, or none read yet) there
-/// is no colour row and the grid holds Upload alone.
+/// is no colour row and no grid: Upload image stands alone.
 public struct EntityIconPickerLayout: Equatable, Sendable {
     public var preview: CGRect
     public var field: CGRect
+    public var upload: CGRect
     public var colorLabel: CGRect?
     public var colors: [CGRect]
-    public var gridLabel: CGRect
-    /// The icons' tiles in order, then Upload's.
+    public var gridLabel: CGRect?
+    /// The icons' tiles in order.
     public var tiles: [CGRect]
     public var remove: CGRect?
     public var contentHeight: CGFloat
 
-    /// `width` across, inside `safe`'s sides; `tiles` counts Upload's;
+    /// `width` across, inside `safe`'s sides; `tiles` is the icons';
     /// `label` is a section label's measured height.
     public init(width: CGFloat, safe: LayoutInsets, colors: Int, tiles: Int, removable: Bool, label: CGFloat) {
         typealias M = EntityIconPickerMetrics
@@ -58,7 +62,9 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
         preview = CGRect(x: left, y: y, width: M.preview, height: M.preview)
         let fieldX = left + M.preview + M.previewGap
         field = CGRect(x: fieldX, y: y + ((M.preview - M.field) / 2).rounded(), width: max(0, left + across - fieldX), height: M.field)
-        y += M.preview + M.sectionGap
+        y += M.preview + M.buttonGap
+        upload = CGRect(x: left, y: y, width: across, height: M.button)
+        y += M.button + M.sectionGap
 
         func row(_ count: Int) -> [CGRect] {
             guard count > 0 else { return [] }
@@ -76,6 +82,20 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
             self.colors = []
         }
 
+        guard tiles > 0 else {
+            gridLabel = nil
+            self.tiles = []
+            y -= M.sectionGap
+            if removable {
+                y += M.buttonGap
+                remove = CGRect(x: left, y: y, width: across, height: M.button)
+                y += M.button
+            } else {
+                remove = nil
+            }
+            contentHeight = y + M.bottom + max(0, safe.bottom)
+            return
+        }
         gridLabel = CGRect(x: left, y: y, width: across, height: label)
         y += label + M.labelGap
         let columns = max(1, Int((across + M.tileMinGap) / (M.tile + M.tileMinGap)))
@@ -89,8 +109,8 @@ public struct EntityIconPickerLayout: Equatable, Sendable {
 
         if removable {
             y += M.sectionGap
-            remove = CGRect(x: left, y: y, width: across, height: M.remove)
-            y += M.remove
+            remove = CGRect(x: left, y: y, width: across, height: M.button)
+            y += M.button
         } else {
             remove = nil
         }

@@ -6495,7 +6495,7 @@ extension FrenchText {
     public var native_entityIcons_name: String { "Nom" }
     public var native_entityIcons_color: String { "Couleur" }
     public var native_entityIcons_icons: String { "Icônes" }
-    public var native_entityIcons_upload: String { "Importer" }
+    public var native_entityIcons_upload: String { "Importer une image" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossible de renommer « \(name) »."
     }

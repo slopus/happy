@@ -4582,7 +4582,7 @@
   "native.entityIcons.name": "Название",
   "native.entityIcons.color": "Цвет",
   "native.entityIcons.icons": "Значки",
-  "native.entityIcons.upload": "Загрузить",
+  "native.entityIcons.upload": "Загрузить изображение",
   "native.entityIcons.renameFailed": "Не удалось переименовать «${name}».",
   "native.handbook.title": "Справочник",
   "native.handbook.search": "Поиск по справочнику",

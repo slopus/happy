@@ -11707,7 +11707,7 @@ public protocol AppText: Sendable {
     var native_entityIcons_color: String { get }
     /// native.entityIcons.icons: Icons
     var native_entityIcons_icons: String { get }
-    /// native.entityIcons.upload: Upload
+    /// native.entityIcons.upload: Upload image
     var native_entityIcons_upload: String { get }
     /// native.entityIcons.renameFailed: Could not rename “${name}”.
     func native_entityIcons_renameFailed(name: String) -> String

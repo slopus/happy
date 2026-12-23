@@ -6495,7 +6495,7 @@ extension CatalanText {
     public var native_entityIcons_name: String { "Nom" }
     public var native_entityIcons_color: String { "Color" }
     public var native_entityIcons_icons: String { "Icones" }
-    public var native_entityIcons_upload: String { "Puja" }
+    public var native_entityIcons_upload: String { "Puja una imatge" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "No s’ha pogut canviar el nom de «\(name)»."
     }

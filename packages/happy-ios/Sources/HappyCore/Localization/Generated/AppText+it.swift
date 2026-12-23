@@ -6495,7 +6495,7 @@ extension ItalianText {
     public var native_entityIcons_name: String { "Nome" }
     public var native_entityIcons_color: String { "Colore" }
     public var native_entityIcons_icons: String { "Icone" }
-    public var native_entityIcons_upload: String { "Carica" }
+    public var native_entityIcons_upload: String { "Carica immagine" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "Impossibile rinominare “\(name)”."
     }

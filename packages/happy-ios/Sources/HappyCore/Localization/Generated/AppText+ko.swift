@@ -6495,7 +6495,7 @@ extension KoreanText {
     public var native_entityIcons_name: String { "이름" }
     public var native_entityIcons_color: String { "색상" }
     public var native_entityIcons_icons: String { "아이콘" }
-    public var native_entityIcons_upload: String { "업로드" }
+    public var native_entityIcons_upload: String { "이미지 업로드" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "“\(name)”의 이름을 바꿀 수 없습니다."
     }

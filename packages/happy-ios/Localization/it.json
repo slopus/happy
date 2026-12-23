@@ -4497,7 +4497,7 @@
   "native.entityIcons.name": "Nome",
   "native.entityIcons.color": "Colore",
   "native.entityIcons.icons": "Icone",
-  "native.entityIcons.upload": "Carica",
+  "native.entityIcons.upload": "Carica immagine",
   "native.entityIcons.renameFailed": "Impossibile rinominare “${name}”.",
   "native.handbook.title": "Manuale",
   "native.handbook.search": "Cerca nel manuale",

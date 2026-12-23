@@ -6495,7 +6495,7 @@ extension JapaneseText {
     public var native_entityIcons_name: String { "名前" }
     public var native_entityIcons_color: String { "色" }
     public var native_entityIcons_icons: String { "アイコン" }
-    public var native_entityIcons_upload: String { "アップロード" }
+    public var native_entityIcons_upload: String { "画像をアップロード" }
     public func native_entityIcons_renameFailed(name: String) -> String {
         "「\(name)」の名前を変更できませんでした。"
     }

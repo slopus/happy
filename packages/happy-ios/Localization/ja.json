@@ -4350,7 +4350,7 @@
   "native.entityIcons.name": "名前",
   "native.entityIcons.color": "色",
   "native.entityIcons.icons": "アイコン",
-  "native.entityIcons.upload": "アップロード",
+  "native.entityIcons.upload": "画像をアップロード",
   "native.entityIcons.renameFailed": "「${name}」の名前を変更できませんでした。",
   "native.handbook.title": "ハンドブック",
   "native.handbook.search": "ハンドブックを検索",

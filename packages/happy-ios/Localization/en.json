@@ -9442,7 +9442,7 @@
   "native.entityIcons.name": "Name",
   "native.entityIcons.color": "Color",
   "native.entityIcons.icons": "Icons",
-  "native.entityIcons.upload": "Upload",
+  "native.entityIcons.upload": "Upload image",
   "native.entityIcons.renameFailed": "Could not rename “${name}”.",
   "native.handbook.title": {
     "t": "Handbook",
