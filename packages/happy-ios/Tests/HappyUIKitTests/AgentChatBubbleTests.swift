@@ -2,6 +2,7 @@
 import HappyCore
 import HappyLayout
 @testable import HappyUI
+import HappyWire
 import XCTest
 
 /// An agent's conversation draws its people's messages in the DM's bubble:
