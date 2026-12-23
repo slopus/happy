@@ -46,6 +46,8 @@ private actor ClientToolsServer: AgentTransport {
     private var stream: AsyncThrowingStream<Data, Error>.Continuation?
     private var started = false
     private var over: [String: CheckedContinuation<Void, Never>] = [:]
+    /// The call under way, which every registration's answer lists.
+    private var open: (id: String, json: String)?
 
     init(script: [String], log: @escaping @Sendable (String) -> Void) {
         self.script = script
@@ -65,7 +67,7 @@ private actor ClientToolsServer: AgentTransport {
                 started = true
                 Task { await run() }
             }
-            return ok(#"{"handle":"ios-3f2a","calls":[]}"#)
+            return ok(#"{"handle":"ios-3f2a","calls":[\#(open?.json ?? "")]}"#)
         }
         if path.hasPrefix("/v0/client-tools/calls/") {
             let parts = path.split(separator: "/").map(String.init), id = parts[3]
@@ -74,6 +76,7 @@ private actor ClientToolsServer: AgentTransport {
             } else {
                 let detail = json?["error"]?.stringValue ?? json?["result"].flatMap { try? $0.encoded() }.map { String(decoding: $0, as: UTF8.self) } ?? ""
                 log("\(id):\(json?["outcome"]?.stringValue ?? "?") \(detail)")
+                if open?.id == id { open = nil }
                 over.removeValue(forKey: id)?.resume()
             }
             return HTTP1Response(status: 204, body: Data())
@@ -92,12 +95,9 @@ private actor ClientToolsServer: AgentTransport {
             let id = "\(name)\(index)"
             await withCheckedContinuation { done in
                 over[id] = done
-                stream?.yield(Data(#"""
-                event: client_tool.call
-                data: {"call":{"id":"\#(id)","agentId":"cos-agent","tool":"\#(call.tool)","arguments":\#(call.arguments),"confirm":\#(call.confirm),"attended":\#(call.attended),"confirmMs":120000,"timeoutMs":15000,"createdAt":1}}
-
-
-                """#.utf8))
+                let json = #"{"id":"\#(id)","agentId":"cos-agent","tool":"\#(call.tool)","arguments":\#(call.arguments),"confirm":\#(call.confirm),"attended":\#(call.attended),"confirmMs":120000,"timeoutMs":15000,"createdAt":1}"#
+                open = (id, json)
+                stream?.yield(Data("event: client_tool.call\ndata: {\"call\":\(json)}\n\n".utf8))
             }
         }
         log("done")

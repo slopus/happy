@@ -15,6 +15,8 @@ struct ClientToolPromptContent: Equatable {
     var callId: String
     var question: String
     var rows: [Row]
+    /// What to know of it before answering.
+    var note: String?
     /// Always allow covers only runs the person started, so only they offer it.
     var attended: Bool
 }
@@ -31,6 +33,7 @@ final class ClientToolPromptViewController: UIViewController, UIAdaptivePresenta
     private let card = UIView()
     private var rows: [(label: StyledLabel, value: StyledLabel)] = []
     private let note: StyledLabel?
+    private let words: String
     private var buttons: [RoundButton] = []
     private var fittingHeight: CGFloat = 420
     /// A sheet can come up under a finger already tapping: the answers wait
@@ -40,7 +43,8 @@ final class ClientToolPromptViewController: UIViewController, UIAdaptivePresenta
     init(content: ClientToolPromptContent, answer: @escaping (Answer) -> Void) {
         self.content = content
         self.answer = answer
-        note = content.attended ? nil : StyledLabel(style: TextStyle(.regular, size: 13, lineHeight: 18), color: Palette.textSecondary)
+        words = [content.note, content.attended ? nil : Strings.ClientTools.unattended].compactMap(\.self).joined(separator: " ")
+        note = words.isEmpty ? nil : StyledLabel(style: TextStyle(.regular, size: 13, lineHeight: 18), color: Palette.textSecondary)
         super.init(nibName: nil, bundle: nil)
         title = Strings.ClientTools.settingsTitle
     }
@@ -89,7 +93,7 @@ final class ClientToolPromptViewController: UIViewController, UIAdaptivePresenta
             return (label, value)
         }
         if let note {
-            note.string = Strings.ClientTools.unattended
+            note.string = words
             scroll.addSubview(note)
         }
         add(Strings.ClientTools.allowOnce, "client-tool-allow-once", .allowOnce)

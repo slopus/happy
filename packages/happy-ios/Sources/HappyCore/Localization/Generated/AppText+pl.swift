@@ -5594,34 +5594,34 @@ extension PolishText {
     public var native_vaults_selected: String { "Wybrano" }
     public var native_vaults_settingsLoading: String { "Odczytywanie ustawień…" }
     public var native_vaults_saveFailed: String { "Nie udało się zapisać ustawień." }
-    public var native_clientTools_question_getCurrentView: String { "Powiedzieć agentowi, co masz na ekranie?" }
-    public var native_clientTools_question_openLink: String { "Otworzyć ten link?" }
-    public var native_clientTools_question_switchTab: String { "Przejść do tej sekcji?" }
-    public var native_clientTools_question_createDraft: String { "Wstawić ten szkic do pola wiadomości?" }
+    public var native_clientTools_question_getCurrentView: String { "Pozwolić agentowi zobaczyć, co jest na ekranie?" }
+    public var native_clientTools_question_openLink: String { "Otworzyć to w Happy?" }
+    public var native_clientTools_question_switchTab: String { "Przełączyć na tę kartę?" }
+    public var native_clientTools_question_createDraft: String { "Dodać to do szkicu?" }
     public var native_clientTools_question_openWebPage: String { "Otworzyć tę stronę internetową?" }
-    public var native_clientTools_title_getCurrentView: String { "Podgląd zawartości ekranu" }
-    public var native_clientTools_title_openLink: String { "Otwieranie linków" }
-    public var native_clientTools_title_switchTab: String { "Przełączanie sekcji" }
-    public var native_clientTools_title_createDraft: String { "Pisanie szkiców" }
+    public var native_clientTools_note_getCurrentView: String { "Agent otrzyma rodzaj strony, jej tytuł i link." }
+    public var native_clientTools_note_createDraft: String { "Nic nie zostanie wysłane, dopóki nie wyślesz tego samodzielnie." }
+    public var native_clientTools_title_getCurrentView: String { "Podgląd tego, co jest na ekranie" }
+    public var native_clientTools_title_openLink: String { "Otwieranie stron w Happy" }
+    public var native_clientTools_title_switchTab: String { "Przełączanie kart" }
+    public var native_clientTools_title_createDraft: String { "Dodawanie do szkicu" }
     public var native_clientTools_title_openWebPage: String { "Otwieranie stron internetowych" }
+    public var native_clientTools_askedIn: String { "Prośba z rozmowy" }
     public var native_clientTools_conversation: String { "Rozmowa" }
     public var native_clientTools_address: String { "Adres" }
     public var native_clientTools_link: String { "Link" }
-    public var native_clientTools_section: String { "Sekcja" }
-    public var native_clientTools_draftFor: String { "Szkic dla" }
+    public var native_clientTools_tab: String { "Karta" }
     public var native_clientTools_text: String { "Tekst" }
     public var native_clientTools_newTask: String { "Nowe zadanie" }
-    public var native_clientTools_unknownConversation: String { "Nieznana rozmowa" }
-    public var native_clientTools_unattended: String { "To nie zostało uruchomione przez Ciebie. „Zawsze zezwalaj” dotyczy tylko tego, co uruchamiasz samodzielnie." }
+    public var native_clientTools_untitledConversation: String { "Rozmowa bez tytułu" }
+    public var native_clientTools_unattended: String { "To nie zaczęło się od twojej wiadomości." }
     public var native_clientTools_allowOnce: String { "Zezwól raz" }
     public var native_clientTools_alwaysAllow: String { "Zawsze zezwalaj" }
     public var native_clientTools_dontAllow: String { "Nie zezwalaj" }
-    public var native_clientTools_settings_title: String { "Działania agentów" }
-    public var native_clientTools_settings_footer: String { "Co agenci mogą robić w tej aplikacji bez pytania, na tym serwerze i tylko w pracy, którą uruchamiasz samodzielnie." }
-    public var native_clientTools_settings_empty: String { "Na razie nic" }
-    public var native_clientTools_settings_emptyFooter: String { "Działania, dla których wybierzesz „Zawsze zezwalaj”, pojawią się tutaj." }
-    public var native_clientTools_settings_revoke: String { "Pytaj za każdym razem" }
-    public var native_clientTools_settings_revokeQuestion: String { "Znów pytać za każdym razem?" }
+    public var native_clientTools_settings_title: String { "Działania agentów w tej aplikacji" }
+    public var native_clientTools_settings_allowed: String { "Zawsze dozwolone" }
+    public var native_clientTools_settings_empty: String { "Nic nie jest jeszcze zawsze dozwolone" }
+    public var native_clientTools_settings_footer: String { "Po wyłączeniu Happy znów zapyta. Nawet jeśli tu na coś zezwolisz, Happy zapyta, gdy agent działa bez twojej wiadomości." }
     public var native_viewers_title: String { "Oglądający" }
     public var native_viewers_someone: String { "Ktoś" }
     public func native_viewers_badge(minutes: Int) -> String {

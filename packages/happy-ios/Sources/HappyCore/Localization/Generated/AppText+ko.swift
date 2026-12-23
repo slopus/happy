@@ -5594,34 +5594,34 @@ extension KoreanText {
     public var native_vaults_selected: String { "선택됨" }
     public var native_vaults_settingsLoading: String { "설정 읽는 중…" }
     public var native_vaults_saveFailed: String { "설정을 저장할 수 없습니다." }
-    public var native_clientTools_question_getCurrentView: String { "화면에 있는 내용을 에이전트에게 알려줄까요?" }
-    public var native_clientTools_question_openLink: String { "이 링크를 열까요?" }
-    public var native_clientTools_question_switchTab: String { "이 섹션으로 전환할까요?" }
-    public var native_clientTools_question_createDraft: String { "이 초안을 입력창에 넣을까요?" }
+    public var native_clientTools_question_getCurrentView: String { "에이전트가 화면 내용을 보도록 허용할까요?" }
+    public var native_clientTools_question_openLink: String { "Happy에서 열까요?" }
+    public var native_clientTools_question_switchTab: String { "이 탭으로 전환할까요?" }
+    public var native_clientTools_question_createDraft: String { "임시 저장 글에 추가할까요?" }
     public var native_clientTools_question_openWebPage: String { "이 웹페이지를 열까요?" }
+    public var native_clientTools_note_getCurrentView: String { "페이지 종류, 제목, 링크가 전달됩니다." }
+    public var native_clientTools_note_createDraft: String { "직접 보내기 전에는 아무것도 전송되지 않습니다." }
     public var native_clientTools_title_getCurrentView: String { "화면 내용 보기" }
-    public var native_clientTools_title_openLink: String { "링크 열기" }
-    public var native_clientTools_title_switchTab: String { "섹션 전환" }
-    public var native_clientTools_title_createDraft: String { "초안 작성" }
+    public var native_clientTools_title_openLink: String { "Happy에서 페이지 열기" }
+    public var native_clientTools_title_switchTab: String { "탭 전환" }
+    public var native_clientTools_title_createDraft: String { "임시 저장 글에 추가" }
     public var native_clientTools_title_openWebPage: String { "웹페이지 열기" }
+    public var native_clientTools_askedIn: String { "요청한 대화" }
     public var native_clientTools_conversation: String { "대화" }
     public var native_clientTools_address: String { "주소" }
     public var native_clientTools_link: String { "링크" }
-    public var native_clientTools_section: String { "섹션" }
-    public var native_clientTools_draftFor: String { "초안 대상" }
+    public var native_clientTools_tab: String { "탭" }
     public var native_clientTools_text: String { "텍스트" }
     public var native_clientTools_newTask: String { "새 작업" }
-    public var native_clientTools_unknownConversation: String { "알 수 없는 대화" }
-    public var native_clientTools_unattended: String { "직접 시작한 작업이 아닙니다. ‘항상 허용’은 직접 시작한 작업에만 적용됩니다." }
+    public var native_clientTools_untitledConversation: String { "제목 없는 대화" }
+    public var native_clientTools_unattended: String { "내 메시지로 시작된 작업이 아닙니다." }
     public var native_clientTools_allowOnce: String { "한 번 허용" }
     public var native_clientTools_alwaysAllow: String { "항상 허용" }
     public var native_clientTools_dontAllow: String { "허용 안 함" }
-    public var native_clientTools_settings_title: String { "에이전트 동작" }
-    public var native_clientTools_settings_footer: String { "이 서버에서 직접 시작한 작업에 한해, 에이전트가 이 앱에서 묻지 않고 할 수 있는 동작입니다." }
-    public var native_clientTools_settings_empty: String { "아직 없습니다" }
-    public var native_clientTools_settings_emptyFooter: String { "‘항상 허용’을 선택한 동작이 여기에 표시됩니다." }
-    public var native_clientTools_settings_revoke: String { "매번 묻기" }
-    public var native_clientTools_settings_revokeQuestion: String { "다시 매번 물을까요?" }
+    public var native_clientTools_settings_title: String { "이 앱에서 에이전트가 하는 작업" }
+    public var native_clientTools_settings_allowed: String { "항상 허용됨" }
+    public var native_clientTools_settings_empty: String { "아직 항상 허용한 항목이 없습니다" }
+    public var native_clientTools_settings_footer: String { "끄면 Happy가 다시 물어봅니다. 여기서 허용했더라도 내 메시지 없이 에이전트가 동작할 때는 항상 물어봅니다." }
     public var native_viewers_title: String { "보고 있는 사람" }
     public var native_viewers_someone: String { "누군가" }
     public func native_viewers_badge(minutes: Int) -> String {

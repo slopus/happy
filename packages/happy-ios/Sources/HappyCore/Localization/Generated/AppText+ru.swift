@@ -5594,34 +5594,34 @@ extension RussianText {
     public var native_vaults_selected: String { "Выбрано" }
     public var native_vaults_settingsLoading: String { "Читаем настройки…" }
     public var native_vaults_saveFailed: String { "Не удалось сохранить настройки." }
-    public var native_clientTools_question_getCurrentView: String { "Сообщить агенту, что у вас на экране?" }
-    public var native_clientTools_question_openLink: String { "Открыть эту ссылку?" }
-    public var native_clientTools_question_switchTab: String { "Перейти в этот раздел?" }
-    public var native_clientTools_question_createDraft: String { "Вставить этот черновик в поле ввода?" }
+    public var native_clientTools_question_getCurrentView: String { "Показать агенту, что на экране?" }
+    public var native_clientTools_question_openLink: String { "Открыть это в Happy?" }
+    public var native_clientTools_question_switchTab: String { "Перейти на эту вкладку?" }
+    public var native_clientTools_question_createDraft: String { "Добавить это в черновик?" }
     public var native_clientTools_question_openWebPage: String { "Открыть эту веб-страницу?" }
+    public var native_clientTools_note_getCurrentView: String { "Агент узнает тип страницы, её название и ссылку." }
+    public var native_clientTools_note_createDraft: String { "Ничего не отправится, пока вы не отправите это сами." }
     public var native_clientTools_title_getCurrentView: String { "Видеть, что на экране" }
-    public var native_clientTools_title_openLink: String { "Открывать ссылки" }
-    public var native_clientTools_title_switchTab: String { "Переключать разделы" }
-    public var native_clientTools_title_createDraft: String { "Писать черновики" }
+    public var native_clientTools_title_openLink: String { "Открывать страницы в Happy" }
+    public var native_clientTools_title_switchTab: String { "Переключать вкладки" }
+    public var native_clientTools_title_createDraft: String { "Добавлять в черновик" }
     public var native_clientTools_title_openWebPage: String { "Открывать веб-страницы" }
-    public var native_clientTools_conversation: String { "Беседа" }
+    public var native_clientTools_askedIn: String { "Запрос из разговора" }
+    public var native_clientTools_conversation: String { "Разговор" }
     public var native_clientTools_address: String { "Адрес" }
     public var native_clientTools_link: String { "Ссылка" }
-    public var native_clientTools_section: String { "Раздел" }
-    public var native_clientTools_draftFor: String { "Черновик для" }
+    public var native_clientTools_tab: String { "Вкладка" }
     public var native_clientTools_text: String { "Текст" }
     public var native_clientTools_newTask: String { "Новая задача" }
-    public var native_clientTools_unknownConversation: String { "Неизвестная беседа" }
-    public var native_clientTools_unattended: String { "Это запустили не вы. «Разрешать всегда» действует только для того, что вы запускаете сами." }
+    public var native_clientTools_untitledConversation: String { "Разговор без названия" }
+    public var native_clientTools_unattended: String { "Это началось не с вашего сообщения." }
     public var native_clientTools_allowOnce: String { "Разрешить один раз" }
-    public var native_clientTools_alwaysAllow: String { "Разрешать всегда" }
+    public var native_clientTools_alwaysAllow: String { "Всегда разрешать" }
     public var native_clientTools_dontAllow: String { "Не разрешать" }
-    public var native_clientTools_settings_title: String { "Действия агентов" }
-    public var native_clientTools_settings_footer: String { "Что агенты могут делать в этом приложении без запроса — на этом сервере и только в работе, которую вы запустили сами." }
-    public var native_clientTools_settings_empty: String { "Пока ничего" }
-    public var native_clientTools_settings_emptyFooter: String { "Действия, для которых вы выберете «Разрешать всегда», появятся здесь." }
-    public var native_clientTools_settings_revoke: String { "Спрашивать каждый раз" }
-    public var native_clientTools_settings_revokeQuestion: String { "Снова спрашивать каждый раз?" }
+    public var native_clientTools_settings_title: String { "Действия агентов в этом приложении" }
+    public var native_clientTools_settings_allowed: String { "Всегда разрешено" }
+    public var native_clientTools_settings_empty: String { "Пока ничего не разрешено всегда" }
+    public var native_clientTools_settings_footer: String { "Если выключить действие, Happy снова будет спрашивать. Даже если действие разрешено здесь, Happy всё равно спросит, когда агент действует без вашего сообщения." }
     public var native_viewers_title: String { "Просматривают" }
     public var native_viewers_someone: String { "Кто-то" }
     public func native_viewers_badge(minutes: Int) -> String {

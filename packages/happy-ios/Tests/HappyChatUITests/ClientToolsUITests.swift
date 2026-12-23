@@ -56,7 +56,8 @@ final class ClientToolsUITests: XCTestCase {
             // Closed by a swipe, it is Don't allow.
             XCTAssertTrue(allow.waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)
-            app.navigationBars.element(boundBy: app.navigationBars.count - 1).swipeDown(velocity: .fast)
+            let bar = app.navigationBars["Agent actions in this app"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            bar.press(forDuration: 0.05, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: 500)), withVelocity: .fast, thenHoldForDuration: 0)
             hears("page1:denied", app)
             XCTAssertTrue(allow.waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)
@@ -110,19 +111,18 @@ final class ClientToolsUITests: XCTestCase {
         XCTAssertFalse(log(app).contains("page2:confirming"))
         hears("settings3:completed", app)
         Thread.sleep(forTimeInterval: 1)
-        let privacy = app.descendants(matching: .any)["privacy-settings"].firstMatch
+        let privacy = app.descendants(matching: .any)["settings:privacy-settings"].firstMatch
         for _ in 0..<6 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
         privacy.tap()
-        let row = app.descendants(matching: .any)["agent-actions"].firstMatch
+        let row = app.descendants(matching: .any)["settings:agent-actions"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
-        let page = app.descendants(matching: .any)["agent-action-open_web_page"].firstMatch
+        let page = app.descendants(matching: .any)["settings-toggle:agent-action-open_web_page"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1)
         keep("client-tools-allowed")
         page.tap()
-        app.alerts.buttons["Ask every time"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent-actions-empty"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["settings:agent-actions-empty"].firstMatch.waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1)
         keep("client-tools-none")
     }
