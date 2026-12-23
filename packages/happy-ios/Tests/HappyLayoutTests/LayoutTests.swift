@@ -350,7 +350,7 @@ final class LayoutTests: XCTestCase {
             }
         }
         // Bubble by bubble, the row is still cut.
-        XCTAssertEqual(ChatChunks(frames: [bubbles[0], words[0], words[1], bubbles[1], words[2], words[3], bubbles[2], words[4]], size: size).chunks.map(\.items), [0..<6, 6..<8])
+        XCTAssertEqual(ChatChunks(frames: [bubbles[0], words[0], words[1], bubbles[1], words[2], words[3], bubbles[2], words[4]], size: size).chunks.map(\.items), [0..<5, 5..<8])
     }
 
     /// A send flies in from the composer only at the end, as Telegram's
