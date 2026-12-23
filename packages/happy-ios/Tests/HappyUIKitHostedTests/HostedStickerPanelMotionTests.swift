@@ -213,7 +213,8 @@ final class HostedStickerPanelMotionTests: XCTestCase {
         let (chat, window, sampler) = try await screen()
         _ = try await move("keyboard up", sampler, settle: 1.5) { chat.card.focus() }
         let own = try XCTUnwrap(KeyboardHeightWatch.shared.height(in: window), "the keyboard's height was kept as it came up")
-        for other in [own - 40, own + 40] {
+        // The shortest keyboards have none 40 shorter that would be kept.
+        for other in [own - 40, own + 40] where other >= KeyboardHeights.least {
             KeyboardHeightWatch.shared.learn(other, in: window)
             let there = try await move("panel \(other) over \(own)", sampler) { chat.stickers.toggle() }
             XCTAssertEqual(there.travel, 40, accuracy: 0.5, "\(there.line)\n\(heights(chat))")

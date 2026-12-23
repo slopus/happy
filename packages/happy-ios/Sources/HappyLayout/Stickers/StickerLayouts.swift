@@ -83,6 +83,8 @@ public struct StickerPanelLayout: Equatable, Sendable {
     /// side, one with a home button, a narrow and a wide one; an iPad's with
     /// its shortcuts bar.
     public static func estimate(size: CGSize, safeBottom: CGFloat) -> CGFloat {
+        // A closed foldable: wide for its height, its keys lower.
+        let squat = max(size.width, size.height) < 1.6 * min(size.width, size.height)
         let keys: CGFloat
         if min(size.width, size.height) >= 700 {
             if min(size.width, size.height) >= 1000 {
@@ -91,11 +93,11 @@ public struct StickerPanelLayout: Equatable, Sendable {
                 keys = size.width > size.height ? 408 : 320
             }
         } else if size.width > size.height {
-            keys = safeBottom > 0 ? 204 : 206
+            keys = safeBottom == 0 ? 206 : squat ? 196 : 204
         } else if safeBottom == 0 {
             keys = 260
         } else {
-            keys = size.width >= 414 ? 313 : StickerMetrics.panelHeight
+            keys = squat ? 270 : size.width >= 414 ? 313 : StickerMetrics.panelHeight
         }
         return min(keys + safeBottom, (size.height * 0.6).rounded())
     }
