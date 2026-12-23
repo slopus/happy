@@ -3835,10 +3835,14 @@ is `packages/happy-ios`. The wire keeps its own names
   file client never drops the event stream; a stack out of connections
   (`RESOURCE_LIMIT`) is busy, not gone, and is kept. A new call site that
   moves bytes passes `RequestCategory.File` (`TailcatClientsTest` pins the
-  existing ones). `HttpsTransport` (an agent with a public URL) has no
-  clients: each socket is its own TLS connection tagged with its category,
-  so `reset(category)` closes only that category's, with the same
-  deadlines; `AgentEndpointTransport` passes the category on. A session
+  existing ones). `HttpsTransport` gives each Happy Cloud team account its own
+  `CloudHttp` pool. The event stream, ordinary `/v0/` query GETs and text
+  sends with stable IDs share HTTP/2 with HTTP/1.1 fallback. Redirects,
+  cookies, caches and automatic send retries are disabled. The outbox owns
+  retries. A fresh probe retires the old pool without killing active calls.
+  Files, progress bodies, other mutations and non-Cloud HTTPS keep individual
+  TLS sockets. `reset(category)` closes only that category's exchanges.
+  `AgentEndpointTransport` passes the category on. A session
   kept through the background (`AppGraph.setForeground` →
   `AgentSessions.backgrounded`) resumes its transport before its link next
   runs, open then or later (`Transport.resumed`, iOS's): every client is
