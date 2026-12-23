@@ -174,7 +174,7 @@ extension AgentClient {
             guard mode != nil || message.modeless == true else { throw AgentClientError.invalidResponse }
             try Task.checkCancellation()
             if let sticker = message.sticker {
-                try await sendSticker(message.agentID, id: message.id, stickerId: sticker.id, mode: mode)
+                try await sendSticker(message.agentID, id: message.id, stickerId: sticker.id, replyToId: message.replyTo?.messageId, mode: mode)
                 return
             }
             let images: [(mimeType: String, data: Data)] = message.pictures.map { ($0.mimeType, $0.data) }
@@ -186,7 +186,7 @@ extension AgentClient {
             }
             try await sendMessage(message.agentID, id: message.id,
                 text: AttachmentRules.text(message.text, files: message.files ?? []),
-                images: images, toolRequest: message.toolRequest, forward: message.forward?.source, mode: mode, progress: progress)
+                images: images, toolRequest: message.toolRequest, forward: message.forward?.source, replyToId: message.replyTo?.messageId, mode: mode, progress: progress)
             for key in pictureKeys { board.set(key, .done) }
         } catch {
             // To go again, now or once retried: what didn't finish starts over.

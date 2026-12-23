@@ -140,6 +140,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var author: String?
         /// A member's @happy agent wrote it, for `author`.
         public var byAgent: Bool
+        public var agentName: String?
         /// Its words on one line; empty when it isn't held or has none.
         public var text: String
         /// Its first picture or recording, small beside its words.
@@ -147,7 +148,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// It was deleted: `text` says so, and a tap goes nowhere.
         public var deleted: Bool
 
-        public init(messageId: String, author: String?, byAgent: Bool = false, text: String, media: Media? = nil, deleted: Bool = false) {
+        public init(messageId: String, author: String?, byAgent: Bool = false, agentName: String? = nil, text: String, media: Media? = nil, deleted: Bool = false) {
+            self.agentName = agentName
             self.media = media
             self.deleted = deleted
             self.messageId = messageId
@@ -274,6 +276,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// the user's lane. Keep those exceptions with the projected row.
     var presentationMessageId: String? { didSet { revision = 0 } }
     var fromManager = false { didSet { revision = 0 } }
+    var canAnswerWhileWorking = false { didSet { revision = 0 } }
     var unfinished = false { didSet { revision = 0 } }
 
     /// One emoji's chip: how many, and whether the reader is among them.
@@ -327,7 +330,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
             && lhs.mentions == rhs.mentions && lhs.mentionsChannel == rhs.mentionsChannel && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun && lhs.closesAgent == rhs.closesAgent && lhs.opensAgent == rhs.opensAgent
             && lhs.reactions == rhs.reactions && lhs.reactionsOn == rhs.reactionsOn && lhs.receipt == rhs.receipt
-            && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished
+            && lhs.presentationMessageId == rhs.presentationMessageId && lhs.fromManager == rhs.fromManager && lhs.unfinished == rhs.unfinished && lhs.canAnswerWhileWorking == rhs.canAnswerWhileWorking
             && lhs.agentOwner == rhs.agentOwner && lhs.replyTo == rhs.replyTo && lhs.ended == rhs.ended && lhs.forwarded == rhs.forwarded
     }
 
@@ -686,6 +689,7 @@ public actor Conversation {
             var at: Double?
             var toolRequest: AgentWire.ToolCallRequest?
             var forward: MessageForward?
+            var replyTo: AgentReply?
             var sticker: Sticker?
         }
         var runs: [Run]
@@ -815,6 +819,7 @@ public actor Conversation {
     private var outgoing: [(id: String, text: String, pictures: [(mimeType: String, data: Data)], accepted: Bool, failure: String?)] = []
     private var outgoingFiles: [String: [QueuedFile]] = [:]
     private var outgoingTools: [String: AgentWire.ToolCallRequest] = [:]
+    private var outgoingReplies: [String: AgentReply] = [:]
     private var outgoingForwards: [String: MessageForward] = [:]
     /// Sends that are a sticker, which have no words or files.
     private var outgoingStickers: [String: Sticker] = [:]
@@ -1106,6 +1111,7 @@ public actor Conversation {
                     outgoingModes[queued.id] = queued.mode
                     outgoingFiles[queued.id] = queued.files
                     outgoingTools[queued.id] = queued.toolRequest
+                    outgoingReplies[queued.id] = queued.replyTo
                     outgoingForwards[queued.id] = queued.forward
                     outgoingStickers[queued.id] = queued.sticker
                     if outgoingTimes[queued.id] == nil { outgoingTimes[queued.id] = Date().timeIntervalSince1970 * 1000 }
@@ -1340,6 +1346,7 @@ public actor Conversation {
             }
         }
         attachmentCleanup.formUnion(echoed)
+        for id in echoed { outgoingReplies[id] = nil }
         outgoing.removeAll { echoed.contains($0.id) }
         notices.removeAll { echoed.contains($0.id) }
         // A send taken before the daemon started its run keeps the line
@@ -1908,7 +1915,11 @@ public actor Conversation {
     /// channel message sent on with it, `text` being the comment, if any.
     @discardableResult
     public func send(id: String = ClientID.make(), text: String, pictures: [(mimeType: String, data: Data)] = [], attachments: [OutgoingAttachment] = [],
-                     previews: [PreviewAttachment] = [], toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil, sticker: Sticker? = nil) async -> Bool {
+                     previews: [PreviewAttachment] = [], toolRequest: AgentWire.ToolCallRequest? = nil, forward: MessageForward? = nil, replyTo: AgentReply? = nil, sticker: Sticker? = nil) async -> Bool {
+        if let replyTo {
+            guard forward == nil, replyTo.conversation == nil || replyTo.conversation == agentId,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.isEmpty || !attachments.isEmpty || !previews.isEmpty || sticker != nil else { return false }
+        }
         // A Cloud message is accepted only with all of its owned bytes.
         guard persistence?.cloud != true || previews.isEmpty else { return false }
         guard !outgoing.contains(where: { $0.id == id }), transcript[message: id] == nil else { return false }
@@ -1937,6 +1948,7 @@ public actor Conversation {
         }
         outgoingFiles[id] = files
         outgoingTools[id] = toolRequest
+        outgoingReplies[id] = replyTo
         outgoingForwards[id] = forward
         outgoingStickers[id] = sticker
         if !previews.isEmpty { held[id] = previews }
@@ -1960,6 +1972,7 @@ public actor Conversation {
                 outgoingModes[id] = nil
                 outgoingTimes[id] = nil
                 outgoingTools[id] = nil
+                outgoingReplies[id] = nil
                 outgoingForwards[id] = nil
                 outgoingStickers[id] = nil
                 attachmentCleanup.insert(id)
@@ -2034,6 +2047,7 @@ public actor Conversation {
             outgoing.remove(at: index)
             outgoingModes.removeValue(forKey: id)
             outgoingTimes.removeValue(forKey: id)
+            outgoingReplies.removeValue(forKey: id)
             outgoingTools.removeValue(forKey: id)
             outgoingFiles.removeValue(forKey: id)
             attachmentCleanup.insert(id)
@@ -2159,6 +2173,7 @@ public actor Conversation {
             outgoing.remove(at: index)
             outgoingModes.removeValue(forKey: id)
             outgoingTimes.removeValue(forKey: id)
+            outgoingReplies.removeValue(forKey: id)
             outgoingTools.removeValue(forKey: id)
             attachmentCleanup.insert(id)
             publish()
@@ -2238,6 +2253,8 @@ public actor Conversation {
                     // Offline sends stay queued and resume on the account's
                     // next resync, with the same daemon message ID.
                     publish()
+                } else if outgoingReplies[id] != nil, let error = error as? AgentClientError, let reason = AgentReply.refusal(error) {
+                    failed(id, reason)
                 } else if outgoingForwards[id] != nil, let error = error as? AgentClientError, MessageForward.isRefused(error) {
                     forwardRefused(id, MessageForward.refusal(error))
                 } else {
@@ -2250,7 +2267,7 @@ public actor Conversation {
 
     private func queuedMessage(id: String, text: String, pictures: [(mimeType: String, data: Data)]) -> QueuedMessage {
         var message = QueuedMessage(id: id, agentID: agentId, text: text, pictures: pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, mode: outgoingModes[id], files: outgoingFiles[id],
-                                    toolRequest: outgoingTools[id], forward: outgoingForwards[id], sticker: outgoingStickers[id])
+                                    toolRequest: outgoingTools[id], forward: outgoingForwards[id], replyTo: outgoingReplies[id], sticker: outgoingStickers[id])
         if display == .automatonReplies { message.modeless = true }
         return message
     }
@@ -2268,6 +2285,7 @@ public actor Conversation {
         outgoingFiles = Dictionary(kept.outgoing.compactMap { send in send.files.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingTimes = Dictionary(kept.outgoing.compactMap { send in send.at.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingTools = Dictionary(kept.outgoing.compactMap { send in send.toolRequest.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        outgoingReplies = Dictionary(kept.outgoing.compactMap { send in send.replyTo.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingForwards = Dictionary(kept.outgoing.compactMap { send in send.forward.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         outgoingStickers = Dictionary(kept.outgoing.compactMap { send in send.sticker.map { (send.id, $0) } }, uniquingKeysWith: { first, _ in first })
         if let commands = kept.slashCommands { snapshot.slashCommands = commands }
@@ -2341,7 +2359,7 @@ public actor Conversation {
         let window = Self.kept(runs: transcript.runs.map { ($0.id, $0.messageIds) }, messages: transcript.messages, pending: transcript.pending)
         let kept = KeptConversation(runs: window.runs.map { .init(id: $0.id, messageIds: $0.messageIds, time: transcript.times[$0.id]) }, messages: window.messages, pending: transcript.pending,
             outgoing: outgoing.filter({ held[$0.id] == nil && (!persistence.cloud || !admitting.contains($0.id)) }).map { .init(id: $0.id, text: $0.text, pictures: $0.pictures.map { .init(mimeType: $0.mimeType, data: $0.data) }, accepted: $0.accepted, failure: $0.failure, mode: outgoingModes[$0.id], files: outgoingFiles[$0.id], at: outgoingTimes[$0.id],
-                toolRequest: outgoingTools[$0.id], forward: outgoingForwards[$0.id], sticker: outgoingStickers[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
+                toolRequest: outgoingTools[$0.id], forward: outgoingForwards[$0.id], replyTo: outgoingReplies[$0.id], sticker: outgoingStickers[$0.id]) }, mode: mode, hasMore: snapshot.hasMore || window.trimmed, slashCommands: snapshot.slashCommands, syncedAt: snapshot.syncedAt,
             schema: KeptConversation.schema, ordinary: snapshot.wasOrdinary ? true : nil)
         // When it was last read rides along with what changed, never a write of its own.
         var compared = kept
@@ -2544,6 +2562,10 @@ public actor Conversation {
     private func failed(_ id: String, _ reason: String) {
         guard let index = outgoing.firstIndex(where: { $0.id == id }) else { return }
         outgoing[index].failure = reason
+        if outgoingReplies[id] != nil, reason == L.native_messaging_replyDeleted {
+            snapshot.forwardRefusal = reason
+            snapshot.forwardRefusals += 1
+        }
         publish()
     }
 
@@ -2965,6 +2987,7 @@ public actor Conversation {
         var files: [URL]
         var previews: [String]
         var forward: MessageForward?
+        var replyTo: AgentReply?
     }
 
     /// Rows of messages and runs let go of are forgotten (after a read, a trim).
@@ -2989,7 +3012,20 @@ public actor Conversation {
             // still change. A later message, even a hidden one, seals it.
             if message.role == "agent", id == run.messageIds.last, transcript.times[run.id]?.endedAt == nil,
                transcript.times[run.id]?.standalone != true {
-                made.items += rows.items.map { $0.derived(61) { $0.unfinished = true } }
+                let lastContent = message.content.last { block in
+                    switch block {
+                    case .text(let text): !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    case .toolCall: true
+                    default: false
+                    }
+                }
+                let afterTool: Bool = if case .toolCall? = lastContent { true } else { false }
+                made.items += rows.items.map { row in
+                    row.derived(afterTool ? 63 : 61) {
+                        $0.unfinished = true
+                        $0.canAnswerWhileWorking = afterTool
+                    }
+                }
             } else {
                 made.items += rows.items
             }
@@ -3081,7 +3117,7 @@ public actor Conversation {
             // A send's words and pictures stay as sent: only how it stands
             // and what of it is on its way move its row.
             let delivery: ChatItem.Delivery = send.failure.map { .failed($0) } ?? (send.accepted ? .pending : .sending)
-            let key = SendKey(delivery: delivery, time: outgoingTimes[send.id], files: (outgoingFiles[send.id] ?? []).map(\.fileURL), previews: (held[send.id] ?? []).map(\.id), forward: outgoingForwards[send.id])
+            let key = SendKey(delivery: delivery, time: outgoingTimes[send.id], files: (outgoingFiles[send.id] ?? []).map(\.fileURL), previews: (held[send.id] ?? []).map(\.id), forward: outgoingForwards[send.id], replyTo: outgoingReplies[send.id])
             if let kept = madeSends[send.id], kept.key == key {
                 sends[send.id] = kept
                 items += kept.items
@@ -3108,7 +3144,9 @@ public actor Conversation {
                 made.append(item.stamped())
             }
             if !pieces.isEmpty || made.isEmpty {
-                made.append(ChatItem(id: send.id, role: .user, pieces: pieces, delivery: delivery, time: outgoingTimes[send.id]).stamped())
+                var item = ChatItem(id: send.id, role: .user, pieces: pieces, delivery: delivery, time: outgoingTimes[send.id])
+                item.replyTo = outgoingReplies[send.id]?.quote
+                made.append(item.stamped())
             }
             sends[send.id] = (key, made)
             items += made
@@ -3378,7 +3416,8 @@ public actor Conversation {
             let row = old?.items.first.flatMap { $0 == item ? $0 : nil } ?? item.stamped()
             made.items.append(row)
         }
-        for (index, block) in message.content.enumerated() where index >= forwarded?.blocks ?? 0 {
+        let hidden = message.role == "user" ? (message.metadata?.hiddenBlocks ?? 0) : 0
+        for (index, block) in message.content.enumerated() where index >= hidden {
             let revision = transcript.revision(ofBlock: index, in: message.id)
             let kept = old?.blocks[index].flatMap { $0.revision == revision && $0.context == itemContext && $0.agentRole == agentRole ? $0 : nil }
             switch block {
@@ -3476,6 +3515,11 @@ public actor Conversation {
             }
         }
         flush(next: "")
+        if role == .user, manager == nil, let reply = message.metadata?.replyTo, !made.items.isEmpty {
+            var item = made.items[0]
+            item.replyTo = reply.quote
+            made.items[0] = old?.items.first.flatMap { $0 == item ? $0 : nil } ?? item.stamped()
+        }
     }
 
     static func compactionTool(_ compaction: AgentWire.Compaction) -> ChatItem.Tool {

@@ -602,7 +602,7 @@ public final class AgentClient: Sendable {
     /// may then be empty, is the comment.
     /// `mode` is left out only to an automaton's own agent (API.md, "Automata").
     public func sendMessage(_ agentId: String, id: String, text: String, images: [(mimeType: String, data: Data)], files: [JSONValue] = [], toolRequest: AgentWire.ToolCallRequest? = nil,
-        forward: MessagingWire.ForwardSource? = nil, mode: AgentWire.Mode?, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
+        forward: MessagingWire.ForwardSource? = nil, replyToId: String? = nil, mode: AgentWire.Mode?, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
         guard images.allSatisfy({ $0.data.count <= AttachmentRules.maxInlineImageBytes }),
               images.reduce(0, { $0 + $1.data.count }) <= AttachmentRules.maxInlineImageTotalBytes else {
             throw AttachmentRules.invalid("Inline images exceed the model's image limit.")
@@ -618,6 +618,10 @@ public final class AgentClient: Sendable {
             object["content"] = .array(zip(images, encoded).map {
                 .object(["type": .string("image"), "mimeType": .string($0.0.mimeType), "data": .string($0.1)])
             } + files + (toolRequest.map { [$0.json] } ?? []))
+        }
+        if let replyToId {
+            guard forward == nil else { throw AgentClientError.invalidResponse }
+            object["replyToId"] = .string(replyToId)
         }
         if let forward { object["forward"] = forward.json }
         if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
@@ -642,12 +646,13 @@ public final class AgentClient: Sendable {
 
     /// A sticker is a message of its own: no words and no other block. The
     /// server makes the image and its description from `stickerId`.
-    func sendSticker(_ agentId: String, id: String, stickerId: String, mode: AgentWire.Mode?) async throws {
+    func sendSticker(_ agentId: String, id: String, stickerId: String, replyToId: String? = nil, mode: AgentWire.Mode?) async throws {
         var object: [String: JSONValue] = [
             "id": .string(id), "text": .string(""), "delivery": .string("steer"),
             "clientMetadata": .object(["composer": .string("mobile")]),
             "content": .array([.object(["type": .string("sticker"), "stickerId": .string(stickerId)])]),
         ]
+        if let replyToId { object["replyToId"] = .string(replyToId) }
         if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
         let body = JSONValue.object(object)

@@ -123,7 +123,7 @@ public struct Shared: Equatable, Sendable {
             for (index, block) in message.content.enumerated() {
                 switch block {
                 case .text(let text):
-                    if index >= forwarded?.blocks ?? 0 { texts.append(text) }
+                    if index >= message.metadata?.hiddenBlocks ?? 0 { texts.append(text) }
                 case .image(let mimeType, let data):
                     if let bytes = Data(base64Encoded: data) { media.append(.picture(id: pictureId(message.id, pictures), mimeType: mimeType, data: bytes)) }
                     pictures += 1

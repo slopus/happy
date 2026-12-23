@@ -36,7 +36,11 @@ struct ChannelLead {
         }
         quote = item.replyTo
         if let quote {
-            let name = quote.author.map { Strings.Messaging.quoted($0 == people?.me && !quote.byAgent ? Strings.Messaging.you : people?.name($0) ?? "", byAgent: quote.byAgent) }
+            let name = quote.author.map { id in
+                if quote.byAgent, people?.messaging != true { return quote.agentName ?? Strings.Messaging.happy }
+                let person = id == people?.me && !quote.byAgent ? Strings.Messaging.you : people?.name(id) ?? Strings.Messaging.someone
+                return Strings.Messaging.quoted(person, byAgent: quote.byAgent)
+            }
             let tone = quote.byAgent ? Palette.agentName : Palette.personName(hue: MessagingRules.nameHue(quote.author ?? ""))
             // One that is gone, or isn't here, is only that, quietly.
             accent = filled ? Palette.ownBubbleInk : quote.author == nil ? Palette.textSecondary : tone
