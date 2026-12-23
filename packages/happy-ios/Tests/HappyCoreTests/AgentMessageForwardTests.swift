@@ -5,6 +5,24 @@ import XCTest
 @testable import HappyCore
 
 final class AgentMessageForwardTests: XCTestCase {
+    func testPreviewDigestsNeverCollideOrExposeSourceIDs() throws {
+        let photo = GenUIPicture(file: "media/0", index: 0, mimeType: "image/png")
+        var keys = Set<String>()
+        for source in ["private-one", "private-two"] {
+            let row = ChatItem(id: source, role: .agent, pieces: [
+                .picture(id: source, mimeType: "image/png", data: Data()),
+                .genUI(toolCallId: source, document: .init(fallback: "image", root: nil, elements: [:]), pictures: [photo.file: photo]),
+            ], delivery: .sent)
+            let forward = try XCTUnwrap(MessageForward(row, in: [row], agentId: source))
+            guard case .genui(_, let images)? = forward.message.embeds.first else { return XCTFail("no card") }
+            for digest in forward.message.attachments.map(\.digest) + images.map(\.digest) {
+                XCTAssertTrue(keys.insert(digest).inserted, "duplicate preview key: \(digest)")
+                XCTAssertFalse(digest.contains(source))
+            }
+        }
+        XCTAssertEqual(keys.count, 4)
+    }
+
     func testExactlyOneSourceAndOldDrafts() throws {
         let decoder = JSONDecoder()
         let old = #"{"message":{"channelId":"c","id":"m","seq":1,"text":"hello"},"isPublic":true}"#

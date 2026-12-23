@@ -348,6 +348,19 @@ final class MessageForwardTests: XCTestCase {
         XCTAssertEqual(posts[2].body, posts[1].body)
     }
 
+    func testEmptyAndServiceForwardsDoNotBlockLaterSends() async {
+        for code in ["empty", "service_message"] {
+            let server = RepliesServer()
+            await server.rejectForward(code)
+            let feed = await feed(server)
+            await feed.send(id: "one", text: "", mentions: [], forward: MessageForward(original(), isPublic: false))
+            await feed.send(id: "two", text: "after", mentions: [])
+            let state = await settled(feed) { $0.pending.isEmpty || $0.pending.first?.failed == true }
+            XCTAssertTrue(state.pending.isEmpty, code)
+            XCTAssertEqual(state.messages.map(\.text), ["after"], code)
+        }
+    }
+
     func testADeletedMessageGoesSaysSoAndLeavesTheComment() async {
         let server = RepliesServer()
         await server.hold(original(.deleted))
@@ -434,6 +447,8 @@ private actor RepliesServer: AgentTransport {
     private var newest: (messages: [MessagingWire.Message], beside: [MessagingWire.Message]) = ([], [])
     private var held: [String: MessagingWire.Message] = [:]
     private var refused: Set<String> = []
+    private var forwardCode: String?
+    func rejectForward(_ code: String?) { forwardCode = code }
     private var paused = false
     private var seq = 100
     private(set) var posts: [(channel: String, body: JSONValue)] = []
@@ -470,6 +485,7 @@ private actor RepliesServer: AgentTransport {
             beside = [original]
         }
         if let forward = request["forward"] {
+            if let forwardCode { return try answer(409, .object(["code": .string(forwardCode)])) }
             if refused.contains(channel) { return try answer(403, .object(["code": .string("forbidden")])) }
             guard let original = held[forward["messageId"]?.stringValue ?? ""] else { return try answer(404, .object(["code": .string("not_found")])) }
             guard original.status == .active else { return try answer(409, .object(["code": .string("deleted")])) }
