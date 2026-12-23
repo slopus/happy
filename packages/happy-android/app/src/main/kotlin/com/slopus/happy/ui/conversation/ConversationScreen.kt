@@ -237,6 +237,8 @@ class ConversationScreenActions(
     val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
     /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
     val onOpenReply: ((String) -> Unit)? = null,
+    /** What a swipe of a message does, by its ID ([ReplySwipe]): what its menu's Reply does, or null where it has none. */
+    val swipeReply: ((messageId: String) -> (() -> Unit)?)? = null,
 )
 
 /** A reply or a forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
@@ -447,6 +449,7 @@ fun ConversationScreen(
             onReportUndisplayable = actions.onReportUndisplayable,
             onOpenForwarded = actions.onOpenForwarded,
             onOpenReply = actions.onOpenReply,
+            swipeReply = actions.swipeReply,
             messageExtras = actions.messageExtras,
             cardMenu = actions.cardMenu,
             tileMenu = { row -> actions.cardMenu(row.messageId) },
@@ -1023,11 +1026,12 @@ private fun TranscriptList(
     val motion = remember(listState) { TranscriptMotion(listState) }
     motion.update(rows, still = rememberReduceMotion())
     val generation = motion.generation
+    val swipe = rememberReplySwipe(listState, actions.swipeReply)
     LaunchedEffect(motion, generation) { if (generation > 0) motion.run() }
     com.slopus.happy.ui.chat.NewestFirstChatList(
         state = listState,
         contentPadding = if (ridesKeyboard) remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) } else PaddingValues(top = bar, bottom = dock + 8.dp),
-        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).drawnLower { reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
+        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).drawnLower { reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST).replySwipe(swipe),
     ) {
         if (newer != null) item(key = NEWER_KEY, contentType = NEWER_KEY) {
             Box(Modifier.fillMaxWidth().height(32.dp).testTag(ConversationScreenTags.NEWER), contentAlignment = Alignment.Center) {
@@ -1044,7 +1048,7 @@ private fun TranscriptList(
                 motion.entering(row.key) -> motion.enter(row.key)
                 else -> Modifier
             }
-            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint), run = runs[row.key])
+            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint).swipedToReply(swipe, row, actions.wallpaper), run = runs[row.key])
         }
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {

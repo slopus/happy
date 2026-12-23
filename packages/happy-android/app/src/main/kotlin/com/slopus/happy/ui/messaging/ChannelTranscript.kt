@@ -447,6 +447,7 @@ internal fun ChannelTranscript(
         onOpenArtifact = actions.onOpenArtifact,
         onOpenSpace = actions.onOpenSpace,
         onOpenReply = actions.onOpenMessage,
+        swipeReply = onReply?.let { reply -> { id -> latest.value[id]?.takeIf { it.isQuotable }?.let { message -> { reply(message) } } } },
         onOpenForwarded = actions.onOpenForwarded,
         // A picture's or video's hold offers its message's Share too: one sent alone has no words to hold.
         tileMenu = { row ->

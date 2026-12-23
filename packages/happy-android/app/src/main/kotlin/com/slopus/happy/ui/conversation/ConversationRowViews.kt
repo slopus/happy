@@ -242,6 +242,8 @@ class ConversationRowActions(
     val reactions: ReactionActions? = null,
     /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
     val onOpenReply: ((String) -> Unit)? = null,
+    /** What a swipe of a message does, by its ID ([ReplySwipe]): what its menu's Reply does, or null where it has none. */
+    val swipeReply: ((messageId: String) -> (() -> Unit)?)? = null,
     /** Opens a forwarded message's original in its own channel; null where nothing does. */
     val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
     /** A messaging file by its digest, whole: the pictures of a Gen UI card an agent posted in a channel. */

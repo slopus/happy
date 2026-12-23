@@ -854,6 +854,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         val (channelId, messageId) = from.channelId to from.messageId
                         if (channelId != null && messageId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId))
                     },
+                    swipeReply = if (!features.agentReplies || messaging == null) null else { messageId ->
+                        if (writes && messageId in conversation.state.value.answerable) ({ replyTo(session, conversation, messageId, scope) }) else null
+                    },
                     onOpenReply = { messageId -> conversation.goTo(messageId, quietly = true) },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
