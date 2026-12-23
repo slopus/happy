@@ -119,6 +119,23 @@ final class CloudHTTPPoolTests: XCTestCase {
     }
     #endif
 
+    /// What names this app to a server with client tools goes on every pooled request: reads, messages and events.
+    func testARequestNamingTheClientGoesThroughThePool() async throws {
+        let transport = try makeTransport()
+        let health = ServedHealth()
+        health.take(.object(["capabilities": .object(["clientTools": .bool(true)])]))
+        let named = ClientIdTransport(base: transport, clientId: "client-1", health: health)
+        let read = try await named.request(method: "GET", path: "/v0/agents/a/messages", credential: "fake", body: nil, headers: [:])
+        XCTAssertEqual(read.status, 200)
+        let sent = try await named.request(method: "POST", path: "/v0/agents/a/send", credential: "fake", body: Data("{}".utf8), headers: ["X-Happy-Image-Refs": "1"])
+        XCTAssertEqual(sent.status, 200)
+        let stream = try await named.stream(path: "/v0/events/stream", credential: "fake", headers: [:])
+        XCTAssertEqual(stream.status, 200)
+        let pool = try XCTUnwrap(transport.cloudPool)
+        let request = try pool.makeRequest(method: "GET", path: "/v0/health", credential: "fake", body: nil, headers: [ClientIdTransport.header: "client-1"], stream: false)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Happy-Client-Id"), "client-1")
+    }
+
     func testCredentialIsolationAndExactTargets() throws {
         let config = CloudHTTPPool.configuration()
         XCTAssertNil(config.urlCache)

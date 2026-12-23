@@ -56,7 +56,7 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
         return HTTPTransportTiming.Route(method: method, path: path) == .send && body != nil
     }
 
-    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "x-happy-image-refs"]
+    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "x-happy-image-refs", "x-happy-client-id"]
 
     func makeRequest(method: String, path: String, credential: String, body: Data?, headers: [String: String], stream: Bool) throws -> URLRequest {
         // Concatenate only origin-form targets. Never let relative URL
