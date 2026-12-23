@@ -39,7 +39,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * `--ez offered false`: the server's stickers turned off, what was sent still drawn.
  * `--el switched 6000`: the server's owners turn them all off that many ms in, on again after as long, and so on.
  * `--ez frames true`: logs under `ComposerFrames` where the composer's foot stands over the navigation bar, in
- * pixels, on each frame it moves, with the frame's time in ms and how far it went; still frames are only counted.
+ * pixels, on each frame it moves, with the frame's time in ms and how far it went, and what the window's own keyboard and the panel do; still frames are only counted.
  */
 class StickerFixturesActivity : ComponentActivity() {
     private fun logFrames() {
@@ -56,7 +56,7 @@ class StickerFixturesActivity : ComponentActivity() {
                     still++
                     return
                 }
-                android.util.Log.i("ComposerFrames", "${nanos / 1_000_000} at $now moved ${now - last} after $still still")
+                android.util.Log.i("ComposerFrames", "${nanos / 1_000_000} at $now moved ${now - last} after $still still, keyboard ${lift?.typing} to ${lift?.typingTo}, panel ${lift?.panel}")
                 last = now
                 still = 0
             }

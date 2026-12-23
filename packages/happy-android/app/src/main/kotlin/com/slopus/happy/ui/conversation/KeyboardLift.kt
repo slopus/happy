@@ -17,8 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -40,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.slopus.happy.ui.components.GlassTravel
 import com.slopus.happy.R
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -120,6 +123,7 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
 
     /** The panel is [height] high at once: it takes over from a keyboard that high, or gives way to one. */
     internal fun setPanel(height: Int) {
+        slideTo = null
         panelFrom = height
         panelTo = height
         panelNow = height
@@ -128,12 +132,17 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     /** The panel goes to [height] on the keyboard's own motion. */
     internal suspend fun movePanel(height: Int) {
         if (height == panelTo && panelNow == panelTo) return
+        slideTo = null
+        glide(height, KeyboardSpec.interpolator)
+    }
+
+    private suspend fun glide(height: Int, curve: PathInterpolator) {
         panelFrom = panelNow
         panelTo = height
         val start = panelNow
         androidx.compose.animation.core.animate(
             0f, 1f,
-            animationSpec = androidx.compose.animation.core.tween(KeyboardSpec.DURATION_MS.toInt(), easing = { KeyboardSpec.interpolator.getInterpolation(it) }),
+            animationSpec = androidx.compose.animation.core.tween(KeyboardSpec.DURATION_MS.toInt(), easing = { curve.getInterpolation(it) }),
         ) { share, _ -> panelNow = (start + (height - start) * share).roundToInt() }
         setPanel(height)
     }
@@ -145,6 +154,14 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
     private var goal = 0
     /** How far that motion was as it was first seen moving; the rest of it is the panel's whole way. NaN before. */
     private var since = Float.NaN
+    /** The tallest the keyboard was, or was going to be, since [toPanel]. */
+    private var tallest = 0
+
+    /** The panel's own way where the keyboard's says nothing of it ([moved]), and where that ends. */
+    private var slideTo by mutableStateOf<Int?>(null)
+
+    /** The panel is on its own way still. */
+    internal val sliding: Boolean get() = slideTo != null
 
     /**
      * The panel takes the keyboard's place [height] high. Everything stays
@@ -162,18 +179,45 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
         lead = by
         goal = height
         since = Float.NaN
+        tallest = maxOf(motion.now, motion.to)
         motion.follow(this)
     }
 
     /** That swap is over, or another begins: what is here stays here. */
     internal fun settled() {
+        slideTo = null
         lead = null
         motion.unfollow(this)
     }
 
-    /** The window's keyboard moved, or is about to; before the frame that shows it. */
+    /**
+     * To [end] on a motion of its own, as long as the system's: from the
+     * next frame on, by [slides].
+     */
+    private fun slide(end: Int) {
+        if (slideTo == end || panelNow == end && panelTo == end) return
+        panelFrom = panelNow
+        panelTo = end
+        slideTo = end
+    }
+
+    /** Moves the panel where [moved] has it take its own way, for as long as it is collected. */
+    internal suspend fun slides() = snapshotFlow { slideTo }.collectLatest { end ->
+        if (end != null) glide(end, KeyboardSpec.system)
+    }
+
+    /**
+     * The window's keyboard moved, or is about to; before the frame that shows it.
+     *
+     * The panel shares its motion. Two have none to share, and the panel
+     * takes a like one of its own: a keyboard that is gone or there at once,
+     * and one that hardly reaches into the window. That is a split's lower
+     * half: the system slides the whole window up for the keyboard, and tells
+     * it only of the few pixels it still covers.
+     */
     internal fun moved() {
         val lead = lead ?: return
+        tallest = maxOf(tallest, motion.now, motion.to)
         // On its way the other way still, or about to turn: held until it comes round.
         val ours = motion.heading && if (lead == Lead.Panel) motion.to == 0 else motion.to > 0
         if (!ours) {
@@ -183,6 +227,7 @@ class KeyboardLift internal constructor(private val motion: KeyboardMotion) {
         }
         val end = if (lead == Lead.Panel) goal else motion.to
         val share = motion.share
+        if (motion.slight(if (lead == Lead.Panel) tallest else motion.to) || sliding || (since.isNaN() && share >= 1f)) return slide(end)
         if (panelTo != end) {
             panelFrom = panelNow
             panelTo = end
@@ -260,6 +305,9 @@ internal class KeyboardMotion private constructor(private val host: View?) : Gla
 
     /** How far it is on its way there, 1 at rest. */
     val share: Float get() = if (!animating || toState == fromState) 1f else (nowState - fromState).toFloat() / (toState - fromState)
+
+    /** [height] is less of the window than any keyboard over it takes. */
+    fun slight(height: Int): Boolean = height < com.slopus.happy.stickers.KeyboardHeights.LEAST * (host?.resources?.displayMetrics?.density ?: 1f)
 
     fun follow(lift: KeyboardLift) {
         if (lift !in followers) followers += lift
@@ -470,6 +518,8 @@ internal object KeyboardProbe {
 object KeyboardSpec {
     const val DURATION_MS = 250L
     val interpolator = PathInterpolator(0.199f, 0.011f, 0.279f, 0.910f)
+    /** The system's own, on which it slides a split's window out of the keyboard's way (DisplayImeController's). */
+    val system = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 }
 
 /** The window's [KeyboardLift], held while this screen is started. */

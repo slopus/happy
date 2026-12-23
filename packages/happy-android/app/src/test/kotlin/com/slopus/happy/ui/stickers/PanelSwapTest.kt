@@ -60,6 +60,8 @@ class PanelSwapTest {
         private var from = 0
         private var frame = 0
         private var animation: WindowInsetsAnimation? = null
+        /** The window is told where it ends, at once, and of no motion. */
+        var silent = false
         private val frames = 17
 
         fun ask(show: Boolean) {
@@ -90,6 +92,12 @@ class PanelSwapTest {
                 if (show == up) continue
                 animation?.let { view.rootView.dispatchWindowInsetsAnimationEnd(it) }
                 up = show
+                if (silent) {
+                    animation = null
+                    now = target
+                    view.rootView.dispatchApplyWindowInsets(insets(target))
+                    continue
+                }
                 from = now
                 frame = 0
                 animation = WindowInsetsAnimation(WindowInsets.Type.ime(), LinearInterpolator(), 285).also {
@@ -179,8 +187,8 @@ class PanelSwapTest {
 
     private fun places(name: String, count: Int = 120, act: () -> Unit) = frames(count, act).also { report(name, it) }
 
-    /** One move, from the first to the last without a turn or a stop, by the frame the keyboard rests. */
-    private fun oneMove(places: List<Int>, to: Int, by: Int) {
+    /** One move, from the first to the last without a turn or a stop, by the frame the keyboard rests; its quickest frame [pace] times an even one. */
+    private fun oneMove(places: List<Int>, to: Int, by: Int, pace: Int = 2) {
         assertEquals(to, places.last())
         val steps = places.steps()
         val moving = steps.indices.filter { steps[it] != 0 }
@@ -188,7 +196,7 @@ class PanelSwapTest {
         assertTrue("no stop on the way: $steps", moving.zipWithNext { a, b -> b - a }.all { it <= 2 })
         assertTrue("over by $by: $moving", moving.last() <= by)
         val even = abs(to - places.first()) / 15f
-        assertTrue("no frame jumps: $steps", steps.maxOf { abs(it) } <= even * 2 + 2)
+        assertTrue("no frame jumps: $steps", steps.maxOf { abs(it) } <= even * pace + 2)
     }
 
     private fun still(places: List<Int>) = assertEquals("nothing moves", setOf(places.first()), places.toSet())
@@ -326,6 +334,30 @@ class PanelSwapTest {
         val places = places("closed") { panel.close() }
         assertEquals(0, places.last())
         assertTrue(places.steps().all { it <= 0 })
+    }
+
+    /** A split's lower half: the system slides the window itself, which hears of the 53 px left over it. */
+    @Test fun aKeyboardThatHardlyReachesTheWindowIsMetInOneMove() {
+        show()
+        for (silent in listOf(false, true)) {
+            ime.silent = silent
+            typing(53)
+            val name = if (silent) "split, no motion told" else "split"
+            val open = places("$name, to the panel") { panel.open() }
+            val height = open.last()
+            assertTrue("a whole panel: $height", height > 500)
+            oneMove(open, to = height, by = 24, pace = 3)
+            assertTrue(panel.open)
+            oneMove(places("$name, to the keyboard") { panel.type() }, to = 53, by = 24, pace = 3)
+            assertEquals(0, lift.panel)
+            for (taps in listOf(10, 11)) {
+                repeat(taps) { frames(6) { if (panel.open) panel.type() else panel.open() } }
+                assertEquals("$taps taps", if (taps == 10) 53 else height, frames(200).last())
+                assertEquals(taps == 11, panel.open)
+                if (panel.open) frames(200) { panel.type() }
+            }
+            frames { ime.ask(false) }
+        }
     }
 
     /** The composer tapped: its keyboard comes by itself in the panel's place. */

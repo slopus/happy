@@ -165,7 +165,9 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
             keyboard.setPanel(0)
         }
     }
-    LaunchedEffect(panel, panel.open, panel.typing, window, density, configuration, keyboard.bent) {
+    LaunchedEffect(keyboard) { keyboard.slides() }
+    // Its size, not all of the configuration: a split sliding for the keyboard changes that too, in the middle of the swap.
+    LaunchedEffect(panel, panel.open, panel.typing, window, density, configuration.screenWidthDp, configuration.screenHeightDp, keyboard.bent) {
         suspend fun height(): Int = with(density) {
             // A keyboard that was there left the composer its room; the guess has to see to it.
             val last = keyboard.shape?.let { heights.height(it) }
@@ -176,6 +178,11 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
             typing + room.coerceIn(ComposerPanelSpec.searchingLeast.roundToPx(), ComposerPanelSpec.searching.roundToPx())
         }
         suspend fun until(ms: Long, check: () -> Boolean): Boolean = withTimeoutOrNull(ms) { snapshotFlow(check).first { it } } != null
+
+        /** The panel is where it was going, on a motion of its own too. */
+        suspend fun arrived() {
+            snapshotFlow { keyboard.sliding }.first { !it }
+        }
 
         /** The keyboard is away, and nothing asked of it before brings it back. */
         suspend fun leaves(): Boolean {
@@ -207,6 +214,7 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
                 keyboard.toPanel(height)
                 val away = try {
                     val away = leaves()
+                    if (away) arrived()
                     panel.unanswered = false
                     away
                 } catch (e: CancellationException) {
@@ -228,6 +236,7 @@ internal fun BoxScope.ComposerPanelHost(panel: ComposerPanel, offered: Boolean, 
             keyboard.toKeyboard()
             val up = try {
                 val up = comes()
+                if (up) arrived()
                 panel.unanswered = false
                 up
             } catch (e: CancellationException) {
