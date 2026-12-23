@@ -25,6 +25,19 @@ data class EntityIcon(
     /** A tinted icon's lighter tone for dark mode (`darkColor`), its tile's tint there; null where the server gives none. */
     val darkColor: String? = null,
 ) {
+    /** Its wire `avatar` again, as [of] reads it, for a cache to keep. */
+    fun toJson(): JsonObject = buildJsonObject {
+        when (look) {
+            null -> put("kind", JsonPrimitive("image"))
+            is EntityIconLook.Catalog -> { put("kind", JsonPrimitive("icon")); put("source", JsonPrimitive("catalog")); put("name", JsonPrimitive(look.name)); put("color", JsonPrimitive(look.color)) }
+            is EntityIconLook.Custom -> { put("kind", JsonPrimitive("icon")); put("source", JsonPrimitive("custom")); put("color", JsonPrimitive(look.color)) }
+            is EntityIconLook.Art -> { put("kind", JsonPrimitive("art")); put("name", JsonPrimitive(look.name)) }
+            is EntityIconLook.Emoji -> { put("kind", JsonPrimitive("emoji")); put("emoji", JsonPrimitive(look.emoji)) }
+        }
+        darkColor?.let { put("darkColor", JsonPrimitive(it)) }
+        thumbhash?.let { put("thumbhash", JsonPrimitive(it)) }
+    }
+
     companion object {
         fun taskPath(taskId: String) = "/v0/tasks/${AgentClient.escape(taskId)}/avatar"
         fun spacePath(spaceId: String) = "/v0/spaces/${AgentClient.escape(spaceId)}/avatar"
