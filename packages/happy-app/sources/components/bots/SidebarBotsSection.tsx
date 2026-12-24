@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -7,7 +7,8 @@ import { v4 as uuid } from 'uuid';
 import { GLOBAL_STEWARD_BOT_ID, type StewardBotSummary } from '@slopus/happy-wire';
 import { Text } from '@/components/StyledText';
 import { Typography } from '@/constants/Typography';
-import { storage, useAllMachines } from '@/sync/storage';
+import { storage, useAllMachines, useLocalSetting, useLocalSettingUpdater, useUnreadSessionIds } from '@/sync/storage';
+import { isSidebarGroupExpanded, setSidebarGroupExpanded } from '@/utils/sidebarGroupExpansion';
 import { machineLaunchStewardBot, machineListStewardBots } from '@/sync/ops';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { isMachineOnline } from '@/utils/machineUtils';
@@ -29,6 +30,8 @@ export interface SidebarBotsSectionProps {
 }
 
 const MAX_VISIBLE_THREADS_PER_BOT = 6;
+const PREVIEW_BUTTON_SIZE = Platform.OS === 'web' ? 26 : 36;
+type ButtonState = { pressed: boolean; hovered?: boolean; focused?: boolean };
 
 /**
  * Orca-inspired top-level Bots section pinned above Projects & Ordinary Sessions
@@ -47,6 +50,18 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
     const pathname = usePathname();
     const machines = useAllMachines();
     const sessions = storage(state => state.sessions);
+
+    const expansion = useLocalSetting('sidebarGroupExpansion');
+    const updateExpansion = useLocalSettingUpdater('sidebarGroupExpansion');
+    const sectionExpanded = isSidebarGroupExpanded(expansion, 'sections', 'bots', true);
+    const unread = useUnreadSessionIds();
+
+    const toggleSection = () => {
+        updateExpansion(current => {
+            const expanded = isSidebarGroupExpanded(current, 'sections', 'bots', true);
+            return setSidebarGroupExpanded(current, 'sections', 'bots', !expanded, true);
+        });
+    };
 
     const botMachine = React.useMemo(() => {
         const online = machines.filter(m => isMachineOnline(m));
@@ -163,12 +178,17 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         }
     }, [machineId, navigateToSession, router, supportsStewardBots]);
 
-    const handleBotRowPress = React.useCallback(async (bot: StewardBotSummary) => {
+    const handleBotRowPress = React.useCallback(async (bot: StewardBotSummary, source: 'row' | 'preview' = 'row') => {
         const threads = collectSessionsForBot(sessions, machineId, bot);
         if (threads.length > 0) {
             setLaunchError(null);
-            const activeInBot = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
-            if (activeInBot) {
+            const activeThread = threads.find(item => item.id === activeSessionIdFromPath);
+            if (source === 'preview') {
+                // A compact shortcut must never toggle a hidden thread list.
+                navigateToSession((activeThread ?? threads[0]).id);
+                return;
+            }
+            if (activeThread) {
                 setExpandedBotIds(prev => ({
                     ...prev,
                     [bot.botId]: !(prev[bot.botId] ?? true),
@@ -221,6 +241,43 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
         [deleteThreads, sessions],
     );
 
+    const rows = displayBots.map(bot => {
+        const threads = collectSessionsForBot(sessions, machineId, bot);
+        const hasActiveThread = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
+
+        let pendingCount = 0;
+        let runningCount = 0;
+        let anyThinking = false;
+        for (const thread of threads) {
+            const stats = collectBotMatters(thread, sessions);
+            pendingCount += stats.pendingCount;
+            runningCount += stats.runningCount;
+            if (thread.thinking) anyThinking = true;
+        }
+        const isBusy = anyThinking || runningCount > 0 || launchingBotId === bot.botId;
+
+        let statusText = t('stewardBot.statusIdle');
+        if (launchingBotId === bot.botId) {
+            statusText = t('stewardBot.launching');
+        } else if (pendingCount > 0 && runningCount > 0) {
+            statusText = t('stewardBot.statusRunningAndNeedsYou', { running: runningCount, pending: pendingCount });
+        } else if (pendingCount > 0) {
+            statusText = t('stewardBot.statusNeedsYou', { count: pendingCount });
+        } else if (runningCount > 0) {
+            statusText = t('stewardBot.statusRunning', { count: runningCount });
+        } else if (anyThinking) {
+            statusText = t('sessionSearch.status.running');
+        }
+        return { bot, threads, hasActiveThread, pendingCount, isBusy, statusText };
+    });
+
+    // Keep the full list in its normal order. Only the compact strip prioritizes activity.
+    const previews = sectionExpanded ? [] : rows.map(row => {
+        const hasUnread = row.threads.some(thread => unread.has(thread.id));
+        const priority = row.pendingCount ? 0 : hasUnread ? 1 : row.isBusy ? 2 : 3;
+        return { ...row, hasUnread, priority };
+    }).sort((a, b) => a.priority - b.priority);
+
     return (
         <View
             style={[
@@ -232,61 +289,100 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
             testID="sidebar-bots-section"
         >
             <View style={styles.header}>
-                <Text style={styles.headerTitle}>{t('stewardBot.sectionTitle')}</Text>
-                <View style={styles.headerActions}>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('stewardBot.createBotAction')}
-                        onPress={() => setTemplateModalOpen(true)}
-                        testID="sidebar-bots-create"
-                        style={({ pressed }) => [
-                            styles.headerIcon,
-                            styles.headerAddIcon,
-                            { backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh },
-                        ]}
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('stewardBot.sectionTitle')}
+                    accessibilityState={{ expanded: sectionExpanded }}
+                    aria-expanded={sectionExpanded}
+                    onPress={toggleSection}
+                    testID="sidebar-bots-toggle"
+                    style={({ pressed, hovered, focused }: ButtonState) => [
+                        styles.headerToggle,
+                        sectionExpanded && styles.fill,
+                        (pressed || hovered || focused) && styles.pressed,
+                    ]}
+                >
+                    <Text style={styles.headerTitle}>{t('stewardBot.sectionTitle')}</Text>
+                    <Ionicons
+                        name={sectionExpanded ? 'chevron-down' : 'chevron-forward'}
+                        size={12}
+                        color={theme.colors.groupped.sectionTitle}
+                    />
+                </Pressable>
+                {sectionExpanded ? (
+                    <View style={styles.headerActions}>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t('stewardBot.createBotAction')}
+                            onPress={() => setTemplateModalOpen(true)}
+                            testID="sidebar-bots-create"
+                            style={({ pressed }) => [
+                                styles.headerIcon,
+                                styles.headerAddIcon,
+                                { backgroundColor: pressed ? theme.colors.surfaceSelected : theme.colors.surfaceHigh },
+                            ]}
+                        >
+                            <Ionicons name="add" size={15} color={theme.colors.accent} />
+                        </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={t('bots.title')}
+                            onPress={() => router.push('/bots' as any)}
+                            testID="sidebar-bots-open-hub"
+                            style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}
+                        >
+                            <Ionicons name="apps-outline" size={14} color={theme.colors.textSecondary} />
+                        </Pressable>
+                    </View>
+                ) : (
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        style={styles.fill}
+                        contentContainerStyle={styles.previewStrip}
+                        testID="sidebar-bots-preview"
                     >
-                        <Ionicons name="add" size={15} color={theme.colors.accent} />
-                    </Pressable>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('bots.title')}
-                        onPress={() => router.push('/bots' as any)}
-                        testID="sidebar-bots-open-hub"
-                        style={({ pressed }) => [styles.headerIcon, pressed && styles.pressed]}
-                    >
-                        <Ionicons name="apps-outline" size={14} color={theme.colors.textSecondary} />
-                    </Pressable>
-                </View>
+                        {previews.map(({ bot, hasActiveThread, pendingCount, isBusy, statusText, hasUnread }) => {
+                            const label = [bot.name, statusText, hasUnread && t('sessionSearch.status.unread')].filter(Boolean).join(' · ');
+                            return (
+                                <Pressable
+                                    key={`${bot.scope}:${bot.botId}`}
+                                    testID={`sidebar-bot-preview-${bot.botId}`}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={label}
+                                    accessibilityState={{ selected: hasActiveThread, busy: isBusy }}
+                                    aria-current={hasActiveThread}
+                                    aria-busy={isBusy}
+                                    ref={Platform.OS === 'web' ? node => {
+                                        // React Native Web filters the title prop on Pressable.
+                                        (node as unknown as HTMLElement | null)?.setAttribute('title', label);
+                                    } : undefined}
+                                    onPress={() => { void handleBotRowPress(bot, 'preview'); }}
+                                    style={({ pressed, hovered, focused }: ButtonState) => [
+                                        styles.previewButton,
+                                        (pressed || hovered || focused) && styles.pressed,
+                                    ]}
+                                >
+                                    <View style={[styles.previewRing, hasActiveThread && styles.previewSelected]}>
+                                        <StewardBotAvatar avatar={bot.mascot ?? bot.avatar} size={20} />
+                                    </View>
+                                    {pendingCount || hasUnread || isBusy ? (
+                                        <View style={[styles.previewDot, {
+                                            backgroundColor: pendingCount || hasUnread
+                                                ? theme.colors.activityBadge.notificationBackground
+                                                : theme.colors.accent,
+                                        }]} />
+                                    ) : null}
+                                </Pressable>
+                            );
+                        })}
+                    </ScrollView>
+                )}
             </View>
 
-            <View style={styles.list}>
-                {displayBots.map(bot => {
-                    const threads = collectSessionsForBot(sessions, machineId, bot);
-                    const hasActiveThread = Boolean(activeSessionIdFromPath && threads.some(item => item.id === activeSessionIdFromPath));
+            {sectionExpanded && <View style={styles.list}>
+                {rows.map(({ bot, threads, hasActiveThread, pendingCount, isBusy, statusText }) => {
                     const expanded = expandedBotIds[bot.botId] ?? hasActiveThread;
-
-                    let pendingCount = 0;
-                    let runningCount = 0;
-                    let anyThinking = false;
-                    for (const thread of threads) {
-                        const stats = collectBotMatters(thread, sessions);
-                        pendingCount += stats.pendingCount;
-                        runningCount += stats.runningCount;
-                        if (thread.thinking) anyThinking = true;
-                    }
-                    const isBusy = anyThinking || runningCount > 0 || launchingBotId === bot.botId;
-
-                    let statusText = t('stewardBot.statusIdle');
-                    if (launchingBotId === bot.botId) {
-                        statusText = t('stewardBot.launching');
-                    } else if (pendingCount > 0 && runningCount > 0) {
-                        statusText = t('stewardBot.statusRunningAndNeedsYou', { running: runningCount, pending: pendingCount });
-                    } else if (pendingCount > 0) {
-                        statusText = t('stewardBot.statusNeedsYou', { count: pendingCount });
-                    } else if (runningCount > 0) {
-                        statusText = t('stewardBot.statusRunning', { count: runningCount });
-                    }
-
                     const visibleThreads = threads.slice(0, MAX_VISIBLE_THREADS_PER_BOT);
                     if (
                         activeSessionIdFromPath
@@ -421,7 +517,7 @@ export const SidebarBotsSection = React.memo(function SidebarBotsSection({
                         </View>
                     );
                 })}
-            </View>
+            </View>}
             {launchError ? (
                 <Text numberOfLines={2} style={styles.errorText} testID="sidebar-bots-error">
                     {launchError}
@@ -475,6 +571,50 @@ const stylesheet = StyleSheet.create((theme) => ({
         justifyContent: 'space-between',
         paddingHorizontal: 8,
         paddingVertical: 4,
+    },
+    fill: {
+        flex: 1,
+        minWidth: 0,
+    },
+    headerToggle: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        minHeight: PREVIEW_BUTTON_SIZE,
+        paddingHorizontal: 6,
+        marginLeft: -6,
+        marginRight: 4,
+        borderRadius: 6,
+    },
+    previewStrip: {
+        flexGrow: 1,
+        flexShrink: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    previewButton: {
+        width: PREVIEW_BUTTON_SIZE,
+        height: PREVIEW_BUTTON_SIZE,
+        borderRadius: PREVIEW_BUTTON_SIZE / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    previewRing: {
+        borderRadius: 12,
+        borderWidth: 2,
+        borderColor: 'transparent',
+        overflow: 'hidden',
+    },
+    previewSelected: {
+        borderColor: theme.colors.text,
+    },
+    previewDot: {
+        position: 'absolute',
+        top: (PREVIEW_BUTTON_SIZE - 24) / 2,
+        right: (PREVIEW_BUTTON_SIZE - 24) / 2,
+        width: 7,
+        height: 7,
+        borderRadius: 4,
     },
     headerTitle: {
         fontSize: 12,

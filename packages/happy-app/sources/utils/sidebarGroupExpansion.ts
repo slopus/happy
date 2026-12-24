@@ -1,5 +1,5 @@
 export type SidebarGroupExpansion = Record<string, boolean>;
-export type SidebarGroupExpansionScope = 'lists' | 'projects';
+export type SidebarGroupExpansionScope = 'lists' | 'projects' | 'sections';
 
 function expansionKey(scope: SidebarGroupExpansionScope, id: string): string {
     return `${scope}:${id}`;

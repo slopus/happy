@@ -16,6 +16,7 @@ describe('device-local sidebar group expansion persistence', () => {
             sidebarGroupExpansion: {
                 'lists:unassigned': true,
                 'lists:happy': true,
+                'sections:bots': false,
                 'projects:mac--%2Frepo': false,
             },
         });
@@ -23,6 +24,7 @@ describe('device-local sidebar group expansion persistence', () => {
         expect(loadLocalSettings().sidebarGroupExpansion).toEqual({
             'lists:unassigned': true,
             'lists:happy': true,
+            'sections:bots': false,
             'projects:mac--%2Frepo': false,
         });
     });

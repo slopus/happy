@@ -25,6 +25,8 @@ import { resetStewardBotThreadContextCacheForTest } from './useStewardBotThreadC
 
 const mocks = vi.hoisted(() => ({
     pathname: '/',
+    expansion: {} as Record<string, boolean>,
+    unread: new Set<string>(),
     windowWidth: 1280,
     push: vi.fn(),
     replace: vi.fn(),
@@ -105,6 +107,15 @@ vi.mock('@/components/scheduledTasks/SessionAutomationsSection', () => ({
     SessionAutomationsSection: 'SessionAutomationsSection',
 }));
 vi.mock('@/sync/storage', () => ({
+    useUnreadSessionIds: () => mocks.unread,
+    useLocalSetting: () => mocks.expansion,
+    useLocalSettingUpdater: () => {
+        const [, setExpansion] = React.useState(mocks.expansion);
+        return (update: (current: typeof mocks.expansion) => typeof mocks.expansion) => {
+            mocks.expansion = update(mocks.expansion);
+            setExpansion(mocks.expansion);
+        };
+    },
     storage: (selector: any) => selector({ sessions: mocks.sessions }),
     useAllMachines: () => mocks.machines,
 }));
@@ -225,6 +236,8 @@ describe('Steward Bot UI & utilities (M1)', () => {
         (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
         resetStewardBotThreadContextCacheForTest();
         mocks.pathname = '/';
+        mocks.expansion = {};
+        mocks.unread.clear();
         mocks.push.mockReset();
         mocks.replace.mockReset();
         mocks.navigateToSession.mockReset();
@@ -344,6 +357,84 @@ describe('Steward Bot UI & utilities (M1)', () => {
         await act(async () => { await row.props.onPress(); });
         expect(mocks.launchBot).toHaveBeenCalledTimes(1);
         expect(mocks.navigateToSession).toHaveBeenCalledWith('sess-launched-99');
+    });
+
+    it('folds the entire section independently of its thread rows and other sidebar groups', async () => {
+        const current = makeBotSession();
+        const newer = makeBotSession({ id: 'newer', updatedAt: 5000 });
+        mocks.sessions = { [current.id]: current, [newer.id]: newer };
+        mocks.pathname = `/session/${current.id}`;
+        mocks.expansion = { 'projects:abc': false };
+        mocks.listBots.mockResolvedValue({ success: true, bots: [] });
+        await act(async () => { tree = TestRenderer.create(<SidebarBotsSection />); });
+
+        const button = (testID: string) => tree.root.findByProps({ testID });
+        const toggle = () => button('sidebar-bots-toggle');
+        const row = () => button(`sidebar-bot-row-${GLOBAL_STEWARD_BOT_ID}`);
+        expect(toggle().props.accessibilityState.expanded).toBe(true);
+        expect(toggle().props['aria-expanded']).toBe(true);
+        await act(async () => { row().props.onPress(); });
+        expect(row().props.accessibilityState.expanded).toBe(false);
+        await act(async () => { toggle().props.onPress(); });
+        expect(toggle().props.accessibilityState.expanded).toBe(false);
+        expect(mocks.expansion).toEqual({ 'projects:abc': false, 'sections:bots': false });
+        for (const testID of ['sidebar-bots-create', 'sidebar-bots-open-hub', `sidebar-bot-row-${GLOBAL_STEWARD_BOT_ID}`, 'sidebar-bot-thread-newer']) {
+            expect(tree.root.findAllByProps({ testID })).toHaveLength(0);
+        }
+        expect(mocks.navigateToSession).not.toHaveBeenCalled();
+        const face = button(`sidebar-bot-preview-${GLOBAL_STEWARD_BOT_ID}`);
+        expect(face.props.accessibilityState.selected).toBe(true);
+        expect(face.props['aria-current']).toBe(true);
+        expect(toggle().props['aria-expanded']).toBe(false);
+        await act(async () => { face.props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith(current.id);
+        expect(mocks.launchBot).not.toHaveBeenCalled();
+        expect(toggle().props.accessibilityState.expanded).toBe(false);
+
+        await act(async () => { toggle().props.onPress(); });
+        expect(row().props.accessibilityState.expanded).toBe(false);
+        expect(tree.root.findAllByProps({ testID: 'sidebar-bots-preview' })).toHaveLength(0);
+        expect(button('sidebar-bots-create')).toBeTruthy();
+        expect(button('sidebar-bots-open-hub')).toBeTruthy();
+        expect(mocks.expansion).toEqual({ 'projects:abc': false });
+        expect(mocks.listBots).toHaveBeenCalledTimes(1);
+    });
+
+    it('restores a folded section, prioritizes attention and unread threads and opens the chosen Bot', async () => {
+        mocks.expansion = { 'sections:bots': false };
+        const pending = makeBotSession();
+        const unread = makeBotSession({
+            id: 'unread',
+            metadata: {
+                ...pending.metadata!,
+                stewardBot: { ...pending.metadata!.stewardBot!, botId: 'review' },
+                delegationV2: undefined,
+                delegationGovernanceV1: undefined,
+            },
+        });
+        mocks.unread.add(unread.id);
+        mocks.sessions = { [pending.id]: pending, [unread.id]: unread };
+        mocks.listBots.mockResolvedValue({ success: true, bots: [
+            { scope: 'global', botId: 'empty', name: 'Empty' },
+            { scope: 'global', botId: 'review', name: 'Review' },
+            { scope: 'global', botId: GLOBAL_STEWARD_BOT_ID, name: 'Steward' },
+        ] });
+        mocks.launchBot.mockResolvedValue({ success: true, sessionId: 'launched' });
+        await act(async () => { tree = TestRenderer.create(<SidebarBotsSection />); });
+        const strip = tree.root.findByProps({ testID: 'sidebar-bots-preview' });
+        expect(strip.props.horizontal).toBe(true);
+        const faces = strip.findAllByType('Pressable');
+        expect(faces.map((face: any) => face.props.testID)).toEqual([
+            `sidebar-bot-preview-${GLOBAL_STEWARD_BOT_ID}`, 'sidebar-bot-preview-review', 'sidebar-bot-preview-empty',
+        ]);
+        expect(faces[1].props.accessibilityLabel).toContain('sessionSearch.status.unread');
+        await act(async () => { faces[1].props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenCalledWith(unread.id);
+        expect(mocks.launchBot).not.toHaveBeenCalled();
+        await act(async () => { faces[2].props.onPress(); });
+        expect(mocks.launchBot).toHaveBeenCalledWith('machine-1', expect.objectContaining({ botId: 'empty' }));
+        expect(mocks.navigateToSession).toHaveBeenLastCalledWith('launched');
+        expect(mocks.expansion).toEqual({ 'sections:bots': false });
     });
 
     it('requires confirmation, archives the selected Bot thread, and leaves its thread route after deletion', async () => {
@@ -609,6 +700,11 @@ describe('Steward Bot UI & utilities (M1)', () => {
 
         // Folded project bot is visible directly inside Bots section.
         expect(tree.root.findByProps({ testID: `sidebar-bot-row-${foldedProjectBots[0].botId}` })).toBeTruthy();
+        await act(async () => { tree.root.findByProps({ testID: 'sidebar-bots-toggle' }).props.onPress(); });
+        const projectFace = tree.root.findByProps({ testID: `sidebar-bot-preview-${foldedProjectBots[0].botId}` });
+        await act(async () => { projectFace.props.onPress(); });
+        expect(mocks.navigateToSession).toHaveBeenLastCalledWith(projectBotSession.id);
+        expect(mocks.launchBot).toHaveBeenCalledTimes(1);
     });
 
     it('supports Layer 2 project binding, session attachment, and 2-layer memory transparency in StewardBotWorkbench', async () => {
