@@ -325,12 +325,14 @@ actor ClusterServer: AgentTransport {
     /// #release (`-replies`), its newest page: a reply to a message here, to
     /// one far up (beside the page, not in it), to a deleted one, to a
     /// picture, and a picture sent in reply; a person's message forwarded
-    /// from #general, and Happy's, from a private channel, by the reader
-    /// and by another.
+    /// from #general, and Happy's, from a task the reader can open and from
+    /// one they can't.
     private static func releaseNewest(_ channelId: String) -> [MessagingWire.Message] {
         let start: Double = 1_796_413_500_000
         func at(_ seq: Int) -> Double { start + Double(seq) * 60_000 }
-        let happy = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: "a-olga", ownerUserId: "olga"), createdAt: at(1))
+        func happy(_ task: String) -> MessagingWire.Message.ForwardedFrom {
+            .init(authorUserId: "olga", agent: .init(agentId: "a-olga", ownerUserId: "olga"), createdAt: at(1), origin: .task(agentId: task, messageId: "m1"))
+        }
         let notes = MessagingWire.Message.Embed.artifact(id: ClusterServer.notesArtifact, version: nil, title: "Launch notes", artifactKind: "markdown")
         return [
             .init(id: "rel40", channelId: channelId, seq: 40, authorUserId: "olga", text: "Is the build out yet?", createdAt: at(40), version: "preview"),
@@ -340,10 +342,11 @@ actor ClusterServer: AgentTransport {
             .init(id: "rel44", channelId: channelId, seq: 44, authorUserId: "steve", text: "The orange one, please.", createdAt: at(44), version: "preview", replyToId: "rel5"),
             .init(id: "rel45", channelId: channelId, seq: 45, authorUserId: "olga", text: "", attachments: [previewFile("photo")], createdAt: at(45), version: "preview", replyToId: "rel44"),
             .init(id: "rel46", channelId: channelId, seq: 46, authorUserId: "kirill", text: "And the release checklist.", createdAt: at(46), version: "preview",
-                  forwardedFrom: .init(authorUserId: "sam", createdAt: at(1), channelId: "general", messageId: "msgfour")),
+                  forwardedFrom: .init(authorUserId: "sam", createdAt: at(1), channelId: "general", messageId: "msgfour",
+                                       origin: .channel(channelId: "general", messageId: "msgfour"))),
             .init(id: "rel47", channelId: channelId, seq: 47, authorUserId: "olga", text: "**Shipped** last week:\n\n- Calls in channels\n- Read receipts", createdAt: at(47), version: "preview",
-                  embeds: [notes], forwardedFrom: happy),
-            .init(id: "rel48", channelId: channelId, seq: 48, authorUserId: "steve", text: "Next week: **replies** and *forwards*.", createdAt: at(48), version: "preview", forwardedFrom: happy),
+                  embeds: [notes], forwardedFrom: happy("t1-agent")),
+            .init(id: "rel48", channelId: channelId, seq: 48, authorUserId: "steve", text: "Next week: **replies** and *forwards*.", createdAt: at(48), version: "preview", forwardedFrom: happy("private-task")),
             .init(id: "rel49", channelId: channelId, seq: 49, authorUserId: "steve", text: "See you at the demo.", createdAt: at(49), version: "preview",
                   forwardedFrom: .init(authorUserId: "ada", createdAt: at(2))),
         ]

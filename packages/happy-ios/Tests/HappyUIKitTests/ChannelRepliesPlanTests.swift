@@ -149,7 +149,7 @@ final class ChannelRepliesPlanTests: XCTestCase {
     }
 
     func testAHeldPictureLiftsItsWholeMessage() throws {
-        let alone = plan(try XCTUnwrap(items([message("p", seq: 1, files: [photo])])["p"]))
+        let alone = plan(try XCTUnwrap(items([message("p", seq: 1, text: "", files: [photo])])["p"]))
         XCTAssertNil(alone.selection)
         let hold = try XCTUnwrap(alone.hits.first { if case .openMedia = $0.action { true } else { false } })
         let lifted = alone.lifting(held: hold.frame)
@@ -157,7 +157,7 @@ final class ChannelRepliesPlanTests: XCTestCase {
         XCTAssertTrue(lifted.frame.contains(hold.frame))
         let captioned = plan(try XCTUnwrap(items([message("c", seq: 1, text: "look", files: [photo])])["c"]))
         XCTAssertTrue(captioned.lifting(held: hold.frame).hasWords)
-        let picture = try XCTUnwrap(Picture.all(in: [try XCTUnwrap(items([message("p", seq: 1, files: [photo])])["p"])]).first)
+        let picture = try XCTUnwrap(Picture.all(in: [try XCTUnwrap(items([message("p", seq: 1, text: "", files: [photo])])["p"])]).first)
         XCTAssertEqual(picture.itemId, "p")
     }
 
