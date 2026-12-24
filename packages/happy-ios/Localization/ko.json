@@ -4477,6 +4477,7 @@
   "native.messaging.inReplyTo": "${name}에 대한 답장: ${words}",
   "native.messaging.forwardedFrom": "${name}에게서 전달됨",
   "native.messaging.forwardedFromIn": "#${channel}의 ${name}에게서 전달됨",
+  "native.messaging.forwardedFromTask": "작업에서 전달됨",
   "native.messaging.forwardMessage": "메시지 전달",
   "native.messaging.searchChats": "채팅 검색",
   "native.messaging.forwardingFrom": "${name} 님의 메시지 전달",

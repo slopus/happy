@@ -6636,6 +6636,7 @@ extension JapaneseText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "#\(channel) の \(name) からの転送"
     }
+    public var native_messaging_forwardedFromTask: String { "タスクからの転送" }
     public var native_messaging_forwardMessage: String { "メッセージを転送" }
     public var native_messaging_searchChats: String { "チャットを検索" }
     public func native_messaging_forwardingFrom(name: String) -> String {

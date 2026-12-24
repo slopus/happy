@@ -437,6 +437,8 @@ enum ChatRowAction: Equatable, Sendable {
     /// "Forwarded from" over a channel's message: the original, in the
     /// public channel it was in.
     case openForwarded(channelId: String, messageId: String)
+    /// The message a forwarded one was made from, in its task's conversation.
+    case openForwardedTask(agentId: String, messageId: String)
     /// An animated sticker, by its `ChatSticker.id`: it plays once more.
     case playSticker(String)
 

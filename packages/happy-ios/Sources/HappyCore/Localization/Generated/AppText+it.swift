@@ -6636,6 +6636,7 @@ extension ItalianText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Inoltrato da \(name) in #\(channel)"
     }
+    public var native_messaging_forwardedFromTask: String { "Inoltrato da un’attività" }
     public var native_messaging_forwardMessage: String { "Inoltra messaggio" }
     public var native_messaging_searchChats: String { "Cerca chat" }
     public func native_messaging_forwardingFrom(name: String) -> String {

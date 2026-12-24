@@ -51,7 +51,7 @@ extension MessageForward {
         if let quoted, let from = quoted.forwarded {
             if ordinary.isEmpty {
                 original = .init(authorUserId: from.author, agent: from.byAgent ? .init(ownerUserId: from.author, name: from.agentName) : nil,
-                                 channelId: from.channelId, messageId: from.messageId, viaAgent: from.withAI ? .init() : nil)
+                                 channelId: from.channelId, messageId: from.messageId, viaAgent: from.withAI ? .init() : nil, task: from.task)
                 preview.append(quoted)
             } else {
                 let person = name(from.author) ?? L.native_messagingRules_someone

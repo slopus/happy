@@ -6636,6 +6636,7 @@ extension SpanishText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "Reenviado de \(name) en #\(channel)"
     }
+    public var native_messaging_forwardedFromTask: String { "Reenviado desde una tarea" }
     public var native_messaging_forwardMessage: String { "Reenviar mensaje" }
     public var native_messaging_searchChats: String { "Buscar chats" }
     public func native_messaging_forwardingFrom(name: String) -> String {

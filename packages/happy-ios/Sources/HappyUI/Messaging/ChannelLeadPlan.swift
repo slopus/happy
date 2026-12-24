@@ -33,7 +33,8 @@ struct ChannelLead {
         let origin = item.forwarded.map { source in
             let named = source.agentName ?? Strings.Messaging.quoted(people?.name(source.author) ?? Strings.Messaging.someone, byAgent: source.byAgent)
             let name = source.withAI ? Strings.WithAI.name(named) : named
-            let words = Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
+            let words = source.task.map { Strings.Messaging.forwardedFrom(task: $0.name) }
+                ?? Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
             labels.append(words)
             return words
         }
@@ -84,7 +85,7 @@ struct ChannelLead {
     }
 
     /// The quote goes to what it quotes, unless that was deleted; the line
-    /// to the original, where it was in a public channel.
+    /// to the original, where it was in a public channel or an open task.
     func hits(forwarded frame: CGRect?, quote layout: ReplyQuoteLayout?) -> [ChatHit] {
         var hits: [ChatHit] = []
         if let quote, !quote.deleted, let layout {
@@ -92,6 +93,8 @@ struct ChannelLead {
         }
         if let channelId = source?.channelId, let messageId = source?.messageId, let frame {
             hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openForwarded(channelId: channelId, messageId: messageId)))
+        } else if let agentId = source?.task?.agentId, let messageId = source?.task?.messageId, let frame {
+            hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openForwardedTask(agentId: agentId, messageId: messageId)))
         }
         return hits
     }

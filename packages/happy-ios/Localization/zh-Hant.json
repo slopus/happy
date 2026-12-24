@@ -4479,6 +4479,7 @@
   "native.messaging.inReplyTo": "回覆 ${name}：${words}",
   "native.messaging.forwardedFrom": "轉寄自 ${name}",
   "native.messaging.forwardedFromIn": "轉寄自 #${channel} 的 ${name}",
+  "native.messaging.forwardedFromTask": "轉寄自一個任務",
   "native.messaging.forwardMessage": "轉寄訊息",
   "native.messaging.searchChats": "搜尋聊天",
   "native.messaging.forwardingFrom": "轉寄自 ${name}",
