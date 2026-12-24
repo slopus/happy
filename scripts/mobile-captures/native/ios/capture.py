@@ -100,6 +100,8 @@ def main() -> None:
     parser.add_argument('--hinge', help='hinge tool for the iPhone Duo (github.com/artemnovichkov/hinge)')
     parser.add_argument('--status-time', default='9:41', help='status bar time; an ISO date also sets the iPad date')
     parser.add_argument('--hold', type=float, help='seconds each state is held (default 1, Duo 3)')
+    parser.add_argument('--xcodebuild-arg', action='append', default=[], metavar='ARG',
+                        help='one more xcodebuild argument, repeatable (the build farm\'s, such as --xcodebuild-arg=-skipMacroValidation)')
     parser.add_argument('--keep-booted', action='store_true', help='leave the simulator booted afterwards')
     parser.add_argument('--allow-checkout', action='store_true')
     args = parser.parse_args()
@@ -139,6 +141,7 @@ def main() -> None:
         cmd = ['xcodebuild', '-project', 'Happy.xcodeproj', '-scheme', 'HappyChatUI', '-configuration', 'Debug',
                '-destination', f'platform=iOS Simulator,id={args.sim}', '-derivedDataPath', str(derived),
                'CODE_SIGNING_ALLOWED=NO', 'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES', '-parallel-testing-enabled', 'NO',
+               *args.xcodebuild_arg,
                f'-only-testing:{TEST}/{"testHeroVideo" if video else "testStills"}', '-resultBundlePath', str(result), 'test']
         proc = subprocess.Popen(cmd, cwd=ios, env=dict(os.environ, **{f'TEST_RUNNER_{k}': v for k, v in env.items()}),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)

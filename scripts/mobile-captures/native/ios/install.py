@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Install the v8 story fixture into a capture copy of the repository.
 
-    install.py --repo COPY [--shift-to today|none|YYYY-MM-DD] [--wide-chart] [--no-xcodegen] [--allow-checkout]
+    install.py --repo COPY [--shift-to today|none|YYYY-MM-DD] [--wide-chart] [--neutral-services]
+               [--no-xcodegen] [--allow-checkout]
 
 Writes into COPY/packages/happy-ios:
   Harness/StoryHarness.swift            fictional in-memory computer (this folder)
   Harness/StoryData.swift               ../../fixtures/StoryData.swift, times moved to --shift-to;
                                         --wide-chart caps the chart at 300 pt on wide columns
-                                        (the approved Duo inner 05; every other set without it)
+                                        (the approved Duo inner 05; every other set without it);
+                                        --neutral-services names no AI company, product or model
+                                        and no person's photo (the App Store 03 and 05)
   Tests/HappyChatUITests/StoryV8CaptureUITests.swift
 and routes `-screen story` in Harness/ChatHarness.swift to the story harness. Then
 regenerates Happy.xcodeproj with xcodegen (macOS). The harness and test exist only in
@@ -55,6 +58,7 @@ def main() -> None:
     parser.add_argument('--repo', required=True, help='capture copy of the repository (not a Git checkout)')
     parser.add_argument('--shift-to', default='today', help='move fixture times to this day: today, none or YYYY-MM-DD')
     parser.add_argument('--wide-chart', action='store_true', help='phone-sized chart on wide chat columns (Duo inner 05)')
+    parser.add_argument('--neutral-services', action='store_true', help='plans and models without brand names, and no photo of a person')
     parser.add_argument('--no-xcodegen', action='store_true', help='skip regenerating Happy.xcodeproj (Linux checks)')
     parser.add_argument('--allow-checkout', action='store_true', help='install into a Git checkout anyway')
     args = parser.parse_args()
@@ -67,13 +71,13 @@ def main() -> None:
 
     story_fixture.check_roundtrip()
     days = story_fixture.days_until(args.shift_to)
-    story_fixture.write_story(ios / 'Harness/StoryData.swift', days, args.wide_chart)
+    story_fixture.write_story(ios / 'Harness/StoryData.swift', days, args.wide_chart, args.neutral_services)
     shutil.copy(HERE / 'StoryHarness.swift', ios / 'Harness/StoryHarness.swift')
     shutil.copy(HERE / 'StoryV8CaptureUITests.swift', ios / 'Tests/HappyChatUITests/StoryV8CaptureUITests.swift')
     route_story(ios / 'Harness/ChatHarness.swift')
     if not args.no_xcodegen:
         subprocess.run(['xcodegen', 'generate'], cwd=ios, check=True, stdout=subprocess.DEVNULL)
-    print(f'installed v8 story fixture into {ios} (times moved {days} day(s), wide chart {args.wide_chart}; '
+    print(f'installed v8 story fixture into {ios} (times moved {days} day(s), wide chart {args.wide_chart}, neutral services {args.neutral_services}; '
           f'StoryData sha256 {sha256(ios / "Harness/StoryData.swift")[:12]})')
 
 

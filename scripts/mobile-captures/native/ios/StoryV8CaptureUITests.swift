@@ -49,7 +49,8 @@ final class StoryV8CaptureUITests: XCTestCase {
         if model.waitForExistence(timeout: 5) {
             model.tap(); Thread.sleep(forTimeInterval: 2)
             capture("03-new-picker")
-            let heading = app.buttons["picker-heading:codex"]
+            // The second service's accounts: Codex, or the neutral story's Team Plan.
+            let heading = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["picker-heading:codex", "picker-heading:team"])).firstMatch
             if heading.waitForExistence(timeout: 3) { heading.tap(); Thread.sleep(forTimeInterval: 1.5) }
             capture("03-model-accounts")
         }

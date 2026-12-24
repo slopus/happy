@@ -76,6 +76,12 @@ Install options:
   wide. This gives sha `be4edc50…`, which is used only for the approved **Duo inner 05**.
   On that short wide screen the answer, chart, legend and caption then fit one screen.
   Phones are unaffected, and every other set is captured without it.
+- `--neutral-services` (iOS) names no AI company, product or model: the services become
+  Coding, Team, Research and Studio plans with models named for what they do, and the
+  person's photo becomes the bundled abstract placeholder `avatar-placeholder-012`
+  (`../fixtures/photos/neutral.jpg`). `../inputs/iphone` and `../inputs/ipad` 03 and 05 are
+  captured with it. The shared `StoryData.swift` keeps the original names, so Android and
+  the Duo are unchanged.
 
 ## Reference environment
 

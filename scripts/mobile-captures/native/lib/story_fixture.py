@@ -10,6 +10,7 @@ weekday ("resets Thu 9:00 AM").
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 from datetime import date, datetime, timedelta
@@ -113,12 +114,62 @@ def with_wide_chart(text: str) -> str:
     return text.replace(CHART_RULE, WIDE_CHART)
 
 
-def write_story(destination: Path, days: int, wide_chart: bool = False, source: Path = STORY) -> None:
+# `--neutral-services`: the same story without anyone's brand, for store pictures that show
+# the model picker or the composer. Each service becomes a plan by its kind, sent as the
+# server's `group` (the pickers' headings), its models are named for what they are good at,
+# and the person's photo becomes an abstract placeholder.
+NEUTRAL_SERVICES = {
+    'claude': ('coding', 'Coding Plan'),
+    'codex': ('team', 'Team Plan'),
+    'grok': ('research', 'Research Plan'),
+    'antigravity': ('studio', 'Studio Plan'),
+}
+NEUTRAL_MODELS = {
+    'Opus 5.5 1M': 'Deep Work 1M', 'Sonnet 5.5': 'Everyday', 'Haiku 5': 'Quick',
+    'GPT-6.1 Terra': 'Builder', 'GPT-6 Astra': 'Reviewer',
+    'Grok 4.7': 'Long Read', 'Grok Build': 'Summary',
+    'Gemini 3.8 Pro': 'Design', 'Gemini 3.8 Flash': 'Sketch',
+}
+NEUTRAL_PHOTO = FIXTURES / 'photos/neutral.jpg'
+SERVICE_ID = re.compile(r'^(' + '|'.join(NEUTRAL_SERVICES) + r')(?=$|[-/])')
+
+
+def _neutral(value):
+    if isinstance(value, dict):
+        out = {_neutral(k): _neutral(v) for k, v in value.items()}
+        if value.get('type') in NEUTRAL_SERVICES and 'models' in value:
+            ident, name = NEUTRAL_SERVICES[value['type']]
+            out['group'] = {'id': ident, 'name': name, 'kind': 'subscription'}
+        return out
+    if isinstance(value, list):
+        return [_neutral(v) for v in value]
+    if isinstance(value, str):
+        return NEUTRAL_MODELS.get(value) or SERVICE_ID.sub(lambda m: NEUTRAL_SERVICES[m[1]][0], value)
+    return value
+
+
+def with_neutral_services(text: str) -> str:
+    """StoryData.swift with the services, models and the photo replaced; everything else as it was."""
+    def renamed(match: re.Match) -> str:
+        value = _neutral(json.loads(match.group(3)))
+        return match.group(1) + json.dumps(value, separators=(',', ':'), ensure_ascii=False) + match.group(4)
+    text = BLOCK.sub(renamed, text)
+    photo = base64.b64encode(NEUTRAL_PHOTO.read_bytes()).decode()
+    text, count = re.subn(r'(static let kirillPhoto = ")[^"]+(")', lambda m: m[1] + photo + m[2], text)
+    if count != 1:
+        raise SystemExit('StoryData kirillPhoto changed; update with_neutral_services in story_fixture.py')
+    return text
+
+
+def write_story(destination: Path, days: int, wide_chart: bool = False, neutral: bool = False,
+                source: Path = STORY) -> None:
     """StoryData.swift moved by `days`; byte-identical to the source when days is 0 and
-    wide_chart is off."""
+    wide_chart and neutral are off."""
     text = source.read_text()
     if wide_chart:
         text = with_wide_chart(text)
+    if neutral:
+        text = with_neutral_services(text)
     if days:
         def moved(match: re.Match) -> str:
             value = shift(json.loads(match.group(3)), days)
