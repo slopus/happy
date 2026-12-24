@@ -210,7 +210,7 @@ class RepliesLayoutTest {
     @Test
     fun aForwardFromATaskNamesAndOpensItUnlessItIsPrivate() {
         val opened = mutableListOf<Any?>()
-        rule.setHappyContent { ChannelScreen(RepliesFixtures.fromTasks, me, people, everything.copy(onOpenForwarded = { opened += it.place })) }
+        rule.setHappyContent { ChannelScreen(RepliesFixtures.fromTasks, me, people, ChannelScreenActions(onOpenForwarded = { opened += it.place })) }
         inMessage("m21", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Fix the login")
         inMessage("m22", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from a task")
         inMessage("m22", MessageEmbedTags.FORWARDED).assertHasNoClickAction()
