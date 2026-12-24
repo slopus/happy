@@ -41,6 +41,7 @@ const mock = vi.hoisted(() => ({
     bulkDeleteSessions: vi.fn(),
     sessionUpdateMetadata: vi.fn(),
     removeProjectSessionFromCache: vi.fn(),
+    projectSessionMatchesTask: vi.fn((..._args: any[]) => true),
     stewardPanelMounts: 0,
     stewardPanelUnmounts: 0,
 }));
@@ -142,7 +143,7 @@ vi.mock('@/sync/projectGoals', () => ({
     projectFeatureFiles: (_m: string, fp: string) => ({ root: fp, scope: fp, machineId: 'm1', readOnly: true }),
     projectGoalRequest: vi.fn().mockResolvedValue({ success: true, entries: [] }),
     projectScopeFiles: (_m: string, fp: string) => ({ root: fp, scope: fp, machineId: 'm1' }),
-    projectSessionMatchesTask: () => true,
+    projectSessionMatchesTask: (...args: any[]) => mock.projectSessionMatchesTask(...args),
     projectTaskExecutionAttempted: () => false,
     markProjectTaskExecutionAttempt: vi.fn(),
     clearUndispatchedProjectTaskAttempt: vi.fn(),
@@ -437,6 +438,7 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         mock.sessionUpdateMetadata = vi.fn().mockResolvedValue({ version: 2, metadata: {} });
         mock.readProjectCache = vi.fn((..._args: any[]) => null);
         mock.openReference = vi.fn().mockResolvedValue(undefined);
+        mock.projectSessionMatchesTask = vi.fn((..._args: any[]) => true);
         renderer = null;
     });
 
@@ -1239,7 +1241,13 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
         expect(mock.stewardPanelUnmounts).toBe(0);
     });
 
-    it('renders slimmed active parent-child sessions, de-noised empty tasks, compact trash footer, and relocated settings/retrospective/canvas controls', async () => {
+    it('omits top active-sessions section while preserving nested project child sessions, de-noised empty tasks, compact trash footer, and relocated settings/retrospective/canvas controls', async () => {
+        mock.projectSessionMatchesTask.mockImplementation((metadata: any, machineId: string, featurePath: string, taskId: string, directory: string) => {
+            if (!metadata || metadata.machineId !== machineId) return false;
+            if (metadata.goalBoard) return metadata.goalBoard.taskId === taskId && metadata.goalBoard.featurePath === featurePath;
+            const normalize = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+            return typeof metadata.path === 'string' && normalize(metadata.path) === normalize(directory);
+        });
         const now = Date.now();
         mock.sessions = {
             'sess-1': {
@@ -1300,6 +1308,41 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
                 },
                 agentState: {},
             },
+            'indie-attn': {
+                id: 'indie-attn',
+                active: true,
+                thinking: false,
+                updatedAt: now - 500,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/Users/jacky/scratch',
+                    flavor: 'codex',
+                    summary: { text: '独立待处理会话' },
+                },
+                agentState: {
+                    requests: {
+                        'req-1': { tool: 'bash', arguments: {}, createdAt: now - 400 },
+                    },
+                },
+            },
+            'child-goal-1': {
+                id: 'child-goal-1',
+                active: true,
+                thinking: false,
+                updatedAt: now - 100,
+                seq: 2,
+                metadata: {
+                    machineId: 'm1',
+                    path: '/p2',
+                    flavor: 'codex',
+                    parentSessionId: 'sess-1',
+                    linkedChildSession: true,
+                    goalBoard: { featurePath: '/p2' },
+                    summary: { text: '子目标关联子会话' },
+                },
+                agentState: {},
+            },
         };
 
         const onNavigate = vi.fn();
@@ -1334,37 +1377,101 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             return matches[0];
         };
 
-        // 1) Top active parent-child section displays both Goal session (with expanded running child) and independent session.
-        expect(findHostAll('tree-active-sessions-section')).toHaveLength(1);
-        expect(findHostAll('tree-active-session-sess-1')).toHaveLength(1);
-        expect(findHostAll('tree-active-child-session:child-worker-1')).toHaveLength(1);
-        expect(findHostAll('tree-active-session-indie-run')).toHaveLength(1);
+        // 1) Top active parent-child section and independent sessions are omitted; filter chips show clean labels without independent-session counts.
+        expect(findHostAll('tree-active-sessions-section')).toHaveLength(0);
+        expect(findHostAll('tree-active-include-indie')).toHaveLength(0);
+        expect(findHostAll('tree-active-session-sess-1')).toHaveLength(0);
+        expect(findHostAll('tree-active-session-indie-run')).toHaveLength(0);
+        expect(findHost('tree-filter-all').props.accessibilityLabel).not.toMatch(/\d/);
+        expect(findHost('tree-filter-running').props.accessibilityLabel).not.toMatch(/\d/);
+        expect(findHost('tree-filter-attention').props.accessibilityLabel).not.toMatch(/\d/);
 
-        // Clicking Goal-bound active parent navigates inside workspace; clicking external child or independent session calls onOpenSession.
-        act(() => findHost('tree-active-session-sess-1').props.onPress());
+        // Inline child sessions nested under a Goal project task session still render, toggle, and open cleanly.
+        act(() => findHost('tree-task-toggle-t1').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-sess-1')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-goal-1')).toHaveLength(1);
+        act(() => findHost('tree-session-sess-1').props.onPress());
         expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
             project: '/p1',
             feature: '/p1',
             task: 't1',
             conversation: 'sess-1',
         }));
-        act(() => findHost('tree-active-child-session:child-worker-1').props.onPress());
+        act(() => findHost('tree-session-child-session:child-worker-1').props.onPress());
         expect(onOpenSession).toHaveBeenCalledWith('child-worker-1');
-        act(() => findHost('tree-active-session-indie-run').props.onPress());
-        expect(onOpenSession).toHaveBeenCalledWith('indie-run');
+        // Clicking a Goal-scoped nested child navigates directly inside the workspace.
+        act(() => findHost('tree-session-child-session:child-goal-1').props.onPress());
+        expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
+            project: '/p2',
+            feature: '/p2',
+            conversation: 'child-goal-1',
+        }));
+        // Collapsing and re-expanding parent chevron toggles child rows cleanly.
+        act(() => findHost('tree-session-children-toggle-sess-1').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(0);
+        act(() => findHost('tree-session-children-toggle-sess-1').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(1);
 
-        // Toggling parent chevron collapses its child rows cleanly; toggling Goal-only hides independent session.
-        act(() => findHost('tree-active-parent-toggle-sess-1').props.onPress());
-        expect(findHostAll('tree-active-child-session:child-worker-1')).toHaveLength(0);
-        act(() => findHost('tree-active-include-indie').props.onPress());
-        expect(findHostAll('tree-active-session-indie-run')).toHaveLength(0);
+        // Searching by a nested child's title keeps the parent task & session visible and auto-expands the child branch even if previously collapsed.
+        act(() => findHost('tree-session-children-toggle-sess-1').props.onPress({ stopPropagation() {} }));
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(0);
+        act(() => findHost('tree-search-input').props.onChangeText('Codex 审查子会话'));
+        expect(findHostAll('tree-session-sess-1')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(1);
+        act(() => findHost('tree-search-input').props.onChangeText(''));
 
-        // 2) De-noised project tree: zero "暂无会话" spam text anywhere in the sidebar.
+        // Filtering to attention with zero matching projects (even when an independent attention session exists) shows emptyFilter instead of a blank list.
+        act(() => findHost('tree-filter-attention').props.onPress());
+        await act(async () => {});
+        const emptyFilterTexts = renderer.root
+            .findByProps({ testID: 'project-active-tree-sidebar' })
+            .findAllByType('Text')
+            .map((n: any) => String(n.props.children ?? ''));
+        expect(emptyFilterTexts.join(' ')).toContain('工作台 3');
+        expect(emptyFilterTexts.join(' ')).toContain('没有匹配当前筛选的项目、任务或会话');
+        expect(emptyFilterTexts.join(' ')).not.toContain('独立待处理会话');
+
+        // When a nested child inside a Goal project enters attention while its parent is idle, filtering to attention surfaces both parent and child.
+        mock.sessions = {
+            ...mock.sessions,
+            'sess-1': { ...mock.sessions['sess-1'], active: false, thinking: false },
+            'child-worker-1': {
+                ...mock.sessions['child-worker-1'],
+                active: true,
+                thinking: false,
+                agentState: { requests: { 'req-child': { tool: 'bash', arguments: {}, createdAt: now } } },
+            },
+        };
+        renderWorkspace({
+            selectedTaskId: undefined,
+            selectedConversationId: undefined,
+            onNavigate,
+            onOpenSession,
+            machines: [
+                { id: 'm1', label: 'Mac Mini', online: true },
+                { id: 'm2', label: 'Workstation', online: false },
+            ],
+            onSelectMachine,
+            onSelectAgent,
+            onOpenRetrospective,
+            canvasAvailable: true,
+            onOpenCanvas,
+        });
+        await act(async () => {});
+        expect(findHostAll('tree-session-sess-1')).toHaveLength(1);
+        expect(findHostAll('tree-session-child-session:child-worker-1')).toHaveLength(1);
+        act(() => findHost('tree-filter-all').props.onPress());
+
+        // 2) De-noised project tree: zero "暂无会话" spam text and zero independent session titles anywhere in the sidebar.
         const sidebarTexts = renderer.root
             .findByProps({ testID: 'project-active-tree-sidebar' })
             .findAllByType('Text')
             .map((n: any) => String(n.props.children ?? ''));
         expect(sidebarTexts.join(' ')).not.toContain('暂无会话');
+        expect(sidebarTexts.join(' ')).not.toContain('活跃与父子会话');
+        expect(sidebarTexts.join(' ')).not.toContain('普通独立运行会话');
+        expect(sidebarTexts.join(' ')).not.toContain('独立待处理会话');
 
         // 3) Compact trash footer button is icon-only (zero "回收站" text competing with "全部项目库").
         const trashTexts = findHost('tree-open-trash-footer')

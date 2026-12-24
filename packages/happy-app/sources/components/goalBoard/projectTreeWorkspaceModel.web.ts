@@ -291,11 +291,6 @@ export function treeWorkspaceCopy() {
             taskStatusBlocked: '受阻',
             workspaceBrand: '工作台',
             activeCountSuffix: (n: number) => `${n} 活跃`,
-            activeSessionsTitle: '活跃与父子会话',
-            activeProjectsTitle: '活跃项目',
-            includeIndependent: '含独立会话',
-            goalOnly: '仅 Goal 项目',
-            independentSession: '独立会话',
             childSessionsCount: (n: number) => `${n} 子会话`,
             workspaceSettings: '工作区环境',
             defaultEngineSection: '默认引擎',
@@ -303,7 +298,6 @@ export function treeWorkspaceCopy() {
             refreshWorkspace: '刷新工作区',
             switchMachine: '切换执行机',
             machineOfflineSuffix: '离线',
-            emptyActiveSessions: '暂无执行中或待处理会话',
             retrospective: '复盘整理',
             projectCanvas: '项目画布',
         };
@@ -457,11 +451,6 @@ export function treeWorkspaceCopy() {
         taskStatusBlocked: 'Blocked',
         workspaceBrand: 'Workspace',
         activeCountSuffix: (n: number) => `${n} active`,
-        activeSessionsTitle: 'Active & Child Sessions',
-        activeProjectsTitle: 'Active Projects',
-        includeIndependent: 'All sessions',
-        goalOnly: 'Goal only',
-        independentSession: 'Independent',
         childSessionsCount: (n: number) => `${n} child${n === 1 ? '' : 'ren'}`,
         workspaceSettings: 'Workspace settings',
         defaultEngineSection: 'Default engine',
@@ -469,7 +458,6 @@ export function treeWorkspaceCopy() {
         refreshWorkspace: 'Refresh workspace',
         switchMachine: 'Switch machine',
         machineOfflineSuffix: 'offline',
-        emptyActiveSessions: 'No running or pending sessions',
         retrospective: 'Retrospective',
         projectCanvas: 'Canvas',
     };
@@ -814,15 +802,25 @@ export function buildGlobalTreeSessions(
 export function computeFeatureLiveCounts(
     globalSessions: TreeSessionRow[],
     taskSessionsMap: Record<string, TreeSessionRow[]>,
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
 ): FeatureLiveCounts {
     let running = 0;
     let attention = 0;
     let totalSessions = 0;
     const all = [...globalSessions, ...Object.values(taskSessionsMap).flat()];
+    const seenIds = new Set<string>(all.map(s => s.sessionId));
     for (const s of all) {
         totalSessions++;
         if (s.status === 'running') running++;
         else if (s.status === 'attention' || s.status === 'failed') attention++;
+        if (childrenByParent) {
+            for (const child of childrenByParent[s.sessionId] ?? []) {
+                if (child.sessionId && seenIds.has(child.sessionId)) continue;
+                if (child.sessionId) seenIds.add(child.sessionId);
+                if (child.status === 'running') running++;
+                else if (child.status === 'attention' || child.status === 'failed') attention++;
+            }
+        }
     }
     return { running, attention, totalSessions };
 }
@@ -833,21 +831,56 @@ export function sessionMatchesStatusFilter(status: TreeSessionStatus, filter: Wo
     return status === 'attention' || status === 'failed';
 }
 
+export function childMatchesQuery(child: ActiveChildSessionRow, query: string): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return child.title.toLowerCase().includes(q)
+        || (child.roleName ?? '').toLowerCase().includes(q);
+}
+
+export function sessionRowMatchesFilter(
+    session: TreeSessionRow,
+    filter: WorkspaceStatusFilter,
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
+): boolean {
+    if (sessionMatchesStatusFilter(session.status, filter)) return true;
+    const children = childrenByParent?.[session.sessionId];
+    return !!children && children.some(child => sessionMatchesStatusFilter(child.status, filter));
+}
+
+export function sessionRowMatchesQuery(
+    session: TreeSessionRow,
+    query: string,
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
+): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    if (session.displayTitle.toLowerCase().includes(q)) return true;
+    const children = childrenByParent?.[session.sessionId];
+    return !!children && children.some(child => childMatchesQuery(child, q));
+}
+
 export function taskMatchesFilter(
     task: GoalTask,
     sessions: TreeSessionRow[],
     query: string,
     filter: WorkspaceStatusFilter,
     parentMatchedQuery: boolean,
+    childrenByParent?: Record<string, ActiveChildSessionRow[]>,
 ): boolean {
     const q = query.trim().toLowerCase();
     const textMatch = !q || parentMatchedQuery
         || `${task.code ?? ''} ${task.title} ${task.goal}`.toLowerCase().includes(q)
-        || sessions.some(s => s.displayTitle.toLowerCase().includes(q));
+        || sessions.some(s => sessionRowMatchesQuery(s, q, childrenByParent));
     if (!textMatch) return false;
     if (filter === 'all') return true;
-    if (filter === 'running') return task.status === 'running' || sessions.some(s => s.status === 'running');
-    return task.status === 'blocked' || task.status === 'review' || sessions.some(s => s.status === 'attention' || s.status === 'failed');
+    if (filter === 'running') {
+        return task.status === 'running'
+            || sessions.some(s => sessionRowMatchesFilter(s, 'running', childrenByParent));
+    }
+    return task.status === 'blocked'
+        || task.status === 'review'
+        || sessions.some(s => sessionRowMatchesFilter(s, 'attention', childrenByParent));
 }
 
 /**
@@ -1133,7 +1166,7 @@ function buildUniqueEngineeringMap(projects: GoalProject[]): Map<string, GoalPro
     return unique;
 }
 
-export function buildActiveSessionForest(input: {
+type SessionChildrenInput = {
     liveSessions: Record<string, Session>;
     unread: ReadonlySet<string>;
     connected: boolean;
@@ -1141,10 +1174,9 @@ export function buildActiveSessionForest(input: {
     projects: GoalProject[];
     boards?: Record<string, { snapshot: { tasks: GoalTask[] } }>;
     availableScopePaths?: ReadonlySet<string>;
-    includeIndependent?: boolean;
-    filter?: WorkspaceStatusFilter;
-    query?: string;
-}): ActiveSessionForestResult {
+};
+
+function buildSessionChildrenGraph(input: SessionChildrenInput) {
     const {
         liveSessions,
         unread,
@@ -1153,9 +1185,6 @@ export function buildActiveSessionForest(input: {
         projects,
         boards,
         availableScopePaths,
-        includeIndependent = true,
-        filter = 'all',
-        query = '',
     } = input;
 
     const eligibleById = new Map<string, Session>();
@@ -1303,6 +1332,41 @@ export function buildActiveSessionForest(input: {
         const list = collectChildrenFlat(parentId);
         if (list.length > 0) childrenByParent[parentId] = list;
     }
+
+    return {
+        eligibleById,
+        uniqueEngMap,
+        statusById,
+        ownedChildSessionIds,
+        childrenByParent,
+    };
+}
+
+export function buildChildrenByParent(input: SessionChildrenInput): Record<string, ActiveChildSessionRow[]> {
+    return buildSessionChildrenGraph(input).childrenByParent;
+}
+
+export function buildActiveSessionForest(input: SessionChildrenInput & {
+    includeIndependent?: boolean;
+    filter?: WorkspaceStatusFilter;
+    query?: string;
+}): ActiveSessionForestResult {
+    const {
+        projects,
+        boards,
+        availableScopePaths,
+        includeIndependent = true,
+        filter = 'all',
+        query = '',
+    } = input;
+
+    const {
+        eligibleById,
+        uniqueEngMap,
+        statusById,
+        ownedChildSessionIds,
+        childrenByParent,
+    } = buildSessionChildrenGraph(input);
 
     const allActiveRoots: ActiveParentSessionRow[] = [];
     for (const session of eligibleById.values()) {

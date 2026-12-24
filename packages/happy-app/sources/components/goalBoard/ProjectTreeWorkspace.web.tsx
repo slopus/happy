@@ -111,7 +111,7 @@ import {
 } from './ProjectTreeManageDialogs.web';
 import { taskHistoryKey, useActiveWorkspaceBoards } from './useActiveWorkspaceBoards.web';
 import {
-    buildActiveSessionForest,
+    buildChildrenByParent,
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
     globalChatLocation,
@@ -499,7 +499,6 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
 
     const [treeQuery, setTreeQuery] = React.useState('');
     const [treeFilter, setTreeFilter] = React.useState<WorkspaceStatusFilter>('all');
-    const [includeIndependent, setIncludeIndependent] = React.useState(true);
     const [expandedProjects, setExpandedProjects] = React.useState<Record<string, boolean>>({});
     const [expandedFeatures, setExpandedFeatures] = React.useState<Record<string, boolean>>({});
     const [expandedTasks, setExpandedTasks] = React.useState<Record<string, boolean>>({});
@@ -2406,8 +2405,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
         return set;
     }, [allFeatures]);
 
-    const activeForest = React.useMemo(
-        () => buildActiveSessionForest({
+    const childrenByParent = React.useMemo(
+        () => buildChildrenByParent({
             liveSessions,
             unread: unreadSessions,
             connected,
@@ -2415,11 +2414,8 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             projects,
             boards: activeBoards.boards,
             availableScopePaths,
-            includeIndependent,
-            filter: treeFilter,
-            query: treeQuery,
         }),
-        [liveSessions, unreadSessions, connected, machineId, projects, activeBoards.boards, availableScopePaths, includeIndependent, treeFilter, treeQuery, deletionRevision],
+        [liveSessions, unreadSessions, connected, machineId, projects, activeBoards.boards, availableScopePaths, deletionRevision],
     );
 
     const handleSelectActiveSession = React.useCallback(
@@ -2613,9 +2609,7 @@ export function ProjectTreeWorkspace(props: ProjectTreeWorkspaceProps) {
             onOpenLibrary={handleOpenLibrary}
             onOpenTrash={handleOpenTrash}
             onCollapse={handleCollapseLeft}
-            activeForest={activeForest}
-            includeIndependent={includeIndependent}
-            onToggleIncludeIndependent={() => setIncludeIndependent(prev => !prev)}
+            childrenByParent={childrenByParent}
             onSelectActiveSession={handleSelectActiveSession}
             onOpenWorkspaceSettings={hasWorkspaceSettings ? handleOpenWorkspaceSettings : undefined}
             workspaceSettingsOpen={activeMenu?.key === 'workspace-settings'}

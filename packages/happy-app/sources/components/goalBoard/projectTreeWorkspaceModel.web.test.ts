@@ -61,6 +61,7 @@ vi.mock('@/sync/projectConversationLifecycle', () => ({
 
 import {
     buildActiveSessionForest,
+    buildChildrenByParent,
     buildGlobalTreeSessions,
     buildTaskTreeSessions,
     classifySessionStatus,
@@ -72,6 +73,8 @@ import {
     workspaceChatScopes,
     resolveCenterSplitLayout,
     sessionMatchesStatusFilter,
+    sessionRowMatchesFilter,
+    sessionRowMatchesQuery,
     stripLeadingTaskCode,
     taskMatchesFilter,
     treeWorkspaceCopy,
@@ -845,5 +848,109 @@ describe('projectTreeWorkspaceModel', () => {
         const d0 = forest.items.find(i => i.sessionId === 'd0');
         expect(d0).toBeDefined();
         expect(d0?.children.some(c => c.sessionId === 'd4' && c.status === 'running')).toBe(true);
+    });
+
+    it('factors nested childrenByParent into live counts, status filtering, and query search without double counting', () => {
+        const now = Date.now();
+        const childrenByParent = buildChildrenByParent({
+            liveSessions: {
+                'parent-idle': {
+                    id: 'parent-idle',
+                    active: false,
+                    thinking: false,
+                    updatedAt: now - 5000,
+                    seq: 2,
+                    metadata: {
+                        machineId: 'm1',
+                        path: '/projects/a/tasks/01',
+                        summary: { text: '主会话' },
+                        delegationV2: {
+                            tasks: [
+                                {
+                                    id: 'dt-attn',
+                                    parentSessionId: 'parent-idle',
+                                    childSessionId: 'child-attn',
+                                    title: '权限等待子会话',
+                                    roleName: 'Code Reviewer',
+                                    status: 'waiting-for-input',
+                                    agent: 'codex',
+                                    updatedAt: now - 100,
+                                },
+                            ],
+                        },
+                    },
+                } as any,
+                'child-attn': {
+                    id: 'child-attn',
+                    active: true,
+                    thinking: false,
+                    updatedAt: now - 100,
+                    seq: 2,
+                    metadata: {
+                        machineId: 'm1',
+                        path: '/repos/worktree',
+                        parentSessionId: 'parent-idle',
+                        linkedChildSession: true,
+                        summary: { text: '权限等待子会话' },
+                    },
+                    agentState: {
+                        requests: { r1: { tool: 'bash', arguments: {}, createdAt: now - 100 } },
+                    },
+                } as any,
+            },
+            unread: new Set(),
+            connected: true,
+            machineId: 'm1',
+            projects: [],
+        });
+
+        const parentRow = {
+            sessionId: 'parent-idle',
+            title: '主会话',
+            displayTitle: '主会话',
+            directory: '/projects/a/tasks/01',
+            updatedAt: now - 5000,
+            executed: true,
+            status: 'idle' as const,
+        };
+        const duplicatedChildRow = {
+            sessionId: 'child-attn',
+            title: '权限等待子会话',
+            displayTitle: '权限等待子会话',
+            directory: '/projects/a/tasks/01',
+            updatedAt: now - 100,
+            executed: true,
+            status: 'attention' as const,
+        };
+        const task: GoalTask = {
+            id: 't1',
+            code: '01',
+            title: 'Parent Task',
+            status: 'pending',
+            goal: 'Check nested child matching',
+            indexPath: '/projects/a/tasks/01/index.md',
+            dependencies: [],
+            expectedDeliverables: [],
+            artifacts: [],
+            execution: { state: 'never' },
+        };
+
+        expect(computeFeatureLiveCounts([], { t1: [parentRow] }, childrenByParent)).toEqual({
+            running: 0,
+            attention: 1,
+            totalSessions: 1,
+        });
+        // A child also listed directly in the same scope must not be double-counted.
+        expect(computeFeatureLiveCounts([], { t1: [parentRow, duplicatedChildRow] }, childrenByParent)).toEqual({
+            running: 0,
+            attention: 1,
+            totalSessions: 2,
+        });
+        expect(sessionRowMatchesFilter(parentRow, 'attention', childrenByParent)).toBe(true);
+        expect(sessionRowMatchesFilter(parentRow, 'running', childrenByParent)).toBe(false);
+        expect(sessionRowMatchesQuery(parentRow, '权限等待', childrenByParent)).toBe(true);
+        expect(sessionRowMatchesQuery(parentRow, 'code reviewer', childrenByParent)).toBe(true);
+        expect(taskMatchesFilter(task, [parentRow], '权限等待', 'attention', false, childrenByParent)).toBe(true);
+        expect(taskMatchesFilter(task, [parentRow], '权限等待', 'running', false, childrenByParent)).toBe(false);
     });
 });
