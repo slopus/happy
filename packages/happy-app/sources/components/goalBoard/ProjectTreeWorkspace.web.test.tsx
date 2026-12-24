@@ -2410,6 +2410,16 @@ describe('ProjectTreeWorkspace (PC Web V2.1)', () => {
             renderer.root.findByProps({ testID: 'tree-search-input' }).props.onChangeText('Alpha Engine');
         });
         expect(renderer.root.findAll((n: any) => n.type === 'Pressable' && n.props.testID === 'tree-session-sess-alpha-1')).toHaveLength(1);
+        // Flat session status and timestamp must stay single-line non-shrinking while only contextLabel shrinks with ellipsis.
+        const statusNode = renderer.root.findByProps({ testID: 'tree-session-status-sess-alpha-1' });
+        const contextNode = renderer.root.findByProps({ testID: 'tree-session-context-sess-alpha-1' });
+        const timeNode = renderer.root.findByProps({ testID: 'tree-session-time-sess-alpha-1' });
+        expect(statusNode.props.numberOfLines).toBe(1);
+        expect(statusNode.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexShrink: 0, whiteSpace: 'nowrap' })]));
+        expect(contextNode.props.numberOfLines).toBe(1);
+        expect(contextNode.props.style).toEqual(expect.objectContaining({ flexShrink: 1, minWidth: 0 }));
+        expect(timeNode.props.numberOfLines).toBe(1);
+        expect(timeNode.props.style).toEqual(expect.objectContaining({ flexShrink: 0, whiteSpace: 'nowrap' }));
 
         // 6) Real appThemes opacity contract: light (caramelLight) and non-default dark (ginghamDark) resolve valid rgba tints.
         const { appThemes } = await import('@/themePacks');

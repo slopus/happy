@@ -550,11 +550,19 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                         <View style={styles.sessionMetaRow}>
                             <View style={styles.statusInline}>
                                 <StatusDot status={sess.status} size={6} />
-                                <Text style={[styles.sessionStatusText, { color: statusTextColor(sess.status) }]}>
+                                <Text
+                                    numberOfLines={1}
+                                    testID={`tree-session-status-${sess.sessionId}`}
+                                    style={[styles.sessionStatusText, { color: statusTextColor(sess.status) }]}
+                                >
                                     {sessionStatusText(sess.status, copy)}
                                 </Text>
                                 {!!contextLabel && (
-                                    <Text numberOfLines={1} style={styles.sessionContextTag}>
+                                    <Text
+                                        numberOfLines={1}
+                                        testID={`tree-session-context-${sess.sessionId}`}
+                                        style={styles.sessionContextTag}
+                                    >
                                         · {contextLabel}
                                     </Text>
                                 )}
@@ -564,7 +572,13 @@ export const ProjectActiveTreeSidebar = React.memo(function ProjectActiveTreeSid
                                     </Text>
                                 )}
                             </View>
-                            <Text style={styles.sessionTime}>{formatLastSeen(sess.updatedAt, sess.status === 'running')}</Text>
+                            <Text
+                                numberOfLines={1}
+                                testID={`tree-session-time-${sess.sessionId}`}
+                                style={styles.sessionTime}
+                            >
+                                {formatLastSeen(sess.updatedAt, sess.status === 'running')}
+                            </Text>
                         </View>
                     </InteractivePressable>
                     {!props.readOnly && (
@@ -1550,8 +1564,10 @@ const styles = StyleSheet.create(theme => ({
         ...Typography.default('semiBold'),
     },
     mutedCount: {
+        flexShrink: 0,
         fontSize: 11,
         color: theme.colors.textSecondary,
+        ...({ whiteSpace: 'nowrap' } as any),
         ...Typography.mono(),
     },
     childrenIndent: {
@@ -1583,8 +1599,10 @@ const styles = StyleSheet.create(theme => ({
         borderRadius: 6,
     },
     taskCode: {
+        flexShrink: 0,
         fontSize: 10,
         color: theme.colors.textSecondary,
+        ...({ whiteSpace: 'nowrap' } as any),
         ...Typography.mono(),
     },
     taskTitle: {
@@ -1659,14 +1677,18 @@ const styles = StyleSheet.create(theme => ({
         ...Typography.default(),
     },
     sessionStatusText: {
+        flexShrink: 0,
         fontSize: 10.5,
         lineHeight: 14,
+        ...({ whiteSpace: 'nowrap' } as any),
         ...Typography.default(),
     },
     sessionTime: {
+        flexShrink: 0,
         fontSize: 10.5,
         lineHeight: 14,
         color: theme.colors.textSecondary,
+        ...({ whiteSpace: 'nowrap' } as any),
         ...Typography.default(),
     },
     emptySessionHint: {
@@ -1768,10 +1790,11 @@ const styles = StyleSheet.create(theme => ({
         gap: 2,
     },
     childCountLink: {
+        flexShrink: 0,
         fontSize: 10.5,
         lineHeight: 14,
         color: theme.colors.textLink,
-        flexShrink: 1,
+        ...({ whiteSpace: 'nowrap' } as any),
         ...Typography.default('semiBold'),
     },
     childBranch: {
