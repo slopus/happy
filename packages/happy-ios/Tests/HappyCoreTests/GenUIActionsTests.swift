@@ -31,7 +31,7 @@ final class GenUIActionsTests: XCTestCase {
     func testEveryHostEnablesWhatTheConformanceCasesSay() throws {
         let (document, cases) = try conformance()
         let drawn = actions(try XCTUnwrap(document.tree()))
-        XCTAssertEqual(cases.count, 17)
+        XCTAssertEqual(cases.count, 18)
         XCTAssertEqual(drawn.count, cases.count, "nothing is dropped")
         for item in cases {
             let element = try XCTUnwrap(item["element"]?.stringValue)
