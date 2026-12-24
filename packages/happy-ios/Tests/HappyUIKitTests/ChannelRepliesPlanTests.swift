@@ -120,7 +120,7 @@ final class ChannelRepliesPlanTests: XCTestCase {
         mine.agents = ["task": .init(label: "Fix the login", agentId: "task"), "bot": .init(label: "Scout", agentId: "bot")]
         mine.agentsRead = ["shut": .private, "sub": .ready(title: "Read the logs")]
         mine.channels = ["pub": "general"]
-        mine.chats = ["secret": .init(name: "founders", isDM: false), "dm": .init(name: "Olga", isDM: true), "group": .init(name: "Olga, Kirill", isDM: true)]
+        mine.chats = ["secret": .init(name: "founders", isDM: false), "dm": .init(name: "Olga Petrova", isDM: true), "group": .init(name: "Olga, Kirill", isDM: true)]
         func shown(_ origin: MessagingWire.Message.ForwardedOrigin, agent: Bool = false, name: String? = nil) throws -> (line: String?, opens: ChatRowAction?) {
             let from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: agent ? .init(agentId: nil, ownerUserId: "olga", name: name) : nil, createdAt: 1, origin: origin)
             XCTAssertEqual(try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: JSONEncoder().encode(from)), from)
@@ -134,18 +134,18 @@ final class ChannelRepliesPlanTests: XCTestCase {
         }
         check(try shown(.task(agentId: "task", messageId: "m"), agent: true), "Forwarded from Fix the login", .init(conversation: .agent("task"), messageId: "m"))
         check(try shown(.task(agentId: "sub", messageId: "m"), agent: true), "Forwarded from Read the logs", .init(conversation: .agent("sub"), messageId: "m"))
-        check(try shown(.task(agentId: "task", messageId: "m")), "Forwarded from Olga · Fix the login", .init(conversation: .agent("task"), messageId: "m"))
+        check(try shown(.task(agentId: "task", messageId: "m")), "Forwarded from Olga Petrova · Fix the login", .init(conversation: .agent("task"), messageId: "m"))
         check(try shown(.task(agentId: "shut", messageId: "m"), agent: true), "Forwarded from a task", nil)
-        check(try shown(.task(agentId: "shut", messageId: "m")), "Forwarded from Olga", nil)
+        check(try shown(.task(agentId: "shut", messageId: "m")), "Forwarded from Olga Petrova", nil)
         check(try shown(.task(agentId: "unread", messageId: "m"), agent: true), "Forwarded from a task", nil)
         check(try shown(.agent(agentId: "bot", messageId: "m"), agent: true, name: "Scout"), "Forwarded from Scout", .init(conversation: .agent("bot"), messageId: "m"))
         check(try shown(.agent(agentId: "shut", messageId: "m"), agent: true, name: "Watcher"), "Forwarded from Watcher", nil)
-        check(try shown(.agent(agentId: "shut", messageId: "m"), agent: true), "Forwarded from Happy (for Olga)", nil)
-        check(try shown(.channel(channelId: "pub", messageId: "m")), "Forwarded from Olga in #general", .init(conversation: .channel("pub"), messageId: "m"))
-        check(try shown(.channel(channelId: "secret", messageId: "m")), "Forwarded from Olga in #founders", .init(conversation: .channel("secret"), messageId: "m"))
-        check(try shown(.channel(channelId: "other", messageId: "m")), "Forwarded from Olga", nil)
-        check(try shown(.channel(channelId: "dm", messageId: "m")), "Forwarded from Olga", .init(conversation: .channel("dm"), messageId: "m"))
-        check(try shown(.channel(channelId: "group", messageId: "m")), "Forwarded from Olga · Olga, Kirill", .init(conversation: .channel("group"), messageId: "m"))
+        check(try shown(.agent(agentId: "shut", messageId: "m"), agent: true), "Forwarded from Happy (for Olga Petrova)", nil)
+        check(try shown(.channel(channelId: "pub", messageId: "m")), "Forwarded from Olga Petrova in #general", .init(conversation: .channel("pub"), messageId: "m"))
+        check(try shown(.channel(channelId: "secret", messageId: "m")), "Forwarded from Olga Petrova in #founders", .init(conversation: .channel("secret"), messageId: "m"))
+        check(try shown(.channel(channelId: "other", messageId: "m")), "Forwarded from Olga Petrova", nil)
+        check(try shown(.channel(channelId: "dm", messageId: "m")), "Forwarded from Olga Petrova", .init(conversation: .channel("dm"), messageId: "m"))
+        check(try shown(.channel(channelId: "group", messageId: "m")), "Forwarded from Olga Petrova · Olga, Kirill", .init(conversation: .channel("group"), messageId: "m"))
     }
 
     func testAHeldPictureLiftsItsWholeMessage() throws {
