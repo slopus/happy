@@ -111,7 +111,7 @@ class PluginScreensTest {
             assertTrue(person, tops[first - 1] < heading && heading < tops[first])
         }
         // What it is leads, then who connected it and to where, others' own included.
-        for (text in listOf("Grafana", "Analytics · Connected by Kai Moreno (you)", "mcp.grafana.com", "Connected by Ada Lindqvist", "Issues", "Sentry", "mcp.sentry.dev", "Figma", "Work", "Off")) {
+        for (text in listOf("Grafana", "Connected by Kai Moreno (you)", "Analytics · mcp.grafana.com", "Connected by Ada Lindqvist", "Issues · mcp.linear.app", "Sentry", "mcp.sentry.dev", "Figma", "Work · mcp.figma.com", "Off")) {
             rule.onNodeWithText(text, useUnmergedTree = true).assertExists()
         }
         rule.onAllNodesWithTag(PluginsTags.BANNER, useUnmergedTree = true).assertCountEquals(0)

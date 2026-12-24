@@ -293,7 +293,8 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             let name = installation.integrationName
             let label = installation.label == name ? nil : installation.label
             let to = installation.connectedTo.joined(separator: ", ")
-            let detail = [[label, by].compactMap { $0 }.joined(separator: " · "), !to.isEmpty ? to : installation.status == .active ? "" : Text.notConnectedYet]
+            let place = !to.isEmpty ? to : installation.status == .active ? nil : Text.notConnectedYet
+            let detail = [by ?? "", [label, place].compactMap { $0 }.joined(separator: " · ")]
             let status = installation.status
             return Item(id: installation.id, picture: picture, name: name, detail: detail.filter { !$0.isEmpty }.joined(separator: "\n"),
                         status: installation.enabled ? Text.status(installation) : Text.off,

@@ -65,8 +65,8 @@ final class HostedPluginInstallationsTests: XCTestCase {
         try await until("named") { page.shownInstallations.contains { $0.heading == "Kai Moreno (you)" } }
         XCTAssertEqual(page.shownInstallations.map(\.heading), ["Whole team", "Kai Moreno (you)", "Ada Lindqvist", "Zoe Haddad"])
         XCTAssertEqual(page.shownInstallations.map(\.names), [["Grafana", "Peec AI MCP"], ["Linear", "Remote MCP"], ["Sentry", "Figma"], ["Remote MCP"]])
-        XCTAssertEqual(page.shownInstallations.first?.details, ["Analytics · Connected by Kai Moreno (you)\nmcp.grafana.com", "Connected by Ada Lindqvist\nmcp.peec.ai"])
-        XCTAssertEqual(page.shownInstallations.dropFirst().map(\.details), [["Issues\nmcp.linear.app", "Not connected yet"], ["mcp.sentry.dev", "Work\nmcp.figma.com"], ["Not connected yet"]])
+        XCTAssertEqual(page.shownInstallations.first?.details, ["Connected by Kai Moreno (you)\nAnalytics · mcp.grafana.com", "Connected by Ada Lindqvist\nmcp.peec.ai"])
+        XCTAssertEqual(page.shownInstallations.dropFirst().map(\.details), [["Issues · mcp.linear.app", "Not connected yet"], ["mcp.sentry.dev", "Work · mcp.figma.com"], ["Not connected yet"]])
         XCTAssertEqual(page.shownAction, .install, "several: the button installs another")
         shoot(window, "2-page-light")
         window.overrideUserInterfaceStyle = .dark

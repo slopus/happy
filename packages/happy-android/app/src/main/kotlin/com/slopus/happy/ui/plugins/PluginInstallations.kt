@@ -141,11 +141,9 @@ private fun GroupHeading(text: String, face: (@Composable () -> Unit)? = null) {
 private fun InstallationRow(plugin: Plugin, installation: PluginInstallation, by: String?, last: Boolean, onClick: (() -> Unit)?) {
     val colors = HappyTheme.colors
     val name = installation.integrationName
-    val details = listOfNotNull(
-        listOfNotNull(installation.label.takeIf { it != name }, by).joinToString(" · ").takeIf { it.isNotEmpty() },
-        installation.connectedTo.joinToString(", ").takeIf { it.isNotEmpty() }
-            ?: if (installation.status == InstallationStatus.Active) null else stringResource(R.string.plugins_not_connected_yet),
-    )
+    val place = installation.connectedTo.joinToString(", ").takeIf { it.isNotEmpty() }
+        ?: if (installation.status == InstallationStatus.Active) null else stringResource(R.string.plugins_not_connected_yet)
+    val details = listOfNotNull(by, listOfNotNull(installation.label.takeIf { it != name }, place).joinToString(" · ").takeIf { it.isNotEmpty() })
     Row(
         Modifier
             .fillMaxWidth()
