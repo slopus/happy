@@ -17,7 +17,7 @@
     <string name="plugins_status_unavailable">Nicht verfügbar</string>
     <string name="plugins_version">Version %1$s</string>
     <string name="plugins_install">Installieren</string>
-    <string name="plugins_install_again">Erneut installieren</string>
+    <string name="plugins_install_again">Weiteres installieren</string>
     <string name="plugins_tools">Tools</string>
     <string name="plugins_set_up">Einrichten</string>
     <string name="plugins_continue_with">Weiter mit %1$s</string>
@@ -54,7 +54,6 @@
     <string name="plugins_what_agents_can_do">Was Agenten tun können</string>
     <string name="plugins_about">Info</string>
     <string name="plugins_information">Informationen</string>
-    <string name="plugins_installations">Installationen</string>
     <string name="plugins_fact_actions">Aktionen</string>
     <string name="plugins_fact_pricing">Preise</string>
     <string name="plugins_pricing_free">Kostenlos</string>
@@ -79,7 +78,6 @@
     <string name="plugins_banner_title">Noch ein Schritt.</string>
     <string name="plugins_banner_body">Verbinde ein Konto, damit Agenten %1$s nutzen können.</string>
     <string name="plugins_setup_title">%1$s einrichten</string>
-    <string name="plugins_setup_intro">Für das ganze Team. Du kannst das jederzeit ändern.</string>
     <string name="plugins_step_method">Art der Anmeldung</string>
     <string name="plugins_step_connect">Verbinden</string>
     <string name="plugins_step_fields">Details eingeben</string>
@@ -102,8 +100,29 @@
         <item quantity="one">in %1$d Gruppe</item>
         <item quantity="other">in %1$d Gruppen</item>
     </plurals>
-    <string name="plugins_discover_empty">Du hast alle Plugins installiert.</string>
     <string name="plugins_groups_on">Aktive Gruppen: %1$d von %2$d</string>
     <string name="plugins_copy_sign_in_link">Anmeldelink kopieren</string>
     <string name="plugins_copy_sign_in_link_hint">Der Link öffnet sich in jedem Browser auf jedem Gerät. Er funktioniert einmal und läuft nach wenigen Minuten ab. Teile ihn nicht: Wer sich anmeldet, verbindet hier sein eigenes Konto.</string>
+    <string name="plugins_people">Personen</string>
+    <string name="plugins_some_member">Ein Teammitglied</string>
+    <string name="plugins_connected_to">Verbunden mit: %1$s</string>
+    <string name="plugins_off">Aus</string>
+    <string name="plugins_private">Privat</string>
+    <string name="plugins_not_connected_yet">Noch nicht verbunden</string>
+    <string name="plugins_who_for">Für wen es ist</string>
+    <string name="plugins_just_for_me">Nur für mich</string>
+    <string name="plugins_just_for_me_summary">Nur deine Agenten nutzen es, mit deinem eigenen Konto. Nur du richtest es ein. Wer Plugins verwaltet, sieht, dass du es hast, nicht womit es verbunden ist.</string>
+    <string name="plugins_for_the_team">Für das Team</string>
+    <string name="plugins_for_the_team_summary">Die Agenten aller Mitglieder nutzen es und handeln mit dem Konto, mit dem du dich anmeldest. Es wird einmal für alle eingerichtet.</string>
+    <string name="plugins_note_team">Für das ganze Team oder nur für dich.</string>
+    <string name="plugins_note_private">Nur für dich oder für das ganze Team.</string>
+    <string name="plugins_note_private_only">Nur für dich. Nur deine Agenten nutzen es.</string>
+    <string name="plugins_installed_for_you">Nur für dich installiert. Nur deine Agenten nutzen es.</string>
+    <string name="plugins_connect_to_turn_on">Verbinde ein Konto, um es einzuschalten.</string>
+    <string name="plugins_setup_mine">Nur für dich: Nur deine Agenten nutzen es und handeln mit dem Konto, mit dem du dich anmeldest.</string>
+    <string name="plugins_setup_team">Für das ganze Team: Die Agenten aller Mitglieder handeln mit dem Konto, mit dem du dich anmeldest.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="one">%1$d installiert</item>
+        <item quantity="other">%1$d installiert</item>
+    </plurals>
 </resources>

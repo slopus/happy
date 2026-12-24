@@ -4456,7 +4456,7 @@ extension JapaneseText {
         "バージョン \(version)"
     }
     public var native_plugins_install: String { "インストール" }
-    public var native_plugins_installAgain: String { "再インストール" }
+    public var native_plugins_installAgain: String { "もう1つインストール" }
     public var native_plugins_signOut: String { "サインアウト" }
     public var native_plugins_remove: String { "外す" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension JapaneseText {
     public var native_plugins_view: String { "表示" }
     public var native_plugins_noResults: String { "検索に一致するプラグインはありません。" }
     public var native_plugins_nothingInstalledYet: String { "インストール済みのものはまだありません。" }
-    public var native_plugins_everythingInstalled: String { "すべてのプラグインをインストール済みです。" }
     public var native_plugins_nothingFromTeam: String { "チームはまだプラグインを作成していません。" }
     public var native_plugins_preview: String { "プレビュー" }
     public var native_plugins_whatAgentsCanDo: String { "エージェントにできること" }
@@ -4495,6 +4494,29 @@ extension JapaneseText {
     public var native_plugins_justYou: String { "自分のみ" }
     public var native_plugins_versionLabel: String { "バージョン" }
     public var native_plugins_more: String { "その他" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 件インストール済み")
+    }
+    public var native_plugins_people: String { "メンバー個人" }
+    public var native_plugins_someMember: String { "チームメンバー" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "接続先：\(name)"
+    }
+    public var native_plugins_off: String { "オフ" }
+    public var native_plugins_private: String { "非公開" }
+    public var native_plugins_notConnectedYet: String { "未接続" }
+    public var native_plugins_whoFor: String { "対象" }
+    public var native_plugins_justForMe: String { "自分専用" }
+    public var native_plugins_justForMeSummary: String { "自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には、持っていることだけが見え、接続先は見えません。" }
+    public var native_plugins_forTheTeam: String { "チーム向け" }
+    public var native_plugins_forTheTeamSummary: String { "全メンバーのエージェントが、あなたがサインインしたアカウントとして使います。全員分を一度だけ設定します。" }
+    public var native_plugins_noteTeam: String { "チーム全体、または自分だけで使えます。" }
+    public var native_plugins_notePrivate: String { "自分だけ、またはチーム全体で使えます。" }
+    public var native_plugins_notePrivateOnly: String { "自分専用です。使うのは自分のエージェントだけです。" }
+    public var native_plugins_installedForYou: String { "自分専用としてインストール済み。使うのは自分のエージェントだけです。" }
+    public var native_plugins_connectToTurnOnShort: String { "アカウントを接続するとオンにできます。" }
+    public var native_plugins_setUpMine: String { "自分専用：自分のエージェントだけが、サインインしたアカウントとして使います。" }
+    public var native_plugins_setUpTeam: String { "チーム全体向け：全メンバーのエージェントが、あなたがサインインしたアカウントとして動作します。" }
     public var native_plugins_who: String { "あなた用です。参加しているすべてのサーバーで使えます。" }
     public var native_plugins_who_2: String { "チーム全体用です。" }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension JapaneseText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "\(name) を設定"
     }
-    public var native_plugins_setUpSubtitle: String { "チーム全体用です。いつでも変更できます。" }
     public var native_plugins_howItSignsIn: String { "サインイン方法" }
     public var native_plugins_connectStep: String { "接続" }
     public var native_plugins_pasteStep: String { "認証情報を貼り付け" }

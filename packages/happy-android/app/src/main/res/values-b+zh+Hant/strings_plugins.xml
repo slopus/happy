@@ -17,7 +17,7 @@
     <string name="plugins_status_unavailable">無法使用</string>
     <string name="plugins_version">版本 %1$s</string>
     <string name="plugins_install">安裝</string>
-    <string name="plugins_install_again">再次安裝</string>
+    <string name="plugins_install_again">再安裝一個</string>
     <string name="plugins_tools">工具</string>
     <string name="plugins_set_up">設定</string>
     <string name="plugins_continue_with">使用%1$s繼續</string>
@@ -54,7 +54,6 @@
     <string name="plugins_what_agents_can_do">代理能做什麼</string>
     <string name="plugins_about">簡介</string>
     <string name="plugins_information">資訊</string>
-    <string name="plugins_installations">安裝</string>
     <string name="plugins_fact_actions">操作</string>
     <string name="plugins_fact_pricing">價格</string>
     <string name="plugins_pricing_free">免費</string>
@@ -79,7 +78,6 @@
     <string name="plugins_banner_title">只差一步。</string>
     <string name="plugins_banner_body">連接一個帳號，代理即可使用 %1$s。</string>
     <string name="plugins_setup_title">設定 %1$s</string>
-    <string name="plugins_setup_intro">適用於整個團隊，可隨時變更。</string>
     <string name="plugins_step_method">登入方式</string>
     <string name="plugins_step_connect">連接</string>
     <string name="plugins_step_fields">填寫資訊</string>
@@ -100,8 +98,28 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d 組</item>
     </plurals>
-    <string name="plugins_discover_empty">您已安裝所有外掛程式。</string>
     <string name="plugins_groups_on">已開啟 %1$d / %2$d 組</string>
     <string name="plugins_copy_sign_in_link">複製登入連結</string>
     <string name="plugins_copy_sign_in_link_hint">連結可在任何裝置的任何瀏覽器中開啟，只能使用一次，幾分鐘後過期。請勿分享：誰登入，就會把誰的帳號連接到這裡。</string>
+    <string name="plugins_people">個人</string>
+    <string name="plugins_some_member">一位團隊成員</string>
+    <string name="plugins_connected_to">已連線到：%1$s</string>
+    <string name="plugins_off">關</string>
+    <string name="plugins_private">私人</string>
+    <string name="plugins_not_connected_yet">尚未連線</string>
+    <string name="plugins_who_for">適用對象</string>
+    <string name="plugins_just_for_me">僅供我使用</string>
+    <string name="plugins_just_for_me_summary">只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到你安裝了它，但看不到它連接到什麼。</string>
+    <string name="plugins_for_the_team">供團隊使用</string>
+    <string name="plugins_for_the_team_summary">每位成員的代理程式都會以你登入的帳號使用它。只需為所有人設定一次。</string>
+    <string name="plugins_note_team">供整個團隊使用，或僅供你使用。</string>
+    <string name="plugins_note_private">僅供你使用，或供整個團隊使用。</string>
+    <string name="plugins_note_private_only">僅供你使用。只有你的代理程式會使用它。</string>
+    <string name="plugins_installed_for_you">僅為你安裝。只有你的代理程式會使用它。</string>
+    <string name="plugins_connect_to_turn_on">連線帳號後即可開啟。</string>
+    <string name="plugins_setup_mine">僅供你使用：只有你的代理程式會以你登入的帳號使用它。</string>
+    <string name="plugins_setup_team">供整個團隊使用：每位成員的代理程式都會以你登入的帳號行事。</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="other">已安裝 %1$d 個</item>
+    </plurals>
 </resources>

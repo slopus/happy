@@ -4456,7 +4456,7 @@ extension KoreanText {
         "버전 \(version)"
     }
     public var native_plugins_install: String { "설치" }
-    public var native_plugins_installAgain: String { "다시 설치" }
+    public var native_plugins_installAgain: String { "하나 더 설치" }
     public var native_plugins_signOut: String { "로그아웃" }
     public var native_plugins_remove: String { "제거" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension KoreanText {
     public var native_plugins_view: String { "보기" }
     public var native_plugins_noResults: String { "검색과 일치하는 플러그인이 없습니다." }
     public var native_plugins_nothingInstalledYet: String { "아직 설치된 항목이 없습니다." }
-    public var native_plugins_everythingInstalled: String { "모든 플러그인을 설치했습니다." }
     public var native_plugins_nothingFromTeam: String { "팀에서 만든 플러그인이 아직 없습니다." }
     public var native_plugins_preview: String { "미리 보기" }
     public var native_plugins_whatAgentsCanDo: String { "에이전트가 할 수 있는 일" }
@@ -4495,6 +4494,29 @@ extension KoreanText {
     public var native_plugins_justYou: String { "나만" }
     public var native_plugins_versionLabel: String { "버전" }
     public var native_plugins_more: String { "더 보기" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.korean(count, other: "\(TextNumber.format(count, "ko"))개 설치됨")
+    }
+    public var native_plugins_people: String { "개인" }
+    public var native_plugins_someMember: String { "팀 멤버" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "연결된 서비스: \(name)"
+    }
+    public var native_plugins_off: String { "꺼짐" }
+    public var native_plugins_private: String { "비공개" }
+    public var native_plugins_notConnectedYet: String { "아직 연결 안 됨" }
+    public var native_plugins_whoFor: String { "사용 대상" }
+    public var native_plugins_justForMe: String { "나만 사용" }
+    public var native_plugins_justForMeSummary: String { "내 계정으로 내 에이전트만 사용해요. 나만 설정할 수 있어요. 플러그인 관리자는 내가 설치한 사실만 볼 수 있고, 무엇에 연결됐는지는 볼 수 없어요." }
+    public var native_plugins_forTheTeam: String { "팀용" }
+    public var native_plugins_forTheTeamSummary: String { "모든 멤버의 에이전트가 내가 로그인한 계정으로 사용해요. 모두를 위해 한 번만 설정하면 돼요." }
+    public var native_plugins_noteTeam: String { "팀 전체 또는 나만 사용하도록 설치할 수 있어요." }
+    public var native_plugins_notePrivate: String { "나만 또는 팀 전체가 사용하도록 설치할 수 있어요." }
+    public var native_plugins_notePrivateOnly: String { "나만 사용해요. 내 에이전트만 사용할 수 있어요." }
+    public var native_plugins_installedForYou: String { "나만 사용하도록 설치됨. 내 에이전트만 사용해요." }
+    public var native_plugins_connectToTurnOnShort: String { "켜려면 계정을 연결하세요." }
+    public var native_plugins_setUpMine: String { "나만 사용해요. 내 에이전트만 내가 로그인한 계정으로 작동해요." }
+    public var native_plugins_setUpTeam: String { "팀 전체용이에요. 모든 멤버의 에이전트가 내가 로그인한 계정으로 작동해요." }
     public var native_plugins_who: String { "내가 속한 모든 서버에서 나만 사용합니다." }
     public var native_plugins_who_2: String { "팀 전체가 사용합니다." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension KoreanText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "\(name) 설정"
     }
-    public var native_plugins_setUpSubtitle: String { "팀 전체에 적용됩니다. 언제든지 변경할 수 있습니다." }
     public var native_plugins_howItSignsIn: String { "로그인 방식" }
     public var native_plugins_connectStep: String { "연결" }
     public var native_plugins_pasteStep: String { "자격 증명 붙여넣기" }

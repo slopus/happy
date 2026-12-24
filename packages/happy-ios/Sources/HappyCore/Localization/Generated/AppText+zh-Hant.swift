@@ -4456,7 +4456,7 @@ extension TraditionalChineseText {
         "版本 \(version)"
     }
     public var native_plugins_install: String { "安裝" }
-    public var native_plugins_installAgain: String { "重新安裝" }
+    public var native_plugins_installAgain: String { "再安裝一個" }
     public var native_plugins_signOut: String { "登出" }
     public var native_plugins_remove: String { "移除" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension TraditionalChineseText {
     public var native_plugins_view: String { "檢視" }
     public var native_plugins_noResults: String { "沒有符合搜尋條件的外掛程式。" }
     public var native_plugins_nothingInstalledYet: String { "尚未安裝任何項目。" }
-    public var native_plugins_everythingInstalled: String { "你已安裝所有外掛程式。" }
     public var native_plugins_nothingFromTeam: String { "你的團隊尚未製作外掛程式。" }
     public var native_plugins_preview: String { "預覽" }
     public var native_plugins_whatAgentsCanDo: String { "代理可以做什麼" }
@@ -4495,6 +4494,29 @@ extension TraditionalChineseText {
     public var native_plugins_justYou: String { "僅限你" }
     public var native_plugins_versionLabel: String { "版本" }
     public var native_plugins_more: String { "更多" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.chinese(count, other: "已安裝 \(TextNumber.format(count, "zh-Hant")) 個")
+    }
+    public var native_plugins_people: String { "個人" }
+    public var native_plugins_someMember: String { "一位團隊成員" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "已連線到：\(name)"
+    }
+    public var native_plugins_off: String { "關" }
+    public var native_plugins_private: String { "私人" }
+    public var native_plugins_notConnectedYet: String { "尚未連線" }
+    public var native_plugins_whoFor: String { "適用對象" }
+    public var native_plugins_justForMe: String { "僅供我使用" }
+    public var native_plugins_justForMeSummary: String { "只有你的代理程式會使用它，並使用你自己的帳號。只有你能設定它。管理外掛的人看得到你安裝了它，但看不到它連接到什麼。" }
+    public var native_plugins_forTheTeam: String { "供團隊使用" }
+    public var native_plugins_forTheTeamSummary: String { "每位成員的代理程式都會以你登入的帳號使用它。只需為所有人設定一次。" }
+    public var native_plugins_noteTeam: String { "供整個團隊使用，或僅供你使用。" }
+    public var native_plugins_notePrivate: String { "僅供你使用，或供整個團隊使用。" }
+    public var native_plugins_notePrivateOnly: String { "僅供你使用。只有你的代理程式會使用它。" }
+    public var native_plugins_installedForYou: String { "僅為你安裝。只有你的代理程式會使用它。" }
+    public var native_plugins_connectToTurnOnShort: String { "連線帳號後即可開啟。" }
+    public var native_plugins_setUpMine: String { "僅供你使用：只有你的代理程式會以你登入的帳號使用它。" }
+    public var native_plugins_setUpTeam: String { "供整個團隊使用：每位成員的代理程式都會以你登入的帳號行事。" }
     public var native_plugins_who: String { "供你在所在的每台伺服器上使用。" }
     public var native_plugins_who_2: String { "供整個團隊使用。" }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension TraditionalChineseText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "設定 \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "供整個團隊使用。你隨時可以變更。" }
     public var native_plugins_howItSignsIn: String { "登入方式" }
     public var native_plugins_connectStep: String { "連接" }
     public var native_plugins_pasteStep: String { "貼上你的憑證" }

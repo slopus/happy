@@ -17,7 +17,7 @@
     <string name="plugins_status_unavailable">利用不可</string>
     <string name="plugins_version">バージョン %1$s</string>
     <string name="plugins_install">インストール</string>
-    <string name="plugins_install_again">もう一度インストール</string>
+    <string name="plugins_install_again">もう1つインストール</string>
     <string name="plugins_tools">ツール</string>
     <string name="plugins_set_up">設定</string>
     <string name="plugins_continue_with">%1$sで続ける</string>
@@ -54,7 +54,6 @@
     <string name="plugins_what_agents_can_do">エージェントができること</string>
     <string name="plugins_about">概要</string>
     <string name="plugins_information">情報</string>
-    <string name="plugins_installations">インストール</string>
     <string name="plugins_fact_actions">アクション</string>
     <string name="plugins_fact_pricing">料金</string>
     <string name="plugins_pricing_free">無料</string>
@@ -79,7 +78,6 @@
     <string name="plugins_banner_title">あと1ステップです。</string>
     <string name="plugins_banner_body">エージェントが%1$sを使えるよう、アカウントを接続してください。</string>
     <string name="plugins_setup_title">%1$sを設定</string>
-    <string name="plugins_setup_intro">チーム全体に適用されます。いつでも変更できます。</string>
     <string name="plugins_step_method">サインイン方法</string>
     <string name="plugins_step_connect">接続</string>
     <string name="plugins_step_fields">詳細を入力</string>
@@ -100,8 +98,28 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d グループ</item>
     </plurals>
-    <string name="plugins_discover_empty">すべてのプラグインをインストール済みです。</string>
     <string name="plugins_groups_on">%1$d / %2$d グループがオン</string>
     <string name="plugins_copy_sign_in_link">サインインリンクをコピー</string>
     <string name="plugins_copy_sign_in_link_hint">リンクはどのデバイスのどのブラウザでも開けます。使えるのは1回だけで、数分で期限が切れます。共有しないでください。サインインした人のアカウントがここに接続されます。</string>
+    <string name="plugins_people">メンバー個人</string>
+    <string name="plugins_some_member">チームメンバー</string>
+    <string name="plugins_connected_to">接続先：%1$s</string>
+    <string name="plugins_off">オフ</string>
+    <string name="plugins_private">非公開</string>
+    <string name="plugins_not_connected_yet">未接続</string>
+    <string name="plugins_who_for">対象</string>
+    <string name="plugins_just_for_me">自分専用</string>
+    <string name="plugins_just_for_me_summary">自分のアカウントで、自分のエージェントだけが使います。設定できるのは自分だけです。プラグインの管理者には、持っていることだけが見え、接続先は見えません。</string>
+    <string name="plugins_for_the_team">チーム向け</string>
+    <string name="plugins_for_the_team_summary">全メンバーのエージェントが、あなたがサインインしたアカウントとして使います。全員分を一度だけ設定します。</string>
+    <string name="plugins_note_team">チーム全体、または自分だけで使えます。</string>
+    <string name="plugins_note_private">自分だけ、またはチーム全体で使えます。</string>
+    <string name="plugins_note_private_only">自分専用です。使うのは自分のエージェントだけです。</string>
+    <string name="plugins_installed_for_you">自分専用としてインストール済み。使うのは自分のエージェントだけです。</string>
+    <string name="plugins_connect_to_turn_on">アカウントを接続するとオンにできます。</string>
+    <string name="plugins_setup_mine">自分専用：自分のエージェントだけが、サインインしたアカウントとして使います。</string>
+    <string name="plugins_setup_team">チーム全体向け：全メンバーのエージェントが、あなたがサインインしたアカウントとして動作します。</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="other">%1$d 件インストール済み</item>
+    </plurals>
 </resources>

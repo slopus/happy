@@ -22,8 +22,8 @@ enum GenUIActionRunner {
             UIPasteboard.general.string = text
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             UIAccessibility.post(notification: .announcement, argument: Strings.Common.copied)
-        case .plugin(let id):
-            PluginScreens.open(pluginId: id, session: session, from: controller)
+        case .plugin(let id, let installationId):
+            PluginScreens.open(pluginId: id, session: session, from: controller, installationId: installationId)
         case .billing:
             BillingViewController.open(session: session, from: controller)
         case .message, .secret, .clusterSecret, .handbookApply, .tool, .submit, .unsupported:
@@ -62,12 +62,13 @@ enum GenUIActionRunner {
 
     /// Opens a `plugin` element's page; the tap sends nothing. Where its
     /// version keeps results (`GenUIHost.submitsPlugins`), the page watches
-    /// for an active installation of the plugin, already there or made while
+    /// for an active installation of the plugin (the one it names, if it
+    /// names one), already there or made while
     /// it shows, and then submits the element once, drawn at once
     /// (`GenUIActionTracker`) and settled by the answer.
-    static func openPlugin(_ pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView,
+    static func openPlugin(_ pluginId: String, installationId: String? = nil, key: String, card: GenUICard, in block: GenUIBlockView,
                            session: Session, origin: String?, from controller: UIViewController) {
-        let page = PluginScreens.open(pluginId: pluginId, session: session, from: controller)
+        let page = PluginScreens.open(pluginId: pluginId, session: session, from: controller, installationId: installationId)
         guard block.runs?.host.submitsPlugins == true,
               let tracker = GenUIActionTracker.make(session: session, block: block, key: key, origin: origin) else { return }
         let answers = block.interaction.answers
@@ -76,7 +77,7 @@ enum GenUIActionRunner {
         page.onCatalog = { catalog in
             // Unsettled (its tries ran out) it goes again under the same IDs; refused, only a new tap tries again.
             guard !tracker.isSubmitting, !tracker.refused, answers.unsettled.contains(key) || answers.state(key) != .done,
-                  catalog.isSetUp(pluginId) else { return }
+                  catalog.isSetUp(pluginId, installationId: installationId) else { return }
             tracker.isSubmitting = true
             let title = catalog.name(of: pluginId)
             Task { @MainActor in

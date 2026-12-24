@@ -276,7 +276,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 // The artifact itself, not one file of it a link opened.
                 onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
                 genUiSecrets = GenUiSecretApi(session.client),
-                onOpenPlugin = if (plugins) ({ id, submit -> nav.openPlugin(route.connectionId, id, submit) }) else null,
+                onOpenPlugin = if (plugins) ({ plugin, submit -> nav.openPlugin(route.connectionId, plugin.id, submit, plugin.installationId) }) else null,
                 onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                 genUiActions = GenUiActionApi(session.client, session.conversations),
                 more = if (route.path != null) null else ({ start, end ->

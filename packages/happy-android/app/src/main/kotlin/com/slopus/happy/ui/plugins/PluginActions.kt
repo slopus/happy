@@ -194,11 +194,11 @@ fun PluginInstallationScreen(
                     modifier = Modifier.testTag(PluginActionTags.HEADER),
                 )
             }
-            val manage = snapshot.canManage && installation.available
+            val manage = snapshot.mayChange(installation) && installation.available
             if (manage && plugin != null && plugin.authMethods.isNotEmpty()) {
                 ItemGroup(
                     title = stringResource(R.string.plugins_set_up),
-                    footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else null,
+                    footer = if (signingIn) stringResource(R.string.plugins_signed_in_browser) else setupWords(installation),
                 ) {
                     // A sign-in that continues a form shows once that form asks for it.
                     val shown = plugin.authMethods.filter { it.continues == null || it.id == next?.methodId }

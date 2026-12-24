@@ -91,7 +91,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
             return [[SettingsRow(id: "configure-loading", title: Text.loading, accessory: .none, dimmed: true)]]
         }
         var head = SettingsRow(id: "configure-head", title: plugin.name, accessory: .none)
-        head.subtitle = Text.setUpSubtitle
+        head.subtitle = Text.setUpSubtitle(mine: installation?.isPrivate == true)
         head.subtitleLines = 0
         head.icon = ("plugin", .blue)
         if let image = art.image(plugin.image, points: SettingsLayout.Metrics.tile, scale: traitCollection.displayScale) {
@@ -100,7 +100,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
         }
         var cards: [[SettingsRow]] = [[head]]
         let methods = plugin.orderedMethods
-        let manage = catalog.canManage && installation?.available != false
+        let manage = installation.map(catalog.mayChange) ?? catalog.canManage && installation?.available != false
         if let method = chosen(plugin) {
             var choose = methods.map { option in
                 let store = plugin.methodStore(option)

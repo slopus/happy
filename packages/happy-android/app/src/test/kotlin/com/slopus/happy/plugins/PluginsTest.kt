@@ -148,6 +148,55 @@ class PluginsTest {
         )
     }
 
+    /**
+     * Whose each installation is and what it is connected to; and, for
+     * someone who manages plugins, who else has one of their own.
+     */
+    @Test
+    fun installationsSayWhoseTheyAre() = runBlocking {
+        val offered = """{"plugins":[
+            {"id":"mcp","name":"Remote MCP","kind":"integration","sharing":"private","auth":{"required":true,"methods":[]}},
+            {"id":"github","name":"GitHub","kind":"integration","sharing":"team_only","auth":{"required":true,"methods":[]}}]}"""
+        fun listed(canManage: Boolean, members: String) = """{"canManage":$canManage,"memberInstallations":$members,"installations":[
+            {"id":"i1","plugin":"mcp","pluginName":"Remote MCP","ordinal":1,"label":null,"status":"active","authMethod":"server","presentation":{"name":"Peec AI MCP"},"ownerUserId":null,"enabled":false,"available":true},
+            {"id":"i2","plugin":"mcp","pluginName":"Remote MCP","ordinal":2,"label":"Peec AI","status":"active","authMethod":"server","presentation":{"name":"AppTweak"},"ownerUserId":"me","enabled":true,"available":true}]}"""
+        val members = """[{"plugin":"mcp","userId":"u2","name":"Zoe","status":"not_configured"},{"plugin":"mcp","userId":"u3","name":null,"status":"active"},{"plugin":"mcp","userId":"u1","name":"Ada","status":"active"}]"""
+        fun read(canManage: Boolean, members: String) = runBlocking {
+            backend(Server(mapOf("GET /v0/plugins" to listOf(200 to offered), "GET /v0/plugins/installations" to listOf(200 to listed(canManage, members))))).read()!!
+        }
+        val manager = read(true, members)
+        val (team, mine, others) = manager.groupsOf("mcp")
+        assertEquals(listOf("i1"), team.map { it.id })
+        assertFalse("switched off", team.single().enabled)
+        assertEquals("AppTweak", mine.single().connectedName)
+        assertEquals("by name, the nameless last", listOf("u1", "u2", "u3"), others.map { it.userId })
+        assertEquals(5, manager.countOf("mcp"))
+        val mcp = manager.plugin("mcp")!!
+        val github = manager.plugin("github")!!
+        assertTrue(manager.asksWhose(mcp))
+        assertFalse("only ever the team's", manager.asksWhose(github))
+        assertNull(manager.installsOwn(mcp))
+        // A member installs and changes their own alone, and hears of no one else's.
+        val member = read(false, "null")
+        assertEquals(2, member.countOf("mcp"))
+        assertTrue(member.mayInstall(mcp))
+        assertFalse(member.mayInstall(github))
+        assertFalse("nothing to ask: it can only be theirs", member.asksWhose(mcp))
+        assertEquals(true, member.installsOwn(mcp))
+        assertFalse(member.mayChange("i1"))
+        assertTrue(member.mayChange("i2"))
+        // What installing sends: the choice, or nothing for the plugin's own default.
+        val server = Server(mapOf("POST /v0/plugins/installations" to listOf(201 to """{"installation":{"id":"i9","plugin":"mcp"}}""")))
+        val writes = backend(server)
+        writes.install(mcp, true)
+        writes.install(mcp, false)
+        writes.install(mcp)
+        assertEquals(
+            listOf("""{"plugin":"mcp","private":true}""", """{"plugin":"mcp","private":false}""", """{"plugin":"mcp"}""").map { "POST /v0/plugins/installations $it" },
+            server.asked,
+        )
+    }
+
     @Test
     fun aServerWithoutPluginsSaysSo() = runBlocking {
         assertNull(backend(Server(mapOf("GET /v0/plugins" to listOf(501 to """{"error":"No.","code":"unsupported"}""")))).read())

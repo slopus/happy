@@ -11,6 +11,7 @@ import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.browser.BrowserFetcher
 import com.slopus.happy.browser.browserNetwork
+import com.slopus.happy.genui.Action
 import com.slopus.happy.ui.artifacts.ArtifactUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,7 @@ internal class GenUiArtifactFixture(
     val version: Int,
     /** Whether the computer reports `capabilities.plugins`, so a `plugin` button runs. */
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
-    val onOpenPlugin: (pluginId: String, submit: String?) -> Unit = { _, _ -> },
+    val onOpenPlugin: (plugin: Action.Plugin, submit: String?) -> Unit = { _, _ -> },
 ) {
     val secrets = GenUiSecretApi(client)
     val actions = GenUiActionApi(client, null)

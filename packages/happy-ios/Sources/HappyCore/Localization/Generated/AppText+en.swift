@@ -4456,7 +4456,7 @@ extension EnglishText {
         "Version \(version)"
     }
     public var native_plugins_install: String { "Install" }
-    public var native_plugins_installAgain: String { "Install Again" }
+    public var native_plugins_installAgain: String { "Install another" }
     public var native_plugins_signOut: String { "Sign Out" }
     public var native_plugins_remove: String { "Remove" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension EnglishText {
     public var native_plugins_view: String { "View" }
     public var native_plugins_noResults: String { "No plugins match your search." }
     public var native_plugins_nothingInstalledYet: String { "Nothing installed yet." }
-    public var native_plugins_everythingInstalled: String { "You’ve installed every plugin." }
     public var native_plugins_nothingFromTeam: String { "Your team hasn’t made a plugin yet." }
     public var native_plugins_preview: String { "Preview" }
     public var native_plugins_whatAgentsCanDo: String { "What agents can do" }
@@ -4495,6 +4494,29 @@ extension EnglishText {
     public var native_plugins_justYou: String { "Just you" }
     public var native_plugins_versionLabel: String { "Version" }
     public var native_plugins_more: String { "More" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.english(count, one: "\(TextNumber.format(count, "en")) installed", other: "\(TextNumber.format(count, "en")) installed")
+    }
+    public var native_plugins_people: String { "People" }
+    public var native_plugins_someMember: String { "A team member" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "Connected to: \(name)"
+    }
+    public var native_plugins_off: String { "Off" }
+    public var native_plugins_private: String { "Private" }
+    public var native_plugins_notConnectedYet: String { "Not connected yet" }
+    public var native_plugins_whoFor: String { "Who it is for" }
+    public var native_plugins_justForMe: String { "Just for me" }
+    public var native_plugins_justForMeSummary: String { "Only your agents use it, with your own account. Only you set it up. People who manage plugins can see that you have it, not what it is connected to." }
+    public var native_plugins_forTheTeam: String { "For the team" }
+    public var native_plugins_forTheTeamSummary: String { "Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone." }
+    public var native_plugins_noteTeam: String { "For the whole team, or just for you." }
+    public var native_plugins_notePrivate: String { "Just for you, or for the whole team." }
+    public var native_plugins_notePrivateOnly: String { "Just for you. Only your agents use it." }
+    public var native_plugins_installedForYou: String { "Installed just for you. Only your agents use it." }
+    public var native_plugins_connectToTurnOnShort: String { "Connect an account to turn it on." }
+    public var native_plugins_setUpMine: String { "Just for you: only your agents use it, acting as the account you sign in with." }
+    public var native_plugins_setUpTeam: String { "For the whole team: every member’s agents will act as the account you sign in with." }
     public var native_plugins_who: String { "For you, on every server you’re on." }
     public var native_plugins_who_2: String { "For the whole team." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension EnglishText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Set up \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "For the whole team. You can change this any time." }
     public var native_plugins_howItSignsIn: String { "How it signs in" }
     public var native_plugins_connectStep: String { "Connect" }
     public var native_plugins_pasteStep: String { "Paste your credentials" }

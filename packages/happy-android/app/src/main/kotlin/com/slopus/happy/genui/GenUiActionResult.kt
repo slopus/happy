@@ -172,7 +172,15 @@ object GenUiActionSubmit {
  * every attempt, at most one attempt runs at a time, and once taken or
  * refused nothing is sent again.
  */
-class PluginSubmission(val card: GenUiCard, val element: String, val pluginId: String, val submission: String, val messageId: String) {
+class PluginSubmission(
+    val card: GenUiCard,
+    val element: String,
+    val pluginId: String,
+    val submission: String,
+    val messageId: String,
+    /** The one installation the element names; null: any of the plugin's. */
+    val installationId: String? = null,
+) {
     private var sending = false
 
     /** Counts attempts, so a retry timed for one that another attempt has since followed does nothing. */

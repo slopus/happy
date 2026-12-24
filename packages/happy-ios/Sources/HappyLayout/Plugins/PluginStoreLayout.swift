@@ -606,6 +606,111 @@ public struct PluginPageLayout: Equatable, Sendable {
     }
 }
 
+/// Every installation of a plugin, on its page: the team's under one
+/// heading, people's own under another, a row each.
+///
+///     Whole team
+///     ◫  Analytics                     ● Ready  ›
+///        Connected to: Grafana
+///     ────────────────────────────────────────────
+///     People
+///     ◍  Kirill Dubovitskiy (you)  ● Needs setup ›
+///        Linear
+///        Not connected yet
+public struct PluginInstallationsLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let margin: CGFloat = 20
+        public static let mark: CGFloat = 36
+        public static let markRadius: CGFloat = 8
+        public static let gap: CGFloat = 12
+        public static let padding: CGFloat = 10
+        public static let headingGap: CGFloat = 2
+        public static let groupGap: CGFloat = 18
+        public static let lineGap: CGFloat = 1
+        public static let dot: CGFloat = 7
+        public static let dotGap: CGFloat = 6
+        public static let chevron: CGFloat = 16
+        /// The most of a row its status takes.
+        public static let statusShare: CGFloat = 0.4
+    }
+
+    public struct Row {
+        public var name: Measurable
+        public var detail: Measurable?
+        public var status: Measurable
+        public init(name: Measurable, detail: Measurable?, status: Measurable) { self.name = name; self.detail = detail; self.status = status }
+    }
+
+    public struct Group {
+        public var heading: Measurable
+        public var rows: [Row]
+        public init(heading: Measurable, rows: [Row]) { self.heading = heading; self.rows = rows }
+    }
+
+    public struct LaidRow: Equatable, Sendable {
+        /// The whole row, which a tap reaches; the rest are in it.
+        public var frame: CGRect
+        public var mark: CGRect
+        public var name: CGRect
+        public var detail: CGRect?
+        public var dot: CGRect
+        public var status: CGRect
+        public var chevron: CGRect
+        /// Under every row but its group's last.
+        public var separator: CGRect?
+    }
+
+    public struct LaidGroup: Equatable, Sendable {
+        public var heading: CGRect
+        public var rows: [LaidRow]
+    }
+
+    public var groups: [LaidGroup]
+    public var size: CGSize
+
+    public init(width: CGFloat, groups: [Group], hairline: CGFloat = 1.0 / 3) {
+        typealias M = Metrics
+        let width = max(0, width)
+        let inner = max(0, width - M.margin * 2)
+        let textX = M.margin + M.mark + M.gap
+        // The chevron keeps its place on a row nothing opens, so statuses line up.
+        let chevronX = width - M.margin - M.chevron
+        var y: CGFloat = 0
+        var laid: [LaidGroup] = []
+        for (index, group) in groups.enumerated() {
+            if index > 0 { y += M.groupGap }
+            let headingSize = group.heading.size(fitting: inner)
+            let heading = CGRect(x: M.margin, y: y, width: inner, height: headingSize.height)
+            y += headingSize.height + M.headingGap
+            var rows: [LaidRow] = []
+            for (at, row) in group.rows.enumerated() {
+                let status = row.status.size(fitting: inner * M.statusShare)
+                let statusX = chevronX - 4 - status.width
+                let dotX = statusX - M.dotGap - M.dot
+                let textWidth = max(0, dotX - M.gap - textX)
+                let name = row.name.size(fitting: textWidth)
+                let detail = row.detail?.size(fitting: textWidth)
+                let text = name.height + (detail.map { $0.height + M.lineGap } ?? 0)
+                let height = max(M.mark, text) + M.padding * 2
+                let top = ((height - text) / 2).rounded()
+                rows.append(LaidRow(
+                    frame: CGRect(x: 0, y: y, width: width, height: height),
+                    mark: CGRect(x: M.margin, y: ((height - M.mark) / 2).rounded(), width: M.mark, height: M.mark),
+                    name: CGRect(x: textX, y: top, width: textWidth, height: name.height),
+                    detail: detail.map { CGRect(x: textX, y: top + name.height + M.lineGap, width: textWidth, height: $0.height) },
+                    dot: CGRect(x: dotX, y: ((height - M.dot) / 2).rounded(), width: M.dot, height: M.dot),
+                    status: CGRect(x: statusX, y: ((height - status.height) / 2).rounded(), width: status.width, height: status.height),
+                    chevron: CGRect(x: chevronX, y: ((height - M.chevron) / 2).rounded(), width: M.chevron, height: M.chevron),
+                    separator: at < group.rows.count - 1 ? CGRect(x: textX, y: height - hairline, width: max(0, width - textX), height: hairline) : nil))
+                y += height
+            }
+            laid.append(LaidGroup(heading: heading, rows: rows))
+        }
+        self.groups = laid
+        size = CGSize(width: width, height: y)
+    }
+}
+
 /// "Information": label on the left, value on the right, a hairline under
 /// each but the last.
 public struct PluginInfoLayout: Equatable, Sendable {

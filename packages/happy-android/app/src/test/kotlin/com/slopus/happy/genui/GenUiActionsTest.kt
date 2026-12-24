@@ -74,6 +74,7 @@ class GenUiActionsTest {
         val secret = action("secret") as Action.Secret
         assertEquals(SecretPrefill("stripe", "Stripe test-mode keys", listOf(SecretVariable("STRIPE_SECRET_KEY", "Secret key, starts with sk_test_"))), secret.secret)
         assertEquals(Action.Plugin("linear"), action("plugin"))
+        assertEquals(Action.Plugin("mcp", "i2"), action("plugin-installation"))
         assertEquals(ClusterSecretKind.Endpoint, (action("cluster-secret") as Action.ClusterSecret).kind)
         assertEquals(ClusterSecretKind.SshKey, (action("cluster-ssh-key") as Action.ClusterSecret).kind)
     }

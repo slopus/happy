@@ -607,8 +607,8 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
                 return GenUIActionRunner.applyHandbook(pages, key: key, card: .version(artifactId: artifactId, version: version.number), in: block,
                                                        session: self.session, from: self)
             }
-            if case .plugin(let pluginId) = action, !fromVault {
-                return GenUIActionRunner.openPlugin(pluginId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
+            if case .plugin(let pluginId, let installationId) = action, !fromVault {
+                return GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: .version(artifactId: artifactId, version: version.number), in: block, session: self.session,
                                                     origin: version.origin, from: self)
             }
             if GenUIActionRunner.run(action, session: self.session, from: self) { return }

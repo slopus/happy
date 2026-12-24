@@ -63,7 +63,7 @@ class PluginScreensTest {
     private val memberStore = PluginsState.Loaded(StoreFixtures.snapshot(canManage = false))
 
     @Test
-    fun discoverShelvesOnlyWhatIsntInstalled() {
+    fun discoverKeepsWhatIsInstalled() {
         val opened = mutableListOf<String>()
         val acted = mutableListOf<Pair<String, StoreAction>>()
         rule.setHappyContent { PluginsScreen(store, onOpen = { opened += it }, onRetry = {}, onBack = {}, onAction = { p, a -> acted += p.key to a }) }
@@ -71,28 +71,85 @@ class PluginScreensTest {
         rule.onAllNodesWithTag(PluginsTags.shelf("installed"), useUnmergedTree = true).assertCountEquals(0)
         val tops = listOf("create", "developer", "apps", "more").map { rule.node(PluginsTags.shelf(it)).bounds.top }
         assertEquals(tops.sorted(), tops)
-        // GitHub (needs setup), Audio and App Store Connect are installed: not on Discover, featured card included.
-        rule.node(PluginsTags.featured("image")).assertExists()
-        rule.onAllNodesWithTag(PluginsTags.featured("github"), useUnmergedTree = true).assertCountEquals(0)
-        for (key in listOf("github", "audio", "app-store")) rule.onAllNodesWithTag(PluginsTags.available(key), useUnmergedTree = true).assertCountEquals(0)
-        rule.onAllNodesWithText("Configure").assertCountEquals(0)
+        // GitHub (needs setup), Audio and App Store Connect are installed and stay on Discover: one may be installed again.
+        for (key in listOf("image", "github")) rule.node(PluginsTags.featured(key)).assertExists()
+        for (key in listOf("github", "audio", "app-store")) rule.node(PluginsTags.available(key)).assertExists()
         rule.node(PluginsTags.pill("video")).performScrollTo().performClick()
         rule.node(PluginsTags.available("vercel")).performScrollTo().performClick()
         assertEquals(listOf("video" to StoreAction.Install), acted)
         assertEquals(listOf("vercel"), opened)
-        // The Installed chip lists them with Open or Configure.
+        // The Installed chip lists the installed ones alone, with Open or Configure.
         rule.node(PluginsTags.tab(StoreTab.Installed)).performClick()
+        rule.onAllNodesWithTag(PluginsTags.available("video"), useUnmergedTree = true).assertCountEquals(0)
         rule.node(PluginsTags.pill("github")).performClick()
         rule.node(PluginsTags.pill("audio")).performClick()
         assertEquals(listOf("video" to StoreAction.Install, "github" to StoreAction.Configure, "audio" to StoreAction.Open), acted)
     }
 
     @Test
-    fun discoverWithEverythingInstalledSaysSo() {
-        val all = StoreFixtures.snapshot().let { snap -> snap.copy(plugins = snap.plugins.map { it.copy(install = PluginInstall(PluginInstall.State.Ready, "i")) }) }
-        rule.setHappyContent { PluginsScreen(PluginsState.Loaded(all), {}, {}, {}) }
-        rule.onNodeWithText("You've installed every plugin.").assertExists()
-        rule.onAllNodesWithTag(PluginsTags.featured("image"), useUnmergedTree = true).assertCountEquals(0)
+    fun aRowSaysHowManyTimesItIsInstalled() {
+        rule.setHappyContent { PluginsScreen(PluginsState.Loaded(StoreFixtures.several()), {}, {}, {}) }
+        rule.onNodeWithText("Ready · 6 installed", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Needs setup · 1 installed", useUnmergedTree = true).assertExists()
+    }
+
+    /** The team's, then people's own: the reader first as "Name (you)", others by name with nothing said of what theirs is connected to. */
+    @Test
+    fun severalInstallationsAreGroupedByTeamAndPeople() {
+        val opened = mutableListOf<String>()
+        var installs = 0
+        rule.setHappyContent {
+            PluginScreen(PluginsState.Loaded(StoreFixtures.several()), "mcp", {}, {}, onInstall = { installs++ }, people = StoreFixtures.people, onInstallation = { opened += it.id })
+        }
+        rule.onNodeWithText("6 installed").assertExists()
+        val rows = listOf("i-mcp-1", "i-mcp-2", "i-mcp-3", "i-mcp-4", "u-ada.0", "u-zoe.1")
+        val tops = rows.map { rule.node(PluginsTags.installation(it)).bounds.top }
+        assertEquals(tops.sorted(), tops)
+        val people = rule.onNodeWithText("People").bounds.top
+        assertTrue("the team's first", tops[1] < people && people < tops[2])
+        rule.onAllNodesWithText("Kai Moreno (you)", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithText("Connected to: Grafana", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Peec AI MCP", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithText("Private", useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithTag(PluginsTags.BANNER, useUnmergedTree = true).assertCountEquals(0)
+        for (row in rows) rule.node(PluginsTags.installation(row)).performScrollTo().performClick()
+        assertEquals("another member's opens nothing", rows.take(4), opened)
+        button().assertTextEquals("Install another").performScrollTo().performClick()
+        assertEquals(1, installs)
+    }
+
+    @Test
+    fun aMemberSeesTheTeamsAndTheirOwnAlone() {
+        val opened = mutableListOf<String>()
+        rule.setHappyContent {
+            PluginScreen(PluginsState.Loaded(StoreFixtures.several(canManage = false)), "mcp", {}, {}, people = StoreFixtures.people, onInstallation = { opened += it.id })
+        }
+        rule.onNodeWithText("4 installed").assertExists()
+        rule.onAllNodesWithText("Private", useUnmergedTree = true).assertCountEquals(0)
+        for (id in listOf("i-mcp-1", "i-mcp-3")) rule.node(PluginsTags.installation(id)).performScrollTo().performClick()
+        assertEquals("only their own", listOf("i-mcp-3"), opened)
+        button().assertIsEnabled()
+    }
+
+    /** Asked before it is installed, and said again before signing in. */
+    @Test
+    fun whoseItIsIsAskedAndSaid() {
+        val snapshot = StoreFixtures.several()
+        val picked = mutableListOf<Boolean>()
+        rule.setHappyContent { com.slopus.happy.ui.components.HappyAlert(whoseAlert(snapshot.plugin("mcp")!!) { picked += it }, onDismiss = {}) }
+        rule.onNodeWithText("Who it is for").assertIsDisplayed()
+        rule.onNodeWithText("Just for me").performClick()
+        rule.onNodeWithText("For the team").performClick()
+        assertEquals(listOf(true, false), picked)
+    }
+
+    @Test
+    fun setupSaysWhoseAccountAgentsActAs() {
+        var id by mutableStateOf("i-mcp-4")
+        rule.setHappyContent { PluginSetupScreen(PluginsState.Loaded(StoreFixtures.several()), "mcp", id, null, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {}) }
+        rule.onNodeWithText("Just for you: only your agents use it, acting as the account you sign in with.").assertExists()
+        id = "i-mcp-1"
+        rule.onNodeWithText("For the whole team: every member’s agents will act as the account you sign in with.").assertExists()
     }
 
     @Test
@@ -151,7 +208,6 @@ class PluginScreensTest {
         rule.onAllNodesWithText("Make images from a description").assertCountEquals(0)
         rule.node(PluginsTags.group("create")).performClick()
         rule.onNodeWithText("Make images from a description").assertExists()
-        rule.onNodeWithText("Whole team").assertExists()
         rule.onNodeWithText("2026.12.1").assertExists()
     }
 

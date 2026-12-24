@@ -5980,7 +5980,7 @@
   "native.plugins.uninstallFailed": "Couldn’t uninstall the plugin",
   "native.plugins.version": "Version ${version}",
   "native.plugins.install": "Install",
-  "native.plugins.installAgain": "Install Again",
+  "native.plugins.installAgain": "Install another",
   "native.plugins.signOut": "Sign Out",
   "native.plugins.remove": "Remove",
   "native.plugins.removeTitle": "Remove ${name}?",
@@ -6001,7 +6001,6 @@
   "native.plugins.view": "View",
   "native.plugins.noResults": "No plugins match your search.",
   "native.plugins.nothingInstalledYet": "Nothing installed yet.",
-  "native.plugins.everythingInstalled": "You’ve installed every plugin.",
   "native.plugins.nothingFromTeam": "Your team hasn’t made a plugin yet.",
   "native.plugins.preview": "Preview",
   "native.plugins.whatAgentsCanDo": "What agents can do",
@@ -6022,6 +6021,32 @@
   "native.plugins.justYou": "Just you",
   "native.plugins.versionLabel": "Version",
   "native.plugins.more": "More",
+  "native.plugins.installedCount": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "${count} installed",
+    "other": "${count} installed"
+  },
+  "native.plugins.people": "People",
+  "native.plugins.someMember": "A team member",
+  "native.plugins.connectedTo": "Connected to: ${name}",
+  "native.plugins.off": "Off",
+  "native.plugins.private": "Private",
+  "native.plugins.notConnectedYet": "Not connected yet",
+  "native.plugins.whoFor": "Who it is for",
+  "native.plugins.justForMe": "Just for me",
+  "native.plugins.justForMeSummary": "Only your agents use it, with your own account. Only you set it up. People who manage plugins can see that you have it, not what it is connected to.",
+  "native.plugins.forTheTeam": "For the team",
+  "native.plugins.forTheTeamSummary": "Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone.",
+  "native.plugins.noteTeam": "For the whole team, or just for you.",
+  "native.plugins.notePrivate": "Just for you, or for the whole team.",
+  "native.plugins.notePrivateOnly": "Just for you. Only your agents use it.",
+  "native.plugins.installedForYou": "Installed just for you. Only your agents use it.",
+  "native.plugins.connectToTurnOnShort": "Connect an account to turn it on.",
+  "native.plugins.setUpMine": "Just for you: only your agents use it, acting as the account you sign in with.",
+  "native.plugins.setUpTeam": "For the whole team: every member’s agents will act as the account you sign in with.",
   "native.plugins.who": {
     "t": "For you, on every server you’re on.",
     "note": "The note beside the main button."
@@ -6057,7 +6082,6 @@
   "native.plugins.connectToTurnOn": "Connect ${name} so agents can use it.",
   "native.plugins.oneStepLeftLead": "One step left.",
   "native.plugins.setUpTitle": "Set up ${name}",
-  "native.plugins.setUpSubtitle": "For the whole team. You can change this any time.",
   "native.plugins.howItSignsIn": {
     "t": "How it signs in",
     "note": "A setup step's header: \"2 · Connect\"."

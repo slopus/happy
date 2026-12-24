@@ -114,7 +114,7 @@ private final class MessageHost: UIViewController, GenUIMessageActing {
     func genUIMessage(form action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool, in block: GenUIBlockView) {
         forms.append((key, card, ownerOnly))
     }
-    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView) {}
+    func genUIMessage(plugin pluginId: String, installationId: String?, key: String, card: GenUICard, in block: GenUIBlockView) {}
 }
 
 private struct MessageOffline: AgentTransport {

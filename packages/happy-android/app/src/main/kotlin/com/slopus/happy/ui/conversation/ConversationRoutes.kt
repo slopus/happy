@@ -218,7 +218,7 @@ internal fun rememberWidgetHost(
                 opened
             },
             opensLink = references::opens,
-            onOpenPlugin = { id -> shownGo.open(null) { nav.openPlugin(connectionId, id) } },
+            onOpenPlugin = { plugin -> shownGo.open(null) { nav.openPlugin(connectionId, plugin.id, installationId = plugin.installationId) } },
             onOpenBilling = { shownGo.open(null) { nav.openBilling(graph, connectionId, scope) } },
         )
     }
@@ -898,7 +898,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         onMessage = { words -> conversation.send(words) },
                         onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
                         plugins = session.pluginsAvailable,
-                        onOpenPlugin = { id, submit -> nav.openPlugin(route.connectionId, id, submit) },
+                        onOpenPlugin = { plugin, submit -> nav.openPlugin(route.connectionId, plugin.id, submit, plugin.installationId) },
                         onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                         conversations = session.conversations,
                         onOpenLink = references::open,

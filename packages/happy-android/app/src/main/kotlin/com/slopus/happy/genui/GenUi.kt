@@ -85,8 +85,8 @@ sealed interface Action {
     /** Opens Happy Cloud's form for a [kind] secret on [secret], its prefill as written. */
     data class ClusterSecret(val kind: ClusterSecretKind, val secret: JsonObject) : Action
 
-    /** Opens the page of plugin [id], where the person may install it. */
-    data class Plugin(val id: String) : Action
+    /** Opens the page of plugin [id], where the person may install it, or the setup of one of its installations ([installationId]). */
+    data class Plugin(val id: String, val installationId: String? = null) : Action
 
     /** Opens the connection's Billing page, or its Settings where Billing isn't offered; the tap changes nothing. */
     data object Billing : Action

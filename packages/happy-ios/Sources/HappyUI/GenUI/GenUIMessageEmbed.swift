@@ -113,7 +113,7 @@ protocol GenUIMessageActing: AnyObject {
     /// A recorded card's secret action: its form, saved through `card`.
     func genUIMessage(form action: GenUIAction, key: String, card: GenUICard, ownerOnly: Bool, in block: GenUIBlockView)
     /// A recorded card's `plugin`: its page, which reports the setup through `card`.
-    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView)
+    func genUIMessage(plugin pluginId: String, installationId: String?, key: String, card: GenUICard, in block: GenUIBlockView)
 }
 
 /// A card's pictures, the call's media (`media/<n>` is its item `n`), read
@@ -170,7 +170,7 @@ extension GenUIBlockView {
             if let card {
                 switch action {
                 case .clusterSecret: return host.genUIMessage(form: action, key: key, card: card, ownerOnly: ownerOnly, in: self)
-                case .plugin(let pluginId) where runs.host.submitsPlugins: return host.genUIMessage(plugin: pluginId, key: key, card: card, in: self)
+                case .plugin(let pluginId, let installationId) where runs.host.submitsPlugins: return host.genUIMessage(plugin: pluginId, installationId: installationId, key: key, card: card, in: self)
                 default: break
                 }
             }

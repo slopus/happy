@@ -4331,9 +4331,9 @@ extension ChatViewController: GenUIMessageActing {
         GenUIActionRunner.openForm(action, key: key, card: card, ownerOnly: ownerOnly, in: block, client: session.client, tracker: tracker, from: self)
     }
 
-    func genUIMessage(plugin pluginId: String, key: String, card: GenUICard, in block: GenUIBlockView) {
+    func genUIMessage(plugin pluginId: String, installationId: String?, key: String, card: GenUICard, in block: GenUIBlockView) {
         guard !previewing, case .toolCall(let agentId, _) = card, agentId == media.agentId else { return }
-        GenUIActionRunner.openPlugin(pluginId, key: key, card: card, in: block, session: session, origin: agentId, from: self)
+        GenUIActionRunner.openPlugin(pluginId, installationId: installationId, key: key, card: card, in: block, session: session, origin: agentId, from: self)
     }
 
     func genUIMessage(run action: GenUIAction, agentId: String) {

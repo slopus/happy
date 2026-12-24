@@ -207,6 +207,29 @@ final class PluginStoreLayoutTests: XCTestCase {
         XCTAssertEqual(page.contentHeight, 837)
     }
 
+    /// Every row's name, status and chevron keep their columns, in both groups.
+    func testInstallationsLineUpInTheirGroups() {
+        let layout = PluginInstallationsLayout(width: 393, groups: [
+            .init(heading: fixed(80, 18), rows: [.init(name: fixed(60, 20), detail: fixed(100, 18), status: fixed(40, 16))]),
+            .init(heading: fixed(50, 18), rows: [.init(name: fixed(90, 20), detail: fixed(120, 36), status: fixed(70, 16)),
+                                                 .init(name: fixed(50, 20), detail: nil, status: fixed(40, 16))]),
+        ], hairline: 0.5)
+        XCTAssertEqual(layout.groups[0].heading, rect(20, 0, 353, 18))
+        let team = layout.groups[0].rows[0]
+        XCTAssertEqual(team.frame, rect(0, 20, 393, 59))
+        XCTAssertEqual(team.name.minX, 68)
+        XCTAssertEqual(team.status, rect(313, 22, 40, 16))
+        XCTAssertNil(team.separator)
+        let people = layout.groups[1]
+        XCTAssertEqual(people.heading, rect(20, 97, 353, 18))
+        XCTAssertEqual(people.rows.map(\.name.minX), [68, 68])
+        XCTAssertEqual(people.rows.map(\.status.maxX), [353, 353])
+        XCTAssertEqual(people.rows.map(\.chevron.minX), [357, 357])
+        XCTAssertEqual(people.rows.map(\.frame), [rect(0, 117, 393, 77), rect(0, 194, 393, 56)])
+        XCTAssertEqual(people.rows[0].separator, rect(68, 76.5, 325, 0.5))
+        assertSize(layout.size, CGSize(width: 393, height: 250))
+    }
+
     func testInformationPutsLabelsLeftAndValuesRight() {
         let info = PluginInfoLayout(width: 393, rows: [(fixed(60, 20), fixed(80, 20)), (fixed(70, 20), fixed(40, 20))], hairline: 0.5)
         XCTAssertEqual(info.labels, [rect(20, 11, 60, 20), rect(20, 53, 70, 20)])

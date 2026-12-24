@@ -34,6 +34,9 @@ public struct Plugin: Decodable, Equatable, Sendable, Identifiable {
     public var authMethods: [PluginAuthMethod]
     /// A kind this app doesn't know is an integration's.
     public var kind: Kind
+    /// Whose its installations may be; nil from a server that doesn't say,
+    /// where they are the team's.
+    public var sharing: PluginSharing?
     /// Whether the caller's account has it, as the server lists a feature
     /// plugin; nil where the listing doesn't say.
     public var installed: Bool?
@@ -47,13 +50,13 @@ public struct Plugin: Decodable, Equatable, Sendable, Identifiable {
 
     public init(id: String, name: String, description: String = "", version: String = "", image: PluginImage? = nil,
                 tools: [Tool] = [], authRequired: Bool = false, authMethods: [PluginAuthMethod] = [], kind: Kind = .integration, installed: Bool? = nil,
-                store: PluginStorePage? = nil, install: PluginInstallState? = nil) {
+                store: PluginStorePage? = nil, install: PluginInstallState? = nil, sharing: PluginSharing? = nil) {
         self.id = id; self.name = name; self.description = description; self.version = version; self.image = image
         self.tools = tools; self.authRequired = authRequired; self.authMethods = authMethods; self.kind = kind; self.installed = installed
-        self.store = store; self.install = install
+        self.store = store; self.install = install; self.sharing = sharing
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, description, version, image, tools, auth, kind, installed, store, install }
+    enum CodingKeys: String, CodingKey { case id, name, description, version, image, tools, auth, kind, installed, store, install, sharing }
     struct Auth: Decodable { var required: Bool?; var methods: [Lossy<PluginAuthMethod>]? }
 
     public init(from decoder: Decoder) throws {
@@ -71,7 +74,26 @@ public struct Plugin: Decodable, Equatable, Sendable, Identifiable {
         installed = try? c.decodeIfPresent(Bool.self, forKey: .installed)
         store = try? c.decodeIfPresent(PluginStorePage.self, forKey: .store)
         install = try? c.decodeIfPresent(PluginInstallState.self, forKey: .install)
+        sharing = kind == .feature ? nil : (try? c.decodeIfPresent(String.self, forKey: .sharing)).flatMap(PluginSharing.init(rawValue:))
     }
+}
+
+/// Whose a plugin's installations may be, and whose a new one is unless
+/// the installer says (`plugin.sharing`).
+public enum PluginSharing: String, Equatable, Sendable {
+    /// Always the team's.
+    case teamOnly = "team_only"
+    /// The team's unless the installer makes it their own.
+    case team
+    /// The installer's own unless they make it the team's.
+    case `private`
+    /// Always the installer's own.
+    case privateOnly = "private_only"
+
+    /// Any member may install their own.
+    public var allowsOwn: Bool { self != .teamOnly }
+    /// The installer chooses.
+    public var asks: Bool { self == .team || self == .private }
 }
 
 /// A plugin's picture: its bytes at `path` on the server, its ThumbHash
@@ -168,14 +190,25 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
     public var image: PluginImage?
     /// False for a plugin this server no longer offers: it can't be changed or removed then.
     public var available: Bool
+    /// What the service it is connected to calls itself, such as an MCP
+    /// server's own name; the label is only what someone typed.
+    public var presentedName: String?
+    /// Whose private installation it is; nil for the team's. The server
+    /// lists no one else's, so an owner is the reader.
+    public var ownerUserId: String?
+    /// Switched off, no agent gets its tools.
+    public var enabled: Bool
 
     public init(id: String, pluginId: String, pluginName: String? = nil, ordinal: Int = 1, label: String? = nil, status: Status = .active,
-                authMethod: String? = nil, toolPrefix: String = "", image: PluginImage? = nil, available: Bool = true) {
+                authMethod: String? = nil, toolPrefix: String = "", image: PluginImage? = nil, available: Bool = true,
+                presentedName: String? = nil, ownerUserId: String? = nil, enabled: Bool = true) {
         self.id = id; self.pluginId = pluginId; self.pluginName = pluginName; self.ordinal = ordinal; self.label = label; self.status = status
         self.authMethod = authMethod; self.toolPrefix = toolPrefix; self.image = image; self.available = available
+        self.presentedName = presentedName; self.ownerUserId = ownerUserId; self.enabled = enabled
     }
 
-    enum CodingKeys: String, CodingKey { case id, plugin, pluginName, ordinal, label, status, reason, authMethod, toolPrefix, image, available }
+    enum CodingKeys: String, CodingKey { case id, plugin, pluginName, ordinal, label, status, reason, authMethod, toolPrefix, image, available, presentation, ownerUserId, enabled }
+    private struct Presentation: Decodable { var name: String? }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -196,16 +229,54 @@ public struct PluginInstallation: Decodable, Equatable, Sendable, Identifiable {
         toolPrefix = (try? c.decodeIfPresent(String.self, forKey: .toolPrefix)) ?? ""
         image = try? c.decodeIfPresent(PluginImage.self, forKey: .image)
         available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? true
+        presentedName = (try? c.decodeIfPresent(Presentation.self, forKey: .presentation))?.name.flatMap { $0.isEmpty ? nil : $0 }
+        ownerUserId = (try? c.decodeIfPresent(String.self, forKey: .ownerUserId)).flatMap { $0.isEmpty ? nil : $0 }
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true
     }
 
     /// Signed in with a method, and serving: it has a way out (Sign Out).
     public var isSignedIn: Bool { status == .active && authMethod != nil }
 
-    /// How it is named to people: the plugin's name, with its label when it has one.
+    /// The reader's own, rather than the team's.
+    public var isPrivate: Bool { ownerUserId != nil }
+
+    /// What it is connected to, as that service names itself, else its plugin's name.
+    public var connectedName: String { presentedName ?? pluginName ?? pluginId }
+
+    /// How it is named to people: what it is connected to, with its label when it has one.
     public var title: String {
-        let name = pluginName ?? pluginId
+        let name = connectedName
         if let label { return "\(name) · \(label)" }
         return name
+    }
+}
+
+/// That a member has a private installation of a plugin, which the server
+/// tells people who manage plugins: who and its status, never its ID,
+/// label or what it is connected to.
+public struct PluginMemberInstallation: Decodable, Equatable, Sendable {
+    public var pluginId: String
+    public var userId: String
+    /// Nil for someone whose profile is gone.
+    public var name: String?
+    public var status: PluginInstallation.Status
+
+    public init(pluginId: String, userId: String, name: String? = nil, status: PluginInstallation.Status = .active) {
+        self.pluginId = pluginId; self.userId = userId; self.name = name; self.status = status
+    }
+
+    enum CodingKeys: String, CodingKey { case plugin, userId, name, status }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pluginId = try c.decode(String.self, forKey: .plugin)
+        userId = try c.decode(String.self, forKey: .userId)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)).flatMap { $0.isEmpty ? nil : $0 }
+        status = switch try? c.decodeIfPresent(String.self, forKey: .status) {
+        case "active": .active
+        case "installing": .installing
+        case "failed": .failed
+        default: .notConfigured
+        }
     }
 }
 
@@ -217,10 +288,13 @@ public struct PluginCatalog: Equatable, Sendable {
     /// By plugin and ordinal, as the server lists them; nil while the
     /// person may not read them.
     public var installations: [PluginInstallation]?
-    /// Whether the person may install, set up and remove plugins.
+    /// Whether the person may install, set up and remove the team's plugins.
     public var canManage: Bool
+    /// Who else installed one of their own; empty for a person who doesn't manage plugins.
+    public var memberInstallations: [PluginMemberInstallation]
 
-    public init(plugins: [Plugin], installations: [PluginInstallation]?, canManage: Bool) {
+    public init(plugins: [Plugin], installations: [PluginInstallation]?, canManage: Bool, memberInstallations: [PluginMemberInstallation] = []) {
+        self.memberInstallations = memberInstallations
         self.plugins = plugins.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
         self.installations = installations
         self.canManage = canManage
@@ -232,10 +306,48 @@ public struct PluginCatalog: Equatable, Sendable {
         (installations ?? []).filter { $0.pluginId == pluginId }
     }
 
-    /// Whether `pluginId` has an installation that serves: a Gen UI
-    /// `plugin` element that opened its page is submitted then.
-    public func isSetUp(_ pluginId: String) -> Bool {
-        installations(of: pluginId).contains { $0.status == .active }
+    public func memberInstallations(of pluginId: String) -> [PluginMemberInstallation] {
+        memberInstallations.filter { $0.pluginId == pluginId }
+    }
+
+    /// Its installations as its page groups them: the team's, then
+    /// people's own, the reader's first and the others by name.
+    public func installationGroups(of pluginId: String) -> (team: [PluginInstallation], mine: [PluginInstallation], others: [PluginMemberInstallation]) {
+        let all = installations(of: pluginId)
+        return (all.filter { !$0.isPrivate }, all.filter(\.isPrivate),
+                memberInstallations(of: pluginId).sorted { ($0.name?.lowercased() ?? "\u{10FFFF}", $0.userId) < ($1.name?.lowercased() ?? "\u{10FFFF}", $1.userId) })
+    }
+
+    /// Every installation of it the person knows of, other members' own included.
+    public func installationCount(of pluginId: String) -> Int {
+        installations(of: pluginId).count + memberInstallations(of: pluginId).count
+    }
+
+    /// Whether the person may install `plugin`: a feature always, their
+    /// own where it may be one, the team's when they manage plugins.
+    public func mayInstall(_ plugin: Plugin) -> Bool {
+        plugin.kind == .feature || canManage || plugin.sharing?.allowsOwn == true
+    }
+
+    /// Whether installing asks whose it is: the plugin leaves it open and
+    /// the person may do either.
+    public func asksWhose(_ plugin: Plugin) -> Bool { canManage && plugin.sharing?.asks == true }
+
+    /// What an install not asked about sends: a member who doesn't manage
+    /// plugins can only make their own; else as the plugin says.
+    public func installsPrivately(_ plugin: Plugin) -> Bool? {
+        plugin.kind == .integration && !canManage && plugin.sharing?.allowsOwn == true ? true : nil
+    }
+
+    /// Whether the person may set up, sign out and remove it: their own
+    /// always, the team's when they manage plugins.
+    public func mayChange(_ installation: PluginInstallation) -> Bool { canManage || installation.isPrivate }
+
+    /// Whether `pluginId` has an installation that serves, `installationId`
+    /// where one is named: a Gen UI `plugin` element that opened its page
+    /// is submitted then.
+    public func isSetUp(_ pluginId: String, installationId: String? = nil) -> Bool {
+        installations(of: pluginId).contains { $0.status == .active && (installationId == nil || $0.id == installationId) }
     }
 
     /// Happy's own features, which every member installs or uninstalls for
@@ -298,21 +410,24 @@ extension AgentClient {
     /// them (`403`): nil, and unable to manage.
     public func pluginCatalog() async throws -> PluginCatalog {
         struct Catalog: Decodable { var plugins: [Lossy<Plugin>] }
-        struct Installed: Decodable { var installations: [Lossy<PluginInstallation>]; var canManage: Bool? }
+        struct Installed: Decodable { var installations: [Lossy<PluginInstallation>]; var canManage: Bool?; var memberInstallations: [Lossy<PluginMemberInstallation>]? }
         async let catalog = decode(Catalog.self, "GET", "/v0/plugins")
         let installed: Installed?
         do { installed = try await decode(Installed.self, "GET", "/v0/plugins/installations") }
         catch AgentClientError.status(403, _, _) { installed = nil }
         return PluginCatalog(plugins: try await catalog.plugins.compactMap(\.value),
                              installations: installed?.installations.compactMap(\.value),
-                             canManage: installed.map { $0.canManage ?? true } ?? false)
+                             canManage: installed.map { $0.canManage ?? true } ?? false,
+                             memberInstallations: (installed?.memberInstallations ?? []).compactMap(\.value))
     }
 
-    /// Installs `pluginId` once more and answers the new installation.
-    public func installPlugin(_ pluginId: String, label: String? = nil) async throws -> PluginInstallation {
+    /// Installs `pluginId` once more and answers the new installation:
+    /// the person's own (`private`), the team's, or as the plugin says (nil).
+    public func installPlugin(_ pluginId: String, label: String? = nil, private own: Bool? = nil) async throws -> PluginInstallation {
         struct Response: Decodable { var installation: PluginInstallation }
         var body: [String: JSONValue] = ["plugin": .string(pluginId)]
         if let label { body["label"] = .string(label) }
+        if let own { body["private"] = .bool(own) }
         return try await decode(Response.self, "POST", "/v0/plugins/installations", json: .object(body)).installation
     }
 

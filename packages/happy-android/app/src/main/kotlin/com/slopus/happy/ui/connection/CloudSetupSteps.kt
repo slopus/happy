@@ -554,8 +554,8 @@ internal class CloudSetupSteps(
                         page?.open?.invoke(PluginRoute(session.connectionId, key))
                     } else {
                         val url = plugins.write {
-                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id
-                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin) }
+                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active && snapshot.mayChange(it) }?.id
+                                ?: configuring(ConfigAction.PluginInstall, gate = gate) { install(plugin, snapshot.installsOwn(plugin)) }
                             configuring(ConfigAction.PluginConfigure, gate = gate) { connect(id, method.id) }
                         }
                         page?.browse?.invoke(url)

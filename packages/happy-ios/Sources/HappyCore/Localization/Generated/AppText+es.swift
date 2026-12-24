@@ -4456,7 +4456,7 @@ extension SpanishText {
         "Versión \(version)"
     }
     public var native_plugins_install: String { "Instalar" }
-    public var native_plugins_installAgain: String { "Instalar de nuevo" }
+    public var native_plugins_installAgain: String { "Instalar otro" }
     public var native_plugins_signOut: String { "Cerrar sesión" }
     public var native_plugins_remove: String { "Quitar" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension SpanishText {
     public var native_plugins_view: String { "Ver" }
     public var native_plugins_noResults: String { "Ningún plugin coincide con tu búsqueda." }
     public var native_plugins_nothingInstalledYet: String { "Aún no hay nada instalado." }
-    public var native_plugins_everythingInstalled: String { "Has instalado todos los plugins." }
     public var native_plugins_nothingFromTeam: String { "Tu equipo aún no ha creado ningún plugin." }
     public var native_plugins_preview: String { "Vista previa" }
     public var native_plugins_whatAgentsCanDo: String { "Qué pueden hacer los agentes" }
@@ -4495,6 +4494,29 @@ extension SpanishText {
     public var native_plugins_justYou: String { "Solo tú" }
     public var native_plugins_versionLabel: String { "Versión" }
     public var native_plugins_more: String { "Más" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.spanish(count, one: "\(TextNumber.format(count, "es")) instalado", many: "\(TextNumber.format(count, "es")) de instalados", other: "\(TextNumber.format(count, "es")) instalados")
+    }
+    public var native_plugins_people: String { "Personas" }
+    public var native_plugins_someMember: String { "Un miembro del equipo" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "Conectado a: \(name)"
+    }
+    public var native_plugins_off: String { "Desactivado" }
+    public var native_plugins_private: String { "Privado" }
+    public var native_plugins_notConnectedYet: String { "Aún sin conectar" }
+    public var native_plugins_whoFor: String { "Para quién es" }
+    public var native_plugins_justForMe: String { "Solo para mí" }
+    public var native_plugins_justForMeSummary: String { "Solo lo usan tus agentes, con tu propia cuenta. Solo tú lo configuras. Quienes gestionan los plugins ven que lo tienes, no a qué está conectado." }
+    public var native_plugins_forTheTeam: String { "Para el equipo" }
+    public var native_plugins_forTheTeamSummary: String { "Lo usan los agentes de todos los miembros, que actúan con la cuenta con la que inicies sesión. Se configura una vez, para todos." }
+    public var native_plugins_noteTeam: String { "Para todo el equipo o solo para ti." }
+    public var native_plugins_notePrivate: String { "Solo para ti o para todo el equipo." }
+    public var native_plugins_notePrivateOnly: String { "Solo para ti. Solo lo usan tus agentes." }
+    public var native_plugins_installedForYou: String { "Instalado solo para ti. Solo lo usan tus agentes." }
+    public var native_plugins_connectToTurnOnShort: String { "Conecta una cuenta para activarlo." }
+    public var native_plugins_setUpMine: String { "Solo para ti: solo lo usan tus agentes, que actúan con la cuenta con la que inicies sesión." }
+    public var native_plugins_setUpTeam: String { "Para todo el equipo: los agentes de todos los miembros actuarán con la cuenta con la que inicies sesión." }
     public var native_plugins_who: String { "Para ti, en todos los servidores en los que estés." }
     public var native_plugins_who_2: String { "Para todo el equipo." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension SpanishText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Configurar \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Para todo el equipo. Puedes cambiarlo en cualquier momento." }
     public var native_plugins_howItSignsIn: String { "Cómo inicia sesión" }
     public var native_plugins_connectStep: String { "Conectar" }
     public var native_plugins_pasteStep: String { "Pega tus credenciales" }

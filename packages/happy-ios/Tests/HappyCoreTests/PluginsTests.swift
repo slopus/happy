@@ -153,6 +153,9 @@ final class PluginsTests: XCTestCase {
         XCTAssertEqual(installation.status, .notConfigured)
         let bodies = await server.rawBodies
         XCTAssertEqual(bodies.last, .object(["plugin": .string("github")]))
+        _ = try await AgentClient(transport: server, token: "t").installPlugin("github", private: true)
+        let own = await server.rawBodies
+        XCTAssertEqual(own.last, .object(["plugin": .string("github"), "private": .bool(true)]))
     }
 
     func testRefusedFieldsSayWhatIsWrongWithEach() async throws {

@@ -54,7 +54,8 @@ final class PluginHeaderView: UIView {
 
 /// A plugin's page, after an app's page in the App Store: the head with
 /// one main button (Install, Open, Configure) and a note; "One step left"
-/// while it needs setting up; its facts; its phone previews; what agents
+/// while it needs setting up; every installation, the team's then
+/// people's own (`PluginInstallationsView`); its facts; its phone previews; what agents
 /// can do with it; about; information. Setting it up is a sheet
 /// (`PluginConfigureViewController`). Removing an installation, signing it
 /// out, installing again or uninstalling a feature sit under "…".
@@ -79,6 +80,8 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
     private(set) var busy: Set<String> = []
     /// Opens the setup sheet once the page shows (a store pill's Configure).
     var configuresOnAppear = false
+    /// The installation whose setup it opens then; nil: the one the server names.
+    var configureInstallationId: String?
     /// Hears every catalog the page reads while it lives, the one it
     /// opens on first: a Gen UI `plugin` element that opened it watches
     /// for an active installation.
@@ -89,13 +92,14 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
     private let scroll = UIScrollView()
     private let header = PluginHeaderView()
     private let banner = PluginBannerView()
+    private let installed = PluginInstallationsView()
     private let facts = PluginFactsView()
     private let previews = PluginPreviewStripView()
     private let groups = PluginToolGroupsView()
     private let about = UILabel.store(StoreFonts.body, Palette.text, lines: 0)
     private let info = PluginInfoView()
     private let message = UILabel.store(StoreFonts.rowTagline, Palette.settingsSecondary, lines: 0)
-    private lazy var titles: [Section: UILabel] = ([.previews: Strings.Plugins.preview, .groups: Strings.Plugins.whatAgentsCanDo,
+    private lazy var titles: [Section: UILabel] = ([.installed: Strings.Plugins.installed, .previews: Strings.Plugins.preview, .groups: Strings.Plugins.whatAgentsCanDo,
                                                      .about: Strings.Plugins.about, .info: Strings.Plugins.information] as [Section: String]).mapValues { text in
         let label = UILabel.store(StoreFonts.sectionTitle, Palette.text)
         label.text = text
@@ -103,12 +107,14 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         return label
     }
 
-    enum Section: Hashable { case header, banner, facts, previews, groups, about, info, message }
+    enum Section: Hashable { case header, banner, installed, facts, previews, groups, about, info, message }
     /// The sections shown, in order.
     private(set) var sections: [Section] = []
 
     /// The main button's action as shown: for the tests.
     var shownAction: PluginStoreAction? { sections.contains(.header) ? header.button.action : nil }
+    /// The installations as shown, each group's heading with its names: for the tests.
+    var shownInstallations: [(heading: String, names: [String])] { sections.contains(.installed) ? installed.shown : [] }
     /// The "…" menu's items as shown: for the tests.
     var shownMoreItems: [String] { header.more.menu?.children.compactMap { ($0 as? UIAction)?.title ?? ($0 as? UIMenu)?.title } ?? [] }
 
@@ -131,7 +137,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         message.textAlignment = .center
         message.isUserInteractionEnabled = true
         message.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(retry)))
-        for view in ([header, banner, facts, previews, groups, about, info, message] as [UIView]) + Array(titles.values) { scroll.addSubview(view) }
+        for view in ([header, banner, installed, facts, previews, groups, about, info, message] as [UIView]) + Array(titles.values) { scroll.addSubview(view) }
         header.button.tapped = { [weak self] in self?.mainAction() }
         groups.resized = { [weak self] in
             UIView.animate(withDuration: 0.25) {
@@ -140,13 +146,29 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             }
         }
         watch = session.plugins.watch { [weak self] in self?.changed() }
+        session.viewerPeople.watch(self) { [weak self] in self?.render() }
         render()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
-        guard configuresOnAppear, let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
+        appeared = true
+        configureIfAsked()
+    }
+
+    private var appeared = false
+
+    /// Opens the setup it was opened for, once it shows and the catalog is read.
+    private func configureIfAsked() {
+        guard configuresOnAppear, appeared, let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
+        if let id = configureInstallationId {
+            // One made a moment ago may not be read yet: the next read has it.
+            guard let named = catalog.installations(of: pluginId).first(where: { $0.id == id }) else { return }
+            configuresOnAppear = false
+            if named.available, catalog.mayChange(named) { presentConfigure(installationId: id) }
+            return
+        }
         configuresOnAppear = false
         if catalog.action(plugin) == .configure || catalog.action(plugin) == .open { presentConfigure() }
     }
@@ -156,6 +178,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         onCatalog?(catalog)
         title = catalog.name(of: pluginId)
         render()
+        configureIfAsked()
     }
 
     @objc private func retry() {
@@ -185,20 +208,32 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         header.title.text = plugin.name
         header.tagline.text = plugin.tagline
         header.maker.text = plugin.publisher.name
-        if action == .view {
+        // Several each have their own row; one button could only guess which is meant.
+        let several = plugin.kind == .integration && installations.count > 1 && catalog.mayInstall(plugin)
+        let single = installations.count == 1 ? installations.first : nil
+        if several, !busy {
+            header.button.show(.install, title: Text.installAgain)
+            header.note.text = Text.who(plugin)
+        } else if action == .view {
             // A member who can't set it up sees what a manager would tap, greyed.
             let state = catalog.installState(plugin).state
             header.button.show(.view, title: state == .notInstalled ? Text.install : state == .needsSetup ? Text.configure : Text.open, enabled: false)
             header.note.text = Text.membersCantSetUp
         } else {
             header.button.show(action)
-            header.note.text = Text.note(plugin, action: action)
+            header.note.text = Text.note(plugin, action: action, mine: single?.isPrivate == true)
         }
         header.more.menu = moreMenu(plugin, catalog: catalog)
 
-        if catalog.needsSetup(plugin), plugin.kind == .integration {
+        if catalog.needsSetup(plugin), plugin.kind == .integration, installations.count < 2 {
             banner.show(lead: Text.oneStepLeftLead, rest: plugin.authMethods.isEmpty ? Text.noLongerOffered : Text.connectToTurnOn(plugin.name))
             shown.append(.banner)
+        }
+        let count = plugin.kind == .integration ? catalog.installationCount(of: pluginId) : 0
+        if count > 0 {
+            titles[.installed]?.text = Text.installedCount(count)
+            installed.show(groups(plugin, catalog: catalog, scale: scale), images: session.images)
+            shown.append(.installed)
         }
         facts.show(catalog.facts(plugin))
         shown.append(.facts)
@@ -221,16 +256,69 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         }
         var items: [(String, String)] = [(Text.madeBy, plugin.publisher.name)]
         if let category = plugin.store?.category { items.append((Text.category, category.title)) }
-        if catalog.isInstalled(plugin) { items.append((Text.installedFor, plugin.kind == .feature ? Text.justYou : Text.wholeTeam)) }
+        if plugin.kind == .feature {
+            if catalog.isInstalled(plugin) { items.append((Text.installedFor, Text.justYou)) }
+        } else if let single {
+            items.append((Text.installedFor, single.isPrivate ? Text.justYou : Text.wholeTeam))
+        }
         if !plugin.version.isEmpty { items.append((Text.versionLabel, plugin.version)) }
         info.show(items)
         shown.append(.info)
         show(shown)
     }
 
+    /// Every installation the person knows of: the team's by name, then
+    /// people's own, the reader's first as "Name (you)". Who else has one
+    /// is only told to people who manage plugins, and never what it is
+    /// connected to.
+    private func groups(_ plugin: Plugin, catalog: PluginCatalog, scale: CGFloat) -> [PluginInstallationsView.Group] {
+        typealias Text = Strings.Plugins
+        typealias Item = PluginInstallationsView.Item
+        let (team, mine, others) = catalog.installationGroups(of: pluginId)
+        let me = session.home.userId ?? mine.first?.ownerUserId
+        session.viewerPeople.want((mine.compactMap(\.ownerUserId) + others.map(\.userId)))
+        func person(_ id: String, name: String) -> Item.Mark {
+            .person(UserProfileViewController.mark(AgentWire.ProfileUser(id: id, name: name, photo: session.viewerPeople.user(id)?.photo), me: me, myPhoto: session.home.profilePhoto))
+        }
+        func tone(_ status: PluginInstallation.Status, enabled: Bool = true) -> PluginInstallationsView.Tone {
+            !enabled || status == .installing ? .quiet : status == .active ? .ready : .waiting
+        }
+        func connected(_ installation: PluginInstallation) -> String {
+            installation.status == .active ? Text.connectedTo(installation.connectedName) : Text.notConnectedYet
+        }
+        func opens(_ installation: PluginInstallation) -> (() -> Void)? {
+            guard installation.available, catalog.mayChange(installation), !plugin.authMethods.isEmpty || !plugin.toolGroups.isEmpty else { return nil }
+            return { [weak self] in
+                Analytics.shared.controlUsed(.pluginConfigure, on: .plugin)
+                self?.presentConfigure(installationId: installation.id)
+            }
+        }
+        func item(_ installation: PluginInstallation, mark: Item.Mark, name: String, detail: [String?]) -> Item {
+            Item(id: installation.id, mark: mark, name: name, detail: detail.compactMap { $0 }.joined(separator: "\n"),
+                 status: installation.enabled ? Text.status(installation) : Text.off, tone: tone(installation.status, enabled: installation.enabled), opened: opens(installation))
+        }
+        var groups: [PluginInstallationsView.Group] = []
+        if !team.isEmpty {
+            let picture = art.image(plugin.image, points: PluginInstallationsLayout.Metrics.mark, scale: scale)
+            groups.append(.init(heading: Text.wholeTeam, items: team.map { item($0, mark: .picture(picture), name: $0.label ?? $0.connectedName, detail: [connected($0)]) }))
+        }
+        if !mine.isEmpty || !others.isEmpty {
+            let name = me.flatMap { session.viewerPeople.user($0)?.name ?? session.snapshot.references.users[$0] }
+            groups.append(.init(heading: Text.people, items: mine.map { installation in
+                item(installation, mark: person(installation.ownerUserId ?? "", name: name ?? ""), name: name.map(Strings.Members.yourself) ?? Strings.Messaging.you,
+                     detail: [installation.label, connected(installation)])
+            } + others.enumerated().map { index, other in
+                let name = other.name ?? Text.someMember
+                return Item(id: "member-\(other.userId)-\(index)", mark: person(other.userId, name: name), name: name, detail: Text.isPrivate,
+                            status: Text.status(PluginInstallation(id: "", pluginId: other.pluginId, status: other.status)), tone: tone(other.status), opened: nil)
+            }))
+        }
+        return groups
+    }
+
     private func show(_ shown: [Section]) {
         sections = shown
-        for (section, view) in [(Section.header, header), (.banner, banner), (.facts, facts), (.previews, previews), (.groups, groups),
+        for (section, view) in [(Section.header, header), (.banner, banner), (.installed, installed), (.facts, facts), (.previews, previews), (.groups, groups),
                                 (.about, about), (.info, info), (.message, message)] as [(Section, UIView)] {
             view.isHidden = !shown.contains(section)
         }
@@ -247,6 +335,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             switch section {
             case .header: header.layout(width: width).size.height
             case .banner: banner.layout(width: width).size.height
+            case .installed: installed.layout(width: width).size.height
             case .facts: facts.layout(width: width).height
             case .previews: previews.layout(width: width).height
             case .groups: groups.layout(width: width).card.height
@@ -257,13 +346,14 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         }
         let layout = PluginPageLayout(width: width, sections: sections.map { section in
             PluginPageLayout.Section(title: titles[section].map { Measurable.label($0) }, height: height(section),
-                                     gapBefore: section == .banner || section == .facts ? 0 : section == .message ? 48 : nil)
+                                     gapBefore: section == .banner || section == .facts && !sections.contains(.installed) ? 0 : section == .message ? 48 : nil)
         })
         for (section, laid) in zip(sections, layout.sections) {
             titles[section]?.frame = laid.title ?? .zero
             let view: UIView = switch section {
             case .header: header
             case .banner: banner
+            case .installed: installed
             case .facts: facts
             case .previews: previews
             case .groups: groups
@@ -289,10 +379,11 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
 
     private func mainAction() {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
-        switch catalog.action(plugin, busy: !busy.isEmpty) {
+        // What the button says: Install Another where there are several.
+        switch busy.isEmpty ? header.button.action : .working {
         case .install:
             Analytics.shared.controlUsed(.pluginInstall, on: .plugin)
-            if plugin.kind == .feature { installFeature(plugin) } else { install(plugin) }
+            if plugin.kind == .feature { installFeature(plugin) } else { askAndInstall(plugin) }
         case .configure:
             Analytics.shared.controlUsed(.pluginConfigure, on: .plugin)
             presentConfigure()
@@ -314,8 +405,7 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
                 self?.confirmUninstall(plugin, catalog: catalog)
             }])
         }
-        guard catalog.canManage else { return nil }
-        let installations = catalog.installations(of: plugin.id).filter(\.available)
+        let installations = catalog.installations(of: plugin.id).filter { $0.available && catalog.mayChange($0) }
         var children: [UIMenuElement] = []
         for installation in installations {
             var actions: [UIMenuElement] = []
@@ -329,10 +419,10 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
             if installations.count == 1 { children.append(UIMenu(options: .displayInline, children: actions)) }
             else { children.append(UIMenu(title: "\(installation.title) · \(Text.status(installation))", children: actions)) }
         }
-        if !installations.isEmpty {
+        if !catalog.installations(of: plugin.id).isEmpty, catalog.mayInstall(plugin) {
             children.insert(UIAction(title: Text.installAgain, image: Glyphs.image("add", size: 17)) { [weak self] _ in
                 Analytics.shared.controlUsed(.pluginAddInstallation, on: .plugin)
-                self?.install(plugin)
+                self?.askAndInstall(plugin)
             }, at: 0)
         }
         return children.isEmpty ? nil : UIMenu(children: children)
@@ -360,11 +450,17 @@ final class PluginViewController: UIViewController, AnalyticsPlaced {
         }
     }
 
+    /// Asks whose it is where that is open, then installs it.
+    private func askAndInstall(_ plugin: Plugin) {
+        guard let catalog = session.plugins.state.catalog else { return }
+        PluginScreens.askWhose(plugin, catalog: catalog, from: self) { [weak self] own in self?.install(plugin, private: own) }
+    }
+
     /// Installs it once more; one that needs setting up goes straight on
     /// to its setup sheet.
-    func install(_ plugin: Plugin) {
+    func install(_ plugin: Plugin, private own: Bool? = nil) {
         let pluginId = plugin.id
-        run("plugin-install", action: .pluginInstall, failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId) }) { [weak self] installation in
+        run("plugin-install", action: .pluginInstall, failure: Strings.Plugins.installFailed, { try await $0.installPlugin(pluginId, private: own) }) { [weak self] installation in
             guard installation.status != .active, !plugin.authMethods.isEmpty else { return }
             self?.presentConfigure(installationId: installation.id)
         }

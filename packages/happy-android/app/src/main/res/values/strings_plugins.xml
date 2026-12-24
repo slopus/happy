@@ -22,7 +22,7 @@
     <string name="plugins_status_unavailable">Unavailable</string>
     <string name="plugins_version">Version %1$s</string>
     <string name="plugins_install">Install</string>
-    <string name="plugins_install_again">Install again</string>
+    <string name="plugins_install_again">Install another</string>
     <string name="plugins_tools">Tools</string>
     <string name="plugins_set_up">Set up</string>
     <string name="plugins_continue_with">Continue with %1$s</string>
@@ -59,7 +59,6 @@
     <string name="plugins_what_agents_can_do">What agents can do</string>
     <string name="plugins_about">About</string>
     <string name="plugins_information">Information</string>
-    <string name="plugins_installations">Installations</string>
     <string name="plugins_fact_actions">Actions</string>
     <string name="plugins_fact_pricing">Pricing</string>
     <string name="plugins_pricing_free">Free</string>
@@ -84,7 +83,6 @@
     <string name="plugins_banner_title">One step left.</string>
     <string name="plugins_banner_body">Connect an account so agents can use %1$s.</string>
     <string name="plugins_setup_title">Set up %1$s</string>
-    <string name="plugins_setup_intro">For the whole team. You can change this any time.</string>
     <string name="plugins_step_method">How it signs in</string>
     <string name="plugins_step_connect">Connect</string>
     <string name="plugins_step_fields">Enter the details</string>
@@ -107,8 +105,29 @@
         <item quantity="one">in %1$d group</item>
         <item quantity="other">in %1$d groups</item>
     </plurals>
-    <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
     <string name="plugins_groups_on">Groups on: %1$d of %2$d</string>
     <string name="plugins_copy_sign_in_link">Copy sign-in link</string>
     <string name="plugins_copy_sign_in_link_hint">The link opens in any browser, on any device. It works once and expires in a few minutes. Don’t share it: whoever signs in connects their account here.</string>
+    <string name="plugins_people">People</string>
+    <string name="plugins_some_member">A team member</string>
+    <string name="plugins_connected_to">Connected to: %1$s</string>
+    <string name="plugins_off">Off</string>
+    <string name="plugins_private">Private</string>
+    <string name="plugins_not_connected_yet">Not connected yet</string>
+    <string name="plugins_who_for">Who it is for</string>
+    <string name="plugins_just_for_me">Just for me</string>
+    <string name="plugins_just_for_me_summary">Only your agents use it, with your own account. Only you set it up. People who manage plugins can see that you have it, not what it is connected to.</string>
+    <string name="plugins_for_the_team">For the team</string>
+    <string name="plugins_for_the_team_summary">Every member’s agents use it, all acting as the account you sign in with. It is set up once, for everyone.</string>
+    <string name="plugins_note_team">For the whole team, or just for you.</string>
+    <string name="plugins_note_private">Just for you, or for the whole team.</string>
+    <string name="plugins_note_private_only">Just for you. Only your agents use it.</string>
+    <string name="plugins_installed_for_you">Installed just for you. Only your agents use it.</string>
+    <string name="plugins_connect_to_turn_on">Connect an account to turn it on.</string>
+    <string name="plugins_setup_mine">Just for you: only your agents use it, acting as the account you sign in with.</string>
+    <string name="plugins_setup_team">For the whole team: every member’s agents will act as the account you sign in with.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="one">%1$d installed</item>
+        <item quantity="other">%1$d installed</item>
+    </plurals>
 </resources>

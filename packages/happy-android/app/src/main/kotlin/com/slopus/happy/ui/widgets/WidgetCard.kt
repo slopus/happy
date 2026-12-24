@@ -43,7 +43,7 @@ class WidgetHost(
     val onOpenLink: (String) -> Boolean = { false },
     val opensLink: (String) -> Boolean = { false },
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
-    val onOpenPlugin: (String) -> Unit = {},
+    val onOpenPlugin: (Action.Plugin) -> Unit = {},
     val onOpenBilling: (() -> Unit)? = null,
 )
 
@@ -53,7 +53,7 @@ fun widgetHost(
     onOpenWeb: (String) -> Unit,
     onOpenLink: (String) -> Boolean = { false },
     opensLink: (String) -> Boolean = { false },
-    onOpenPlugin: (String) -> Unit = {},
+    onOpenPlugin: (Action.Plugin) -> Unit = {},
     onOpenBilling: (() -> Unit)? = null,
 ): WidgetHost = WidgetHost(
     state = session.widgets.state,
@@ -110,7 +110,7 @@ fun WidgetCard(widget: Widget, modifier: Modifier = Modifier, inset: Dp = 0.dp, 
                         GenUiMessage.happyLink(action.url) -> host?.onOpenLink?.invoke(action.url)
                     }
                     is Action.Copy -> copyToClipboard(context, action.text)
-                    is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action.id)
+                    is Action.Plugin -> if (plugins) host?.onOpenPlugin?.invoke(action)
                     is Action.Billing -> host?.onOpenBilling?.invoke()
                     else -> Unit
                 }

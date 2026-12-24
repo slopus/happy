@@ -21,7 +21,7 @@
     <string name="plugins_status_unavailable">Indisponible</string>
     <string name="plugins_version">Version %1$s</string>
     <string name="plugins_install">Installer</string>
-    <string name="plugins_install_again">Réinstaller</string>
+    <string name="plugins_install_again">En installer un autre</string>
     <string name="plugins_tools">Outils</string>
     <string name="plugins_set_up">Configurer</string>
     <string name="plugins_continue_with">Continuer avec %1$s</string>
@@ -58,7 +58,6 @@
     <string name="plugins_what_agents_can_do">Ce que les agents peuvent faire</string>
     <string name="plugins_about">À propos</string>
     <string name="plugins_information">Informations</string>
-    <string name="plugins_installations">Installations</string>
     <string name="plugins_fact_actions">Actions</string>
     <string name="plugins_fact_pricing">Tarif</string>
     <string name="plugins_pricing_free">Gratuit</string>
@@ -83,7 +82,6 @@
     <string name="plugins_banner_title">Plus qu’une étape.</string>
     <string name="plugins_banner_body">Connectez un compte pour que les agents puissent utiliser %1$s.</string>
     <string name="plugins_setup_title">Configurer %1$s</string>
-    <string name="plugins_setup_intro">Pour toute l’équipe. Vous pouvez modifier cela à tout moment.</string>
     <string name="plugins_step_method">Mode de connexion</string>
     <string name="plugins_step_connect">Connexion</string>
     <string name="plugins_step_fields">Saisissez les informations</string>
@@ -108,8 +106,30 @@
         <item quantity="many">dans %1$d de groupes</item>
         <item quantity="other">dans %1$d groupes</item>
     </plurals>
-    <string name="plugins_discover_empty">Vous avez installé tous les plugins.</string>
     <string name="plugins_groups_on">Groupes activés : %1$d sur %2$d</string>
     <string name="plugins_copy_sign_in_link">Copier le lien de connexion</string>
     <string name="plugins_copy_sign_in_link_hint">Le lien s’ouvre dans n’importe quel navigateur, sur n’importe quel appareil. Il fonctionne une seule fois et expire au bout de quelques minutes. Ne le partagez pas : la personne qui se connecte associe son compte ici.</string>
+    <string name="plugins_people">Personnes</string>
+    <string name="plugins_some_member">Un membre de l’équipe</string>
+    <string name="plugins_connected_to">Connecté à: %1$s</string>
+    <string name="plugins_off">Désactivé</string>
+    <string name="plugins_private">Privé</string>
+    <string name="plugins_not_connected_yet">Pas encore connecté</string>
+    <string name="plugins_who_for">Pour qui</string>
+    <string name="plugins_just_for_me">Rien que pour moi</string>
+    <string name="plugins_just_for_me_summary">Seuls vos agents l’utilisent, avec votre propre compte. Vous seul pouvez le configurer. Les personnes qui gèrent les plugins voient que vous l’avez, pas à quoi il est connecté.</string>
+    <string name="plugins_for_the_team">Pour l’équipe</string>
+    <string name="plugins_for_the_team_summary">Les agents de chaque membre l’utilisent et agissent avec le compte auquel vous vous connectez. Il est configuré une seule fois, pour tout le monde.</string>
+    <string name="plugins_note_team">Pour toute l’équipe, ou rien que pour vous.</string>
+    <string name="plugins_note_private">Rien que pour vous, ou pour toute l’équipe.</string>
+    <string name="plugins_note_private_only">Rien que pour vous. Seuls vos agents l’utilisent.</string>
+    <string name="plugins_installed_for_you">Installé rien que pour vous. Seuls vos agents l’utilisent.</string>
+    <string name="plugins_connect_to_turn_on">Connectez un compte pour l’activer.</string>
+    <string name="plugins_setup_mine">Rien que pour vous : seuls vos agents l’utilisent et agissent avec le compte auquel vous vous connectez.</string>
+    <string name="plugins_setup_team">Pour toute l’équipe : les agents de chaque membre agiront avec le compte auquel vous vous connectez.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="one">%1$d installé</item>
+        <item quantity="many">%1$d d’installés</item>
+        <item quantity="other">%1$d installés</item>
+    </plurals>
 </resources>

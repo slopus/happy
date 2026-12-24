@@ -4456,7 +4456,7 @@ extension CatalanText {
         "Versió \(version)"
     }
     public var native_plugins_install: String { "Instal·la" }
-    public var native_plugins_installAgain: String { "Torna a instal·lar" }
+    public var native_plugins_installAgain: String { "Instal·la’n un altre" }
     public var native_plugins_signOut: String { "Tanca la sessió" }
     public var native_plugins_remove: String { "Treu" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension CatalanText {
     public var native_plugins_view: String { "Mostra" }
     public var native_plugins_noResults: String { "Cap connector coincideix amb la cerca." }
     public var native_plugins_nothingInstalledYet: String { "Encara no hi ha res instal·lat." }
-    public var native_plugins_everythingInstalled: String { "Has instal·lat tots els connectors." }
     public var native_plugins_nothingFromTeam: String { "El teu equip encara no ha fet cap connector." }
     public var native_plugins_preview: String { "Previsualització" }
     public var native_plugins_whatAgentsCanDo: String { "Què poden fer els agents" }
@@ -4495,6 +4494,29 @@ extension CatalanText {
     public var native_plugins_justYou: String { "Només tu" }
     public var native_plugins_versionLabel: String { "Versió" }
     public var native_plugins_more: String { "Més" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) instal·lat", many: "\(TextNumber.format(count, "ca")) d’instal·lats", other: "\(TextNumber.format(count, "ca")) instal·lats")
+    }
+    public var native_plugins_people: String { "Persones" }
+    public var native_plugins_someMember: String { "Un membre de l’equip" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "Connectat a: \(name)"
+    }
+    public var native_plugins_off: String { "Desactivat" }
+    public var native_plugins_private: String { "Privat" }
+    public var native_plugins_notConnectedYet: String { "Encara no connectat" }
+    public var native_plugins_whoFor: String { "Per a qui és" }
+    public var native_plugins_justForMe: String { "Només per a mi" }
+    public var native_plugins_justForMeSummary: String { "Només els teus agents l’usen, amb el teu propi compte. Només tu el configures. Qui gestiona els plugins veu que el tens, no a què està connectat." }
+    public var native_plugins_forTheTeam: String { "Per a l’equip" }
+    public var native_plugins_forTheTeamSummary: String { "L’usen els agents de tots els membres, que actuen amb el compte amb què iniciïs la sessió. Es configura una vegada, per a tothom." }
+    public var native_plugins_noteTeam: String { "Per a tot l’equip o només per a tu." }
+    public var native_plugins_notePrivate: String { "Només per a tu o per a tot l’equip." }
+    public var native_plugins_notePrivateOnly: String { "Només per a tu. Només els teus agents l’usen." }
+    public var native_plugins_installedForYou: String { "Instal·lat només per a tu. Només els teus agents l’usen." }
+    public var native_plugins_connectToTurnOnShort: String { "Connecta un compte per activar-lo." }
+    public var native_plugins_setUpMine: String { "Només per a tu: només els teus agents l’usen, i actuen amb el compte amb què iniciïs la sessió." }
+    public var native_plugins_setUpTeam: String { "Per a tot l’equip: els agents de tots els membres actuaran amb el compte amb què iniciïs la sessió." }
     public var native_plugins_who: String { "Per a tu, a tots els servidors on ets." }
     public var native_plugins_who_2: String { "Per a tot l’equip." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension CatalanText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Configura \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Per a tot l’equip. Ho pots canviar quan vulguis." }
     public var native_plugins_howItSignsIn: String { "Com inicia la sessió" }
     public var native_plugins_connectStep: String { "Connecta" }
     public var native_plugins_pasteStep: String { "Enganxa les credencials" }

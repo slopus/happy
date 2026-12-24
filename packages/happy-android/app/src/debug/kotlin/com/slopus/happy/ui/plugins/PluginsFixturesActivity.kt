@@ -21,6 +21,7 @@ import com.slopus.happy.plugins.PluginConnection
 import com.slopus.happy.plugins.PluginField
 import com.slopus.happy.plugins.PluginInstallation
 import com.slopus.happy.plugins.PluginRefusal
+import com.slopus.happy.plugins.PluginSharing
 import com.slopus.happy.plugins.PluginTool
 import com.slopus.happy.plugins.PluginsBackend
 import com.slopus.happy.plugins.PluginsException
@@ -40,6 +41,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.slopus.happy.plugins.GroupState
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
@@ -81,7 +83,7 @@ class PluginsFixturesActivity : ComponentActivity() {
                             )
                         }
                     }
-                    pluginRoutes(nav) { PagePlugins(source, pictures) }
+                    pluginRoutes(nav) { PagePlugins(source, pictures, MutableStateFlow(StoreFixtures.people)) }
                 }
             }
         }
@@ -103,15 +105,15 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
     override suspend fun read(): PluginsSnapshot {
         delay(350)
         // The server's `install`, from the installations as they stand now.
-        val snapshot = PluginsSnapshot(catalog.map { it.copy(install = null) }, installations.toList(), canManage)
+        val snapshot = PluginsSnapshot(catalog.map { it.copy(install = null) }, installations.toList(), canManage, if (canManage) StoreFixtures.memberInstallations else emptyList())
         return snapshot.copy(plugins = snapshot.plugins.map { it.copy(install = snapshot.installOf(it)) })
     }
 
-    override suspend fun install(plugin: Plugin): String {
+    override suspend fun install(plugin: Plugin, own: Boolean?): String {
         delay(500)
         val id = "i${next++}"
         val ordinal = installations.count { it.pluginKey == plugin.key } + 1
-        installations += PluginInstallation(id, plugin.key, plugin.name, ordinal, null, if (plugin.authRequired) InstallationStatus.NeedsSetup else InstallationStatus.Active, null, null, true)
+        installations += PluginInstallation(id, plugin.key, plugin.name, ordinal, null, if (plugin.authRequired) InstallationStatus.NeedsSetup else InstallationStatus.Active, null, null, true, ownerUserId = StoreFixtures.ME.takeIf { own ?: (plugin.sharing == PluginSharing.Private) })
         return id
     }
 

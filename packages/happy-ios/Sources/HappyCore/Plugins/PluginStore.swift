@@ -435,14 +435,13 @@ extension PluginCatalog {
     /// What its button says, given whether a write for it runs (`busy`).
     public func action(_ plugin: Plugin, busy: Bool = false) -> PluginStoreAction {
         if busy { return .working }
-        // Anyone installs a feature for themselves; the team's are a manager's.
-        let mayChange = plugin.kind == .feature || canManage
         switch installState(plugin).state {
-        case .notInstalled: return mayChange ? .install : .view
+        case .notInstalled: return mayInstall(plugin) ? .install : .view
         case .ready: return .open
         case .needsSetup:
-            if installation(for: plugin)?.status == .installing { return .working }
-            return mayChange ? .configure : .view
+            let installation = installation(for: plugin)
+            if installation?.status == .installing { return .working }
+            return plugin.kind == .feature || installation.map(mayChange) ?? canManage ? .configure : .view
         }
     }
 
@@ -462,9 +461,9 @@ extension PluginCatalog {
     /// The shelves a tab shows for `query`. Rows are by name, as the
     /// catalog is.
     ///
-    /// - Discover: only what isn't installed (needing setup counts as
-    ///   installed), a shelf per category by its order, then the plugins
-    ///   without a store page; a category with nothing left has no shelf.
+    /// - Discover: the whole catalogue, installed or not, since a plugin
+    ///   may be installed more than once: a shelf per category by its
+    ///   order, then the plugins without a store page.
     /// - Installed: everything installed, what needs setup first.
     /// - Made by your team: what isn't built in.
     /// - Searching, any tab: one shelf of what matches there.
@@ -483,7 +482,6 @@ extension PluginCatalog {
             let team = kept.filter { !$0.publisher.builtIn }
             return team.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team)]
         case .discover:
-            let kept = kept.filter { !isInstalled($0) }
             if searching { return kept.isEmpty ? [] : [PluginShelf(id: "results", title: words.results, plugins: kept)] }
             var shelves: [PluginShelf] = []
             var categories: [PluginCategory] = []
@@ -500,12 +498,8 @@ extension PluginCatalog {
         }
     }
 
-    /// The plugins on Discover's cards, as the catalog lists them; an
-    /// installed one has none.
-    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil && !isInstalled($0) } }
-
-    /// Whether everything offered is installed, so Discover has nothing left.
-    public var everythingInstalled: Bool { !plugins.isEmpty && plugins.allSatisfy(isInstalled) }
+    /// The plugins on Discover's cards, as the catalog lists them.
+    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil } }
 
     /// How many each tab holds, beside its name.
     public var installedCount: Int { plugins.filter(isInstalled).count }

@@ -17,7 +17,7 @@
     <string name="plugins_status_unavailable">Niedostępna</string>
     <string name="plugins_version">Wersja %1$s</string>
     <string name="plugins_install">Zainstaluj</string>
-    <string name="plugins_install_again">Zainstaluj ponownie</string>
+    <string name="plugins_install_again">Zainstaluj kolejną</string>
     <string name="plugins_tools">Narzędzia</string>
     <string name="plugins_set_up">Konfiguracja</string>
     <string name="plugins_continue_with">Kontynuuj: %1$s</string>
@@ -54,7 +54,6 @@
     <string name="plugins_what_agents_can_do">Co mogą agenci</string>
     <string name="plugins_about">Informacje</string>
     <string name="plugins_information">Szczegóły</string>
-    <string name="plugins_installations">Instalacje</string>
     <string name="plugins_fact_actions">Akcje</string>
     <string name="plugins_fact_pricing">Cena</string>
     <string name="plugins_pricing_free">Bezpłatnie</string>
@@ -79,7 +78,6 @@
     <string name="plugins_banner_title">Został jeden krok.</string>
     <string name="plugins_banner_body">Połącz konto, aby agenci mogli korzystać z %1$s.</string>
     <string name="plugins_setup_title">Konfiguracja: %1$s</string>
-    <string name="plugins_setup_intro">Dla całego zespołu. Możesz to zmienić w każdej chwili.</string>
     <string name="plugins_step_method">Sposób logowania</string>
     <string name="plugins_step_connect">Połącz</string>
     <string name="plugins_step_fields">Wpisz dane</string>
@@ -106,8 +104,31 @@
         <item quantity="many">w %1$d grupach</item>
         <item quantity="other">w %1$d grupy</item>
     </plurals>
-    <string name="plugins_discover_empty">Masz już zainstalowane wszystkie wtyczki.</string>
     <string name="plugins_groups_on">Włączone grupy: %1$d z %2$d</string>
     <string name="plugins_copy_sign_in_link">Kopiuj link do logowania</string>
     <string name="plugins_copy_sign_in_link_hint">Link otworzysz w dowolnej przeglądarce, na dowolnym urządzeniu. Działa raz i wygasa po kilku minutach. Nie udostępniaj go: kto się zaloguje, połączy tu swoje konto.</string>
+    <string name="plugins_people">Osoby</string>
+    <string name="plugins_some_member">Członek zespołu</string>
+    <string name="plugins_connected_to">Połączono z: %1$s</string>
+    <string name="plugins_off">Wył.</string>
+    <string name="plugins_private">Prywatna</string>
+    <string name="plugins_not_connected_yet">Jeszcze nie połączono</string>
+    <string name="plugins_who_for">Dla kogo</string>
+    <string name="plugins_just_for_me">Tylko dla mnie</string>
+    <string name="plugins_just_for_me_summary">Korzystają z niej tylko Twoi agenci, z Twoim kontem. Konfigurujesz ją tylko Ty. Osoby zarządzające wtyczkami widzą, że ją masz, ale nie z czym jest połączona.</string>
+    <string name="plugins_for_the_team">Dla zespołu</string>
+    <string name="plugins_for_the_team_summary">Korzystają z niej agenci wszystkich członków, działając na koncie, na które się zalogujesz. Konfiguruje się ją raz, dla wszystkich.</string>
+    <string name="plugins_note_team">Dla całego zespołu lub tylko dla Ciebie.</string>
+    <string name="plugins_note_private">Tylko dla Ciebie lub dla całego zespołu.</string>
+    <string name="plugins_note_private_only">Tylko dla Ciebie. Korzystają z niej tylko Twoi agenci.</string>
+    <string name="plugins_installed_for_you">Zainstalowana tylko dla Ciebie. Korzystają z niej tylko Twoi agenci.</string>
+    <string name="plugins_connect_to_turn_on">Połącz konto, aby ją włączyć.</string>
+    <string name="plugins_setup_mine">Tylko dla Ciebie: korzystają z niej tylko Twoi agenci, działając na koncie, na które się zalogujesz.</string>
+    <string name="plugins_setup_team">Dla całego zespołu: agenci wszystkich członków będą działać na koncie, na które się zalogujesz.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="one">%1$d zainstalowana</item>
+        <item quantity="few">%1$d zainstalowane</item>
+        <item quantity="many">%1$d zainstalowanych</item>
+        <item quantity="other">%1$d zainstalowanej</item>
+    </plurals>
 </resources>

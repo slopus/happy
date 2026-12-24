@@ -17,7 +17,7 @@
     <string name="plugins_status_unavailable">Недоступен</string>
     <string name="plugins_version">Версия %1$s</string>
     <string name="plugins_install">Установить</string>
-    <string name="plugins_install_again">Установить ещё раз</string>
+    <string name="plugins_install_again">Установить ещё один</string>
     <string name="plugins_tools">Инструменты</string>
     <string name="plugins_set_up">Настройка</string>
     <string name="plugins_continue_with">Продолжить: %1$s</string>
@@ -54,7 +54,6 @@
     <string name="plugins_what_agents_can_do">Что могут агенты</string>
     <string name="plugins_about">Описание</string>
     <string name="plugins_information">Сведения</string>
-    <string name="plugins_installations">Установки</string>
     <string name="plugins_fact_actions">Действия</string>
     <string name="plugins_fact_pricing">Оплата</string>
     <string name="plugins_pricing_free">Бесплатно</string>
@@ -79,7 +78,6 @@
     <string name="plugins_banner_title">Остался один шаг.</string>
     <string name="plugins_banner_body">Подключите аккаунт, чтобы агенты могли пользоваться %1$s.</string>
     <string name="plugins_setup_title">Настройка %1$s</string>
-    <string name="plugins_setup_intro">Для всей команды. Это можно изменить в любой момент.</string>
     <string name="plugins_step_method">Способ входа</string>
     <string name="plugins_step_connect">Подключение</string>
     <string name="plugins_step_fields">Введите данные</string>
@@ -106,8 +104,31 @@
         <item quantity="many">в %1$d группах</item>
         <item quantity="other">в %1$d группы</item>
     </plurals>
-    <string name="plugins_discover_empty">Вы установили все плагины.</string>
     <string name="plugins_groups_on">Включено групп: %1$d из %2$d</string>
     <string name="plugins_copy_sign_in_link">Скопировать ссылку для входа</string>
     <string name="plugins_copy_sign_in_link_hint">Ссылка открывается в любом браузере на любом устройстве. Она работает один раз и истекает через несколько минут. Не делитесь ею: кто войдёт, тот подключит сюда свой аккаунт.</string>
+    <string name="plugins_people">Люди</string>
+    <string name="plugins_some_member">Участник команды</string>
+    <string name="plugins_connected_to">Подключено к: %1$s</string>
+    <string name="plugins_off">Выкл.</string>
+    <string name="plugins_private">Личный</string>
+    <string name="plugins_not_connected_yet">Пока не подключено</string>
+    <string name="plugins_who_for">Для кого</string>
+    <string name="plugins_just_for_me">Только для меня</string>
+    <string name="plugins_just_for_me_summary">Им пользуются только ваши агенты, с вашей учётной записью. Настраиваете его только вы. Те, кто управляет плагинами, видят, что он у вас есть, но не к чему он подключён.</string>
+    <string name="plugins_for_the_team">Для команды</string>
+    <string name="plugins_for_the_team_summary">Им пользуются агенты всех участников от имени учётной записи, в которую вы войдёте. Настраивается один раз для всех.</string>
+    <string name="plugins_note_team">Для всей команды или только для вас.</string>
+    <string name="plugins_note_private">Только для вас или для всей команды.</string>
+    <string name="plugins_note_private_only">Только для вас. Им пользуются только ваши агенты.</string>
+    <string name="plugins_installed_for_you">Установлен только для вас. Им пользуются только ваши агенты.</string>
+    <string name="plugins_connect_to_turn_on">Подключите учётную запись, чтобы включить.</string>
+    <string name="plugins_setup_mine">Только для вас: им пользуются только ваши агенты от имени учётной записи, в которую вы войдёте.</string>
+    <string name="plugins_setup_team">Для всей команды: агенты всех участников будут действовать от имени учётной записи, в которую вы войдёте.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="one">Установлен %1$d</item>
+        <item quantity="few">Установлено %1$d</item>
+        <item quantity="many">Установлено %1$d</item>
+        <item quantity="other">Установлено %1$d</item>
+    </plurals>
 </resources>

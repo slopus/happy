@@ -21,7 +21,7 @@
     <string name="plugins_status_unavailable">사용할 수 없음</string>
     <string name="plugins_version">버전 %1$s</string>
     <string name="plugins_install">설치</string>
-    <string name="plugins_install_again">다시 설치</string>
+    <string name="plugins_install_again">하나 더 설치</string>
     <string name="plugins_tools">도구</string>
     <string name="plugins_set_up">설정</string>
     <string name="plugins_continue_with">%1$s(으)로 계속하기</string>
@@ -58,7 +58,6 @@
     <string name="plugins_what_agents_can_do">에이전트가 할 수 있는 일</string>
     <string name="plugins_about">정보</string>
     <string name="plugins_information">세부 정보</string>
-    <string name="plugins_installations">설치</string>
     <string name="plugins_fact_actions">작업</string>
     <string name="plugins_fact_pricing">요금</string>
     <string name="plugins_pricing_free">무료</string>
@@ -83,7 +82,6 @@
     <string name="plugins_banner_title">한 단계만 남았습니다.</string>
     <string name="plugins_banner_body">에이전트가 %1$s을(를) 사용할 수 있도록 계정을 연결하세요.</string>
     <string name="plugins_setup_title">%1$s 설정</string>
-    <string name="plugins_setup_intro">팀 전체에 적용됩니다. 언제든지 변경할 수 있습니다.</string>
     <string name="plugins_step_method">로그인 방식</string>
     <string name="plugins_step_connect">연결</string>
     <string name="plugins_step_fields">세부 정보 입력</string>
@@ -104,9 +102,29 @@
     <plurals name="plugins_group_count">
         <item quantity="other">%1$d개 그룹</item>
     </plurals>
-    <string name="plugins_discover_empty">모든 플러그인을 설치했습니다.</string>
     <!-- How many of a plugin's %2$d tool groups are on; the plural follows %2$d. -->
     <string name="plugins_groups_on">그룹 %2$d개 중 %1$d개 켜짐</string>
     <string name="plugins_copy_sign_in_link">로그인 링크 복사</string>
     <string name="plugins_copy_sign_in_link_hint">링크는 어떤 기기의 어떤 브라우저에서든 열 수 있어요. 한 번만 쓸 수 있고 몇 분 뒤 만료돼요. 공유하지 마세요. 로그인한 사람의 계정이 여기에 연결돼요.</string>
+    <string name="plugins_people">개인</string>
+    <string name="plugins_some_member">팀 멤버</string>
+    <string name="plugins_connected_to">연결된 서비스: %1$s</string>
+    <string name="plugins_off">꺼짐</string>
+    <string name="plugins_private">비공개</string>
+    <string name="plugins_not_connected_yet">아직 연결 안 됨</string>
+    <string name="plugins_who_for">사용 대상</string>
+    <string name="plugins_just_for_me">나만 사용</string>
+    <string name="plugins_just_for_me_summary">내 계정으로 내 에이전트만 사용해요. 나만 설정할 수 있어요. 플러그인 관리자는 내가 설치한 사실만 볼 수 있고, 무엇에 연결됐는지는 볼 수 없어요.</string>
+    <string name="plugins_for_the_team">팀용</string>
+    <string name="plugins_for_the_team_summary">모든 멤버의 에이전트가 내가 로그인한 계정으로 사용해요. 모두를 위해 한 번만 설정하면 돼요.</string>
+    <string name="plugins_note_team">팀 전체 또는 나만 사용하도록 설치할 수 있어요.</string>
+    <string name="plugins_note_private">나만 또는 팀 전체가 사용하도록 설치할 수 있어요.</string>
+    <string name="plugins_note_private_only">나만 사용해요. 내 에이전트만 사용할 수 있어요.</string>
+    <string name="plugins_installed_for_you">나만 사용하도록 설치됨. 내 에이전트만 사용해요.</string>
+    <string name="plugins_connect_to_turn_on">켜려면 계정을 연결하세요.</string>
+    <string name="plugins_setup_mine">나만 사용해요. 내 에이전트만 내가 로그인한 계정으로 작동해요.</string>
+    <string name="plugins_setup_team">팀 전체용이에요. 모든 멤버의 에이전트가 내가 로그인한 계정으로 작동해요.</string>
+    <plurals name="plugins_installed_count">
+        <item quantity="other">%1$d개 설치됨</item>
+    </plurals>
 </resources>

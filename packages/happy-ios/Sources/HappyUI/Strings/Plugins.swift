@@ -47,7 +47,6 @@ extension Strings {
         static var view: String { L.native_plugins_view }
         static var noResults: String { L.native_plugins_noResults }
         static var nothingInstalledYet: String { L.native_plugins_nothingInstalledYet }
-        static var everythingInstalled: String { L.native_plugins_everythingInstalled }
         static var nothingFromTeam: String { L.native_plugins_nothingFromTeam }
         static func pill(_ action: PluginStoreAction) -> String {
             switch action {
@@ -70,9 +69,30 @@ extension Strings {
         static var justYou: String { L.native_plugins_justYou }
         static var versionLabel: String { L.native_plugins_versionLabel }
         static var more: String { L.native_plugins_more }
-        /// The note beside the main button.
-        static func note(_ plugin: Plugin, action: PluginStoreAction) -> String {
-            let who = plugin.kind == .feature ? L.native_plugins_who : L.native_plugins_who_2
+        static func installedCount(_ count: Int) -> String { L.native_plugins_installedCount(count: count) }
+        static var people: String { L.native_plugins_people }
+        static var someMember: String { L.native_plugins_someMember }
+        static var off: String { L.native_plugins_off }
+        static var isPrivate: String { L.native_plugins_private }
+        static var notConnectedYet: String { L.native_plugins_notConnectedYet }
+        static func connectedTo(_ name: String) -> String { L.native_plugins_connectedTo(name: name) }
+        static var whoFor: String { L.native_plugins_whoFor }
+        static var justForMe: String { L.native_plugins_justForMe }
+        static var justForMeSummary: String { L.native_plugins_justForMeSummary }
+        static var forTheTeam: String { L.native_plugins_forTheTeam }
+        static var forTheTeamSummary: String { L.native_plugins_forTheTeamSummary }
+        /// Who a plugin's installations are for, before one is made.
+        static func who(_ plugin: Plugin) -> String {
+            switch plugin.sharing {
+            case .team: L.native_plugins_noteTeam
+            case .private: L.native_plugins_notePrivate
+            case .privateOnly: L.native_plugins_notePrivateOnly
+            case .teamOnly, nil: plugin.kind == .feature ? L.native_plugins_who : L.native_plugins_who_2
+            }
+        }
+        /// The note beside the main button; `mine`: the one installation is the reader's own.
+        static func note(_ plugin: Plugin, action: PluginStoreAction, mine: Bool = false) -> String {
+            let who = who(plugin)
             switch action {
             case .install, .view:
                 switch plugin.pricing.kind {
@@ -80,8 +100,8 @@ extension Strings {
                 case .ownAccount: return L.native_plugins_who_ownAccount(who: "\(who)")
                 case .free: return who
                 }
-            case .configure: return L.native_plugins_who_configure
-            case .open: return plugin.kind == .feature ? L.native_plugins_who_open : L.native_plugins_who_open_2
+            case .configure: return mine ? "\(L.native_plugins_installedForYou) \(L.native_plugins_connectToTurnOnShort)" : L.native_plugins_who_configure
+            case .open: return plugin.kind == .feature ? L.native_plugins_who_open : mine ? L.native_plugins_installedForYou : L.native_plugins_who_open_2
             case .working: return L.native_plugins_who_working
             }
         }
@@ -90,7 +110,8 @@ extension Strings {
 
         // Configure.
         static func setUpTitle(_ name: String) -> String { L.native_plugins_setUpTitle(name: name) }
-        static var setUpSubtitle: String { L.native_plugins_setUpSubtitle }
+        /// Whose account agents will act as, said before anyone signs in.
+        static func setUpSubtitle(mine: Bool) -> String { mine ? L.native_plugins_setUpMine : L.native_plugins_setUpTeam }
         /// A setup step's header: "2 · Connect".
         static func step(_ number: Int, _ title: String) -> String { "\(number) · \(title)" }
         static var howItSignsIn: String { L.native_plugins_howItSignsIn }

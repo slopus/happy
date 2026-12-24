@@ -176,7 +176,7 @@ fun PluginSetupScreen(
                 onClose,
                 closes = true,
             ) {
-                if (installation != null && snapshot.canManage) {
+                if (installation != null && snapshot.mayChange(installation)) {
                     TextButton(onClick = save, enabled = ready && acts.pending == null, modifier = Modifier.testTag(PluginSetupTags.SAVE)) {
                         if (acts.pending == PluginActionTags.SAVE) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = HappyTheme.colors.text, strokeWidth = 2.dp)
@@ -207,7 +207,7 @@ fun PluginSetupScreen(
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PluginIcon(plugin.image, PluginSetupSpec.introIcon)
                     Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.plugins_setup_intro), style = PluginSetupSpec.body, color = colors.textSecondary)
+                    Text(setupWords(installation), style = PluginSetupSpec.body, color = colors.textSecondary)
                 }
                 var step = 0
                 if (pickable.size > 1) {
@@ -243,7 +243,7 @@ fun PluginSetupScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .toggleable(on, enabled = snapshot.canManage, role = Role.Switch) { switches[group.id] = it; groupsChanged = true }
+                                    .toggleable(on, enabled = snapshot.mayChange(installation), role = Role.Switch) { switches[group.id] = it; groupsChanged = true }
                                     .padding(horizontal = 16.dp, vertical = 12.dp)
                                     .testTag(PluginSetupTags.group(group.id)),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -256,7 +256,7 @@ fun PluginSetupScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 // The row is the toggle; the switch shows it.
-                                HappySwitch(checked = on, onCheckedChange = null, enabled = snapshot.canManage)
+                                HappySwitch(checked = on, onCheckedChange = null, enabled = snapshot.mayChange(installation))
                             }
                             if (index < storeGroups.lastIndex) Box(Modifier.padding(start = 64.dp).fillMaxWidth().height(hairline()).background(colors.divider))
                         }

@@ -28,8 +28,8 @@ interface PluginsBackend {
     /** The catalog and installations; null where the connection has no plugins at all (`404`/`501`). */
     suspend fun read(): PluginsSnapshot?
 
-    /** Installs [plugin] and answers the new installation's ID. */
-    suspend fun install(plugin: Plugin): String
+    /** Installs [plugin] and answers the new installation's ID: the person's [own], the team's (false), or as the plugin says (null). */
+    suspend fun install(plugin: Plugin, own: Boolean? = null): String
 
     /** Removes an installation with its secrets; one already gone counts as removed. */
     suspend fun remove(installationId: String)
@@ -100,11 +100,16 @@ class ClusterPlugins(
             plugins = plugins,
             installations = installations + ownFeatures(listing, installations),
             canManage = listed?.get("canManage").bool ?: canManage(),
+            memberInstallations = listed?.get("memberInstallations").arr.orEmpty().mapNotNull { it.obj?.let(::memberInstallation) },
         )
     }
 
-    override suspend fun install(plugin: Plugin): String = refusals {
-        val answer = client.decode<JsonObject>("POST", INSTALLATIONS, buildJsonObject { put("plugin", plugin.id) })
+    override suspend fun install(plugin: Plugin, own: Boolean?): String = refusals {
+        val body = buildJsonObject {
+            put("plugin", plugin.id)
+            own?.let { put("private", it) }
+        }
+        val answer = client.decode<JsonObject>("POST", INSTALLATIONS, body)
         answer["installation"].obj?.get("id").str ?: throw PluginsException(PluginRefusal.Failed)
     }
 
@@ -217,6 +222,7 @@ class ClusterPlugins(
                 feature = json["kind"].str == FEATURE,
                 store = json["store"].obj?.let(::store),
                 install = json["install"].obj?.let(::install),
+                sharing = PluginSharing.of(json["sharing"].str).takeIf { json["kind"].str != FEATURE },
             )
         }
 
@@ -375,8 +381,18 @@ class ClusterPlugins(
                 image = image(json["image"]),
                 available = json["available"].bool != false,
                 feature = json["kind"].str == FEATURE,
+                presentedName = json["presentation"].obj?.get("name").str?.takeIf { it.isNotEmpty() },
+                ownerUserId = json["ownerUserId"].str?.takeIf { it.isNotEmpty() },
+                enabled = json["enabled"].bool != false,
             )
         }
+
+        fun memberInstallation(json: JsonObject): MemberInstallation? = MemberInstallation(
+            pluginKey = json["plugin"].str?.takeIf { it.isNotEmpty() } ?: return null,
+            userId = json["userId"].str?.takeIf { it.isNotEmpty() } ?: return null,
+            name = json["name"].str?.takeIf { it.isNotEmpty() },
+            status = if (json["status"].str == "active") InstallationStatus.Active else InstallationStatus.NeedsSetup,
+        )
 
         /** A refusal as a [PluginsException]; an unreachable server or a garbled answer is [PluginRefusal.Failed]. */
         suspend fun <T> refusals(block: suspend () -> T): T = try {

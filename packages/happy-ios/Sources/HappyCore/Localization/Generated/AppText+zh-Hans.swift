@@ -4456,7 +4456,7 @@ extension SimplifiedChineseText {
         "版本 \(version)"
     }
     public var native_plugins_install: String { "安装" }
-    public var native_plugins_installAgain: String { "重新安装" }
+    public var native_plugins_installAgain: String { "再安装一个" }
     public var native_plugins_signOut: String { "登出" }
     public var native_plugins_remove: String { "移除" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension SimplifiedChineseText {
     public var native_plugins_view: String { "查看" }
     public var native_plugins_noResults: String { "没有匹配的插件。" }
     public var native_plugins_nothingInstalledYet: String { "还没有安装任何插件。" }
-    public var native_plugins_everythingInstalled: String { "你已安装所有插件。" }
     public var native_plugins_nothingFromTeam: String { "你的团队还没有制作插件。" }
     public var native_plugins_preview: String { "预览" }
     public var native_plugins_whatAgentsCanDo: String { "智能体可以做什么" }
@@ -4495,6 +4494,29 @@ extension SimplifiedChineseText {
     public var native_plugins_justYou: String { "仅你" }
     public var native_plugins_versionLabel: String { "版本" }
     public var native_plugins_more: String { "更多" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.chinese(count, other: "已安装 \(TextNumber.format(count, "zh-Hans")) 个")
+    }
+    public var native_plugins_people: String { "个人" }
+    public var native_plugins_someMember: String { "一位团队成员" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "已连接到：\(name)"
+    }
+    public var native_plugins_off: String { "关" }
+    public var native_plugins_private: String { "私密" }
+    public var native_plugins_notConnectedYet: String { "尚未连接" }
+    public var native_plugins_whoFor: String { "适用对象" }
+    public var native_plugins_justForMe: String { "仅供我使用" }
+    public var native_plugins_justForMeSummary: String { "只有你的智能体会使用它，并使用你自己的账户。只有你能设置它。管理插件的人能看到你安装了它，但看不到它连接到了什么。" }
+    public var native_plugins_forTheTeam: String { "供团队使用" }
+    public var native_plugins_forTheTeamSummary: String { "每位成员的智能体都会以你登录的账户使用它。只需为所有人设置一次。" }
+    public var native_plugins_noteTeam: String { "供整个团队使用，或仅供你使用。" }
+    public var native_plugins_notePrivate: String { "仅供你使用，或供整个团队使用。" }
+    public var native_plugins_notePrivateOnly: String { "仅供你使用。只有你的智能体会使用它。" }
+    public var native_plugins_installedForYou: String { "仅为你安装。只有你的智能体会使用它。" }
+    public var native_plugins_connectToTurnOnShort: String { "连接账户后即可开启。" }
+    public var native_plugins_setUpMine: String { "仅供你使用：只有你的智能体会以你登录的账户使用它。" }
+    public var native_plugins_setUpTeam: String { "供整个团队使用：每位成员的智能体都会以你登录的账户行事。" }
     public var native_plugins_who: String { "为你安装，在你所在的每台服务器上可用。" }
     public var native_plugins_who_2: String { "为整个团队安装。" }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension SimplifiedChineseText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "设置 \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "适用于整个团队。你可以随时更改。" }
     public var native_plugins_howItSignsIn: String { "登录方式" }
     public var native_plugins_connectStep: String { "连接" }
     public var native_plugins_pasteStep: String { "粘贴你的凭据" }

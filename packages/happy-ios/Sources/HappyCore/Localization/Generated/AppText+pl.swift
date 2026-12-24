@@ -4456,7 +4456,7 @@ extension PolishText {
         "Wersja \(version)"
     }
     public var native_plugins_install: String { "Zainstaluj" }
-    public var native_plugins_installAgain: String { "Zainstaluj ponownie" }
+    public var native_plugins_installAgain: String { "Zainstaluj kolejną" }
     public var native_plugins_signOut: String { "Wyloguj" }
     public var native_plugins_remove: String { "Usuń" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension PolishText {
     public var native_plugins_view: String { "Wyświetl" }
     public var native_plugins_noResults: String { "Żadne wtyczki nie pasują do wyszukiwania." }
     public var native_plugins_nothingInstalledYet: String { "Nic jeszcze nie zainstalowano." }
-    public var native_plugins_everythingInstalled: String { "Wszystkie wtyczki są już zainstalowane." }
     public var native_plugins_nothingFromTeam: String { "Twój zespół nie utworzył jeszcze wtyczki." }
     public var native_plugins_preview: String { "Podgląd" }
     public var native_plugins_whatAgentsCanDo: String { "Co mogą robić agenci" }
@@ -4495,6 +4494,29 @@ extension PolishText {
     public var native_plugins_justYou: String { "Tylko Ty" }
     public var native_plugins_versionLabel: String { "Wersja" }
     public var native_plugins_more: String { "Więcej" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.polish(count, one: "\(TextNumber.format(count, "pl")) zainstalowana", few: "\(TextNumber.format(count, "pl")) zainstalowane", many: "\(TextNumber.format(count, "pl")) zainstalowanych", other: "\(TextNumber.format(count, "pl")) zainstalowanej")
+    }
+    public var native_plugins_people: String { "Osoby" }
+    public var native_plugins_someMember: String { "Członek zespołu" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "Połączono z: \(name)"
+    }
+    public var native_plugins_off: String { "Wył." }
+    public var native_plugins_private: String { "Prywatna" }
+    public var native_plugins_notConnectedYet: String { "Jeszcze nie połączono" }
+    public var native_plugins_whoFor: String { "Dla kogo" }
+    public var native_plugins_justForMe: String { "Tylko dla mnie" }
+    public var native_plugins_justForMeSummary: String { "Korzystają z niej tylko Twoi agenci, z Twoim kontem. Konfigurujesz ją tylko Ty. Osoby zarządzające wtyczkami widzą, że ją masz, ale nie z czym jest połączona." }
+    public var native_plugins_forTheTeam: String { "Dla zespołu" }
+    public var native_plugins_forTheTeamSummary: String { "Korzystają z niej agenci wszystkich członków, działając na koncie, na które się zalogujesz. Konfiguruje się ją raz, dla wszystkich." }
+    public var native_plugins_noteTeam: String { "Dla całego zespołu lub tylko dla Ciebie." }
+    public var native_plugins_notePrivate: String { "Tylko dla Ciebie lub dla całego zespołu." }
+    public var native_plugins_notePrivateOnly: String { "Tylko dla Ciebie. Korzystają z niej tylko Twoi agenci." }
+    public var native_plugins_installedForYou: String { "Zainstalowana tylko dla Ciebie. Korzystają z niej tylko Twoi agenci." }
+    public var native_plugins_connectToTurnOnShort: String { "Połącz konto, aby ją włączyć." }
+    public var native_plugins_setUpMine: String { "Tylko dla Ciebie: korzystają z niej tylko Twoi agenci, działając na koncie, na które się zalogujesz." }
+    public var native_plugins_setUpTeam: String { "Dla całego zespołu: agenci wszystkich członków będą działać na koncie, na które się zalogujesz." }
     public var native_plugins_who: String { "Dla Ciebie, na każdym serwerze, na którym jesteś." }
     public var native_plugins_who_2: String { "Dla całego zespołu." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension PolishText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Skonfiguruj \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Dla całego zespołu. Możesz to zmienić w dowolnej chwili." }
     public var native_plugins_howItSignsIn: String { "Jak się loguje" }
     public var native_plugins_connectStep: String { "Połącz" }
     public var native_plugins_pasteStep: String { "Wklej dane uwierzytelniające" }

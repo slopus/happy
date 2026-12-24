@@ -8,6 +8,7 @@ import com.slopus.happy.artifacts.ArtifactMedia
 import com.slopus.happy.artifacts.ArtifactVersion
 import com.slopus.happy.artifacts.Extent
 import com.slopus.happy.conversation.HeldConversations
+import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.GenUi
 import com.slopus.happy.ui.artifacts.ArtifactUi
@@ -62,7 +63,7 @@ class GenUiInline(
     /** Whether the computer reports `capabilities.plugins`, so a `plugin` button runs. */
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
     /** Opens a plugin's page, with the token its page submits the element with (null: none). */
-    val onOpenPlugin: (pluginId: String, submit: String?) -> Unit = { _, _ -> },
+    val onOpenPlugin: (plugin: Action.Plugin, submit: String?) -> Unit = { _, _ -> },
     /** Opens the connection's Billing (or Settings, where it isn't offered); null leaves `billing` disabled. */
     val onOpenBilling: (() -> Unit)? = null,
     /** The connection's loaded conversations: an action's result shows at once in its origin agent's. */

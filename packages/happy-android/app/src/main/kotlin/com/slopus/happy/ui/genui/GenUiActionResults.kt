@@ -18,6 +18,7 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.conversation.Conversation
 import com.slopus.happy.conversation.HeldConversations
+import com.slopus.happy.genui.Action
 import com.slopus.happy.genui.ActionOutcome
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.genui.GenUiActionSubmit
@@ -226,24 +227,26 @@ object GenUiPluginSubmissions {
     private const val KEPT = 256
     private const val MAX_DELAY = 60_000L
 
-    /** [element] of [card], made by [origin], opened [pluginId]'s page: the token its page tells [seen] with. */
-    internal fun begin(api: GenUiActionApi, card: GenUiCard, element: String, pluginId: String, origin: String): String {
+    /** [element] of [card], made by [origin], opened [plugin]'s page: the token its page tells [seen] with. */
+    internal fun begin(api: GenUiActionApi, card: GenUiCard, element: String, plugin: Action.Plugin, origin: String): String {
         synchronized(runs) {
             val waiting = runs.entries.firstOrNull { (_, e) ->
                 e.api.computer === api.computer && e.run.card == card && e.run.element == element && !e.run.finished
             }
             if (waiting != null) return waiting.key
-            val run = PluginSubmission(card, element, pluginId, AgentClient.newId(), com.slopus.happy.conversation.ConversationApi.clientId())
+            val run = PluginSubmission(card, element, plugin.id, AgentClient.newId(), com.slopus.happy.conversation.ConversationApi.clientId(), plugin.installationId)
             runs[run.submission] = Entry(api, run, origin)
             return run.submission
         }
     }
 
-    /** The page opened with [token] read [snapshot]: an active installation of its plugin submits the element. */
+    /** The page opened with [token] read [snapshot]: an active installation of its plugin, the one it names if any, submits the element. */
     fun seen(token: String, snapshot: PluginsSnapshot) {
         val entry = synchronized(runs) { runs[token] } ?: return
         val pluginId = entry.run.pluginId
-        val installation = snapshot.installations.firstOrNull { it.pluginKey == pluginId && it.status == InstallationStatus.Active } ?: return
+        val installation = snapshot.installations.firstOrNull {
+            it.pluginKey == pluginId && it.status == InstallationStatus.Active && (entry.run.installationId == null || it.id == entry.run.installationId)
+        } ?: return
         if (!entry.run.seen()) return
         val title = snapshot.plugin(pluginId)?.name ?: installation.name
         val optimistic = GenUiActionResult(
@@ -351,11 +354,11 @@ class GenUiResults internal constructor(
 
     fun mark(element: String): GenUiMark? = current(element)?.mark
 
-    /** The token the page [element] opens on [pluginId] submits with, or null where this tap submits nothing (done already, no origin, no results kept). */
-    fun beginPlugin(element: String, pluginId: String): String? {
+    /** The token the page [element] opens on [plugin] submits with, or null where this tap submits nothing (done already, no origin, no results kept). */
+    fun beginPlugin(element: String, plugin: Action.Plugin): String? {
         val origin = origin ?: return null
         if (api.refused || mark(element) == GenUiMark.Done) return null
-        return GenUiPluginSubmissions.begin(api, card, element, pluginId, origin)
+        return GenUiPluginSubmissions.begin(api, card, element, plugin, origin)
     }
 
     /** A cluster secret saved from [element]: shown at once ([GenUiActionApi.show]); answer it with [settle]. Null where nothing is shown. */

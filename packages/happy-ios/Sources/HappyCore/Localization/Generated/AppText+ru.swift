@@ -4456,7 +4456,7 @@ extension RussianText {
         "Версия \(version)"
     }
     public var native_plugins_install: String { "Установить" }
-    public var native_plugins_installAgain: String { "Установить снова" }
+    public var native_plugins_installAgain: String { "Установить ещё один" }
     public var native_plugins_signOut: String { "Выйти" }
     public var native_plugins_remove: String { "Убрать" }
     public func native_plugins_removeTitle(name: String) -> String {
@@ -4479,7 +4479,6 @@ extension RussianText {
     public var native_plugins_view: String { "Посмотреть" }
     public var native_plugins_noResults: String { "Нет плагинов по вашему запросу." }
     public var native_plugins_nothingInstalledYet: String { "Ничего не установлено." }
-    public var native_plugins_everythingInstalled: String { "Вы установили все плагины." }
     public var native_plugins_nothingFromTeam: String { "Ваша команда ещё не создала ни одного плагина." }
     public var native_plugins_preview: String { "Предпросмотр" }
     public var native_plugins_whatAgentsCanDo: String { "Что умеют агенты" }
@@ -4495,6 +4494,29 @@ extension RussianText {
     public var native_plugins_justYou: String { "Только вы" }
     public var native_plugins_versionLabel: String { "Версия" }
     public var native_plugins_more: String { "Ещё" }
+    public func native_plugins_installedCount(count: Int) -> String {
+        Plural.russian(count, one: "Установлен \(TextNumber.format(count, "ru"))", few: "Установлено \(TextNumber.format(count, "ru"))", many: "Установлено \(TextNumber.format(count, "ru"))", other: "Установлено \(TextNumber.format(count, "ru"))")
+    }
+    public var native_plugins_people: String { "Люди" }
+    public var native_plugins_someMember: String { "Участник команды" }
+    public func native_plugins_connectedTo(name: String) -> String {
+        "Подключено к: \(name)"
+    }
+    public var native_plugins_off: String { "Выкл." }
+    public var native_plugins_private: String { "Личный" }
+    public var native_plugins_notConnectedYet: String { "Пока не подключено" }
+    public var native_plugins_whoFor: String { "Для кого" }
+    public var native_plugins_justForMe: String { "Только для меня" }
+    public var native_plugins_justForMeSummary: String { "Им пользуются только ваши агенты, с вашей учётной записью. Настраиваете его только вы. Те, кто управляет плагинами, видят, что он у вас есть, но не к чему он подключён." }
+    public var native_plugins_forTheTeam: String { "Для команды" }
+    public var native_plugins_forTheTeamSummary: String { "Им пользуются агенты всех участников от имени учётной записи, в которую вы войдёте. Настраивается один раз для всех." }
+    public var native_plugins_noteTeam: String { "Для всей команды или только для вас." }
+    public var native_plugins_notePrivate: String { "Только для вас или для всей команды." }
+    public var native_plugins_notePrivateOnly: String { "Только для вас. Им пользуются только ваши агенты." }
+    public var native_plugins_installedForYou: String { "Установлен только для вас. Им пользуются только ваши агенты." }
+    public var native_plugins_connectToTurnOnShort: String { "Подключите учётную запись, чтобы включить." }
+    public var native_plugins_setUpMine: String { "Только для вас: им пользуются только ваши агенты от имени учётной записи, в которую вы войдёте." }
+    public var native_plugins_setUpTeam: String { "Для всей команды: агенты всех участников будут действовать от имени учётной записи, в которую вы войдёте." }
     public var native_plugins_who: String { "Для вас, на всех серверах, где вы состоите." }
     public var native_plugins_who_2: String { "Для всей команды." }
     public func native_plugins_who_payPerUse(who: String) -> String {
@@ -4514,7 +4536,6 @@ extension RussianText {
     public func native_plugins_setUpTitle(name: String) -> String {
         "Настройка \(name)"
     }
-    public var native_plugins_setUpSubtitle: String { "Для всей команды. Это можно изменить в любой момент." }
     public var native_plugins_howItSignsIn: String { "Как выполняется вход" }
     public var native_plugins_connectStep: String { "Подключение" }
     public var native_plugins_pasteStep: String { "Вставьте учётные данные" }

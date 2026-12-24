@@ -11,11 +11,12 @@ enum PluginScreens {
     /// `plugin` action, a plugins gate in onboarding, a row of the store.
     /// Pushed on the controller's navigation; presented in one of its own
     /// when it has none. `configure` opens its setup sheet over it once
-    /// it shows.
+    /// it shows; `installationId` opens that installation's.
     @discardableResult
-    static func open(pluginId: String, session: Session, from controller: UIViewController, configure: Bool = false) -> PluginViewController {
+    static func open(pluginId: String, session: Session, from controller: UIViewController, configure: Bool = false, installationId: String? = nil) -> PluginViewController {
         let page = PluginViewController(session: session, pluginId: pluginId)
-        page.configuresOnAppear = configure
+        page.configuresOnAppear = configure || installationId != nil
+        page.configureInstallationId = installationId
         if let navigation = controller.navigationController ?? (controller as? UINavigationController) {
             navigation.pushViewController(page, animated: true)
             return page
@@ -29,12 +30,29 @@ enum PluginScreens {
         controller.present(navigation, animated: true)
         return page
     }
+
+    /// Whose a new installation is, asked where the plugin leaves it open
+    /// and the person may make either: just theirs, or the team's, whose
+    /// agents then all act as the account signed in with. `then` hears
+    /// what to install as; nothing on Cancel.
+    static func askWhose(_ plugin: Plugin, catalog: PluginCatalog, from controller: UIViewController, then: @escaping (Bool?) -> Void) {
+        typealias Text = Strings.Plugins
+        guard catalog.asksWhose(plugin) else { return then(catalog.installsPrivately(plugin)) }
+        let choices = [(Text.justForMe, Text.justForMeSummary, true), (Text.forTheTeam, Text.forTheTeamSummary, false)]
+        // The plugin's own default first.
+        let ordered = plugin.sharing == .private ? choices : choices.reversed()
+        let alert = UIAlertController(title: Text.whoFor, message: ordered.map { "\($0.0): \($0.1)" }.joined(separator: "\n\n"), preferredStyle: .alert)
+        for (title, _, own) in ordered { alert.addAction(UIAlertAction(title: title, style: .default) { _ in then(own) }) }
+        alert.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        controller.present(alert, animated: true)
+    }
 }
 
 /// The Plugin Store, as the App Store lists apps: search in the bar, then
 /// Discover / Installed / Made by your team, featured cards, and shelves
 /// by category, each plugin a row with one pill (Install, Open,
-/// Configure). Opened from home's Plugins row and Settings, on a Happy
+/// Configure) and how many times it is installed. Installed plugins stay
+/// on Discover: one may be installed again. Opened from home's Plugins row and Settings, on a Happy
 /// Cloud server.
 final class PluginsViewController: UIViewController, UISearchResultsUpdating, AnalyticsPlaced {
     var analyticsScreen: AnalyticsEvent.Screen? { .plugins }
@@ -171,7 +189,6 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         message.text = !query.trimmingCharacters(in: .whitespaces).isEmpty ? Text.noResults
             : segment == .installed ? Text.nothingInstalledYet
             : segment == .team ? Text.nothingFromTeam
-            : catalog.everythingInstalled ? Text.everythingInstalled
             : Text.noneOffered
         apply(catalog: catalog)
     }
@@ -218,7 +235,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
                         rowViews[key] = row
                         return row
                     }()
-                    row.show(plugin, action: catalog.action(plugin, busy: busy.contains(plugin.id)),
+                    row.show(plugin, action: catalog.action(plugin, busy: busy.contains(plugin.id)), count: catalog.installationCount(of: plugin.id),
                              picture: art.image(plugin.image, points: PluginRowLayout.Metrics.icon, scale: scale), separator: index < shelf.plugins.count - 1)
                     row.opened = { [weak self] in self?.open(plugin.id) }
                     row.pill.tapped = { [weak self] in self?.act(plugin.id) }
@@ -266,8 +283,8 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
 
     // MARK: Acts
 
-    private func open(_ pluginId: String, configure: Bool = false) {
-        PluginScreens.open(pluginId: pluginId, session: session, from: self, configure: configure)
+    private func open(_ pluginId: String, configure: Bool = false, installationId: String? = nil) {
+        PluginScreens.open(pluginId: pluginId, session: session, from: self, configure: configure, installationId: installationId)
     }
 
     /// What a pill does: Install installs here (and goes on to setting it
@@ -276,14 +293,16 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
     func act(_ pluginId: String) {
         guard let catalog = session.plugins.state.catalog, let plugin = catalog.plugin(pluginId) else { return }
         switch catalog.action(plugin, busy: busy.contains(pluginId)) {
-        case .install: install(plugin)
-        case .configure: open(pluginId, configure: true)
+        case .install:
+            PluginScreens.askWhose(plugin, catalog: catalog, from: self) { [weak self] own in self?.install(plugin, private: own) }
+        // Of several, its page says which one waits.
+        case .configure: open(pluginId, configure: catalog.installations(of: pluginId).count < 2)
         case .open, .view: open(pluginId)
         case .working: break
         }
     }
 
-    private func install(_ plugin: Plugin) {
+    private func install(_ plugin: Plugin, private own: Bool?) {
         let (pluginId, engine, feature) = (plugin.id, session.engine, plugin.kind == .feature)
         busy.insert(pluginId)
         render()
@@ -291,11 +310,11 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating, An
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let installation = try await session.plugins.write { try await $0.installPlugin(pluginId) }
+                let installation = try await session.plugins.write { try await $0.installPlugin(pluginId, private: own) }
                 busy.remove(pluginId)
                 render()
                 if feature { await engine.refreshFeatures() }
-                else if installation.status != .active, !plugin.authMethods.isEmpty { open(pluginId, configure: true) }
+                else if installation.status != .active, !plugin.authMethods.isEmpty { open(pluginId, installationId: installation.id) }
             } catch {
                 busy.remove(pluginId)
                 render()

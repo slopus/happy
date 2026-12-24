@@ -10,9 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -32,6 +30,7 @@ import com.slopus.happy.analytics.Screen
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.PluginAuthMethod
@@ -40,12 +39,12 @@ import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.components.HappyAlert
-import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.genui.GenUiPluginSubmissions
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -70,9 +69,10 @@ import com.slopus.happy.plugins.StoreAsset
 /**
  * One plugin of a connection, by its catalog key ([com.slopus.happy.plugins.Plugin.key]).
  * [submit] is a Gen UI tap's submission ([GenUiPluginSubmissions]): while
- * this page is on the stack, an active installation it reads submits the element.
+ * this page is on the stack, an active installation it reads submits the
+ * element. [installationId] opens that installation's setup over it once.
  */
-@Serializable data class PluginRoute(val connectionId: String, val pluginKey: String, val submit: String? = null)
+@Serializable data class PluginRoute(val connectionId: String, val pluginKey: String, val submit: String? = null, val installationId: String? = null)
 
 /** One installation of a plugin: its setup, sign-ins and removal. */
 @Serializable data class PluginInstallationRoute(val connectionId: String, val installationId: String)
@@ -82,11 +82,11 @@ import com.slopus.happy.plugins.StoreAsset
 
 /**
  * Opens plugin [pluginId] of [connectionId] over whatever screen is up: a
- * Gen UI `plugin` action (with its [submit] token, if any), a settings
- * link. On a Happy Cloud server the ID is the catalog key.
+ * Gen UI `plugin` action (with its [submit] token and the installation it
+ * names, if any), a settings link. On a Happy Cloud server the ID is the catalog key.
  */
-fun NavHostController.openPlugin(connectionId: String, pluginId: String, submit: String? = null) {
-    navigate(PluginRoute(connectionId, pluginId, submit))
+fun NavHostController.openPlugin(connectionId: String, pluginId: String, submit: String? = null, installationId: String? = null) {
+    navigate(PluginRoute(connectionId, pluginId, submit, installationId))
 }
 
 fun NavGraphBuilder.pluginRoutes(graph: AppGraph, nav: NavHostController) = pluginRoutes(nav) { connectionId -> rememberPlugins(graph, connectionId) }
@@ -99,7 +99,7 @@ fun NavGraphBuilder.pluginRoutes(nav: NavHostController, plugins: @Composable (c
     }
     page<PluginRoute> { entry ->
         val route = entry.toRoute<PluginRoute>()
-        PluginPage(plugins(route.connectionId), nav, route.connectionId, route.pluginKey, route.submit)
+        PluginPage(plugins(route.connectionId), nav, route.connectionId, route.pluginKey, route.submit, route.installationId)
     }
     page<PluginInstallationRoute> { entry ->
         val route = entry.toRoute<PluginInstallationRoute>()
@@ -116,7 +116,13 @@ fun NavGraphBuilder.pluginRoutes(nav: NavHostController, plugins: @Composable (c
  * connection is gone. [noteFeature] tells the connection a feature plugin
  * was installed or uninstalled here, so its feature shows or hides at once.
  */
-class PagePlugins(val source: PluginsSource?, val pictures: AgentPictures?, val noteFeature: (id: String, available: Boolean) -> Unit = { _, _ -> })
+class PagePlugins(
+    val source: PluginsSource?,
+    val pictures: AgentPictures?,
+    /** The team's people, for the names and faces of those with an installation of their own. */
+    val people: StateFlow<Map<String, TeamUser>> = MutableStateFlow(emptyMap()),
+    val noteFeature: (id: String, available: Boolean) -> Unit = { _, _ -> },
+)
 
 /** One page's view of the connection's plugins, for as long as the page is on the stack. */
 internal class PluginsHolder(session: AgentSession?) : ViewModel() {
@@ -129,7 +135,7 @@ internal class PluginsHolder(session: AgentSession?) : ViewModel() {
 private fun rememberPlugins(graph: AppGraph, connectionId: String): PagePlugins {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) }
     val holder = viewModel { PluginsHolder(session) }
-    return PagePlugins(holder.source, session?.pictures) { id, available -> session?.features?.note(id, available) }
+    return PagePlugins(holder.source, session?.pictures, session?.people ?: remember { MutableStateFlow(emptyMap()) }) { id, available -> session?.features?.note(id, available) }
 }
 
 /**
@@ -154,11 +160,12 @@ private fun RefreshOnResume(source: PluginsSource) {
 
 /**
  * Installs [plugin] and, where it does nothing until it signs in, opens its
- * setup; a feature plugin tells the connection at once.
+ * setup; a feature plugin tells the connection at once. [own]: whose it is
+ * ([com.slopus.happy.plugins.PluginsBackend.install]).
  */
-private suspend fun install(plugins: PagePlugins, source: PluginsSource, acts: PluginActs, nav: NavHostController, connectionId: String, plugin: Plugin) {
+private suspend fun install(plugins: PagePlugins, source: PluginsSource, acts: PluginActs, nav: NavHostController, connectionId: String, plugin: Plugin, own: Boolean?) {
     var id: String? = null
-    val installed = acts.run(PluginActionTags.INSTALL, ConfigAction.PluginInstall) { id = source.write { install(plugin) } }
+    val installed = acts.run(PluginActionTags.INSTALL, ConfigAction.PluginInstall) { id = source.write { install(plugin, own) } }
     if (installed && plugin.feature) plugins.noteFeature(plugin.id, true)
     if (installed && plugin.authRequired) id?.let { nav.navigate(PluginSetupRoute(connectionId, plugin.key, it)) }
 }
@@ -171,6 +178,17 @@ private fun PluginsPage(plugins: PagePlugins, nav: NavHostController, connection
     val acts = remember { PluginActs() }
     val scope = rememberCoroutineScope()
     var installing by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<Plugin?>(null) }
+    val add: (Plugin, Boolean?) -> Unit = { plugin, own ->
+        scope.launch {
+            installing = plugin.key
+            try {
+                install(plugins, source, acts, nav, connectionId, plugin, own)
+            } finally {
+                installing = null
+            }
+        }
+    }
     CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
         PluginsScreen(
             state,
@@ -188,15 +206,10 @@ private fun PluginsPage(plugins: PagePlugins, nav: NavHostController, connection
                 when {
                     snapshot == null || install == null -> nav.openPlugin(connectionId, plugin.key)
                     // Like Play's Install: straight from the row, for whoever may; anyone else reads why on its page.
-                    action == StoreAction.Install && snapshot.mayInstall(plugin) && plugin.installability == Installability.Installable -> scope.launch {
-                        installing = plugin.key
-                        try {
-                            install(plugins, source, acts, nav, connectionId, plugin)
-                        } finally {
-                            installing = null
-                        }
-                    }
-                    action == StoreAction.Configure && snapshot.canManage && install.installationId != null ->
+                    action == StoreAction.Install && snapshot.mayInstall(plugin) && plugin.installability == Installability.Installable ->
+                        if (snapshot.asksWhose(plugin)) asking = plugin else add(plugin, snapshot.installsOwn(plugin))
+                    // Of several, its page says which one waits.
+                    action == StoreAction.Configure && install.installationId != null && snapshot.mayChange(install.installationId) && snapshot.installationsOf(plugin.key).size < 2 ->
                         nav.navigate(PluginSetupRoute(connectionId, plugin.key, install.installationId))
                     else -> nav.openPlugin(connectionId, plugin.key)
                 }
@@ -204,11 +217,12 @@ private fun PluginsPage(plugins: PagePlugins, nav: NavHostController, connection
             pending = installing,
         )
     }
+    asking?.let { plugin -> HappyAlert(whoseAlert(plugin) { add(plugin, it) }, onDismiss = { asking = null }) }
     RefusalAlert(acts)
 }
 
 @Composable
-private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionId: String, pluginKey: String, submit: String?) {
+private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionId: String, pluginKey: String, submit: String?, installationId: String?) {
     val source = plugins.source ?: return PluginScreen(PluginsState.Unsupported, pluginKey, { nav.popBackStack() }, {})
     RefreshOnResume(source)
     if (submit != null) viewModel { PluginSubmitWatch(source.state, submit) }
@@ -217,8 +231,21 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
-    val manage = (state as? PluginsState.Loaded)?.snapshot?.canManage == true
+    val snapshot = (state as? PluginsState.Loaded)?.snapshot
+    val people by plugins.people.collectAsStateWithLifecycle()
     var uninstalling by remember { mutableStateOf<Plugin?>(null) }
+    var asking by remember { mutableStateOf<Plugin?>(null) }
+    val add: (Plugin, Boolean?) -> Unit = { plugin, own -> scope.launch { install(plugins, source, acts, nav, connectionId, plugin, own) } }
+    if (installationId != null) {
+        // Opened for one installation: its setup, once, for someone who may change it.
+        var opened by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(snapshot != null) {
+            val named = snapshot?.installationsOf(pluginKey)?.firstOrNull { it.id == installationId }
+            if (snapshot == null || opened) return@LaunchedEffect
+            opened = true
+            if (named != null && named.available && snapshot.mayChange(named)) nav.navigate(PluginSetupRoute(connectionId, pluginKey, installationId))
+        }
+    }
     CompositionLocalProvider(LocalAgentPictures provides plugins.pictures) {
         PluginScreen(
             state,
@@ -226,28 +253,23 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
             onBack = { nav.popBackStack() },
             onRetry = { Analytics.control(Control.Retry); source.refresh() },
             acts = acts,
-            onInstall = { plugin -> Analytics.control(Control.PluginInstall); scope.launch { install(plugins, source, acts, nav, connectionId, plugin) } },
+            onInstall = { plugin ->
+                Analytics.control(Control.PluginInstall)
+                if (snapshot?.asksWhose(plugin) == true) asking = plugin else add(plugin, snapshot?.installsOwn(plugin))
+            },
             onConfigure = { plugin, id -> Analytics.control(Control.PluginConfigure); nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) },
             // Open is the installation's setup for someone who may change it, else what it is and where it stands.
             onOpen = { plugin, id ->
                 Analytics.control(Control.Open)
-                if (manage && !plugin.feature) nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) else nav.navigate(PluginInstallationRoute(connectionId, id))
+                if (!plugin.feature && snapshot?.mayChange(id) == true) nav.navigate(PluginSetupRoute(connectionId, plugin.key, id)) else nav.navigate(PluginInstallationRoute(connectionId, id))
             },
             onUninstall = { Analytics.control(Control.PluginUninstall); uninstalling = it },
             onLink = { openCustomTab(context, it, dark) },
-            installationRow = { installation ->
-                Item(
-                    title = installationTitle(installation),
-                    subtitle = statusWords(installation),
-                    subtitleColor = statusColor(installation),
-                    // A feature plugin's has nothing to set up, sign in to or name.
-                    onClick = if (manage && !installation.feature) ({ Analytics.open(Screen.PluginInstallation); nav.navigate(PluginInstallationRoute(connectionId, installation.id)) }) else null,
-                    showChevron = manage && !installation.feature,
-                    modifier = Modifier.testTag(PluginsTags.installation(installation.id)),
-                )
-            },
+            people = people,
+            onInstallation = { Analytics.open(Screen.PluginInstallation); nav.navigate(PluginInstallationRoute(connectionId, it.id)) },
         )
     }
+    asking?.let { plugin -> HappyAlert(whoseAlert(plugin) { add(plugin, it) }, onDismiss = { asking = null }) }
     uninstalling?.let { plugin ->
         OverlayShown(Screen.PluginRemoveConfirm)
         HappyAlert(

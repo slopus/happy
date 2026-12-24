@@ -68,6 +68,7 @@ final class GenUIActionsTests: XCTestCase {
         XCTAssertEqual(key.kind, .sshKey)
         XCTAssertNil(key.owner)
         XCTAssertEqual(drawn["plugin"], .plugin(id: "linear"))
+        XCTAssertEqual(drawn["plugin-installation"], .plugin(id: "mcp", installationId: "i2"))
         XCTAssertEqual(drawn["billing"], .billing)
         XCTAssertEqual(drawn["press-billing"], .billing)
         for broken in ["unknown", "secret-without-variables", "secret-with-value", "cluster-secret-with-value", "billing-with-field", "press-unknown"] {
