@@ -80,9 +80,12 @@ final class ChannelSettingsViewController: SettingsPageViewController {
         var cards: [[SettingsRow]] = []
         if channel.kind == .channel {
             let admin = isAdmin
+            // Its name opens Edit, the one place it is renamed.
+            let edit = EntityIconActions.subject(MessagingRows.row(joined, me: session.home.userId, names: [:], photos: [:]), session: session)
+                .flatMap { $0.renamable || $0.editable ? $0 : nil }
             var about = [
-                SettingsRow(id: "name", title: Strings.Messaging.name, icon: ("hash", .gray), value: channel.name, accessory: admin ? .chevron : .none,
-                            action: admin ? { [weak self] in self?.rename() } : nil, dimmed: !admin),
+                SettingsRow(id: "name", title: Strings.Messaging.name, icon: ("hash", .gray), value: channel.name, accessory: edit != nil ? .chevron : .none,
+                            action: edit.map { subject in { [weak self] in self?.entityIcons.choose(subject) } }, dimmed: edit == nil),
                 SettingsRow(id: "topic", title: Strings.Messaging.topic, icon: ("chatbubble-ellipses-outline", .blue), value: channel.topic.isEmpty ? "—" : channel.topic,
                             accessory: admin ? .chevron : .none, action: admin ? { [weak self] in self?.editTopic() } : nil, dimmed: !admin),
             ]
@@ -160,15 +163,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
         }
     }
 
-    private func rename() {
-        Task { @MainActor [weak self] in
-            guard let self, let typed = await Alerts.prompt(Strings.Messaging.rename, Strings.Messaging.nameHelp, text: joined?.channel.name, keyboard: .default,
-                                                            confirmTitle: Strings.Messaging.save, on: self) else { return }
-            let name = MessagingRules.finishedName(typed)
-            guard !name.isEmpty, name != joined?.channel.name else { return }
-            change(.init(name: name))
-        }
-    }
+    private lazy var entityIcons = EntityIconActions(session: session, controller: self)
 
     private func editTopic() {
         Task { @MainActor [weak self] in

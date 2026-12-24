@@ -51,17 +51,17 @@ class JournalReaderTest {
             new.put("llo\ndata: {\"cursor\":\"last\",\"resumed\":true}\n\nevent: task.updated\ndata: {}\n\nevent: nex")
             TransportStream.open(new)
         }
-        val heartbeat = async { reader.read("last") }
+        val heartbeat = async { reader.read { "last" } }
         advanceTimeBy(15_000)
         old.put(": beat\n\nevent: stale")
         assertTrue(heartbeat.await().isEmpty())
-        val frames = reader.read("last")
+        val frames = reader.read { "last" }
         assertEquals(35_000L, currentTime)
         assertEquals(listOf("hello", "task.updated"), frames.map { it.event })
         assertTrue(old.closed)
         assertFalse(new.closed)
         new.put("t\ndata: {}\n\n")
-        assertEquals("next", reader.read("last").single().event)
+        assertEquals("next", reader.read { "last" }.single().event)
         reader.close()
         assertTrue(new.closed)
     }
@@ -73,21 +73,21 @@ class JournalReaderTest {
             new.put(": no greeting yet\n\n")
             TransportStream.open(new)
         }
-        val next = async { reader.read("last") }
+        val next = async { reader.read { "last" } }
         advanceTimeBy(22_500)
         old.put(": late\n\n")
         assertTrue(next.await().isEmpty())
         assertTrue(new.closed)
         assertFalse(old.closed)
         old.put("event: replay\ndata: {}\n\n")
-        assertEquals("replay", reader.read("last").single().event)
+        assertEquals("replay", reader.read { "last" }.single().event)
         reader.close()
     }
 
     @Test fun aFailedProbeDoesNotKillTheLiveReaderOrExtendTheHardDeadline() = runTest {
         val old = Wire()
         val reader = JournalReader(TransportStream.open(old)) { throw AgentApiException(503, null, null) }
-        val result = runCatching { reader.read("last") }
+        val result = runCatching { reader.read { "last" } }
         assertEquals(25_000L, currentTime)
         assertEquals(AgentConnectionException.Reason.Unavailable, (result.exceptionOrNull() as AgentConnectionException).reason)
         reader.close()
@@ -100,10 +100,23 @@ class JournalReaderTest {
             fresh.put("event: hello\ndata: {\"cursor\":\"new\",\"gap\":true,\"resumed\":false}\n\n")
             TransportStream.open(fresh)
         }
-        val hello = AgentHello.of(reader.read("last").single().toAgentEvent()!!)
+        val hello = AgentHello.of(reader.read { "last" }.single().toAgentEvent()!!)
         assertTrue(hello.gap)
         assertFalse(hello.resumed)
         assertTrue(old.closed)
+        reader.close()
+    }
+
+    /** Whether there is a cursor to go on from is asked when the stream is late, not when it was fine. */
+    @Test fun withoutACursorOnceItIsLateTheOriginalIsKept() = runTest {
+        val old = Wire()
+        val reader = JournalReader(TransportStream.open(old)) { error("no second path") }
+        val asked = mutableListOf<Long>()
+        val next = async { reader.read { asked += currentTime; null } }
+        advanceTimeBy(40_000)
+        old.put("event: late\ndata: {}\n\n")
+        assertEquals("late", next.await().single().event)
+        assertEquals(listOf(20_000L), asked)
         reader.close()
     }
 
@@ -111,7 +124,7 @@ class JournalReaderTest {
         val old = Wire()
         val fresh = Wire()
         val reader = JournalReader(TransportStream.open(old)) { TransportStream.open(fresh) }
-        val job = async { try { reader.read("last") } finally { reader.close() } }
+        val job = async { try { reader.read { "last" } } finally { reader.close() } }
         advanceTimeBy(20_001)
         job.cancelAndJoin()
         assertTrue(fresh.closed)

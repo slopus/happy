@@ -8,6 +8,7 @@ import com.slopus.happy.connection.AgentIdentity
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.NetworkChange
 import com.slopus.happy.connection.changes
+import com.slopus.happy.data.DiskThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -83,6 +86,8 @@ class AgentSessions(
     private val callAudio: (() -> com.slopus.happy.calls.CallAudio)? = null,
     /** A session started ([AgentSession.calls] is followed from here) or, with null, closed. */
     private val sessionChanged: (connectionId: String, AgentSession?) -> Unit = { _, _ -> },
+    /** This process as every server's agents reach it ([AgentSession.clientTools]). */
+    private val clientToolsProcess: com.slopus.happy.clienttools.ClientToolsProcess? = null,
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -146,6 +151,8 @@ class AgentSessions(
                     if (known == null) sweep(ids)
                     if (newlyEnded.isNotEmpty()) stagedFiles?.deleteRecursively()
                 }
+                // Loaded by now: a connection gone takes what its agents were always allowed with it.
+                clientToolsProcess?.allowances?.keepOnly(ids)
                 known = ids
                 endedBefore = ended
             }
@@ -213,6 +220,16 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
     }
 
+    /** The app is about to go: told before [foreground] says so and the links stop. */
+    fun leaving() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.leaving() }
+    }
+
+    /** The app is about to be in front: told before [foreground] says so and a link starts. */
+    fun returning() {
+        synchronized(sessions) { sessions.values.toList() }.forEach { it.returning() }
+    }
+
     fun foregrounded() {
         synchronized(sessions) { sessions.values.toList() }.forEach { it.foregrounded() }
     }
@@ -268,6 +285,7 @@ class AgentSessions(
                     notificationConsent = { notificationConsent(connectionId, it) },
                     clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
                     callAudio = callAudio,
+                    clientToolsProcess = clientToolsProcess,
                 ).also { sessionChanged(connectionId, it) }
             }
         }
@@ -285,6 +303,17 @@ class AgentSessions(
         val keep = ids.mapNotNull { cacheFile(it)?.nameWithoutExtension }.toSet()
         cacheDir?.listFiles()?.forEach { f ->
             if (f.name.substringBefore('.') !in keep) f.deleteRecursively()
+        }
+    }
+
+    /** The people [connectionId]'s last bootstrap named, as its [TeamDirectory] keeps them; nothing is asked or started. */
+    fun keptPeople(connectionId: String): List<TeamUser> {
+        DiskThread.check()
+        return try {
+            keptFile(connectionId, "${TeamDirectory.RESOURCE}.json")?.takeIf { it.exists() }?.readText()
+                ?.let { TeamUser.parse((AgentClient.json.parseToJsonElement(it) as? JsonObject)?.get("users") as? JsonArray) }.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

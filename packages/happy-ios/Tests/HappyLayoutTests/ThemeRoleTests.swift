@@ -15,7 +15,7 @@ final class ThemeRoleTests: XCTestCase {
     func testRolesAreTheContractsRoles() throws {
         let object = try JSONSerialization.jsonObject(with: try contract()) as? [String: Any]
         let roles = (object?["roles"] as? [[String: Any]] ?? []).compactMap { $0["role"] as? String }
-        XCTAssertEqual(roles.count, 141)
+        XCTAssertEqual(roles.count, 144)
         XCTAssertEqual(ThemeRole.allCases.map(\.rawValue), roles)
     }
 
@@ -65,6 +65,72 @@ final class ThemeRoleTests: XCTestCase {
         XCTAssertEqual(Palette.settingsTileBlue.resolve(dark: true, theme: theme), Palette.settingsTileBlue.dark)
     }
 
+    private func theme(_ base: ThemeBase, _ colors: [ThemeRole: String]) -> CustomTheme {
+        CustomTheme(id: "t", name: "T", base: base, colors: colors.mapValues { RGBA(hex: $0)! })
+    }
+
+    /// A theme made before the bubbles had roles: they follow its surfaces.
+    func testBubbleRolesLeftOutFollowTheThemesSurfaces() {
+        let light = theme(.light, [.surface: "#fff0f5", .surfaceHighest: "#ffd0e0", .grouppedBackground: "#ffe0ea"])
+        XCTAssertEqual(Palette.otherBubble.resolve(dark: false, theme: light).hexString, "#fff0f5")
+        XCTAssertEqual(Palette.agentBubble.resolve(dark: false, theme: light).hexString, "#fff0f5")
+        XCTAssertEqual(Palette.channelGround.resolve(dark: false, theme: light).hexString, "#ffe0ea")
+        let dark = theme(.dark, [.surface: "#200010", .surfaceHighest: "#400020"])
+        XCTAssertEqual(Palette.otherBubble.resolve(dark: true, theme: dark).hexString, "#400020")
+        XCTAssertEqual(Palette.otherBubble.resolve(dark: true, theme: theme(.dark, [.surface: "#200010"])).hexString, "#200010")
+        XCTAssertEqual(Palette.otherBubble.resolve(dark: true, theme: theme(.dark, [:])), Palette.otherBubble.dark)
+        XCTAssertNil(theme(.dark, [.text: "#ffffff"]).wallpaper, "the built-in tile stays")
+        let told = theme(.light, [.surface: "#fff0f5", .incomingMessageBackground: "#eeeeee"])
+        XCTAssertEqual(Palette.agentBubble.resolve(dark: false, theme: told).hexString, "#eeeeee", "an agent's follows other people's")
+    }
+
+    func testASelectedRowLeftOutIsTintedFromTheThemesGround() {
+        let pink = theme(.light, [.grouppedBackground: "#fbe9ef", .surface: "#fff7fa", .text: "#3a1f2a"])
+        XCTAssertEqual(Palette.rowSelected.resolve(dark: false, theme: pink).hexString, "#f1d5de")
+        XCTAssertEqual(Palette.surfacePressed.resolve(dark: false, theme: pink).hexString, "#f5dde5")
+        XCTAssertEqual(Palette.rowSelected.resolve(dark: false, theme: theme(.light, [.text: "#3a1f2a"])), Palette.rowSelected.light)
+        XCTAssertEqual(Palette.rowSelected.resolve(dark: false, theme: theme(.light, [.grouppedBackground: "#fbe9ef", .surfaceSelected: "#ffc0d8"])).hexString, "#ffc0d8")
+    }
+
+    func testGroundsLeftOutAreTintedFromTheThemes() {
+        let amber = theme(.dark, [.grouppedBackground: "#16130c", .surface: "#211c12", .text: "#f3e9d6"])
+        XCTAssertEqual(Palette.inputBackground.resolve(dark: true, theme: amber).hexString, "#302a20")
+        XCTAssertEqual(Palette.surfaceHigh.resolve(dark: true, theme: amber).hexString, "#19150e")
+        XCTAssertEqual(Palette.headerBackground.resolve(dark: true, theme: amber).hexString, "#211c12")
+        XCTAssertEqual(Palette.inputText.resolve(dark: true, theme: amber).hexString, "#f3e9d6")
+        XCTAssertEqual(Palette.background.resolve(dark: true, theme: theme(.dark, [.surface: "#211c12"])).hexString, "#1e1910")
+        XCTAssertEqual(Palette.inputBackground.resolve(dark: true, theme: theme(.dark, [.text: "#f3e9d6"])), Palette.inputBackground.dark)
+    }
+
+    func testTheOwnBubbleStaysBlueUntilAThemeRecoloursIt() {
+        let plain = theme(.light, [.surface: "#fff0f5"])
+        XCTAssertEqual(Palette.ownBubble.resolve(dark: false, theme: plain).hexString, "#006ee6")
+        XCTAssertEqual(Palette.ownBubbleInk.resolve(dark: false, theme: plain), .white)
+        XCTAssertEqual(Palette.ownBubbleInk.resolve(dark: false, theme: theme(.light, [.userMessageBackground: "#7a0040"])), .white)
+        let amber = theme(.dark, [.userMessageBackground: "#fdaa03"])
+        XCTAssertEqual(Palette.ownBubble.resolve(dark: false, theme: amber).hexString, "#fdaa03")
+        XCTAssertEqual(Palette.ownBubbleInk.resolve(dark: false, theme: amber), .black, "never white left on a light bubble")
+        XCTAssertEqual(Palette.ownBubbleQuiet.resolve(dark: false, theme: amber).alpha, 0.75, accuracy: 0.001)
+    }
+
+    func testComposeTakesItsRolesElseTheMainButtons() {
+        let button = theme(.light, [.buttonPrimaryBackground: "#aa0055", .buttonPrimaryTint: "#ffeeff"])
+        XCTAssertEqual(Palette.composeFill.resolve(dark: false, theme: button).hexString, "#aa0055")
+        XCTAssertEqual(Palette.composeInk.resolve(dark: false, theme: button).hexString, "#ffeeff")
+        let own = theme(.light, [.buttonPrimaryBackground: "#aa0055", .buttonPrimaryTint: "#000000", .fabBackground: "#0055aa"])
+        XCTAssertEqual(Palette.composeFill.resolve(dark: false, theme: own).hexString, "#0055aa")
+        XCTAssertEqual(Palette.composeInk.resolve(dark: false, theme: own), .white)
+    }
+
+    func testNamesReadOnARecolouredBubble() {
+        let mint = theme(.dark, [.text: "#ffffff", .agentMessageText: "#ffffff", .surfaceHighest: "#146656"])
+        for name in Palette.personNames + [Palette.agentName] {
+            XCTAssertLessThan(name.dark.contrast(with: RGBA(hex: "#146656")!), 4.5)
+            XCTAssertGreaterThanOrEqual(name.resolve(dark: true, theme: mint).contrast(with: RGBA(hex: "#146656")!), 4.5)
+        }
+        XCTAssertEqual(Palette.personNames[0].resolve(dark: true, theme: theme(.dark, [.text: "#eeeeee"])), Palette.personNames[0].dark)
+    }
+
     func testWithoutAThemeTheTokenFollowsTheAppearance() {
         XCTAssertEqual(Palette.text.resolve(dark: false, theme: nil), Palette.text.light)
         XCTAssertEqual(Palette.text.resolve(dark: true, theme: nil), Palette.text.dark)
@@ -112,6 +178,6 @@ final class ThemeMapTests: XCTestCase {
         XCTAssertEqual(kept, map, "theme-map.ios.json is stale: run the test with HAPPY_WRITE_THEME_MAP=1")
         let parsed = try JSONSerialization.jsonObject(with: Data(map.utf8)) as? [String: Any]
         XCTAssertEqual(parsed?["platform"] as? String, "ios")
-        XCTAssertEqual((parsed?["roles"] as? [String: Any])?.count, 141)
+        XCTAssertEqual((parsed?["roles"] as? [String: Any])?.count, 144)
     }
 }

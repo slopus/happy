@@ -9,7 +9,8 @@ import HappyWire
 /// holds these enums to the JSON.
 public enum AnalyticsEvent: Equatable, Sendable {
     // MARK: Errors
-    case chatFailureShown(kind: FailureKind, providerKind: ProviderKind?, isPool: Bool, target: ChatTarget, sessionClient: SessionClient)
+    case chatFailureShown(kind: FailureKind, providerKind: ProviderKind?, isPool: Bool, target: ChatTarget, sessionClient: SessionClient,
+                          providerErrorCode: ProviderErrorCode? = nil)
     case chatFailureActionClicked(kind: FailureKind, action: FailureAction)
     case agentConnectionLost(transport: ConnectionTransport, code: ConnectionCode, outcome: ConnectionOutcome, duration: DurationBucket)
     case errorShown(area: ErrorArea, code: ErrorCode)
@@ -129,8 +130,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
 
     public var properties: [String: JSONValue] {
         switch self {
-        case .chatFailureShown(let kind, let providerKind, let isPool, let target, let sessionClient):
-            ["kind": .word(kind), "provider_kind": .word(providerKind), "is_pool": .bool(isPool), "target": .word(target), "session_client": .word(sessionClient)]
+        case .chatFailureShown(let kind, let providerKind, let isPool, let target, let sessionClient, let providerErrorCode):
+            ["kind": .word(kind), "provider_kind": .word(providerKind), "is_pool": .bool(isPool), "target": .word(target), "session_client": .word(sessionClient),
+             "provider_error_code": .word(providerErrorCode)]
         case .chatFailureActionClicked(let kind, let action):
             ["kind": .word(kind), "action": .word(action)]
         case .agentConnectionLost(let transport, let code, let outcome, let duration):
@@ -298,13 +300,26 @@ extension AnalyticsEvent {
     public enum FailureKind: String, AnalyticsWord {
         case signinMissing = "signin_missing", usageLimit = "usage_limit", noAccountAvailable = "no_account_available"
         case rateLimited = "rate_limited", providerUnavailable = "provider_unavailable", network
-        case contextTooLong = "context_too_long", providerDisabled = "provider_disabled", `internal`, other, untyped
+        case contextTooLong = "context_too_long", providerDisabled = "provider_disabled", providerError = "provider_error"
+        case `internal`, other, untyped
 
         /// A typed failure's `kind`; `other` for one this build doesn't know,
         /// `untyped` when the daemon sent only words.
         public init(wire: String?) {
             guard let wire else { self = .untyped; return }
             self = FailureKind(rawValue: wire).flatMap { $0 == .untyped || $0 == .other ? nil : $0 } ?? .other
+        }
+    }
+
+    /// The machine code a provider refused a turn with (`provider_error`).
+    public enum ProviderErrorCode: String, AnalyticsWord {
+        case modelNotFound = "model_not_found", creditBalanceExhausted = "credit_balance_exhausted", cyberPolicy = "cyber_policy"
+        case invalidRequest = "invalid_request", unsupportedEndpoint = "unsupported_endpoint", other
+
+        /// `other` for a code not listed; nil when the provider gave none.
+        public init?(wire: String?) {
+            guard let wire, !wire.isEmpty else { return nil }
+            self = ProviderErrorCode(rawValue: wire) ?? .other
         }
     }
 

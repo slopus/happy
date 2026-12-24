@@ -278,7 +278,7 @@ public struct AgentInputCardConfiguration: Equatable, Sendable {
     /// the compact card a row in the options menu. The delegate hears
     /// `agentInputCardDidToggleRow`; its owner sets `compact`.
     public var offersRowToggle: Bool
-    /// The smiley at the text's end, which opens the emoji and stickers
+    /// The smiley in the row before send, which opens the emoji and stickers
     /// panel; the delegate hears `agentInputCardDidPressEmoji`. Not on the
     /// flat panel.
     public var showsEmoji: Bool
@@ -468,7 +468,7 @@ public final class AgentInputCardView: UIView {
     private let expandButton = ComposerLineIconButton(.expand, size: AgentInputCardLayout.Metrics.expandIconSize)
     private let attachmentStrip = AttachmentStripView()
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
-    private let emojiButton = ComposerIconButton(icon: .ionicons("happy-outline"), size: AgentInputCardLayout.Metrics.emojiIconSize)
+    private let emojiButton = ComposerEmojiButton()
     /// The "+", for what it opens to sit over (the iPad's attachment card).
     var addControl: UIView { addButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
@@ -674,7 +674,6 @@ public final class AgentInputCardView: UIView {
         actionsGroup.addSubview(addButton)
 
         emojiButton.accessibilityIdentifier = "composer-emoji"
-        emojiButton.tint = Palette.textSecondary
         emojiButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             delegate?.agentInputCardDidPressEmoji(self)
@@ -1623,7 +1622,7 @@ public final class AgentInputCardView: UIView {
         // The glyph turns blue while pictures are attached.
         addButton.tint = config.attachments.isEmpty ? Palette.text : Palette.radioActive
         attachmentStrip.attachments = config.attachments
-        emojiButton.icon = .ionicons(config.emojiPanelUp ? "keypad-outline" : "happy-outline")
+        emojiButton.showsKeyboard = config.emojiPanelUp
         emojiButton.accessibilityLabel = config.emojiPanelUp ? Strings.Stickers.keyboard : Strings.Stickers.open
 
         for chip in [permissionChip, modelChip, effortChip] {
@@ -1941,6 +1940,47 @@ final class ComposerLineIconButton: ComposerPressableButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         iconView.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
+    }
+}
+
+/// The smiley, and the keyboard it brings back while the panel is up, one
+/// fading into the other where it stands.
+final class ComposerEmojiButton: ComposerPressableButton {
+    private let smiley = IconView(.ionicons("happy-outline"), size: AgentInputCardLayout.Metrics.emojiIconSize, tint: Palette.textSecondary)
+    private let keyboard = LineIconView(.keyboard, tint: Palette.textSecondary)
+
+    var showsKeyboard = false {
+        didSet {
+            guard showsKeyboard != oldValue else { return }
+            let show = { [self] in
+                smiley.alpha = showsKeyboard ? 0 : 1
+                keyboard.alpha = showsKeyboard ? 1 : 0
+            }
+            guard window != nil else { return show() }
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut], animations: show)
+        }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        keyboard.alpha = 0
+        addSubview(smiley)
+        addSubview(keyboard)
+        accessibilityTraits = .button
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+        smiley.frame = bounds
+        let size = AgentInputCardLayout.Metrics.emojiIconSize
+        keyboard.frame = CGRect(x: (bounds.width - size) / 2, y: (bounds.height - size) / 2, width: size, height: size)
     }
 }
 

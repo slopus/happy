@@ -146,12 +146,16 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
     }
     // A Space's own icon, where the server keeps them: the list is read again once the server has it, as `spaces.changed` reads it.
     val icons by session.entityAvatarsAvailable.collectAsStateWithLifecycle()
+    val iconPicker by session.entityIconsAvailable.collectAsStateWithLifecycle()
+    val renames by session.entityPicturesAvailable.collectAsStateWithLifecycle()
+    var pickingSpace by remember { mutableStateOf<com.slopus.happy.spaces.Space?>(null) }
     var iconFailure by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconFailure?>(null) }
+    var picking by remember { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember { HashMap<String, String>() }
-    fun setIcon(space: String, jpeg: ByteArray?) {
+    fun setIcon(space: String, change: com.slopus.happy.agent.EntityAvatarChange?) {
         scope.launch {
             try {
-                client.setAvatar(space, jpeg)
+                client.setAvatar(space, change)
                 refresh()
             } catch (e: CancellationException) {
                 throw e
@@ -160,8 +164,8 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             }
         }
     }
-    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
-        onPicked = { id, jpeg -> setIcon(id, jpeg) },
+    val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
+        onPicked = { id, jpeg -> setIcon(id, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { iconFailure = com.slopus.happy.ui.connection.EntityIconFailure("", null) },
     )
     fun run(action: suspend () -> Unit) {
@@ -188,16 +192,34 @@ private fun SpacesEntry(graph: AppGraph, nav: NavHostController, connectionId: S
             nav.openSpace(SpaceRoute(connectionId, fork.id, preview = true))
         } },
         onMemory = { memory = it },
-        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share…).
+        // Share: the app's Share menu on the Space's link (Copy link, Send to…, Share).
         onShareLink = shareSheet?.let { sheet -> { space -> sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Space(space.id), space.title)) } },
         onMore = { joined -> if (!loading && !busy) {
             loading = true
             if (joined) joinedDepth++ else discoverDepth++
         } },
         onRetry = refresh, failed = failed, busy = busy, loading = loading,
-        onChangeIcon = if (icons) { space -> iconNames[space.id] = space.title; pickIcon(space.id) } else null,
-        onRemoveIcon = if (icons) { space -> iconNames[space.id] = space.title; setIcon(space.id, null) } else null,
+        onEditIcon = if (icons) { space ->
+            iconNames[space.id] = space.title
+            pickingSpace = space
+            // Without an icon of its own, the Spaces glyph its row wears.
+            picking = com.slopus.happy.ui.connection.EntityIconTarget(space.id, space.title, space.icon) { size, _ ->
+                com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.cards.CardListSpec.tile) { SpaceTile(space.copy(avatar = null)) }
+            }
+        } else null,
     ) }
+    // Its name where the server renames Spaces (`capabilities.entityPictures`), else shown as it is.
+    picking?.let { target ->
+        com.slopus.happy.ui.connection.EntityIconPicker(
+            session,
+            target,
+            onRename = pickingSpace?.takeIf { renames }?.let { space -> { title -> run { client.rename(space, title); refresh() } } },
+            onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
+            onUpload = { pickIcon(target.id) },
+            onRemove = { setIcon(target.id, null) },
+            onDismiss = { picking = null },
+        )
+    }
     iconFailure?.let { com.slopus.happy.ui.connection.EntityIconFailureAlert(it) { iconFailure = null } }
     memory?.let { target ->
         SpaceMemoryDialog(target, read = { client.memoryAccess(target) }, dismiss = { memory = null },

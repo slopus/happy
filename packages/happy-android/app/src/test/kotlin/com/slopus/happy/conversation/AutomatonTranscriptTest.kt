@@ -169,11 +169,17 @@ class AutomatonTranscriptTest {
 
     private val sends = java.util.Collections.synchronizedList(ArrayList<kotlinx.serialization.json.JsonObject>())
 
+    /** What a send is refused with, as a status and a code; null takes it. */
+    @Volatile private var refusal: (kotlinx.serialization.json.JsonObject) -> Pair<Int, String>? = { null }
+
     /** A chat on a server where no model is set up: its bootstrap has no mode and its config names none. */
     private fun TestScope.modelless(automaton: Boolean, outbox: CloudOutbox? = null, mode: String = "null") = Conversation(
         api = ConversationApi({ _, path, body, _ ->
             val route = path.substringBefore('?')
-            if (route.endsWith("/send")) sends += body as kotlinx.serialization.json.JsonObject
+            if (route.endsWith("/send")) {
+                sends += body as kotlinx.serialization.json.JsonObject
+                refusal(body)?.let { (status, code) -> return@ConversationApi TransportResponse(status, body = """{"error":"No.","code":"$code"}""".toByteArray()) }
+            }
             val answer = when {
                 route.endsWith("/bootstrap") ->
                     """{"agent":{"id":"root","workspaceId":"w1","status":"idle","title":"Captain"},"mode":$mode,"draft":{"value":null,"updatedAt":null},"pending":[]}"""
@@ -366,6 +372,91 @@ class AutomatonTranscriptTest {
         } finally {
             jobs.forEach { it.cancel() }
             folder.deleteRecursively()
+        }
+    }
+
+    private val question = RepliedMessage("m9", com.slopus.happy.messaging.ForwardedFrom("u-grace", com.slopus.happy.messaging.MessageAgent(null, "u-grace"), 5), "Shall I deploy?")
+
+    private fun words(of: List<kotlinx.serialization.json.JsonObject>) = of.map { it["text"].toString().trim('"') }
+
+    @Test fun `a reply refused for good holds up nothing, and goes again without it after a restart`() = runTest {
+        for (code in listOf("reply_deleted", "empty", "service_message")) {
+            val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+            sends.clear()
+            refusal = { if ("replyToId" in it) 409 to code else null }
+            try {
+                val chat = modelless(automaton = true, outbox = CloudOutbox(folder))
+                advanceUntilIdle()
+                chat.send("Yes", replyTo = question)
+                chat.send("And this")
+                settle { sends.size == 2 }
+                assertEquals(listOf("Yes", "And this"), words(sends))
+                settle { CloudOutbox(folder).let { kotlinx.coroutines.runBlocking { it.load() }; it.pending.value.singleOrNull()?.refused == true } }
+                jobs.forEach { it.cancel() }
+
+                val again = modelless(automaton = true, outbox = CloudOutbox(folder))
+                jobs += launch { again.restoreSends() }
+                val failed = { again.state.value.rows.filterIsInstance<ConversationRow.User>().firstOrNull { it.delivery is Delivery.Failed } }
+                settle { failed() != null }
+                assertEquals("nothing goes on its own", 2, sends.size)
+                again.send("Later")
+                settle { sends.size == 3 }
+                again.retrySend(failed()!!.messageId)
+                settle { sends.size == 4 }
+                assertEquals(listOf("Yes", "And this", "Later", "Yes"), words(sends))
+                assertFalse("replyToId" in sends.last())
+                assertEquals("under its own ID", sends.first()["id"], sends.last()["id"])
+            } finally {
+                jobs.forEach { it.cancel() }
+                folder.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun `a forward refused for good holds up nothing`() = runTest {
+        for ((status, code) in listOf(409 to "deleted", 409 to "empty", 409 to "service_message", 404 to "not_found")) {
+            val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+            sends.clear()
+            refusal = { if ("forward" in it) status to code else null }
+            try {
+                val chat = modelless(automaton = true, outbox = CloudOutbox(folder))
+                advanceUntilIdle()
+                // Its words can't go back over a newer draft: they stay as a failed message.
+                chat.send("Look", forward = budget)
+                chat.setDraft("Newer")
+                chat.send("And this")
+                settle { sends.size == 2 }
+                assertEquals("$code", listOf("Look", "And this"), words(sends))
+            } finally {
+                jobs.forEach { it.cancel() }
+                folder.deleteRecursively()
+            }
+        }
+    }
+
+    @Test fun `a forward there is no room for says why, stays whole and holds up nothing`() = runTest {
+        for (code in listOf("too_many_files", "local_full", "local_uploads_not_a_folder")) {
+            val folder = java.nio.file.Files.createTempDirectory("outbox").toFile()
+            sends.clear()
+            refusal = { if ("forward" in it) 409 to code else null }
+            try {
+                val chat = modelless(automaton = true, outbox = CloudOutbox(folder))
+                advanceUntilIdle()
+                chat.send("Look", forward = budget)
+                chat.send("And this")
+                settle { sends.size == 2 }
+                assertEquals(Problem.Said("No."), chat.state.value.alert)
+                val failed = chat.state.value.rows.filterIsInstance<ConversationRow.User>().single { it.delivery is Delivery.Failed }
+                assertEquals("Look", failed.text)
+                assertEquals("u-grace", failed.forwardedFrom!!.authorUserId)
+                refusal = { null }
+                chat.retrySend(failed.messageId)
+                settle { sends.size == 3 }
+                assertEquals(sends.first(), sends.last())
+            } finally {
+                jobs.forEach { it.cancel() }
+                folder.deleteRecursively()
+            }
         }
     }
 }

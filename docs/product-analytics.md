@@ -144,7 +144,10 @@ Errors and results:
 - `chat_failure_shown`: a failed agent turn's card is first drawn in the
   conversation the person is looking at, and the failure is at most 5
   minutes old. Once per message per device. `untyped` means a Happy Agent
-  error without a typed failure. Happy CLI session errors are not sent.
+  error without a typed failure. `provider_error` means the provider refused
+  the turn; `provider_error_code` (version 15) says with which of its codes,
+  such as `model_not_found`: the account may not run that model. Before
+  version 15 these were sent as `other`. Happy CLI session errors are not sent.
 - `chat_failure_action_clicked`: the person taps an action on a failure card.
 - `agent_connection_lost`: the connection to the agent or relay was down
   for 10 seconds or more in the foreground. Sent once, when it ends.

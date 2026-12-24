@@ -35,7 +35,7 @@ class ThemeMapExportTest {
     @Test
     fun `every mapped field names a role of the contract, and no excluded one`() {
         val names = roles.map { it["role"]!!.jsonPrimitive.content }.toSet()
-        assertEquals(141, names.size)
+        assertEquals(144, names.size)
         val mapped = ThemeRoleMap.fields.map { it.role } + ThemeRoleMap.tokens.map { it.role }
         for (role in mapped) {
             assertTrue("$role is not a role", role in names)

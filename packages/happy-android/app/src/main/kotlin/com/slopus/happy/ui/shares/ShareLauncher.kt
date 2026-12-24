@@ -11,7 +11,7 @@ import com.slopus.happy.shares.ShareItem
 import com.slopus.happy.shares.ShareRefusal
 
 /**
- * What "Share…" shares: a Space or an automaton, under the [title] the sheet names it by; [link]
+ * What "Share" shares: a Space or an automaton, under the [title] the sheet names it by; [link]
  * is what its link names (a Space's own; an automaton's agent where it is known).
  */
 @Immutable
@@ -30,7 +30,7 @@ class ShareLauncher internal constructor(private val sheet: ShareSheet?) {
 }
 
 /**
- * Share… for a Space or an automaton on [session]'s server: the one share sheet ([ShareSheet]),
+ * Share for a Space or an automaton on [session]'s server: the one share sheet ([ShareSheet]),
  * as for anything else.
  */
 @Composable

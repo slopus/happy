@@ -64,7 +64,7 @@ internal fun StickerOffersDock(draft: String, backdrop: GlassSource?, onChosen: 
             Modifier
                 .padding(bottom = 8.dp)
                 .fillMaxWidth()
-                .glass(backdrop, ConversationComposerSpec.cardShape, GlassColors.of(HappyTheme.colors.dark), rememberGlassBlur())
+                .glass(backdrop, ConversationComposerSpec.cardShape, GlassColors.of(HappyTheme.colors), rememberGlassBlur())
                 .clip(ConversationComposerSpec.cardShape)
                 .semantics { contentDescription = label }
                 .testTag(StickerPanelTags.OFFERS),

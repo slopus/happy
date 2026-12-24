@@ -24,6 +24,7 @@ private actor ProfileDaemon: AgentTransport {
     private(set) var version = ProfileDaemon.version(1)
     private var name: String? = "Alex Rivera"
     private var photo: Data?
+    private var status = "null"
     private var held: [CheckedContinuation<Void, Never>] = []
     var holdingPatches = false
     var conflicts = 0
@@ -59,6 +60,12 @@ private actor ProfileDaemon: AgentTransport {
             name = try JSONDecoder().decode(JSONValue.self, from: body ?? Data())["name"]?.stringValue
             bump()
             return answer()
+        case ("PUT", "/v0/profile/status"), ("DELETE", "/v0/profile/status"):
+            if failing { return HTTP1Response(status: 400, body: Data(#"{"error":"Too long.","code":"invalid_request"}"#.utf8)) }
+            let sent = try body.map { try JSONDecoder().decode(JSONValue.self, from: $0) }
+            status = method == "DELETE" ? "null" : #"{"emoji":\#(sent?["emoji"]?.stringValue.map { "\"\($0)\"" } ?? "null"),"text":"\#(sent?["text"]?.stringValue ?? "")","updatedAt":1}"#
+            bump()
+            return HTTP1Response(status: 200, body: Data(#"{"status":\#(status)}"#.utf8))
         case ("PUT", "/v0/profile/photo"):
             photo = body
             bump()
@@ -83,7 +90,7 @@ private actor ProfileDaemon: AgentTransport {
         // A ThumbHash of a flat colour: any valid one will do.
         let photo = photo == nil ? "null" : #"{"thumbhash":"1QcSHQRnh493V4dIh4eXh1h4kJUI"}"#
         let name = name.map { "\"\($0)\"" } ?? "null"
-        return HTTP1Response(status: 200, body: Data(#"{"profile":{"email":null,"name":\#(name),"photo":\#(photo),"userId":null,"updatedAt":1,"version":"\#(version)"}}"#.utf8))
+        return HTTP1Response(status: 200, body: Data(#"{"profile":{"email":null,"name":\#(name),"photo":\#(photo),"userId":null,"status":\#(status),"updatedAt":1,"version":"\#(version)"}}"#.utf8))
     }
 
     func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw URLError(.cannotConnectToHost) }
@@ -360,6 +367,59 @@ final class HostedProfileSettingsTests: XCTestCase {
         XCTAssertNil(page.shownPhoto)
         let deleted = await rig.daemon.sent.contains { $0.method == "DELETE" && $0.path == "/v0/profile/photo" }
         XCTAssertTrue(deleted)
+        withExtendedLifetime((rig.controller, window)) {}
+    }
+
+    /// The Status row says what is saved as it changes, on a page already
+    /// on screen; the editor starts from it, saves, clears, and a refusal
+    /// says so and puts the computer's back.
+    func testTheStatusRowFollowsWhatIsSaved() async throws {
+        let rig = try await rig()
+        let source = rig.session.profile
+        source.servesStatus = { true }
+        let page = ProfileViewController(source: source)
+        let (navigation, window) = try await host(page)
+        func shows(_ text: String) -> Bool {
+            Self.subview(UILabel.self, in: page.view) { $0.text == text } != nil
+        }
+        try await until { page.shownRowIDs == [["profile-name"], ["status"]] && shows("Set a status") }
+
+        page.tapRow("status")
+        try await until { navigation.topViewController is StatusEditorViewController && navigation.transitionCoordinator == nil }
+        let editor = try XCTUnwrap(navigation.topViewController as? StatusEditorViewController)
+        XCTAssertFalse(editor.saveItem.isEnabled, "nothing written can be saved")
+        editor.pick("🌴")
+        editor.field.text = "Back on Monday"
+        editor.field.sendActions(for: .editingChanged)
+        XCTAssertTrue(editor.saveItem.isEnabled)
+        XCTAssertEqual(editor.draft?.emoji, "🌴")
+        XCTAssertEqual(editor.draft?.text, "Back on Monday")
+        editor.saveItem.primaryAction?.performWithSender(nil, target: nil)
+        try await until { navigation.topViewController === page && navigation.transitionCoordinator == nil && source.state.pendingStatus == nil }
+        try await until { shows("🌴 Back on Monday") }
+
+        // Said on another device while this page shows.
+        try await rig.session.client.setStatus(emoji: "🎧", text: "Deep work")
+        source.refresh()
+        try await until { shows("🎧 Deep work") }
+
+        await rig.daemon.fail(true)
+        page.tapRow("status")
+        try await until { navigation.topViewController is StatusEditorViewController && navigation.transitionCoordinator == nil }
+        let again = try XCTUnwrap(navigation.topViewController as? StatusEditorViewController)
+        XCTAssertEqual(again.emoji, "🎧")
+        XCTAssertEqual(again.field.text, "Deep work")
+        again.field.text = "Refused"
+        again.field.sendActions(for: .editingChanged)
+        again.saveItem.primaryAction?.performWithSender(nil, target: nil)
+        try await until { page.presentedViewController is UIAlertController }
+        XCTAssertEqual((page.presentedViewController as? UIAlertController)?.title, Strings.OwnStatus.couldNotSave)
+        page.presentedViewController?.dismiss(animated: false)
+        try await until { shows("🎧 Deep work") }
+
+        await rig.daemon.fail(false)
+        try await source.setStatus(nil).value
+        try await until { shows("Set a status") }
         withExtendedLifetime((rig.controller, window)) {}
     }
 

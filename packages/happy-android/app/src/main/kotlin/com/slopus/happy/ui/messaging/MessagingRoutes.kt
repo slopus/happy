@@ -36,14 +36,11 @@ import com.slopus.happy.messaging.MessagingRefusal
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.currentNetworkProblem
+import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.conversation.openMessage
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.ui.page
-import com.slopus.happy.ui.picker.ChatDestination
-import com.slopus.happy.ui.picker.ChatPickerKinds
-import com.slopus.happy.ui.picker.ChatPickerScreen
-import com.slopus.happy.ui.picker.rememberChatPickerContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -69,8 +66,6 @@ import kotlinx.serialization.Serializable
 /** People to add to a channel. */
 @Serializable data class ChannelAddPeopleRoute(val connectionId: String, val channelId: String)
 
-/** Where to forward message [messageId] of [channelId]. */
-@Serializable data class ForwardRoute(val connectionId: String, val channelId: String, val messageId: String)
 
 @Serializable data class CreateChannelRoute(val connectionId: String)
 
@@ -105,6 +100,7 @@ fun Context.messagingRefusalText(refusal: MessagingRefusal): String = when (refu
     is MessagingRefusal.Conflict -> when {
         refusal.code == ClusterMessaging.REPLY_DELETED -> getString(R.string.messaging_reply_gone)
         refusal.code == ClusterMessaging.DELETED -> getString(R.string.messaging_forward_gone)
+        refusal.code == ClusterMessaging.UNFINISHED -> getString(R.string.messaging_forward_unfinished)
         refusal.code?.contains("name") == true -> getString(R.string.messaging_channel_name_taken)
         else -> refusal.said ?: getString(R.string.messaging_error_failed)
     }
@@ -139,12 +135,14 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
     val canCreate = permissions.mayCreateChannels()
     // A channel's own icon, where the server keeps them; a refusal is said in home's notice, naming the channel.
     val icons = session.entityAvatarsAvailable.collectAsStateWithLifecycle().value
+    val iconPicker = session.entityIconsAvailable.collectAsStateWithLifecycle().value
+    var picking by remember(source) { mutableStateOf<com.slopus.happy.ui.connection.EntityIconTarget?>(null) }
     val iconNames = remember(source) { HashMap<String, String>() }
-    fun setIcon(channelId: String, jpeg: ByteArray?) {
+    fun setIcon(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?) {
         val source = source ?: return
         scope.launch {
             try {
-                source.setIcon(channelId, jpeg)
+                source.setIcon(channelId, change)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MessagingException) {
@@ -152,12 +150,34 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             }
         }
     }
-    val pickIcon = com.slopus.happy.ui.connection.rememberPhotoPickerFor(
-        onPicked = { channelId, jpeg -> setIcon(channelId, jpeg) },
+    val pickIcon = com.slopus.happy.ui.connection.rememberSquarePhotoPicker(
+        onPicked = { channelId, jpeg -> setIcon(channelId, com.slopus.happy.agent.EntityAvatarChange.Image(jpeg)) },
         onFailed = { notice = context.getString(R.string.entity_icon_failed_unnamed) },
     )
+    picking?.let { target ->
+        com.slopus.happy.ui.connection.EntityIconPicker(
+            session,
+            target,
+            onRename = { name ->
+                val source = source ?: return@EntityIconPicker
+                scope.launch {
+                    try {
+                        source.list.value[target.id]?.channel?.let { source.update(it, com.slopus.happy.messaging.ChannelChange(name = name)) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: MessagingException) {
+                        notice = context.messagingRefusalText(e.refusal)
+                    }
+                }
+            },
+            onIcon = if (iconPicker) ({ setIcon(target.id, com.slopus.happy.agent.EntityAvatarChange.Icon(it)) }) else null,
+            onUpload = { pickIcon(target.id) },
+            onRemove = { setIcon(target.id, null) },
+            onDismiss = { picking = null },
+        )
+    }
     val owner = permissions.owner
-    val actions = remember(source, navigation, canCreate, icons, owner) {
+    val actions = remember(source, navigation, canCreate, icons, iconPicker, owner) {
         if (source == null || navigation == null) return@remember null
         fun run(block: suspend MessagingSource.() -> Unit) {
             scope.launch {
@@ -181,8 +201,16 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
             onNotify = { id, level -> run { setNotify(id, level) } },
             canCreate = canCreate,
             onHide = { id -> run { setHidden(id, true) } },
-            onChangeIcon = if (icons) { id, name -> iconNames[id] = name; pickIcon(id) } else null,
-            onRemoveIcon = if (icons) { id, name -> iconNames[id] = name; setIcon(id, null) } else null,
+            onEditIcon = if (icons) { id, name ->
+                iconNames[id] = name
+                val channel = source.list.value[id]?.channel
+                // Without an icon of its own, its # mark (a lock when private), as its row draws it.
+                picking = com.slopus.happy.ui.connection.EntityIconTarget(id, name, channel?.icon) { size, _ ->
+                    com.slopus.happy.ui.connection.ScaledMark(size, com.slopus.happy.ui.connection.AgentHomeSpec.mark) {
+                        ChannelMark(com.slopus.happy.agent.AgentFeedRow.Channel(id, name, private = channel?.isPrivate == true))
+                    }
+                }
+            } else null,
             owner = owner,
         )
     }
@@ -204,10 +232,6 @@ fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
     page<ChannelAddPeopleRoute> { entry ->
         val route = entry.toRoute<ChannelAddPeopleRoute>()
         MessagingPage(graph, route.connectionId) { session, source -> AddPeoplePage(session, source, route, nav) }
-    }
-    page<ForwardRoute> { entry ->
-        val route = entry.toRoute<ForwardRoute>()
-        MessagingPage(graph, route.connectionId) { session, source -> ForwardPage(session, source, route, nav) }
     }
     page<CreateChannelRoute> { entry ->
         val route = entry.toRoute<CreateChannelRoute>()
@@ -290,7 +314,12 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val media = remember(source, route.channelId) {
         source.files?.let { files ->
             // A forward's files are its original's chat's until it is posted here.
-            MessagingMediaAccess(route.channelId, session.connectionId) { digest, variant, range -> files.download(feed.view.value.forwardedFileChannel(digest) ?: route.channelId, digest, variant, range) }
+            MessagingMediaAccess(route.channelId, session.connectionId) { digest, variant, range -> 
+                when (val from = feed.view.value.forwardedFileSource(digest)) {
+                    null -> files.download(route.channelId, digest, variant, range)
+                    else -> session.forwardedFile(files, from, digest, variant, range)
+                }
+            }
         }
     }
     val thumbnails = remember(session) { com.slopus.happy.ui.artifacts.ArtifactThumbnails(com.slopus.happy.artifacts.ArtifactClient(session.client), holder.viewModelScope) }
@@ -324,7 +353,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     LaunchedEffect(source, route.channelId) {
         source.composing.collect { if (it == route.channelId) { composeAsks++; source.composing.compareAndSet(it, null) } }
     }
-    LaunchedEffect(feed) { feed.forwardGone.collect { work.notice = resources.getString(R.string.messaging_forward_gone) } }
+    LaunchedEffect(feed) { feed.forwardGone.collect { refusal ->
+        work.notice = if (refusal == MessagingRefusal.NotFound) resources.getString(R.string.messaging_forward_unavailable) else context.messagingRefusalText(refusal)
+    } }
     // The composer's reply goes with what it sends, only where the bar over it can show.
     val answering = { feed.view.value.replyToId.takeIf { features.channelReplies } }
     // Left, archived or removed elsewhere while open: the page goes.
@@ -343,7 +374,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         feed.send(plain, ids)
     }
     val spacesAvailable by session.spacesAvailable.collectAsStateWithLifecycle()
-    val actions = remember(feed, work, resources, context, features.reactions, features.channelReplies, features.channelForwards, spacesAvailable) {
+    val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
+    val actions = remember(feed, work, resources, context, features.reactions, features.channelReplies, features.channelForwards, features.messageWindow, shareSheet, spacesAvailable) {
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
@@ -354,10 +386,13 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onEdit = { message, text, mentions -> work.run(context) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(context) { feed.delete(message) } },
             onReply = if (features.channelReplies) feed::reply else null,
-            onForward = if (features.channelForwards) { message: com.slopus.happy.messaging.ChannelMessage -> 
-                source.pickForward(message, public = feed.view.value.channel?.isPrivate == false)
-                nav.navigate(ForwardRoute(route.connectionId, route.channelId, message.id))
-            } else null,
+            // The share sheet, whose chat chosen opens with the message over its composer.
+            onForward = shareSheet?.takeIf { features.channelForwards }?.let { sheet ->
+                { message: com.slopus.happy.messaging.ChannelMessage ->
+                    val forward = com.slopus.happy.messaging.PendingForward.of(message, public = feed.view.value.channel?.isPrivate == false)
+                    sheet.open(com.slopus.happy.ui.shares.Shareable.forward(forward, linked = features.messageWindow))
+                }
+            },
             onDropForward = feed::dropForward,
             onOpenForwarded = { from ->
                 val id = from.messageId
@@ -444,6 +479,12 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         typing.stop()
         feed.sendSticker(sticker, answering())
     }
+    // A DM with one person is about them: their own presence and status, in place of who has the chat open.
+    val other = view.channel?.takeIf { it.isDm }?.others(me(session))?.singleOrNull()
+    val person = com.slopus.happy.ui.presence.rememberPersonNow(session, other)
+    val linkStatus by session.status.collectAsStateWithLifecycle()
+    val draining by session.draining.collectAsStateWithLifecycle()
+    val link = com.slopus.happy.ui.chat.rememberShownLinkState(linkStatus.linkState(syncing = false, network = com.slopus.happy.ui.connection.rememberNetworkPath(), draining = draining))
     com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, composeAsks = composeAsks, channelNames = channelNames, bubbleColor = bubbleColor, references = references,
@@ -470,7 +511,13 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         callHistory = callHistory,
         callCards = callCards,
         joining = work.busy && view.joined == null,
-        viewers = { com.slopus.happy.ui.viewers.ViewersSlot(session, com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)) },
+        person = person,
+        link = link,
+        viewers = {
+            val target = com.slopus.happy.viewers.ViewerTarget.channel(route.channelId)
+            if (other != null && features.presence) com.slopus.happy.ui.viewers.ViewersHold(session.viewers, target)
+            else com.slopus.happy.ui.viewers.ViewersSlot(session, target)
+        },
         pinned = {
             val names = remember(resources) { com.slopus.happy.ui.conversation.pinAuthors(session, resources.getString(R.string.messaging_you), resources.getString(R.string.messaging_someone)) }
             com.slopus.happy.ui.conversation.PinnedBar(pinList, remember(names) { com.slopus.happy.ui.conversation.PinActions({ id -> if (features.messageWindow) holder.viewModelScope.launch { goTo(id) } }, names) })
@@ -596,50 +643,6 @@ private fun AddPeoplePage(session: AgentSession, source: MessagingSource, route:
         notice = holder.work.notice,
         onNoticeClosed = { holder.work.notice = null },
         onDone = { ids -> holder.work.run(context) { source.addMembers(route.channelId, ids); nav.popBackStack() } },
-        onBack = { nav.popBackStack() },
-    )
-}
-
-/** The chat picker for a forward: the chat chosen opens with the message over its composer, and Back from it doesn't come here. */
-@Composable
-private fun ForwardPage(session: AgentSession, source: MessagingSource, route: ForwardRoute, nav: NavHostController) {
-    val holder = viewModel(key = "forward:${route.messageId}") { WorkHolder() }
-    var working by remember { mutableStateOf<ChatDestination?>(null) }
-    val context = LocalContext.current
-    val here = ChatDestination.Channel(route.channelId)
-    // The bots, tasks and automata too, where the server forwards to them and the person's role writes to agents.
-    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
-    val permissions by session.permissions.collectAsStateWithLifecycle()
-    val agents = features.agentForwards && permissions.allows(com.slopus.happy.agent.Permission.CONTENT_WRITE)
-    ChatPickerScreen(
-        title = androidx.compose.ui.res.stringResource(R.string.messaging_forward_to),
-        content = rememberChatPickerContent(session, if (agents) ChatPickerKinds.MessagingAndAgents else ChatPickerKinds.Messaging, leftOut = here),
-        working = working.takeIf { holder.work.busy },
-        notice = holder.work.notice,
-        onNoticeClosed = { holder.work.notice = null },
-        onPick = { destination ->
-            working = destination
-            holder.work.run(context) {
-                val forward = source.pickedForward(route.channelId, route.messageId)
-                val channelId = when (destination) {
-                    is ChatDestination.Channel -> destination.channelId
-                    is ChatDestination.Person -> source.openDm(listOf(destination.userId)).id
-                    is ChatDestination.Agent -> {
-                        source.attachForward(MessagingSource.agentDraft(destination.agentId), forward)
-                        nav.popBackStack()
-                        nav.openConversation(route.connectionId, destination.agentId)
-                        return@run
-                    }
-                    // Another account's kind: a forward stays on its own server.
-                    is ChatDestination.Session -> return@run
-                }
-                source.attachForward(channelId, forward)
-                nav.popBackStack()
-                // The chat it is in is right under the picker.
-                val under = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute<ChannelRoute>() }?.toRoute<ChannelRoute>()
-                if (under?.channelId != channelId) nav.openChannel(route.connectionId, channelId)
-            }
-        },
         onBack = { nav.popBackStack() },
     )
 }

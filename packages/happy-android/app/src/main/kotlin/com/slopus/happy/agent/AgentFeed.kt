@@ -120,6 +120,8 @@ sealed interface AgentFeedRow {
         val notifyInherited: Boolean = false,
         val icon: EntityIcon? = null,
         val admin: Boolean = false,
+        /** The server's `canEdit` for it; null from an older server, where [admin] and the person's ownership say. */
+        val canEdit: Boolean? = null,
     ) : AgentFeedRow {
         override val key get() = "channel-$channelId"
     }
@@ -192,6 +194,8 @@ sealed interface AgentFeedRow {
         val canRename: Boolean = false,
         /** A task's [picture] is an icon of its own (happy-cluster's `avatar`), not its author's face: Remove icon is offered. */
         val ownIcon: Boolean = false,
+        /** A task's own icon, drawn as a built-in icon's tinted tile ([EntityIcon.look]) or as a picture. */
+        val icon: EntityIcon? = null,
         /** Unread mentions of the person here (§3.3); a task's own row counts all its conversations'. */
         val mentions: Int = 0,
         /** The GenUI forms waiting here (the server's summary); its top label goes under the title. */
@@ -314,7 +318,7 @@ data class AgentFeed(
             } else {
                 AgentFeedRow.Channel(
                     joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify,
-                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin,
+                    joined.channel.defaultNotify, joined.membership.notifyInherited, joined.channel.icon, joined.membership.role == com.slopus.happy.messaging.ChannelRole.Admin, joined.channel.canEdit,
                 )
             }
         }
@@ -392,7 +396,7 @@ data class AgentFeed(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
                 seed: String? = null, happy: Boolean = false, taskId: String? = null, draft: Boolean = false,
-                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false,
+                botId: String? = null, canRename: Boolean = false, mentions: Int? = null, ownIcon: Boolean = false, icon: EntityIcon? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
@@ -427,6 +431,7 @@ data class AgentFeed(
                     botId = botId,
                     canRename = canRename,
                     ownIcon = ownIcon,
+                    icon = icon,
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
                 )
                 var delegating = false
@@ -479,13 +484,13 @@ data class AgentFeed(
                 val id = bot.string("id") ?: return
                 // Hidden or muted on the desktop, as its sidebar has it (desktop 731c8bbc, 1dc8b566).
                 if (DesktopSettings.botHidden(catalog.settingValues, id) || id in removed) return
-                val avatar = bot["avatar"] as? JsonObject
-                val picture = avatar?.let { "/v0/bots/${AgentClient.escape(id)}/avatar" }
+                // Its picture or built-in icon, as a task's (`capabilities.entityPictures`).
+                val icon = EntityIcon.bot(bot)
                 val happy = bot.string("systemKey") == "chief_of_staff"
                 agentRows(
-                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, picture, avatar?.string("thumbhash"), seed = id, happy = happy,
+                    agentId, intents.titles[id] ?: bot.string("name"), ConversationKind.Bot, 0, icon?.path, icon?.thumbhash, seed = id, happy = happy,
                     muted = DesktopSettings.botMuted(catalog.settingValues, id),
-                    botId = id, canRename = botCanRename(bot),
+                    botId = id, canRename = botCanRename(bot), icon = icon,
                 )
             }
             /** A task's mentions of the person: its conversations' together (§1.8). */
@@ -510,7 +515,7 @@ data class AgentFeed(
                     agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
                     picture = icon?.path ?: author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = if (icon != null) icon.thumbhash else photo,
                     seed = author ?: id ?: agentId,
-                    taskId = id, ownIcon = icon != null,
+                    taskId = id, ownIcon = icon != null, icon = icon,
                     draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                     mentions = id?.let(taskMentions::get) ?: 0,
                 )

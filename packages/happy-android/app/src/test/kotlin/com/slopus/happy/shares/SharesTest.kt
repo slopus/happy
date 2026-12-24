@@ -58,7 +58,7 @@ class SharesTest {
         assertTrue(automaton.canShare)
         assertTrue(automaton.new)
         assertEquals("look", automaton.message)
-        // canShare missing is no Share…; a null message is none.
+        // canShare missing is no Share; a null message is none.
         val plain = SharedEntry.parse(Json.parseToJsonElement(entry("space:$space", 3, false)))!!
         assertFalse(plain.canShare)
         assertNull(plain.message)

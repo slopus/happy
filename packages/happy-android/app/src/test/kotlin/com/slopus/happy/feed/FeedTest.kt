@@ -239,7 +239,8 @@ class FeedTest {
         assertEquals(FeedRows.MAX_FACES, bot.actors.size)
         assertEquals(5, bot.actorCount)
         // An agent wears its bot's face; a person their own, round; an agent no bot or task holds its own placeholder.
-        assertEquals(FeedFace.Mark("b1", round = false, picture = "/v0/bots/b1/avatar", thumbhash = "1QcSHQRnh493V4dIh4eXh1h4kJUI"), bot.actors[0])
+        assertEquals(FeedFace.Mark("b1", round = false, picture = "/v0/bots/b1/avatar", thumbhash = "1QcSHQRnh493V4dIh4eXh1h4kJUI",
+            icon = com.slopus.happy.agent.EntityIcon("/v0/bots/b1/avatar", "1QcSHQRnh493V4dIh4eXh1h4kJUI")), bot.actors[0])
         assertEquals(FeedFace.Mark("u2", round = true), bot.actors[1])
         assertEquals(FeedFace.Mark("zz", round = false), bot.actors[2])
         assertFalse(byId.getValue("e2").unread)

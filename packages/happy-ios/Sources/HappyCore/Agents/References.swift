@@ -149,6 +149,25 @@ public struct References: Equatable, Sendable {
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
     public var happyPreviews = false
+    /// Whether the server keeps icons of their own on tasks, Spaces and
+    /// channels (`capabilities.entityAvatars`), as its health last said.
+    public var servesEntityAvatars = false
+    /// Whether it has built-in icons to set on them too
+    /// (`capabilities.entityIcons`): the picker's grid.
+    public var servesEntityIcons = false
+    /// Whether bots wear icons too and a Space is renamed
+    /// (`capabilities.entityPictures`).
+    public var servesEntityPictures = false
+    /// Whether it has colour art and emoji to set
+    /// (`capabilities.entityArt`, `capabilities.entityEmoji`).
+    public var servesEntityArt = false
+    public var servesEntityEmoji = false
+    /// Whether automata, artifacts, repositories and the server take them
+    /// too (`capabilities.entityAvatarsEverywhere`).
+    public var servesEntityAvatarsEverywhere = false
+    /// Whether every entity says if the reader may change it
+    /// (`capabilities.entityCanEdit`): its flags decide Edit, not the app's guesses.
+    public var servesEntityCanEdit = false
     /// The installation the conversation is on (health `instanceId`): a
     /// Happy link naming another one reads as its words.
     public var instanceId: String?

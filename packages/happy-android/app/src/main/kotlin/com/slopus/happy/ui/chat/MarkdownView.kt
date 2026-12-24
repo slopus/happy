@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.MultiParagraphIntrinsics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextLinkStyles
@@ -173,6 +174,7 @@ object MarkdownSpec {
     /** A table card's own header and lines, on a bubble's ground (iOS `Palette.tableHead`, `tableLine`). */
     fun tableHead(colors: HappyColors) = if (colors.dark) Color(0xFF363639) else Color(0xFFF8F8F8)
     fun tableLine(colors: HappyColors) = if (colors.dark) Color(0xFF434347) else Color(0xFFEAEAEA)
+    val tableCellPaddingH = 12.dp
     const val TABLE_CELL_H_PADDING = 24f
 }
 
@@ -203,7 +205,8 @@ object MarkdownSpec {
  * - Options: a column 8 apart, 8 above and below; each a surfaceHighest row,
  *   radius 12, padding 12/8, 16/24 text; pressing sends it.
  * - Tables: 1 divider border, radius 8, 8 above and below; columns sized
- *   by their longest text (8.5 per char + 24, clamped 80–360), cells padded
+ *   by their longest text (8.5 per char + 24, clamped 80–360) and never
+ *   narrower than their longest word as drawn, up to the same 360; cells padded
  *   12/8, header cells surfaceHigh and semibold; scrolls sideways.
  * - Images: [MarkdownImage].
  * - Buttons (Happy links titled `button`): full-width Normal RoundButtons
@@ -859,11 +862,30 @@ private fun columnWidth(chars: Int): Dp = (chars * MarkdownSpec.TABLE_CHAR_WIDTH
 /** A cell's characters, code's wider ones counted for the room they take (iOS `MarkdownLayout.cellLength`). */
 private fun List<MarkdownSpan>.cellLength(): Int = sumOf { if (SpanStyle.Code in it.styles) kotlin.math.ceil(it.text.length * MarkdownSpec.TABLE_CODE_SCALE).toInt() else it.text.length }
 
+/**
+ * Each column's width: the estimate from its longest cell, which knows no
+ * font, widened where a word needs more to stay on one line (a bold, wide or
+ * enlarged one), up to the most a column may be (iOS `MarkdownLayout.columnWidths`).
+ */
 @Composable
-private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> = remember(table) {
-    table.headers.indices.map { c ->
-        val longest = maxOf(table.headers[c].cellLength(), table.rows.maxOfOrNull { row -> row.getOrNull(c)?.cellLength() ?: 0 } ?: 0)
-        columnWidth(longest)
+private fun rememberColumnWidths(table: MarkdownBlock.Table): List<Dp> {
+    val density = LocalDensity.current
+    val fonts = LocalFontFamilyResolver.current
+    return remember(table, density, fonts) {
+        // In whole pixels, as the cell rounds its padding and its width.
+        val padding = with(density) { 2 * MarkdownSpec.tableCellPaddingH.roundToPx() }
+        fun word(spans: List<MarkdownSpan>, style: TextStyle): Int {
+            // A formula is drawn to the room it has; its source's words aren't shown.
+            val words = spans.filter { it.math == null }
+            if (words.all { it.text.isBlank() }) return 0
+            return kotlin.math.ceil(MultiParagraphIntrinsics(annotatedSpans(words, null, emptySet()), style, emptyList(), density, fonts, softWrap = true).minIntrinsicWidth).toInt()
+        }
+        table.headers.indices.map { c ->
+            val cells = table.rows.mapNotNull { it.getOrNull(c) }
+            val longest = maxOf(table.headers[c].cellLength(), cells.maxOfOrNull { it.cellLength() } ?: 0)
+            val widest = maxOf(word(table.headers[c], MarkdownSpec.tableHeaderText), cells.maxOfOrNull { word(it, MarkdownSpec.tableCellText) } ?: 0)
+            maxOf(columnWidth(longest), with(density) { (widest + padding).toDp() }).coerceAtMost(MarkdownSpec.TABLE_MAX_COL_WIDTH.dp)
+        }
     }
 }
 
@@ -885,7 +907,7 @@ private fun TableRows(table: MarkdownBlock.Table, widths: List<Dp>, head: Color 
 internal fun TableCard(table: MarkdownBlock.Table, modifier: Modifier = Modifier, lane: Density.(Int) -> Pair<Int, Int>) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(PeerSpec.radius)
-    val ground = peerBubblePalette(colors).background
+    val ground = peerBubblePalette(colors, agent = true).background
     Box(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).layout { measurable, constraints ->
             // Inside the scroll only the least width is the strip's own.
@@ -929,7 +951,7 @@ private fun TableRow(cells: List<List<MarkdownSpan>>, widths: List<Dp>, header: 
                         .width(widths[index])
                         .fillMaxHeight()
                         .background(if (header) head else Color.Transparent)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = MarkdownSpec.tableCellPaddingH, vertical = 8.dp),
                 ) {
                     SpansText(
                         spans = spans,

@@ -84,9 +84,9 @@ data class ChannelView(
     /** What the reader's next send forwards here, kept with their draft ([MessagingSource.attachForward]); null for none. */
     val forward: PendingForward? = null,
 ) {
-    /** The chat file [digest] is read from while the forward that brings it here isn't posted; null for this one. */
-    fun forwardedFileChannel(digest: String): String? =
-        (listOfNotNull(forward) + pending.mapNotNull { it.forward }).firstOrNull { it.holds(digest) }?.message?.channelId
+    /** The message whose file [digest] is, while the forward that brings it here isn't posted: it is read from there. Null for this chat's own. */
+    fun forwardedFileSource(digest: String): ForwardSource? =
+        (listOfNotNull(forward) + pending.mapNotNull { it.forward }).firstOrNull { it.holds(digest) }?.source
 
     val channel: Channel? get() = joined?.channel ?: preview
 
@@ -122,9 +122,9 @@ class ChannelFeed internal constructor(
     @Volatile private var holdRead = false
     @Volatile private var readAsked = 0L
 
-    private val gone = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    /** A forward didn't go because its original was deleted: said once, and nothing of it stays. */
-    val forwardGone: kotlinx.coroutines.flow.Flow<Unit> = gone.receiveAsFlow()
+    private val gone = kotlinx.coroutines.channels.Channel<MessagingRefusal>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    /** A forward was refused for good, and why: said once, and nothing of it stays. */
+    val forwardGone: kotlinx.coroutines.flow.Flow<MessagingRefusal> = gone.receiveAsFlow()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { source.events.collect(::receive) }
@@ -496,8 +496,8 @@ class ChannelFeed internal constructor(
             var resent = false
             while (true) {
                 try {
-                    val forwarded = outgoing.forward?.message
-                    val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded.channelId, forwarded.id, outgoing.mutationId)
+                    val forwarded = outgoing.forward?.source
+                    val sent = if (forwarded != null) backend.forward(channelId, outgoing.id, forwarded, outgoing.mutationId)
                     else if (outgoing.stickerId != null) backend.sendSticker(channelId, outgoing.id, outgoing.stickerId, outgoing.mutationId, outgoing.replyToId)
                     else backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments, outgoing.mentionsChannel, outgoing.replyToId)
                     state.update { it.lay(listOf(sent.message), sent.referenced).copy(pending = it.pending.filter { p -> p.id != outgoing.id }) }
@@ -533,14 +533,15 @@ class ChannelFeed internal constructor(
                         attempt++
                         continue
                     }
-                    // What it forwards is gone: there is nothing to send again.
-                    if (outgoing.forward != null && (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.DELETED) {
+                    val code = (refusal as? MessagingRefusal.Conflict)?.code
+                    // What it forwards can't be, now or later: there is nothing to send again.
+                    if (outgoing.forward != null && (refusal == MessagingRefusal.NotFound || code == ClusterMessaging.DELETED || code in ClusterMessaging.NOTHING_TO_PASS_ON)) {
                         discard(outgoing.id)
-                        gone.trySend(Unit)
+                        gone.trySend(refusal)
                         return@launch
                     }
-                    // Its original is gone: it keeps its words and answers nothing, so sending it again can work.
-                    val orphaned = (refusal as? MessagingRefusal.Conflict)?.code == ClusterMessaging.REPLY_DELETED
+                    // Its original is gone, or takes no reply: it keeps its words and answers nothing, so sending it again can work.
+                    val orphaned = code == ClusterMessaging.REPLY_DELETED || code in ClusterMessaging.NOTHING_TO_PASS_ON
                     state.update {
                         it.copy(pending = it.pending.map { p ->
                             when {

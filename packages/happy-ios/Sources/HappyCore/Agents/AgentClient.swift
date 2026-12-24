@@ -39,11 +39,11 @@ public final class AgentClient: Sendable {
     /// How the artifact pages read through it ask to be shown.
     public let pageModes = ArtifactPageModes()
     /// Whether the computer takes this device's environment, and what it was last told.
-    public let environment = UserEnvironmentReports()
+    public let environment: UserEnvironmentReports
     /// Whether the computer was lately found without attachments.
     public let attachmentSupport = AttachmentSupport()
     /// What the computer serves, as its account's bootstrap says.
-    let servedHealth = ServedHealth()
+    let servedHealth: ServedHealth
     /// Chat history reads on their way: what waits for home waits for them
     /// (`SyncEngine`'s P2 stages, a picture's bytes).
     public let chatReads = ChatReads()
@@ -60,9 +60,17 @@ public final class AgentClient: Sendable {
     /// The link previews pages of messages carried.
     public let carriedLinkPreviews = CarriedLinkPreviews()
 
-    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard) {
+    /// `clientId` names the process whose tools the server may call
+    /// (`ClientIdTransport`): the app's own clients have it, the share
+    /// extension, which registers none, doesn't. `device` reads this
+    /// device's id, for a message sent before its environment is told.
+    init(transport: any AgentTransport, token: String, signsIn: Bool = false, eventLiveness: EventLiveness = .standard, clientId: String? = nil,
+         device: (@Sendable () -> String?)? = nil) {
         self.eventLiveness = eventLiveness
-        self.transport = transport
+        let servedHealth = ServedHealth()
+        self.servedHealth = servedHealth
+        environment = UserEnvironmentReports(health: servedHealth, device: device)
+        self.transport = clientId.map { ClientIdTransport(base: transport, clientId: $0, health: servedHealth) } ?? transport
         self.token = token
         self.signsIn = signsIn
     }
@@ -602,7 +610,7 @@ public final class AgentClient: Sendable {
     /// may then be empty, is the comment.
     /// `mode` is left out only to an automaton's own agent (API.md, "Automata").
     public func sendMessage(_ agentId: String, id: String, text: String, images: [(mimeType: String, data: Data)], files: [JSONValue] = [], toolRequest: AgentWire.ToolCallRequest? = nil,
-        forward: MessagingWire.ForwardSource? = nil, mode: AgentWire.Mode?, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
+        forward: MessagingWire.ForwardSource? = nil, replyToId: String? = nil, mode: AgentWire.Mode?, progress: (@Sendable ([Double]) -> Void)? = nil) async throws {
         guard images.allSatisfy({ $0.data.count <= AttachmentRules.maxInlineImageBytes }),
               images.reduce(0, { $0 + $1.data.count }) <= AttachmentRules.maxInlineImageTotalBytes else {
             throw AttachmentRules.invalid("Inline images exceed the model's image limit.")
@@ -619,7 +627,11 @@ public final class AgentClient: Sendable {
                 .object(["type": .string("image"), "mimeType": .string($0.0.mimeType), "data": .string($0.1)])
             } + files + (toolRequest.map { [$0.json] } ?? []))
         }
-        if let forward { object["forward"] = .object(["channelId": .string(forward.channelId), "messageId": .string(forward.messageId)]) }
+        if let replyToId {
+            guard forward == nil else { throw AgentClientError.invalidResponse }
+            object["replyToId"] = .string(replyToId)
+        }
+        if let forward { object["forward"] = forward.json }
         if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
         // Only to a computer that takes it: an older one refuses the whole send.
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
@@ -642,12 +654,13 @@ public final class AgentClient: Sendable {
 
     /// A sticker is a message of its own: no words and no other block. The
     /// server makes the image and its description from `stickerId`.
-    func sendSticker(_ agentId: String, id: String, stickerId: String, mode: AgentWire.Mode?) async throws {
+    func sendSticker(_ agentId: String, id: String, stickerId: String, replyToId: String? = nil, mode: AgentWire.Mode?) async throws {
         var object: [String: JSONValue] = [
             "id": .string(id), "text": .string(""), "delivery": .string("steer"),
             "clientMetadata": .object(["composer": .string("mobile")]),
             "content": .array([.object(["type": .string("sticker"), "stickerId": .string(stickerId)])]),
         ]
+        if let replyToId { object["replyToId"] = .string(replyToId) }
         if let mode { object["mode"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(mode)) }
         if let deviceId = environment.sendingDeviceId { object["deviceId"] = .string(deviceId) }
         let body = JSONValue.object(object)
@@ -927,7 +940,8 @@ public final class AgentClient: Sendable {
                             if !opened, frame.event == "hello" { opened = true }
                             continuation.yield(frame)
                         }
-                        if opened, parser.heardComment { await onHeartbeat?() }
+                        // Beside the stream: a busy listener holds back no frame.
+                        if opened, parser.heardComment, let onHeartbeat { Task { await onHeartbeat() } }
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
@@ -997,7 +1011,8 @@ extension AgentConnections {
     public func agentClient(for accountID: String, startup: StartupLink? = nil) -> AgentClient? {
         guard let credential = credential(for: accountID) else { return nil }
         let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil,
-                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard)
+                                 eventLiveness: HappyCloud.isCloud(server(for: accountID)) ? .cloud : .standard, clientId: ClientToolsStore.processClientId,
+                                 device: environment?.deviceId)
         client.pushClears.listen { [weak self] agentId, notificationIds in
             Task { @MainActor in self?.pushesCleared(on: accountID, agentId: agentId, notificationIds: notificationIds) }
         }
@@ -1015,12 +1030,16 @@ final class ServedHealth: @unchecked Sendable {
     private var followed = false
     private var ended = false
     private var health: JSONValue?
+    /// What the computer last said when asked, no engine having told.
+    private var asked: JSONValue?
     private var waiting: [CheckedContinuation<JSONValue?, Error>] = []
 
     func follow() { lock.withLock { followed = true } }
 
     /// The health already had, without asking.
     var known: JSONValue? { lock.withLock { health } }
+    /// `known`, else what it last answered.
+    var said: JSONValue? { lock.withLock { health ?? asked } }
 
     func take(_ health: JSONValue?) {
         let health = health ?? .object([:])
@@ -1067,7 +1086,7 @@ final class ServedHealth: @unchecked Sendable {
         let (known, follows, over) = lock.withLock { (health, followed, ended) }
         if let known { return known }
         guard !over else { throw CancellationError() }
-        guard follows else { return try await ask() }
+        guard follows else { return try await answered(ask) }
         let taken: JSONValue? = try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<JSONValue?, Error>) in
             lock.withLock {
                 if let health { waiter.resume(returning: health) }
@@ -1077,7 +1096,13 @@ final class ServedHealth: @unchecked Sendable {
             }
         }
         if let taken { return taken }
-        return try await ask()
+        return try await answered(ask)
+    }
+
+    private func answered(_ ask: () async throws -> JSONValue) async throws -> JSONValue {
+        let value = try await ask()
+        lock.withLock { asked = value }
+        return value
     }
 }
 

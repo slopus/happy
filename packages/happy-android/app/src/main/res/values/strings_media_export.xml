@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (MediaExporter). -->
-    <string name="media_export_share">Share…</string>
+    <string name="media_export_share">Share</string>
     <string name="media_export_save_gallery">Save to Gallery</string>
     <string name="media_export_save_downloads">Save to Downloads</string>
     <string name="media_export_copy_image">Copy Image</string>

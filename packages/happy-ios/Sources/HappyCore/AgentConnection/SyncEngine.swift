@@ -119,6 +119,12 @@ public actor SyncEngine {
     public nonisolated let documents: DocumentLibrary
     /// Who else looks at the conversations and Surfaces on screen.
     public nonisolated let viewers: ViewersStore
+    /// Who is online, last seen when, and what they say they are at.
+    public nonisolated let presence: PresenceStore
+    /// What agents may do in this app over this server (`ClientTools`).
+    public nonisolated let clientTools: ClientToolsStore
+    private var servesClientTools = false
+    private var saysActivity = false
     /// The todo lists open on this account or with changes on their way.
     public nonisolated let todos: TodoLibrary
     /// The vaults' folders, Trash and settings open on this account, and
@@ -396,7 +402,9 @@ public actor SyncEngine {
         })
         self.intents = intents
         documents = DocumentLibrary(client: client, directory: directory)
-        viewers = ViewersStore { streamId, targets in try await client.putViewers(streamId: streamId, targets: targets) }
+        viewers = ViewersStore { streamId, targets, activity in try await client.putViewers(streamId: streamId, targets: targets, activity: activity) }
+        presence = PresenceStore { ids in try await client.peoplePresence(ids) }
+        clientTools = ClientToolsStore(routes: client, connection: connectionID ?? "")
         let spaces = Store(client: client, offline: offline, intents: intents)
         self.spaces = spaces
         let keep = EngineResources()
@@ -488,7 +496,7 @@ public actor SyncEngine {
         await arrangement.setOnline(false)
         // Only a verified stream is held: a held winner brings no hello to verify.
         // Unheld, its close ends what it looked at on the server.
-        guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await pause(); return }
+        guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await clientTools.setForeground(false); await pause(); return }
         let id = UUID()
         holdID = id
         let deadline = ContinuousClock.now + streamHoldDuration
@@ -496,13 +504,14 @@ public actor SyncEngine {
         let release = await streamHold { [weak self] in Task { await self?.expireHold(id) } }
         guard holdID == id else { await release?(); return }
         releaseHold = release
-        guard release != nil else { await viewers.setForeground(false); await expireHold(id); return }
+        guard release != nil else { await viewers.setForeground(false); await clientTools.setForeground(false); await expireHold(id); return }
         holdTimer = Task {
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             await self.expireHold(id)
         }
         // Held, the stream stays: the store says `[]` on it within the hold.
         await viewers.setForeground(false)
+        await clientTools.setForeground(false)
         await intents.setOnline(false)
     }
 
@@ -521,6 +530,7 @@ public actor SyncEngine {
         }
         backgrounded = false
         await viewers.setForeground(true)
+        await clientTools.setForeground(true)
         holdID = nil; holdDeadline = nil
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
@@ -610,6 +620,7 @@ public actor SyncEngine {
         guard generation == pausedGeneration else { return false }
         await documents.closed()
         await viewers.closed()
+        await clientTools.closed()
         await spaces.pause()
         guard generation == pausedGeneration else { return false }
         if snapshot.live { streamHeard = .now }
@@ -678,6 +689,8 @@ public actor SyncEngine {
         await spaces.stop()
         await documents.stop()
         await viewers.stop()
+        await presence.stop()
+        await clientTools.stop()
         await todos.stop()
         await vaults.stop()
         await feed.stop()
@@ -790,7 +803,10 @@ public actor SyncEngine {
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
                 let client = client
                 let reader = UUID()
-                let events = EventStreamRace(id: reader) { [weak self] cursor in
+                // An agent's act in this app never waits behind the events before it.
+                let events = EventStreamRace(id: reader, direct: { [clientTools] frame in
+                    if ClientToolWire.isFrame(frame.event) { await clientTools.frame(frame.event, data: frame.data) }
+                }) { [weak self] cursor in
                     try await EventStreamPolicy.$resetsTunnel.withValue(false) { [weak self] in
                         try await client.events(after: cursor, resetOnSilence: false, onHeartbeat: { [weak self] in
                             await self?.heartbeat(reader)
@@ -893,6 +909,8 @@ public actor SyncEngine {
                         // The documents on screen, as the chat on screen.
                         await documents.opened(hello)
                         await viewers.opened(hello)
+                        await presence.opened()
+                        await clientTools.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
                         recheckOpenedSpaces()
@@ -916,6 +934,8 @@ public actor SyncEngine {
                         await viewers.frame(frame.data)
                         continue
                     }
+                    // Taken as it arrived (`EventStreamRace.direct`).
+                    if ClientToolWire.isFrame(frame.event) { continue }
                     guard let event = try? JSONValue.decode(Data(frame.data.utf8)) else { continue }
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
@@ -966,6 +986,7 @@ public actor SyncEngine {
                     }
                     // The person wrote in a chat, here or elsewhere: its notifications go.
                     if event["type"] == .string("push.notification.cleared") { client.pushClears.heard(event["payload"]) }
+                    if let type = event["type"]?.stringValue, PresenceStore.events.contains(type) { await presence.receive(event) }
                     if event["type"] == .string("profile.updated") {
                         profileChanged()
                         memberChanged(event["payload"]?["userId"]?.stringValue, generation)
@@ -1064,6 +1085,7 @@ public actor SyncEngine {
             if resetStream { await resetCarrier() }
             await documents.closed()
             await viewers.closed()
+            await clientTools.closed()
             guard current(generation) else { return }
             snapshot.live = false
             snapshot.reconnecting = true
@@ -1385,6 +1407,15 @@ public actor SyncEngine {
     /// The team's members as the newest bootstrap named them, by ID.
     public func teammates() -> [String: TeamUser] { users }
 
+    /// `teammates()`, or the ones kept from the last time where this engine
+    /// hasn't run: nothing is asked or started.
+    public func keptTeammates() async -> [String: TeamUser] {
+        if !users.isEmpty { return users }
+        guard let kept = try? await database().checkpoint("users"),
+              let list = try? JSONDecoder().decode([Lossy<TeamUser>].self, from: JSONEncoder().encode(kept.value)) else { return [:] }
+        return Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
     /// The bootstrap's `teammates`, kept for the next launch: names and
     /// pictures for the tasks' authors. Standalone, it sends none.
     private func takeTeammates(_ teammates: JSONValue?) async throws {
@@ -1605,7 +1636,18 @@ public actor SyncEngine {
             recentAgents = SidebarRows.recentAgents(desktop, brought: overlay.brought)
             unreadTasks = Set((desktop.taskMemberships ?? []).filter { $0.unread != nil }.map(\.taskId))
             agentRows = [:]
+            let faces = Dictionary((automataListed ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for index in snapshot.allRows.indices {
+                // A shared automaton's row wears its face, where it has one of its own.
+                if snapshot.allRows[index].targetKind == "automaton", let automaton = snapshot.allRows[index].targetId.flatMap({ faces[$0] }), automaton.avatarPath != nil {
+                    snapshot.allRows[index].mark = automaton.mark
+                    snapshot.allRows[index].avatarPick = automaton.pick
+                    snapshot.allRows[index].ownIcon = true
+                }
+                if snapshot.allRows[index].targetKind == "automaton", let automaton = snapshot.allRows[index].targetId.flatMap({ faces[$0] }) {
+                    snapshot.allRows[index].canEdit = automaton.canEdit
+                    snapshot.allRows[index].canRename = automaton.canRename == true
+                }
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible } ?? taskLines.changes(for: snapshot.allRows[index])
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId, default: []].append(index) }
             }
@@ -1620,6 +1662,8 @@ public actor SyncEngine {
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             snapshot.chiefOfStaffName = desktop.chiefOfStaffName
             snapshot.hidesSubtasksServed = desktop.hidesSubtasksServed
+            sayActivity(desktop.health?.supports("viewersPresence") == true)
+            serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
@@ -1632,6 +1676,19 @@ public actor SyncEngine {
         }
         shareDirectory()
         if publishing { publish() }
+    }
+
+    /// Whether the server takes that the person is in the app (`ViewerActivity`).
+    private func sayActivity(_ served: Bool) {
+        guard served != saysActivity else { return }
+        saysActivity = served
+        Task { await viewers.setTakesActivity(saysActivity) }
+    }
+
+    private func serveClientTools(_ served: Bool) {
+        guard served != servesClientTools else { return }
+        servesClientTools = served
+        Task { await clientTools.serve(servesClientTools) }
     }
 
     /// The bots, tasks and Surfaces to `spaces`, which names and opens
@@ -2322,6 +2379,10 @@ public actor SyncEngine {
         guard message.failure != nil else { return }
         messageRetries[id] = nil
         message.failure = nil
+        if message.replyRefused == true {
+            message.replyTo = nil
+            message.replyRefused = nil
+        }
         if let mode { message.mode = mode }
         try await database().updateMessage(message)
         for listener in messageListeners.values where listener.agentID == message.agentID {
@@ -2499,14 +2560,16 @@ public actor SyncEngine {
                         return
                     } catch { /* Back off on a local write failure too. */ }
                 } else if error == .revoked || ((400..<500).contains(status) && status != 408 && status != 429) {
-                    latest.failure = Store.describe(error)
+                    if latest.replyTo != nil, AgentReply.permanentlyRefused(error) { latest.replyRefused = true }
+                    latest.failure = latest.replyTo.flatMap { _ in AgentReply.refusal(error) } ?? Store.describe(error)
                     do {
                         try await database.updateMessage(latest)
                         guard current(generation), try await database.hasQueuedMessage(latest.id) else { return }
                         messageRetries[latest.id] = nil
                         deliveryChanged(latest.id, .failed)
                         for listener in messageListeners.values where listener.agentID == latest.agentID {
-                            listener.continuation.yield(.failed(latest.id, latest.failure ?? ""))
+                            let reason = latest.failure ?? ""
+                            listener.continuation.yield(latest.replyRefused == true ? .replyRefused(latest.id, reason) : .failed(latest.id, reason))
                         }
                         return
                     } catch { /* Back off on a local write failure too. */ }

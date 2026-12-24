@@ -1751,8 +1751,16 @@ first four bytes mod 64 into `SIGN_IN_EMOJI`) and the server it joins, with
 They match and They don't match (cancel). They match asks the API's
 `/v1/device-grants` with the server's access token (refreshed once on a
 401), posts the sealed result to the relay and shows "Finish on your
-computer". The server is onboarding's, else the open Happy Cloud server;
-with none, it says so without claiming. Every refusal is said
+computer". The server is onboarding's; for a code scanned anywhere else, the
+one whose onboarding chat is open, else the open Happy Cloud server. Where
+that is known to be unsure (`computerServerId`: several chats open, or one
+whose server isn't signed in to here) nothing is assumed and They match waits
+for a pick. The screen's server line lists the servers whenever there are several,
+by saved sign-in; ones that would read the same add their server's address, or on
+one server the member's name kept with its people (`signInNames`). Accounts that
+still read the same (`signInOffers`): only the open one is offered, marked; none
+open, none is, and the person opens theirs and scans again. With no server,
+it says so without claiming. Every refusal is said
 (`ComputerIssue`); 429 and 503 are asked again after `Retry-After` three
 times. Only the build's hosts are asked; nothing is logged or sent to
 analytics. `ComputerSignInTest` and `ComputerFlowTest` hold it.
@@ -2507,7 +2515,8 @@ change its wire behaviour on Android alone.
   Cloud only): the agent page's header and tiles with their picture round,
   job title and their teams and owner flag (from `/v0/members`; the
   profile's `teamRole` until that is read), Usage (tasks, active tasks, active days of the
-  last 30, last active), Tokens per window (input plus output, which
+  last 30, and last active, their tasks', only where the server has no
+  `presence`: it would contradict "last seen"), Tokens per window (input plus output, which
   already hold cache and reasoning, summed over providers and models) and
   Recent activity, their latest ten tasks, each opening its conversation. The
   API lists servers without a role now (`CloudServer.role` is
@@ -3122,6 +3131,9 @@ conversation its face (28, round) is beside the last of its bubbles, which
 all start after its lane (48 in); a column under 380 wide has neither
 (`AgentBubbleSpec.faceWidth`, iOS `AgentReplyLayout.faceWidth`; change both
 together). No other agent's face shows.
+A finished activity's card (`ConversationRow.GenUi.activity`, the `python`
+call's) is a card of its own in no bubble, with no time (`ActivityCardLane`,
+iOS `AgentCardLayout`); any other Gen UI card stays in the words' bubble.
 
 **Tables in the agent's bubbles** are cards of their own (`TableCard`, iOS
 `MarkdownLayout.tableCard`): each parts the message's bubble (`WordsStack`),
@@ -4157,6 +4169,15 @@ the wire and state, `ui/viewers/` the slot; words are
   frames are read entry by entry, so a target type this build doesn't know
   drops alone. A 404 (standalone, older) hides the slot and asks nothing
   more until a hello with another `streamId`.
+- **Presence is said here.** Where health has `capabilities.viewersPresence`
+  (`Viewers.hearsPresence`, at each bootstrap) each send also says `active:
+  true` and `deviceKind` (`phone` or `tablet`; never `desktop`, the one kind
+  that holds pushes back), and the heartbeat goes on, targets or none, on
+  every screen while the app is in front. Going to the background says
+  `active: false` with no targets at once (`AgentSessions.leaving`, before
+  the foreground turns false and the link goes), waiting at most 1 s for a
+  send still out. A server without the flag refuses the fields, so it hears
+  of targets alone. See Presence and status.
 - **Tiers** (`ViewerTier`): Here, Recent (gone at most 10 minutes) and
   Seen; the slot redraws at the next badge minute or tier change
   (`ViewerTier.nextChange`), never on a fixed tick.
@@ -4180,6 +4201,121 @@ the wire and state, `ui/viewers/` the slot; words are
   chat|todo --es viewers.scene tiers|none|ten|live`). `LiveViewersTest`
   runs two people's sessions against a real team-mode daemon when
   `HAPPY_VIEWERS_ENV` names the JSON happy-agent's live fixture writes.
+
+### Presence and status
+
+Whether a person is online or when they last were, and the emoji and line
+they set (happy-cluster's `presence` and `status` on `GET /v0/users?ids=`,
+`GET /v0/users/:id/profile` and the caller's own profile). `presence/` is
+the wire and state, `ui/presence/` the words and the editor; strings are
+`strings_presence.xml` in every locale. Each shows only where health has
+`capabilities.presence` or `capabilities.userStatus`.
+
+- **Store** (`PeopleNow`, one per `AgentSession`): a page `follow`s the
+  person it shows while resumed (`rememberPersonNow`). They are read then,
+  again on `profile.updated` for them and on a hello that resumed nothing or
+  has a gap. `presence.updated` is applied as it comes, and stands over the
+  answer of a read that was out. Presence is the person's own, never who has
+  a chat open (Viewers).
+- **Words** (`LastSeen`, `presenceWords`): "online"; "last seen just now"
+  under a minute, "5 minutes ago" under an hour, then "at 3:42 PM",
+  "yesterday at 3:42 PM", "Dec 12" (with its year in another year) by the
+  reader's days, clock and language; never seen says nothing. Said again when
+  they change (`LastSeen.nextChange`), never on a tick.
+- **Where:** a one-to-one DM's bar has the status's emoji after the name
+  (never cut with it) and in its line the presence, then the status's words;
+  the link while it isn't live, then typing, take the line over, and the
+  Viewers slot isn't drawn there (the target is still held). Group DMs and
+  channels keep their own line. A member's profile says both under the title.
+- **The reader's own status** is a row of Settings › Profile
+  (`AgentProfileScreen(onStatus)`) opening `StatusEditor`: an emoji, a line
+  of at most 100 characters and the composer panel's `EmojiPane`. It shows at
+  once and is put back when refused (`AgentProfileSource.setStatus`).
+
+### Client tools
+
+Agents acting in the person's own app: see what is on screen, open a link,
+switch tab, add to a draft, open a web page. The contract is happy-cluster's
+`docs/client-tools.md`; change it there first. `clienttools/` is the wire,
+store and registry, `ui/clienttools/` the screens' side, the prompt and
+Settings' page; words are `strings_client_tools.xml` in every locale. The
+voice call's `CallTool`s are another feature.
+
+- **A new tool is one entry** in `ClientToolRegistry.tools`: name,
+  description, schema and reader (`ClientToolInput`), effect, confirmation,
+  time limit, its words (`label`, `ask`, `note`, `details`) and `run`, over
+  what `ClientToolsScreen` can do. Every tool needs its `ask`: an unattended
+  run is asked about whatever it calls. No tool sends a message, approves a
+  permission, answers a question, reads a secret or changes a setting. Schemas
+  hold no `$ref`s, `unevaluated…` or look-arounds: one refuses the whole
+  registration.
+- **Store** (`ClientTools`, one per `AgentSession`): one owner coroutine,
+  as `Viewers`. It registers after every hello, 250 ms after what is offered
+  changes, and every 60 s; nothing without `capabilities.clientTools`. One
+  the server refused (any 4xx: 400, 404, 409) waits for the next of those, as
+  the same body is refused again; a network error or a 5xx is sent again
+  after 1 s, doubling to 30 s.
+- **Which app a request came from:** `AgentClient` says
+  `X-Happy-Client-Id`, the `clientId` registered, with every request once
+  health has said `capabilities.clientTools` (`Link.clientId`, given by
+  `AgentSession.client` and shared by `onboardingClient`). It is added as a
+  request goes out and never kept, so a message queued before a restart
+  carries the new process's. One sent before the client is registered is
+  known by its `deviceId`, which sends name from the bootstrap on
+  (`UserEnvironmentReports.takes`), not from the first report. Nothing else
+  sets it; `deviceId` in bodies and
+  a form answer's `X-Happy-Device-Id` are other things.
+- **When there are tools:** while a stack is on screen to act on
+  (`ClientToolsEffect`): the activity started, the connection usable and its
+  onboarding not over home. Else the list is empty. Behind another app or
+  locked, the live link itself is closed (`AppGraph.setForeground`), so the
+  registration ends with its stream. The effect hears the lifecycle itself,
+  as a stopped activity composes nothing. `active` is resumed.
+- **A call acts the moment its frame is read**: no answer from the server
+  is waited for first, and nothing is put between the two. `AgentSession.follow`
+  reads the stream apart from handling it, so a frame isn't behind a snapshot
+  or the events before it; `ClientTools.Stream.frame` starts the call there,
+  one step to the main thread, where it acts. Then the result is posted, the
+  only post there is without `confirm`. With it, the prompt is up at once and
+  on Allow (or a standing Always allow) `running` goes beside the act: its
+  answer is never waited for and it isn't sent again, but a 409 to it is a
+  cancel. `confirmMs` and `timeoutMs` run from the arrival, on a clock that
+  counts sleep; past them nothing is started and nothing said.
+- **Once per call ID**: `ClientToolLedger` holds the IDs this process has seen,
+  cancelled ones too, with their answers, so a listed or repeated call is
+  ignored, or answered the same again once it has ended. What a call has left
+  to say outlives the stream: opening a web page puts the app behind the
+  browser.
+- **A suspended app's old stream runs nothing.** The app may be frozen with
+  calls unread in it, long over by the time it wakes. `AppGraph.setForeground`
+  says so on the main thread before it can be frozen (`ClientTools.suspended`):
+  from then on calls from a `ClientTools.Stream` made before, or from a
+  registration answered before, are dropped unseen. The return always opens a
+  new stream, whose registration lists what is still open. Cancels count
+  whenever they are read.
+- **Actions wait on what changes, never on a timer**: `AppClientToolsScreen.shown`
+  looks at once and then as the page on top, its conversation or the
+  catalog changes. Overlays are put away without their exit animation.
+  `create_draft` says `shown: false` when the text is saved for a conversation
+  whose page hasn't shown it within 6 s: completed, as the draft exists, but
+  the agent must not say it is on screen.
+- **Asked** when the call says `confirm` or the tool is always confirmed.
+  Always allow (`ClientToolAllowances`, on this phone, per connection and
+  tool) passes over it for attended runs alone, so an unattended run's prompt
+  doesn't offer it and `ClientTools.decide` takes no such answer there.
+- **Prompt** (`ClientToolPromptDialog`): the app's words for the question;
+  the conversation's title and the arguments in boxes, whole. Its buttons
+  take no tap for the first 500 ms. It isn't a `TrackOverlay`, as a link from
+  outside puts those away, which would answer Don't allow for the person.
+- **Fixture:** `AutomataAppActivity --es app.tool open_web_page --es
+  app.arguments '{"url":"https://example.com"}'` has the in-memory server
+  call a tool (`ClientToolsAppServer`); answers are logged as
+  `ClientToolsFixture`. `ClientToolsFlowTest` runs the whole app over it.
+- **Against a real server:** `LiveAppActivity` (debug) runs the whole app
+  over a happy-cluster on the computer, such as its `scripts/onboarding-gym`,
+  through `adb reverse`; `--ez live.drop true` cuts its connections, and
+  `--ez live.keep true` reopens it as the same phone. Its KDoc has the
+  command.
 
 ### Documents, todo lists and calendars are artifacts
 
@@ -4571,26 +4707,32 @@ results are. Words are `strings_shares.xml` in every locale.
 
 ### Share anything (Steve, 2026-12-22)
 
-Everything with a link is shared through **one Share menu** (`ui/shares/ShareSheet.kt`,
-`LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "a simple menu
-share"). No sheet and no visible link: a plain dropdown (`ShareMenuHost`) dropped down where the
-person last touched (`ShareTouches`, fed by `MainActivity.dispatchTouchEvent`), so under a bar's
-Share it hangs from the button, and a Share picked inside another menu (a hold, More) opens where
-that menu was, as its submenu. Its rows, worded and ordered as on iOS and desktop: **Copy link**
-(copied, a brief "Link copied"), **Send to…**, **Share…** (the system's chooser, `shareLinkSheet`).
-Where a hold or More offers Share, it stands in for that menu's own Copy link (an artifact's bar Share replaces its Copy link icon; a Space's rows and window have one Share). A file's own bytes to another app are "Share file…" (`share_sheet_share_file`: a held picture or video, a vault entry), kept apart from the menu's Share…. Send to… is
-`SendToRoute`/`SendToPage`
-(`ui/shares/SendTo.kt`): the chat picker (`rememberChatPickerContent`, `subtasks = true`) over
-the person's channels, DMs and people, and the bots, tasks, automata and subtasks their role
-writes to (`CONTENT_WRITE`), recent first. One pick, no note: the chat opens in the picker's
-place and `[Title](link)` (`ShareSheet.message`) goes at the **end** of its draft, after a space
-or a newline (`MessagingTextDrafts.after`), never in its place; the caret goes after it and the
-keyboard comes up. Nothing is sent. A channel's or a person's DM (opened or made with `openDm`)
-uses `MessagingSource.drafts.append` then `compose` (which focuses its composer); an agent's
-uses `AgentSession.sharedLinks.append`, which `SharedWords` hands to
-`Conversation.appendToDraft` as the chat opens (held on disk until the agent has it). Nothing
+Everything with a link is shared through **one share sheet** (`ui/shares/ShareSheet.kt`,
+`LocalShareSheet`, one per account stack from `HappyApp`; Steve, 2026-12-23: "share and then
+opens modal with ability to copy link or to send to a chat", the same on iOS and desktop). A
+bar's Share button, or a single **Share** row in a hold or More (no submenu), puts up the
+bottom sheet (`ShareSheetHost`/`ShareSheetModal`; a Space's window puts up its own): the title
+"Share <name>" (`share_sheet_title`), a row of two actions, **Copy link** (copied; it reads
+"Copied" for a moment; the link is never shown) and **Share** (the system's chooser,
+`shareLinkSheet`), then the chat picker's search and list (`ChatPickerBody`, the one
+`ChatPickerScreen` draws). An artifact row's More offers Copy link alone only outside an account's
+stack. A file's own bytes to another app are "Share file" (`share_sheet_share_file`: a held
+picture or video, a vault entry), kept apart from Share.
+
+**The chats come from one place**, `rememberShareChats` (`ui/shares/SendTo.kt`), on the sheet's
+own session, whatever opened it: what a Share passes is only its `Shareable` (link, title, role),
+so no entry point can leave the list empty (desktop's bot rows once did). It is
+`rememberChatPickerContent` (`subtasks = true`) over the person's channels, DMs and people, and
+the bots, tasks, automata and subtasks their role writes to (`CONTENT_WRITE`), recent first. One
+pick, no note: the sheet goes and `[Title](link)` (`ShareSheet.message`) goes at the **end** of the
+chat's draft, after a space or a newline (`MessagingTextDrafts.after`), never in its place, and
+the chat opens (`sendLinkTo`) with the caret after it and the keyboard up. Nothing is sent. A
+channel's or a person's DM (opened or made with `openDm`) uses `MessagingSource.drafts.append`
+then `compose` (which focuses its composer); an agent's uses `AgentSession.sharedLinks.append`,
+which `SharedWords` hands to `Conversation.appendToDraft` as the chat opens (held on disk until
+the agent has it). Nothing
 calls `POST /v0/shares`; Spaces and automata (`rememberShareLauncher`/`ShareTarget`) open the
-same menu. The link is `shareLink`: on a Happy Cloud server its web app link
+same sheet. The link is `shareLink`: on a Happy Cloud server its web app link
 (`https://<server>.happybases.com/<path>`, `CloudWebLinks`), elsewhere link.happy.page; a
 settings page is its own `happy://settings/<page>`, which has no share form.
 
@@ -4636,7 +4778,7 @@ per connection, never shared across accounts). The server's title and subtitle a
 capability, the phone's own fill (`LinkPreviews.of`) stands in. Tests: `HappyPreviewsTest`.
 
 Debug fixtures: `ui.shares.ShareUiFixturesActivity --es case <name>` (every case of the cross-platform review, one set of data: server Acme), and
-`ui.shares.ShareFixturesActivity --es fixture.scene cards|sheet|sendto`. Words are
+`ui.shares.ShareFixturesActivity --es fixture.scene cards`. In the first, `50-modal-bot` and `51-modal-task` put the sheet up over a bot's and a task's page. Words are
 `strings_share_sheet.xml` in every locale. Tests: `ShareAnythingLinksTest`, `LinkPreviewsTest`.
 
 ### An automaton's chat and canvas
@@ -4776,7 +4918,19 @@ tools, and the switches the owners' tools, so there is no control for any of the
   the turn ended its own row. A held one has View pack where it names a pack, and no Copy,
   Select or Edit (`LiftSource.lift(words = false)`).
 - **Panel** (`ComposerPanel.kt`, `StickerPanel.kt`): `KeyboardLift` carries it as
-  a second keyboard at the keyboard's height, so swapping them moves nothing.
+  a second keyboard as tall as the last one on this shape of window
+  (`KeyboardHeights`: its size and whether the hinge is half open, kept on the
+  phone; never `reserve`, the tallest), so swapping them moves nothing. Where the
+  coming keyboard is of another height, the composer goes there along the
+  keyboard's own motion (`toPanel`, `toKeyboard`) and is held until that begins:
+  no timer moves it. A height counts once the keyboard stood there for 0.5 s
+  (`KeyboardMotion.RESTS_MS`): beside a hardware one it closes in jumps, untold.
+  The last tap on the smiley decides (`unanswered`).
+  `PanelSwapTest` drives it frame by frame with a keyboard that answers late.
+  It opens on Stickers until a tab is chosen; what a waiting forward shows is no
+  choice. The smiley stays right after [+], still while the card grows
+  (`ComposerGrowth`), and fades into `MaterialSymbols.Keyboard`, our own drawing
+  and iOS's.
   The emoji are `assets/emoji/emoji.txt`, written by `tools/emoji/generate.py`.
 - **Offers** (`StickerOffers.kt`): a draft of exactly one emoji.
 - **Words**: `stickers.*` in happy-i18n. Quotes, the reply and forward bars and the
@@ -4784,7 +4938,7 @@ tools, and the switches the owners' tools, so there is no control for any of the
   none), never the description, which is the accessibility label.
 
 `StickerFixturesActivity` (`--es scenario chat`, `channel` or `pack`; `--ez forwards
-true`, `--ez forward true`, `--el switched 6000`) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `StickerArtTest`,
+true`, `--ez forward true`, `--el switched 6000`, `--ez frames true` to log the composer's moves) shows it over a server in memory. Tests: `StickersTest`, `StickersStoreTest`, `KeyboardHeightsTest`, `PanelSwapTest`, `StickerArtTest`,
 `StickerRefusalTest`, `ChannelRepliesTest`, `StickerLayoutTest`, `SentStickerPlaceTest`;
 `StickerShots` with `HAPPY_SHOTS_DIR`.
 
@@ -5011,6 +5165,16 @@ pages; words are `strings_pipelines.xml` in every locale.
   uninstalling or installing it (`plugins.changed` and `features.updated`;
   with `--ez pipelines.feature.quiet true` no event, so the next read is
   refused 403).
+
+### Happy Messaging: a message sent with AI
+
+`ChannelMessage.viaAgent` (and `ForwardedFrom.viaAgent`) marks a message a
+person's agent wrote and sent as them. "with AI" always shows: before the
+time in every bubble, consecutive ones, photos and stickers included
+(`peerTime`), and after the author's name on a forward, a quote and the chat
+picker (`markedWithAi`). Never move it behind a tap. One sent as the reader
+isn't unread, and doesn't move their read position
+(`MessagingSource`).
 
 ### Happy Messaging: a channel's and a DM's page
 
@@ -5254,26 +5418,79 @@ way.
   `capabilities.channelReplies` and the reader is a member) puts `ReplyBar`
   over the composer; which message is answered is kept with the channel's
   draft (`MessagingTextDrafts.replies`, on disk too) and goes when it is
-  sent, closed or its original is deleted. `409 reply_deleted` leaves the
-  message unsent with its words and no reply, so sending again works.
+  sent, closed or its original is deleted. `409 reply_deleted`, `empty` and
+  `service_message` leave the message unsent with its words and no reply, so
+  sending again works.
 - **Forwards**: `forwardedFrom` is said at the bubble's top (`ForwardedLine`)
-  and is never editable. Forward in the menu (`capabilities.channelForwards`)
-  opens the chat picker (`ForwardPage`); the chat chosen opens with the message
-  over its composer (`PendingForward`, `AttachedBar`), and Back from it never
-  comes to the picker. Nothing is sent before Send, which posts what was typed
-  first, as an ordinary message, then the forward (`OutgoingMessage.afterId`):
-  the forward never goes before its comment, and a retry repeats neither. The
-  bar is kept with the chat's draft (`MessagingTextDrafts.forwards`, on disk
-  too); a reply and a forward take each other's place. `409 deleted` says so
-  and drops the forward (`ChannelFeed.forwardGone`). Until it is posted its
-  files are read from the original's channel
-  (`ChannelView.forwardedFileChannel`). A picture sent alone has no bubble to
-  hold: its tile's menu has Reply and Forward too
-  (`ConversationRowActions.tileMenu`). Neither capability gates what is shown.
+  and is never editable: a bot's or automaton's `agent.name`, else "Happy (for
+  Ann)", else the person (`forwardedName`, which the bar uses too). Forward in
+  the menu (`capabilities.channelForwards`) opens the one share sheet
+  (`Shareable.forward`): what it does differently is its `ShareChoice` alone,
+  `AppendLink` or `Attach`. The chat chosen opens with the message over its
+  composer (`forwardTo`, `PendingForward`, `AttachedBar`); the chat on top
+  already just gets it. While the sheet is up the message waits on disk
+  (`MessagingSource.PICKING`), so it comes back after process death. Nothing
+  is sent before Send, which posts what was typed first, as an ordinary
+  message, then the forward (`OutgoingMessage.afterId`): the forward never
+  goes before its comment, and a retry repeats neither. The bar is kept with
+  the chat's draft (`MessagingTextDrafts.forwards`, on disk too); a reply and
+  a forward take each other's place. `409 deleted`, `empty` and
+  `service_message`, and `404` (the message or the chat it goes to), say so
+  and drop the forward (`ChannelFeed.forwardGone`); `409 unfinished` leaves it to send again. Until it is posted its files are read
+  from where the original is (`ChannelView.forwardedFileSource`,
+  `forwardedFile`). A picture sent alone has no bubble to hold: its tile's
+  menu has Reply and Forward too (`ConversationRowActions.tileMenu`). Neither
+  capability gates what is shown. A message that came by a forward may hold
+  100,000 characters and more than `MAX_MESSAGING_FILES` files: that limit is
+  only the composer's.
+- **Forwards of agents' messages** (`capabilities.agentMessageForwards`): the
+  source is typed (`ForwardSource.Channel` or `Agent`), sent as `forward:
+  {agentId, messageId}`; a draft kept without one is a channel's. Forward is
+  on every message in `ConversationState.forwardable`, whoever wrote it, never
+  the last of a run still going. What it carries until the server says is
+  `AgentForwards`, which follows the server's rules exactly: change both
+  together. A picture, file or card has no words to hold, so its own hold
+  offers its message's menu (`cardMenu`, `CardHold`). `AgentForwardsTest` pins
+  what is carried, `ForwardFlowTest` the whole flow over `ShareTeam`, and
+  writes its pictures with `HAPPY_SHOTS_DIR`.
+- **Replies in agents' conversations** (`capabilities.agentReplies`): the
+  same bar and quote in every bot's, task's, subtask's and automaton's chat
+  the reader can write in. All this phone knows of `metadata.replyTo` is
+  `RepliedMessage`: a snapshot, so the quote reads the same with the original
+  held, unread or gone, and the first `blocks` of the message are never shown
+  (`Message.framing`; `quotedBlocks` alone hides nothing, a channel's mention
+  of Happy sets it too, and only stands in for a reply it can't read). The one waiting is kept whole with the
+  chat's draft (`MessagingTextDrafts.answers`), made by
+  `AgentForwards.answered` until the server's comes; it goes as `replyToId`,
+  never with a forward. A skill goes with it, a command leaves it waiting,
+  and an open question doesn't take its words. Reply is on every message in
+  `ConversationState.answerable`: those that can be forwarded, and one with
+  something to show that already holds a tool call, though the call still
+  runs (its words are final by then). `409 reply_deleted`, `service_message`
+  and `empty` leave the message unsent, answering nothing, and what a forward
+  is refused for good with leaves its words so: `CloudSend.refused`, on disk,
+  keeps such a message from holding up those after it, as any other failed one
+  does. `unfinished` keeps the reply to send again. A forward the agent's
+  folder has no room for (`ClusterMessaging.NO_ROOM`) says the server's own
+  words and stays whole, to send again. A tap on the quote goes to the original
+  (`goTo(quietly)`), and does nothing when it is gone.
+- **Swipe to reply** (`ReplySwipe`, in `ConversationTranscript`, so in every
+  chat at once): a message dragged toward the start side does what its menu's
+  Reply does (`swipeReply`, null where Reply isn't offered). It begins 0.4 cm
+  along and three times as far sideways as up or down, answers from 50 dp,
+  stops at 80 and ticks each time it passes 50 (Telegram's numbers, none of
+  its code). The list hears it: until it begins, after what is under the
+  finger, so code, tables and scrubbers keep their drag and the list its
+  scroll; from then on before them, so nothing scrolls, taps or lifts. The
+  other way is the drawer's or back's, and the window's edges the system's:
+  never exclude its gestures here. The drag goes by the message's ID, and
+  Reply is asked for again as the finger lets go. Right to left it is
+  mirrored, as the drawer and the swipe back are. `ReplySwipeTest`.
 - **The chat picker** (`ui/picker/`) answers one `ChatDestination` from the
   person's own sidebar and knows nothing of what goes there: its owner gives it
-  a title, `ChatPickerKinds` (channels and DMs, or bots and tasks too) and what
-  to leave out. `chatPickerContent` orders it as `homeLayoutSections` draws the
+  a title and `ChatPickerKinds` (channels and DMs, or bots and tasks too).
+  `ChatPickerScreen` is what another app's share picks from; the share sheet
+  draws the same `ChatPickerBody`. `chatPickerContent` orders it as `homeLayoutSections` draws the
   shown space, a split as its two items; the order is held still while it is
   up. Its rows are home's search rows (`AgentSearchEntryRow`) with home's marks.
   A chat's last line is `JoinedChannel.preview`: the joined list's
@@ -5281,14 +5498,15 @@ way.
   the channel moved on without saying to what.
 - `ChatPickerTest` pins the picker, `ChatPickerShots` writes it.
 - **Forwards to agents** (`capabilities.agentForwards`): with it, and a role
-  that writes, the picker lists bots, tasks and shared automata too, mixed in
-  the sidebar's order. The chat chosen opens with the same `AttachedBar` over
-  the agent's composer (`ForwardingShown`); it waits in the same drafts under
+  that writes, the share sheet lists agents for a forward too. The chat chosen opens with the same `AttachedBar` over
+  the agent's composer (`AttachedShown`); it waits in the same drafts under
   `MessagingSource.agentDraft`. Send is one `POST /v0/agents/{id}/send` with
   `forward` and the typed words as its comment, never a command, an answer or
   the New Tab's. It lives in the outbox with its message (`CloudSend.forward`).
   The sent message is drawn from `metadata.forwarded` (`ForwardedMessage`):
-  its first `blocks` are the agent's to read and never shown. With no comment
+  its first `blocks` are the agent's to read and never shown, and its `embeds`
+  are drawn display-only, their pictures the conversation's own attachments
+  (`shownEmbeds`). With no comment
   the row is the original's alone; with one, the original stands over it as a
   quote (`ConversationRow.Original`, `ForwardedOriginal`). `409 deleted` sends
   nothing: the words go back to an empty composer, or stay as a failed message

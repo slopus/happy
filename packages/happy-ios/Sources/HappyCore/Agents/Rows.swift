@@ -91,6 +91,15 @@ public struct Row: Equatable, Sendable, Identifiable {
         case clay(String)
         /// A picture read from the daemon, drawn as a rounded square.
         case image(path: String, thumbhash: String?)
+        /// An icon (`capabilities.entityIcons`), a catalog one or a custom
+        /// one, read from `path` as the server renders it (its margin baked
+        /// in), drawn over the whole of a tile tinted with its own colour
+        /// (`face`), as a glyph's tile is; art and an emoji the same, on a
+        /// neutral tile. The tile is its placeholder; it has no thumbhash.
+        case icon(path: String, face: EntityFace)
+
+        /// A built-in icon, drawn inset on its tinted tile.
+        public var isIcon: Bool { if case .icon = self { true } else { false } }
         /// A bot, task or agent with no picture or icon of its own: the
         /// placeholder its ID picks (`AvatarPlaceholder`), drawn as a
         /// picture is.
@@ -124,6 +133,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var collapsed: Bool?
     /// Happy's own row, which never goes under another.
     public var isHappy: Bool
+    /// Whom an agent writes for, including in a shared task.
+    public var forwardOwnerUserId: String?
     /// Where the row opens: its conversation and the workspace it runs in.
     public var agentId: String?
     public var workspaceId: String?
@@ -159,9 +170,21 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A bot the person may rename and whose picture they may change or
     /// remove (its `canRename`), even where its instructions are not theirs.
     public var canRename = false
+    /// The server's word on whether the person may change it
+    /// (`capabilities.entityCanEdit`): a task's or channel's name and
+    /// avatar, a bot's or automaton's picture; nil from an older server.
+    public var canEdit: Bool?
     /// A task's or channel's mark is an icon of its own
     /// (`capabilities.entityAvatars`), which Remove Icon takes away.
     public var ownIcon = false
+    /// The server's built-in icon it wears, if it does
+    /// (`capabilities.entityIcons`): the picker starts from it.
+    public var builtInIcon: EntityIcon?
+    /// The colour of the custom icon it wears, if it does: the picker
+    /// re-tints it.
+    public var customIconColor: String?
+    /// What the picker starts from: the catalog icon, art or emoji it wears.
+    public var avatarPick: EntityPick?
     /// A channel's row, not a DM's, whether it wears the hash, the lock or
     /// an icon of its own.
     public var isChannel = false
@@ -455,6 +478,9 @@ public enum Rows {
     /// its glyph.
     static func mark(_ space: AgentWire.Space, places: Places) -> Row.Mark {
         if places.isHappy(space), places.bot(space.target.id)?.avatar == nil { return .happy }
+        // A bot in an icon of its own: its tinted tile, wherever it is drawn.
+        if space.target.kind == "bot", let bot = places.bot(space.target.id), bot.avatar?.face != nil,
+           let icon = AgentWire.Avatar.icon(bot.avatar, path: EntityIconTarget.bot(bot.id).path) { return icon }
         switch space.icon {
         case .seedling?: return .seedling(seed: space.id)
         case .library(let slug)? where ClayIcons.contains(slug): return .clay(slug)

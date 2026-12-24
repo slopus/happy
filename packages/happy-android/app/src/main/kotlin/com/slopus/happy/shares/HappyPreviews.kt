@@ -38,7 +38,11 @@ data class HappyPreview(
 ) {
     /** An authenticated route on the server ([url], `/v0/…`), read with the member's own credentials, over its [thumbhash]. */
     @Immutable
-    data class Image(val url: String, val digest: String? = null, val width: Long? = null, val height: Long? = null, val thumbhash: String? = null)
+    data class Image(
+        val url: String, val digest: String? = null, val width: Long? = null, val height: Long? = null, val thumbhash: String? = null,
+        /** The entity's icon, art or emoji (`avatar`), drawn on its tile; an emoji is drawn as text, its [url] never read. */
+        val icon: com.slopus.happy.agent.EntityIcon? = null,
+    )
 
     companion object {
         /** One entry; null for a web page's or anything not a Happy link's preview. */
@@ -48,7 +52,11 @@ data class HappyPreview(
             val url = o["url"].str ?: return null
             val happy = o["happy"].obj ?: return null
             val access = happy["access"].bool ?: false
-            val image = happy["image"].obj?.let { i -> i["url"].str?.let { Image(it, i["digest"].str, i["width"].long, i["height"].long, i["thumbhash"].str) } }
+            val image = happy["image"].obj?.let { i ->
+                val icon = com.slopus.happy.agent.EntityIcon.of(i["url"].str.orEmpty(), i["avatar"])?.takeIf { it.look != null }
+                // An emoji's has no bytes to read, and may have no url.
+                (i["url"].str ?: "".takeIf { icon?.look is com.slopus.happy.agent.EntityIconLook.Emoji })?.let { Image(it, i["digest"].str, i["width"].long, i["height"].long, i["thumbhash"].str, icon) }
+            }
             return HappyPreview(
                 url, happy["type"].str ?: return null, access,
                 happy["title"].str, happy["subtitle"].str, happy["agentRole"].str, happy["status"].str, image, happy["snippet"].str,

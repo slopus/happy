@@ -32,19 +32,50 @@ data class Space(
     val draftVersion: Int?,
     val joined: Boolean? = null,
     val sharing: Sharing? = null,
-    /** The reader may share it with people (`POST /v0/shares`); missing on an older server, which offers no Share…. */
+    /** The reader may share it with people (`POST /v0/shares`); missing on an older server, which offers no Share. */
     val canShare: Boolean = false,
     /** Its own icon (`capabilities.entityAvatars`); null for none, and on a server without them. */
     val avatar: Avatar? = null,
+    /** The reader may change its name and avatar (`capabilities.entityCanEdit`); null from an older server, where [managed] says. */
+    val canEdit: Boolean? = null,
 ) {
+    /** Whether its Edit is the reader's: the server's `canEdit`, else whether they manage it. */
+    val editable: Boolean get() = canEdit ?: managed
+
     @Serializable
     data class Sharing(val kind: String, val userIds: List<String> = emptyList())
 
     @Serializable
-    data class Avatar(val kind: String, val thumbhash: String? = null, val source: String? = null)
+    data class Avatar(
+        val kind: String,
+        val thumbhash: String? = null,
+        val source: String? = null,
+        /** An icon's (`kind: "icon"`): its name (a `catalog` one's) and colour; `source` says catalog or custom. */
+        val name: String? = null,
+        val color: String? = null,
+        /** An icon's dark-mode tone; an emoji's (`kind: "emoji"`) emoji. */
+        val darkColor: String? = null,
+        val emoji: String? = null,
+    )
 
-    /** What it wears in place of the Spaces glyph: its own picture, served at `GET /v0/spaces/:id/avatar`. */
-    val icon: EntityIcon? get() = avatar?.takeIf { it.kind == "image" }?.let { EntityIcon(EntityIcon.spacePath(id), it.thumbhash) }
+    /** What it wears in place of the Spaces glyph: its own picture or built-in icon, served at `GET /v0/spaces/:id/avatar`. */
+    val icon: EntityIcon? get() = avatar?.let { a ->
+        when (a.kind) {
+            "image" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash)
+            "icon" -> {
+                val color = a.color ?: return@let null
+                val look = when (a.source) {
+                    "catalog" -> com.slopus.happy.agent.EntityIconLook.Catalog(a.name ?: return@let null, color)
+                    "custom" -> com.slopus.happy.agent.EntityIconLook.Custom(color)
+                    else -> return@let null
+                }
+                EntityIcon(EntityIcon.spacePath(id), a.thumbhash, look, a.darkColor)
+            }
+            "art" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Art(a.name ?: return@let null))
+            "emoji" -> EntityIcon(EntityIcon.spacePath(id), a.thumbhash, com.slopus.happy.agent.EntityIconLook.Emoji(a.emoji ?: return@let null))
+            else -> null
+        }
+    }
 
     val supported: Boolean get() = validId(id) && type == "html" && title.isNotBlank() &&
         (publishedVersion == null || publishedVersion > 0) && (draftVersion == null || draftVersion > 0)
@@ -181,13 +212,18 @@ class SpacesClient(private val client: AgentClient) {
     }
 
     /**
-     * Puts [jpeg] on the Space as its own icon, or takes its icon away with null (`PUT`/`DELETE
-     * /v0/spaces/:id/avatar`, the Space's managers'). `spaces.changed` follows; the answer is the Space as it now stands.
+     * Puts [change] (a picture or a built-in icon) on the Space as its own icon, or takes its icon away with null
+     * (`PUT`/`DELETE /v0/spaces/:id/avatar`, the Space's managers'). `spaces.changed` follows; the answer is the Space as it now stands.
      */
-    suspend fun setAvatar(id: String, jpeg: ByteArray?): Space {
-        val path = "${base(id)}/avatar"
-        val answer = if (jpeg == null) client.send("DELETE", path) else client.sendBytes("PUT", path, jpeg, mapOf("Content-Type" to "image/jpeg"))
+    suspend fun setAvatar(id: String, change: com.slopus.happy.agent.EntityAvatarChange?): Space {
+        val answer = com.slopus.happy.agent.EntityAvatarChange.send(client, "${base(id)}/avatar", change)
         return AgentClient.json.decodeFromString(Response.serializer(), answer.text).space.also { require(it.id == id) }
+    }
+
+    /** Renames the Space (`PATCH /v0/spaces/:id`, its managers', `capabilities.entityPictures`) over the [Space.version] shown; `spaces.changed` follows. */
+    suspend fun rename(space: Space, title: String): Space {
+        val answer = client.decode<Response>("PATCH", base(space.id), buildJsonObject { put("title", title) }, headers = mapOf("If-Match" to space.version))
+        return answer.space.also { require(it.supported && it.id == space.id) }
     }
 
     suspend fun draft(space: Space, publish: Boolean): Space = edit(space, "POST", if (publish) "publish" else "discard", buildJsonObject {

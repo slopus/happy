@@ -9,6 +9,13 @@
       "light": "#666666",
       "dark": "#8e8e93"
     },
+    "agent-message-background": {
+      "tokens": [
+        "Palette.agentBubble"
+      ],
+      "light": "#ffffff",
+      "dark": "#2c2c2e"
+    },
     "agent-message-text": {
       "tokens": [],
       "light": "#000000",
@@ -53,6 +60,13 @@
       ],
       "light": "#666666",
       "dark": "#8e8e93"
+    },
+    "channel-background": {
+      "tokens": [
+        "Palette.channelGround"
+      ],
+      "light": "#eef0f3",
+      "dark": "#181818"
     },
     "code-active-line": {
       "tokens": [],
@@ -308,7 +322,6 @@
         { "name": "Palette.legacyDivider", "light": "#eaeaea", "dark": "#2a2a2a" },
         "Palette.questionButtonBorder",
         { "name": "Palette.quietBubbleEdge", "light": "#d3d9e2", "dark": "#343437" },
-        { "name": "Palette.settingsSeparator", "light": "#c8c7cc", "dark": "#38383a" },
         { "name": "Palette.storeHairline", "light": "#d1d1d6", "dark": "#38383a" },
         { "name": "Palette.tableLine", "light": "#eaeaea", "dark": "#434347" },
         { "name": "Palette.toolSeparator", "light": "#e2e2e6", "dark": "#38383a" }
@@ -317,7 +330,9 @@
       "dark": "#292929"
     },
     "fab-background": {
-      "tokens": [],
+      "tokens": [
+        { "name": "Palette.composeFill", "light": "#000000", "dark": "#f5f5f5" }
+      ],
       "light": "#000000",
       "dark": "#ffffff"
     },
@@ -327,7 +342,9 @@
       "dark": "#f0f0f0"
     },
     "fab-icon": {
-      "tokens": [],
+      "tokens": [
+        { "name": "Palette.composeInk", "light": "#ffffff", "dark": "#111111" }
+      ],
       "light": "#ffffff",
       "dark": "#000000"
     },
@@ -453,9 +470,7 @@
       "tokens": [
         { "name": "Palette.attachGround", "light": "#f2f2f7", "dark": "#1c1c1e" },
         "Palette.background",
-        { "name": "Palette.channelGround", "light": "#eef0f3", "dark": "#181818" },
         { "name": "Palette.groupedBackground", "light": "#f2f2f7", "dark": "#000000" },
-        { "name": "Palette.settingsGround", "light": "#efeff4", "dark": "#000000" },
         { "name": "Palette.storeTile", "light": "#f2f2f7", "dark": "#1c1c1e" }
       ],
       "light": "#f5f5f5",
@@ -494,6 +509,13 @@
       "tokens": [],
       "light": "#666666",
       "dark": "#8e8e93"
+    },
+    "incoming-message-background": {
+      "tokens": [
+        "Palette.otherBubble"
+      ],
+      "light": "#ffffff",
+      "dark": "#2c2c2e"
     },
     "input-background": {
       "tokens": [
@@ -650,11 +672,8 @@
         "Palette.cardFill",
         { "name": "Palette.documentGround", "light": "#ffffff", "dark": "#1f1f1f" },
         { "name": "Palette.flatListBackground", "light": "#ffffff", "dark": "#000000" },
-        { "name": "Palette.groupedCard", "light": "#f6f6f8", "dark": "#1f1f21" },
         { "name": "Palette.libraryGround", "light": "#ffffff", "dark": "#1c1c1e" },
         { "name": "Palette.liftCard", "light": "#ffffff", "dark": "#1c1c1e" },
-        { "name": "Palette.otherBubble", "light": "#ffffff", "dark": "#2c2c2e" },
-        { "name": "Palette.settingsCard", "light": "#ffffff", "dark": "#1c1c1e" },
         { "name": "Palette.storeGround", "light": "#ffffff", "dark": "#000000" },
         { "name": "Palette.surface", "light": "#ffffff", "dark": "#161616" },
         { "name": "Palette.usageCallout", "light": "#ffffff", "dark": "#2c2c2e" }
@@ -679,6 +698,7 @@
     },
     "surface-highest": {
       "tokens": [
+        { "name": "Palette.groupedCard", "light": "#f6f6f8", "dark": "#1f1f21" },
         { "name": "Palette.surfaceHighest", "light": "#f0f0f0", "dark": "#282828" }
       ],
       "light": "#f0f0f0",
@@ -691,7 +711,6 @@
     },
     "surface-pressed": {
       "tokens": [
-        { "name": "Palette.groupedCellHighlight", "light": "#d1d1d6", "dark": "#3a3a3c" },
         { "name": "Palette.surfacePressed", "light": "#f0f0f2", "dark": "#242424" },
         { "name": "Palette.surfacePressedOverlay", "light": "#d1d1d6", "dark": "#242424" },
         "Palette.toolTile"
@@ -714,6 +733,7 @@
     "surface-selected": {
       "tokens": [
         "Palette.cardChip",
+        { "name": "Palette.groupedCellHighlight", "light": "#d1d1d6", "dark": "#3a3a3c" },
         "Palette.rowSelected",
         { "name": "Palette.storePill", "light": "#eeeef0", "dark": "#2c2c2e" },
         { "name": "Palette.surfaceSelected", "light": "#c6c6c8", "dark": "#242424" },
@@ -955,6 +975,7 @@
       "tokens": [
         "BubblePalette.gray.background",
         "BubblePalette.gray.border",
+        { "name": "Palette.ownBubble", "light": "#006ee6", "dark": "#006ee6" },
         "Palette.userBubble"
       ],
       "light": "#f0eee6",
@@ -962,6 +983,9 @@
     },
     "user-message-text": {
       "tokens": [
+        { "name": "Palette.ownBubbleInk", "light": "#ffffff", "dark": "#ffffff" },
+        { "name": "Palette.ownBubbleQuiet", "light": "#ffffffbf", "dark": "#ffffffbf" },
+        { "name": "Palette.ownLinkCard", "light": "#ffffff29", "dark": "#ffffff29" },
         "Palette.userMessageText"
       ],
       "light": "#000000",

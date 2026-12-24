@@ -24,6 +24,8 @@
     <string name="scan_no_camera">이 기기에는 카메라가 없습니다. 대신 링크를 붙여넣으세요.</string>
     <string name="scan_camera_failed">카메라를 시작하지 못했습니다. 다시 시도하거나 대신 링크를 붙여넣으세요.</string>
     <string name="scan_not_happy_code">Happy QR 코드가 아닙니다.</string>
+    <string name="scan_download_code_title">이미 Happy가 있습니다</string>
+    <string name="scan_download_code">이 코드는 앱을 다운로드하기 위한 코드입니다. 컴퓨터에서 ‘페어링 QR 보기’를 클릭한 다음, 표시되는 코드를 스캔하십시오. 이 버튼이 보이지 않으면 이 코드 옆의 단계를 따르십시오.</string>
     <string name="scan_terminal_code_elsewhere">터미널을 연결하는 코드입니다. 인증하려면 설정 › QR 코드 스캔에서 스캔하세요.</string>
     <string name="scan_account_code_elsewhere">새 기기를 연결하는 코드입니다. 설정 › 백업 및 복원 › 새 기기 연결에서 스캔하세요.</string>
     <string name="scan_pairing_unavailable">Happy Agent를 연결하는 코드입니다. 홈의 계정 메뉴에서 추가를 사용하세요.</string>

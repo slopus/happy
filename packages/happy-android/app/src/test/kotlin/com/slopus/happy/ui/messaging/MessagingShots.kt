@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.messaging
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -87,6 +88,34 @@ class MessagingShots {
         show(content = home)
         rule.node(com.slopus.happy.ui.connection.AgentHomeTags.row("channel-c-general")).performTouchInput { longClick() }
         save("home-menu")
+    }
+
+    /** A channel the person may change: one Edit name and icon…, opening the picker. */
+    @Test fun homeHoldEditIcon() {
+        val edits = mutableListOf<String>()
+        val editable = MessagingRowActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, onEditIcon = { id, _ -> edits += id }, owner = true)
+        show { AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, accounts, AgentHomeActions({}, {}, {}, {}, {}, {}, messaging = editable)) }
+        rule.node(com.slopus.happy.ui.connection.AgentHomeTags.row("channel-c-general")).performTouchInput { longClick() }
+        save("home-menu-edit-icon")
+        rule.node(MessagingTags.ICON_EDIT).performClick()
+        org.junit.Assert.assertEquals(listOf("c-general"), edits)
+    }
+
+    /** A bot's hold, as home builds it: Share, then the one Edit name and icon…, and no asks of the Chief of Staff. */
+    @Test fun botHold() {
+        show {
+            val share = androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.share_sheet_share)
+            val edit = androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.entity_icon_edit)
+            AgentHomeScreen("Acme", feed, AgentLinkStatus.Connected, accounts, AgentHomeActions({}, {}, {}, {}, {}, {}, messaging = messaging,
+                holdActions = { row -> if (row.kind == com.slopus.happy.agent.ConversationKind.Bot) listOf(
+                    com.slopus.happy.ui.connection.HoldAction(share, com.slopus.happy.ui.components.Ionicon.Share) {},
+                    com.slopus.happy.ui.connection.HoldAction(edit, com.slopus.happy.ui.components.Ionicon.CreateOutline) {},
+                ) else emptyList() }),
+                preview = { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) })
+        }
+        rule.node(com.slopus.happy.ui.connection.AgentHomeTags.row("agent-ab1")).performTouchInput { longClick() }
+        rule.mainClock.advanceTimeBy(1_000)
+        save("bot-menu")
     }
 
     private val channel: @Composable () -> Unit = { ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }

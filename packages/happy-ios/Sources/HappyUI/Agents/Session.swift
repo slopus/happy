@@ -95,6 +95,8 @@ final class Session {
     var profile: ProfileSource {
         if let madeProfile { return madeProfile }
         let source = ProfileSource(client: client, engine: engine, placeholderSeed: personSeed)
+        source.servesStatus = { [weak self] in self?.home.serves("userStatus") == true }
+        source.settings = localSettings
         madeProfile = source
         return source
     }
@@ -184,6 +186,7 @@ final class Session {
     static func forget(_ accountID: String) {
         MediaLibrary.forget(namespace: "agent/\(accountID)")
         ChiefOfStaffName.forget(accountID)
+        ClientToolPermissions.shared.forget(accountID)
         // Its folder can hold a large media cache: deleted off the main thread.
         guard let session = sessions.removeValue(forKey: accountID) else {
             Task.detached(priority: .utility) { OfflineFile.remove(accountID) }

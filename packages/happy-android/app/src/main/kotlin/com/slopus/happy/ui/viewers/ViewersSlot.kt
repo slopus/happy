@@ -134,16 +134,22 @@ fun ViewersSlot(session: AgentSession, target: ViewerTarget, editors: List<Viewe
 
 @Composable
 internal fun ViewersSlot(viewers: Viewers, users: StateFlow<Map<String, TeamUser>>, pictures: AgentPictures?, target: ViewerTarget, editors: List<ViewersEditor> = emptyList()) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewers, target, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewers.view(target) }
-    }
+    ViewersHold(viewers, target)
     val availability by viewers.availability.collectAsStateWithLifecycle()
     if (availability != ViewersAvailability.Served) return
     val lists by viewers.lists.collectAsStateWithLifecycle()
     val people by users.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAgentPictures provides pictures) {
         ViewersRow(lists[target], people, editors = editors)
+    }
+}
+
+/** Holds [target] as viewed while its page is resumed and shows nobody: a DM with one person says their own presence instead. */
+@Composable
+internal fun ViewersHold(viewers: Viewers, target: ViewerTarget) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewers, target, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewers.view(target) }
     }
 }
 

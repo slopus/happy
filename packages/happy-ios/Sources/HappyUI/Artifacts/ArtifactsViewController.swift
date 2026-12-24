@@ -293,6 +293,9 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private func makeOverlay(_ overlay: CardOverlay, id: String) -> UIView? {
         guard let artifact = artifacts[id] else { return nil }
         let scale = traitCollection.displayScale
+        if overlay.kind == ArtifactListItems.faceKind, case .icon(let path, let face)? = artifact.faceMark {
+            return EntityIconTileView(path: path, face: face, frame: overlay.frame, radius: overlay.radius, displayScale: scale, images: session.images, tiled: false)
+        }
         if overlay.kind == ArtifactListItems.pictureKind, let path = artifact.imagePath {
             return FeedCoverView(image: path, width: 0, height: 0, thumbhash: artifact.imageThumbhash,
                                  frame: overlay.frame, radius: overlay.radius, displayScale: scale, images: session.images)

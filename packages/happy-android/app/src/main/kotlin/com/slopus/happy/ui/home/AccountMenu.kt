@@ -62,9 +62,18 @@ data class AccountMenuEntry(
     val attention: Boolean = false,
     /** What its placeholder is picked by: a Happy account its id, an agent connection its computer's address ([AgentConnections.placeholderSeed]). */
     val seed: String = id,
+    /** An agent connection's icon, art or emoji (`config.node.avatar`), drawn on its tile; null for a picture or none. */
+    val face: com.slopus.happy.agent.EntityIconLook? = null,
+    val faceDark: String? = null,
 ) {
     /** Its placeholder's seed when it has no picture: it moves with Animated Avatars on ([AvatarPlaceholder.liveSeed]). */
-    val liveSeed: String? get() = AvatarPlaceholder.liveSeed(seed, imageUrl, thumbhash)
+    val liveSeed: String? get() = if (face != null) null else AvatarPlaceholder.liveSeed(seed, imageUrl, thumbhash)
+}
+
+/** [connection]'s icon, art or emoji, with its dark tone, as [AccountMenuEntry.face] has it. */
+internal fun serverFace(connection: com.slopus.happy.connection.AgentConnection): Pair<com.slopus.happy.agent.EntityIconLook?, String?> {
+    val face = connection.face ?: return null to null
+    return com.slopus.happy.agent.EntityIconLook.of(face) to com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.NODE_PATH, face)?.darkColor
 }
 
 /** What Home's avatar menu lists: Happy accounts first, then agent connections, each oldest first. */
@@ -131,6 +140,8 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
                     name = agent.name,
                     imageUrl = agent.avatarFile?.let { "file://$it" },
                     thumbhash = agent.thumbhash,
+                    face = serverFace(agent).first,
+                    faceDark = serverFace(agent).second,
                     agent = true,
                     active = registry.activeId == agent.id,
                     attention = agent.revoked || agent.signInRequired,
@@ -144,6 +155,8 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
                     name = com.slopus.happy.connection.HappyCloud.handle(agent.server) ?: agent.name,
                     imageUrl = agent.avatarFile?.let { "file://$it" },
                     thumbhash = agent.thumbhash,
+                    face = serverFace(agent).first,
+                    faceDark = serverFace(agent).second,
                     agent = true,
                     detail = waitlist,
                 )
@@ -221,7 +234,7 @@ fun AccountAvatarButton(menu: AccountMenu, label: String, tag: String, onClick: 
         ) {
             if (active != null) {
                 // The button moves; the menu's rows stay still, as happy-ios's system menu does.
-                Avatar(active.seed, AccountMenuSpec.avatar, imageUri = active.imageUrl, thumbhash = active.thumbhash, animated = active.liveSeed != null)
+                Avatar(active.seed, AccountMenuSpec.avatar, imageUri = active.imageUrl, thumbhash = active.thumbhash, face = active.face, faceDark = active.faceDark, animated = active.liveSeed != null)
             } else {
                 Icon(Ionicon.PersonCircleOutline, AccountMenuSpec.avatar, colors.header.tint)
             }
@@ -271,7 +284,7 @@ internal fun AccountMenuDropdown(
                 label = name,
                 labelMaxLines = 2,
                 supporting = entry.detail,
-                leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = false) },
+                leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, face = entry.face, faceDark = entry.faceDark, animated = false) },
                 trailing = if (entry.attention && !entry.active) {
                     { Icon(Ionicon.AlertCircleOutline, AccountMenuSpec.attentionIcon, colors.textDestructive) }
                 } else {
@@ -296,7 +309,7 @@ internal fun AccountMenuDropdown(
                 label = name,
                 labelMaxLines = 2,
                 supporting = entry.detail,
-                leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = false) },
+                leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, face = entry.face, faceDark = entry.faceDark, animated = false) },
                 selected = false,
                 onClick = {
                     com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Open, com.slopus.happy.analytics.Place.step(com.slopus.happy.analytics.OnboardingStep.Waitlist))

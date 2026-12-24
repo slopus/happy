@@ -74,6 +74,8 @@ internal fun rememberStickersUi(session: AgentSession, nav: NavHostController, o
     val chief by session.chiefOfStaffName.collectAsStateWithLifecycle()
     val name = rememberUpdatedState(chief?.takeIf { it.isNotBlank() } ?: stringResource(R.string.conversation_chief_of_staff))
     val send = rememberUpdatedState(onSend)
+    // The panel's tab is known before it first opens.
+    androidx.compose.runtime.LaunchedEffect(Unit) { EmojiKeyboard.get(context).loadKept() }
     return remember(session, nav, library, failed, available) {
         StickersUi(
             libraryOf = { library.value },

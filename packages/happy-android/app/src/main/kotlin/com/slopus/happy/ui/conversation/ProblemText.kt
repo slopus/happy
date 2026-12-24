@@ -25,6 +25,10 @@ fun Resources.problemText(problem: Problem): String = when (problem) {
     Problem.MessageUnavailable -> getString(R.string.conversation_message_unavailable)
     Problem.TooManyPins -> getString(R.string.conversation_pins_too_many)
     Problem.ForwardGone -> getString(R.string.messaging_forward_gone)
+    Problem.ForwardUnavailable -> getString(R.string.messaging_forward_unavailable)
+    Problem.ReplyGone -> getString(R.string.messaging_reply_gone)
+    Problem.ReplyRefused -> getString(R.string.messaging_reply_refused)
+    Problem.ForwardUnfinished -> getString(R.string.messaging_forward_unfinished)
     Problem.StickerGone -> getString(R.string.stickers_gone)
     Problem.Unknown -> getString(R.string.conversation_problem_unknown)
 }

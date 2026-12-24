@@ -136,9 +136,9 @@ object StickerFixtures {
     )
 
     /** The bar of [forward] over an agent's composer. */
-    internal fun forwarding(onCancel: () -> Unit = {}): com.slopus.happy.ui.conversation.ForwardingShown {
+    internal fun forwarding(onCancel: () -> Unit = {}): com.slopus.happy.ui.conversation.AttachedShown {
         val quote = com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, { people[it]?.name.orEmpty() }, null, ::barPicture)
-        return com.slopus.happy.ui.conversation.ForwardingShown(com.slopus.happy.ui.messaging.ComposerAttached(com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward, quote), onCancel = onCancel)
+        return com.slopus.happy.ui.conversation.AttachedShown(com.slopus.happy.ui.messaging.ComposerAttached(com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward, quote), onCancel = onCancel)
     }
 
     private fun file(sticker: Sticker) =

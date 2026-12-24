@@ -65,6 +65,7 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.conversation.Activity
 import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.named
 import com.slopus.happy.conversation.messageId
 import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.ConversationViewing
@@ -125,6 +126,7 @@ object ConversationScreenTags {
     const val TITLE = "conversation.bar.title"
     /** A private task's lock before the title. */
     const val TITLE_LOCK = "conversation.bar.titleLock"
+    const val TITLE_MARK = "conversation.title.mark"
     /** The title and status together: a tap opens the agent page. */
     const val TITLE_BUTTON = "conversation.bar.titleButton"
     const val SUBTITLE = "conversation.bar.subtitle"
@@ -138,6 +140,8 @@ object ConversationScreenTags {
     const val OLDER = "conversation.older"
     const val NEWER = "conversation.newer"
     const val MENU_COPY_LINK = "conversation.menu.copyLink"
+    const val MENU_REPLY = "conversation.menu.reply"
+    const val MENU_FORWARD = "conversation.menu.forward"
     const val MENU_SHARE = "conversation.menu.share"
     const val MENU_PIN = "conversation.menu.pin"
     const val OLDER_FAILED = "conversation.older.failed"
@@ -224,16 +228,22 @@ class ConversationScreenActions(
     val onJumpToLatest: () -> Unit = {},
     /** What a held message offers besides Copy and Select, by its ID and whether it is the reader's own. */
     val messageExtras: @Composable (messageId: String, own: Boolean) -> com.slopus.happy.ui.chat.LiftExtras? = { _, _ -> null },
+    /** What a held picture, file or card of a message offers for it, by its ID ([ConversationRowActions.cardMenu]). */
+    val cardMenu: @Composable (messageId: String) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     /** What reaction chips do; null where the server keeps no reactions. */
     val reactions: ReactionActions? = null,
     /** The reader's own messages the server holds, on screen now: their receipts are asked for ([com.slopus.happy.conversation.ReceiptBoard.show]). */
     val onOwnShown: (messageIds: List<String>) -> Unit = {},
     /** Opens a forwarded message's original in its own channel. */
     val onOpenForwarded: ((ConversationRow.Forwarded) -> Unit)? = null,
+    /** Brings the message a reply quotes on screen, by its ID; null where nothing does. */
+    val onOpenReply: ((String) -> Unit)? = null,
+    /** What a swipe of a message does, by its ID ([ReplySwipe]): what its menu's Reply does, or null where it has none. */
+    val swipeReply: ((messageId: String) -> (() -> Unit)?)? = null,
 )
 
-/** A forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
-class ForwardingShown(
+/** A reply or a forward waiting over an agent's composer ([com.slopus.happy.ui.messaging.AttachedBar]): what it reads, its picture, and closing it. */
+class AttachedShown(
     val attached: com.slopus.happy.ui.messaging.ComposerAttached,
     val loadPicture: (suspend (MediaRef) -> ByteArray)? = null,
     /** Counts each time one was just put there, which brings the composer the focus. */
@@ -253,7 +263,7 @@ class SharedIn(val files: List<com.slopus.happy.attachments.AttachmentPreview>, 
  * compose, then a three-dot menu for permissions and chat details), the transcript newest at
  * the bottom, and the dock above the keyboard and navigation bar: the open
  * question ([ConversationQuestionCard]), then [ConversationComposer], with
- * the message being forwarded here in its bar between them ([ForwardingShown]:
+ * the message being forwarded here in its bar between them ([AttachedShown]:
  * what is typed is then its comment, never a command or an answer). A
  * subagent or archived chat has a line saying so instead. Past the oldest
  * row a 32 slot: a spinner while a page loads; after a failed page
@@ -310,7 +320,9 @@ fun ConversationScreen(
     /** New work opened as the New Tab page: its cards under the block, and the In: / To: row over the composer ([NewTabCards]). */
     newTab: NewTabShown? = null,
     /** The channel message that goes with the next send, in its bar over the composer; null for none. */
-    forwarding: ForwardingShown? = null,
+    forwarding: AttachedShown? = null,
+    /** The message the next one answers, over the composer; never beside [forwarding]. */
+    replying: AttachedShown? = null,
     /** What another app shared here, for the composer to take once; null for nothing. */
     shared: SharedIn? = null,
     /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
@@ -344,7 +356,7 @@ fun ConversationScreen(
         text = state.draft
     }
     // The reader's own bubble is the filled accent a channel's is ([OwnPeerBubble]), in both themes: [bubbleColor] no longer colours it.
-    val bubble = com.slopus.happy.ui.chat.OwnPeerBubble
+    val bubble = remember(colors) { com.slopus.happy.ui.chat.ownPeerBubble(colors) }
     val workspaceId = state.agent?.workspaceId
     val workspace = remember(actions, workspaceId) { workspaceId?.let { id -> actions.workspace?.invoke(id) } }
     // "/" opens the agent's commands over the composer, as desktop's palette does; a new chat's, the computer's skills.
@@ -437,7 +449,11 @@ fun ConversationScreen(
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
             onOpenForwarded = actions.onOpenForwarded,
+            onOpenReply = actions.onOpenReply,
+            swipeReply = actions.swipeReply,
             messageExtras = actions.messageExtras,
+            cardMenu = actions.cardMenu,
+            tileMenu = { row -> actions.cardMenu(row.messageId) },
             wallpaper = bubbles,
             reactions = actions.reactions,
             personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
@@ -459,7 +475,7 @@ fun ConversationScreen(
     // dock's height free at its newest end, so the last message is never left under it. The bar
     // is glass too, over the same recording: older messages scroll on under it, softened.
     val ground = if (bubbles) com.slopus.happy.ui.messaging.ChannelWallpaperSpec.ground(colors) else colors.surface
-    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors.dark) else null
+    val wallpaper = if (bubbles) com.slopus.happy.ui.messaging.rememberChannelWallpaper(colors) else null
     val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     var dock by remember { mutableIntStateOf(0) }
@@ -529,8 +545,9 @@ fun ConversationScreen(
     val canvasShown = automaton?.canvasShown == true
     val reveal = com.slopus.happy.ui.automata.rememberCanvasReveal(canvasShown)
     val chatShown by remember { derivedStateOf { reveal.value < 1f } }
-    // A forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
-    LaunchedEffect(forwarding?.asks) { if ((forwarding?.asks ?: 0) > 0) nameReturns++ }
+    // A reply or a forward put there asks for the keyboard once: not again as the composer comes back from the canvas.
+    val attached = forwarding ?: replying
+    LaunchedEffect(attached?.asks) { if ((attached?.asks ?: 0) > 0) nameReturns++ }
     LaunchedEffect(canvasShown) {
         if (canvasShown) {
             nameReturns = 0
@@ -803,7 +820,7 @@ fun ConversationScreen(
                                         .then(if (rowGone && tab.sendsElsewhere) Modifier.untouched() else Modifier),
                                 )
                             }
-                            if (forwarding != null) com.slopus.happy.ui.messaging.AttachedBar(forwarding.attached, forwarding.loadPicture, forwarding.onCancel, glass)
+                            if (attached != null) com.slopus.happy.ui.messaging.AttachedBar(attached.attached, attached.loadPicture, attached.onCancel, glass)
                             ConversationComposer(
                                 state = state,
                                 text = text,
@@ -835,8 +852,8 @@ fun ConversationScreen(
                                         return@ConversationComposer actions.onCommand(invoked.command.name, invoked.arguments)
                                     }
                                     // A question waiting takes what is typed as its answer, as on desktop: each
-                                    // prompt its ticks, else the words. Words no prompt needed still go as a message.
-                                    val waiting = state.question?.takeIf { it.secret == null && !state.answering }
+                                    // prompt its ticks, else the words. Words no prompt needed still go as a message, as an answer to a message does.
+                                    val waiting = state.question?.takeIf { it.secret == null && !state.answering && replying == null }
                                     val answered = waiting != null && attachments.isEmpty() && words.isNotBlank() && asks.typed(waiting, words.trim())
                                     flight.grounded = answered
                                     // The words went as the answer: the draft they were goes with them, as a send's does.
@@ -877,7 +894,7 @@ fun ConversationScreen(
                         }
                     }
                     SendFlightOverlay(
-                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        flight, bubble, remember(bubble.ink) { ProsePalette.of(com.slopus.happy.ui.theme.onFillColors(bubble.ink)) },
                         paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
                         corner = com.slopus.happy.ui.chat.PeerSpec.radius,
                     )
@@ -1010,11 +1027,12 @@ private fun TranscriptList(
     val motion = remember(listState) { TranscriptMotion(listState) }
     motion.update(rows, still = rememberReduceMotion())
     val generation = motion.generation
+    val swipe = rememberReplySwipe(listState, actions.swipeReply)
     LaunchedEffect(motion, generation) { if (generation > 0) motion.run() }
     com.slopus.happy.ui.chat.NewestFirstChatList(
         state = listState,
         contentPadding = if (ridesKeyboard) remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) } else PaddingValues(top = bar, bottom = dock + 8.dp),
-        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).drawnLower { reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
+        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).drawnLower { reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST).replySwipe(swipe),
     ) {
         if (newer != null) item(key = NEWER_KEY, contentType = NEWER_KEY) {
             Box(Modifier.fillMaxWidth().height(32.dp).testTag(ConversationScreenTags.NEWER), contentAlignment = Alignment.Center) {
@@ -1031,7 +1049,7 @@ private fun TranscriptList(
                 motion.entering(row.key) -> motion.enter(row.key)
                 else -> Modifier
             }
-            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint), run = runs[row.key])
+            ConversationRowView(row, bubble, actions, moves.focusFlash(focus, row.messageId, tint).swipedToReply(swipe, row, actions.wallpaper), run = runs[row.key])
         }
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {
@@ -1199,6 +1217,8 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
         // What they forwarded names its author as the team does, and its channel where the reader is in it.
         val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get) }
-        if (user.person == person && user.forwarded == forwarded) user else user.copy(person = person, forwarded = forwarded)
+        // What they answer names its author as this chat does.
+        val reply = user.replyFrom?.let { from -> user.reply?.named(from) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone } } ?: user.reply
+        if (user.person == person && user.forwarded == forwarded && user.reply == reply) user else user.copy(person = person, forwarded = forwarded, reply = reply)
     }
 }

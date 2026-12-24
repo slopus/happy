@@ -120,6 +120,20 @@ final class UserEnvironmentTests: XCTestCase {
         XCTAssertEqual(last, ["GET /v0/health", "PUT /v0/environment"])
     }
 
+    /// The first message after a launch can go before the first report does.
+    func testAMessageBeforeTheFirstReportNamesTheDevice() async throws {
+        for takes in [true, nil] {
+            let server = EnvironmentServer(takes: takes)
+            let client = AgentClient(transport: server, token: "t", device: { "d1" })
+            // Health not heard yet: an older computer would refuse the send.
+            XCTAssertNil(client.environment.sendingDeviceId)
+            _ = try await client.health()
+            try await client.sendMessage("agent", id: "m1", text: "hi", images: [], mode: mode)
+            let sentDevice = await server.asked().last?.body?["deviceId"]
+            XCTAssertEqual(sentDevice, takes == true ? .string("d1") : nil)
+        }
+    }
+
     func testARefusedRouteStopsNamingTheDevice() async throws {
         let server = EnvironmentServer(takes: true)
         await server.set(takes: true, environmentStatus: 404)

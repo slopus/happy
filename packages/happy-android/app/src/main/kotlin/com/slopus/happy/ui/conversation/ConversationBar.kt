@@ -88,6 +88,8 @@ internal fun ConversationBar(
     placeholder: Boolean = false,
     /** Over a clear header, what scrolls passes under Back: it sits on its own raised round, lightly shadowed. */
     floating: Boolean = false,
+    /** After [title] and never cut with it: the emoji of a person's status. */
+    mark: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
@@ -136,8 +138,9 @@ internal fun ConversationBar(
                                 shimmering = running,
                                 // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
                                 onRenderThread = true,
-                                modifier = Modifier.testTag(ConversationScreenTags.TITLE),
+                                modifier = Modifier.then(if (mark != null) Modifier.weight(1f, fill = false) else Modifier).testTag(ConversationScreenTags.TITLE),
                             )
+                            if (mark != null) androidx.compose.material3.Text(mark, maxLines = 1, softWrap = false, modifier = Modifier.testTag(ConversationScreenTags.TITLE_MARK))
                         }
                     },
                 ) { line ->

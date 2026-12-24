@@ -21,6 +21,8 @@
     <string name="chat_scroll_to_bottom">Desplazarse al final</string>
     <string name="scan_unavailable">El escáner de QR no está disponible en este dispositivo. Pega el enlace en su lugar.</string>
     <string name="scan_not_happy_code">Este código QR no es de Happy.</string>
+    <string name="scan_download_code_title">Ya tienes Happy</string>
+    <string name="scan_download_code">Este código sirve para descargar la app. En tu ordenador, haz clic en «Mostrar QR de vinculación» y escanea el código que aparece. Si no ves ese botón, sigue los pasos que hay junto a este código.</string>
     <string name="scan_terminal_code_elsewhere">Este código conecta una terminal. Escanéalo desde Configuración › Escanea el código QR para autenticarte.</string>
     <string name="scan_account_code_elsewhere">Este código vincula un dispositivo nuevo. Escanéalo desde Configuración › Copia de seguridad y restauración › Vincular nuevo dispositivo.</string>
     <string name="scan_pairing_unavailable">Este código conecta Happy Agent. Usa Añadir en el menú de cuentas de Inicio.</string>

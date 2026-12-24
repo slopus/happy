@@ -62,12 +62,14 @@ extension Palette {
     /// own, the values desktop and Android use. The header's and the
     /// composer's edges fade into the ground. An agent's conversation
     /// keeps the page's plain `surface`.
-    public static let channelGround = ColorToken("#eef0f3", "#181818", role: .grouppedBackground)
+    public static let channelGround = ColorToken("#eef0f3", "#181818", role: .channelBackground)
     public static let channelDoodle = ColorToken("#dce0e8", "#272727")
     /// The wallpaper's tile is this many points square.
     public static let channelTile: CGFloat = 320
     /// Another person's bubble there: neutral, white in light and grey in dark.
-    public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .surface)
+    public static let otherBubble = ColorToken("#ffffff", "#2c2c2e", role: .incomingMessageBackground)
+    /// An agent's there, the same unless a theme tells them apart.
+    public static let agentBubble = ColorToken("#ffffff", "#2c2c2e", role: .agentMessageBackground)
     /// A table's header and lines on a card of its own, a bubble's ground.
     public static let tableHead = ColorToken("#f8f8f8", "#363639", role: .surfaceHigh)
     public static let tableLine = ColorToken("#eaeaea", "#434347", role: .divider)
@@ -80,30 +82,30 @@ extension Palette {
     /// The reader's own bubble in a channel or DM, filled so it reads
     /// apart from everyone else's grey: the blue desktop and Android fill
     /// theirs with, the same in light and dark, its words white on it and
-    /// its time and marks white at three quarters. An agent conversation's
-    /// own bubble stays `userBubble`.
-    public static let ownBubble = ColorToken("#006ee6")
-    public static let ownBubbleInk = ColorToken("#ffffff")
-    public static let ownBubbleQuiet = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75))
+    /// its time and marks white at three quarters. A theme recolours the
+    /// bubble and its words together.
+    public static let ownBubble = ColorToken("#006ee6", role: .userMessageBackground)
+    public static let ownBubbleInk = ColorToken("#ffffff", role: .userMessageText)
+    public static let ownBubbleQuiet = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75), role: .userMessageText, opacity: 0.75)
     /// A web link's card inside a bubble (`LinkPreviewCardLayout`): the
     /// bubble's ink faintly over it, as desktop mixes its text colour in.
-    public static let ownLinkCard = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16))
+    public static let ownLinkCard = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.16), role: .userMessageText, opacity: 0.16)
     public static let otherLinkCard = ColorToken(light: RGBA(red: 0.0, green: 0.43, blue: 0.9, alpha: 0.08), dark: RGBA(red: 0.24, green: 0.53, blue: 0.97, alpha: 0.14))
     /// Its bar and site's name in another person's bubble; in the reader's
     /// own, the bubble's white.
-    public static let linkCardAccent = ColorToken("#006ee6", "#3e88f7")
+    public static let linkCardAccent = ColorToken("#006ee6", "#3e88f7", over: .incomingBubble)
     /// A person's name in their bubble, by `MessagingRules.nameHue`: the
     /// same person the same colour on desktop, Android and here, so these
     /// are the shared palette in its order, the light shades for the light
     /// bubble and the dark for the dark one.
     public static let personNames: [ColorToken] = [
-        ColorToken("#B93A32", "#FF8A80"),
-        ColorToken("#9C530F", "#FFB067"),
-        ColorToken("#7A4FC0", "#B79CFF"),
-        ColorToken("#26763A", "#7BD88F"),
-        ColorToken("#17748A", "#5FD4E3"),
-        ColorToken("#2768B3", "#7DBBFF"),
-        ColorToken("#B03C78", "#FF8FCB"),
+        ColorToken("#B93A32", "#FF8A80", over: .incomingBubble),
+        ColorToken("#9C530F", "#FFB067", over: .incomingBubble),
+        ColorToken("#7A4FC0", "#B79CFF", over: .incomingBubble),
+        ColorToken("#26763A", "#7BD88F", over: .incomingBubble),
+        ColorToken("#17748A", "#5FD4E3", over: .incomingBubble),
+        ColorToken("#2768B3", "#7DBBFF", over: .incomingBubble),
+        ColorToken("#B03C78", "#FF8FCB", over: .incomingBubble),
     ]
 
     /// The colour of the name of the person whose hue is `hue`.
@@ -128,7 +130,7 @@ extension Palette {
     /// A bubble's depth on the wallpaper, a point under it: a soft 8%
     /// shadow in light, a hard 35% edge in dark.
     /// Happy's name on its message, and its quote's bar.
-    public static let agentName = ColorToken("#7c3aed", "#b794f6")
+    public static let agentName = ColorToken("#7c3aed", "#b794f6", over: .agentBubble)
     public static let replyQuoteFill = ColorToken(light: RGBA(red: 0.49, green: 0.23, blue: 0.93, alpha: 0.08), dark: RGBA(red: 0.72, green: 0.58, blue: 0.96, alpha: 0.14))
     public static let bubbleDepth = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.35))
     /// An unread count's capsule: grey, or the accent when it mentions the person.

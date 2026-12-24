@@ -86,8 +86,8 @@ class ComputeScreenTest {
         rule.onNodeWithText("GPU box, CUDA 12.4").assertExists()
         rule.onNodeWithText("mini.local · macOS aarch64").assertExists()
         val row = rule.node(ComputeTags.computer("n1"))
-        // 16dp margins and the settings card's one-physical-pixel border on each side.
-        assertDp("computer row width", (379 - 2f / rule.density.density).dp, row.bounds.width)
+        // 16dp margins on each side.
+        assertDp("computer row width", 379.dp, row.bounds.width)
         rule.onNodeWithTag(ComputeTags.computer("n3")).performScrollTo().performClick()
         assertEquals(listOf("n3"), opened)
     }

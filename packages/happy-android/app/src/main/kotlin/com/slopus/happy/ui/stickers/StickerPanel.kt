@@ -128,7 +128,7 @@ internal class PanelSection<T>(val id: String, val label: String, val items: Lis
 
 /**
  * What the composer's panel holds: Emoji and Stickers, the tab used last
- * open. Each has a strip of its sections' icons on top (40 high) that jumps
+ * open, Stickers at first. Each has a strip of its sections' icons on top (40 high) that jumps
  * to one and follows the scroll, over a grid with a 13/18 semibold heading
  * per section. The tabs are one capsule, 36 high, floating 8 over the foot;
  * backspace stands beside it at the end over the emoji.
@@ -162,9 +162,10 @@ internal fun StickerPanel(ui: StickersUi, panel: ComposerPanel?, onInsert: (Stri
                 ui.emoji.used(emoji)
             }
             PanelTab.Stickers -> StickersPane(ui, panel, hold)
+            null -> Unit
         }
         Box(Modifier.align(Alignment.BottomCenter).contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = StickerPanelSpec.tabsFoot)) {
-            if (sends) PanelTabs(tab, ui.emoji::choose, Modifier.align(Alignment.BottomCenter))
+            if (sends && tab != null) PanelTabs(tab, ui.emoji::choose, Modifier.align(Alignment.BottomCenter))
             if (tab == PanelTab.Emoji) {
                 val label = stringResource(R.string.stickers_backspace)
                 FloatingRound(Modifier.align(Alignment.BottomEnd).testTag(StickerPanelTags.BACKSPACE).semantics { contentDescription = label }, onErase) {
@@ -213,8 +214,9 @@ private fun PanelTabs(tab: PanelTab, onChoose: (PanelTab) -> Unit, modifier: Mod
     }
 }
 
+/** The phone's emoji by group under their strip, the ones used last first; a tap [onPick]s one. */
 @Composable
-private fun EmojiPane(state: EmojiKeyboardState, onPick: (String) -> Unit) {
+internal fun EmojiPane(state: EmojiKeyboardState, onPick: (String) -> Unit) {
     val colors = HappyTheme.colors
     val categories = state.categories
     if (categories == null) return PanelSpinner()

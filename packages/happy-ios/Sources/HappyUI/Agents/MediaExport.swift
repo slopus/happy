@@ -92,7 +92,9 @@ enum MediaExport {
         source: UIView,
         rect: CGRect,
         file: @escaping @MainActor () async -> URL?,
-        share: ((_ shareFile: @escaping @MainActor () -> Void) -> UIAlertAction)? = nil
+        share: MenuItem? = nil,
+        reply: MenuItem? = nil,
+        forward: MenuItem? = nil
     ) -> UIAlertController {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
         func run(_ action: MediaExportAction) {
@@ -103,10 +105,13 @@ enum MediaExport {
                 await perform(action, url: url, host: host, source: source, rect: rect)
             }
         }
-        // Share first: the message's Share menu, whose Share… is the file's.
-        if let share, offered.contains(.share) { sheet.addAction(share { run(.share) }) }
-        for action in offered where share == nil || action != .share {
-            sheet.addAction(UIAlertAction(title: Self.title(action), style: .default) { [weak host, weak source] _ in
+        if let reply { sheet.addAction(UIAlertAction(title: reply.title, style: .default) { _ in reply.run() }) }
+        if let forward { sheet.addAction(UIAlertAction(title: forward.title, style: .default) { _ in forward.run() }) }
+        // Share first: the message's Share… (its link); the file's own is Share file….
+        if let share { sheet.addAction(UIAlertAction(title: share.title, style: .default) { _ in share.run() }) }
+        for action in offered {
+            let title = share != nil && action == .share ? Strings.Shares.shareFile : Self.title(action)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak host, weak source] _ in
                 Task { @MainActor in
                     let url = await file()
                     guard let host, let source else { return }

@@ -128,10 +128,11 @@ private fun Modifier.opensOriginal(onOpen: () -> Unit): Modifier = combinedClick
 internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, onOpen: ((String) -> Unit)?, loadMedia: (suspend (MediaRef) -> ByteArray)? = null) {
     val colors = HappyTheme.colors
     val words = quoteWords(quote)
+    val author = quote.author?.let { markedWithAi(it, quote.withAi) }
     // An original that isn't read is only said to be one, and one that is gone that it is.
     val label = when {
         quote.deleted -> stringResource(R.string.messaging_reply_deleted)
-        quote.author != null -> stringResource(R.string.messaging_replying_to, quote.author)
+        author != null -> stringResource(R.string.messaging_replying_to, author)
         else -> stringResource(R.string.messaging_reply_earlier)
     }
     Row(
@@ -152,8 +153,8 @@ internal fun ReplyQuoteLine(quote: ConversationRow.ReplyQuote, accent: Color, on
         }
         Text(
             buildAnnotatedString {
-                if (quote.author == null || quote.deleted) append(label) else {
-                    withStyle(androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(quote.author) }
+                if (author == null || quote.deleted) append(label) else {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(author) }
                     words?.let { append("  "); append(it) }
                 }
             },
@@ -217,10 +218,20 @@ internal fun ForwardedOriginal(forwarded: ConversationRow.Forwarded, onOpen: ((C
     }
 }
 
+/** Whose words [forwarded] holds, as its line and the composer's bar say it: a bot's name, "Happy (for Ann)" or a person's. */
+@Composable
+internal fun forwardedName(forwarded: ConversationRow.Forwarded): String =
+    markedWithAi(forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it) } ?: forwarded.author, forwarded.withAi)
+
+/** [name], and "with AI" after it where their agent sent the message as them. */
+@Composable
+internal fun markedWithAi(name: String, withAi: Boolean): String =
+    if (withAi) stringResource(R.string.messaging_name_with_ai, name) else name
+
 /** Whose words a forwarded message holds, at the top of its bubble; [onOpen] opens the original where the reader can. */
 @Composable
 internal fun ForwardedLine(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?) {
-    val author = forwarded.agentFor?.let { stringResource(R.string.messaging_agent_name, it) } ?: forwarded.author
+    val author = forwardedName(forwarded)
     Text(
         forwarded.channelName?.let { stringResource(R.string.messaging_forwarded_from_in, author, it) } ?: stringResource(R.string.messaging_forwarded_from, author),
         style = MessageEmbedSpec.replyText,
@@ -264,16 +275,21 @@ internal fun SpaceLinkCard(space: SpaceResult, onOpen: ((SpaceResult) -> Unit)?)
 /**
  * An agent's Gen UI card under its bubble, display-only: no action is
  * offered and no form is kept, so buttons are disabled and inputs read-only.
- * Its pictures are messaging files read by digest through [load].
+ * Its pictures are messaging files read by digest through [load], or an agent conversation's media through [loadMedia].
  */
 @Composable
-internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color, load: (suspend (digest: String) -> ByteArray)?, modifier: Modifier = Modifier) {
+internal fun EmbeddedGenUiCard(card: ConversationRow.EmbeddedCard, ground: Color, load: (suspend (digest: String) -> ByteArray)?, modifier: Modifier = Modifier, loadMedia: (suspend (com.slopus.happy.conversation.MediaRef) -> ByteArray)? = null) {
     val read by rememberUpdatedState(load)
+    val media by rememberUpdatedState(loadMedia)
     val host = remember(card) {
         GenUiHost(
             supports = { false },
             cached = { null },
-            load = { file -> card.digests[file]?.let { digest -> read?.let { runCatching { it(digest) }.getOrNull() } } },
+            load = { file ->
+                val ref = card.refs[file]
+                if (ref != null) media?.let { runCatching { it(ref) }.getOrNull() }
+                else card.digests[file]?.let { digest -> read?.let { runCatching { it(digest) }.getOrNull() } }
+            },
             key = { file -> card.digests[file] },
         )
     }

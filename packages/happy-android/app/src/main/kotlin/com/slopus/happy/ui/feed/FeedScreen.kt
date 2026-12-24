@@ -706,7 +706,7 @@ internal fun FeedFaceView(face: FeedFace, size: Dp, ring: Color? = null) {
     Box(Modifier.size(size).clip(shape), contentAlignment = Alignment.Center) {
         when (face) {
             is FeedFace.Mark -> ConversationMark(
-                AgentFeedRow.Conversation(agentId = face.seed, title = null, kind = ConversationKind.Bot, depth = 0, picture = face.picture, thumbhash = face.thumbhash, seed = face.seed, happy = face.happy),
+                AgentFeedRow.Conversation(agentId = face.seed, title = null, kind = ConversationKind.Bot, depth = 0, picture = face.picture, thumbhash = face.thumbhash, seed = face.seed, happy = face.happy, icon = face.icon),
                 size,
                 radius,
             )

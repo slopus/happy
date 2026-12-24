@@ -52,7 +52,7 @@ enum class FeedSubjectKind {
  */
 @Immutable
 sealed interface FeedFace {
-    data class Mark(val seed: String, val round: Boolean, val picture: String? = null, val thumbhash: String? = null, val happy: Boolean = false) : FeedFace
+    data class Mark(val seed: String, val round: Boolean, val picture: String? = null, val thumbhash: String? = null, val happy: Boolean = false, val icon: com.slopus.happy.agent.EntityIcon? = null) : FeedFace
     data class Tile(val kind: FeedSubjectKind, val artifactType: String? = null) : FeedFace
 }
 
@@ -314,14 +314,14 @@ object FeedRows {
     /** A bot's or task's mark, as home's rows wear it. */
     internal fun mark(kind: String, owner: JsonObject): FeedFace.Mark {
         val id = owner.string("id").orEmpty()
-        val avatar = owner["avatar"] as? JsonObject
-        val icon = if (kind == "task") com.slopus.happy.agent.EntityIcon.task(owner) else null
+        val icon = if (kind == "task") com.slopus.happy.agent.EntityIcon.task(owner) else com.slopus.happy.agent.EntityIcon.bot(owner)
         return FeedFace.Mark(
             seed = id,
             round = false,
-            picture = icon?.path ?: if (kind == "bot" && avatar != null) "/v0/bots/${AgentClient.escape(id)}/avatar" else null,
-            thumbhash = if (kind == "task") icon?.thumbhash else avatar?.string("thumbhash"),
+            picture = icon?.path,
+            thumbhash = icon?.thumbhash,
             happy = kind == "bot" && owner.string("systemKey") == "chief_of_staff",
+            icon = icon,
         )
     }
 

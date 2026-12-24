@@ -38,6 +38,17 @@ final class ChatPlanView: UIView {
     var band: CGRect? {
         didSet { if band != oldValue { placeChunks() } }
     }
+    /// The room between the row and the screen's edges: a sideways strip as
+    /// wide as the row runs on through it (`ScreenStrip`).
+    var sides = LayoutInsets.zero {
+        didSet {
+            guard sides != oldValue else { return }
+            for view in chunkViews.values { view.sides = sides }
+            guard chunks.isEmpty, let plan, plan.crossesScreen else { return }
+            self.plan = nil
+            apply(plan)
+        }
+    }
     private var chunks: [(plan: ChatRowPlan, frame: CGRect)] = []
     private var chunkViews: [Int: ChatPlanView] = [:]
     private var chunksPlaced: (mount: Range<Int>, keep: Range<Int>)?
@@ -133,6 +144,7 @@ final class ChatPlanView: UIView {
             view.drawsStaticContent = drawsStaticContent
             view.drawsTextOffMain = drawsTextOffMain
             view.passesTouches = true
+            view.sides = sides
             view.frame = CGRect(origin: .zero, size: chunks[index].plan.size)
             view.onAction = { [weak self] action in self?.onAction?(action) }
             view.apply(chunks[index].plan)
@@ -273,11 +285,12 @@ final class ChatPlanView: UIView {
                 let view = take(&scrollers, &scrollerIndex) { ChatScrollerView() }
                 // A code block's or table's words, like the row's.
                 view.content.drawsTextOffMain = drawsTextOffMain
-                view.setLayoutFrame(frame)
+                let strip = ScreenStrip(frame: frame, rowWidth: plan?.size.width ?? 0, sides: vertical ? .zero : sides)
+                view.setLayoutFrame(strip.frame)
                 view.layer.cornerRadius = radius
                 view.layer.cornerCurve = .continuous
                 view.vertical = vertical
-                view.apply(content, key: key)
+                view.apply(content, key: key, strip: strip)
                 order.append(view)
             case .attachment(let attachment, let frame):
                 let view = take(&attachments, &attachmentIndex) { ChatAttachmentView() }
@@ -486,7 +499,9 @@ final class ChatPlanView: UIView {
     }
 
     /// The sideways strip under `point`; what it shows is in front.
-    private func scroller(at point: CGPoint) -> ChatScrollerView? {
+    func scrollsSideways(at point: CGPoint) -> Bool { scroller(at: point) != nil }
+
+    func scroller(at point: CGPoint) -> ChatScrollerView? {
         // A chunk lies over the whole row: its points are the row's.
         scrollers.first { !$0.isHidden && $0.frame.contains(point) } ?? chunkViews.values.lazy.compactMap { $0.scroller(at: point) }.first
     }
@@ -570,16 +585,24 @@ final class ChatScrollerView: UIScrollView {
 
     /// Shows `plan`; `key` names the strip, and a new one starts scrolled
     /// to the start.
-    func apply(_ plan: ChatRowPlan, key: String) {
+    func apply(_ plan: ChatRowPlan, key: String, strip: ScreenStrip) {
+        // How far it was scrolled, whatever sides it ran through.
+        var scrolled = contentOffset.x + contentInset.left
         if key != self.key {
             self.key = key
+            scrolled = 0
             contentOffset = .zero
+        }
+        let insets = UIEdgeInsets(strip.insets)
+        if contentInset != insets {
+            contentInset = insets
+            horizontalScrollIndicatorInsets = insets
         }
         contentSize = plan.size
         content.frame = CGRect(origin: .zero, size: plan.size)
         content.apply(plan)
-        let maxX = max(0, plan.size.width - bounds.width)
-        if contentOffset.x > maxX { contentOffset.x = maxX }
+        let x = min(scrolled - insets.left, strip.offsets(contentWidth: plan.size.width).upperBound)
+        if contentOffset.x != x { contentOffset.x = x }
         let maxY = max(0, plan.size.height - bounds.height)
         if contentOffset.y > maxY { contentOffset.y = maxY }
     }

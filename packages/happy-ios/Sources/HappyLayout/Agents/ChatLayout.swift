@@ -242,9 +242,10 @@ public struct ChatMountedRows: Equatable, Sendable {
 /// only the chunks near the screen have views (`ChatMountedRows`
 /// within the row), as a long reply is read a screen at a time. A cut
 /// falls between two of the row's marks, in drawing order, where nothing
-/// drawn before it reaches below the next one's top, once a chunk is at
-/// least `height` tall: no mark is ever split, and every chunk draws over
-/// the ones before it as the row's marks did.
+/// drawn before it reaches below the top of anything drawn after it, once a
+/// chunk is at least `height` tall: no mark is ever split or outside its
+/// chunk's band, and every chunk draws over the ones before it as the row's
+/// marks did.
 public struct ChatChunks: Equatable, Sendable {
     public enum Metrics {
         /// A chunk's least height; rows up to twice it aren't cut.
@@ -271,15 +272,19 @@ public struct ChatChunks: Equatable, Sendable {
             chunks = [Chunk(items: frames.indices, frame: CGRect(origin: .zero, size: size))]
             return
         }
+        // The top of each mark and all drawn after it: one drawn later may
+        // stand higher, as words do whose bubbles are all drawn first.
+        var tops = frames.map(\.minY)
+        for index in tops.indices.dropLast().reversed() { tops[index] = min(tops[index], tops[index + 1]) }
         var chunks: [Chunk] = []
         var start = 0
         var top: CGFloat = 0
         var reach: CGFloat = 0
         for (index, frame) in frames.enumerated() {
-            if index > start, frame.minY >= reach, reach - top >= height {
-                chunks.append(Chunk(items: start..<index, frame: CGRect(x: 0, y: top, width: size.width, height: frame.minY - top)))
+            if index > start, tops[index] >= reach, reach - top >= height {
+                chunks.append(Chunk(items: start..<index, frame: CGRect(x: 0, y: top, width: size.width, height: tops[index] - top)))
                 start = index
-                top = frame.minY
+                top = tops[index]
             }
             reach = max(reach, frame.maxY)
         }

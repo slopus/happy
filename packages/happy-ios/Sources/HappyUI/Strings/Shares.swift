@@ -9,6 +9,10 @@ extension Strings {
 
         /// Every Share menu's last item: the system share sheet with the link.
         static var share: String { L.native_shares_share }
+        /// Share's sheet's title, naming what it shares.
+        static func shareNamed(_ name: String) -> String { L.native_shares_shareNamed(name: name) }
+        /// A held photo's, recording's or file's: the file itself, by the system's sheet.
+        static var shareFile: String { L.native_shares_shareFile }
         /// A Space's or an automaton's item that opens the people picker.
         static var access: String { L.native_shares_access }
         /// The system share sheet with the item's link.

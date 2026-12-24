@@ -45,6 +45,13 @@ data class ArtifactSummary(
      * `GET /v0/artifacts/:id/image` ([imagePath]).
      */
     val image: String? = null,
+    /**
+     * Its picture, icon, art or emoji (`avatar`, `capabilities.entityAvatarsEverywhere`), read at
+     * `GET /v0/artifacts/:id/image`; an emoji has no [image], and is drawn by the phone.
+     */
+    val avatar: com.slopus.happy.agent.EntityIcon? = null,
+    /** Whether the person may change it (`canEdit`); null where the server doesn't say. */
+    val canEdit: Boolean? = null,
 ) {
     /** Where its picture is read; null without one. */
     val imagePath: String? get() = image?.let { artifactImagePath(id) }
@@ -85,6 +92,8 @@ data class ArtifactSummary(
         summary?.let { put("summary", it) }
         background?.let { put("background", it) }
         image?.let { put("image", buildJsonObject { put("thumbhash", it) }) }
+        avatar?.let { put("avatar", it.toJson()) }
+        canEdit?.let { put("canEdit", it) }
     }
 
     companion object {
@@ -108,6 +117,8 @@ data class ArtifactSummary(
                 summary = ArtifactCover.summary(o["summary"]),
                 background = ArtifactCover.background(o["background"]),
                 image = image(o["image"]),
+                avatar = com.slopus.happy.agent.EntityIcon.pictured(artifactImagePath(id), o["avatar"]),
+                canEdit = o["canEdit"].bool,
             )
         }
 

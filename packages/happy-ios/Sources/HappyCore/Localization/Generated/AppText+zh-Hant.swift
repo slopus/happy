@@ -1596,8 +1596,8 @@ extension TraditionalChineseText {
     public var native_scanner_reading: String { "正在掃描字母 H" }
     public var native_scanner_checking: String { "正在驗證字母 H…" }
     public var native_scanner_fallback: String { "無法驗證字母 H。請掃描電腦上的 QR 碼。" }
-    public var native_shares_share: String { "共享…" }
-    public var native_shares_shareLink: String { "共享連結…" }
+    public var native_shares_share: String { "共享" }
+    public var native_shares_shareLink: String { "共享連結" }
     public var native_shares_title: String { "共享" }
     public var native_shares_send: String { "共享" }
     public var native_shares_people: String { "成員" }
@@ -2391,9 +2391,6 @@ extension TraditionalChineseText {
     public var native_bots_name: String { "名稱" }
     public var native_bots_instructions: String { "指示" }
     public var native_bots_instructionsPlaceholder: String { "此機器人的用途與做法" }
-    public var native_bots_changePhoto: String { "更換相片" }
-    public var native_bots_choosePhoto: String { "選擇相片" }
-    public var native_bots_removePhoto: String { "移除相片" }
     public var native_bots_renameAbout: String { "它的名稱和圖片會對伺服器上的所有人變更。" }
     public var native_bots_save: String { "儲存" }
     public var native_bots_tryAgain: String { "再試一次" }
@@ -2417,7 +2414,7 @@ extension TraditionalChineseText {
     public var native_browser_reload: String { "重新載入" }
     public var native_browser_stop: String { "停止" }
     public var native_browser_share: String { "共享" }
-    public var native_browser_shareLink: String { "共享…" }
+    public var native_browser_shareLink: String { "共享" }
     public var native_browser_copyLink: String { "複製連結" }
     public var native_browser_openInSafari: String { "在 Safari 中開啟（不經代理）" }
     public var native_browser_tryAgain: String { "再試一次" }
@@ -3096,6 +3093,15 @@ extension TraditionalChineseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "你的電腦現在可以登入 \(server)。請在電腦上確認帳戶以完成。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "它將以你的身分登入 \(server)。"
+    }
+    public var native_computerSignIn_chooseServer: String { "選擇要登入的伺服器" }
+    public var native_computerSignIn_unlistedServer: String { "你的新伺服器不在清單中。請從它的聊天中掃描，或選擇其他伺服器。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（目前開啟的帳號）"
+    }
+    public var native_computerSignIn_openFirst: String { "請先開啟你要使用的帳號，然後再次掃描。" }
     public var native_computerSignIn_rejectedTitle: String { "沒有任何裝置登入" }
     public var native_computerSignIn_rejected: String { "已在你的電腦上取消登入。如果不是你發起的，可以忽略。" }
     public var native_computerSignIn_failedTitle: String { "無法授權電腦登入" }
@@ -3600,7 +3606,7 @@ extension TraditionalChineseText {
     public var native_dataStorage_files: String { "檔案" }
     public var native_dataStorage_limit: String { "上限" }
     public var native_dataStorage_off: String { "關閉" }
-    public var native_mediaExport_share: String { "分享…" }
+    public var native_mediaExport_share: String { "分享" }
     public var native_mediaExport_saveToPhotos: String { "儲存到「照片」" }
     public var native_mediaExport_saveToFiles: String { "儲存到「檔案」" }
     public var native_mediaExport_copyImage: String { "複製圖片" }
@@ -4811,6 +4817,8 @@ extension TraditionalChineseText {
     public var native_scanner_close: String { "關閉" }
     public var native_scan_notHappyTitle: String { "不是 Happy 代碼" }
     public var native_scan_notHappy: String { "請在電腦上開啟 Happy 並選擇「連結行動 App」，然後掃描它顯示的代碼。" }
+    public var native_scan_downloadCodeTitle: String { "你已經有 Happy 了" }
+    public var native_scan_downloadCode: String { "此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。" }
     public var native_scan_alreadyUsedTitle: String { "代碼已使用過" }
     public var native_scan_alreadyUsed: String { "此代碼已被使用或已過期。請在電腦上顯示新的代碼，然後重新掃描。" }
     public var native_scan_deviceNeedsAccountTitle: String { "沒有可共用的帳戶" }
@@ -5597,6 +5605,34 @@ extension TraditionalChineseText {
     public var native_vaults_selected: String { "已選取" }
     public var native_vaults_settingsLoading: String { "正在讀取設定…" }
     public var native_vaults_saveFailed: String { "無法儲存設定。" }
+    public var native_clientTools_question_getCurrentView: String { "允許代理程式查看螢幕內容嗎？" }
+    public var native_clientTools_question_openLink: String { "在 Happy 中開啟嗎？" }
+    public var native_clientTools_question_switchTab: String { "切換到此分頁嗎？" }
+    public var native_clientTools_question_createDraft: String { "加入草稿嗎？" }
+    public var native_clientTools_question_openWebPage: String { "開啟此網頁嗎？" }
+    public var native_clientTools_note_getCurrentView: String { "代理程式會得知頁面的類型、標題和連結。" }
+    public var native_clientTools_note_createDraft: String { "在你傳送之前，不會傳送任何內容。" }
+    public var native_clientTools_title_getCurrentView: String { "查看螢幕內容" }
+    public var native_clientTools_title_openLink: String { "在 Happy 中開啟頁面" }
+    public var native_clientTools_title_switchTab: String { "切換分頁" }
+    public var native_clientTools_title_createDraft: String { "加入草稿" }
+    public var native_clientTools_title_openWebPage: String { "開啟網頁" }
+    public var native_clientTools_askedIn: String { "請求來自對話" }
+    public var native_clientTools_conversation: String { "對話" }
+    public var native_clientTools_address: String { "網址" }
+    public var native_clientTools_link: String { "連結" }
+    public var native_clientTools_tab: String { "分頁" }
+    public var native_clientTools_text: String { "文字" }
+    public var native_clientTools_newTask: String { "新任務" }
+    public var native_clientTools_untitledConversation: String { "未命名的對話" }
+    public var native_clientTools_unattended: String { "這不是由你的訊息發起的。" }
+    public var native_clientTools_allowOnce: String { "允許一次" }
+    public var native_clientTools_alwaysAllow: String { "一律允許" }
+    public var native_clientTools_dontAllow: String { "不允許" }
+    public var native_clientTools_settings_title: String { "代理程式在此應用程式中的操作" }
+    public var native_clientTools_settings_allowed: String { "一律允許" }
+    public var native_clientTools_settings_empty: String { "尚未一律允許任何操作" }
+    public var native_clientTools_settings_footer: String { "關閉後，Happy 會再次詢問你。即使在此允許，當代理程式在沒有你的訊息的情況下操作時，Happy 仍會詢問。" }
     public var native_viewers_title: String { "檢視者" }
     public var native_viewers_someone: String { "某人" }
     public func native_viewers_badge(minutes: Int) -> String {
@@ -6395,12 +6431,6 @@ extension TraditionalChineseText {
         Plural.chinese(max, other: "機器人大頭像最多容納 \(TextNumber.format(max, "zh-Hant")) 個機器人。")
     }
     public var native_sidebarArrangementStore_notABot: String { "只有機器人可以釘選為大頭像。" }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "把機器人 \(bot) 的圖片換成："
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "把機器人 \(bot) 重新命名為："
-    }
     public var native_messaging_yourAgent: String { "你的代理" }
     public var native_messaging_notifyChannel: String { "通知此頻道中的所有人" }
     public var native_messaging_openMyHappy: String { "開啟我的 Happy 對話" }
@@ -6452,12 +6482,6 @@ extension TraditionalChineseText {
     public var native_newTab_notAvailable: String { "此伺服器不提供" }
     public var native_newTab_picturesInThreads: String { "圖片目前只能在對話中傳送。請移除圖片後再傳送到這裡，或選擇「對話」。" }
     public var native_newTab_sendFailed: String { "無法傳送" }
-    public func native_botAsks_picture(name: String) -> String {
-        "請 \(name) 換一張新圖片"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "請 \(name) 重新命名"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "建立 Widget" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,10 +6511,32 @@ extension TraditionalChineseText {
     public var native_pipelines_startedByAgent: String { "由代理" }
     public var native_entityIcons_change: String { "更換圖示…" }
     public var native_entityIcons_remove: String { "移除圖示" }
+    public var native_entityIcons_restore: String { "恢復預設圖片" }
+    public var native_entityIcons_edit: String { "編輯" }
     public func native_entityIcons_failed(name: String) -> String {
         "無法變更「\(name)」的圖示。"
     }
     public var native_entityIcons_failedUnnamed: String { "無法變更圖示。" }
+    public var native_entityIcons_title: String { "圖示" }
+    public var native_entityIcons_name: String { "名稱" }
+    public var native_entityIcons_color: String { "顏色" }
+    public var native_entityIcons_icons: String { "圖示" }
+    public var native_entityIcons_upload: String { "上傳圖片" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "無法重新命名「\(name)」。"
+    }
+    public var native_entityIcons_tabMinimal: String { "極簡" }
+    public var native_entityIcons_tabEmoji: String { "表情符號" }
+    public var native_entityIcons_searchEmoji: String { "搜尋表情符號" }
+    public var native_entityIcons_category_smileys: String { "笑臉" }
+    public var native_entityIcons_category_people: String { "人物" }
+    public var native_entityIcons_category_animals: String { "動物與自然" }
+    public var native_entityIcons_category_food: String { "食物與飲料" }
+    public var native_entityIcons_category_travel: String { "旅遊與地點" }
+    public var native_entityIcons_category_activities: String { "活動" }
+    public var native_entityIcons_category_objects: String { "物品" }
+    public var native_entityIcons_category_symbols: String { "符號" }
+    public var native_entityIcons_category_flags: String { "旗幟" }
     public var native_handbook_title: String { "手冊" }
     public var native_handbook_search: String { "搜尋手冊" }
     public var native_handbook_private: String { "私人" }
@@ -6566,12 +6612,16 @@ extension TraditionalChineseText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "轉寄自 #\(channel) 的 \(name)"
     }
-    public var native_messaging_forwardTo: String { "轉寄至…" }
+    public var native_messaging_forwardMessage: String { "轉寄訊息" }
     public var native_messaging_searchChats: String { "搜尋聊天" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "轉寄自 \(name)"
     }
     public var native_messaging_cancelForward: String { "取消轉寄" }
+    public var native_messaging_forwardEmpty: String { "此訊息沒有可轉寄的內容。" }
+    public var native_messaging_forwardService: String { "無法轉寄系統訊息。" }
+    public var native_messaging_forwardUnfinished: String { "這則訊息仍在撰寫中。請等撰寫完成後再試一次。" }
+    public var native_messaging_forwardUnavailable: String { "訊息或目標聊天室無法使用。" }
     public var native_messaging_messageDeleted: String { "訊息已被刪除。" }
     public var native_chatPicker_nothingFound: String { "找不到聊天" }
     public var native_chatPicker_pinned: String { "已釘選" }
@@ -6617,6 +6667,10 @@ extension TraditionalChineseText {
     public var native_shares_sendTo: String { "傳送到…" }
     public var native_shares_fileGoneTitle: String { "無法開啟檔案" }
     public var native_shares_fileGone: String { "此檔案已不在保險庫中，或你無法開啟它。" }
+    public func native_shares_shareNamed(name: String) -> String {
+        "分享 \(name)"
+    }
+    public var native_shares_shareFile: String { "分享檔案" }
     public var native_happyCards_noAccess: String { "無存取權限" }
     public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }
     public var native_happyCards_loading: String { "正在載入…" }
@@ -6641,5 +6695,29 @@ extension TraditionalChineseText {
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 位成員")
+    }
+    public var native_presence_lastSeenJustNow: String { "剛剛上線" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.chinese(count, other: "\(TextNumber.format(count, "zh-Hant")) 分鐘前上線")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "\(time) 上線"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "昨天 \(time) 上線"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "\(date)上線"
+    }
+    public var native_status_title: String { "狀態" }
+    public var native_status_set: String { "設定狀態" }
+    public var native_status_placeholder: String { "你在做什麼？" }
+    public var native_status_save: String { "儲存" }
+    public var native_status_clear: String { "清除狀態" }
+    public var native_status_removeEmoji: String { "移除表情符號" }
+    public var native_status_couldNotSave: String { "無法變更狀態" }
+    public var native_messaging_withAI: String { "使用 AI" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name)（使用 AI）"
     }
 }

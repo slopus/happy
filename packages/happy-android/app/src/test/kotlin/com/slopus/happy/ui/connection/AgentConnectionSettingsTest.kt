@@ -50,6 +50,7 @@ import com.slopus.happy.ui.settings.SettingsProfile
 import com.slopus.happy.ui.settings.SettingsTags
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
+import androidx.compose.ui.test.assertIsNotEnabled
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Assert.assertTrue
@@ -89,8 +90,8 @@ class AgentConnectionSettingsTest {
         onPrivacy = { done += "privacy" },
     )
 
-    private fun show(dark: Boolean = false, daemonVersion: String? = null, voice: AgentVoiceSummary = AgentVoiceSummary(com.slopus.happy.call.CallAllowance.FREE_MILLIS)) = rule.setHappyContent(dark) {
-        page = HappyTheme.colors.grouped.background.toArgb()
+    private fun show(dark: Boolean = false, daemonVersion: String? = null, voice: AgentVoiceSummary = AgentVoiceSummary(com.slopus.happy.call.CallAllowance.FREE_MILLIS), serverEditable: Boolean = true) = rule.setHappyContent(dark) {
+        page = HappyTheme.colors.surface.toArgb()
         AgentConnectionSettingsScreen(
             profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
             accounts = accounts,
@@ -101,6 +102,8 @@ class AgentConnectionSettingsTest {
             daemonVersion = daemonVersion,
             aboutActions = AboutActions(onSupport = { done += "support" }),
             voice = voice,
+            onEditServer = { done += "edit" },
+            serverEditable = serverEditable,
         )
     }
 
@@ -127,14 +130,22 @@ class AgentConnectionSettingsTest {
         assertDp("name 12 under", picture.bottom + 12.dp, name.top)
     }
 
+    /** The picture's one item, Edit, opens the picker on the server's name and avatar; greyed, never hidden, where the person may not. */
     @Test
-    fun thePicturesMenuAsksTheChiefWithAnUnsentPrefix() {
+    fun thePicturesEditOpensThePicker() {
         show()
         rule.node(SettingsPageTags.PICTURE).performClick()
-        rule.node(SettingsPageTags.EDIT_AVATAR).performClick()
+        rule.node(SettingsPageTags.EDIT_AVATAR).assertDoesNotExist()
+        rule.node(SettingsPageTags.EDIT_NAME).assertDoesNotExist()
+        rule.node(SettingsPageTags.EDIT_SERVER).performClick()
+        assertEquals(listOf("edit"), done)
+    }
+
+    @Test
+    fun thePicturesEditIsGreyedForWhoeverMayNot() {
+        show(serverEditable = false)
         rule.node(SettingsPageTags.PICTURE).performClick()
-        rule.node(SettingsPageTags.EDIT_NAME).performClick()
-        assertEquals(listOf("Change your avatar to ", "Change your name to "), done)
+        rule.node(SettingsPageTags.EDIT_SERVER).assertIsNotEnabled()
     }
 
     @Test
@@ -397,7 +408,7 @@ class AgentConnectionSettingsTest {
     }
 
     @Test
-    fun theBarIsThePagesOwnGreyInLight() {
+    fun theBarIsThePagesOwnColourInLight() {
         show(dark = false)
         assertGround(page, barCorner())
     }

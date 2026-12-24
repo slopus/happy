@@ -90,12 +90,11 @@ final class DocumentViewController: UIViewController {
         let more = moreItem
         more.image = UIImage(systemName: "ellipsis")
         let history = UIAction(title: Strings.Documents.history, image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in self?.showHistory() }
-        // Share (Copy link, Send to…, Share…) first, its link the artifact's.
+        // Share… (Share's sheet) first, its link the artifact's.
         let share = UIDeferredMenuElement.uncached { [weak self] done in
             guard let self else { return done([]) }
             let subject = ShareSubject(.reference(.init(kind: .artifact, id: artifactId)), title: name.isEmpty ? Strings.Documents.untitled : name)
-            let items = ShareActions.actions(subject, session: session, from: self, item: moreItem)
-            done(items.isEmpty ? [] : [UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: items)])
+            done(ShareActions.actions(subject, session: session, from: self))
         }
         more.menu = UIMenu(children: [share] + (!writable ? [history] : [
             actions.menu(artifactId) { [weak self] name in self?.renamed(name) },

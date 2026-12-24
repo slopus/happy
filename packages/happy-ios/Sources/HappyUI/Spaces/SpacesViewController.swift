@@ -23,9 +23,8 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
     private var memorySpace: SpaceApp?
     private var writing = false
     /// Change Icon… and Remove Icon for a Space the person manages, where the
-    /// server keeps icons (`iconsOffered`); the list is read again once one is taken.
+    /// server keeps icons (`EntityIconActions.offered`); the list is read again once one is taken.
     private lazy var icons = EntityIconActions(session: session, controller: self)
-    private var iconsOffered = false
 
     init(session: Session) {
         self.session = session
@@ -53,10 +52,6 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             overlay.kind == SpaceListInput.iconKind ? self?.icon(overlay, id: id) : self?.controls(id, join: overlay.kind == "join")
         }
         icons.changed = { [weak self] _ in self?.refresh() }
-        Task { [weak self, session] in
-            let offered = await EntityIconActions.offered(session)
-            self?.iconsOffered = offered
-        }
         list.menu = { [weak self] id in self?.menu(id) }
         list.accessibilityActions = { [weak self] id in self?.accessibleActions(id) ?? [] }
         pipeline = ApplyPipeline(input: input, state: Applied(), derive: Self.derive, apply: { [weak self] output in
@@ -246,6 +241,11 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
 
     /// A Space's own icon over its tile, through the computer's images over its ThumbHash.
     private func icon(_ overlay: CardOverlay, id: String) -> UIView? {
+        if let space = apps[id], case .icon(let path, let face)? = space.icon {
+            // An icon on its tinted tile, art or an emoji on a neutral one.
+            return EntityIconTileView(path: path, face: face, frame: overlay.frame, radius: overlay.radius,
+                                      displayScale: traitCollection.displayScale, images: session.images)
+        }
         guard let space = apps[id], case .image(let path, let thumbhash)? = space.icon else { return nil }
         return FeedCoverView(image: path, width: 0, height: 0, thumbhash: thumbhash, frame: overlay.frame, radius: overlay.radius,
                              displayScale: traitCollection.displayScale, images: session.images)
@@ -287,7 +287,7 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
         }
         // Share… where the person may share it, and its link.
         let shares = ShareActions.actions(.space(id), title: space.title, canShare: space.canShare, preview: space.publishedVersion == nil, session: session, from: self)
-        if !shares.isEmpty { options.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)) }
+        if !shares.isEmpty { options.append(UIMenu(options: .displayInline, children: shares)) }
         if let joined = space.joined {
             options.append(UIAction(title: joined ? W.leave : W.join) { [weak self] _ in self?.change(id) })
         }
@@ -298,8 +298,17 @@ final class SpacesViewController: UIViewController, UISearchResultsUpdating {
             })
         }
         // Its own icon, for the people who manage it, as desktop's Space menu has it.
-        if space.sharing != nil, iconsOffered {
-            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.space(id), name: space.title, set: space.icon != nil)))
+        if space.sharing != nil || space.canEdit != nil, EntityIconActions.offered(session) {
+            // What it wears now: its own face, else the Spaces glyph on its tile.
+            let may = EntityIconActions.may(session, space.canEdit, else: space.sharing != nil)
+            options.append(UIMenu(options: .displayInline, children: icons.menuActions(.init(target: .space(id), name: space.title,
+                                                                                             renamable: may && EntityIconActions.pictures(session),
+                                                                                             mark: space.icon ?? .glyph("layers"), markTint: (Palette.tileIndigo, Palette.tileIndigoFill),
+                                                                                             pick: space.avatar?.pick, removable: space.icon != nil,
+                                                                                             customColor: space.avatar?.isCustomIcon == true ? space.avatar?.iconColor : nil,
+                                                                                             icons: EntityIconActions.icons(session), version: space.version,
+                                                                                             art: EntityIconActions.art(session), emoji: EntityIconActions.emoji(session),
+                                                                                             editable: may))))
         }
         if let sharing = space.sharing {
             options.append(shareMenu(space, sharing: sharing))

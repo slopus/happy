@@ -98,6 +98,18 @@ fun ChatPickerScreen(
     onNoticeClosed: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    Screen(header = { StackHeader(title, onBack, actions = actions) }, avoidKeyboard = true, ground = HappyTheme.colors.surface) {
+        ChatPickerBody(content, onPick, Modifier.fillMaxSize(), working)
+        Toast(notice, onNoticeClosed)
+    }
+}
+
+/**
+ * The picker under its bar: the search field and the list of chats, as [ChatPickerScreen] has
+ * them, for a page or a sheet (the share sheet's) to put where it wants.
+ */
+@Composable
+fun ChatPickerBody(content: ChatPickerContent, onPick: (ChatDestination) -> Unit, modifier: Modifier = Modifier, working: ChatDestination? = null) {
     var query by rememberSaveable { mutableStateOf("") }
     // Held from when it is first known: a message coming in moves nothing under the finger.
     val held = remember { arrayOfNulls<ChatPickerOrder>(1) }
@@ -125,26 +137,23 @@ fun ChatPickerScreen(
             )
         }
     }
-    Screen(header = { StackHeader(title, onBack, actions = actions) }, avoidKeyboard = true, ground = HappyTheme.colors.surface) {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(8.dp))
-            FormField(query, { query = it }, stringResource(R.string.chat_picker_search), ChatPickerTags.SEARCH)
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                LazyColumn(Modifier.fillMaxSize().testTag(ChatPickerTags.LIST), listState, contentPadding = PaddingValues(bottom = 32.dp)) {
-                    if (found != null) {
-                        item(key = "top") { Spacer(Modifier.height(AgentHomeSpec.contentTop)) }
-                        section(null, found.first)
-                        section(peopleTitle, found.second)
-                    } else {
-                        section(pinnedTitle, pinned)
-                        section(recentTitle, recent)
-                    }
+    Column(modifier) {
+        Spacer(Modifier.height(8.dp))
+        FormField(query, { query = it }, stringResource(R.string.chat_picker_search), ChatPickerTags.SEARCH)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize().testTag(ChatPickerTags.LIST), listState, contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (found != null) {
+                    item(key = "top") { Spacer(Modifier.height(AgentHomeSpec.contentTop)) }
+                    section(null, found.first)
+                    section(peopleTitle, found.second)
+                } else {
+                    section(pinnedTitle, pinned)
+                    section(recentTitle, recent)
                 }
-                val none = if (found != null) found.first.isEmpty() && found.second.isEmpty() else content.settled && pinned.isEmpty() && recent.isEmpty()
-                if (none) SearchNothingFound(stringResource(R.string.chat_picker_empty), ChatPickerTags.EMPTY, Modifier.align(Alignment.TopCenter))
             }
+            val none = if (found != null) found.first.isEmpty() && found.second.isEmpty() else content.settled && pinned.isEmpty() && recent.isEmpty()
+            if (none) SearchNothingFound(stringResource(R.string.chat_picker_empty), ChatPickerTags.EMPTY, Modifier.align(Alignment.TopCenter))
         }
-        Toast(notice, onNoticeClosed)
     }
 }
 

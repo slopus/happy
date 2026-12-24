@@ -367,7 +367,7 @@ class MessagingSource(
         if (message.seq <= joined.read.lastSeq) {
             // A send echo can arrive after another person's message. Only the server
             // knows how much of the unread count lies after the send.
-            if (message.writtenBy(me()) && message.seq > joined.read.readSeq) refresh()
+            if (message.writtenBy(me()) && message.viaAgent == null && message.seq > joined.read.readSeq) refresh()
             return
         }
         if (message.seq > joined.channel.lastSeq) hear(message)
@@ -376,6 +376,8 @@ class MessagingSource(
         val advanced = joined.read.copy(lastSeq = message.seq)
         val read = when {
             message.isService || message.deleted || message.seq <= advanced.readSeq -> advanced
+            // What an agent sent as the reader is theirs, so never unread, but they read nothing by it.
+            message.writtenBy(me()) && message.viaAgent != null -> advanced
             message.writtenBy(me()) -> advanced.copy(readSeq = message.seq, unread = 0, mentions = 0, markedUnread = false)
             else -> advanced.copy(
                 unread = (advanced.unread + 1).coerceAtMost(ReadState.CAP),
@@ -498,8 +500,8 @@ class MessagingSource(
         return updated
     }
 
-    /** Puts [jpeg] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
-    suspend fun setIcon(channelId: String, jpeg: ByteArray?): Channel = backend.setAvatar(channelId, jpeg).also(::putChannel)
+    /** Puts [change] on a channel as its own icon, or takes its icon away with null; the answer stands here at once. */
+    suspend fun setIcon(channelId: String, change: com.slopus.happy.agent.EntityAvatarChange?): Channel = backend.setAvatar(channelId, change).also(::putChannel)
 
     suspend fun addMembers(channelId: String, userIds: List<String>, mutationId: String = AgentClient.newId()): List<ChannelMember> =
         backend.addMembers(channelId, userIds, mutationId)
@@ -512,23 +514,6 @@ class MessagingSource(
     /** The open channel's own feed, for as long as its [scope] lives. */
     fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
 
-    /** The message a forward picker is up for, as the page it was picked on held it. */
-    @Volatile private var forwarding: PendingForward? = null
-
-    /** Forward was chosen on [message], of a channel that is [public] or not. */
-    fun pickForward(message: ChannelMessage, public: Boolean) {
-        forwarding = PendingForward.of(message, public)
-    }
-
-    /** What was picked to forward: held since [pickForward], else (the process was gone meanwhile) read again. */
-    suspend fun pickedForward(channelId: String, messageId: String): PendingForward {
-        forwarding?.takeIf { it.message.id == messageId && it.message.channelId == channelId }?.let { return it }
-        val message = backend.messagesAround(channelId, messageId, limit = 1).messages.firstOrNull { it.id == messageId } ?: throw MessagingException(MessagingRefusal.NotFound)
-        if (!message.isQuotable) throw MessagingException(MessagingRefusal.Conflict(ClusterMessaging.DELETED, null))
-        val channel = state.value[channelId]?.channel ?: backend.preview(channelId)
-        return PendingForward.of(message, channel?.isPrivate == false).also { forwarding = it }
-    }
-
     /** The channel whose composer is to take the focus as its page shows: something was just put over it from elsewhere. */
     internal val composing = MutableStateFlow<String?>(null)
 
@@ -538,9 +523,18 @@ class MessagingSource(
         composing.value = channelId
     }
 
+    /** The next message to [agentId] answers [message], over its composer. */
+    fun attachReply(agentId: String, message: com.slopus.happy.conversation.RepliedMessage) {
+        drafts.answer(agentDraft(agentId), message)
+        composing.value = agentDraft(agentId)
+    }
+
     companion object {
-        /** The key an agent conversation's forward waits under in [drafts], beside the channels' own IDs. */
+        /** The key an agent conversation's reply or forward waits under in [drafts], beside the channels' own IDs. */
         fun agentDraft(agentId: String) = "agent:$agentId"
+
+        /** The key the message the share sheet is up to forward waits under in [drafts], so the sheet comes back with it when the process is gone meanwhile. */
+        const val PICKING = "picking"
 
         const val RESOURCE = "messaging"
         const val CHANNEL_UPDATED = "messaging.channel.updated"
@@ -579,7 +573,8 @@ class MessagingSource(
                 put("isDefault", c.isDefault)
                 c.defaultNotify?.let { put("defaultNotify", it.wire) }
                 c.version?.let { put("version", it) }
-                c.icon?.let { icon -> put("avatar", buildJsonObject { put("kind", "image"); icon.thumbhash?.let { put("thumbhash", it) } }) }
+                c.icon?.let { put("avatar", it.toJson()) }
+                c.canEdit?.let { put("canEdit", it) }
             })
             put("membership", buildJsonObject {
                 put("role", joined.membership.role.wire)

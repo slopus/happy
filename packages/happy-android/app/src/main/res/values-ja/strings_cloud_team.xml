@@ -6,6 +6,7 @@
         <item quantity="other">%1$d人</item>
     </plurals>
     <string name="cloud_members_reading">メンバーを読み込んでいます…</string>
+    <string name="cloud_members_agents">ボットとオートメーション</string>
     <string name="cloud_teams_reading">チームを読み込んでいます…</string>
     <string name="cloud_teams_built_in">組み込み</string>
     <string name="cloud_teams_everyone">サーバーの全員</string>

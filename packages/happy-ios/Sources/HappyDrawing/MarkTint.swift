@@ -1,9 +1,12 @@
+import CoreGraphics
 import HappyCore
 import HappyLayout
 
 /// The tile a glyph mark stands on, by what its row opens.
 public enum MarkTint {
     public static func of(_ row: Row) -> (ink: ColorToken, fill: ColorToken)? {
+        // An icon's tile is its own colour, faint; art's and an emoji's neutral.
+        if case .icon(_, let face) = row.mark { return (Palette.text, tile(face)) }
         guard case .glyph = row.mark, row.kind == .space || row.kind == .session else { return nil }
         switch row.targetKind {
         case "bot": return (Palette.tileIndigo, Palette.tileIndigoFill)
@@ -27,5 +30,19 @@ public enum MarkTint {
             }
         default: return (Palette.tileBlue, Palette.tileBlueFill)
         }
+    }
+
+    /// An icon's tile: its colour at `EntityIconMark`'s opacity, fainter
+    /// in light than in dark, where its lighter `dark` tone stands in.
+    public static func icon(_ color: String, dark: String? = nil) -> ColorToken {
+        let grey = RGBA(red: 0.5, green: 0.5, blue: 0.5)
+        let light = RGBA(hex: color) ?? grey, night = dark.flatMap { RGBA(hex: $0) } ?? light
+        func at(_ rgba: RGBA, _ alpha: CGFloat) -> RGBA { RGBA(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: Double(alpha)) }
+        return ColorToken(light: at(light, EntityIconMark.lightFill), dark: at(night, EntityIconMark.darkFill))
+    }
+
+    /// A face's tile: an icon's colour, else neutral.
+    public static func tile(_ face: EntityFace) -> ColorToken {
+        face.color.map { icon($0, dark: face.darkColor) } ?? Palette.tileNeutralFill
     }
 }

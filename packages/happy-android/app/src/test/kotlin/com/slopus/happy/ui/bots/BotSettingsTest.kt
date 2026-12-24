@@ -80,10 +80,8 @@ class BotSettingsTest {
         rule.node(BotSettingsTags.SAVE).assertIsEnabled().performClick()
         assertEquals("Read papers. Cite them.", state.form!!.instructions)
 
-        // A blank name can't go, and its card says why.
-        rule.node(BotSettingsTags.NAME).performTextReplacement("  ")
-        rule.node(BotSettingsTags.SAVE).assertIsNotEnabled()
-        rule.onNodeWithText("A bot needs a name.").performScrollTo().assertIsDisplayed()
+        // Its name is changed in Edit's picker alone: here it reads only.
+        rule.node(BotSettingsTags.NAME).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
 
         rule.node(BotSettingsTags.CHANGE_PHOTO).performClick()
         assertEquals(listOf("save", "photo"), done)
@@ -96,7 +94,7 @@ class BotSettingsTest {
         rule.setHappyContent {
             BotSettingsScreen(state, null, { change -> state = state.copy(form = change(state.form!!)) }, {}, {}, {}, { left++ })
         }
-        rule.node(BotSettingsTags.NAME).performTextReplacement("Scholar")
+        rule.node(BotSettingsTags.INSTRUCTIONS).performTextReplacement("Cite them.")
         rule.node(com.slopus.happy.ui.components.HeaderTags.LEFT).performClick()
         rule.onNodeWithText("Discard your changes?").assertIsDisplayed()
         assertEquals(0, left)
@@ -111,29 +109,30 @@ class BotSettingsTest {
         rule.setHappyContent { BotSettingsScreen(state, null, {}, {}, {}, { done += "remove" }, {}) }
         rule.onNodeWithText("Remove Photo").performScrollTo().performClick()
         assertEquals(listOf("remove"), done)
-        state = state.copy(editable = false, renamable = false)
+        state = state.copy(editable = false, renamable = false, avatarEditable = false)
         rule.waitForIdle()
         rule.node(BotSettingsTags.SAVE).assertDoesNotExist()
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertDoesNotExist()
+        // Greyed, never hidden, as the menus' Edit is.
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsNotEnabled()
         rule.onNodeWithText("Remove Photo").assertDoesNotExist()
     }
 
     @Test
     fun eachFieldFollowsItsOwnPermission() {
-        var state by mutableStateOf(BotSettingsState("research", form, renamable = false))
+        var state by mutableStateOf(BotSettingsState("research", form, renamable = false, avatarEditable = false))
         rule.setHappyContent { BotSettingsScreen(state, null, { change -> state = state.copy(form = change(state.form!!)) }, {}, {}, {}, {}) }
-        // Instructions alone: Save stays for them, the name and picture are the bot's to keep.
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertDoesNotExist()
+        // Instructions alone: Save stays for them, the name and picture are the bot's to keep (Edit greyed).
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsNotEnabled()
         rule.node(BotSettingsTags.NAME).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
         rule.node(BotSettingsTags.INSTRUCTIONS).performTextReplacement("Cite them.")
         rule.node(BotSettingsTags.SAVE).assertIsEnabled()
-        // The name and picture alone: the instructions read only.
+        // The name and picture alone: Edit (the picker) is the way to them; the instructions and the name read only, and there is nothing to save here.
         state = BotSettingsState("research", form, editable = false)
         rule.waitForIdle()
-        rule.node(BotSettingsTags.CHANGE_PHOTO).assertExists()
+        rule.node(BotSettingsTags.CHANGE_PHOTO).assertIsEnabled()
         rule.node(BotSettingsTags.INSTRUCTIONS).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
-        rule.node(BotSettingsTags.NAME).performTextReplacement("Scholar")
-        rule.node(BotSettingsTags.SAVE).assertIsEnabled()
+        rule.node(BotSettingsTags.NAME).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsEditable, false))
+        rule.node(BotSettingsTags.SAVE).assertDoesNotExist()
     }
 
     @Test

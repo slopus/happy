@@ -76,7 +76,7 @@ class AnalyticsCatalogTest {
 
     @Test
     fun everyAndroidEventAndOnlyThoseHaveTheCatalogsProperties() {
-        assertEquals(14, catalog.getValue("version").jsonPrimitive.content.toInt())
+        assertEquals(15, catalog.getValue("version").jsonPrimitive.content.toInt())
         val events = catalog.getValue("events").jsonObject.filterValues { it.jsonObject.forAndroid() }
         assertEquals(events.keys, AnalyticsSchema.events.keys)
         for ((name, event) in events) {
@@ -184,6 +184,7 @@ class AnalyticsCatalogTest {
             FailureKind.entries.forEach { add(AnalyticsEvent.ChatFailureShown(it, ProviderKind.Claude, isPool = false, ChatTarget.Bot, SessionClient.HappyAgent)) }
             ProviderKind.entries.forEach { add(AnalyticsEvent.ChatFailureShown(FailureKind.Network, it, isPool = true, ChatTarget.Session, SessionClient.Cli)) }
             ChatTarget.entries.forEach { add(AnalyticsEvent.ChatFailureShown(FailureKind.Untyped, null, isPool = false, it, SessionClient.HappyAgent)) }
+            ProviderErrorCode.entries.forEach { add(AnalyticsEvent.ChatFailureShown(FailureKind.of("provider_error"), ProviderKind.Codex, isPool = false, ChatTarget.Bot, SessionClient.HappyAgent, it)) }
             FailureAction.entries.forEach { add(AnalyticsEvent.ChatFailureActionClicked(FailureKind.UsageLimit, it)) }
             LinkTransport.entries.forEach { transport ->
                 ConnectionCode.entries.forEach { code ->

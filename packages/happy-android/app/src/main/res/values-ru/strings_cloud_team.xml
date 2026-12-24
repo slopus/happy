@@ -9,6 +9,7 @@
         <item quantity="other">%1$d человека</item>
     </plurals>
     <string name="cloud_members_reading">Загружаем участников…</string>
+    <string name="cloud_members_agents">Боты и автоматизации</string>
     <string name="cloud_teams_reading">Загружаем команды…</string>
     <string name="cloud_teams_built_in">Встроенная</string>
     <string name="cloud_teams_everyone">Все на сервере</string>

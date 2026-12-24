@@ -147,4 +147,25 @@ class MessagingSourceTest {
         assertTrue(Membership.parse(json("""{"notify":"all","hidden":true}"""), ChannelKind.Dm)!!.hidden)
         assertFalse(Membership.parse(json("""{"notify":"all"}"""), ChannelKind.Dm)!!.hidden)
     }
+
+    @Test fun whatAnAgentSentAsTheReaderIsNeitherUnreadNorReadsWhatCameBefore() = runTest {
+        val source = MessagingSource(backend, events, backgroundScope, { "me" })
+        source.put(initial)
+        incoming(11)
+        runCurrent()
+        suspend fun mine(seq: Int, via: String) {
+            events.emit(AgentEvent(null, MessagingSource.MESSAGE_CREATED, json(
+                """{"message":{"channelId":"c","id":"m$seq","seq":$seq,"createdAt":100,"authorUserId":"me","text":"hey"$via}}""",
+            )))
+            runCurrent()
+        }
+        val before = reads
+        mine(12, ""","viaAgent":{"agentId":"a1"}""")
+        val joined = source.list.value["c"]!!
+        assertEquals("the line before it is still unread, and it adds nothing", 1, joined.read.unread)
+        assertEquals(10L, joined.read.readSeq)
+        assertEquals("m12", joined.lastMessage?.id)
+        assertEquals("nothing to read again", before, reads)
+        assertTrue(joined.read.isUnread)
+    }
 }

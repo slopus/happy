@@ -19,6 +19,8 @@
     <string name="chat_scroll_to_bottom">捲動到底部</string>
     <string name="scan_unavailable">此裝置無法使用 QR 碼掃描器。請改為貼上連結。</string>
     <string name="scan_not_happy_code">這不是 Happy 的 QR 碼。</string>
+    <string name="scan_download_code_title">你已經有 Happy 了</string>
+    <string name="scan_download_code">此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。</string>
     <string name="scan_terminal_code_elsewhere">此代碼用於連線終端機。請在「設定 › 掃描 QR Code 進行驗證」中掃描。</string>
     <string name="scan_account_code_elsewhere">此代碼用於連結新裝置。請在「設定 › 備份與還原 › 連結新裝置」中掃描。</string>
     <string name="scan_pairing_unavailable">此代碼用於連線 Happy Agent。請使用首頁帳戶選單中的「新增」。</string>

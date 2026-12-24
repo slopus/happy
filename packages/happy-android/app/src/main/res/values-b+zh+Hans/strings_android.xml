@@ -19,6 +19,8 @@
     <string name="chat_scroll_to_bottom">滚动到底部</string>
     <string name="scan_unavailable">此设备无法使用二维码扫描器。请改为粘贴链接。</string>
     <string name="scan_not_happy_code">这不是 Happy 的二维码。</string>
+    <string name="scan_download_code_title">你已经有 Happy 了</string>
+    <string name="scan_download_code">此代码用于下载 App。请在电脑上点按“显示配对二维码”，然后扫描它显示的代码。如果没有看到该按钮，请按照此代码旁边的步骤操作。</string>
     <string name="scan_terminal_code_elsewhere">此代码用于连接终端。请在“设置 › 扫描二维码进行认证”中扫描。</string>
     <string name="scan_account_code_elsewhere">此代码用于链接新设备。请在“设置 › 备份与恢复 › 链接新设备”中扫描。</string>
     <string name="scan_pairing_unavailable">此代码用于连接 Happy Agent。请使用主页账户菜单中的“添加”。</string>

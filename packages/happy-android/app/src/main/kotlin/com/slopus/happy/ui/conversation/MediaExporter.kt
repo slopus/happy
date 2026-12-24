@@ -242,7 +242,7 @@ object MediaExportTags {
 
 /**
  * The actions [offered] for one item, as a drop-down from what it is
- * anchored in: Share…, Save to Gallery, Save to Downloads, Copy Image. A
+ * anchored in: Share, Save to Gallery, Save to Downloads, Copy Image. A
  * pick closes it and runs the action on [exporter] with [stage].
  */
 @Composable
@@ -264,7 +264,7 @@ fun MediaExportMenu(
         for (action in offered) {
             val (label, icon) = when (action) {
                 // The file itself, apart from the Share menu's link.
-                MediaExportAction.Share -> stringResource(R.string.share_sheet_share_file) to Ionicon.DocumentOutline
+                MediaExportAction.Share -> stringResource(R.string.share_sheet_share_file) to Ionicon.Share
                 MediaExportAction.SaveToGallery -> stringResource(R.string.media_export_save_gallery) to Ionicon.ImageOutline
                 MediaExportAction.SaveToDownloads -> stringResource(R.string.media_export_save_downloads) to Ionicon.DownloadOutline
                 MediaExportAction.CopyImage -> stringResource(R.string.media_export_copy_image) to Ionicon.CopyOutline
@@ -327,7 +327,7 @@ fun MediaExportButton(
             if (exporter.working != null) {
                 com.slopus.happy.ui.components.PageProgressIndicator(Modifier.size(20.dp), color = tint, strokeWidth = 2.dp)
             } else {
-                Icon(Ionicon.ShareOutline, 24.dp, tint, contentDescription = stringResource(R.string.media_export_actions))
+                Icon(Ionicon.Share, 24.dp, tint, contentDescription = stringResource(R.string.media_export_actions))
             }
         }
         MediaExportMenu(open, { open = false }, export.offered, exporter, export.key, stage = export.stage)

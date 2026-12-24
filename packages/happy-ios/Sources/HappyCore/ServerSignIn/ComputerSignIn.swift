@@ -328,3 +328,40 @@ public struct ComputerSignIn: Sendable, CustomStringConvertible {
         }
     }
 }
+
+extension ComputerSignIn {
+    /// Which of `kept`, the Happy Cloud servers signed in to here, a code
+    /// scanned outside setup is for: the server whose onboarding chat is open
+    /// (`chats`, the account's, by origin), never the one that happens to be
+    /// `open` behind it; with no chat open, or none known of (the list not
+    /// read, nil), the open one. Nil where it is known to be unsure, and the
+    /// person picks: more than one chat, or a chat's server not signed in to here.
+    public static func server(among kept: [AgentConnection], open: String?, chats: [String]?) -> String? {
+        guard let chats, !chats.isEmpty else { return kept.contains { $0.id == open } ? open : nil }
+        return chats.count == 1 ? InstanceLinkRoute.connection(server: chats[0], in: kept, active: open) : nil
+    }
+
+    /// What each saved sign-in is called where the person picks one: its
+    /// `name` alone where no other reads the same; else with its server's
+    /// address, and on one server its `member`'s name, where one is kept.
+    public static func names(_ signIns: [(name: String, server: String, member: String?)]) -> [String] {
+        let placed = signIns.map { each in
+            signIns.contains { $0.name == each.name && $0.server != each.server }
+                ? "\(each.name) · \(HappyCloud.handle(server: each.server) ?? each.server)" : each.name
+        }
+        return zip(placed, signIns).map { name, each in
+            guard let member = each.member, placed.filter({ $0 == name }).count > 1 else { return name }
+            return "\(name) · \(member)"
+        }
+    }
+
+    /// Which of `named`, saved sign-ins by ID with their final `names`, may
+    /// be picked. Of those that still read the same only the `open` one
+    /// (`openOne`), which the person can tell; with none of them open, none.
+    public static func offers(_ named: [(id: String, name: String)], open: String?) -> (offered: Set<String>, openOne: String?) {
+        let alike = Dictionary(grouping: named, by: \.name).filter { $0.value.count > 1 }
+        let openOne = open.flatMap { id in alike.values.contains { $0.contains { $0.id == id } } ? id : nil }
+        let hidden = Set(alike.values.flatMap { $0.map(\.id) }).subtracting(openOne.map { [$0] } ?? [])
+        return (Set(named.map(\.id)).subtracting(hidden), openOne)
+    }
+}

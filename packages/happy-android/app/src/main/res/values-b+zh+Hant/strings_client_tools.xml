@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">代理程式在此應用程式中的操作</string>
+    <string name="client_tools_name_get_current_view">查看螢幕內容</string>
+    <string name="client_tools_name_open_link">在 Happy 中開啟頁面</string>
+    <string name="client_tools_name_switch_tab">切換分頁</string>
+    <string name="client_tools_name_create_draft">加入草稿</string>
+    <string name="client_tools_name_open_web_page">開啟網頁</string>
+    <string name="client_tools_ask_get_current_view">允許代理程式查看螢幕內容嗎？</string>
+    <string name="client_tools_ask_open_link">在 Happy 中開啟嗎？</string>
+    <string name="client_tools_ask_switch_tab">切換到此分頁嗎？</string>
+    <string name="client_tools_ask_create_draft">加入草稿嗎？</string>
+    <string name="client_tools_ask_open_web_page">開啟此網頁嗎？</string>
+    <string name="client_tools_note_get_current_view">代理程式會得知頁面的類型、標題和連結。</string>
+    <string name="client_tools_note_create_draft">在你傳送之前，不會傳送任何內容。</string>
+    <string name="client_tools_from">請求來自對話</string>
+    <string name="client_tools_untitled">未命名的對話</string>
+    <string name="client_tools_unattended">這不是由你的訊息發起的。</string>
+    <string name="client_tools_detail_link">連結</string>
+    <string name="client_tools_detail_tab">分頁</string>
+    <string name="client_tools_detail_text">文字</string>
+    <string name="client_tools_detail_conversation">對話</string>
+    <string name="client_tools_detail_address">網址</string>
+    <string name="client_tools_allow_once">允許一次</string>
+    <string name="client_tools_always_allow">一律允許</string>
+    <string name="client_tools_dont_allow">不允許</string>
+    <string name="client_tools_settings_allowed">一律允許</string>
+    <string name="client_tools_settings_empty">尚未一律允許任何操作</string>
+    <string name="client_tools_settings_footer">關閉後，Happy 會再次詢問你。即使在此允許，當代理程式在沒有你的訊息的情況下操作時，Happy 仍會詢問。</string>
+</resources>

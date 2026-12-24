@@ -49,7 +49,7 @@ import com.slopus.happy.ui.layout.contentMaxWidth
 
 /**
  * A stack screen: the header on glass over the content
- * ([GlassBarScreen]), on [ground] (the grouped background unless the page
+ * ([GlassBarScreen]), on [ground] (home's own surface unless the page
  * is drawn on another), kept clear of the navigation bar. A list that
  * claims the header's room ([ItemList], [barInsetTop]) runs under it and
  * goes soft behind it; other content starts below it. Only a
@@ -62,7 +62,7 @@ fun Screen(
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     avoidKeyboard: Boolean = false,
-    ground: Color = HappyTheme.colors.grouped.background,
+    ground: Color = HappyTheme.colors.surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
     GlassBarScreen(header, ground, modifier.fillMaxSize().background(ground)) {
@@ -95,7 +95,7 @@ fun StackHeader(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = HappyTheme.colors
-    Box(Modifier.fillMaxWidth().then(if (LocalBarOnGlass.current) Modifier else Modifier.background(colors.grouped.background))) {
+    Box(Modifier.fillMaxWidth().then(if (LocalBarOnGlass.current) Modifier else Modifier.background(colors.surface))) {
         TopBar(
             modifier = (if (fullWidth) Modifier.fillMaxWidth() else Modifier.contentMaxWidth(LocalWindowLayout.current)).testTag(HeaderTags.BAR),
             navigationIcon = {

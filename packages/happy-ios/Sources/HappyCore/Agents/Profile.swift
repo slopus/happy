@@ -17,11 +17,14 @@ extension AgentWire {
         public var photo: Photo?
         /// The team user, nil outside team mode; absent on older daemons.
         public var userId: String?
+        /// What they say they are at, nil for nothing.
+        public var status: UserStatus?
         public var updatedAt: Double
         /// A UUIDv7: a later version sorts after an earlier one as text.
         public var version: String
 
-        public init(email: String? = nil, name: String? = nil, photo: Photo? = nil, userId: String? = nil, updatedAt: Double = 0, version: String) {
+        public init(email: String? = nil, name: String? = nil, photo: Photo? = nil, userId: String? = nil, status: UserStatus? = nil, updatedAt: Double = 0, version: String) {
+            self.status = status
             self.email = email
             self.name = name
             self.photo = photo
@@ -47,11 +50,31 @@ public struct ProfileState: Equatable, Sendable {
     public private(set) var profile: AgentWire.Profile?
     public private(set) var pendingName: String?
     public private(set) var pendingPhoto: PendingPhoto?
+    /// A status change sent and not yet answered.
+    public private(set) var pendingStatus: PendingStatus?
+
+    public struct PendingStatus: Equatable, Sendable {
+        public var id: String
+        /// Nil clears it.
+        public var status: UserStatus?
+
+        public init(id: String, status: UserStatus?) {
+            self.id = id
+            self.status = status
+        }
+    }
 
     public init() {}
 
     /// The name to show: the one being saved, else the computer's.
     public var name: String { pendingName ?? profile?.name ?? "" }
+
+    /// The status to show: the one being saved, else the computer's; nil
+    /// for none.
+    public var status: UserStatus? {
+        let status = pendingStatus.map(\.status) ?? profile?.status
+        return status?.isEmpty == false ? status : nil
+    }
 
     /// Whether a picture shows: one being sent, or the computer's unless
     /// it is being removed.
@@ -86,6 +109,20 @@ public struct ProfileState: Equatable, Sendable {
     /// `name`'s save failed: the computer's name shows again.
     public mutating func nameFailed(_ name: String) {
         if pendingName == name { pendingName = nil }
+    }
+
+    public mutating func holdStatus(_ change: PendingStatus) { pendingStatus = change }
+
+    /// `change` answered with `status`, unless a later one is on its way.
+    /// `profile` is one read after the answer; without it the answer's
+    /// status goes over the profile held.
+    public mutating func statusSaved(_ change: PendingStatus, _ status: UserStatus?, profile: AgentWire.Profile?) {
+        if let profile { heard(profile) } else { self.profile?.status = status }
+        if pendingStatus?.id == change.id { pendingStatus = nil }
+    }
+
+    public mutating func statusFailed(_ change: PendingStatus) {
+        if pendingStatus?.id == change.id { pendingStatus = nil }
     }
 
     public mutating func holdPhoto(_ photo: PendingPhoto) { pendingPhoto = photo }

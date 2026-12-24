@@ -74,6 +74,7 @@ public enum AnalyticsSchema {
             "chat_failure_shown": [
                 "kind": .words(E.FailureKind.self), "provider_kind": .words(E.ProviderKind.self, nullable: true), "is_pool": bool,
                 "target": .words(E.ChatTarget.self), "session_client": .words(E.SessionClient.self),
+                "provider_error_code": .words(E.ProviderErrorCode.self, nullable: true),
             ],
             "chat_failure_action_clicked": ["kind": .words(E.FailureKind.self), "action": .words(E.FailureAction.self)],
             "agent_connection_lost": [

@@ -154,6 +154,68 @@ final class HostedAgentTranscriptRendererTests: XCTestCase {
                        "the previous newest moves only by the appended row's height")
     }
 
+    /// Beside a bar down the screen's side (an iPhone Duo's) a table too
+    /// wide for its row shows to the screen's edge, nothing over it cutting
+    /// it there, and scrolls from there; at its end it is clear of the bar.
+    func testAWideTableShowsToTheScreensEdgeBesideASideBar() async throws {
+        let (_, session) = try await self.session()
+        let chat = self.chat(session)
+        let scene = try await hostedActiveScene()
+        let navigation = UINavigationController(rootViewController: chat)
+        let window = hostedKeyWindow(in: scene, root: navigation)
+        defer { window.isHidden = true }
+        window.overrideUserInterfaceStyle = .dark
+        if chat.view.safeAreaInsets.right < 40 { navigation.additionalSafeAreaInsets.right = 86 }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+        let transcript = try XCTUnwrap(find(AgentChatUltraList.self, in: chat.view))
+        let table = """
+        ## Checks
+
+        | Part | Result |
+        | --- | --- |
+        | **Server** | 7,100 of 7,103 tests passed in the full run. The other 3 aren't client tools tests, and each passed 5 out of 5 reruns. |
+        | **Desktop** | Types, formatting, build, and the state tests pass. |
+        | **Android** | The debug build and related tests pass. |
+
+        **Server failures:** the machine was very busy.
+        """
+        var key = ChatPlanner.Key(width: transcript.list.bounds.width, maxContentWidth: ContentWidth.maxWidth, environment: chat.traitCollection.textEnvironment)
+        key.bubbles = true
+        let item = ChatItem(id: "table", role: .agent, pieces: [.text(table)], delivery: .sent, time: 1_796_413_500_000)
+        transcript.apply(await ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil))
+        try await until { self.find(ChatScrollerView.self, in: transcript) != nil }
+        let strip = try XCTUnwrap(find(ChatScrollerView.self, in: transcript))
+        try await Task.sleep(for: .milliseconds(400))
+        attach(window, "table-at-rest")
+        // What shows of it: cut by every view over it that clips.
+        var shown = strip.convert(strip.bounds, to: window)
+        var above = strip.superview
+        while let view = above {
+            if view.clipsToBounds { shown = shown.intersection(view.convert(view.bounds, to: window)) }
+            above = view.superview
+        }
+        XCTAssertLessThan(transcript.list.frame.maxX, window.bounds.width - 40, "no bar beside the rows")
+        XCTAssertEqual(shown.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(shown.maxX, window.bounds.width, accuracy: 0.5)
+        let edge = chat.view.convert(CGPoint(x: window.bounds.width - 4, y: shown.midY), from: window)
+        let hit = try XCTUnwrap(chat.view.hitTest(edge, with: nil))
+        XCTAssertTrue(hit.isDescendant(of: strip), "a touch at the edge went to \(type(of: hit))")
+        strip.contentOffset.x = strip.contentSize.width + strip.contentInset.right - strip.bounds.width
+        try await Task.sleep(for: .milliseconds(200))
+        attach(window, "table-at-its-end")
+        let end = strip.convert(CGPoint(x: strip.contentSize.width, y: 0), to: window).x
+        XCTAssertEqual(end, transcript.list.convert(transcript.list.bounds, to: window).maxX, accuracy: 0.5)
+    }
+
+    private func attach(_ window: UIWindow, _ name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func until(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {

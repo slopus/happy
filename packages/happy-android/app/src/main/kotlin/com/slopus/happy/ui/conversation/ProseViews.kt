@@ -569,7 +569,7 @@ internal fun ReasoningProse(row: ConversationRow.Reasoning, modifier: Modifier) 
     }
 }
 
-/** Another agent's message: "From another agent" over its Markdown, drawn as one prose, 16 in and 6 above and below. */
+/** Another agent's message: "From another agent" over its Markdown, drawn as one prose, 16 in and 6 above and below. Held, it lifts with its message's menu. */
 @Composable
 internal fun CollaboratorProse(row: ConversationRow.Collaborator, callbacks: MessageCallbacks, modifier: Modifier) {
     val label = stringResource(R.string.conversation_from_agent)
@@ -579,8 +579,10 @@ internal fun CollaboratorProse(row: ConversationRow.Collaborator, callbacks: Mes
             .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
             .testTag(ConversationRowTags.COLLABORATOR),
     ) {
-        ProseColumn(rememberProse(ProseSource(row.key, workKind(ProseKind.Collaborator), row.text, row.blocks, label)), fill = false) { block ->
-            MarkdownBlockView(block, callbacks.onOptionPress)
+        com.slopus.happy.ui.chat.LongPressCopyable(row.text, lift = rememberLiftSource(row.key), selectable = { AgentSelectable(row.blocks, callbacks) }) {
+            ProseColumn(rememberProse(ProseSource(row.key, workKind(ProseKind.Collaborator), row.text, row.blocks, label)), fill = false) { block ->
+                MarkdownBlockView(block, callbacks.onOptionPress)
+            }
         }
     }
 }

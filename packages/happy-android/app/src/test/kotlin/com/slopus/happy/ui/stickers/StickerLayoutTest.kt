@@ -267,7 +267,7 @@ class StickerLayoutTest {
         assertEquals("a reply can be a sticker", listOf("s-wand"), sent)
     }
 
-    private fun chat(on: Boolean = true, forwarding: com.slopus.happy.ui.conversation.ForwardingShown? = null, check: () -> Unit) {
+    private fun chat(on: Boolean = true, forwarding: com.slopus.happy.ui.conversation.AttachedShown? = null, check: () -> Unit) {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
         try {
             val conversation = com.slopus.happy.conversation.Conversation(
@@ -341,6 +341,63 @@ class StickerLayoutTest {
         assertEquals(290f, (before.bottom - after.bottom) / density(), 1f)
         assertEquals("the composer rests 8 over the panel", 8f, (panel.top - after.bottom) / density(), 1f)
         rule.onNodeWithContentDescription("Keyboard").assertExists()
+    }
+
+    /** While a forward waits the panel is emoji alone, and the tab chosen is still chosen after. */
+    @Test fun aForwardsEmojiAreNoChoice() {
+        var view by mutableStateOf(StickerFixtures.channel.copy(forward = StickerFixtures.forward))
+        switched { ChannelScreen(view, StickerFixtures.ME, StickerFixtures.people, ChannelScreenActions(onDropForward = { view = view.copy(forward = null) }), onAddAttachments = {}) }
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        gone(StickerPanelTags.STICKERS)
+        assertEquals(PanelTab.Stickers, EmojiKeyboard.get(context).state.value.tab)
+        // Dropped where it stands, over the open panel.
+        rule.onNodeWithTag(ChannelTags.FORWARD_CANCEL).performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(ChannelTags.FORWARDING).assertCountEquals(0)
+        rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
+    }
+
+    /** As over an agent's composer, by the fixture's own wiring. */
+    @Test fun aForwardOverAnAgentsComposerIsDroppedWithThePanelUp() {
+        var waiting by mutableStateOf(true)
+        val state = com.slopus.happy.conversation.ConversationState(created = true, loaded = true)
+        switched {
+            com.slopus.happy.ui.conversation.ConversationScreen(
+                state, com.slopus.happy.ui.conversation.ConversationScreenActions(), forwarding = if (waiting) StickerFixtures.forwarding { waiting = false } else null,
+            )
+        }
+        rule.onNodeWithTag(StickerPanelTags.SMILEY).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(ChannelTags.FORWARD_CANCEL).performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(ChannelTags.FORWARDING).assertCountEquals(0)
+        rule.onNodeWithTag(StickerPanelTags.STICKERS).assertExists()
+    }
+
+    /** The smiley stands where it does, whole, on every frame as the words go to a second line and back, and as the card opens. */
+    @Test fun theSmileyKeepsItsPlaceBesideOneLineAndMore() {
+        channel()
+        fun smiley() = rule.onNodeWithTag(StickerPanelTags.SMILEY).fetchSemanticsNode().boundsInRoot
+        val place = smiley()
+        assertEquals(40f, place.width / density(), 0.6f)
+        fun heldWhile(act: () -> Unit) {
+            val before = pill()
+            rule.mainClock.autoAdvance = false
+            act()
+            repeat(40) {
+                rule.mainClock.advanceTimeByFrame()
+                assertEquals("frame $it", place, smiley())
+                assertEquals(before.bottom, pill().bottom)
+            }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            org.junit.Assert.assertNotEquals("the pill changed", before.height, pill().height)
+        }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("one") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("\ntwo") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextInput("\nthree\nfour") }
+        heldWhile { rule.onNodeWithTag(ConversationComposerTags.INPUT).performTextReplacement("one") }
     }
 
     @Test fun searchFindsByWordAndEmoji() {

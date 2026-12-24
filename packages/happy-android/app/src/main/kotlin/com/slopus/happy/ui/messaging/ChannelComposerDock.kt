@@ -234,7 +234,7 @@ internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.
     Row(
         Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = ConversationComposerSpec.inset, end = ConversationComposerSpec.inset, top = 8.dp)
             .testTag(attached.kind.tag)
-            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors.dark), com.slopus.happy.ui.components.rememberGlassBlur())
+            .glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors), com.slopus.happy.ui.components.rememberGlassBlur())
             .clip(shape)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -247,7 +247,7 @@ internal fun AttachedBar(attached: ComposerAttached, loadPicture: (suspend (com.
             Text(
                 when {
                     forward -> stringResource(R.string.messaging_forwarding_from, quote.author.orEmpty())
-                    quote.author != null -> stringResource(R.string.messaging_replying_to, quote.author)
+                    quote.author != null -> stringResource(R.string.messaging_replying_to, com.slopus.happy.ui.conversation.markedWithAi(quote.author, quote.withAi))
                     else -> stringResource(R.string.messaging_replying_to_message)
                 },
                 style = ChannelSpec.replyName, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,

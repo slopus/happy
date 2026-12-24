@@ -111,6 +111,7 @@ object AnalyticsSchema {
             "target" to oneOf<ChatTarget>(),
             "session_client" to oneOf<SessionClient>(),
             "is_pool" to bool,
+            "provider_error_code" to oneOf<ProviderErrorCode>(nullable = true),
         ),
         "chat_failure_action_clicked" to mapOf(
             "kind" to oneOf<FailureKind>(),

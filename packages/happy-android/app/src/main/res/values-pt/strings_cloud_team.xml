@@ -8,6 +8,7 @@
         <item quantity="other">%1$d pessoas</item>
     </plurals>
     <string name="cloud_members_reading">Carregando os membros…</string>
+    <string name="cloud_members_agents">Bots e automações</string>
     <string name="cloud_teams_reading">Carregando as equipes…</string>
     <string name="cloud_teams_built_in">Integrada</string>
     <string name="cloud_teams_everyone">Todo mundo no servidor</string>

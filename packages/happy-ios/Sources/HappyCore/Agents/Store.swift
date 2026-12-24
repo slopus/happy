@@ -985,6 +985,13 @@ public actor Store {
         references.genUIServed = GenUIServed(capabilities)
         references.servesSpaces = capabilities.spaces == true
         references.happyPreviews = capabilities.happyLinkPreviews == true
+        references.servesEntityAvatars = capabilities.entityAvatars == true
+        references.servesEntityIcons = capabilities.entityIcons == true
+        references.servesEntityPictures = capabilities.entityPictures == true
+        references.servesEntityArt = capabilities.entityArt == true
+        references.servesEntityEmoji = capabilities.entityEmoji == true
+        references.servesEntityAvatarsEverywhere = capabilities.entityAvatarsEverywhere == true
+        references.servesEntityCanEdit = capabilities.entityCanEdit == true
         references.users = userNames
         references.me = me
         references.missingUsers = usersMissing

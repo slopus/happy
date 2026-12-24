@@ -46,22 +46,23 @@ internal class JournalReader(
 
     suspend fun close() = stream.close()
 
-    suspend fun read(resume: String?): List<ServerSentEventParser.Frame> {
+    /** The next bytes' frames. [resume] is asked only once they are late: the cursor a second path may go on from, or null for none. */
+    suspend fun read(resume: () -> String?): List<ServerSentEventParser.Frame> {
         val current = stream
-        if (resume == null) return parser.append(current.nextBytes())
         var candidate: TransportStream? = null
         try {
             return supervisorScope {
                 val original = async(start = CoroutineStart.UNDISPATCHED) { current.nextBytes() }
                 val bytes = withTimeoutOrNull(PROBE_AFTER) { original.await() }
                 if (bytes != null) return@supervisorScope parser.append(bytes)
+                val cursor = resume() ?: return@supervisorScope parser.append(original.await())
 
                 // Cloud heartbeats are 15 seconds apart. Use the final five seconds of the
                 // normal silence deadline to try a second path, never a stream on the stuck socket.
                 val replacement = ServerSentEventParser()
                 val probe = async(FreshCloudConnection) {
                     try {
-                        val fresh = open(resume).also { candidate = it }
+                        val fresh = open(cursor).also { candidate = it }
                         var frames = replacement.append(fresh.nextBytes())
                         while (frames.isEmpty()) frames = replacement.append(fresh.nextBytes())
                         val hello = frames.first().takeIf { it.event == AgentEvent.HELLO }?.toAgentEvent()

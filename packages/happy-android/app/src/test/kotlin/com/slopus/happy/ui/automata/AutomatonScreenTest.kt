@@ -28,7 +28,7 @@ import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreen
 import com.slopus.happy.ui.conversation.ConversationScreenActions
 import com.slopus.happy.ui.conversation.ConversationScreenTags
-import com.slopus.happy.ui.conversation.ForwardingShown
+import com.slopus.happy.ui.conversation.AttachedShown
 import com.slopus.happy.ui.messaging.ChannelTags
 import com.slopus.happy.ui.messaging.ComposerAttached
 import com.slopus.happy.ui.setHappyContent
@@ -63,7 +63,7 @@ class AutomatonScreenTest {
     private var details = 0
     private val sent = mutableListOf<String>()
 
-    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false, forwarding: ForwardingShown? = null, stickers: com.slopus.happy.ui.stickers.StickersUi? = null) {
+    private fun show(automatons: Boolean, deciding: Boolean = false, onDecide: (() -> Unit)? = null, bubbles: Boolean = false, forwarding: AttachedShown? = null, stickers: com.slopus.happy.ui.stickers.StickersUi? = null) {
         rule.setHappyContent {
             androidx.compose.runtime.CompositionLocalProvider(LocalStickers provides stickers, LocalStickerArt provides stickers?.art) {
             val scope = rememberCoroutineScope()
@@ -152,7 +152,7 @@ class AutomatonScreenTest {
 
     @Test fun aForwardWaitsOverItsComposerAndGoesWithTheChatToTheCanvas() {
         val quote = ConversationRow.ReplyQuote("m-rel", "Grace Hopper", "The budget is ready.", "u-grace")
-        show(automatons = true, bubbles = true, forwarding = ForwardingShown(ComposerAttached(ComposerAttached.Kind.Forward, quote), asks = 1))
+        show(automatons = true, bubbles = true, forwarding = AttachedShown(ComposerAttached(ComposerAttached.Kind.Forward, quote), asks = 1))
         assertEquals(1, count(ChannelTags.FORWARDING))
         fun focused() = rule.onAllNodes(isFocused() and hasSetTextAction(), useUnmergedTree = true).fetchSemanticsNodes().size
         assertEquals("put there, it brings the keyboard", 1, focused())

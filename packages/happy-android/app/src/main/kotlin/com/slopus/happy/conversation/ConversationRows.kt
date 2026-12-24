@@ -41,10 +41,16 @@ data class MediaRef(
     val imageBlob: String? = null,
     /** A forwarded original's file, read from the channel it is in until the forward is posted. */
     val channelFile: ChannelFile? = null,
+    /** The conversation it is read from, where it isn't the one that shows it: a forwarded original's, until the forward is posted. */
+    val agentId: String? = null,
 ) {
     @Immutable data class ChannelFile(val channelId: String, val digest: String)
 
-    val key: String get() = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
+    val key: String get() {
+        val key = if (imageBlob != null) "image/$toolCallId/$index/$imageBlob" else "$toolCallId/$index"
+        // Beside the original itself, in its own chat, the two are apart.
+        return if (agentId != null) "forward/$agentId/$key" else key
+    }
 }
 
 /**
@@ -160,6 +166,8 @@ sealed interface ConversationRow {
         val embeds: Embeds? = null,
         /** Whose words were forwarded to an agent, as the message says; the screen names them ([forwarded]). */
         val forwardedFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
+        /** Whose message [reply] quotes, in an agent's conversation; the screen names them ([named]). */
+        val replyFrom: com.slopus.happy.messaging.ForwardedFrom? = null,
         /** What was forwarded, over the sender's own words; null where they added none and the row is the original's alone. */
         val original: Original? = null,
         /** The first Happy link the words share ([com.slopus.happy.references.HappyReferences.firstLink]), closing the bubble as its preview card; null for none. */
@@ -170,7 +178,7 @@ sealed interface ConversationRow {
 
     /** A forwarded message as it was, in a bubble that also holds the sender's own words or files. */
     @Immutable
-    data class Original(val text: String, val blocks: List<MarkdownBlock>, val files: List<MediaRef> = emptyList())
+    data class Original(val text: String, val blocks: List<MarkdownBlock>, val files: List<MediaRef> = emptyList(), val embeds: Embeds? = null)
 
     /**
      * The message a channel's message answers ([messageId]), as its quote
@@ -186,6 +194,8 @@ sealed interface ConversationRow {
     data class ReplyQuote(
         val messageId: String, val author: String? = null, val text: String? = null, val colorKey: String? = null,
         val kind: QuoteKind? = null, val media: MediaRef? = null, val deleted: Boolean = false, val emoji: String? = null,
+        /** The quoted message was sent as its author by their agent. */
+        val withAi: Boolean = false,
     )
 
     /** What a quoted message with no words is: its first attachment, or an agent's card. A file goes by its name. */
@@ -200,6 +210,8 @@ sealed interface ConversationRow {
     data class Forwarded(
         val author: String, val agentFor: String? = null,
         val channelId: String? = null, val messageId: String? = null, val channelName: String? = null,
+        /** The original was sent as its author by their agent: said after their name. */
+        val withAi: Boolean = false,
     ) {
         val opens: Boolean get() = channelId != null && messageId != null && channelName != null
     }
@@ -216,9 +228,9 @@ sealed interface ConversationRow {
         val cards: List<EmbeddedCard> = emptyList(),
     )
 
-    /** One Gen UI card an agent posted: its document, and the messaging file each of its `media/<n>` is ([digests]). */
+    /** One Gen UI card an agent posted: its document, and the messaging file each of its `media/<n>` is ([digests]); in an agent's conversation, the media it is ([refs]). */
     @Immutable
-    data class EmbeddedCard(val key: String, val document: com.slopus.happy.genui.RenderDocument, val digests: Map<String, String> = emptyMap())
+    data class EmbeddedCard(val key: String, val document: com.slopus.happy.genui.RenderDocument, val digests: Map<String, String> = emptyMap(), val refs: Map<String, MediaRef> = emptyMap())
 
     /** A member's @happy agent ([agentId]), signing a message as Happy for [ownerName]. */
     @Immutable
@@ -244,6 +256,8 @@ sealed interface ConversationRow {
         val named: Boolean = true,
         /** Written by this person's @happy agent: it is signed Happy, with Happy's face, never the reader's own. */
         val agent: PersonAgent? = null,
+        /** Sent as this person by their agent: every one of its bubbles says "with AI" by its time. */
+        val withAi: Boolean = false,
     ) {
         /** Another person's message where names and faces show: it keeps the face's room at its start. */
         val faced: Boolean get() = named && !own
@@ -333,7 +347,13 @@ sealed interface ConversationRow {
         val form: com.slopus.happy.genui.GenUiForm? = null,
         /** A presented widget, drawn live where the server keeps widgets; [document] is the card as it was presented. */
         val widget: Presentation.PresentedWidget? = null,
-    ) : ConversationRow
+    ) : ConversationRow {
+        /**
+         * The final card of an activity the agent finished: the server shows it with the `python` call that finished
+         * it, and no other card comes with that call.
+         */
+        val activity: Boolean get() = tool.name == "python" && widget == null
+    }
 
     /**
      * An artifact a call made or changed, only ever as its card and alone (the call is its own [Tool] row, a step of the
@@ -399,6 +419,8 @@ sealed interface ConversationRow {
         val createdAt: Long = 0,
         /** What a team's own endpoint was sent and refused (`provider_error`'s `request`): the card's Details. */
         val request: FailureRequest? = null,
+        /** The code a provider refused the turn with (`provider_error`'s `code`), for analytics. */
+        val providerErrorCode: String? = null,
     ) : ConversationRow
 
     /**
@@ -743,7 +765,8 @@ class ConversationRowBuilder(
             if (message.role == "user" || fromManager) {
                 // What was forwarded comes first, framed for the agent to read: the row says it from the metadata instead.
                 val forwarded = message.forwarded?.takeUnless { fromManager }
-                val lead = forwarded?.blocks?.coerceAtMost(message.content.size) ?: 0
+                val replyTo = message.replyTo?.takeUnless { fromManager }
+                val lead = (if (fromManager) 0 else message.framing).coerceAtMost(message.content.size)
                 val said = message.content.drop(lead).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
                     .let { if (fromManager && sender != null) inboundText(it, sender) else it }.trim()
                 val pictures = message.content.filterIsInstance<Block.Image>()
@@ -758,6 +781,7 @@ class ConversationRowBuilder(
                 val alone = forwarded != null && said.isEmpty() && pictures.isEmpty() && own.isEmpty()
                 val written = if (alone) forwarded!!.text.trim() else said
                 val files = if (alone) carried else own
+                val embeds = forwarded?.let { shownEmbeds("$id:user", it.embeds, references) { picture -> MediaRef(id, picture.index, MediaItem("image", "", ""), attachment = attachmentOf(picture.digest)) } }
                 val text = plain(written, references)
                 if (text.isEmpty() && pictures.isEmpty() && files.isEmpty() && forwarded == null) return emptyList()
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
@@ -769,9 +793,12 @@ class ConversationRowBuilder(
                         artifact = if (fromManager) null else artifactCard("$id:user", written, references, here),
                         link = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written),
                         preview = if (fromManager) null else com.slopus.happy.references.HappyReferences.firstLink(written)?.let(message.linkPreviews::get),
+                        embeds = embeds.takeIf { alone },
                         forwardedFrom = forwarded?.from,
+                        reply = replyTo?.quote(agentId, references),
+                        replyFrom = replyTo?.from,
                         original = if (forwarded == null || alone) null else forwarded.text.trim().let { original ->
-                            ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead })
+                            ConversationRow.Original(plain(original, references), parseMessageMarkdown(resolved(original, references, false, here), hasPage), carried.filter { it.index < lead }, embeds)
                         },
                     ),
                 )
@@ -919,6 +946,7 @@ class ConversationRowBuilder(
                 providerType = failure?.get("provider").obj?.get("type").str,
                 pool = failure?.get("poolName").str != null,
                 createdAt = message.createdAt,
+                providerErrorCode = failure?.takeIf { it["kind"].str == "provider_error" }?.get("code").str,
                 request = failure?.takeIf { it["kind"].str == "provider_error" }?.let { f ->
                     f["request"].obj?.let { request ->
                         FailureRequest(

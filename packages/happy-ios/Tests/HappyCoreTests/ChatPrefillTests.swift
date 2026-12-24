@@ -10,13 +10,6 @@ final class ChatPrefillTests: XCTestCase {
         XCTAssertEqual(ChatPrefill.agentAvatar.prefix, "Change your avatar to ")
     }
 
-    /// A bot's asks, as desktop and Android type them: the bot linked by its
-    /// conversation, its name on one line without brackets.
-    func testABotsAsksLinkTheBot() {
-        XCTAssertEqual(ChatPrefill.botPicture(agentId: "a1", name: "Scout").prefix, "Change the picture of the bot [Scout](happy://agents/a1) to ")
-        XCTAssertEqual(ChatPrefill.botRename(agentId: "a1", name: " [Night]\nOwl\u{2028} ").prefix, "Rename the bot [Night Owl](happy://agents/a1) to ")
-    }
-
     /// Nothing typed yet: the ask alone, the caret at its end.
     func testAnEmptyDraftOpensOnTheAsk() {
         let shown = ChatPrefill.agentName.applied(to: "")

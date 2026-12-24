@@ -489,8 +489,8 @@
   "native.scanner.reading": "Scanning the H",
   "native.scanner.checking": "Checking the H…",
   "native.scanner.fallback": "Couldn’t verify the H. Scan the QR code on your computer.",
-  "native.shares.share": "Share…",
-  "native.shares.shareLink": "Share Link…",
+  "native.shares.share": "Share",
+  "native.shares.shareLink": "Share Link",
   "native.shares.title": "Share",
   "native.shares.send": "Share",
   "native.shares.people": "People",
@@ -1919,18 +1919,6 @@
     "t": "What this bot does, and how",
     "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
   },
-  "native.bots.changePhoto": {
-    "t": "Change Photo",
-    "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
-  },
-  "native.bots.choosePhoto": {
-    "t": "Choose Photo",
-    "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
-  },
-  "native.bots.removePhoto": {
-    "t": "Remove Photo",
-    "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`)."
-  },
   "native.bots.renameAbout": {
     "t": "Its name and picture change for everyone on the server.",
     "note": "A personal bot's settings on a Happy Cloud server (`BotSettingsViewController`). A bot the person may only rename: its name and picture (not in en.ts)."
@@ -1974,7 +1962,7 @@
   "native.browser.reload": "Reload",
   "native.browser.stop": "Stop",
   "native.browser.share": "Share",
-  "native.browser.shareLink": "Share…",
+  "native.browser.shareLink": "Share",
   "native.browser.copyLink": "Copy Link",
   "native.browser.openInSafari": "Open in Safari (outside proxy)",
   "native.browser.tryAgain": "Try Again",
@@ -3517,6 +3505,15 @@
     "t": "Your computer can now sign in to ${server}. Confirm the account there to finish.",
     "note": "screen's are."
   },
+  "native.computerSignIn.server": {
+    "t": "It will be signed in to ${server} as you."
+  },
+  "native.computerSignIn.chooseServer": "Choose which server to sign it in to",
+  "native.computerSignIn.unlistedServer": "Your new server isn’t listed. Scan from its chat, or choose another.",
+  "native.computerSignIn.openAccount": {
+    "t": "${server} (open account)"
+  },
+  "native.computerSignIn.openFirst": "Open the account you want first, then scan again.",
   "native.computerSignIn.rejectedTitle": "Nothing was signed in",
   "native.computerSignIn.rejected": "The sign-in was cancelled on your computer. If you didn’t start it, you can ignore it.",
   "native.computerSignIn.failedTitle": "Couldn’t sign in your computer",
@@ -4411,7 +4408,7 @@
   "native.dataStorage.limit": "Up To",
   "native.dataStorage.off": "Off",
   "native.mediaExport.share": {
-    "t": "Share…",
+    "t": "Share",
     "note": "A picture, recording or file as a file of its own: the viewer's Share menu and a held tile's (`MediaExport`)."
   },
   "native.mediaExport.saveToPhotos": {
@@ -6642,6 +6639,8 @@
     "t": "On your computer, open Happy and choose Link Mobile App, then scan the code it shows.",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."
   },
+  "native.scan.downloadCodeTitle": "You already have Happy",
+  "native.scan.downloadCode": "This code downloads the app. On your computer, click Show Pairing QR and scan the code it shows. If you don’t see that button, follow the steps next to this code.",
   "native.scan.alreadyUsedTitle": {
     "t": "Code already used",
     "note": "What a scan says when it can't do what the code asks. happy-app's scanner ignores codes of the wrong kind, so this copy is new."
@@ -8154,6 +8153,52 @@
   "native.vaults.selected": "Selected",
   "native.vaults.settingsLoading": "Reading the settings…",
   "native.vaults.saveFailed": "The settings couldn’t be saved.",
+  "native.clientTools.question.getCurrentView": {
+    "t": "Let the agent see what’s on screen?",
+    "note": "The prompt when an agent asks what the person has on screen."
+  },
+  "native.clientTools.question.openLink": "Open this in Happy?",
+  "native.clientTools.question.switchTab": "Switch to this tab?",
+  "native.clientTools.question.createDraft": "Add this to a draft?",
+  "native.clientTools.question.openWebPage": "Open this web page?",
+  "native.clientTools.note.getCurrentView": {
+    "t": "It is told the kind of page, its title and its link.",
+    "note": "Under that question. It: the agent."
+  },
+  "native.clientTools.note.createDraft": {
+    "t": "Nothing is sent until you send it.",
+    "note": "Under “Add this to a draft?”."
+  },
+  "native.clientTools.title.getCurrentView": {
+    "t": "See what’s on screen",
+    "note": "Settings’ names of what agents may do in this app."
+  },
+  "native.clientTools.title.openLink": "Open pages in Happy",
+  "native.clientTools.title.switchTab": "Switch tabs",
+  "native.clientTools.title.createDraft": "Add to a draft",
+  "native.clientTools.title.openWebPage": "Open web pages",
+  "native.clientTools.askedIn": {
+    "t": "Asked in",
+    "note": "Label before the conversation whose agent asks."
+  },
+  "native.clientTools.conversation": "Conversation",
+  "native.clientTools.address": "Address",
+  "native.clientTools.link": "Link",
+  "native.clientTools.tab": "Tab",
+  "native.clientTools.text": "Text",
+  "native.clientTools.newTask": "New task",
+  "native.clientTools.untitledConversation": "Untitled conversation",
+  "native.clientTools.unattended": {
+    "t": "This didn’t start with a message from you.",
+    "note": "Under a request from a run the person did not start."
+  },
+  "native.clientTools.allowOnce": "Allow once",
+  "native.clientTools.alwaysAllow": "Always allow",
+  "native.clientTools.dontAllow": "Don’t allow",
+  "native.clientTools.settings.title": "Agent actions in this app",
+  "native.clientTools.settings.allowed": "Always allowed",
+  "native.clientTools.settings.empty": "Nothing is always allowed yet",
+  "native.clientTools.settings.footer": "Turn one off and Happy asks you again. Whatever you allow here, Happy still asks when an agent acts without a message from you.",
   "native.viewers.title": "Viewers",
   "native.viewers.someone": "Someone",
   "native.viewers.badge": {
@@ -9157,14 +9202,6 @@
     "other": "Large bot avatars hold at most ${max} bots."
   },
   "native.sidebarArrangementStore.notABot": "Only bots can be pinned as large avatars.",
-  "native.chatPrefill.botPicture": {
-    "t": "Change the picture of the bot ${bot} to ",
-    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
-  },
-  "native.chatPrefill.botRename": {
-    "t": "Rename the bot ${bot} to ",
-    "note": "Composer prefix for the person to finish; bot is a Markdown link to the bot. Keep the trailing space."
-  },
   "native.messaging.yourAgent": {
     "t": "Your agent",
     "note": "Under Happy's name in the @ mention picker in a channel: Happy is the person's own agent."
@@ -9345,14 +9382,6 @@
     "t": "Couldn’t send",
     "note": "Error notice."
   },
-  "native.botAsks.picture": {
-    "t": "Ask ${name} for a new picture",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to give the bot a new picture. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
-  },
-  "native.botAsks.rename": {
-    "t": "Ask ${name} to rename",
-    "note": "Menu item on a bot: ask the Chief of Staff agent to rename the bot. name is the Chief of Staff bot’s own name on this server (such as “Happy”), else the words for “Chief of Staff”. It can’t be inflected; choose a wording that works with any name in its base form."
-  },
   "native.widgets.title": {
     "t": "Widgets",
     "note": "Page and sidebar item name. A widget is a live card an agent makes and keeps up to date."
@@ -9436,8 +9465,31 @@
   },
   "native.entityIcons.change": "Change Icon…",
   "native.entityIcons.remove": "Remove Icon",
+  "native.entityIcons.restore": "Restore Default Picture",
+  "native.entityIcons.edit": {
+    "t": "Edit",
+    "note": "Menu item on a task, Space, channel or bot: opens the sheet to change its name and icon. No ellipsis."
+  },
   "native.entityIcons.failed": "Could not change the icon of “${name}”.",
   "native.entityIcons.failedUnnamed": "Could not change the icon.",
+  "native.entityIcons.title": "Icon",
+  "native.entityIcons.name": "Name",
+  "native.entityIcons.color": "Color",
+  "native.entityIcons.icons": "Icons",
+  "native.entityIcons.upload": "Upload image",
+  "native.entityIcons.renameFailed": "Could not rename “${name}”.",
+  "native.entityIcons.tabMinimal": "Minimal",
+  "native.entityIcons.tabEmoji": "Emoji",
+  "native.entityIcons.searchEmoji": "Search emoji",
+  "native.entityIcons.category.smileys": "Smileys",
+  "native.entityIcons.category.people": "People",
+  "native.entityIcons.category.animals": "Animals & Nature",
+  "native.entityIcons.category.food": "Food & Drink",
+  "native.entityIcons.category.travel": "Travel & Places",
+  "native.entityIcons.category.activities": "Activities",
+  "native.entityIcons.category.objects": "Objects",
+  "native.entityIcons.category.symbols": "Symbols",
+  "native.entityIcons.category.flags": "Flags",
   "native.handbook.title": {
     "t": "Handbook",
     "note": "Page and sidebar item name: the team's handbook, the pages that say how work is done, which agents follow."
@@ -9688,8 +9740,8 @@
     "t": "Forwarded from ${name} in #${channel}",
     "note": "Over a message forwarded from a public channel. name is a person's name, or “Happy (for Olga)”; channel is the channel's name. Neither can be inflected."
   },
-  "native.messaging.forwardTo": {
-    "t": "Forward to…",
+  "native.messaging.forwardMessage": {
+    "t": "Forward message",
     "note": "Title of the sheet that picks the chat a message is forwarded to."
   },
   "native.messaging.searchChats": {
@@ -9703,6 +9755,22 @@
   "native.messaging.cancelForward": {
     "t": "Cancel forward",
     "note": "VoiceOver label of the button that closes the “Forwarding from” bar."
+  },
+  "native.messaging.forwardEmpty": {
+    "t": "This message has nothing to forward.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardService": {
+    "t": "Service messages can’t be forwarded.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardUnfinished": {
+    "t": "This message is still being written. Try again when it’s finished.",
+    "note": "Shown when a message cannot be forwarded."
+  },
+  "native.messaging.forwardUnavailable": {
+    "t": "The message or destination chat is unavailable.",
+    "note": "Shown when a message cannot be forwarded."
   },
   "native.messaging.messageDeleted": {
     "t": "The message was deleted.",
@@ -9823,6 +9891,8 @@
   "native.shares.sendTo": "Send to…",
   "native.shares.fileGoneTitle": "Can’t Open File",
   "native.shares.fileGone": "This file is no longer in the vault, or you can’t open it.",
+  "native.shares.shareNamed": "Share ${name}",
+  "native.shares.shareFile": "Share file",
   "native.happyCards.noAccess": "No access",
   "native.happyCards.noAccessDetail": "You don’t have access to this.",
   "native.happyCards.loading": "Loading…",
@@ -9850,5 +9920,66 @@
     "plural": "count",
     "one": "${count} member",
     "other": "${count} members"
+  },
+  "native.presence.lastSeenJustNow": {
+    "t": "last seen just now",
+    "note": "A person's last time in the app, under their name: less than a minute ago. Lower case, like \"online\"."
+  },
+  "native.presence.lastSeenMinutes": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "last seen ${count} minute ago",
+    "other": "last seen ${count} minutes ago",
+    "note": "A person's last time in the app, under their name: less than an hour ago."
+  },
+  "native.presence.lastSeenToday": {
+    "t": "last seen at ${time}",
+    "note": "Earlier today; ${time} is a clock time such as 3:42 PM."
+  },
+  "native.presence.lastSeenYesterday": {
+    "t": "last seen yesterday at ${time}",
+    "note": "Yesterday; ${time} is a clock time such as 3:42 PM."
+  },
+  "native.presence.lastSeenDay": {
+    "t": "last seen ${date}",
+    "note": "Before yesterday; ${date} is a day such as Dec 12."
+  },
+  "native.status.title": {
+    "t": "Status",
+    "note": "The person's own status, an emoji and a few words others see: the row and its page."
+  },
+  "native.status.set": {
+    "t": "Set a status",
+    "note": "The Status row's value while the person has none."
+  },
+  "native.status.placeholder": {
+    "t": "What are you up to?",
+    "note": "The empty field for a status's words."
+  },
+  "native.status.save": {
+    "t": "Save",
+    "note": "Saves the status being written."
+  },
+  "native.status.clear": {
+    "t": "Clear Status",
+    "note": "Removes the person's status."
+  },
+  "native.status.removeEmoji": {
+    "t": "Remove emoji",
+    "note": "VoiceOver, on the chosen emoji beside the status's words: a tap takes it out."
+  },
+  "native.status.couldNotSave": {
+    "t": "Couldn’t change your status",
+    "note": "An alert's title."
+  },
+  "native.messaging.withAI": {
+    "t": "with AI",
+    "note": "Beside the time of a message a person's agent wrote as them, always shown. Short."
+  },
+  "native.messaging.nameWithAI": {
+    "t": "${name} (with AI)",
+    "note": "Who a forwarded message came from, when their agent wrote it as them."
   }
 }

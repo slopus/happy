@@ -469,8 +469,8 @@ final class UITests: XCTestCase {
         capture("happy-selected")
     }
 
-    /// Renaming a task from its row's menu, in the row itself: the title
-    /// turns into a field, Return keeps the new name, and it stays.
+    /// Renaming a task from its row's menu, in Edit, the one place it is
+    /// renamed: Done keeps the new name, and it stays.
     func testRename() {
         home()
         // Whichever of the two names the last run left.
@@ -480,20 +480,12 @@ final class UITests: XCTestCase {
         bringIntoView(task)
         pause(1)
         task.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3))
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
         pause(1)
         capture("row-menu")
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        pause(1)
-        capture("rename-in-place")
-        // The old name is selected: typing replaces it.
-        field.typeText(to)
-        pause(0.8)
-        capture("rename-typed")
-        field.typeText("\n")
+        edit.tap()
+        renameInEdit(to)
         let renamed = row("space", to)
         XCTAssertTrue(renamed.waitForExistence(timeout: 2))
         pause(4)
@@ -556,16 +548,11 @@ final class UITests: XCTestCase {
         bringIntoView(task)
         pause(1)
         task.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3))
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3), "Rename didn't edit the row")
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        edit.tap()
         XCTAssertFalse(app.descendants(matching: .any)["preview"].exists)
-        field.typeText(to)
-        pause(0.6)
-        capture("hold-rename-typed")
-        field.typeText("\n")
+        renameInEdit(to)
         XCTAssertTrue(row("space", to).waitForExistence(timeout: 2))
         pause(3)
         XCTAssertTrue(row("space", to).exists, "the name went back")
@@ -718,6 +705,19 @@ final class UITests: XCTestCase {
         bringIntoView(bots)
         bots.tap()
         pause(1)
+    }
+
+    /// Edit's name, open: `to` in place of it, then Done.
+    private func renameInEdit(_ to: String) {
+        let field = app.textFields["entity-icon-name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "Edit has no name")
+        field.tap()
+        clear(field)
+        field.typeText(to)
+        pause(0.6)
+        capture("rename-typed")
+        app.buttons["entity-icon-done"].tap()
+        XCTAssertTrue(until(5) { !field.exists }, "Edit stayed")
     }
 
     /// Empties the search field with the keyboard's delete.
@@ -2221,8 +2221,8 @@ final class UITests: XCTestCase {
         capture("large-file")
     }
 
-    /// A task's name renamed from its conversation's detail, where the name
-    /// stands: the detail, the bar and the sidebar row wear it at once and
+    /// A task's name renamed from its conversation's detail, in the Edit its
+    /// pencil opens: the detail, the bar and the sidebar row wear it at once and
     /// the computer keeps it (`V2_RENAMED`, read back by the run). Renamed
     /// back after, so the test can run again.
     func testRenameTitle() {
@@ -2231,7 +2231,6 @@ final class UITests: XCTestCase {
         let old = ProcessInfo.processInfo.environment["HAPPY_RENAME_ROW"] ?? "Renew passport"
         let new = old + " by May"
         let titled = { (name: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "chat-title", name)).firstMatch }
-        let field = app.textFields["detail-rename"]
         for (from, to) in [(old, new), (new, old)] {
             let task = row("space", from)
             XCTAssertTrue(task.waitForExistence(timeout: 10), "no row named \(from)")
@@ -2243,17 +2242,10 @@ final class UITests: XCTestCase {
             if to == new { capture("rename-before") }
             title.tap()
             XCTAssertTrue(app.descendants(matching: .any)["detail"].waitForExistence(timeout: 5), "the capsule didn't open the detail")
-            let name = app.staticTexts["detail-name"].frame
             app.buttons["detail-rename-button"].tap()
-            XCTAssertTrue(field.waitForExistence(timeout: 3), "the name never became a field")
-            XCTAssertEqual(field.frame.midY, name.midY, accuracy: 1, "the field isn't where the name was")
-            XCTAssertFalse(app.buttons["detail-rename-button"].exists && app.buttons["detail-rename-button"].isHittable, "the pencil stayed while renaming")
-            pause(0.8)
             if to == new { capture("rename-editing") }
-            // The field opens with its name selected: typing replaces it.
-            field.typeText(to + "\n")
-            XCTAssertEqual(app.staticTexts["detail-name"].label, to, "the detail never showed \(to)")
-            XCTAssertFalse(field.exists)
+            renameInEdit(to)
+            XCTAssertTrue(until(5) { self.app.staticTexts["detail-name"].label == to }, "the detail never showed \(to)")
             app.tapBack()
             XCTAssertTrue(titled(to).waitForExistence(timeout: 3), "the bar never showed \(to)")
             pause(1)
@@ -2865,13 +2857,11 @@ final class UITests: XCTestCase {
         pause(1)
         bringIntoView(nested)
         nested.press(forDuration: 1.0)
-        let rename = app.buttons["Rename task"]
-        XCTAssertTrue(rename.waitForExistence(timeout: 3), "a nested task offered no rename")
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3), "a nested task offered no Edit")
         capture("family-nested-menu")
-        rename.tap()
-        let field = app.textFields["rename"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
-        field.typeText(to + "\n")
+        edit.tap()
+        renameInEdit(to)
         XCTAssertTrue(row("space", to).waitForExistence(timeout: 2), "the nested rename didn't show")
         capture("family-nested-renamed")
         pause(2)

@@ -160,20 +160,21 @@ public struct SessionDetailLayout: Equatable, Sendable {
     public var contentHeight: CGFloat
 
     /// `nameWidth` the name's single line, nil for the row's width;
-    /// `renames` puts the pencil after it. The family's tree is
+    /// `renames` puts the pencil after it, `lineHeights` are a person's
+    /// presence and status under what it is. The family's tree is
     /// `family` tall (nil: not drawn); `media` and `links` what the
     /// shared sections show (nil or none: not drawn); `running` rows at
     /// work, `completed` settled (shown under the fold while `open`, its
     /// count `countWidth` wide).
     public init(
-        width: CGFloat, nameHeight: CGFloat, nameWidth: CGFloat? = nil, renames: Bool = false, subtitleHeight: CGFloat, tiles count: Int,
+        width: CGFloat, nameHeight: CGFloat, nameWidth: CGFloat? = nil, renames: Bool = false, subtitleHeight: CGFloat, lineHeights: [CGFloat] = [], tiles count: Int,
         sections: [Section] = [],
         media: Shown? = nil, links: Shown? = nil, family familyHeight: CGFloat?,
         running: Int, completed: Int, countWidth: CGFloat = 0, open: Bool
     ) {
         typealias M = Metrics
         let cardWidth = max(0, width - 2 * M.side)
-        header = ProfileHeaderLayout(width: width, nameHeight: nameHeight, nameWidth: nameWidth, renames: renames, subtitleHeight: subtitleHeight)
+        header = ProfileHeaderLayout(width: width, nameHeight: nameHeight, nameWidth: nameWidth, renames: renames, subtitleHeight: subtitleHeight, lineHeights: lineHeights)
 
         var y = header.bottom + M.tilesTop
         func heading() -> CGRect {

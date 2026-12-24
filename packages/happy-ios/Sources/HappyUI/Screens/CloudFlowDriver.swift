@@ -427,6 +427,8 @@ final class CloudFlowDriver {
         guard shown.last === controller, let navigation = attached, !navigation.viewControllers.contains(controller) else { return }
         let under = placed.firstIndex(of: controller).flatMap { $0 > 0 ? placed[$0 - 1] : floor }
         guard let under, navigation.topViewController === under else { return offScreen() }
+        // A chat with no other servers, left once its Complete failed: the model's Back would sign out. Opened again, it is the chat.
+        if let chat = controller as? CloudOnboardingChatViewController, !chat.offersBack { return offScreen() }
         popping = true
         for _ in 0..<3 where shown.last === controller { send(.back) }
         popping = false

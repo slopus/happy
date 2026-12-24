@@ -56,6 +56,7 @@ import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.connection.ChatLook
 import com.slopus.happy.connection.CloudServer
+import com.slopus.happy.connection.PairingStart
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingGate
@@ -68,6 +69,8 @@ import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.connect.ConnectKind
+import com.slopus.happy.ui.connect.LocalAddFlow
+import com.slopus.happy.ui.connect.ScanProblem
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.connect.ScanRoute
@@ -696,8 +699,9 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
     val context = LocalContext.current
     val dark = HappyTheme.colors.dark
     val scanner = rememberQrScanner()
+    val add = LocalAddFlow.current
     val notCode = context.getString(R.string.computer_step_not_code)
-    DisposableEffect(host, dark) {
+    DisposableEffect(host, dark, add) {
         host.page = CloudSetupSteps.Page(
             scan = {
                 val overlay = Analytics.overlay(Screen.ComputerAdd, host.connection.value?.let(graph::analyticsAccount), OnboardingGateId.Computer)
@@ -706,7 +710,9 @@ internal fun rememberCloudSetupSteps(graph: AppGraph, nav: NavHostController, se
                         is ScanResult.Scanned -> when (val route = ScanRoute.of(result.value, ConnectKind.Add)) {
                             // The app's own approval, for the chat's server; it comes back here when it is done.
                             is ScanRoute.ComputerSignIn -> nav.openComputerSignIn(route.code, host.connection.value, chat = true)
-                            else -> Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
+                            // The code for downloading this app: Add's alert says what to scan instead.
+                            else -> if (add != null && route == ScanRoute.Problem(ScanProblem.DownloadCode)) add.open(route, PairingStart.Scan)
+                            else Toast.makeText(context, notCode, Toast.LENGTH_LONG).show()
                         }
                         else -> Unit
                     }

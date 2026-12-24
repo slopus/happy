@@ -146,6 +146,8 @@ private struct GenUIChatComputer: AgentTransport {
     let unlisted: Bool
     /// Each turn's call shows its document directly (`gen_ui`), not an artifact.
     var direct = false
+    /// Each is a finished activity's card: a `python` call's, shown directly.
+    var activity = false
     let secrets = GenUIChatSecrets()
     let clusterSecrets = GenUIChatClusterSecrets()
     let forms = GenUIChatForms()
@@ -232,7 +234,7 @@ private struct GenUIChatComputer: AgentTransport {
             if name == "form-pick" { presentation["images"] = Self.pickPictures }
             if let form = Self.form(name) { forms.start("t\(index)", form.state) }
             var call: JSONValue = .object([
-                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(Self.tool(name, direct: direct)), "status": .string("completed"),
+                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(activity ? "python" : Self.tool(name, direct: direct)), "status": .string("completed"),
                 "presentation": shown.map { _ in .object(presentation) } ?? .object([
                     "type": .string("artifact"), "artifactId": .string("genui-\(index)"), "artifactType": .string("gen_ui"),
                     "title": .string(name), "version": .number(1), "shows": .string("latest"),
@@ -432,7 +434,7 @@ private struct GenUIChatComputer: AgentTransport {
 /// one, one showing its call's picture, one of Happy links; `form-*` a call's form
 /// (`GenUIChatComputer.form`), answered through `POST .../form`, `-genuiNoForms` on a server
 /// whose health doesn't say `forms`; `-genuiDirect` each call's
-/// document shown directly, a `gen_ui` presentation and no artifact; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
+/// document shown directly, a `gen_ui` presentation and no artifact; `-genuiActivity` the same as finished activities' cards; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
 /// its card. With `HAPPY_GYM_METER=1` it runs the gym's scroll script
 /// (`HAPPY_GYM_SCRIPT`) once the rows are in and prints the meter's reading
 /// as `GENUI_GYM key=value…`, also written to `Documents/genui-gym.txt`.
@@ -453,7 +455,8 @@ final class GenUIChatHarness {
             ?? GenUIChatComputer.examples
         let unlisted = arguments.contains("-genuiUnlisted")
         var computer = GenUIChatComputer(count: count, folder: folder, examples: examples, unlisted: unlisted)
-        computer.direct = arguments.contains("-genuiDirect")
+        computer.activity = arguments.contains("-genuiActivity")
+        computer.direct = computer.activity || arguments.contains("-genuiDirect")
         computer.servesForms = !arguments.contains("-genuiNoForms")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/genui-chat",

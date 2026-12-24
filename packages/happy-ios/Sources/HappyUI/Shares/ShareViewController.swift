@@ -196,13 +196,12 @@ struct ShareSubject {
     }
 }
 
-/// Every Share's one menu (desktop's and Android's "Share anything"):
-/// Copy link, Send to… (`ShareSending`), which opens one chat with the
-/// link at the end of its draft for the person to send, and Share… (the
-/// system's sheet with the link). The link is what Copy Link
-/// copies (`CopyLinkItem`): a Happy Cloud server's web address, a share
-/// link on link.happy.page elsewhere, or a settings page's
-/// `happy://settings/<page>`.
+/// Every Share, the same on every platform: one Share… (a screen's Share
+/// button, or one item in a held row's or a menu's) that opens Share's
+/// sheet (`ShareSending.share`): Copy link, Share… (the system's sheet)
+/// and the chats to send the link to. The link is what Copy Link copies
+/// (`CopyLinkItem`): a Happy Cloud server's web address, a share link on
+/// link.happy.page elsewhere, or a settings page's `happy://settings/<page>`.
 @MainActor
 enum ShareActions {
     /// Share… (who may open a Space or an automaton) is offered: the
@@ -254,94 +253,60 @@ enum ShareActions {
         (host.presentedViewController == nil ? host : host.presentedViewController!).present(sheet, animated: true)
     }
 
-    /// The Share menu, everywhere the same: Copy link, Send to… and
-    /// Share… (the system's sheet), where `subject` has a link. The link
-    /// itself is never shown.
-    static func menuItems(_ subject: ShareSubject, session: Session, from host: UIViewController, source: UIView? = nil,
-                          item barItem: UIBarButtonItem? = nil) -> [MenuItem] {
-        guard let link = link(subject, session: session) else { return [] }
-        return [
-            MenuItem(title: Strings.Shares.copyLink, icon: "link-outline") { CopyLinkItem.copy(link, said: true) },
-            MenuItem(title: Strings.Shares.sendTo, icon: "paper-plane-outline") { [weak host, weak session] in
-                guard let host, let session else { return }
-                ShareSending.start(.sharedLink(title: subject.title, link: link), session: session, from: host)
-            },
-            MenuItem(title: Strings.Shares.share, icon: "share-outline") { [weak host, weak barItem] in
-                guard let host else { return }
-                shareLink(link, from: host, item: barItem, view: source)
-            },
-        ]
+    /// Share's sheet for `subject`, over `host`.
+    static func open(_ subject: ShareSubject, session: Session, from host: UIViewController) {
+        guard let link = link(subject, session: session) else { return }
+        ShareSending.share(title: subject.title, link: link, session: session, from: host)
+    }
+
+    /// Share… in a menu, opening Share's sheet; none where `subject` has no link.
+    static func menuItems(_ subject: ShareSubject, session: Session, from host: UIViewController) -> [MenuItem] {
+        guard link(subject, session: session) != nil else { return [] }
+        return [MenuItem(title: Strings.Shares.share, icon: "share-outline") { [weak host, weak session] in
+            guard let host, let session else { return }
+            open(subject, session: session, from: host)
+        }]
     }
 
     /// The same, as UIKit menu actions.
-    static func actions(_ subject: ShareSubject, session: Session, from host: UIViewController, source: UIView? = nil,
-                        item barItem: UIBarButtonItem? = nil) -> [UIAction] {
-        menuItems(subject, session: session, from: host, source: source, item: barItem).map(action)
+    static func actions(_ subject: ShareSubject, session: Session, from host: UIViewController) -> [UIAction] {
+        menuItems(subject, session: session, from: host).map(action)
     }
 
     private static func action(_ menuItem: MenuItem) -> UIAction {
         UIAction(title: menuItem.title, image: Glyphs.image(menuItem.icon, size: 20)) { _ in menuItem.run() }
     }
 
-    /// A screen's Share button: its menu is the sheet; nil where nothing is offered.
+    /// A screen's Share button, opening Share's sheet; nil where there is no link.
     static func barItem(_ subject: ShareSubject, session: Session, from host: UIViewController, identifier: String) -> UIBarButtonItem? {
-        let item = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: nil)
-        let made = Self.actions(subject, session: session, from: host, item: item)
-        guard !made.isEmpty else { return nil }
-        item.menu = UIMenu(children: made)
-        item.accessibilityLabel = Strings.Shares.title
-        item.accessibilityIdentifier = identifier
-        return item
+        guard link(subject, session: session) != nil else { return nil }
+        return barItem(identifier: identifier, session: session, from: host) { subject }
     }
 
     /// The same, for a screen whose subject changes while it is up (a
-    /// renamed task): what it shares is asked when the menu opens.
+    /// renamed task): what it shares is asked when it is tapped.
     static func barItem(identifier: String, session: Session, from host: UIViewController, subject: @escaping @MainActor () -> ShareSubject?) -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), menu: nil)
-        item.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak host, weak item, weak session] done in
-            guard let host, let session, let subject = subject() else { return done([]) }
-            done(actions(subject, session: session, from: host, item: item))
-        }])
+        let item = UIBarButtonItem(image: .icon(.ionicons("share-outline"), size: 22), primaryAction: UIAction { [weak host, weak session] _ in
+            guard let host, let session, let subject = subject() else { return }
+            open(subject, session: session, from: host)
+        })
         item.accessibilityLabel = Strings.Shares.title
         item.accessibilityIdentifier = identifier
         return item
     }
 
-    /// A held row's or message's Share: one item whose submenu is the
-    /// Share menu; nil where there is no link. `share` stands in for
-    /// Share… (a photo's or file's, which shares the file itself).
-    static func holdItem(_ subject: ShareSubject, session: Session, from host: UIViewController, share: MenuItem? = nil) -> MenuItem? {
-        var items = menuItems(subject, session: session, from: host)
-        guard !items.isEmpty else { return nil }
-        if let share { items[items.count - 1] = share }
-        return MenuItem(title: Strings.Shares.title, icon: "share-outline", children: items)
-    }
-
-    /// A held photo's or file's Share in its action sheet: the Share
-    /// menu as a sheet of its own, Share… sharing the file itself.
-    static func sheetAction(_ item: MenuItem, shareFile: @escaping @MainActor () -> Void, from host: UIViewController, source: UIView, rect: CGRect) -> UIAlertAction {
-        UIAlertAction(title: item.title, style: .default) { [weak host, weak source] _ in
-            guard let host, let source else { return }
-            let menu = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-            for (index, child) in item.children.enumerated() {
-                let last = index == item.children.count - 1
-                menu.addAction(UIAlertAction(title: child.title, style: .default) { _ in last ? shareFile() : child.run() })
-            }
-            menu.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
-            menu.popoverPresentationController?.sourceView = source
-            menu.popoverPresentationController?.sourceRect = rect
-            (host.presentedViewController ?? host).present(menu, animated: true)
-        }
+    /// A held row's or message's Share…; nil where there is no link.
+    static func holdItem(_ subject: ShareSubject, session: Session, from host: UIViewController) -> MenuItem? {
+        menuItems(subject, session: session, from: host).first
     }
 
     // MARK: A Space's or an automaton's
 
-    /// A Space's or an automaton's Share menu, then People with Access… where the person may
+    /// A Space's or an automaton's Share…, then People with Access… where the person may
     /// let people in (`POST /v0/shares`, its own page, as before).
-    static func menuItems(_ item: Shares.Item, title: String, canShare: Bool?, preview: Bool = false, agentId: String? = nil, session: Session, from host: UIViewController,
-                          source: UIView? = nil) -> [MenuItem] {
+    static func menuItems(_ item: Shares.Item, title: String, canShare: Bool?, preview: Bool = false, agentId: String? = nil, session: Session, from host: UIViewController) -> [MenuItem] {
         let subject = ShareSubject(nil, title: title, link: link(item, preview: preview, agentId: agentId, session: session))
-        var items = menuItems(subject, session: session, from: host, source: source)
+        var items = menuItems(subject, session: session, from: host)
         if offered(session, canShare: canShare) {
             items.append(MenuItem(title: Strings.Shares.access, icon: "person-add-outline") { [weak host, weak session] in
                 guard let host, let session else { return }
@@ -352,9 +317,8 @@ enum ShareActions {
     }
 
     /// The same, as UIKit menu actions.
-    static func actions(_ item: Shares.Item, title: String, canShare: Bool?, preview: Bool = false, agentId: String? = nil, session: Session, from host: UIViewController,
-                        source: UIView? = nil) -> [UIAction] {
-        menuItems(item, title: title, canShare: canShare, preview: preview, agentId: agentId, session: session, from: host, source: source).map(action)
+    static func actions(_ item: Shares.Item, title: String, canShare: Bool?, preview: Bool = false, agentId: String? = nil, session: Session, from host: UIViewController) -> [UIAction] {
+        menuItems(item, title: title, canShare: canShare, preview: preview, agentId: agentId, session: session, from: host).map(action)
     }
 }
 #endif

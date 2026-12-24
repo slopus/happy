@@ -432,7 +432,8 @@ class AgentHomeLayoutTest {
             }
         }
         rule.waitForIdle()
-        assertEquals(listOf("/v0/bots/b1/avatar"), read)
+        // At the rendition its mark is drawn at (`?size=`), as every entity's picture.
+        assertEquals(listOf("/v0/bots/b1/avatar?size=128"), read)
         // Artifacts and the two bots.
         rule.onAllNodesWithTag(AgentHomeTags.ROW_MARK, useUnmergedTree = true).assertCountEquals(3)
     }
@@ -730,14 +731,12 @@ class AgentHomeLayoutTest {
 
         rule.node(AgentSearchTags.FIELD).performTextReplacement("privacy")
         rule.node(AgentSearchTags.result("entry-${SettingsTags.PRIVACY}")).performClick()
-        rule.node(AgentSearchTags.FIELD).performTextReplacement("change agent name")
-        rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.ASK_NAME}")).performClick()
         rule.waitForIdle()
-        assertEquals(
-            listOf(SettingsTags.PRIVACY to AgentSettingsPlace.Settings, AgentSettingsTags.ASK_NAME to AgentSettingsPlace.Ask),
-            settingsRows.drop(1).map { it.id to it.place },
-        )
-        assertEquals("Change your name to ", settingsRows.last().ask)
+        assertEquals(listOf(SettingsTags.PRIVACY to AgentSettingsPlace.Settings), settingsRows.drop(1).map { it.id to it.place })
+        // The name is changed in the server's Edit alone: search offers no ask for it.
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("change agent name")
+        rule.waitForIdle()
+        rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.ASK_NAME}")).assertDoesNotExist()
         assertEquals(0, settings)
     }
 

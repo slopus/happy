@@ -38,8 +38,35 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * Forward on a message of the channel puts that one there, as if this chat were picked for it.
  * `--ez offered false`: the server's stickers turned off, what was sent still drawn.
  * `--el switched 6000`: the server's owners turn them all off that many ms in, on again after as long, and so on.
+ * `--ez frames true`: logs under `ComposerFrames` where the composer's foot stands over the navigation bar, in
+ * pixels, on each frame it moves, with the frame's time in ms and how far it went, and what the window's own keyboard and the panel do; still frames are only counted.
  */
 class StickerFixturesActivity : ComponentActivity() {
+    private fun logFrames() {
+        var lift: com.slopus.happy.ui.conversation.KeyboardLift? = null
+        com.slopus.happy.ui.conversation.KeyboardProbe.seen = { lift = it }
+        var last = 0
+        var still = 0
+        val frame = object : android.view.Choreographer.FrameCallback {
+            override fun doFrame(nanos: Long) {
+                if (isDestroyed) return
+                android.view.Choreographer.getInstance().postFrameCallback(this)
+                val now = lift?.now ?: return
+                if (now == last) {
+                    still++
+                    return
+                }
+                android.util.Log.i("ComposerFrames", "${nanos / 1_000_000} at $now moved ${now - last} after $still still, keyboard ${lift?.typing} to ${lift?.typingTo}, panel ${lift?.panel}")
+                last = now
+                still = 0
+            }
+        }
+        android.view.Choreographer.getInstance().postFrameCallback(frame)
+        lifecycle.addObserver(androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) com.slopus.happy.ui.conversation.KeyboardProbe.seen = null
+        })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -52,6 +79,7 @@ class StickerFixturesActivity : ComponentActivity() {
             scope = lifecycleScope, agentId = "a1", knownTitle = "Release day",
         )
         conversation.start()
+        if (intent.getBooleanExtra("frames", false)) logFrames()
         setContent {
             HappyTheme {
                 ProvideWindowLayout {

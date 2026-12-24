@@ -64,7 +64,7 @@ extension ChatPlanner {
         }
         let lead = ChannelLead(item, people: people, filled: false, in: environment)
         let ink = Palette.deliveryOnMedia
-        let time = MessageTime.text(item.time, ink: ink, in: environment)
+        let time = MessageTime.of(item, ink: ink, in: environment)
         let status: MessageStatusLayout? = own ? MessageTime.status(time, in: environment)
             : time.map { MessageStatusLayout(time: MessageTime.status($0, in: environment).time.size, marks: false) }
         let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
@@ -111,7 +111,7 @@ extension ChatPlanner {
             }
         }
         hits.append(ChatHit(frame: layout.frame, action: .copyMenu(""), hold: true))
-        let spoken = [author] + (lead?.labels ?? []) + stickers.map(\.art.label) + [failed ? Strings.sendFailed : "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]
+        let spoken = [author, item.withAI ? Strings.WithAI.mark : ""] + (lead?.labels ?? []) + stickers.map(\.art.label) + [failed ? Strings.sendFailed : "", own ? item.receipt.map(Strings.Receipts.label) ?? "" : ""]
         // It fades and slides in: a copy of it in flight would play it twice.
         let flight = own ? ChatRowFlight(bubble: ChatBox(frame: layout.frame), text: nil, status: layout.delivery, media: true) : nil
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.filter { !$0.isEmpty }.joined(separator: ", "), flight: flight,

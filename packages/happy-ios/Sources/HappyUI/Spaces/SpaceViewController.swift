@@ -156,7 +156,7 @@ final class SpaceViewController: UIViewController {
     /// Share… where the person may share this Space, and its link.
     private func actionItems() -> [UIMenuElement] {
         guard let edition, !isBeingDismissed else { return [] }
-        return ShareActions.actions(.space(id), title: edition.version.title, canShare: edition.space.canShare, preview: preview, session: session, from: self, source: actions)
+        return ShareActions.actions(.space(id), title: edition.version.title, canShare: edition.space.canShare, preview: preview, session: session, from: self)
     }
 
     /// The actions button shows once there is something in it.

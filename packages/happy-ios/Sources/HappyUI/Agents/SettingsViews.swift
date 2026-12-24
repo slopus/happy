@@ -727,7 +727,7 @@ enum ProfilePictures {
 
     static func key(_ account: AccountSummary, context: AppContext) -> String {
         let direct = context.account.agentConnections.accounts.first { $0.id == account.id }
-        return direct.map { "\($0.avatarETag ?? ""):\($0.avatar?.count ?? 0):\($0.thumbhash ?? "")" } ?? account.avatarURL?.absoluteString ?? account.avatarThumbhash ?? ""
+        return direct.map { "\($0.avatarETag ?? ""):\($0.avatar?.count ?? 0):\($0.thumbhash ?? ""):\($0.face?.color ?? ""):\($0.face?.emoji ?? "")" } ?? account.avatarURL?.absoluteString ?? account.avatarThumbhash ?? ""
     }
 
     /// What shows until `load` answers: the thumbhash, decoded now, so the
@@ -740,8 +740,10 @@ enum ProfilePictures {
     /// What can show at once: the thumbhash, or, for an account with no
     /// picture of its own, its placeholder if that is decoded already.
     static func immediate(_ account: AccountSummary, context: AppContext) -> UIImage? {
-        if let thumbhash = placeholder(account, context: context) { return thumbhash }
         let direct = context.account.agentConnections.accounts.first { $0.id == account.id }
+        // An emoji is drawn at once; an icon's or art's tile waits for its picture.
+        if let face = direct?.face, face.emoji != nil { return faced(face, bytes: nil) }
+        if let thumbhash = placeholder(account, context: context) { return thumbhash }
         guard direct.map({ $0.avatar == nil }) ?? (account.avatarURL == nil) else { return nil }
         return AvatarPlaceholderImages.cached(seed: placeholderSeed(account, context: context), side: placeholderSide)
     }
@@ -751,7 +753,7 @@ enum ProfilePictures {
     /// a real picture is never covered.
     static func liveSeed(_ account: AccountSummary, context: AppContext) -> String? {
         let direct = context.account.agentConnections.accounts.first { $0.id == account.id }
-        let hasPicture = direct.map { $0.avatar != nil || $0.thumbhash != nil } ?? (account.avatarURL != nil || account.avatarThumbhash != nil)
+        let hasPicture = direct.map { $0.avatar != nil || $0.thumbhash != nil || $0.face != nil } ?? (account.avatarURL != nil || account.avatarThumbhash != nil)
         return hasPicture ? nil : placeholderSeed(account, context: context)
     }
 
@@ -765,6 +767,7 @@ enum ProfilePictures {
     private static func picture(_ account: AccountSummary, context: AppContext) async -> UIImage? {
         let direct = context.account.agentConnections.accounts.first { $0.id == account.id }
         let bytes = direct?.avatar
+        if let face = direct?.face, face.emoji != nil || bytes != nil { return faced(face, bytes: bytes) }
         var image = await Task.detached { () -> UIImage? in
             bytes.flatMap { AccountPictureImages.decode($0)?.picture as? UIImage }
         }.value
@@ -772,6 +775,31 @@ enum ProfilePictures {
             image = await context.account.pictures(for: account.id)?.image(url)
         }
         return image ?? placeholder(account, context: context)
+    }
+
+    /// The server's icon, art or emoji as a picture: its face over its
+    /// tile, in the appearance now, as a row draws one.
+    static func faced(_ face: EntityFace, bytes: Data?) -> UIImage? {
+        let scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
+        let glyph = face.emoji.flatMap { EmojiFace.image($0, points: placeholderSide, scale: scale) } ?? bytes.flatMap { UIImage(data: $0) }
+        guard let glyph else { return nil }
+        return faced(face, glyph: glyph, side: placeholderSide)
+    }
+
+    /// `glyph` (nil: the tile alone) over the face's tile, `side` points square.
+    static func faced(_ face: EntityFace, glyph: UIImage?, side: CGFloat) -> UIImage? {
+        let scale = UITraitCollection.current.displayScale > 0 ? UITraitCollection.current.displayScale : 3
+        let traits = UITraitCollection.current
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+            UIColor(Palette.groupedCard).resolvedColor(with: traits).setFill()
+            UIRectFill(bounds)
+            UIColor(MarkTint.tile(face)).resolvedColor(with: traits).setFill()
+            UIRectFill(bounds)
+            glyph?.draw(in: EntityIconMark.icon(in: bounds))
+        }
     }
 }
 #endif

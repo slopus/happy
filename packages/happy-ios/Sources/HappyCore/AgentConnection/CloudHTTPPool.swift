@@ -46,17 +46,20 @@ final class CloudHTTPPool: NSObject, URLSessionDataDelegate, @unchecked Sendable
     }
 
     /// Leave file transfers (including image progress and ranged reads)
-    /// alone. Only pool writes to the message route with a stable message
-    /// ID. Never retry a failed write here or fall back after starting it.
+    /// alone. Only pool writes that may be repeated: to the message route,
+    /// with a stable message ID, and what a client tool answers, which an
+    /// agent waits for and a connection of its own would hold up. Never
+    /// retry a failed write here or fall back after starting it.
     static func eligible(method: String, path: String, category: RequestCategory, body: Data?, progress: Bool) -> Bool {
         guard category == .query, !progress, path.hasPrefix("/v0/") else { return false }
         let route = path.prefix { $0 != "?" }
         guard !route.split(separator: "/").contains("proxy"), route != "/v0/events/stream" else { return false }
         if method == "GET" { return body == nil }
-        return HTTPTransportTiming.Route(method: method, path: path) == .send && body != nil
+        guard body != nil else { return false }
+        return HTTPTransportTiming.Route(method: method, path: path) == .send || (method == "POST" && route.hasPrefix("/v0/client-tools/calls/"))
     }
 
-    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "x-happy-image-refs"]
+    private static let allowedHeaders: Set<String> = ["content-type", "if-match", "if-none-match", "last-event-id", "x-happy-image-refs", "x-happy-client-id"]
 
     func makeRequest(method: String, path: String, credential: String, body: Data?, headers: [String: String], stream: Bool) throws -> URLRequest {
         // Concatenate only origin-form targets. Never let relative URL
