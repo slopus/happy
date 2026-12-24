@@ -75,12 +75,6 @@ final class RowView: UIView {
         get { actions?() ?? super.accessibilityCustomActions }
         set { super.accessibilityCustomActions = newValue }
     }
-    private var field: RenameField?
-    private var finish: ((String?) -> Void)?
-    /// A title just saved, shown until the row says the same.
-    private var held: (label: String, until: Task<Void, Never>)?
-    /// The row as the sidebar last gave it.
-    private var latest: Row?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -107,11 +101,6 @@ final class RowView: UIView {
 
     /// Shows `row`; a row equal to the one shown changes nothing.
     func configure(_ row: Row) {
-        latest = row
-        var row = row
-        if let held {
-            if row.label == held.label { held.until.cancel(); self.held = nil } else { row.label = held.label }
-        }
         guard row != self.row else { return }
         let previous = self.row
         self.row = row
@@ -152,11 +141,11 @@ final class RowView: UIView {
         picture.tintColor = nil
         picture.contentMode = .scaleAspectFit
         picture.layer.cornerRadius = 0
-        tileTint = grouped ? row.flatMap(Self.tint) : nil
+        tileTint = grouped || mark.isIcon ? row.flatMap(Self.tint) : nil
         tile.isHidden = tileTint == nil
         if let tileTint {
             tile.backgroundColor = UIColor(tileTint.fill)
-            tile.layer.cornerRadius = GroupedSidebarMetrics.tileRadius
+            tile.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             tile.layer.cornerCurve = .continuous
         }
         switch mark {
@@ -191,6 +180,10 @@ final class RowView: UIView {
             picture.layer.cornerRadius = grouped ? GroupedSidebarMetrics.tileRadius : Metrics.pictureRadius
             picture.layer.cornerCurve = .continuous
             placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
+        case .icon(let path, let face):
+            // On its tinted tile (`layoutSubviews`).
+            picture.isHidden = false
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false
@@ -319,7 +312,7 @@ final class RowView: UIView {
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: Metrics.cornerRadius).cgPath
         let mark = frames.mark.map(local) ?? .zero
         seedling.frame = mark
-        picture.frame = mark
+        picture.frame = row?.mark.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         tile.frame = mark
         signal.frame = frames.corner.map(local) ?? .zero
         // The title's box is where its fade ends: when a status, counts or
@@ -328,7 +321,6 @@ final class RowView: UIView {
         UIView.performWithoutAnimation {
             label.frame = local(frames.label)
             label.layoutIfNeeded()
-            field?.frame = label.frame
         }
         lineChanges.frame = frames.lineChanges.map(local) ?? .zero
         trailing.frame = frames.trailing.map(local) ?? .zero
@@ -397,125 +389,6 @@ final class RowView: UIView {
         insertSubview(hatch, aboveSubview: picture)
         HatchHaptics.shared.play(size: mark.width)
         hatch.play(seed: seed, image: image) { [weak self] in self?.picture.alpha = 1 }
-    }
-
-    // MARK: Rename in place
-
-    /// The title becomes a field in its own frame and font, `text` selected
-    /// and the keyboard up. `done` gets what was kept, or nil when Escape
-    /// put the old one back. False, and nothing changed, when the field
-    /// couldn't take the keyboard.
-    @discardableResult
-    func beginEditing(_ text: String, done: @escaping (String?) -> Void) -> Bool {
-        guard field == nil, let row else { return false }
-        let field = RenameField()
-        let section = row.kind == .section
-        if section, grouped {
-            field.font = Self.groupedHeadingFont
-            field.defaultTextAttributes[.kern] = GroupedSidebarMetrics.headingSize * Self.groupedHeadingTracking
-        } else {
-            field.font = section ? Fonts.mono(bold: true, size: Metrics.sectionLabelSize) : Fonts.ui(.medium, size: Metrics.labelSize)
-            if section { field.defaultTextAttributes[.kern] = Metrics.sectionLabelSize * Metrics.sectionTracking }
-        }
-        field.textColor = UIColor(Palette.rowTextActive)
-        field.tintColor = UIColor(Palette.rowTextActive)
-        field.text = text
-        field.returnKeyType = .done
-        field.autocapitalizationType = .sentences
-        field.accessibilityIdentifier = "rename"
-        field.frame = label.frame
-        field.onFinish = { [weak self] kept in self?.finishEditing(kept) }
-        addSubview(field)
-        self.field = field
-        finish = done
-        label.isHidden = true
-        guard field.becomeFirstResponder() else {
-            finish = nil
-            finishEditing(nil)
-            return false
-        }
-        field.selectAll(nil)
-        return true
-    }
-
-    /// Keeps what the field holds: by letting go of the keyboard, or at once
-    /// when it no longer has it.
-    func commitEditing() {
-        guard let field else { return }
-        if field.isFirstResponder { field.resignFirstResponder() } else { finishEditing(field.text) }
-    }
-
-    private func finishEditing(_ kept: String?) {
-        guard let field else { return }
-        self.field = nil
-        field.onFinish = nil
-        field.removeFromSuperview()
-        label.isHidden = false
-        let finish = finish
-        self.finish = nil
-        finish?(kept)
-    }
-
-    /// Shows `title` now and keeps it until the row says the same (or a
-    /// moment passes), so a saved name never flickers back.
-    func holdLabel(_ title: String) {
-        held?.until.cancel()
-        let until = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self else { return }
-            held = nil
-            if let latest { show(latest) }
-        }
-        held = (title, until)
-        if var shown = latest {
-            shown.label = title
-            show(shown)
-        }
-    }
-
-    /// A row that differs only in its title.
-    private func show(_ shown: Row) {
-        row = shown
-        applyText(shown)
-        accessibilityLabel = shown.label
-        accessibilityIdentifier = "row:\(shown.kind):\(shown.label)"
-    }
-}
-
-/// The field a title turns into: Return and losing focus keep it, Escape
-/// puts the old one back.
-final class RenameField: UITextField, UITextFieldDelegate {
-    var onFinish: ((String?) -> Void)?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        delegate = self
-        borderStyle = .none
-        backgroundColor = .clear
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-    override var keyCommands: [UIKeyCommand]? {
-        [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(cancel))]
-    }
-
-    @objc private func cancel() {
-        let finish = onFinish
-        onFinish = nil
-        resignFirstResponder()
-        finish?(nil)
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        resignFirstResponder()
-        return false
-    }
-
-    func textFieldDidEndEditing(_ textField: UITextField) {
-        let finish = onFinish
-        onFinish = nil
-        finish?(text ?? "")
     }
 }
 

@@ -14,10 +14,13 @@ public enum ViewersState: Equatable, Sendable {
 /// Who else looks at what this phone shows, over one account's event
 /// stream. Screens say what they show by watching a target (`view`);
 /// the store tells the server everything shown at once, again every 15
-/// seconds, and nothing while the app is in the background. `SyncEngine`
-/// says when the stream opens, closes, and brings a `viewers.updated`.
+/// seconds, and nothing while the app is in the background. On a server
+/// that takes it, each word also says whether the person is in the app
+/// (`ViewerActivity`), on every screen, one that looks at nothing
+/// included: that is what makes them online. `SyncEngine` says when the
+/// stream opens, closes, and brings a `viewers.updated`.
 public actor ViewersStore {
-    public typealias Put = @Sendable (_ streamId: String, _ targets: [ViewerTarget]) async throws -> [(target: ViewerTarget, viewers: [Viewer])]
+    public typealias Put = @Sendable (_ streamId: String, _ targets: [ViewerTarget], _ activity: ViewerActivity?) async throws -> [(target: ViewerTarget, viewers: [Viewer])]
 
     public static let mostTargets = 8
 
@@ -25,6 +28,14 @@ public actor ViewersStore {
         let id: UUID
         let target: ViewerTarget
         let continuation: AsyncStream<ViewersState>.Continuation
+    }
+
+    /// One PUT's word. Nothing looked at and nobody in the app is what a
+    /// server holds of a stream that said nothing.
+    private struct Said: Equatable {
+        var targets: [ViewerTarget] = []
+        var activity: ViewerActivity?
+        var isNothing: Bool { targets.isEmpty && activity?.active != true }
     }
 
     private let put: Put
@@ -35,12 +46,16 @@ public actor ViewersStore {
     /// know): nothing is asked again until the next stream says hello.
     private var refused = false
     private var foreground = true
+    /// What this device is, once the app says; nil in a process that is nobody's app.
+    private var device: UserEnvironment.DeviceKind?
+    /// The server takes `active` and `deviceKind` (`viewersPresence`).
+    private var takesActivity = false
     /// Oldest first; a target shown twice is said once.
     private var viewings: [Viewing] = []
     private var lists: [ViewerTarget: (viewers: [Viewer], live: Bool)] = [:]
     /// What the server holds for this stream; nil while unknown: a PUT
     /// went out and no answer came back, so it may have been applied.
-    private var said: [ViewerTarget]? = []
+    private var said: Said? = Said()
     private var lastSaid: ContinuousClock.Instant?
     /// After a failed PUT: the next try comes sooner than a heartbeat,
     /// doubling up to it.
@@ -105,13 +120,30 @@ public actor ViewersStore {
         return Array(newestFirst.prefix(Self.mostTargets).reversed())
     }
 
+    private var activity: ViewerActivity? {
+        guard takesActivity, let device else { return nil }
+        return ViewerActivity(active: foreground, device: device)
+    }
+
+    public func setDevice(_ kind: UserEnvironment.DeviceKind?) {
+        guard device != kind else { return }
+        device = kind
+        wake()
+    }
+
+    public func setTakesActivity(_ takes: Bool) {
+        guard takesActivity != takes else { return }
+        takesActivity = takes
+        wake()
+    }
+
     // MARK: The event stream
 
     /// The `hello` frame.
     public func opened(_ hello: JSONValue) {
         guard let id = hello["streamId"]?.stringValue, id != streamId else { return }
         streamId = id
-        said = []
+        said = Said()
         lastSaid = nil
         failures = 0
         // A PUT still out on the old stream answers for nothing now: its
@@ -129,7 +161,7 @@ public actor ViewersStore {
     /// The stream ended; the server ended what it looked at with it.
     public func closed() {
         streamId = nil
-        said = []
+        said = Said()
         lastSaid = nil
         retire()
         settleAll()
@@ -186,8 +218,9 @@ public actor ViewersStore {
     }
 
     /// Says what is looked at whenever that changes, and again every
-    /// heartbeat while anything is; stops once nothing is and the server
-    /// surely holds nothing. A PUT whose answer was lost may have been
+    /// heartbeat while anything is, or while the person is in the app on a
+    /// server told so; stops once neither is and the server surely holds
+    /// nothing. A PUT whose answer was lost may have been
     /// applied, so it counts as said until one is heard: leaving or going
     /// away after it still says `[]`. One PUT at a time, so the server
     /// applies them in order, and none is cancelled while its stream
@@ -207,15 +240,15 @@ public actor ViewersStore {
                 changed = false
             }
             guard let stream = streamId, !refused else { break }
-            let targets = wanted
-            if targets.isEmpty && said == [] { break }
+            let word = Said(targets: wanted, activity: activity)
+            if word.isNothing && said?.isNothing == true { break }
             var wait = heartbeat
-            if targets != said || lastSaid.map({ ContinuousClock.now - $0 >= heartbeat }) != false {
+            if word != said || lastSaid.map({ ContinuousClock.now - $0 >= heartbeat }) != false {
                 said = nil
                 do {
-                    let answer = try await put(stream, targets)
+                    let answer = try await put(stream, word.targets, word.activity)
                     guard pumpID == id, streamId == stream else { return }
-                    said = targets
+                    said = word
                     lastSaid = .now
                     failures = 0
                     let shown = Set(wanted)
@@ -227,7 +260,7 @@ public actor ViewersStore {
                 } catch let error as AgentClientError where error.status == 404 {
                     guard pumpID == id, streamId == stream else { return }
                     refused = true
-                    said = []
+                    said = Said()
                     publishAll()
                     break
                 } catch {
@@ -237,7 +270,7 @@ public actor ViewersStore {
                     failures += 1
                 }
                 if changed { continue }
-                if targets.isEmpty && said == [] { break }
+                if word.isNothing && said?.isNothing == true { break }
             } else if let lastSaid {
                 // Nothing new to say: the heartbeat keeps its time.
                 wait = heartbeat - (ContinuousClock.now - lastSaid)

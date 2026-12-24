@@ -109,7 +109,7 @@ public struct ChatPicker: Codable, Equatable, Sendable {
             for automaton in home.automataListed ?? [] where automaton.archivedAt == nil {
                 guard let agentId = automaton.agentId else { continue }
                 let name = automaton.name.isEmpty ? automaton.username ?? "" : automaton.name
-                let mark: Row.Mark = automaton.avatarPath.map { .image(path: $0, thumbhash: automaton.avatar.flatMap { $0.isEmpty ? nil : $0 }) } ?? .placeholder(seed: automaton.id)
+                let mark = automaton.mark
                 hold(Chat(destination: .agent(agentId), kind: .automaton, title: name, mark: mark, time: automaton.status?.updatedAt), at: automaton.status?.updatedAt)
             }
         }
@@ -229,12 +229,11 @@ public struct ChatPicker: Codable, Equatable, Sendable {
         public var chats: [Chat]
     }
 
-    /// The sections shown for `query`, empty ones left out. `excluding` is
-    /// left out of the list, and still found.
-    public func sections(query: String = "", excluding: Destination? = nil) -> [Section] {
+    /// The sections shown for `query`, empty ones left out.
+    public func sections(query: String = "") -> [Section] {
         let sections: [Section]
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            sections = [Section(title: .pinned, chats: pinned.filter { $0.id != excluding }), Section(title: .recent, chats: recent.filter { $0.id != excluding })]
+            sections = [Section(title: .pinned, chats: pinned), Section(title: .recent, chats: recent)]
         } else {
             sections = [Section(title: nil, chats: Search.ranked(pinned + recent + others, query: query, limit: .max, title: \.title)),
                         Section(title: .people, chats: Search.ranked(people, query: query, limit: .max, title: \.title))]

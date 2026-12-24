@@ -9,6 +9,8 @@ enum LineIcon {
     case zap
     case monitor
     case expand
+    /// Two rows of round keys and a space bar.
+    case keyboard
 
     /// The outline on the 24 grid.
     var path: UIBezierPath {
@@ -33,6 +35,22 @@ enum LineIcon {
             line([(19, 5), (13.75, 10.25)])
             line([(9.5, 19), (5, 19), (5, 14.5)])
             line([(5, 19), (10.25, 13.75)])
+        case .keyboard:
+            // Circular corners: `UIBezierPath`'s own start further along the
+            // sides, and make a shape this small bulge.
+            path.append(UIBezierPath(cgPath: CGPath(roundedRect: CGRect(x: 2.25, y: 5, width: 19.5, height: 14), cornerWidth: 4, cornerHeight: 4, transform: nil)))
+            line([(9, 15.1), (15, 15.1)])
+        }
+        return path
+    }
+
+    /// What is filled, not stroked, on the 24 grid: the keyboard's keys.
+    var dots: UIBezierPath? {
+        guard self == .keyboard else { return nil }
+        let path = UIBezierPath()
+        let side: CGFloat = 1.9
+        for (y, keys) in [(9.1, [6.5, 10.17, 13.83, 17.5]), (12.1, [8.33, 12, 15.67])] as [(CGFloat, [CGFloat])] {
+            for x in keys { path.append(UIBezierPath(ovalIn: CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side))) }
         }
         return path
     }
@@ -55,6 +73,7 @@ final class LineIconView: UIView {
     }
 
     private let shape = CAShapeLayer()
+    private let dots = CAShapeLayer()
 
     init(_ icon: LineIcon, tint: ColorToken) {
         self.icon = icon
@@ -65,6 +84,7 @@ final class LineIconView: UIView {
         shape.lineCap = .round
         shape.lineJoin = .round
         layer.addSublayer(shape)
+        layer.addSublayer(dots)
         applyColor()
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in self.applyColor() }
     }
@@ -79,10 +99,16 @@ final class LineIconView: UIView {
         shape.frame = bounds
         shape.path = path.cgPath
         shape.lineWidth = weight * scale
+        let filled = icon.dots
+        filled?.apply(CGAffineTransform(scaleX: scale, y: scale))
+        dots.frame = bounds
+        dots.path = filled?.cgPath
     }
 
     private func applyColor() {
-        shape.strokeColor = UIColor(tint).resolvedColor(with: traitCollection).cgColor
+        let color = UIColor(tint).resolvedColor(with: traitCollection).cgColor
+        shape.strokeColor = color
+        dots.fillColor = color
     }
 }
 #endif

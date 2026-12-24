@@ -29,6 +29,9 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private let id: String
     var connectionID: String { id }
     private let v2: HomeViewController
+    #if DEBUG || HAPPY_FIXTURES
+    var home: HomeViewController { v2 }
+    #endif
     private(set) lazy var search = BarSearch(host: self, placeholder: Strings.search, fieldIdentifier: "search-field")
     /// Search and the bar at the foot, as the iPad's sidebar has them.
     private(set) lazy var sidebarSearch = SidebarSearchField(placeholder: Strings.search)
@@ -44,7 +47,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         let item = HeaderBar.composeItem { [weak self] in self?.compose() }
         item.sharesBackground = false
         item.style = .prominent
-        item.tintColor = UIColor(Palette.roundButtonFill)
+        item.tintColor = UIColor(Palette.composeFill)
         return item
     }()
     /// Compose beside a vertical bar: home's own button at the foot of the
@@ -58,8 +61,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         let button = UIButton(configuration: .prominentGlass())
         button.configuration?.image = .newWorkIcon()
         button.configuration?.cornerStyle = .capsule
-        button.configuration?.baseForegroundColor = UIColor(Palette.roundButtonText)
-        button.tintColor = UIColor(Palette.roundButtonFill)
+        button.configuration?.baseForegroundColor = UIColor(Palette.composeInk)
+        button.tintColor = UIColor(Palette.composeFill)
         button.accessibilityLabel = Strings.newWork
         button.accessibilityIdentifier = "compose"
         button.addAction(UIAction { [weak self] _ in self?.compose() }, for: .primaryActionTriggered)

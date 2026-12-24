@@ -25,6 +25,7 @@
         <activity
             android:name=".ui.stickers.StickerFixturesActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize" />
         <!-- The Handbook, Memory and Files pages over a team in memory (ui/knowledge/KnowledgeFixturesActivity). -->
         <activity
@@ -76,6 +77,13 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity="com.slopus.happy.automata.fixtures"
+            android:windowSoftInputMode="adjustResize" />
+        <!-- The whole app over a live plain-HTTP test server on the computer, token in the intent (ui/live/LiveAppActivity). -->
+        <activity
+            android:name=".ui.live.LiveAppActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.slopus.happy.live"
             android:windowSoftInputMode="adjustResize" />
         <!-- The plugin pages over an in-memory Happy Cloud server (ui/plugins/PluginsFixturesActivity). -->
         <activity

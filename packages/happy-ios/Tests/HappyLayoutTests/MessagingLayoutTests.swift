@@ -249,11 +249,11 @@ final class MessagingLayoutTests: XCTestCase {
     /// A person's name has one of seven colours, each with a light and a dark shade.
     func testAPersonsNameHasSevenColours() {
         XCTAssertEqual(Palette.personNames.count, 7)
-        XCTAssertEqual(Palette.personNames.first, ColorToken("#B93A32", "#FF8A80"))
-        XCTAssertEqual(Palette.personNames.last, ColorToken("#B03C78", "#FF8FCB"))
-        XCTAssertEqual(Palette.ownBubble, ColorToken("#006ee6"))
-        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e", role: .surface))
-        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818", role: .grouppedBackground))
+        XCTAssertEqual(Palette.personNames.first, ColorToken("#B93A32", "#FF8A80", over: .incomingBubble))
+        XCTAssertEqual(Palette.personNames.last, ColorToken("#B03C78", "#FF8FCB", over: .incomingBubble))
+        XCTAssertEqual(Palette.ownBubble, ColorToken("#006ee6", role: .userMessageBackground))
+        XCTAssertEqual(Palette.otherBubble, ColorToken("#ffffff", "#2c2c2e", role: .incomingMessageBackground))
+        XCTAssertEqual(Palette.channelGround, ColorToken("#eef0f3", "#181818", role: .channelBackground))
         XCTAssertEqual(Palette.channelDoodle, ColorToken("#dce0e8", "#272727"))
         XCTAssertEqual(Palette.channelTile, 320)
         XCTAssertEqual(Palette.personName(hue: 0), Palette.personNames[0])

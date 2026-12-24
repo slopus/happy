@@ -34,9 +34,9 @@ import kotlinx.coroutines.delay
 
 /** Whose an automaton's chat is: its replies are signed with this name and face ([AutomatonSignature]). */
 @Immutable
-data class AutomatonSign(val name: String, val picture: String?, val thumbhash: String?, val seed: String) {
+data class AutomatonSign(val name: String, val picture: String?, val thumbhash: String?, val seed: String, val icon: com.slopus.happy.agent.EntityIcon? = null) {
     companion object {
-        fun of(automaton: AutomatonInfo) = AutomatonSign(automaton.name, automaton.picturePath, automaton.thumbhash, automaton.id)
+        fun of(automaton: AutomatonInfo) = AutomatonSign(automaton.name, automaton.picturePath, automaton.thumbhash, automaton.id, automaton.icon)
     }
 }
 
@@ -55,11 +55,13 @@ object AutomatonChatTags {
     const val SIGNATURE_FACE = "automaton.signature.face"
 }
 
-/** An automaton's picture, or the placeholder its ID picks, at [size]. */
+/** An automaton's icon, art or emoji on its tile, its picture, or the placeholder its ID picks, at [size]. */
 @Composable
 fun AutomatonFace(sign: AutomatonSign, size: Dp, radius: Dp = size * 0.3f) {
     val picture = sign.picture
-    if (picture != null) AgentPicture(picture, sign.thumbhash, size, radius)
+    val icon = sign.icon?.takeIf { it.look != null }
+    if (icon != null) com.slopus.happy.ui.connection.EntityIconMark(icon, size, radius)
+    else if (picture != null) AgentPicture(picture, sign.thumbhash, size, radius)
     else PlaceholderAvatar(sign.seed, size, shape = RoundedCornerShape(radius))
 }
 

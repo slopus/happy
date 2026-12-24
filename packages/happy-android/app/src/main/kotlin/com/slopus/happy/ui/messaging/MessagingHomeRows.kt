@@ -66,8 +66,7 @@ object MessagingTags {
     const val HIDE = "messaging.menu.hide"
     const val FOLLOW = "messaging.menu.follow"
     const val NOTIFICATIONS = "messaging.menu.notifications"
-    const val ICON_CHANGE = "messaging.menu.icon.change"
-    const val ICON_REMOVE = "messaging.menu.icon.remove"
+    const val ICON_EDIT = "messaging.menu.icon.edit"
     fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
 }
 
@@ -107,17 +106,16 @@ class MessagingRowActions(
     /** Hide from sidebar, as desktop: until its next message. */
     val onHide: (channelId: String) -> Unit = {},
     /**
-     * Change icon… and Remove icon for a channel (not a DM), where the server keeps icons and the person is
+     * Edit name and icon… for a channel (not a DM), where the server keeps icons and the person is
      * a server owner ([owner]) or the channel's admin; null where it keeps none.
      */
-    val onChangeIcon: ((channelId: String, name: String) -> Unit)? = null,
-    val onRemoveIcon: ((channelId: String, name: String) -> Unit)? = null,
+    val onEditIcon: ((channelId: String, name: String) -> Unit)? = null,
     val owner: Boolean = false,
 ) {
     /** These actions with [also] told of every channel or DM opened. */
     fun withOpen(also: (channelId: String) -> Unit) = MessagingRowActions(
         { channelId -> also(channelId); onOpen(channelId) },
-        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate, onHide, onChangeIcon, onRemoveIcon, owner,
+        onCreate, onBrowse, onNewDm, onMarkRead, onMarkUnread, onLeave, onNotify, canCreate, onHide, onEditIcon, owner,
     )
 }
 
@@ -135,7 +133,8 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
         inherited = row.notifyInherited,
         dm = false,
         actions = actions,
-        icon = if (actions?.onChangeIcon != null && (actions.owner || row.admin)) ChannelIconMenu(row.name, row.icon != null) else null,
+        // Greyed, never hidden, for whoever may not change it: a channel's admins and the server's owners may.
+        icon = if (actions?.onEditIcon != null) ChannelIconMenu(row.name, editable = row.canEdit ?: (actions.owner || row.admin)) else null,
         mark = { ChannelMark(row) },
     )
 }
@@ -144,7 +143,7 @@ fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
 @Composable
 internal fun ChannelMark(row: AgentFeedRow.Channel) {
     val icon = row.icon
-    if (icon != null) com.slopus.happy.ui.connection.AgentPicture(icon.path, icon.thumbhash, AgentHomeSpec.mark)
+    if (icon != null) com.slopus.happy.ui.connection.EntityIconMark(icon, AgentHomeSpec.mark)
     else MarkTile {
         if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = stringResource(R.string.messaging_private_channel))
         else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
@@ -160,7 +159,7 @@ internal fun DirectMessageMark(row: AgentFeedRow.DirectMessage) {
 }
 
 /** What a channel's hold offers of its icon: its [name], for a refusal, and whether it has one to remove. */
-private data class ChannelIconMenu(val name: String, val set: Boolean)
+private data class ChannelIconMenu(val name: String, val editable: Boolean = true)
 
 /** A DM's row: the first other person's face, everyone's names. */
 @Composable
@@ -299,7 +298,7 @@ private fun ChannelMenu(
     actions: MessagingRowActions,
     /** The new sidebar's Pin, Unpin and Remove from sidebar, first. */
     layoutActions: List<com.slopus.happy.ui.connection.HoldAction> = emptyList(),
-    /** Change icon… and, with one, Remove icon; null where they aren't offered. */
+    /** Edit name and icon…; null where it isn't offered. */
     icon: ChannelIconMenu? = null,
 ) {
     var levels by remember { mutableStateOf(false) }
@@ -311,7 +310,7 @@ private fun ChannelMenu(
     HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
         if (!levels) {
             for (action in layoutActions) {
-                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, colors.text) })
+                HappyMenuItem(action.title, { close(); action.run() }, leading = { Icon(action.icon, 20.dp, if (action.enabled) colors.text else colors.textSecondary) }, enabled = action.enabled)
             }
             if (unread) {
                 HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
@@ -325,13 +324,11 @@ private fun ChannelMenu(
                 supporting = notifyWords(notify),
                 leading = { Icon(Ionicon.NotificationsOutline, 20.dp, colors.text) },
             )
-            if (icon != null) {
-                actions.onChangeIcon?.let { change ->
-                    HappyMenuItem(stringResource(R.string.entity_icon_change), { close(); change(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_CHANGE), leading = { Icon(Ionicon.ImageOutline, 20.dp, colors.text) })
-                }
-                if (icon.set) actions.onRemoveIcon?.let { remove ->
-                    HappyMenuItem(stringResource(R.string.entity_icon_remove), { close(); remove(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_REMOVE), leading = { Icon(Ionicon.TrashOutline, 20.dp, colors.text) })
-                }
+            if (icon != null) actions.onEditIcon?.let { edit ->
+                HappyMenuItem(
+                    stringResource(R.string.entity_icon_edit), { close(); edit(channelId, icon.name) }, Modifier.testTag(MessagingTags.ICON_EDIT),
+                    leading = { Icon(Ionicon.CreateOutline, 20.dp, if (icon.editable) colors.text else colors.textSecondary) }, enabled = icon.editable,
+                )
             }
             HappyMenuItem(stringResource(R.string.messaging_hide), { close(); actions.onHide(channelId) }, Modifier.testTag(MessagingTags.HIDE), leading = { Icon(Ionicon.EyeOffOutline, 20.dp, colors.text) })
             if (!dm) {

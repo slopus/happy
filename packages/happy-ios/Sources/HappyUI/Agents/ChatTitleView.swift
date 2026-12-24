@@ -3,28 +3,14 @@ import HappyLayout
 import UIKit
 
 /// A conversation's name in its header's capsule, which opens its detail
-/// (`onOpen`). Given `onRename`, a tap turns it into a field where it
-/// stands, as the sidebar's rows do:
-/// Return, the keyboard going or the screen closing keeps the new name,
-/// Escape the old one. The name shows at once; the store takes it back if
-/// the computer refuses it.
+/// (`onOpen`); it is renamed in the detail's Edit.
 @MainActor
 final class ChatTitleView: UIView {
     private let label = UILabel()
-    private var field: RenameField?
-    /// What the field started with, so a name arriving mid-edit isn't
-    /// taken for the person's.
-    private var initial = ""
-
-    /// Given the new name; nil where the name can't be changed.
-    var onRename: ((String) -> Void)? {
-        didSet { updateAccessibility() }
-    }
-
     /// Its width changed: the header that holds it places it again.
     var onResize: (() -> Void)?
 
-    /// In the header: what activating it does instead of renaming.
+    /// In the header: what activating it does.
     var onOpen: (() -> Void)? {
         didSet { updateAccessibility() }
     }
@@ -77,15 +63,10 @@ final class ChatTitleView: UIView {
         label.attributedText = line
     }
 
-    /// What the field starts with: empty for work nobody named yet.
-    var editableText: String?
-
     /// The widest the name may be.
     var maxWidth: CGFloat = .greatestFiniteMagnitude {
         didSet { if maxWidth != oldValue { resize() } }
     }
-
-    var isEditing: Bool { field != nil }
 
     init() {
         super.init(frame: .zero)
@@ -95,7 +76,6 @@ final class ChatTitleView: UIView {
         label.textAlignment = .center
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(beginEditing)))
         isAccessibilityElement = true
         accessibilityIdentifier = "chat-title"
         updateAccessibility()
@@ -105,7 +85,7 @@ final class ChatTitleView: UIView {
 
     private func layout(room: CGFloat? = nil) -> ChatTitleLayout {
         let textWidth = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: ChatTitleLayout.height)).width
-        return ChatTitleLayout(textWidth: textWidth, maxWidth: maxWidth, editing: field != nil, room: room)
+        return ChatTitleLayout(textWidth: textWidth, maxWidth: maxWidth, editing: false, room: room)
     }
 
     private var layout: ChatTitleLayout { layout() }
@@ -119,7 +99,6 @@ final class ChatTitleView: UIView {
         // Its header's capsule may hand it less than its widest.
         let layout = self.layout(room: bounds.width)
         label.frame = layout.text
-        field?.frame = layout.text
     }
 
     private func resize() {
@@ -135,8 +114,8 @@ final class ChatTitleView: UIView {
     private func updateAccessibility() {
         accessibilityLabel = text
         accessibilityValue = isPrivate ? Strings.PrivateTasks.toggle : nil
-        accessibilityTraits = onRename == nil && onOpen == nil ? .header : [.header, .button]
-        accessibilityHint = onOpen != nil ? Strings.detailsHint : onRename == nil ? nil : Strings.renameHint
+        accessibilityTraits = onOpen == nil ? .header : [.header, .button]
+        accessibilityHint = onOpen != nil ? Strings.detailsHint : nil
     }
 
     override func accessibilityActivate() -> Bool {
@@ -144,64 +123,7 @@ final class ChatTitleView: UIView {
             onOpen()
             return true
         }
-        guard onRename != nil else { return false }
-        beginEditing()
-        return true
-    }
-
-    @objc func beginEditing() {
-        guard onRename != nil, field == nil else { return }
-        let field = RenameField()
-        field.font = label.font
-        field.textColor = label.textColor
-        field.tintColor = UIColor(Palette.settingsPrimary)
-        field.textAlignment = .center
-        initial = editableText ?? text
-        field.text = initial
-        field.returnKeyType = .done
-        field.autocapitalizationType = .sentences
-        field.accessibilityIdentifier = "chat-title-field"
-        field.onFinish = { [weak self] kept in self?.finish(kept) }
-        addSubview(field)
-        self.field = field
-        label.isHidden = true
-        isAccessibilityElement = false
-        resize()
-        superview?.layoutIfNeeded()
-        layoutIfNeeded()
-        // Mid-transition the field can't take the keyboard: back to the name.
-        guard field.becomeFirstResponder() else { finish(nil); return }
-        field.selectAll(nil)
-    }
-
-    /// Ends editing the way Return does: what was typed is kept.
-    func finishEditing() {
-        guard let field else { return }
-        if field.isFirstResponder {
-            field.resignFirstResponder()
-        } else {
-            finish(field.text)
-        }
-    }
-
-    private func finish(_ kept: String?) {
-        guard let field else { return }
-        self.field = nil
-        field.onFinish = nil
-        field.removeFromSuperview()
-        label.isHidden = false
-        isAccessibilityElement = true
-        let name = kept?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let renamed = !name.isEmpty && name != initial
-        if renamed {
-            // Shown before the store publishes it back.
-            editableText = name
-            text = name
-        }
-        resize()
-        guard renamed else { return }
-        Haptics.play(.renamed)
-        onRename?(name)
+        return false
     }
 }
 #endif

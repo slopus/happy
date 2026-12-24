@@ -13,18 +13,22 @@ import CoreGraphics
 extension Palette {
     /// The screen's ground under the cards: the conversation's own.
     public static let groupedGround = surface
-    /// A card: a breath off the ground.
-    public static let groupedCard = ColorToken("#f6f6f8", "#1f1f21", role: .surface)
+    /// A card: a breath off the ground. Its role is not the ground's: a
+    /// theme that sets `surface` would paint both one colour, and the
+    /// groups would be gone.
+    public static let groupedCard = ColorToken("#f6f6f8", "#1f1f21", role: .surfaceHighest)
     /// Between rows in a card.
     public static let groupedSeparator = ColorToken("#e6e6ea", "#2e2e31", role: .divider)
     /// A row pressed or open: iOS's own cell highlight (systemGray4). It
     /// stands off the card and off every ground under it, the phone's
     /// surface and the iPad sidebar's glass (#e6e6e6, #292929) alike.
-    public static let groupedCellHighlight = ColorToken("#d1d1d6", "#3a3a3c", role: .surfacePressed)
+    public static let groupedCellHighlight = ColorToken("#d1d1d6", "#3a3a3c", role: .surfaceSelected)
 
     /// A glyph tile's ink and its fill: iOS's system colours, the fill
     /// the same colour very light.
     public static let tileBlue = ColorToken("#007aff", "#0a84ff")
+    /// Art's and an emoji's tile: no colour of its own.
+    public static let tileNeutralFill = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.06), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.1))
     public static let tileBlueFill = ColorToken(light: RGBA(red: 0, green: 0.478, blue: 1, alpha: 0.11), dark: RGBA(red: 0.039, green: 0.518, blue: 1, alpha: 0.2))
     public static let tileGreen = ColorToken("#28a745", "#30d158")
     public static let tileGreenFill = ColorToken(light: RGBA(red: 0.204, green: 0.78, blue: 0.349, alpha: 0.14), dark: RGBA(red: 0.188, green: 0.82, blue: 0.345, alpha: 0.2))

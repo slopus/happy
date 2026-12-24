@@ -800,7 +800,7 @@ private fun ClaudeToken(top: @Composable ColumnScope.() -> Unit, host: Inference
         com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.ProviderConnect)
         scope.launch {
             val ok = attempt(failed, { busy = it; onBusy(it) }, { error = it }) {
-                host.addCredential(to, CloudProviders.CLAUDE_CODE, "oauth_token", token.trim())
+                host.addCredential(to, CloudProviders.CLAUDE_CODE, "oauth_token", token.filterNot(Char::isWhitespace))
             }
             if (ok) onDone()
         }

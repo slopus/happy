@@ -13,6 +13,8 @@ final class ComposerReplyBar: UIView {
         var title: String
         var words: String
         var media: ChatMedia?
+        /// The title ends in the "(with AI)" mark: a long name is cut before it.
+        var marked = false
         /// What the close button is called.
         var close: String
     }
@@ -63,6 +65,7 @@ final class ComposerReplyBar: UIView {
         guard content != self.content else { return }
         self.content = content
         title.text = content.title
+        title.lineBreakMode = content.marked ? .byTruncatingMiddle : .byTruncatingTail
         words.text = content.words
         close.accessibilityLabel = content.close
         thumbnail.apply(content.media)
@@ -73,22 +76,23 @@ final class ComposerReplyBar: UIView {
 
     /// Reads as `message` being answered, `name` naming a user ID.
     func show(answering message: MessagingWire.Message, references: References, name: (String) -> String?) {
-        show(message, title: Strings.Messaging.replyingTo(Self.author(message.authorUserId, byAgent: message.isAgent, name)), close: Strings.Messaging.cancelReply, references: references)
+        show(message, title: Strings.Messaging.replyingTo(Self.author(message.authorUserId, byAgent: message.isAgent, withAI: message.viaAgent != nil, name)), marked: message.viaAgent != nil, close: Strings.Messaging.cancelReply, references: references)
     }
 
     /// Reads as `forward`, by whoever wrote it first, as it will once sent.
     func show(forwarding forward: MessageForward, references: References, name: (String) -> String?) {
         let author = forward.author
-        show(forward.message, title: Strings.Messaging.forwardingFrom(Self.author(author.userId, byAgent: author.byAgent, name)), close: Strings.Messaging.cancelForward, references: references)
+        show(forward.message, title: Strings.Messaging.forwardingFrom(author.agentName ?? Self.author(author.userId, byAgent: author.byAgent, withAI: forward.withAI, name)), marked: forward.withAI, close: Strings.Messaging.cancelForward, references: references)
     }
 
-    private static func author(_ id: String, byAgent: Bool, _ name: (String) -> String?) -> String {
-        Strings.Messaging.quoted(name(id).flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone, byAgent: byAgent)
+    private static func author(_ id: String, byAgent: Bool, withAI: Bool, _ name: (String) -> String?) -> String {
+        let named = Strings.Messaging.quoted(name(id).flatMap { $0.isEmpty ? nil : $0 } ?? Strings.Messaging.someone, byAgent: byAgent)
+        return withAI ? Strings.WithAI.name(named) : named
     }
 
-    private func show(_ message: MessagingWire.Message, title: String, close: String, references: References) {
+    private func show(_ message: MessagingWire.Message, title: String, marked: Bool, close: String, references: References) {
         let media = MessageExcerpt.thumbnail(message).map(ChannelChat.media).map(ChatMedia.thumbnail)
-        show(.init(title: title, words: ChannelChat.excerpt(message, references: references), media: media, close: close))
+        show(.init(title: title, words: ChannelChat.excerpt(message, references: references), media: media, marked: marked, close: close))
     }
 
     func layout(width: CGFloat) -> ComposerReplyLayout {

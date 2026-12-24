@@ -137,6 +137,7 @@ actor ClusterServer: AgentTransport {
             + (ProcessInfo.processInfo.arguments.contains("-agents") ? [.init(channel: ask, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5))] : [])
             + (servesReplies ? [.init(channel: release, membership: .init(notify: .all), read: .init(readSeq: 49, lastSeq: 49))] : [])
             + ClusterStickers.channels
+        items = ClusterEntityIcons.dress(items)
         if servesReplies { items = items.map(Self.previewed) + openedDMs.map { Self.previewed(Self.dm(with: $0)) } }
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -288,13 +289,24 @@ actor ClusterServer: AgentTransport {
     }
 
     /// The sidebar the server lays out (`-sidebar`): a channel, a DM and a
-    /// bot pinned, then channels, DMs and a task; the rest stays hidden.
+    /// bot pinned (`-pinsicons`: four channels more, as an icons widget), then channels, DMs and a task; the rest stays hidden.
     private static let sidebar: String = {
         func entry(_ item: String, _ widget: String?, _ key: String) -> String { #"{"spaceId":"home","item":"\#(item)","widgetId":\#(widget.map { "\"\($0)\"" } ?? "null"),"orderKey":"\#(key)"}"# }
-        let pinned = ["channel:general", "bot:helper", "channel:olga"], recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"]
-        let entries = zip(pinned, "abc").map { entry($0, "pins", String($1)) } + zip(recent, "abcdefghijk").map { entry($0, nil, String($1)) }
-        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].map { #"{"spaceId":"home","item":"\#($0)"}"# }
-        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[{"id":"pins","kind":"list","orderKey":"a"}]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
+        // `-pinsicons`: the pins as an icons widget, with #launch, #humans and #colours.
+        let icons = ProcessInfo.processInfo.arguments.contains("-pinsicons")
+        // With `-iconavatars`, #media (in its custom icon) stands in for #seven.
+        let fourth = ProcessInfo.processInfo.arguments.contains("-iconavatars") ? "channel:jump" : "channel:seven"
+        let pinned = icons ? ["channel:general", "channel:launch", "channel:humans", fourth, "bot:helper", "channel:olga"] : ["channel:general", "bot:helper", "channel:olga"]
+        let recent = ["channel:release", "task:t1", "channel:launch", "bot:cos", "channel:spec", "channel:humans", "channel:trio", "channel:seven", "channel:design"].filter { !pinned.contains($0) }
+        // `-pinsavatars`: the bots as large avatars, above the pins.
+        let avatars = ProcessInfo.processInfo.arguments.contains("-pinsavatars")
+        let large = avatars ? ["bot:helper", "bot:cos"] : []
+        let pins = pinned.filter { !large.contains($0) }
+        let entries = zip(large, "ab").map { entry($0, "bots", String($1)) } + zip(pins, "abcdef").map { entry($0, "pins", String($1)) }
+            + zip(recent.filter { !large.contains($0) }, "abcdefghijk").map { entry($0, nil, String($1)) }
+        let hidden = ["channel:specn", "channel:mine", "channel:jump", "channel:twin", "bot:notes"].filter { !pinned.contains($0) }.map { #"{"spaceId":"home","item":"\#($0)"}"# }
+        let widgets = (avatars ? [#"{"id":"bots","kind":"avatars","orderKey":"0"}"#] : []) + [#"{"id":"pins","kind":"\#(icons ? "icons" : "list")","orderKey":"a"}"#]
+        return #"{"revision":1,"spaces":[{"id":"home","name":"Home","orderKey":"a","widgets":[\#(widgets.joined(separator: ","))]}],"entries":[\#(entries.joined(separator: ","))],"hidden":[\#(hidden.joined(separator: ","))],"splits":[]}"#
     }()
     /// Agent conversations take forwards too (`-agentforwards`, `ClusterAgentForwards`).
     private nonisolated var servesAgentForwards: Bool { ProcessInfo.processInfo.arguments.contains("-agentforwards") }
@@ -390,7 +402,7 @@ actor ClusterServer: AgentTransport {
             if let index = arguments.firstIndex(of: "-refuseforward"), arguments.indices.contains(index + 1), arguments[index + 1] == channelId, refusedForwards.insert(channelId).inserted {
                 return refuse(403, "forbidden")
             }
-            guard let original = all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
+            guard let original = ClusterAgentForwards.source(source) ?? all.first(where: { $0.id == source["messageId"]?.stringValue }) else { return refuse(404, "not_found") }
             guard original.status == .active else { return refuse(409, "deleted") }
             message.text = original.text
             message.attachments = original.attachments
@@ -612,7 +624,7 @@ actor ClusterServer: AgentTransport {
     }
 
     /// #general's attachments as the server describes them.
-    private static func previewFile(_ kind: String) -> MessagingWire.File {
+    static func previewFile(_ kind: String) -> MessagingWire.File {
         switch kind {
         case "photo":
             return .init(digest: "sha256:photo", name: "Hero.png", mime: "image/png", size: 480_000, kind: .photo,
@@ -737,7 +749,7 @@ actor ClusterServer: AgentTransport {
     /// It keeps a Feed too, so home's first group is drawn whole.
     var botsBootstrap: String {
         let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","editable":false,"status":"active","agent":{"id":"cos-\#(manager ? "steve" : "olga")","workspaceId":"cos-w","status":"idle"}}"#
-        let helper = #"{"id":"helper","name":"\#(helperName)","isAdmin":false,"kind":"personal","editable":\#(manager),"revision":\#(helperVersion),"status":"active","avatar":null,"agent":{"id":"helper-\#(manager ? "steve" : "olga")","workspaceId":"helper-w","status":"idle"}}"#
+        let helper = #"{"id":"helper","name":"\#(helperName)","isAdmin":false,"kind":"personal","editable":\#(manager),"revision":\#(helperVersion),"status":"active","avatar":\#(ClusterEntityIcons.botAvatar),"agent":{"id":"helper-\#(manager ? "steve" : "olga")","workspaceId":"helper-w","status":"idle"}}"#
         let notes = #"{"id":"notes","name":"Meeting notes","isAdmin":false,"kind":"personal","editable":false,"revision":1,"status":"active","agent":{"id":"notes-\#(manager ? "steve" : "olga")","workspaceId":"notes-w","status":"idle"}}"#
         let bots = [chief, helper, notes].joined(separator: ",")
         return #"""
@@ -757,7 +769,8 @@ actor ClusterServer: AgentTransport {
         let bot: JSONValue = .object([
             "id": .string("helper"), "name": .string(helperName), "isAdmin": .bool(false), "kind": .string("personal"),
             "editable": .bool(manager), "instructions": manager ? .string(helperInstructions) : .null, "revision": .number(Double(helperVersion)),
-            "version": .string("hv\(helperVersion)"), "status": .string("active"), "avatar": .null,
+            "version": .string("hv\(helperVersion)"), "status": .string("active"),
+            "avatar": (try? JSONValue.decode(Data(ClusterEntityIcons.botAvatar.utf8))) ?? .null,
         ])
         return String(decoding: try! JSONEncoder().encode(JSONValue.object(["bot": bot])), as: UTF8.self)
     }
@@ -949,7 +962,9 @@ actor ClusterServer: AgentTransport {
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if ClusterShares.served, let answer = ClusterShares.answer(method, path) { return answer }
         if servesCalls, let answer = callsPreview(method, path) { return answer }
+        if let answer = ClusterPresence.answer(method, path, sent: sent) { return answer }
         if let answer = ClusterStickers.answer(method, path, sent: sent, off: stickersOff) { return answer }
+        if let answer = ClusterEntityIcons.answer(method, path, sent: sent) { return answer }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) {
             // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
@@ -1063,7 +1078,7 @@ actor ClusterServer: AgentTransport {
                 if !bootstrap.contains(#""capabilities":{"#) {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true}}}"#
                 }
-                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"# : ""))
+                bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"agentMessageForwards":true,"agentReplies":true,"# : ""))
                 if servesAgentForwards {
                     // When each last worked, for the picker's times.
                     let now = Date().timeIntervalSince1970 * 1000
@@ -1087,6 +1102,8 @@ actor ClusterServer: AgentTransport {
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
             bootstrap = ClusterStickers.capable(bootstrap)
+            bootstrap = ClusterPresence.capable(bootstrap)
+            bootstrap = ClusterEntityIcons.capable(bootstrap)
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
@@ -1107,8 +1124,10 @@ actor ClusterServer: AgentTransport {
                 + (ProcessInfo.processInfo.arguments.contains("-spaces") ? ["\"spaces\":true"] : [])
                 + (ClusterTeamPlaces.served ? ["\"handbook\":true"] : [])
                 + (servesReplies ? ["\"channelReplies\":true", "\"channelForwards\":true"] : [])
-                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true"] : [])
+                + (servesSidebar ? ["\"sidebarLayout\":true"] : []) + (servesAgentForwards ? ["\"agentForwards\":true", "\"agentMessageForwards\":true", "\"agentReplies\":true"] : [])
                 + (ClusterStickers.offered ? ["\"stickers\":true"] : [])
+                + (ClusterPresence.served ? [ClusterPresence.capabilities] : [])
+                + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
             return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
@@ -1602,6 +1621,8 @@ final class ClusterHarness {
                         // `-shares -open share:<screen>`: Share anything's screens, every chat's draft kept.
                         await ClusterShares.seed(session)
                         shell.setStack([home] + ClusterShares.open(String(open.dropFirst("share:".count)), session: session), animated: false)
+                    } else if open == "forwardtask" {
+                        shell.setStack([home, ChatViewController(session: session, agentId: "t1-agent", title: "Plan the launch", spaceId: nil, intro: nil)], animated: false)
                     } else if open == "chat" {
                         shell.setStack([home, ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)], animated: false)
                     } else {
@@ -1679,6 +1700,40 @@ final class ClusterHarness {
                 if arguments.contains("-scrolled"), let scroll = store.view.subviews.compactMap({ $0 as? UIScrollView }).first {
                     scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height) * 0.5), animated: false)
                 }
+            case "hold":
+                // `-holdrow <title>`: the hold on that row, its menu up; `-holdbot`: on the helper bot.
+                try? await Task.sleep(for: .seconds(2))
+                if arguments.contains("-holdbot") {
+                    var bot = Row(id: "bot:helper", nodeId: "bot:helper", kind: .space, label: "Release helper", mark: .placeholder(seed: "helper"), targetKind: "bot")
+                    bot.targetId = "helper"
+                    bot.editable = true
+                    if let worn = ClusterEntityIcons.botIcon {
+                        bot.mark = .icon(path: EntityIconTarget.bot("helper").path, face: EntityFace(color: worn.color, darkColor: ClusterEntityIcons.dark(worn.color)))
+                    }
+                    home.home.holdMenu(label: bot.label, row: bot)
+                } else if let label = value("-holdrow", in: arguments) {
+                    home.home.holdMenu(label: label)
+                }
+            case "botpicker":
+                // Edit name and picture… for the helper bot.
+                try? await Task.sleep(for: .seconds(1))
+                let actions = EntityIconActions(session: session, controller: navigation)
+                ClusterEntityIcons.keep(actions)
+                let worn = ClusterEntityIcons.botIcon
+                let mark: Row.Mark = worn.map { .icon(path: EntityIconTarget.bot("helper").path, face: EntityFace(color: $0.color, darkColor: ClusterEntityIcons.dark($0.color))) }
+                    ?? .placeholder(seed: "helper")
+                actions.choose(.init(target: .bot("helper"), name: "Release helper", renamable: true, mark: mark, pick: worn.map(EntityPick.icon), removable: worn != nil,
+                                     icons: true, art: true, emoji: true))
+            case "spacepicker":
+                // Edit for a Space, its name editable.
+                try? await Task.sleep(for: .seconds(1))
+                let actions = EntityIconActions(session: session, controller: navigation)
+                ClusterEntityIcons.keep(actions)
+                actions.choose(.init(target: .space("s1"), name: "Launch board", renamable: true, mark: .glyph("layers"), pick: nil, removable: false,
+                                     icons: true, version: "v1", art: true, emoji: true))
+            case "iconpicker":
+                session.link.want(.online)
+                await ClusterEntityIcons.open(session: session, host: navigation)
             case "pipelines":
                 let pipelines = PipelinesViewController(session: session)
                 navigation.pushViewController(pipelines, animated: false)
@@ -1748,6 +1803,12 @@ final class ClusterHarness {
                 // `-looks`: an agent's own conversation, with its work in sight.
                 session.link.want(.online)
                 navigation.pushViewController(ChatViewController(session: session, agentId: ClusterAutomataLooks.ordinaryId, title: "Ship 2026.12.6", spaceId: nil, intro: nil), animated: false)
+            case "botsettings":
+                // The helper bot's settings, its picture tapped with `-tapphoto`.
+                let page = BotSettingsViewController(session: session, botId: "helper", mark: .placeholder(seed: "helper"))
+                navigation.pushViewController(page, animated: false)
+                try? await Task.sleep(for: .seconds(1.5))
+                if arguments.contains("-tapphoto") { page.photoButton.sendActions(for: .touchUpInside) }
             case "chat":
                 // Chief of Staff's conversation; `-toggle <message>` opens one, `-tap <run>` opens a result's run.
                 let chat = ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)
@@ -1981,6 +2042,8 @@ final class ClusterHarness {
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
         guard open.hasPrefix("channel:") else {
             if open == "createchannel" { show([CreateChannelViewController(session: session)]) }
+            // `-presence`: a person's profile, the reader's own and their status (`ClusterPresence`).
+            if let screens = await ClusterPresence.screens(open, session: session) { show(screens) }
             return
         }
         let id = String(open.dropFirst("channel:".count))

@@ -171,6 +171,7 @@ class ConnectFlow internal constructor(
             is ScanRoute.Problem -> alert = when (route.problem) {
                 ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
                 ScanProblem.NotHappy -> errorAlert(messages.notHappy)
+                ScanProblem.DownloadCode -> Alert(messages.downloadCodeTitle, messages.downloadCode, listOf(AlertButton(okTitle)))
                 ScanProblem.InvalidUrl -> errorAlert(messages.invalidUrl)
                 ScanProblem.TerminalElsewhere -> errorAlert(messages.terminalElsewhere)
                 ScanProblem.AccountElsewhere -> errorAlert(messages.accountElsewhere)
@@ -209,6 +210,8 @@ internal data class ScanMessages(
     val noCamera: String = "",
     val cameraFailed: String = "",
     val notHappy: String = "",
+    val downloadCodeTitle: String = "",
+    val downloadCode: String = "",
     val terminalElsewhere: String = "",
     val accountElsewhere: String = "",
     val pairingUnavailable: String = "",
@@ -332,6 +335,8 @@ private fun rememberConnectFlow(
         noCamera = stringResource(R.string.scan_no_camera),
         cameraFailed = stringResource(R.string.scan_camera_failed),
         notHappy = stringResource(R.string.scan_not_happy_code),
+        downloadCodeTitle = stringResource(R.string.scan_download_code_title),
+        downloadCode = stringResource(R.string.scan_download_code),
         terminalElsewhere = stringResource(R.string.scan_terminal_code_elsewhere),
         accountElsewhere = stringResource(R.string.scan_account_code_elsewhere),
         pairingUnavailable = stringResource(R.string.scan_pairing_unavailable),

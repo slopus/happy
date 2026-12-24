@@ -78,8 +78,8 @@ import java.io.ByteArrayOutputStream
 
 /**
  * "Share anything" for review across the three apps, over one set of fixed data (server Acme):
- * where Share is offered, the sheet and Send to…'s picker, a chat after Send to…, and the server's
- * preview cards. Share opens the app's own Share menu (Copy link, Send to…, Share…). Each case is the app's own screen with that data; the two whose menus need a live
+ * where Share is offered, the share sheet (Copy link, Share, then the chats), a chat after one is
+ * picked, and the server's preview cards. Each case is the app's own screen with that data; the two whose menus need a live
  * vault or document (a vault file's, a document's) are those menus' own rows on their page.
  *
  * `adb shell am start -S -n com.slopus.happy.dev/com.slopus.happy.ui.shares.ShareUiFixturesActivity --es case 30-card-task`
@@ -87,23 +87,10 @@ import java.io.ByteArrayOutputStream
 class ShareUiFixturesActivity : ComponentActivity() {
     private var case by androidx.compose.runtime.mutableStateOf("")
 
-    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        ShareTouches.touched(event)
-        return super.dispatchTouchEvent(event)
-    }
-
     /** A fixture-drawn menu that is open until its Share is picked. */
     private var fixtureMenu by androidx.compose.runtime.mutableStateOf(true)
 
-    /**
-     * Its Share: a tap in a menu's popup never reaches [dispatchTouchEvent], so the Share menu
-     * drops down where the fixture menu was, as the press that opened a real one leaves it.
-     */
-    private fun shareFrom(sheet: ShareSheet?, xDp: Float, yDp: Float, shareable: Shareable) {
-        val density = resources.displayMetrics.density
-        val down = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, xDp * density, yDp * density, 0)
-        ShareTouches.touched(down)
-        down.recycle()
+    private fun shareFrom(sheet: ShareSheet?, shareable: Shareable) {
         fixtureMenu = false
         sheet?.open(shareable)
     }
@@ -118,12 +105,20 @@ class ShareUiFixturesActivity : ComponentActivity() {
             setContent {
                 HappyTheme {
                     ProvideWindowLayout {
-                        // The Share menu as the app opens it, over a fixed link; Send to… opens the picker case.
+                        // The share sheet as the app puts it up, over a fixed link and the picker's chats; a chat picked opens its case.
                         val sheet = remember {
                             ShareSheet(
                                 graph, null, null,
                                 fixedLink = { shareable -> if (shareable.link is HappyLink.Settings) "happy://settings/members" else "$WEB/agents/$AGENT_TASK?as=task" },
-                                fixedSendTo = { case = "21-sendto-picker" },
+                                fixedChats = PICKER,
+                                fixedPick = { _, destination ->
+                                    case = when (destination) {
+                                        ChatDestination.Agent(AGENT_TASK) -> "23-appended-task"
+                                        is ChatDestination.Agent -> "24-appended-bot"
+                                        is ChatDestination.Channel -> if (destination.channelId == GENERAL) "25-appended-channel" else "26-appended-dm"
+                                        else -> "26-appended-dm"
+                                    }
+                                },
                             )
                         }
                         val pictures = remember { AgentPictures("share-ui", null) { path -> picture(path) } }
@@ -134,7 +129,14 @@ class ShareUiFixturesActivity : ComponentActivity() {
                             com.slopus.happy.ui.conversation.LocalNow provides { NOW },
                         ) {
                             Box(Modifier.fillMaxSize().background(HappyTheme.colors.surface)) { Case(case) }
-                            ShareMenuHost(sheet)
+                            ShareSheetHost(sheet)
+                            // The sheet as Share puts it up from a bot's or a task's page.
+                            androidx.compose.runtime.LaunchedEffect(Unit) {
+                                when (case) {
+                                    "50-modal-bot" -> sheet.open(Shareable(HappyLink.Reference(HappyReferenceKind.Agent, AGENT_BOT), "Release Bot", com.slopus.happy.agent.HappyShareRole.Bot))
+                                    "51-modal-task" -> sheet.open(Shareable(HappyLink.Reference(HappyReferenceKind.Agent, AGENT_TASK), "Fix login crash", com.slopus.happy.agent.HappyShareRole.Task))
+                                }
+                            }
                         }
                     }
                 }
@@ -146,13 +148,13 @@ class ShareUiFixturesActivity : ComponentActivity() {
     @Composable
     private fun Case(case: String) {
         when (case) {
-            "01-entry-task" -> AgentPage(AGENT_TASK, "Fix login crash", com.slopus.happy.ui.conversation.AgentKind.Task, ConversationKind.Task, working = true)
-            "02-entry-bot" -> AgentPage(AGENT_BOT, "Release Bot", com.slopus.happy.ui.conversation.AgentKind.Bot, ConversationKind.Bot)
+            "01-entry-task", "51-modal-task" -> AgentPage(AGENT_TASK, "Fix login crash", com.slopus.happy.ui.conversation.AgentKind.Task, ConversationKind.Task, working = true)
+            "02-entry-bot", "50-modal-bot" -> AgentPage(AGENT_BOT, "Release Bot", com.slopus.happy.ui.conversation.AgentKind.Bot, ConversationKind.Bot)
             "03-entry-subtask" -> AgentPage(AGENT_SUB, "Write migration", com.slopus.happy.ui.conversation.AgentKind.Subtask, ConversationKind.Subtask, working = true)
             "04-entry-automaton" -> ConversationScreen(
                 ConversationState(created = true, loaded = true, synced = true, knownTitle = "Daily digest"),
                 remember { ConversationScreenActions() },
-                viewers = { BarIconButton(Ionicon.ShareOutline, stringResource(R.string.shares_share), {}) },
+                viewers = { BarIconButton(Ionicon.Share, stringResource(R.string.shares_share), {}) },
             )
             "05-entry-channel" -> com.slopus.happy.ui.messaging.ChannelSettingsScreen(GENERAL_VIEW, ME, PEOPLE, false, null, remember { com.slopus.happy.ui.messaging.ChannelSettingsActions() })
             "06-entry-dm" -> com.slopus.happy.ui.messaging.ChannelSettingsScreen(DM_VIEW, ME, PEOPLE, false, null, remember { com.slopus.happy.ui.messaging.ChannelSettingsActions() })
@@ -190,8 +192,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     Box { HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         HappyMenuItem(stringResource(R.string.vaults_open_in), onClick = {}, leading = { MenuGlyph(Ionicon.OpenOutline) })
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, resources.displayMetrics.widthPixels / resources.displayMetrics.density - 220f, 150f, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                        HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
+                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.SurfaceFile(VAULT, "docs/plan.md"), "plan.md")) }, leading = { MenuGlyph(Ionicon.Share) })
+                        HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.Share) })
                         HappyMenuItem(stringResource(R.string.vaults_save_to_device), onClick = {}, leading = { MenuGlyph(Ionicon.DownloadOutline) })
                         HappyMenuItem(stringResource(R.string.vaults_history), onClick = {}, leading = { MenuGlyph(Ionicon.TimeOutline) })
                     } }
@@ -203,7 +205,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     // The document's More, open: as the artifact menu lists it.
                     HappyDropdownMenu(fixtureMenu, onDismissRequest = {}) {
                         val sheet = LocalShareSheet.current
-                        HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, resources.displayMetrics.widthPixels / resources.displayMetrics.density - 220f, 90f, Shareable(HappyLink.Reference(HappyReferenceKind.Artifact, "roadmaproadmaproadmap000"), "Roadmap")) })
+                        HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.Reference(HappyReferenceKind.Artifact, "roadmaproadmaproadmap000"), "Roadmap")) })
                         HappyMenuItem(stringResource(R.string.artifact_history), onClick = {})
                     }
                 }
@@ -223,8 +225,8 @@ class ShareUiFixturesActivity : ComponentActivity() {
                             HappyMenuItem(stringResource(R.string.messaging_reply), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowUndoOutline) })
                             HappyMenuItem(stringResource(R.string.messaging_forward), onClick = {}, leading = { MenuGlyph(Ionicon.ArrowRedoOutline) })
                             val sheet = LocalShareSheet.current
-                            HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { shareFrom(sheet, 60f, if (case == "14-entry-photo") 330f else 570f, Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.ShareOutline) })
-                            HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.DocumentOutline) })
+                            HappyMenuItem(stringResource(R.string.media_export_share), onClick = { shareFrom(sheet, Shareable(HappyLink.Message(HappyLink.MessagePlace.Channel(GENERAL), "m1"), "Message")) }, leading = { MenuGlyph(Ionicon.Share) })
+                            HappyMenuItem(stringResource(R.string.share_sheet_share_file), onClick = {}, leading = { MenuGlyph(Ionicon.Share) })
                             HappyMenuItem(stringResource(if (case == "14-entry-photo") R.string.media_export_save_gallery else R.string.media_export_save_downloads), onClick = {}, leading = { MenuGlyph(Ionicon.ImageOutline) })
                         }
                     }
@@ -246,7 +248,7 @@ class ShareUiFixturesActivity : ComponentActivity() {
                     null, leaving = false, onRetry = {}, onLeave = {}, onBack = {}, selfUserId = ME,
                 )
             }
-            // The task's page; the bar's Share is tapped (adb) to drop its menu down.
+            // The task's page; the bar's Share is tapped (adb) to put the sheet up.
             "20-sheet" -> AgentPage(AGENT_TASK, "Fix login crash", com.slopus.happy.ui.conversation.AgentKind.Task, ConversationKind.Task, working = true)
             "21-sendto-picker", "22-sendto-search" -> ChatPickerScreen(stringResource(R.string.share_title), PICKER, onPick = {}, onBack = {})
             "23-appended-task" -> Appended("Fix login crash")

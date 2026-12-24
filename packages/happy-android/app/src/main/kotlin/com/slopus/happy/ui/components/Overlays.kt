@@ -34,13 +34,14 @@ class Overlays {
      * Puts everything shown away and returns once it has gone: once each has
      * left composition, plus the longest exit ([SheetMotion.EXIT_MS]), so
      * the next screen doesn't push while a menu is still fading. Returns at
-     * once when nothing is shown.
+     * once when nothing is shown, and without that exit when it need not
+     * [fade]: an agent's action, which waits for nothing it can do without.
      */
-    suspend fun clear() {
+    suspend fun clear(fade: Boolean = true) {
         if (shown.isEmpty()) return
         shown.toList().forEach { it.dismiss() }
         snapshotFlow { shown.isEmpty() }.first { it }
-        delay(SheetMotion.EXIT_MS.toLong())
+        if (fade) delay(SheetMotion.EXIT_MS.toLong())
     }
 }
 

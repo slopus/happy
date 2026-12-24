@@ -18,6 +18,16 @@ fun botEditable(bot: JsonObject): Boolean = (bot["editable"] as? JsonPrimitive)?
 fun botCanRename(bot: JsonObject): Boolean = (bot["canRename"] as? JsonPrimitive)?.booleanOrNull == true
 
 /**
+ * Whether the caller may change [bot]'s picture: the server's `canEdit` (`capabilities.entityCanEdit`)
+ * where it says it, else, on an older server, whether it may rename it or edit it.
+ */
+fun botCanEditPicture(bot: JsonObject): Boolean =
+    (bot["canEdit"] as? JsonPrimitive)?.booleanOrNull ?: (botCanRename(bot) || botEditable(bot))
+
+/** Whether [bot]'s Edit is the caller's at all: its picture or its name ([botCanRename]); greyed only when neither. */
+fun botCanEdit(bot: JsonObject): Boolean = botCanEditPicture(bot) || botCanRename(bot)
+
+/**
  * A bot's name and instructions as being edited, over what the bot last
  * said ([savedName], [savedInstructions]). Save sends only what differs
  * (`PATCH /v0/bots/:id` takes `{ name?, instructions? }`). The name is
@@ -105,6 +115,10 @@ class BotEditor(private val client: AgentClient, private val botId: String) {
 
     suspend fun setAvatar(jpeg: ByteArray, version: String): JsonObject =
         retried(version) { current -> client.sendBytes("PUT", "$path/avatar", jpeg, mapOf("Content-Type" to "image/jpeg", "If-Match" to current)).text }
+
+    /** A built-in icon or a re-tint, as tasks' (`capabilities.entityPictures`). */
+    suspend fun setIcon(look: EntityIconLook, version: String): JsonObject =
+        retried(version) { current -> EntityAvatarChange.send(client, "$path/avatar", EntityAvatarChange.Icon(look), mapOf("If-Match" to current)).text }
 
     suspend fun removeAvatar(version: String): JsonObject =
         retried(version) { current -> client.send("DELETE", "$path/avatar", headers = mapOf("If-Match" to current)).text }

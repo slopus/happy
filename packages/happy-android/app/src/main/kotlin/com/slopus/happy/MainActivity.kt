@@ -55,12 +55,6 @@ class MainActivity : ComponentActivity() {
     private var navigation: NavHostController? = null
     private var restoredChat: Pair<String, String>? = null
 
-    /** Every touch, for where the Share menu drops down ([com.slopus.happy.ui.shares.ShareTouches]). */
-    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-        com.slopus.happy.ui.shares.ShareTouches.touched(event)
-        return super.dispatchTouchEvent(event)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

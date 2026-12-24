@@ -64,6 +64,9 @@ import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.layout.ContentTokens
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.presence.PersonNow
+import com.slopus.happy.ui.presence.presenceWords
+import com.slopus.happy.ui.presence.rememberPersonNow
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
@@ -79,6 +82,8 @@ object MemberProfileTags {
     const val TASKS = "memberProfile.tasks"
     const val EMPTY = "memberProfile.empty"
     const val RETRY = "memberProfile.retry"
+    const val PRESENCE = "memberProfile.presence"
+    const val STATUS = "memberProfile.status"
     fun task(id: String) = "memberProfile.task.$id"
 }
 
@@ -91,6 +96,9 @@ object MemberProfileSpec {
     val headingGap = 8.dp
     val heading = happyTextStyle(fontSize = 13, lineHeight = 18)
     val bottom = 40.dp
+    /** Whether they are online, and their status, each this far under what stands over it. */
+    val nowGap = 6.dp
+    val now = happyTextStyle(fontSize = 15, lineHeight = 20)
 }
 
 /**
@@ -117,9 +125,14 @@ internal fun MemberProfileEntry(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
+    val now = rememberPersonNow(session, route.userId)
+    val features by session.client.conversationFeatures.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
         MemberProfileScreen(
             state = state,
+            person = now ?: (state as? MemberProfileSource.State.Loaded)?.profile?.user?.now
+                ?.let { read -> read.copy(presence = read.presence.takeIf { features.presence }, status = read.status.takeIf { features.userStatus }) },
+            presence = features.presence,
             members = members,
             onOpenTask = { agentId -> nav.openConversation(route.connectionId, agentId) },
             onRetry = source::retry,
@@ -134,7 +147,7 @@ internal fun MemberProfileEntry(graph: AppGraph, nav: NavHostController, route: 
  * picks, centred; their name (28/34) and, under it, their job title and
  * what they are on the server ([memberStanding], from [members]; until those
  * are read, the profile's own `teamRole`); then Usage's tiles (tasks, active tasks, active days of the
- * last 30, last active), Tokens' tiles (the past hour, day, week and
+ * last 30, and last active unless [presence]), Tokens' tiles (the past hour, day, week and
  * month, every provider and model summed), and Recent activity, their
  * latest tasks newest first, each opening its conversation. While it is
  * read the header and tiles shimmer in place.
@@ -147,6 +160,9 @@ fun MemberProfileScreen(
     onRetry: () -> Unit,
     onBack: () -> Unit,
     now: Long = System.currentTimeMillis(),
+    person: PersonNow? = null,
+    /** The server says when people were last here, so when their tasks last were isn't said beside it: "last active" is left out. */
+    presence: Boolean = false,
 ) {
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -192,7 +208,7 @@ fun MemberProfileScreen(
             else -> Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                 Spacer(Modifier.height(barInsetTop()))
                 Column(Modifier.contentMaxWidth(LocalWindowLayout.current)) {
-                    Page(profile, members, onOpenTask, now)
+                    Page(profile, members, onOpenTask, now, person, presence)
                 }
             }
         }
@@ -200,7 +216,7 @@ fun MemberProfileScreen(
 }
 
 @Composable
-private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -> Unit, now: Long) {
+private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -> Unit, now: Long, person: PersonNow?, presence: Boolean) {
     val user = profile?.user
     val member = user?.let { members?.member(it.id) }
     val standing = when {
@@ -214,15 +230,16 @@ private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -
             else -> PersonMark(user.id, photo, ProfileHeaderSpec.mark)
         }
     }
+    if (profile != null && person != null) PersonNowLines(person)
     Spacer(Modifier.height(ProfileHeaderSpec.tilesTop))
     Section(stringResource(R.string.member_profile_usage)) {
         Tiles(
             MemberProfileTags.TILES,
-            listOf(
+            listOfNotNull(
                 profile?.totalTasks?.toString() to stringResource(R.string.member_profile_tasks),
                 profile?.activeTasks?.toString() to stringResource(R.string.member_profile_active_tasks),
                 profile?.activeDays?.toString() to stringResource(R.string.member_profile_active_days),
-                (profile?.let { it.lastActivityAt?.let { at -> profileStartedText(at, now) } ?: stringResource(R.string.agent_page_none) }) to
+                if (presence) null else (profile?.let { it.lastActivityAt?.let { at -> profileStartedText(at, now) } ?: stringResource(R.string.agent_page_none) }) to
                     stringResource(R.string.member_profile_last_active),
             ),
         )
@@ -259,7 +276,23 @@ private fun Page(profile: MemberProfile?, members: Team?, onOpenTask: (String) -
     Spacer(Modifier.height(MemberProfileSpec.bottom - MemberProfileSpec.cardGap))
 }
 
-/** Two tiles to a row, 10 apart; a value not read yet shimmers. */
+/** Under the title, centred: "online" or "last seen …" (15/20), then their status, its emoji before its words on at most two lines. */
+@Composable
+private fun PersonNowLines(person: PersonNow) {
+    val words = presenceWords(person.presence)
+    val status = person.status
+    if (words == null && status == null) return
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = ProfileHeaderSpec.textSide).padding(top = MemberProfileSpec.nowGap),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MemberProfileSpec.nowGap),
+    ) {
+        if (words != null) Text(words, style = MemberProfileSpec.now, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.testTag(MemberProfileTags.PRESENCE))
+        if (status != null) Text(status.line, style = MemberProfileSpec.now, color = HappyTheme.colors.text, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(MemberProfileTags.STATUS))
+    }
+}
+
+/** Two tiles to a row, 10 apart, an odd last one across its whole row; a value not read yet shimmers. */
 @Composable
 private fun Tiles(tag: String, tiles: List<Pair<String?, String>>) {
     Column(
@@ -300,7 +333,7 @@ private fun Card(tag: String, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .testTag(tag)
             .clip(RoundedCornerShape(MemberProfileSpec.radius))
-            .background(HappyTheme.colors.surface),
+            .background(HappyTheme.colors.surfaceHigh),
     ) { content() }
 }
 

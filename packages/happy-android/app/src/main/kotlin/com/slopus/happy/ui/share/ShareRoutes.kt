@@ -105,7 +105,6 @@ object ShareTags {
 
 fun NavGraphBuilder.shareRoutes(graph: AppGraph, nav: NavHostController) {
     page<ShareRoute> { entry -> SharePage(graph, nav, entry, entry.toRoute<ShareRoute>().connectionId) }
-    page<com.slopus.happy.ui.shares.SendToRoute> { entry -> com.slopus.happy.ui.shares.SendToPage(graph, nav, entry.toRoute()) }
 }
 
 /**
@@ -134,7 +133,7 @@ internal fun ShareEffect(graph: AppGraph, nav: NavHostController, open: OpenAcco
 }
 
 /** Signed in, let in and set up: its chats can be shared to. */
-private val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
+internal val AgentConnection.takesShares: Boolean get() = !revoked && !signInRequired && !waitlisted && !awaitsSetup && !needsKeptCloudProfile && access == ServerAccess.Active
 
 /**
  * What is said of a share: that nothing of it can be opened, which ends it;

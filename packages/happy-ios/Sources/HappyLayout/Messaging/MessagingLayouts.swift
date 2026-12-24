@@ -327,6 +327,43 @@ extension AgentReplyLayout {
     }
 }
 
+/// A card of the agent's on the wallpaper, in no bubble (Always use
+/// bubbles): a finished activity's. It starts where the agent's bubbles do
+/// and is as wide as the widest of them. `name`, an automation's, is over it
+/// where it opens the run.
+public struct AgentCardLayout: Equatable, Sendable {
+    public var size: CGSize
+    public var card: CGRect
+    public var name: CGRect?
+    public var face: CGRect?
+
+    public static func cardWidth(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool) -> CGFloat {
+        AgentReplyLayout.inner(width: width, maxContentWidth: maxContentWidth, faces: faces) + 2 * MessageLayout.Metrics.messagingPaddingH
+    }
+
+    /// `height`: the card's at `cardWidth`. `name`: measured no wider than
+    /// that. `faces`: it stands after the face's lane, `showsFace` with the
+    /// face beside its foot.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, faces: Bool, name: CGSize? = nil, height: CGFloat, showsFace: Bool, top: CGFloat, bottom: CGFloat) {
+        typealias M = MessageLayout.Metrics
+        let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
+        let left = column.x + (faces ? M.faceInset + M.face + M.faceGap : M.plainEdge)
+        let cardWidth = Self.cardWidth(width: width, maxContentWidth: maxContentWidth, faces: faces)
+        self.name = name.map { CGRect(x: left + M.messagingPaddingH, y: top, width: min($0.width, max(0, cardWidth - 2 * M.messagingPaddingH)), height: $0.height) }
+        card = CGRect(x: left, y: self.name.map { $0.maxY + Self.nameGap } ?? top, width: cardWidth, height: height)
+        let face = faces && showsFace ? CGRect(x: column.x + M.faceInset, y: max(top, card.maxY - M.face), width: M.face, height: M.face) : nil
+        self.face = face
+        size = CGSize(width: max(0, width), height: max(card.maxY, face?.maxY ?? 0) + bottom)
+    }
+
+    private static let nameGap: CGFloat = 4
+
+    /// Its card as an agent message's part, for what draws those.
+    public var message: MessageLayout {
+        MessageLayout(size: size, parts: [.page(card)], bubble: nil, text: nil, pictures: [], status: nil)
+    }
+}
+
 /// The agent's work in a bubble of its own (Always use bubbles): a tool
 /// call or a run of them, a turn's fold control, its thinking. It starts
 /// where the agent's words' bubbles do and is as wide at most; its row is

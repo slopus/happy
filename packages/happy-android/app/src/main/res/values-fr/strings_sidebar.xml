@@ -2,7 +2,6 @@
 <resources>
     <string name="sidebar_new_bot">Nouveau bot</string>
     <string name="sidebar_new_bot_ask">"Aide-moi à créer un nouveau bot. Demande-moi ce dont j’ai besoin avant de le configurer. Je voudrais un bot qui "</string>
-    <string name="sidebar_rename_bot">Renommer le bot</string>
     <string name="sidebar_bot_change_failed">Impossible de modifier le bot. Réessayez.</string>
     <string name="messaging_join_channel">Rejoindre #%1$s</string>
     <string name="settings_hide_subtasks">Masquer les sous-tâches</string>
@@ -24,6 +23,4 @@
     <string name="inbox_pinned">%1$s a épinglé votre message</string>
     <string name="inbox_pinned_in">%1$s a épinglé votre message dans %2$s</string>
     <string name="inbox_more">Afficher les éléments plus anciens</string>
-    <string name="sidebar_ask_chief_picture">Demander une nouvelle image à %1$s</string>
-    <string name="sidebar_ask_chief_rename">Demander à %1$s de renommer</string>
 </resources>

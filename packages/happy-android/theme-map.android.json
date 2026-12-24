@@ -282,7 +282,13 @@
       "dark": "#767577"
     },
     "fab-background": {
-      "tokens": [],
+      "tokens": [
+        {
+          "name": "ComposeFab.container",
+          "light": "#f0f0f0",
+          "dark": "#282828"
+        }
+      ],
       "light": "#000000",
       "dark": "#ffffff"
     },
@@ -292,7 +298,13 @@
       "dark": "#f0f0f0"
     },
     "fab-icon": {
-      "tokens": [],
+      "tokens": [
+        {
+          "name": "ComposeFab.icon",
+          "light": "#000000",
+          "dark": "#ffffff"
+        }
+      ],
       "light": "#ffffff",
       "dark": "#000000"
     },
@@ -738,14 +750,24 @@
     },
     "user-message-background": {
       "tokens": [
-        "ChatColors.userMessageBackground"
+        "ChatColors.userMessageBackground",
+        {
+          "name": "OwnPeerBubble.background",
+          "light": "#006ee6",
+          "dark": "#006ee6"
+        }
       ],
       "light": "#f0eee6",
       "dark": "#2c2c2e"
     },
     "user-message-text": {
       "tokens": [
-        "ChatColors.userMessageText"
+        "ChatColors.userMessageText",
+        {
+          "name": "OwnPeerBubble.ink",
+          "light": "#ffffff",
+          "dark": "#ffffff"
+        }
       ],
       "light": "#000000",
       "dark": "#ffffff"
@@ -763,6 +785,27 @@
       ],
       "light": "#666666",
       "dark": "#8e8e93"
+    },
+    "incoming-message-background": {
+      "tokens": [
+        "PeerBubble.background"
+      ],
+      "light": "#ffffff",
+      "dark": "#2c2c2e"
+    },
+    "agent-message-background": {
+      "tokens": [
+        "PeerBubble.agentBackground"
+      ],
+      "light": "#ffffff",
+      "dark": "#2c2c2e"
+    },
+    "channel-background": {
+      "tokens": [
+        "ChannelWallpaper.ground"
+      ],
+      "light": "#eef0f3",
+      "dark": "#181818"
     },
     "syntax-keyword": {
       "tokens": [

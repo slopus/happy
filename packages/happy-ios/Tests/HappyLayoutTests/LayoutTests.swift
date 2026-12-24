@@ -329,6 +329,30 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(short.chunks, [.init(items: 0..<2, frame: CGRect(x: 0, y: 0, width: 390, height: 2048))])
     }
 
+    /// Wherever the reader is in a tall row, the chunks there hold every mark
+    /// there, whatever order the marks are drawn in: a reply its tables part
+    /// once had all its bubbles drawn before its words, which put the words
+    /// at its top in the last bubble's chunk, and scrolled to its top it was
+    /// an empty bubble.
+    func testAChunkCoversItsMarksInAnyDrawingOrder() {
+        func mark(_ y: CGFloat, _ height: CGFloat) -> CGRect { CGRect(x: 16, y: y, width: 358, height: height) }
+        let bubbles = [mark(0, 700), mark(900, 500), mark(1600, 1400)]
+        let words = [mark(10, 680), mark(708, 184), mark(910, 480), mark(1408, 184), mark(1610, 1380)]
+        let size = CGSize(width: 390, height: 3000)
+        for frames in [bubbles + words, [bubbles[0], words[0], words[1], bubbles[1], words[2], words[3], bubbles[2], words[4]]] {
+            let cut = ChatChunks(frames: frames, size: size)
+            XCTAssertEqual(cut.chunks.flatMap { Array($0.items) }, Array(frames.indices))
+            for chunk in cut.chunks {
+                for index in chunk.items {
+                    XCTAssertGreaterThanOrEqual(frames[index].minY, chunk.frame.minY, "mark \(index) starts over its chunk")
+                    XCTAssertLessThanOrEqual(frames[index].maxY, chunk.frame.maxY, "mark \(index) ends under its chunk")
+                }
+            }
+        }
+        // Bubble by bubble, the row is still cut.
+        XCTAssertEqual(ChatChunks(frames: [bubbles[0], words[0], words[1], bubbles[1], words[2], words[3], bubbles[2], words[4]], size: size).chunks.map(\.items), [0..<5, 5..<8])
+    }
+
     /// A send flies in from the composer only at the end, as Telegram's
     /// does closer than 20 points to it.
     func testASendFliesInOnlyAtTheEnd() {

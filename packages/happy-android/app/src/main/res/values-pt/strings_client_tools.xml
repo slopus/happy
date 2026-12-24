@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What agents may do in this app (ui/clienttools): the permission prompt and
+  Settings' list. Not in happy-app's catalogs. Translates values/strings_client_tools.xml.
+-->
+<resources>
+    <string name="client_tools_title">Ações dos agentes neste app</string>
+    <string name="client_tools_name_get_current_view">Ver o que está na tela</string>
+    <string name="client_tools_name_open_link">Abrir páginas no Happy</string>
+    <string name="client_tools_name_switch_tab">Trocar de aba</string>
+    <string name="client_tools_name_create_draft">Adicionar a um rascunho</string>
+    <string name="client_tools_name_open_web_page">Abrir páginas da web</string>
+    <string name="client_tools_ask_get_current_view">Permitir que o agente veja o que está na tela?</string>
+    <string name="client_tools_ask_open_link">Abrir isto no Happy?</string>
+    <string name="client_tools_ask_switch_tab">Mudar para esta aba?</string>
+    <string name="client_tools_ask_create_draft">Adicionar isto a um rascunho?</string>
+    <string name="client_tools_ask_open_web_page">Abrir esta página da web?</string>
+    <string name="client_tools_note_get_current_view">Ele recebe o tipo de página, o título e o link.</string>
+    <string name="client_tools_note_create_draft">Nada é enviado até você enviar.</string>
+    <string name="client_tools_from">Pedido em</string>
+    <string name="client_tools_untitled">Conversa sem título</string>
+    <string name="client_tools_unattended">Isto não começou com uma mensagem sua.</string>
+    <string name="client_tools_detail_link">Link</string>
+    <string name="client_tools_detail_tab">Aba</string>
+    <string name="client_tools_detail_text">Texto</string>
+    <string name="client_tools_detail_conversation">Conversa</string>
+    <string name="client_tools_detail_address">Endereço</string>
+    <string name="client_tools_allow_once">Permitir uma vez</string>
+    <string name="client_tools_always_allow">Permitir sempre</string>
+    <string name="client_tools_dont_allow">Não permitir</string>
+    <string name="client_tools_settings_allowed">Sempre permitido</string>
+    <string name="client_tools_settings_empty">Nada está sempre permitido ainda</string>
+    <string name="client_tools_settings_footer">Se você desativar uma, o Happy volta a perguntar. Mesmo com o que você permite aqui, o Happy ainda pergunta quando um agente age sem uma mensagem sua.</string>
+</resources>

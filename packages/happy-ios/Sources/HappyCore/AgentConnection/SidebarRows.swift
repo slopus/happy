@@ -74,8 +74,10 @@ public enum SidebarRows {
                 status: muted ? .none : status(agent), unread: !muted && (agent.unread != nil || (kind == "task" && owner.map { unreadTasks.contains($0.id) } == true)),
                 isHappy: owner?.systemKey == "chief_of_staff", agentId: agent.id, workspaceId: agent.workspaceId, targetKind: kind)
             row.targetId = owner?.id
+            row.forwardOwnerUserId = owner?.ownerUserId
             // The Chief of Staff never, whatever an older server says.
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
+            row.canEdit = owner?.canEdit
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
             row.isSubtask = subtask
@@ -93,7 +95,10 @@ public enum SidebarRows {
                     row.label = L.native_agents_newWork
                     row.isPlaceholder = true
                 }
-                row.ownIcon = owner?.avatar?.kind == "image"
+                row.ownIcon = owner?.avatar?.isOwn == true
+                row.builtInIcon = owner?.avatar?.builtIn
+                row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
+                row.avatarPick = owner?.avatar?.pick
                 row.isPrivate = owner?.isPrivate == true
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
@@ -344,7 +349,10 @@ public enum SidebarRows {
     /// picture where its computer serves none, else the placeholder its ID picks.
     static func ownerMark(kind: String, _ owner: DesktopSnapshot.Owner, profile: DesktopSnapshot.Profile?, users: [String: TeamUser]) -> Row.Mark {
         if kind == "bot", let avatar = owner.avatar {
-            return .image(path: "/v0/bots/\(AgentClient.escape(owner.id))/avatar", thumbhash: avatar.thumbhash)
+            let path = EntityIconTarget.bot(owner.id).path
+            // An icon on its tinted tile; any other picture, an older one's too, as a picture.
+            if avatar.face != nil, let icon = AgentWire.Avatar.icon(avatar, path: path) { return icon }
+            return .image(path: path, thumbhash: avatar.thumbhash)
         }
         if kind == "task", let icon = AgentWire.Avatar.icon(owner.avatar, path: EntityIconTarget.task(owner.id).path) { return icon }
         if kind == "task", let author = authorMark(owner, profile: profile, users: users) { return author }

@@ -31,13 +31,26 @@ extension ChatPlanner {
             return layout.message
         }
         guard let layout = placed else { return body }
-        var items: [ChatDrawItem] = layout.bubbles.map { bubble in
+        let grounds: [ChatDrawItem] = layout.bubbles.map { bubble in
             // Next to a table's card it is as round as at the run's end.
             let corners = MessageLayout.Corners.run(own: false, opens: !(bubble.opens && item.continues), closes: !bubble.closes || item.endsRun)
-            return .box(ChatBox(frame: bubble.frame, fill: Palette.otherBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
+            return .box(ChatBox(frame: bubble.frame, fill: Palette.agentBubble, radius: M.messagingRadius, radii: corners, depth: Palette.bubbleDepth))
         }
-        if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
-        items += body.items
+        var marks: [ChatDrawItem] = []
+        if let name, let frame = layout.name { marks.append(.text(name.layout(for: frame), frame)) }
+        marks += body.items
+        // Each bubble right before what stands in it, not all of them first:
+        // a tall reply is cut into chunks in drawing order (`ChatChunks`).
+        var items: [ChatDrawItem] = []
+        var next = 0
+        for mark in marks {
+            while next < grounds.count, grounds[next].markFrame.minY <= mark.markFrame.minY {
+                items.append(grounds[next])
+                next += 1
+            }
+            items.append(mark)
+        }
+        items += grounds[next...]
         if let ended, let frame = layout.ended { items.append(.text(ended.layout(frame), frame)) }
         if let time { items.append(.text(time, layout.time)) }
         if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
@@ -48,6 +61,31 @@ extension ChatPlanner {
             .intersection(CGRect(origin: .zero, size: layout.size))
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: spoken, proposals: body.proposals,
                            revealable: body.revealable, selection: body.selection?.lifting(shape))
+    }
+
+    /// A finished activity's card with Always use bubbles: a card of its
+    /// own where the agent's bubbles start (`AgentCardLayout`), raised as
+    /// they are, in none of them and with no time under it.
+    static func activityCard(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+        let author = item.opensAgent ? key.author : nil
+        let name = author.map { Self.authorName($0, color: Palette.agentName, in: key.environment) }
+        let margins = MessageLayout.runMargins(continues: item.continues, endsRun: item.endsRun)
+        let width = AgentCardLayout.cardWidth(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces)
+        var placed: AgentCardLayout?
+        let body = Self.body(item, key: key, syntax: syntax, proposals: [:], inner: width, standsAlone: true) { parts in
+            let height = parts.reduce(0) { total, part in if case .page(let height) = part { total + height } else { total } }
+            let layout = AgentCardLayout(width: key.width, maxContentWidth: key.maxContentWidth, faces: key.faces, name: name?.layout(width: width).size,
+                                         height: height, showsFace: item.closesAgent, top: margins.top, bottom: margins.bottom)
+            placed = layout
+            return layout.message
+        }
+        guard let layout = placed else { return body }
+        var items: [ChatDrawItem] = [.box(ChatBox(frame: layout.card, fill: Palette.agentBubble, radius: MessageLayout.Metrics.messagingRadius, depth: Palette.bubbleDepth))]
+        if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
+        items += body.items
+        if let signature = key.signature, let face = layout.face { items.append(.face(signature, frame: face)) }
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: body.hits, accessibilityLabel: Self.signed(body.accessibilityLabel, by: author),
+                           selection: body.selection)
     }
 
     /// The agent's work, whatever `plan` draws, in a bubble of its own
@@ -77,7 +115,7 @@ extension ChatPlanner {
         let corners = MessageLayout.Corners.run(own: false, opens: !item.continues, closes: item.endsRun)
         let radius = MessageLayout.Metrics.messagingRadius
         let ground = words
-            ? ChatBox(frame: layout.bubble, fill: Palette.otherBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)
+            ? ChatBox(frame: layout.bubble, fill: Palette.agentBubble, radius: radius, radii: corners, depth: Palette.bubbleDepth)
             : ChatBox(frame: layout.bubble, fill: Palette.quietBubble, border: Palette.quietBubbleEdge, borderWidth: 1, radius: radius, radii: corners)
         let (dx, dy) = (layout.offset.x, layout.offset.y)
         // A line's tap takes its row's whole width: here, its bubble's.
@@ -124,15 +162,17 @@ extension ChatPlanner.Key {
 
 extension ChatItem {
     /// Which of the agent's bubbles a row is in with Always use bubbles.
-    /// A sticker is in none, and so ends the run of bubbles before it, but
-    /// it is the agent's: the face goes beside it where it is the last.
-    enum AgentBubble { case words, work, sticker }
+    /// A sticker and a finished activity's card are in none, and so end the
+    /// run of bubbles before them, but they are the agent's: the face goes
+    /// beside one where it is the last.
+    enum AgentBubble { case words, work, sticker, activity }
 
     /// Its words, or a card that is the reply itself; its work; a sticker;
-    /// nil for anything else.
+    /// a finished activity's card; nil for anything else.
     var agentBubble: AgentBubble? {
         switch role {
         case .agent where isSticker, .tool where isSticker: .sticker
+        case .tool where isActivityCard: .activity
         case .agent, .question, .failure, .unreadable: .words
         case .tool: isReplyCard ? .words : .work
         case .section, .thinking, .collaborator, .trace, .turnEnd: .work
@@ -144,12 +184,20 @@ extension ChatItem {
     /// The agent's words, or a card or sticker that is its reply: what can say when, and a bubble how its turn ended.
     var isAnswer: Bool {
         guard !pieces.isEmpty else { return false }
-        return role == .agent || isReplyCard || isSticker
+        return role == .agent || (isReplyCard && !isActivityCard) || isSticker
     }
 
     /// Stickers and nothing else, drawn with no bubble and no call's line.
     var isSticker: Bool {
         !pieces.isEmpty && pieces.allSatisfy { if case .sticker = $0 { true } else { false } }
+    }
+
+    /// The final card of an activity the agent finished: the server shows it
+    /// with the `python` call that finished it, as a Gen UI document. No
+    /// other card comes with that call.
+    var isActivityCard: Bool {
+        guard case .tool(let tool) = role, tool.name == "python", tool.presentation?.type == "gen_ui", pieces.count == 1, case .genUI = pieces[0] else { return false }
+        return true
     }
 
     /// A direct Gen UI or an artifact's card: the reply itself, no call's line over it.

@@ -52,7 +52,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private let prefill: ChatPrefill?
     /// The ask has been put in: it goes in once, however many drafts
     /// arrive afterwards.
-    private var prefilled = false
+    private(set) var prefilled = false
+    /// Told once the ask is in the composer.
+    var onPrefilled: (() -> Void)?
+    /// Its prefill is kept as the draft at once, as if typed: an agent's
+    /// (`ClientToolScreens`), which the person never asked for here and
+    /// would lose by leaving.
+    var keepsPrefill = false
     /// A new task on its way to the screen from this one's compose.
     private var composing = false
     private let previewing: Bool
@@ -279,7 +285,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The channel message the next send forwards, under its bar over the
     /// composer; kept on this phone beside the draft.
     private var forward: MessageForward?
-    private let forwardBar = ComposerReplyBar()
+    private var reply: AgentReply?
+    private var hasQuote: Bool { forward != nil || reply != nil }
+    private let quoteBar = ComposerReplyBar()
     private var forwardRefusals = 0
     private var channelNames: [String: String] = [:]
     private var channelsLooked: Set<String> = []
@@ -425,6 +433,17 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         showGround()
         introView.accessibilityIdentifier = "intro"
         ultra.host = self
+        pager.leave.require(toFail: ultra.replySwipe)
+        ultra.replySwipe.targetAt = { [weak self] id in
+            guard let self, presentedViewController == nil, let item = chat.items.first(where: { $0.id == id }),
+                  let action = replyItem(forPlan: id) else { return nil }
+            switch item.role {
+            case .agent, .user, .collaborator, .own: break
+            default: return nil
+            }
+            let mine = item.role == .user && (item.author == nil || item.author == session.home.userId)
+            return .init(own: mine, reply: { action.run() })
+        }
         ultra.onReachedOldest = { [weak self] in self?.loadOlder() }
         ultra.onRowShown = { [weak self] id in
             self?.reportFailure(id)
@@ -533,12 +552,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // alone carries (`ChatComposerMotion`), so the two never add up.
         card.layer.anchorPoint = CGPoint(x: 0.5, y: 1)
         view.addSubview(card)
-        forwardBar.alpha = 0
-        forwardBar.isHidden = previewing
-        forwardBar.accessibilityElementsHidden = true
-        forwardBar.onClose = { [weak self] in self?.attach(nil) }
-        view.addSubview(forwardBar)
-        restoreForward()
+        quoteBar.alpha = 0
+        quoteBar.isHidden = previewing
+        quoteBar.accessibilityElementsHidden = true
+        quoteBar.onClose = { [weak self] in self?.attach(nil) }
+        view.addSubview(quoteBar)
+        restoreQuote()
         if pagesOn { view.addSubview(tabs) }
         questionDock.isHidden = true
         questionDock.onPick = { [weak self] option in self?.answerDocked(option) }
@@ -563,7 +582,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if !previewing { stickers.start() }
         readTeammates()
         // A member's name and face, once known, are drawn on their messages.
-        session.viewerPeople.watch(self) { [weak self] in self?.nameForward(); self?.replan() }
+        session.viewerPeople.watch(self) { [weak self] in self?.nameQuote(); self?.replan() }
         showsDetail()
 
         keyboardTracker.isHidden = true
@@ -601,11 +620,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             ultraKeyboard?.bent = fold.bent
         }
 
-        // The rows hear their own taps and presses; this one only ends a
-        // rename.
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        tap.cancelsTouchesInView = false
-        ultra.addGestureRecognizer(tap)
         // A tap away from a form's field lets its keyboard go, heard beside
         // the rows' own taps.
         formTap.addTarget(self, action: #selector(tappedAwayFromField(_:)))
@@ -788,8 +802,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             guard context.isCancelled, let self else { return }
             self.keyboardStayed()
         }
-        // Leaving keeps a name being typed, as a tap away does.
-        titleView.finishEditing()
         picker?.close(animated: false)
         giveBarBack(animated: animated)
         if !previewing {
@@ -1193,7 +1205,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What rides the keyboard: placed from its top, so carried with it.
     /// The New Tab page isn't one: it is placed on every frame from where
     /// the card is drawn (`placeNewTab`).
-    private var keyboardRiders: [UIView] { [card, forwardBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, stickers.offer, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
+    private var keyboardRiders: [UIView] { [card, quoteBar, questionDock, formTray, jump, composerScrim, slash.list, mentions.list, stickers.offer, awayStrip] + (newWorkPanel.map { [$0] } ?? []) }
 
     /// The list's keyboard moved: the screen takes its new layout at once,
     /// the list's inset moving on `change`, and what rides the keyboard is
@@ -2154,9 +2166,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
         // Those whose words were forwarded here are only named.
         let origins = chat.items.compactMap(\.forwarded)
-        guard !others.isEmpty || !origins.isEmpty else { return nil }
+        let answers = chat.items.compactMap { $0.replyTo?.author }
+        guard !others.isEmpty || !origins.isEmpty || !answers.isEmpty else { return nil }
         let people = session.viewerPeople
-        let quoted = Set(origins.map(\.author))
+        let quoted = Set(origins.map(\.author)).union(answers)
         people.want(Array(others.union(quoted)))
         var names: [String: String] = [:]
         var marks: [String: Row.Mark] = [:]
@@ -2679,7 +2692,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 },
             ]
         }
-        row.accessibilityCustomActions = (toggles ?? []) + pack + (selects ?? [])
+        let answer = replyItem(forPlan: id).map { item in
+            [UIAccessibilityCustomAction(name: item.title) { [weak self] _ in
+                guard let action = self?.replyItem(forPlan: id) else { return false }
+                action.run()
+                return true
+            }]
+        } ?? []
+        row.accessibilityCustomActions = (toggles ?? []) + answer + pack + (selects ?? [])
         let cardsHosted: [UIView] = plan.proposals.compactMap { proposalViews["\(id)#\($0.artifactId)"] }.filter { $0.superview === row }
         for card in cardsHosted { row.bringSubviewToFront(card) }
         // A row with media reads as its message, then each picture or
@@ -2705,7 +2725,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             #if DEBUG || HAPPY_FIXTURES
             message.accessibilityValue = evidence
             #endif
-            message.accessibilityCustomActions = toggles
+            message.accessibilityCustomActions = (toggles ?? []) + answer
             message.accessibilityFrameInContainerSpace = plan.items.reduce(CGRect.null) { frame, item in
                 item.wordsFrame.map { frame.union($0) } ?? frame
             }
@@ -2785,7 +2805,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             maxContentWidth: ContentWidth.maxWidth,
             tabBar: tabBarHeight,
             placement: .glass
-        ) { [card] width in card.height(fitting: width) + self.forwardRoom(width) }
+        ) { [card] width in card.height(fitting: width) + self.quoteRoom(width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
         let pinsRoom = pinned?.room ?? 0
         pinned?.layout(width: view.bounds.width, barFoot: view.safeAreaInsets.top, maxWidth: ContentWidth.maxWidth)
@@ -2794,10 +2814,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             if viewers.slot.frame != frame { viewers.slot.frame = frame }
             updateViewers(animated: true)
         }
-        // The forward's bar over the card, or, put away, behind it.
-        let composer = ComposerReplyLayout.split(screen.card, room: forwardRoom(screen.card.width))
+        // The quote bar over the card, or, put away, behind it.
+        let composer = ComposerReplyLayout.split(screen.card, room: quoteRoom(screen.card.width))
         card.setLayoutFrame(composer.card)
-        forwardBar.setLayoutFrame(forward == nil ? CGRect(origin: composer.card.origin, size: forwardBar.layout(width: composer.card.width).size) : composer.bar)
+        quoteBar.setLayoutFrame(!hasQuote ? CGRect(origin: composer.card.origin, size: quoteBar.layout(width: composer.card.width).size) : composer.bar)
         // The docked question sits on the card; the transcript ends above it.
         var dock = CGRect(x: screen.card.minX, y: screen.card.minY, width: screen.card.width, height: 0)
         if !questionDock.isHidden {
@@ -2977,7 +2997,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mayWrite = may
         card.configuration.isEditable = may
         card.isHidden = !may
-        forwardBar.isHidden = !may
+        quoteBar.isHidden = !may
         readOnlyNote.isHidden = may
         if !may { stickers.close(); card.blur(); card.textView.resignFirstResponder() }
         showHeader(animated: false)
@@ -3104,17 +3124,19 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// newer messages after it read as the reader scrolls down.
     private var focusMessageId: String?
     private var focusReading = false
+    private var quietFocus = false
     /// Jumped to the newest out of a window: gone to again once its read lands.
     private var jumpsOnReturn = false
 
     private func focusIfReady() {
         guard let id = focusMessageId, chat.loaded, !focusReading, view.window != nil else { return }
-        if ultra.focus(id) {
+        let projected = chat.display == .automatonReplies ? chat.items.first { $0.enclosingMessageId == id } : nil
+        if ultra.focus(projected?.id ?? id) {
             focusMessageId = nil
             return
         }
         // Laid out but not handed to the list yet: the next pass finds it.
-        if chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") || $0.id.hasPrefix(id + "/") }) { return }
+        if projected != nil || chat.items.contains(where: { $0.id == id || $0.id.hasPrefix(id + ":") || $0.id.hasPrefix(id + "/") }) { return }
         // Its window is held and it shows in no row.
         if chat.windowAround == id {
             focusMessageId = nil
@@ -3144,25 +3166,61 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The message opened on isn't here (deleted, or further back than
     /// the pages read): it says so over the transcript.
     private let unavailable = WarningToastView()
-    private func focusMissed() { sayUnavailable(unavailable) }
+    private func focusMissed() { if !quietFocus { sayUnavailable(unavailable) } }
 
     /// A held message's link, to copy: its own ID, not a run of words
     /// after a tool call (`<id>/<n>`); none while it is on its way.
     private func link(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
-        let messageId = String(id.prefix { $0 != "/" })
+        let messageId = item.enclosingMessageId
         return CopyLinkItem.message(.init(conversation: .agent(media.agentId), messageId: messageId), in: session)
     }
 
-    /// A held message's Share (Copy link, Send to…, Share…) with its
+    /// A held message's Share… (Share's sheet) with its
     /// link, else its Copy link alone.
     private func share(forPlan id: String) -> MenuItem? {
         guard let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id),
               !media.agentId.isEmpty else { return nil }
-        let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: String(id.prefix { $0 != "/" }))
+        let message = HappyLink.Message(conversation: .agent(media.agentId), messageId: item.enclosingMessageId)
         return ShareActions.holdItem(ShareSubject(.message(message), title: Strings.Shares.messageIn(title ?? "")), session: session, from: self)
             ?? link(forPlan: id)
+    }
+
+    private func replyItem(forPlan id: String) -> MenuItem? {
+        let agent = media.agentId
+        guard !previewing, mayWrite == true, !agent.isEmpty, session.home.serves("agentReplies"),
+              let item = chat.items.first(where: { $0.id == id }), item.replyMessageId != nil else { return nil }
+        let speaker: String
+        if case .collaborator(let other, _) = item.role { speaker = other } else { speaker = agent }
+        let home = session.home
+        let row = home.allRows.first { $0.agentId == speaker }
+        let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
+        let name = automation?.name ?? (row?.targetKind == "bot" ? row?.label : nil)
+        guard let reply = AgentReply(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId, agentName: name) else { return nil }
+        return MenuItem(title: Strings.Messaging.reply, icon: "arrow-undo-outline") { [weak self] in self?.answer(reply) }
+    }
+
+    /// A reader can pass a completed message on, even in a read-only chat.
+    private func forwardItem(forPlan id: String) -> MenuItem? {
+        let agent = media.agentId
+        guard !agent.isEmpty, session.home.serves("agentMessageForwards"),
+              let item = chat.items.first(where: { $0.id == id }), let messageId = item.forwardMessageId else { return nil }
+        let speaker: String
+        if case .collaborator(let other, _) = item.role { speaker = other } else { speaker = agent }
+        let home = session.home
+        let row = home.allRows.first { $0.agentId == speaker }
+        // Do not reveal a private conversation's name. The server resolves
+        // names for bots whose audience is not present in this snapshot.
+        let automation = home.automata[speaker] ?? home.automataListed?.first { $0.agentId == speaker }
+        let name = automation?.audience == nil ? automation?.name : nil
+        guard let message = MessageForward(item, in: chat.items, agentId: agent, ownerUserId: row?.forwardOwnerUserId ?? home.userId,
+                                           agentName: name, name: { session.viewerPeople.user($0)?.name }) else { return nil }
+        return MenuItem(title: Strings.Messaging.forward, icon: "arrow-redo-outline") { [weak self] in
+            guard let self else { return }
+            let link = CopyLinkItem.link(.message(.init(conversation: .agent(agent), messageId: messageId)), in: session)
+            ShareSending.forward(message, link: link, session: session, from: self)
+        }
     }
 
     /// A person's profile, where the server has profiles.
@@ -3181,7 +3239,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// Pin or Unpin on a held message the server holds.
     private func pinItem(forPlan id: String) -> MenuItem? {
         guard let pinned, let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent, !AgentWire.Message.isLocal(id) else { return nil }
-        return pinned.item(for: String(id.prefix { $0 != "/" }))
+        return pinned.item(for: item.enclosingMessageId)
     }
 
     /// What a held message's reaction bar offers, where the server takes
@@ -3189,7 +3247,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func liftReactions(forPlan id: String) -> LiftReactions? {
         guard session.home.serves("reactions"), let item = chat.items.first(where: { $0.id == id }), item.delivery == .sent,
               !AgentWire.Message.isLocal(id), !media.agentId.isEmpty else { return nil }
-        let messageId = String(id.prefix { $0 != "/" })
+        let messageId = item.enclosingMessageId
         let chips = chat.items.first { $0.reactionsOn == messageId }?.reactions ?? []
         let held = MessageReactions(reactions: chips.map { .init(emoji: $0.emoji, count: $0.count) }, mine: chips.filter(\.mine).map(\.emoji))
         let emoji = MessageReactions.quick.filter(held.admits)
@@ -3372,21 +3430,21 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let previews = waiting.map {
             PreviewAttachment(id: $0.id, thumbnail: $0.attachment.fileURL, width: $0.attachment.width, height: $0.attachment.height)
         }
-        let forward = forward
+        let forward = forward, reply = reply
         guard !text.isEmpty || !picked.isEmpty || !previews.isEmpty || forward != nil else { return }
         // One of the agent's commands, typed out: it runs, never sent as
         // words. Pictures make it a message, and so does a forward, whose
         // comment it is.
-        if !isReduced, forward == nil, picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
+        if !isReduced, !hasQuote, picked.isEmpty, previews.isEmpty, let invocation = SlashCommands.invocation(text, in: chat.slashCommands) {
             return run(invocation.command, arguments: invocation.arguments)
         }
         // New work's first message as one of the connection's skills: sent
         // as a skill goes in any chat, making the task as any first message.
-        let skill = forward == nil && picked.isEmpty && previews.isEmpty && offersGlobalSkills ? SlashCommands.invocation(text, in: globalSkills) : nil
+        let skill = !hasQuote && picked.isEmpty && previews.isEmpty && offersGlobalSkills ? SlashCommands.invocation(text, in: globalSkills) : nil
         // A question waiting takes what is typed as its answer, as on
         // desktop: each prompt its ticked options, else the words. Words
         // no prompt needed still go as a message.
-        if forward == nil, let ask = waitingQuestion, ask.phase != .submitting, !text.isEmpty {
+        if !hasQuote, let ask = waitingQuestion, ask.phase != .submitting, !text.isEmpty {
             let (answers, textUsed) = ask.answers(typed: text)
             let conversation = conversation
             Task { await conversation.answer(answers) }
@@ -3429,7 +3487,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let accepted = if let skill {
                 await conversation.sendFirstSkill(id: id, skill.command, arguments: skill.arguments)
             } else {
-                await conversation.send(id: id, text: text, attachments: picked, previews: previews, forward: forward)
+                await conversation.send(id: id, text: text, attachments: picked, previews: previews, forward: forward, replyTo: reply)
             }
             acceptingSend = false
             if !accepted, !newWorkPanelGone { newWorkPanel?.isLocked = false }
@@ -3439,7 +3497,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 if card.text.trimmingCharacters(in: .whitespacesAndNewlines) == typed {
                     card.setText("", selection: NSRange(location: 0, length: 0))
                 }
-                if let forward, self.forward == forward { attach(nil, animated: false) }
+                if (forward != nil || reply != nil), self.forward == forward, self.reply == reply { attach(nil, animated: false) }
                 staged.removeSent(pickedIDs)
                 let handed = staged.handOff(waiting.map(\.id))
                 guard !handed.isEmpty else { return }
@@ -3463,72 +3521,93 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         }
     }
 
-    // MARK: Forwards
+    // MARK: Replies and forwards
 
-    /// What the forward's bar takes over the composer's card; none without one.
-    private func forwardRoom(_ width: CGFloat) -> CGFloat { forward == nil ? 0 : forwardBar.layout(width: width).room }
+    /// What the quote bar takes over the composer's card; none without one.
+    private func quoteRoom(_ width: CGFloat) -> CGFloat { !hasQuote ? 0 : quoteBar.layout(width: width).room }
 
-    /// The card and the forward's bar over it.
-    private var composerFrame: CGRect { forward == nil ? card.frame : card.frame.union(forwardBar.frame) }
+    /// The card and the quote bar over it.
+    private var composerFrame: CGRect { !hasQuote ? card.frame : card.frame.union(quoteBar.frame) }
 
     /// The next send takes `next` along, in place of any other; nil lets it
     /// go. What is typed stays.
     func attach(_ next: MessageForward?, animated: Bool = true) {
-        guard next != forward else { return }
+        guard next != forward || reply != nil else { return }
         let (drafts, agentId) = (session.drafts, media.agentId)
         Task { await drafts.attach(next, toAgent: agentId) }
         show(forward: next, animated: animated)
-        guard next != nil else { return }
+        if next != nil { focusQuote(animated: animated) }
+    }
+
+    private func answer(_ next: AgentReply) {
+        guard mayWrite == true else { return }
+        let (drafts, agentId) = (session.drafts, media.agentId)
+        Task { await drafts.attach(reply: next, toAgent: agentId) }
+        show(forward: nil, reply: next, animated: true)
+        focusQuote(animated: true)
+    }
+
+    private func focusQuote(animated: Bool) {
         // An automation's canvas would stand over the composer it waits on.
         automaton?.show(.chat, animated: animated)
         card.focus()
-        UIAccessibility.post(notification: .layoutChanged, argument: forwardBar)
+        UIAccessibility.post(notification: .layoutChanged, argument: quoteBar)
     }
 
-    private func show(forward next: MessageForward?, animated: Bool) {
+    private func show(forward next: MessageForward?, reply: AgentReply? = nil, animated: Bool) {
+        self.reply = reply
         forward = next
         stickers.forwards = next != nil
         if let next {
             for file in next.message.attachments {
+                guard case .channel = next.source else { break }
                 var one = Media(channelFile: file)
                 one.origin = .init(channelId: next.message.channelId, file: file)
                 media.register(one)
             }
             session.viewerPeople.want([next.author.userId])
-            nameForward()
         }
-        forwardBar.accessibilityElementsHidden = next == nil
+        if let author = reply?.quote.author { session.viewerPeople.want([author]) }
+        nameQuote()
+        quoteBar.accessibilityElementsHidden = !hasQuote
         updatePrimary()
         guard isViewLoaded, view.window != nil, animated else {
-            forwardBar.alpha = next == nil ? 0 : 1
+            quoteBar.alpha = hasQuote ? 1 : 0
             if isViewLoaded { view.setNeedsLayout() }
             return
         }
         insetMotion = insetMotion(easingIn: 0.2)
         defer { insetMotion = nil }
         UIView.animate(withDuration: 0.2) {
-            self.forwardBar.alpha = next == nil ? 0 : 1
+            self.quoteBar.alpha = self.hasQuote ? 1 : 0
             self.view.setNeedsLayout()
             self.view.layoutIfNeeded()
         }
     }
 
     /// The bar, by its author's name once that is known.
-    private func nameForward() {
-        guard let forward else { return }
+    private func nameQuote() {
         let people = session.viewerPeople
-        forwardBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+        if let forward {
+            quoteBar.show(forwarding: forward, references: references) { people.user($0)?.name }
+        } else if let quote = reply?.quote {
+            let person = quote.author.flatMap { people.user($0)?.name } ?? Strings.Messaging.someone
+            let name = quote.byAgent ? quote.agentName ?? "Happy" : person
+            quoteBar.show(.init(title: Strings.Messaging.replyingTo(name), words: quote.text,
+                                  media: quote.media.map(ChatMedia.thumbnail), close: Strings.Messaging.cancelReply))
+        } else { return }
         view.setNeedsLayout()
     }
 
-    /// The forward left over this composer, back with it.
-    private func restoreForward() {
+    /// The quote left over this composer, back with it.
+    private func restoreQuote() {
         guard !previewing, newTask == nil else { return }
         let (drafts, agentId) = (session.drafts, media.agentId)
         Task { [weak self] in
             let kept = await drafts.forward(toAgent: agentId)
-            guard let self, let kept, forward == nil else { return }
-            show(forward: kept, animated: false)
+            let answer = await drafts.reply(toAgent: agentId)
+            guard let self, !hasQuote, kept != nil || answer != nil else { return }
+            show(forward: kept, reply: kept == nil ? answer : nil, animated: false)
         }
     }
 
@@ -3537,7 +3616,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private func sayForwardRefused() {
         guard chat.forwardRefusals != forwardRefusals, let reason = chat.forwardRefusal, view.window != nil, presentedViewController == nil else { return }
         forwardRefusals = chat.forwardRefusals
-        Alerts.show(Strings.Messaging.notSent, reason, on: self)
+        if chat.canRetryRefusal { Alerts.show(Strings.sendFailed, reason, on: self) }
+        else { Alerts.show(reason, on: self) }
     }
 
     /// A sticker goes at once as a message of its own; the draft and what
@@ -3551,7 +3631,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let id = ClientID.make()
         followsNewest = true
         ultra.revealNextSend(animated: true)
-        let conversation = conversation
+        let conversation = conversation, reply = reply
         let store = session.store
         let sent = Analytics.shared.agentSend(to: media.agentId, in: session.snapshot, mode: mode, catalog: session.models.catalog,
                                               newWork: chat.items.isEmpty ? newTask?.agentId : nil, attachments: 1, steering: chat.working)
@@ -3562,7 +3642,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             await store.attentionInput()
             await readingTask?.value
             _ = await bringing?.value
-            let accepted = await conversation.send(id: id, text: "", sticker: sticker)
+            let accepted = await conversation.send(id: id, text: "", replyTo: reply, sticker: sticker)
+            if accepted, let reply, self.reply == reply { attach(nil, animated: false) }
             acceptingSend = false
             guard !accepted else { return sent() }
             automaton?.unasked()
@@ -3750,12 +3831,14 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let shown = Mentions.shown(applied.text)
         mentionLinks.merge(shown.links) { _, new in new }
         let caret = prefill.appends ? (shown.text as NSString).length : (Mentions.shown(prefill.prefix).text as NSString).length
-        showingDraft = true
+        showingDraft = !keepsPrefill
         card.setText(shown.text, selection: NSRange(location: caret, length: 0), animatesHeight: false)
         showingDraft = false
         updatePrimary()
         // On screen already: the keyboard now. Still arriving: with it.
         if view.window != nil, !focusPending { card.focus() }
+        onPrefilled?()
+        onPrefilled = nil
     }
 
     /// Send to… chose this conversation while it is open: `prefill` goes
@@ -3775,13 +3858,6 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let alert = UIAlertController(title: nil, message: Strings.fileUnavailable, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: Strings.Common.ok, style: .default))
         present(alert, animated: true)
-    }
-
-    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
-        // A tap away from the name being edited keeps it, as in the sidebar.
-        if titleView.isEditing {
-            titleView.finishEditing()
-        }
     }
 
     @objc private func tappedAwayFromField(_ recognizer: UITapGestureRecognizer) {
@@ -3822,7 +3898,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// A file link, read before anything shows: the file read-only over
     /// this conversation; one that isn't there to open (a server without
     /// workspace files answers 404 or 501) becomes its words.
-    private func open(_ file: HappyLink.File) {
+    func open(_ file: HappyLink.File) {
         guard let url = HappyLink(.file(file)).url, !openingFiles.contains(url) else { return }
         openingFiles.insert(url)
         let client = session.client
@@ -3883,6 +3959,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             Task { await conversation.removeAttachment(messageId, key: piece) }
         case .openMedia(let key):
             open(key)
+        case .openReply(let id):
+            unavailable.hide()
+            quietFocus = true
+            focusMessageId = id
+            focusIfReady()
         case .openForwarded(let channelId, let messageId):
             openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: sidebarRows, session: session)
         case .toggleDownload(let key):
@@ -4465,6 +4546,7 @@ extension ChatViewController: MessageFocusing {
     func focus(_ message: HappyLink.Message) -> Bool {
         guard !previewing, case .agent(let agentId) = message.conversation, agentId == media.agentId else { return false }
         unavailable.hide()
+        quietFocus = false
         focusMessageId = message.messageId
         focusIfReady()
         return true
@@ -4530,7 +4612,7 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let actions = [packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
+                let actions = [replyItem(forPlan: plan.id), forwardItem(forPlan: plan.id), packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
                 if !selection.hasWords, actions.isEmpty, reactions == nil { return }
@@ -4548,17 +4630,10 @@ extension ChatViewController: AgentChatTranscriptHost {
         if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
             let label = media.media(key)?.item.name
             let media = media
-            // Share first, its Share… the file's; else the message's Copy link after.
+            // The message's Share… (else its Copy link) first, then the file's own.
             let plan = previewing ? nil : (view as? ChatPlanView)?.plan
             let held = plan.flatMap { share(forPlan: $0.id) }
-            let share = held?.children.isEmpty == false ? held : nil
-            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) },
-                                          share: share.map { item in { [weak self, weak view] shareFile in
-                                              ShareActions.sheetAction(item, shareFile: shareFile, from: self ?? UIViewController(), source: view ?? UIView(), rect: frame)
-                                          } })
-            if share == nil, let held {
-                sheet.addAction(UIAlertAction(title: held.title, style: .default) { _ in held.run() })
-            }
+            let sheet = MediaExport.sheet(offered, title: label, host: self, source: view, rect: frame, file: { await media.shareable(key) }, share: held, reply: plan.flatMap { replyItem(forPlan: $0.id) }, forward: plan.flatMap { forwardItem(forPlan: $0.id) })
             present(sheet, animated: true)
             return
         }

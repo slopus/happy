@@ -154,6 +154,23 @@ extension AgentWire {
             /// Icons of their own on tasks, Spaces and channels
             /// (`PUT`/`DELETE …/avatar`), which people may change; missing is none.
             public var entityAvatars: Bool?
+            /// The server's built-in icons for them, in a colour
+            /// (`GET /v0/entity-icons`, a JSON `PUT …/avatar`); missing is none.
+            public var entityIcons: Bool?
+            /// Pictures and icons for bots too (`/v0/bots/:id/avatar` takes
+            /// the same bodies), and a Space renamed (`PATCH /v0/spaces/:id`);
+            /// missing is none.
+            public var entityPictures: Bool?
+            /// The server's colour art (`{"kind":"art"}`); missing is none.
+            public var entityArt: Bool?
+            /// Emoji as avatars (`{"kind":"emoji"}`); missing is none.
+            public var entityEmoji: Bool?
+            /// Automata, artifacts, repositories and the server itself take
+            /// every avatar kind too; missing is none.
+            public var entityAvatarsEverywhere: Bool?
+            /// Every entity says whether the reader may change it
+            /// (`canEdit`, a bot's and automaton's `canRename`); missing is none.
+            public var entityCanEdit: Bool?
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
@@ -308,19 +325,74 @@ extension AgentWire {
     public struct Avatar: Equatable, Sendable, Codable {
         public var thumbhash: String?
         /// A task's, Space's or channel's: `image` for a picture of its own
-        /// (`capabilities.entityAvatars`); a bot's says none.
+        /// (`capabilities.entityAvatars`), `icon` for one of the server's
+        /// built-in icons in a colour (`capabilities.entityIcons`); a
+        /// bot's the same (`capabilities.entityPictures`), an older one's
+        /// none, read as a picture.
         public var kind: String?
+        /// Where an `icon` came from: `catalog`, one of the server's,
+        /// named; `custom`, artwork of its own, in a colour. An `image`'s
+        /// says who set it.
+        public var source: String?
+        /// An `icon`'s name (a catalog one's) and colour (`#rrggbb`), as
+        /// the server keeps them: the picker starts from them. The server
+        /// renders it at its avatar route.
+        /// An `art`'s name too.
+        public var name: String?
+        public var color: String?
+        /// An icon's lighter tone for dark mode, where the server has one.
+        public var darkColor: String?
+        /// An `emoji`'s character.
+        public var emoji: String?
 
-        public init(thumbhash: String? = nil, kind: String? = nil) {
+        public init(thumbhash: String? = nil, kind: String? = nil, source: String? = nil, name: String? = nil, color: String? = nil,
+                    darkColor: String? = nil, emoji: String? = nil) {
             self.thumbhash = thumbhash
             self.kind = kind
+            self.source = source
+            self.name = name
+            self.color = color
+            self.darkColor = darkColor
+            self.emoji = emoji
         }
 
-        /// A task's, Space's or channel's icon as the row draws it, read
-        /// from `path` over its ThumbHash; nil for anything but a picture.
+        /// A picture, an icon, art or an emoji a person set, which Remove Icon takes away.
+        public var isOwn: Bool { kind == "image" || kind == "icon" || kind == "art" || kind == "emoji" }
+
+        /// The art or emoji it is, as the picker picks it.
+        public var pick: EntityPick? {
+            if let builtIn { return .icon(builtIn) }
+            if kind == "art", let name { return .art(name) }
+            if kind == "emoji", let emoji { return .emoji(emoji) }
+            return nil
+        }
+
+        /// How it stands on its tile, where it is an icon, art or an emoji.
+        public var face: EntityFace? {
+            if let color = iconColor { return EntityFace(color: color, darkColor: darkColor) }
+            if kind == "emoji", let emoji, !emoji.isEmpty { return EntityFace(emoji: emoji) }
+            return kind == "art" || kind == "emoji" ? .neutral : nil
+        }
+
+        /// The catalog icon it is, if it is one.
+        public var builtIn: EntityIcon? {
+            guard kind == "icon", source != "custom", let name, let color else { return nil }
+            return EntityIcon(name: name, color: color)
+        }
+
+        /// An icon's colour, a catalog one's or a custom one's.
+        public var iconColor: String? { kind == "icon" ? color?.lowercased() : nil }
+
+        /// Artwork of its own in a colour: the picker re-tints it.
+        public var isCustomIcon: Bool { kind == "icon" && source == "custom" }
+
+        /// A task's, Space's, channel's or bot's icon as the row draws it,
+        /// read from `path`: a picture over its ThumbHash, an icon on its
+        /// tinted tile, art or an emoji on a neutral one. Nil for anything else.
         public static func icon(_ avatar: Avatar?, path: String) -> Row.Mark? {
-            guard let avatar, avatar.kind == "image" else { return nil }
-            return .image(path: path, thumbhash: avatar.thumbhash)
+            guard let avatar else { return nil }
+            if let face = avatar.face { return .icon(path: path, face: face) }
+            return avatar.kind == "image" ? .image(path: path, thumbhash: avatar.thumbhash) : nil
         }
     }
 
@@ -346,8 +418,10 @@ extension AgentWire {
         /// (sidebar-folders-mentions-presence 7): an admin bot's too, while
         /// its onboarding name isn't settled.
         public var canRename: Bool?
+        /// The reader may change its picture (`capabilities.entityCanEdit`).
+        public var canEdit: Bool?
 
-        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision, canRename }
+        enum CodingKeys: String, CodingKey { case id, name, systemKey, status, avatar, version, agent, kind, isAdmin, editable, instructions, revision, canRename, canEdit }
     }
 
     public struct Task: Equatable, Sendable, Codable {
@@ -499,6 +573,7 @@ extension AgentWire {
     }
 
     public struct Presentation: Equatable, Sendable, Codable {
+        public var read: Bool?
         public var type: String
         public var items: [MediaItem]?
         /// `columns` or a `tree`, kept as sent; `MediaLayout` reads it.
@@ -551,7 +626,7 @@ extension AgentWire {
         /// widgets, it is drawn live; `document` is its snapshot.
         public var widget: PresentedWidget?
         private enum CodingKeys: String, CodingKey {
-            case type, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
+            case type, read, items, layout, document, images, artifactId, artifactType, title, version, shows, command, input, query, operations, files, model, output
             case target, sources, omittedFiles, agentId, tokensBefore, tokensAfter, form, formRef, widget
         }
 
@@ -1027,6 +1102,16 @@ extension AgentWire {
         /// The channel message a person forwarded here, which the message's
         /// first blocks hold.
         public var forwarded: ForwardedMessage?
+        public var replyTo: AgentReply?
+        public var quotedBlocks: Int?
+        /// Even if a future snapshot cannot be read, never expose the
+        /// server's instructions to the model as a person's own words.
+        private var unreadableQuote: Bool?
+        var hiddenBlocks: Int {
+            // Channel mentions also have quotedBlocks. Their context is visible.
+            guard replyTo != nil || forwarded != nil || unreadableQuote == true else { return 0 }
+            return max(0, quotedBlocks ?? 0, replyTo?.blocks ?? 0, forwarded?.blocks ?? 0)
+        }
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -1036,7 +1121,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction, genUiForm, forwarded, replyTo, quotedBlocks, unreadableQuote
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -1049,7 +1134,15 @@ extension AgentWire {
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
             genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
             genUiForm = (try? container.decodeIfPresent(GenUIFormAnswer.self, forKey: .genUiForm)) ?? nil
+            replyTo = try? container.decodeIfPresent(AgentReply.self, forKey: .replyTo)
+            quotedBlocks = try? container.decodeIfPresent(Int.self, forKey: .quotedBlocks)
             forwarded = (try? container.decodeIfPresent(ForwardedMessage.self, forKey: .forwarded)) ?? nil
+            if (replyTo == nil && container.contains(.replyTo) && (try? container.decodeNil(forKey: .replyTo)) != true)
+                || (forwarded == nil && container.contains(.forwarded) && (try? container.decodeNil(forKey: .forwarded)) != true) {
+                unreadableQuote = true
+            } else if decoder.userInfo[Message.stored] as? Bool == true {
+                unreadableQuote = try? container.decodeIfPresent(Bool.self, forKey: .unreadableQuote)
+            }
         }
     }
 
@@ -1058,20 +1151,32 @@ extension AgentWire {
     /// message's first blocks hold it. Of those only the files are shown;
     /// their text is the server's to the model.
     public struct ForwardedMessage: Equatable, Sendable, Codable {
-        public var from: MessagingWire.Message.ForwardedFrom { boxed.value }
-        private var boxed: Boxed<MessagingWire.Message.ForwardedFrom>
-        public var text: String
-        public var blocks: Int
+        private struct Snapshot: Equatable, Sendable, Codable {
+            var from: MessagingWire.Message.ForwardedFrom
+            var text: String
+            var blocks: Int
+            var embeds: [MessagingWire.Message.Embed]?
+        }
+        private var boxed: Boxed<Snapshot>
+        public var from: MessagingWire.Message.ForwardedFrom { boxed.value.from }
+        public var text: String { boxed.value.text }
+        public var blocks: Int { boxed.value.blocks }
+        public var embeds: [MessagingWire.Message.Embed] { boxed.value.embeds ?? [] }
 
-        private enum CodingKeys: String, CodingKey {
-            case boxed = "from", text, blocks
+        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int, embeds: [MessagingWire.Message.Embed] = []) {
+            boxed = .value(Snapshot(from: from, text: text, blocks: blocks, embeds: embeds.isEmpty ? nil : embeds))
         }
 
-        public init(from: MessagingWire.Message.ForwardedFrom, text: String, blocks: Int) {
-            boxed = .value(from)
-            self.text = text
-            self.blocks = blocks
+        private enum CodingKeys: String, CodingKey { case from, text, blocks, embeds }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let cards = (try? c.decode([Lossy<MessagingWire.Message.Embed>].self, forKey: .embeds)) ?? []
+            self.init(from: try c.decode(MessagingWire.Message.ForwardedFrom.self, forKey: .from), text: try c.decode(String.self, forKey: .text),
+                      blocks: try c.decode(Int.self, forKey: .blocks), embeds: cards.compactMap(\.value))
         }
+
+        public func encode(to encoder: Encoder) throws { try boxed.encode(to: encoder) }
     }
 
     /// The run a pipeline result notice tells of (`metadata.pipelineRun`):

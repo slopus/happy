@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import com.slopus.happy.ui.theme.RoleToken
+import com.slopus.happy.ui.theme.legible
+import com.slopus.happy.ui.theme.themed
 import com.slopus.happy.ui.theme.HappyTheme
 
 /**
@@ -117,7 +120,18 @@ data class BubblePalette(
     val indicator: Color,
     /** A saturated fill: what is in the bubble is drawn in [com.slopus.happy.ui.theme.OnFillColors]. */
     val filled: Boolean = false,
+    /** The words on a saturated fill. */
+    val ink: Color = Color.White,
 )
+
+/** What a library theme recolours of the bubbles between people. */
+object BubbleTokens {
+    val own = RoleToken("OwnPeerBubble.background", "user-message-background", c(0x006EE6), c(0x006EE6))
+    val ownInk = RoleToken("OwnPeerBubble.ink", "user-message-text", Color.White, Color.White)
+    val incoming = RoleToken("PeerBubble.background", "incoming-message-background", Color.White, c(0x2C2C2E))
+    val agent = RoleToken("PeerBubble.agentBackground", "agent-message-background", Color.White, c(0x2C2C2E))
+    val all = listOf(own, ownInk, incoming, agent)
+}
 
 /**
  * The reader's own bubble between people (a channel, a DM) and in an
@@ -129,13 +143,31 @@ data class BubblePalette(
  */
 val OwnPeerBubble = BubblePalette(c(0x006EE6), c(0x006EE6), c(0x64B5FF), filled = true)
 
+/** [OwnPeerBubble] in [colors]: a library theme recolours the bubble and its words. */
+fun ownPeerBubble(colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette {
+    val fill = BubbleTokens.own.of(colors)
+    return OwnPeerBubble.copy(background = fill, border = fill, ink = BubbleTokens.ownInk.of(colors))
+}
+
 /**
  * Everyone else's bubble between people, on the page's wallpaper: white in
- * the light theme, #2C2C2E (the gray preset) in the dark. No outline; its
+ * the light theme, #2C2C2E (the gray preset) in the dark, unless a library
+ * theme says otherwise, an [agent]'s apart from a person's. No outline; its
  * depth is [peerDepth].
  */
-fun peerBubblePalette(colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette =
-    if (colors.dark) userMessageBubblePalette("gray", dark = true) else BubblePalette(c(0xFFFFFF), c(0xFFFFFF), c(0x8E8E93))
+fun peerBubblePalette(colors: com.slopus.happy.ui.theme.HappyColors, agent: Boolean = false): BubblePalette {
+    val fill = (if (agent) BubbleTokens.agent else BubbleTokens.incoming).of(colors)
+    return BubblePalette(fill, fill, c(0x8E8E93))
+}
+
+/**
+ * Another member's bubble on the agent chat's plain page: the gray preset,
+ * or in a library theme its pressed surface, a step from the page it lies
+ * on; never the theme's `user-message-background`, which is the reader's own.
+ */
+fun plainPeerBubblePalette(colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette =
+    if (colors.roles.isEmpty()) userMessageBubblePalette("gray", colors.dark)
+    else userMessageBubblePalette("gray", colors.dark).copy(background = colors.surfacePressed, border = colors.surfacePressed)
 
 /**
  * [userMessageBubblePalette] in [colors]: the `gray` preset (the default)
@@ -193,4 +225,11 @@ object PersonColors {
     }
 
     fun of(userId: String, dark: Boolean): Color = (if (dark) this.dark else light)[index(userId)]
+
+    /** [of] on the bubble a library theme gave them ([agent]: Happy's), moved towards its words until it reads. */
+    fun of(userId: String, colors: com.slopus.happy.ui.theme.HappyColors, agent: Boolean = false): Color {
+        val own = of(userId, colors.dark)
+        val ground = colors.themed(if (agent) "agent-message-background" else "incoming-message-background") ?: return own
+        return own.legible(ground, if (agent) colors.chat.agentMessageText else colors.text)
+    }
 }

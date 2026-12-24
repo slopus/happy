@@ -122,20 +122,20 @@ final class ChannelRepliesUITests: XCTestCase {
         app.terminate()
     }
 
-    private func picker(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["chat-picker"] }
+    private func picker(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["share-modal"] }
     private func chat(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)["chat-\(id)"].firstMatch }
     private func bar(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["composer-reply-text"] }
 
-    /// The sidebar's order, the source left out, and no keyboard over it.
-    func testThePickerIsTheSidebarAndLeavesOutTheChatItIsIn() {
+    /// The sidebar's order, the source included, and no keyboard over it.
+    func testForwardUsesShareAndIncludesTheSourceChat() {
         let app = launch(["-sidebar", "-act", "rel40", "Forward"])
         XCTAssertTrue(chat(app, "channel-general").waitForExistence(timeout: 8))
         XCTAssertEqual(app.keyboards.count, 0)
-        XCTAssertFalse(chat(app, "channel-release").exists)
+        XCTAssertTrue(chat(app, "channel-release").exists)
+        XCTAssertTrue(app.navigationBars["Forward message"].exists)
         XCTAssertLessThan(chat(app, "channel-general").frame.minY, chat(app, "channel-olga").frame.minY)
         XCTAssertLessThan(chat(app, "channel-olga").frame.minY, chat(app, "channel-launch").frame.minY)
         XCTAssertTrue(chat(app, "channel-launch").label.hasPrefix("launch, Happy: Done."), chat(app, "channel-launch").label)
-        XCTAssertFalse(chat(app, "agent-t1-agent").exists, "agents only where the server takes forwards there")
         app.buttons["chat-picker-cancel"].tap()
         XCTAssertTrue(picker(app).waitForNonExistence(timeout: 5))
         app.terminate()
@@ -219,6 +219,110 @@ final class ChannelRepliesUITests: XCTestCase {
         keep("forwarded-from-opened-light")
         app.terminate()
     }
+
+    private func forwardTask(_ suffix: String, destination: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "cluster", "-messaging", "-shell", "-online", "-replies", "-open", "forwardtask"] + Self.agents + (suffix == "dark" ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let answer = element(app, "The release notes are ready for review.")
+        XCTAssertTrue(answer.waitForExistence(timeout: 20))
+        sleep(1)
+        answer.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.29)).press(forDuration: 1.2)
+        let action = app.descendants(matching: .any)["Forward"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        if destination == "channel-general" { keep("task-menu-\(suffix)") }
+        action.tap()
+        let target = chat(app, destination)
+        XCTAssertTrue(target.waitForExistence(timeout: 8))
+        sleep(1)
+        if destination == "channel-general" { keep("task-sheet-\(suffix)") }
+        target.tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
+        XCTAssertTrue(bar(app).label.contains("The release notes are ready for review."))
+        sleep(1)
+        let kind = destination == "channel-general" ? "channel" : "agent"
+        keep("task-\(kind)-bar-\(suffix)")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 8))
+        sleep(2)
+        keep("task-\(kind)-sent-\(suffix)")
+    }
+
+    private func replyToAgent(automation: Bool, dark: Bool) {
+        let app = XCUIApplication()
+        let target = automation ? ["-automata", "-looks", "-open", "automaton"] : ["-messaging", "-shell", "-online", "-open", "forwardtask"]
+        app.launchArguments = ["-screen", "cluster", "-replies"] + Self.agents + target + (dark ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let words = automation ? "Where should Android go?" : "The release notes are ready for review."
+        let row = element(app, words)
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        sleep(2)
+        let start = row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: automation ? 45 : 18))
+        start.press(forDuration: 1.2)
+        let action = app.buttons["Reply"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Forward"].firstMatch.exists)
+        action.tap()
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 6))
+        XCTAssertTrue(bar(app).label.contains(words))
+        let prefix = "reply-" + (automation ? "automaton" : "task") + (dark ? "-dark" : "-light")
+        sleep(1)
+        keep(prefix + "-bar")
+        let input = app.textViews["composer"].firstMatch
+        input.typeText(automation ? "Use the internal track." : "Please send them to me.")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(bar(app).waitForNonExistence(timeout: 5))
+        sleep(2)
+        XCTAssertFalse(element(app, "Private quote framing").exists)
+        keep(prefix + "-sent")
+    }
+
+    func testReplyTaskLight() { replyToAgent(automation: false, dark: false) }
+    func testReplyTaskDark() { replyToAgent(automation: false, dark: true) }
+    func testReplyAutomatonLight() { replyToAgent(automation: true, dark: false) }
+    func testReplyAutomatonDark() { replyToAgent(automation: true, dark: true) }
+
+    private func swipeReply(_ kind: String, dark: Bool) {
+        let app = XCUIApplication()
+        var target = ["-messaging", "-shell", "-online", "-open", "channel:release"]
+        var words = "See you at the demo."
+        if kind == "task" {
+            target = ["-messaging", "-shell", "-online", "-open", "forwardtask", "-pages"]
+            words = "The release notes are ready for review."
+        } else if kind == "automaton" {
+            target = ["-automata", "-looks", "-open", "automaton"]
+            words = "Where should Android go?"
+        }
+        app.launchArguments = ["-screen", "cluster", "-replies"] + Self.agents + target + (dark ? ["-dark"] : [])
+        app.launch()
+        defer { app.terminate() }
+        let row = element(app, words)
+        XCTAssertTrue(row.waitForExistence(timeout: 25))
+        sleep(1)
+        let start = kind == "channel" ? row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) :
+            row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 155, dy: kind == "task" ? 18 : 45))
+        start.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: -27, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.15)
+        XCTAssertFalse(bar(app).exists)
+        start.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: -115, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.7)
+        XCTAssertTrue(bar(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(bar(app).label.contains(words))
+        XCTAssertFalse(app.otherElements["hold-menu"].exists)
+        keep("swipe-" + kind + (dark ? "-dark" : "-light") + "-released")
+    }
+
+    func testSwipeChannelLight() { swipeReply("channel", dark: false) }
+    func testSwipeChannelDark() { swipeReply("channel", dark: true) }
+    func testSwipeTaskLight() { swipeReply("task", dark: false) }
+    func testSwipeTaskDark() { swipeReply("task", dark: true) }
+    func testSwipeAutomatonLight() { swipeReply("automaton", dark: false) }
+    func testSwipeAutomatonDark() { swipeReply("automaton", dark: true) }
+
+    func testTaskToChannelLight() { forwardTask("light", destination: "channel-general") }
+    func testTaskToChannelDark() { forwardTask("dark", destination: "channel-general") }
+    func testTaskToAgentLight() { forwardTask("light", destination: "agent-t1-agent") }
+    func testTaskToAgentDark() { forwardTask("dark", destination: "agent-t1-agent") }
 
     func testTheChatItIsInIsFoundAndTakesItThere() {
         let app = launch(["-sidebar", "-act", "rel40", "Forward"])

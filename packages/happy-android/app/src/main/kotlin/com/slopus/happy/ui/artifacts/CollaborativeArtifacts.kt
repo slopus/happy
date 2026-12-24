@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -46,9 +47,7 @@ import com.slopus.happy.ui.components.HappyMenuDivider
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.Prompt
-import com.slopus.happy.ui.components.PromptModal
-import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
+import com.slopus.happy.ui.connection.rememberEntityAvatarEdits
 import com.slopus.happy.ui.documents.DocumentScreen
 import com.slopus.happy.ui.home.copyToClipboard
 import com.slopus.happy.ui.surfaces.surfaceTitle
@@ -69,6 +68,7 @@ object ArtifactMenuTags {
     const val MORE = "artifact.more"
     const val RENAME = "artifact.menu.rename"
     const val PICTURE = "artifact.menu.picture"
+    const val EDIT = "artifact.menu.edit"
     const val PICTURE_REMOVE = "artifact.menu.pictureRemove"
     const val LINK = "artifact.menu.link"
     const val DELETE = "artifact.menu.delete"
@@ -192,15 +192,20 @@ internal fun ArtifactMenu(
     deletes: Boolean = true,
     end: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
+    val catalog by session.artifacts.state.collectAsStateWithLifecycle()
+    val artifact = catalog.items.firstOrNull { it.id == artifactId }
     val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
+    // One Edit for its name and avatar, the only way to either: greyed, never hidden, for whoever may not.
+    val everywhere = session.entityAvatarsEverywhereAvailable.collectAsStateWithLifecycle().value
+    val editable = artifact?.canEdit ?: writes
     val pictures = session.artifactImagesAvailable.collectAsStateWithLifecycle().value || session.entityAvatarsAvailable.collectAsStateWithLifecycle().value
-    if (extra == null && end == null && shareLink == null && !(writes && (renames || deletes || pictures))) return
+    val edits = everywhere || renames || pictures
+    if (extra == null && end == null && shareLink == null && !edits && !(writes && deletes)) return
     val client = remember(session) { ArtifactClient(session.client) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf<Int?>(null) }
@@ -218,10 +223,7 @@ internal fun ArtifactMenu(
             }
         }
     }
-    val pick = rememberProfilePhotoPicker(
-        onPicked = { jpeg -> change(R.string.artifact_picture_failed) { client.setImage(artifactId, jpeg) } },
-        onFailed = { failed = R.string.artifact_picture_failed },
-    )
+    val picker = rememberEntityAvatarEdits(session)
     Box {
         IconButton(onClick = { expanded = true }, enabled = !busy, modifier = Modifier.size(48.dp).testTag(ArtifactMenuTags.MORE)) {
             Icon(Ionicon.EllipsisVertical, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.conversation_composer_more))
@@ -229,29 +231,20 @@ internal fun ArtifactMenu(
         HappyDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             val close = { expanded = false }
             extra?.invoke(this, close)
-            if (writes && renames) {
-                HappyMenuItem(stringResource(R.string.common_rename), onClick = { close(); renaming = true }, modifier = Modifier.testTag(ArtifactMenuTags.RENAME))
-            }
-            if (writes && pictures) {
+            if (edits) {
                 HappyMenuItem(
-                    stringResource(R.string.entity_icon_change),
-                    onClick = { close(); pick() },
-                    modifier = Modifier.testTag(ArtifactMenuTags.PICTURE),
+                    stringResource(R.string.entity_icon_edit),
+                    onClick = { close(); editArtifact(session, picker, client, artifactId, artifact?.title ?: title, artifact, renames = renames || everywhere, icons = everywhere) },
+                    enabled = editable,
+                    modifier = Modifier.testTag(ArtifactMenuTags.EDIT),
                 )
-                if (hasPicture) {
-                    HappyMenuItem(
-                        stringResource(R.string.entity_icon_remove),
-                        onClick = { close(); change(R.string.artifact_picture_failed) { client.removeImage(artifactId) } },
-                        modifier = Modifier.testTag(ArtifactMenuTags.PICTURE_REMOVE),
-                    )
-                }
             }
             if (shareLink != null) {
-                // Share: the Share menu (Copy link, Send to…, Share…); Copy link alone outside an account's stack.
+                // Share: the Share menu (Copy link, Send to…, Share); Copy link alone outside an account's stack.
                 val sheet = com.slopus.happy.ui.shares.LocalShareSheet.current
                 val shareable = com.slopus.happy.ui.shares.ShareSheet.shareableOf(shareLink, title)?.takeIf { sheet != null }
                 if (shareable != null) {
-                    HappyMenuItem(stringResource(R.string.share_sheet_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
+                    HappyMenuItem(stringResource(R.string.media_export_share), onClick = { close(); sheet?.open(shareable) }, modifier = Modifier.testTag(ArtifactMenuTags.SHARE))
                 } else {
                     HappyMenuItem(
                         stringResource(R.string.share_link_copy_artifact),
@@ -261,29 +254,13 @@ internal fun ArtifactMenu(
                 }
             }
             if (end != null) {
-                if (extra != null || shareLink != null || (writes && (renames || pictures))) HappyMenuDivider()
+                if (extra != null || shareLink != null || edits) HappyMenuDivider()
                 end(close)
             }
             if (writes && deletes) {
                 HappyMenuItem(stringResource(R.string.common_delete), onClick = { close(); deleting = true }, destructive = true, modifier = Modifier.testTag(ArtifactMenuTags.DELETE))
             }
         }
-    }
-    if (renaming) {
-        PromptModal(
-            Prompt(
-                title = stringResource(R.string.common_rename),
-                placeholder = stringResource(R.string.artifact_name),
-                defaultValue = title,
-                confirmText = stringResource(R.string.common_save),
-                allowBlank = false,
-                onResult = { text ->
-                    val trimmed = text?.trim().orEmpty()
-                    if (trimmed.isNotEmpty() && trimmed != title) change(R.string.artifact_rename_failed) { client.rename(artifactId, trimmed) }
-                },
-            ),
-            onDismiss = { renaming = false },
-        )
     }
     if (deleting) {
         val named = title.ifBlank { stringResource(R.string.artifact_untitled) }
@@ -317,4 +294,36 @@ internal fun ArtifactMenu(
     failed?.let { words ->
         HappyAlert(Alert(stringResource(words), null, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { failed = null })
     }
+}
+
+/**
+ * An artifact's Edit (`capabilities.entityAvatarsEverywhere`): its name and its picture, icon, art or
+ * emoji in the picker, each change over its version; the catalog wears the answer at once.
+ */
+internal fun editArtifact(
+    session: AgentSession,
+    edits: com.slopus.happy.ui.connection.EntityAvatarEdits,
+    client: ArtifactClient,
+    artifactId: String,
+    title: String,
+    artifact: com.slopus.happy.artifacts.ArtifactSummary?,
+    /** Its name is saved from the picker; false where only its picture is offered here. */
+    renames: Boolean = true,
+    /** The server's icons, art and emoji too (`capabilities.entityAvatarsEverywhere`), else pictures alone. */
+    icons: Boolean = true,
+) {
+    // Its own avatar now: an older server's picture is its `image` alone.
+    val own = artifact?.avatar ?: artifact?.image?.let { com.slopus.happy.agent.EntityIcon(com.slopus.happy.artifacts.artifactImagePath(artifactId), it.ifEmpty { null }) }
+    val target = com.slopus.happy.ui.connection.EntityIconTarget(artifactId, title, own) { size, radius ->
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(radius)
+        androidx.compose.foundation.layout.Box(Modifier.size(size).clip(shape)) {
+            if (artifact != null) ArtifactSlot(artifact.copy(avatar = null, image = null), null, null, shape, size * 0.6f, size * 0.5f)
+        }
+    }
+    edits.edit(
+        target,
+        change = { change -> session.artifacts.known(client.setAvatar(artifactId, change)) },
+        rename = if (renames) ({ name -> name.trim().takeIf { it.isNotEmpty() && it != title }?.let { session.artifacts.known(client.rename(artifactId, it)) } }) else null,
+        icons = icons,
+    )
 }

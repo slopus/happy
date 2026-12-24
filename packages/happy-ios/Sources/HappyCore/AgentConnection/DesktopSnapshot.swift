@@ -80,6 +80,9 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         public var editable: Bool?
         /// A bot's: the reader may rename it and change or remove its picture.
         public var canRename: Bool?
+        /// The reader may change it (`capabilities.entityCanEdit`): a task's
+        /// name and avatar, a bot's picture; nil from an older server.
+        public var canEdit: Bool?
         /// A task's: a draft, private to the person until its first message
         /// publishes it; nil from a server without drafts.
         public var draft: Bool?
@@ -125,7 +128,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit
             case isPrivate = "private"
         }
 
@@ -143,6 +146,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             editable = (try? container.decodeIfPresent(Bool.self, forKey: .editable)) ?? nil
             canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
+            canEdit = (try? container.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
             isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil

@@ -19,7 +19,7 @@ import com.slopus.happy.viewers.ViewerTarget
  * An automaton's side of its conversation's bar, after the viewers slot: while the conversation of an
  * automaton the reader sees ([com.slopus.happy.shares.SharesStore.State.automatonOf]) is on screen,
  * the viewers stream names the automaton beside the conversation, and a new share of it stops being
- * new; Share… where the reader may share it. Nothing on any other conversation, or where the server
+ * new; Share where the reader may share it. Nothing on any other conversation, or where the server
  * has no shares.
  */
 @Composable
@@ -35,5 +35,5 @@ fun AutomatonBarActions(session: AgentSession, agentId: String) {
     LaunchedEffect(session, automaton.id) { session.shares.seen(ShareItem.Automaton(automaton.id)) }
     if (!automaton.canShare) return
     val launcher = rememberShareLauncher(session)
-    BarIconButton(Ionicon.ShareOutline, stringResource(R.string.shares_share), { launcher.open(ShareTarget(ShareItem.Automaton(automaton.id), automaton.name, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, agentId))) })
+    BarIconButton(Ionicon.Share, stringResource(R.string.shares_share), { launcher.open(ShareTarget(ShareItem.Automaton(automaton.id), automaton.name, com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, agentId))) })
 }

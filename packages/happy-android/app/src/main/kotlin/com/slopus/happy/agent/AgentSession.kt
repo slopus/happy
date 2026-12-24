@@ -1,5 +1,8 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.clienttools.AgentClientToolsBackend
+import com.slopus.happy.clienttools.ClientTools
+import com.slopus.happy.clienttools.ClientToolsProcess
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.OnboardingApi
 import com.slopus.happy.onboarding.OnboardingDriver
@@ -88,6 +91,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** How an agent connection's live link stands, as its home and chats show it. */
@@ -128,6 +132,8 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** The connection is the open one, in front: [active] without a chat's own link ([AgentSessions.chatShown]). */
     opened: Flow<Boolean> = active,
+    /** This process as every server's agents reach it ([clientTools]). */
+    private val clientToolsProcess: ClientToolsProcess? = null,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
     /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
@@ -176,6 +182,7 @@ class AgentSession internal constructor(
             renew,
             credentials.oauth?.let { { profile -> connections.signedOut(connectionId, profile, grant) } },
             credentials.oauth?.let { { access -> connections.update(connectionId) { it.copy(access = access) } } },
+            clientToolsProcess?.clientId?.takeIf { client.clientTools },
         )
     }
 
@@ -193,6 +200,11 @@ class AgentSession internal constructor(
     @Volatile private var linking = false
     /** Kept through the last background, its tunnels not resumed since ([backgrounded]). */
     private val suspended = AtomicBoolean(false)
+    /** The app is away, by [backgrounded] and [returning]. Both under [returnLock]. */
+    private var away = false
+    /** The app was away, and the link has not started anew since it came back: its stream is from before. */
+    private var redialOnReturn = false
+    private val returnLock = Any()
     val status: StateFlow<AgentLinkStatus> = statusState.asStateFlow()
     private val phaseState = MutableStateFlow(SyncPhase.Offline)
     private val healthLock = Any()
@@ -538,6 +550,41 @@ class AgentSession internal constructor(
     private val entityAvatarsAvailability = keptCapability(ENTITY_AVATARS_AVAILABLE)
     val entityAvatarsAvailable: StateFlow<Boolean> get() = entityAvatarsAvailability.available
 
+    /**
+     * Whether Change icon… opens the icon picker, the server's built-in icons beside a picture
+     * of the person's: bootstrap health's `capabilities.entityIcons`. Without it, the photo picker alone.
+     */
+    private val entityIconsAvailability = keptCapability(ENTITY_ICONS_AVAILABLE)
+    val entityIconsAvailable: StateFlow<Boolean> get() = entityIconsAvailability.available
+
+    /**
+     * Whether bots wear the built-in icons too, and a Space is renamed (`PATCH /v0/spaces/:id`):
+     * bootstrap health's `capabilities.entityPictures`. Without it, a bot takes pictures alone and a Space's name is as it is.
+     */
+    private val entityPicturesAvailability = keptCapability(ENTITY_PICTURES_AVAILABLE)
+    val entityPicturesAvailable: StateFlow<Boolean> get() = entityPicturesAvailability.available
+
+    /** Whether the picker offers the server's coloured art (`kind: "art"`): bootstrap health's `capabilities.entityArt`. */
+    private val entityArtAvailability = keptCapability(ENTITY_ART_AVAILABLE)
+    val entityArtAvailable: StateFlow<Boolean> get() = entityArtAvailability.available
+
+    /** Whether the picker offers the server's emoji (`kind: "emoji"`): bootstrap health's `capabilities.entityEmoji`. */
+    private val entityEmojiAvailability = keptCapability(ENTITY_EMOJI_AVAILABLE)
+    val entityEmojiAvailable: StateFlow<Boolean> get() = entityEmojiAvailability.available
+
+    /**
+     * Whether automata, artifacts, repositories and the server itself take every avatar kind and Edit's
+     * picker too: bootstrap health's `capabilities.entityAvatarsEverywhere`.
+     */
+    private val entityAvatarsEverywhereAvailability = keptCapability(ENTITY_AVATARS_EVERYWHERE_AVAILABLE)
+    val entityAvatarsEverywhereAvailable: StateFlow<Boolean> get() = entityAvatarsEverywhereAvailability.available
+
+    @Volatile private var entityIconCatalog: EntityIconCatalog? = null
+
+    /** The server's icons and palette for the picker (`GET /v0/entity-icons`), read once per session. */
+    suspend fun entityIcons(): EntityIconCatalog =
+        entityIconCatalog ?: EntityIconCatalog.of(client.decode<JsonObject>("GET", EntityIconCatalog.PATH)).also { entityIconCatalog = it }
+
     /** Whether Settings lists System monitor: bootstrap health's `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`. */
     private val systemMonitorAvailability = keptCapability(SYSTEM_MONITOR_AVAILABLE)
     val systemMonitorAvailable: StateFlow<Boolean> get() = systemMonitorAvailability.available
@@ -575,7 +622,7 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.shares.SharesStore.AUTOMATA_RESOURCE, value) } },
     )
 
-    /** Health's `capabilities.shares`: Share… shows, and shared things join Recent. */
+    /** Health's `capabilities.shares`: Share shows, and shared things join Recent. */
     val sharesAvailable: StateFlow<Boolean> = client.conversationFeatures.map { it.shares }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
 
     /** Whose conversations are automata's and whose aren't, as anything but their list and the catalog said it. */
@@ -855,7 +902,7 @@ class AgentSession internal constructor(
         checkGrant()
         AgentClient.Link(link.transport, link.token, link.renew?.let { renew ->
             { stale -> checkGrant(); renew(stale).also { checkGrant() } }
-        }, link.signedOut, link.accessRefused)
+        }, link.signedOut, link.accessRefused, link.clientId)
     }
 
     /**
@@ -1396,9 +1443,29 @@ class AgentSession internal constructor(
     val documents = DocumentLibrary(client, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".documents") }, scope)
 
     /** Who else is on the conversations and Surfaces this phone shows. */
-    val viewers = Viewers(scope, AgentViewersBackend(client))
+    val viewers = Viewers(scope, AgentViewersBackend(client, deviceKind = { if (deviceIsTablet()) "tablet" else "phone" }))
+
+    /** What this device is, as the server's other reports of it say; a phone where it can't be read. */
+    private suspend fun deviceIsTablet(): Boolean = try {
+        clientToolsProcess?.device()?.tablet == true
+    } catch (_: java.io.IOException) {
+        false
+    }
+
+    /** Whether the people on screen are online, when they last were, and their statuses. */
+    val peopleNow = com.slopus.happy.presence.PeopleNow(
+        scope, events,
+        served = { client.conversationFeatures.value.let { it.presence || it.userStatus } },
+        read = { ids -> com.slopus.happy.presence.PeopleNow.read(client, ids) },
+    )
+
+    /** What this server's agents may do in the app; null where nothing is offered (a session apart from the app). */
+    val clientTools: ClientTools? = clientToolsProcess?.let { ClientTools(scope, AgentClientToolsBackend(client), it, connectionId) }
 
     val pictures = AgentPictures(connectionId, cacheFile?.let { File(it.parentFile, it.nameWithoutExtension + ".pictures") }) { path -> client.send("GET", path, category = RequestCategory.File).body }
+
+    /** The installation this connection is to, as health last named it. */
+    internal fun instanceId(): String? = connections.accounts.value.firstOrNull { it.id == connectionId }?.instanceId
 
     /** One conversation as the catalog knows it, live; null while unknown. */
     fun agent(agentId: String): Flow<WireAgent?> = catalogState
@@ -1450,16 +1517,33 @@ class AgentSession internal constructor(
     }
 
     /**
-     * Puts [image] (a JPEG) on a task as its own icon, or takes its icon away with null
+     * Puts [change] (a picture or a built-in icon) on a task as its own icon, or takes its icon away with null
      * (`PUT`/`DELETE /v0/tasks/:id/avatar`). Nothing changes here until the computer answers:
      * its `{task, membership}` goes to the catalog, as `task.updated` would bring it. A refusal throws.
      */
-    suspend fun setTaskIcon(taskId: String, image: ByteArray?) {
-        val path = EntityIcon.taskPath(taskId)
-        val answer = if (image == null) client.send("DELETE", path) else client.sendBytes("PUT", path, image, mapOf("Content-Type" to "image/jpeg"))
+    suspend fun setTaskIcon(taskId: String, change: EntityAvatarChange?) {
+        val answer = EntityAvatarChange.send(client, EntityIcon.taskPath(taskId), change)
         val body = AgentClient.json.parseToJsonElement(answer.text) as? JsonObject
         val task = body?.get("task") as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
         catalogLock.withLock { catalogState.update { it.withTask(task, body["membership"] as? JsonObject) } }
+    }
+
+    /**
+     * The server's own avatar as `PUT` or `DELETE /v0/node/avatar` answered (`{ config }`,
+     * `capabilities.entityAvatarsEverywhere`): kept on its connection, its picture read again.
+     */
+    suspend fun noteNodeAvatar(answer: JsonObject) {
+        val avatar = ((answer["config"] as? JsonObject)?.get("node") as? JsonObject)?.get("avatar") as? JsonObject
+        val face = avatar?.takeIf { com.slopus.happy.connection.isFace(it) }
+        val picture = if (avatar == null || face?.string("kind") == "emoji") com.slopus.happy.connection.NodeAvatar.None
+            else AgentIdentity.avatar(client.requester, null, client.isOAuth())
+        connections.update(connectionId, picture) { it.copy(thumbhash = avatar?.string("thumbhash"), face = face) }
+    }
+
+    /** Renames the server itself (`PATCH /v0/config`, `node.name`; a Happy Cloud server's owner's): its connection is called so at once. */
+    suspend fun renameNode(name: String) {
+        client.send("PATCH", "/v0/config", buildJsonObject { put("node", buildJsonObject { put("name", name) }) })
+        connections.update(connectionId) { it.copy(name = name) }
     }
 
     /** Names a task or bot (`kind`): the row wears it at once. */
@@ -1838,6 +1922,7 @@ class AgentSession internal constructor(
             val signedIn = connections.accounts.map { list -> list.none { it.id == connectionId && it.signInRequired } }.distinctUntilChanged()
             // A redial ([networkReturned], [networkMoved]) starts the link over, as iOS's `SyncEngine.reconnect` pauses and starts it.
             combine(active.distinctUntilChanged(), signedIn, redials, ::Triple).collectLatest { (on, signedIn) ->
+                if (on && signedIn) synchronized(returnLock) { if (!away) redialOnReturn = false }
                 linking = on && signedIn
                 if (!linking) {
                     cloudMetrics?.paused()
@@ -1943,7 +2028,9 @@ class AgentSession internal constructor(
      * resumed first ([Transport.resumed]). Not on a cold start.
      */
     fun backgrounded() {
+        clientTools?.suspended()
         suspended.set(true)
+        synchronized(returnLock) { away = true; redialOnReturn = true }
         cloudMetrics?.paused()
         if (client.cloud) {
             phaseState.value = SyncPhase.Offline
@@ -1951,9 +2038,24 @@ class AgentSession internal constructor(
         }
     }
 
-    /** A fast background/foreground pair can be conflated by the active state flow. */
+    /** The app is about to go to the background: said before the link's stream can close, which would leave nothing to say it on. */
+    fun leaving() = viewers.left()
+
+    /** The app is about to be in front: before the link can open a stream there, so its calls count ([ClientTools.Stream]). */
+    fun returning() {
+        viewers.returned()
+        clientTools?.returned()
+        synchronized(returnLock) { away = false }
+    }
+
+    /**
+     * A fast background/foreground pair can be conflated by the active state
+     * flow: then the link never stopped, and it starts over here, as the
+     * stream from before is never kept. One that did start anew is left alone.
+     */
     fun foregrounded() {
-        if (client.cloud && suspended.get() && linking) redials.update { it + 1 }
+        val stale = synchronized(returnLock) { redialOnReturn.also { redialOnReturn = false } }
+        if (stale && client.cloud && linking) redials.update { it + 1 }
     }
 
     /** Stops the link and lets go of the tunnel. */
@@ -1992,6 +2094,8 @@ class AgentSession internal constructor(
                     }
                     if (cursor == null) resumeAllowed = false
                     val owner = this
+                    // Before the stream is asked for: a background from here on ends its calls.
+                    val toolCalls = clientTools?.stream()
                     val streamAsked = CompletableDeferred<Unit>()
                     val opening = async {
                         val span = Timing.begin("link.stream")
@@ -2012,7 +2116,7 @@ class AgentSession internal constructor(
                         chat?.asked?.forEach { it.await() }
                         if (cursor == null) readSnapshot()
                     }
-                    follow(stream, snapshot, resumed = cursor != null) { retry.verified(clock()) }
+                    follow(stream, toolCalls, snapshot, resumed = cursor != null) { retry.verified(clock()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -2088,6 +2192,11 @@ class AgentSession internal constructor(
         providerSignInAvailability.noteHealth(info.providerSignIn)
         artifactImagesAvailability.noteHealth(info.artifactImages)
         entityAvatarsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatars") == JsonPrimitive(true))
+        entityIconsAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityIcons") == JsonPrimitive(true))
+        entityPicturesAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityPictures") == JsonPrimitive(true))
+        entityArtAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityArt") == JsonPrimitive(true))
+        entityEmojiAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityEmoji") == JsonPrimitive(true))
+        entityAvatarsEverywhereAvailability.noteHealth((bootstrap.health?.get("capabilities") as? JsonObject)?.get("entityAvatarsEverywhere") == JsonPrimitive(true))
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         taskDraftsAvailability.noteHealth(info.taskDrafts)
@@ -2101,6 +2210,12 @@ class AgentSession internal constructor(
         widgetsAvailability.noteHealth(capabilities?.get(com.slopus.happy.widgets.WidgetStore.CAPABILITY) == JsonPrimitive(true))
         handbookAvailability.noteHealth(capabilities?.get("handbook") == JsonPrimitive(true))
         vaultsAvailability.noteHealth(capabilities?.get("vaults") == JsonPrimitive(true))
+        clientTools?.served(capabilities?.get("clientTools") == JsonPrimitive(true))
+        viewers.hearsPresence(capabilities?.get("viewersPresence") == JsonPrimitive(true))
+        if (clientToolsProcess != null && capabilities?.get("userEnvironment") == JsonPrimitive(true)) {
+            // Unreadable, sends name no device, as before; the next report tries again.
+            try { client.environment.takes(clientToolsProcess.device().deviceId) } catch (_: java.io.IOException) {}
+        }
         genuiFormsAvailability.noteHealth(com.slopus.happy.forms.HttpFormSource.served(bootstrap.health))
         callsAvailability.noteHealth(info.calls)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
@@ -2112,7 +2227,7 @@ class AgentSession internal constructor(
             val member = bootstrap.profile?.string("userId")
             connections.update(connectionId, info.avatar) {
                 val pairing = it.server == null && said
-                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
+                it.copy(name = info.name, thumbhash = if (hasNode) info.thumbhash else it.thumbhash, face = if (hasNode) info.face else it.face, nodeCanEdit = if (hasNode) info.canEdit else it.nodeCanEdit, revoked = false, instanceId = info.instanceId ?: it.instanceId, userId = if (pairing) member else it.userId, memberRead = it.memberRead || pairing, daemonVersion = info.daemonVersion ?: it.daemonVersion, protocol = info.protocol ?: it.protocol, pushRegistrations = info.pushRegistrations ?: it.pushRegistrations)
             }
         }
     }
@@ -2161,8 +2276,13 @@ class AgentSession internal constructor(
         }
     }
 
-    /** The journal from the catalog's cursor until the stream ends or fails. */
-    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
+    /**
+     * The journal from the catalog's cursor until the stream ends or fails.
+     * It is read apart from being handled: a client tool's frame acts as it
+     * is read ([toolCalls]), while the rest wait their turn in order, behind
+     * a snapshot or a burst of events.
+     */
+    private suspend fun follow(stream: com.slopus.happy.connection.TransportStream, toolCalls: ClientTools.Stream?, snapshot: Deferred<Unit>, resumed: Boolean, onConnected: () -> Unit): Unit = coroutineScope {
         var secondary: Job? = null
         // A proxy can keep the socket busy with comments but never deliver the hello.
         val greeting = if (client.cloud) launch {
@@ -2170,13 +2290,32 @@ class AgentSession internal constructor(
             throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
         } else null
         val reader = JournalReader(stream) { cursor -> client.events(cursor) }
+        // Bounded, so a stream that outruns the app is held up as before.
+        val waiting = Channel<ServerSentEventParser.Frame>(WAITING_FRAMES)
+        /** Read and not handled yet: the catalog's cursor is behind the stream while there are any. */
+        val unhandled = AtomicInteger()
+        val reading = launch {
+            try {
+                while (true) {
+                    val frames = reader.read {
+                        if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified && unhandled.get() == 0)
+                            catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
+                    }
+                    lastHeard = clock()
+                    for (frame in frames) {
+                        if (toolCalls?.frame(frame.event, frame.data) == true) continue
+                        unhandled.incrementAndGet()
+                        waiting.send(frame)
+                    }
+                }
+            } catch (e: Throwable) {
+                // Handled below, after what was read before it.
+                waiting.close(e)
+            }
+        }
         try {
-            while (true) {
-                val probeCursor = if (client.cloud && resumeAllowed && phaseState.value == SyncPhase.Verified)
-                    catalogState.value.cursor?.takeIf { it.isNotBlank() } else null
-                val frames = reader.read(probeCursor)
-                lastHeard = clock()
-                for (frame in frames) {
+            for (frame in waiting) {
+                try {
                     // Live document frames go to their documents, never to the journal.
                     if (DocumentStreams.isDocumentFrame(frame.event)) {
                         documents.frame(frame.event, frame.data)
@@ -2206,6 +2345,7 @@ class AgentSession internal constructor(
                         catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
                         viewers.opened(event.data.string("streamId"))
+                        clientTools?.opened(event.data.string("streamId"))
                         snapshot.await()
                         if (replace) readSnapshot()
                         // A background or path change can revoke the delivery gate during a read.
@@ -2255,13 +2395,17 @@ class AgentSession internal constructor(
                     val listed = { agentId: String -> feed.value.conversations.any { it.agentId == agentId } }
                     if (completions.finished(event, catalogState.value, listed, System.currentTimeMillis()) != null) chime()
                     eventFlow.emit(event)
+                } finally {
+                    unhandled.decrementAndGet()
                 }
             }
         } finally {
+            reading.cancel()
             greeting?.cancel()
             secondary?.cancel()
             documents.closed()
             viewers.closed()
+            clientTools?.closed()
             feedLibrary.disconnected()
             reader.close()
         }
@@ -2292,7 +2436,7 @@ class AgentSession internal constructor(
         if (event.data["profile"] is JsonObject) return
         val id = event.data.string("userId") ?: return
         if (id != catalogState.value.userId) {
-            scope.launch { reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
+            scope.launch { if (faceChanged(id)) reread(AgentCatalog.Stale(AgentCatalog.Stale.SNAPSHOT, "")) }
             return
         }
         scope.launch {
@@ -2305,6 +2449,23 @@ class AgentSession internal constructor(
             } ?: return@launch
             catalogLock.withLock { catalogState.update { it.withProfile(profile) } }
         }
+    }
+
+    /**
+     * Whether what home shows of member [id] changed. A status change says `profile.updated` too, and is no
+     * reason to read home again: where the server has statuses, the member alone is read first.
+     */
+    private suspend fun faceChanged(id: String): Boolean {
+        if (!client.conversationFeatures.value.userStatus) return true
+        val known = team.users.value[id] ?: return true
+        val user = try {
+            TeamUser.parse(client.decode<JsonObject>("GET", "/v0/users?ids=${AgentClient.escape(id)}")["users"] as? JsonArray).firstOrNull { it.id == id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return user != known
     }
 
     private fun gitWorkspaceIds(feed: AgentFeed): Set<String> = feed.rows.mapNotNull { row ->
@@ -2563,6 +2724,11 @@ class AgentSession internal constructor(
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val ENTITY_AVATARS_AVAILABLE = "entity-avatars-available"
+        const val ENTITY_ICONS_AVAILABLE = "entity-icons-available"
+        const val ENTITY_PICTURES_AVAILABLE = "entity-pictures-available"
+        const val ENTITY_ART_AVAILABLE = "entity-art-available"
+        const val ENTITY_EMOJI_AVAILABLE = "entity-emoji-available"
+        const val ENTITY_AVATARS_EVERYWHERE_AVAILABLE = "entity-avatars-everywhere-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
         const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
@@ -2584,6 +2750,8 @@ class AgentSession internal constructor(
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L
+        /** Frames read from the stream and not handled yet, at most. */
+        const val WAITING_FRAMES = 256
         const val INITIAL_BACKOFF = 1_000L
 
         /** How long a refusal stays in home's notice (iOS SyncEngine's 5 s). */

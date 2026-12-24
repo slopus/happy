@@ -26,14 +26,16 @@ data class EmojiKeyboardState(
     /** Null until read. */
     val categories: List<EmojiCategory>? = null,
     val recent: List<String> = emptyList(),
-    val tab: PanelTab = PanelTab.Emoji,
+    /** Null until what was kept is read, a moment after a chat opens: the panel draws neither tab till then. */
+    val tab: PanelTab? = null,
 )
 
 /**
  * The composer's emoji, the same in every chat: the groups of
  * `assets/emoji/emoji.txt` this phone's font can draw, the ones used last and
- * the panel's tab, both kept on this phone. Read off the main thread, once,
- * when the first panel asks ([load]).
+ * the panel's tab (Stickers until one is chosen), both kept on this phone.
+ * Read off the main thread, once: those as the first chat opens
+ * ([loadKept]), the groups when the first panel asks ([load]).
  */
 class EmojiKeyboard internal constructor(
     private val lines: () -> List<String>,
@@ -43,20 +45,31 @@ class EmojiKeyboard internal constructor(
 ) {
     private val stateFlow = MutableStateFlow(EmojiKeyboardState())
     val state: StateFlow<EmojiKeyboardState> = stateFlow.asStateFlow()
+    private var askedKept = false
     private var asked = false
 
-    fun load() {
+    fun loadKept() {
         synchronized(this) {
-            if (asked) return
-            asked = true
+            if (askedKept) return
+            askedKept = true
         }
         scope.launch {
             DiskThread.check()
             val kept = prefs()
             val recent = kept?.getString(RECENT, null)?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
-            val tab = PanelTab.entries.firstOrNull { it.name == kept?.getString(TAB, null) }
-            // The tab and the recent ones first: the groups take a moment to check against the font.
-            stateFlow.update { it.copy(recent = recent, tab = tab ?: it.tab) }
+            val tab = PanelTab.entries.firstOrNull { it.name == kept?.getString(TAB, null) } ?: PanelTab.Stickers
+            // One chosen, or used, meanwhile is newer.
+            stateFlow.update { it.copy(recent = (it.recent + recent).distinct().take(MAX_RECENT), tab = it.tab ?: tab) }
+        }
+    }
+
+    fun load() {
+        loadKept()
+        synchronized(this) {
+            if (asked) return
+            asked = true
+        }
+        scope.launch {
             val categories = parse(lines(), draws)
             stateFlow.update { it.copy(categories = categories) }
         }
@@ -68,7 +81,6 @@ class EmojiKeyboard internal constructor(
     }
 
     fun choose(tab: PanelTab) {
-        if (stateFlow.value.tab == tab) return
         stateFlow.update { it.copy(tab = tab) }
         save { putString(TAB, tab.name) }
     }

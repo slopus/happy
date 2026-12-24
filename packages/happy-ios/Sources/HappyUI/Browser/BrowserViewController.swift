@@ -519,8 +519,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     func shareActions() -> [UIMenuElement] {
         let files = fileActions?() ?? []
-        // An artifact's page: the artifact's own sheet (its link, which
-        // Copy Link, Share Link… and Send to… give), then its files.
+        // An artifact's page: its Share… (Share's sheet with the
+        // artifact's link), then its files.
         if let linked = linkActions?(), !linked.isEmpty {
             return linked + (files.isEmpty ? [] : [UIMenu(options: .displayInline, children: files)])
         }

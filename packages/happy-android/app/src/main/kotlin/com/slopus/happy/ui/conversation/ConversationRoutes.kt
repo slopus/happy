@@ -1,12 +1,14 @@
 package com.slopus.happy.ui.conversation
 
 import com.slopus.happy.conversation.messageId
+import com.slopus.happy.ui.messaging.forwardedFile
 import com.slopus.happy.ui.spaces.openSpace
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.ChatAddress
 import com.slopus.happy.analytics.FailureKind
+import com.slopus.happy.analytics.ProviderErrorCode
 import com.slopus.happy.analytics.ProviderKind
 import com.slopus.happy.analytics.SessionClient
 import com.slopus.happy.ui.backStackEntries
@@ -28,6 +30,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.slopus.happy.conversation.named
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -91,10 +95,12 @@ import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import com.slopus.happy.ui.stickers.stickerRoutes
@@ -184,23 +190,38 @@ fun NavHostController.openConversationInPlace(connectionId: String, agentId: Str
     }
 }
 
-/** The [com.slopus.happy.ui.widgets.WidgetHost] of [session]'s screens: a widget's links open as the screen's own. */
+/**
+ * The [com.slopus.happy.ui.widgets.WidgetHost] of [session]'s screens: a
+ * widget's links open as a message's do, with every action a widget may hold.
+ * Home's go through its [go]: on the tablet, the main panel's new root.
+ */
 @Composable
 internal fun rememberWidgetHost(
+    graph: AppGraph,
     session: com.slopus.happy.agent.AgentSession,
     nav: NavHostController,
     connectionId: String,
-    onOpenLink: (String) -> Boolean,
-    opensLink: (String) -> Boolean,
     agentId: String? = null,
-): com.slopus.happy.ui.widgets.WidgetHost = remember(session, nav, connectionId, onOpenLink, opensLink, agentId) {
-    com.slopus.happy.ui.widgets.widgetHost(
-        session,
-        onOpenWeb = { url -> nav.openBrowser(connectionId, url, agentId) },
-        onOpenLink = onOpenLink,
-        opensLink = opensLink,
-        onOpenPlugin = { id -> nav.openPlugin(connectionId, id) },
-    )
+    go: com.slopus.happy.ui.tablet.MainPanelOpener = com.slopus.happy.ui.tablet.MainPanelOpener.Push,
+): com.slopus.happy.ui.widgets.WidgetHost {
+    val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
+    val scope = rememberCoroutineScope()
+    val shownGo by androidx.compose.runtime.rememberUpdatedState(go)
+    return remember(graph, session, nav, connectionId, happyLinks, scope, agentId) {
+        val references = com.slopus.happy.ui.references.ReferenceOpener(nav, connectionId, session.references, happyLinks, session::isHere)
+        com.slopus.happy.ui.widgets.widgetHost(
+            session,
+            onOpenWeb = { url -> shownGo.open(null) { nav.openBrowser(connectionId, url, agentId) } },
+            onOpenLink = { url ->
+                var opened = false
+                shownGo.open(null) { opened = references.open(url) }
+                opened
+            },
+            opensLink = references::opens,
+            onOpenPlugin = { id -> shownGo.open(null) { nav.openPlugin(connectionId, id) } },
+            onOpenBilling = { shownGo.open(null) { nav.openBilling(graph, connectionId, scope) } },
+        )
+    }
 }
 
 /**
@@ -495,15 +516,17 @@ internal class ConversationHolder(
         hold.release()
     }
 
-    private companion object {
-        const val TASK = "taskId"
-        const val WORKSPACE = "workspaceId"
-        const val AGENT = "agentId"
-        const val MUTATION = "mutationId"
-        const val CREATED = "created"
-        const val KIND = "kind"
-        const val NAME = "name"
-        const val REUSED = "reusedDraft"
+    companion object {
+        /** Changes each time a page holds its conversation and has composed: from then on [shownConversation] finds it. */
+        val composed = MutableStateFlow(0)
+        private const val TASK = "taskId"
+        private const val WORKSPACE = "workspaceId"
+        private const val AGENT = "agentId"
+        private const val MUTATION = "mutationId"
+        private const val CREATED = "created"
+        private const val KIND = "kind"
+        private const val NAME = "name"
+        private const val REUSED = "reusedDraft"
     }
 }
 
@@ -522,7 +545,7 @@ private const val PREFILLED = "prefilled"
 
 /** `chat_failure_shown` for [row], a Happy Agent conversation's, once per message while fresh. */
 private fun failureShown(row: ConversationRow.Failure, address: ChatAddress) {
-    val event = AnalyticsEvent.ChatFailureShown(FailureKind.of(row.kind), ProviderKind.of(row.providerType), row.pool, address.target, SessionClient.HappyAgent)
+    val event = AnalyticsEvent.ChatFailureShown(FailureKind.of(row.kind), ProviderKind.of(row.providerType), row.pool, address.target, SessionClient.HappyAgent, ProviderErrorCode.of(row.providerErrorCode))
     Analytics.failureShown(row.messageId, row.createdAt, event)
 }
 
@@ -570,10 +593,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val chief by remember(session, conversation) { session.catalog.map { it.chiefOfStaff(conversation.agentId) }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(session.catalog.value.chiefOfStaff(conversation.agentId))
     val face = remember(chief) {
-        chief?.let { bot ->
-            val avatar = bot["avatar"] as? kotlinx.serialization.json.JsonObject
-            com.slopus.happy.ui.connection.chiefFace(avatar?.let { "/v0/bots/${com.slopus.happy.agent.AgentClient.escape(bot.string("id").orEmpty())}/avatar" }, avatar?.string("thumbhash"))
-        }
+        chief?.let { bot -> com.slopus.happy.ui.connection.chiefFace(com.slopus.happy.agent.EntityIcon.bot(bot)) }
     }
     com.slopus.happy.ui.components.StartedEffect(conversation) {
         holder.hold.observe(true)
@@ -591,7 +611,10 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val status by session.status.collectAsStateWithLifecycle()
     val draining by session.draining.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle()
-    DisposableEffect(holder) { onDispose { holder.hold.show(false) } }
+    DisposableEffect(holder) {
+        ConversationHolder.composed.update { it + 1 }
+        onDispose { holder.hold.show(false) }
+    }
     // A link in this chat browses through this chat's agent's workspace (iOS's openBrowser(session:agentID:)).
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -730,12 +753,17 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             )
         }
     }
-    // A channel message picked to be forwarded here waits over the composer, and goes with the next send.
-    val messaging = session.messaging?.takeIf { features.agentForwards }
-    val forwardKey = com.slopus.happy.messaging.MessagingSource.agentDraft(conversation.agentId)
-    val takeForward = { messaging?.drafts?.forwards?.value?.get(forwardKey) }
-    val forwarded = { went: Boolean -> if (went) messaging?.drafts?.forward(forwardKey, null) }
-    val forwarding = messaging?.let { rememberForwarding(session, it, forwardKey, people, someone) }
+    val memberName = remember(session, someone) { { id: String -> session.team.users.value[id]?.name?.takeIf(String::isNotBlank) ?: someone } }
+    // A message picked to be forwarded here, or the one the next answers, waits over the composer and goes with the next send.
+    val messaging = session.messaging
+    val attachedKey = com.slopus.happy.messaging.MessagingSource.agentDraft(conversation.agentId)
+    val takeForward = { messaging?.drafts?.forwards?.value?.get(attachedKey)?.takeIf { features.agentForwards } }
+    val takeReply = { messaging?.drafts?.answers?.value?.get(attachedKey)?.takeIf { features.agentReplies } }
+    val asks = messaging?.let { rememberAttachedAsks(it, attachedKey) } ?: 0
+    val forwarding = messaging?.takeIf { features.agentForwards }?.let { rememberForwarding(session, it, attachedKey, people, someone, asks) }
+    val replying = messaging?.takeIf { features.agentReplies }?.let { rememberReplying(session, conversation, it, attachedKey, people, someone, asks) }
+    // Where the composer stands (ConversationScreen's own terms), Reply is offered.
+    val writes by rememberUpdatedState(roleCanSend && task?.writable != false && (state.canSend || task?.writable == true && state.agent?.archived == true))
     com.slopus.happy.ui.share.ShareBack(nav, entry)
     val shared = com.slopus.happy.ui.share.rememberSharedIn(entry)
     com.slopus.happy.ui.share.SharedWords(session, conversation)
@@ -746,10 +774,12 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
     )
     // A widget an agent presented draws live from the server's widgets, where it keeps them.
-    val widgetHost = rememberWidgetHost(session, nav, route.connectionId, references::open, references::opens, conversation.agentId)
+    val widgetHost = rememberWidgetHost(graph, session, nav, route.connectionId, conversation.agentId)
     val stickers = com.slopus.happy.ui.stickers.rememberStickersUi(session, nav) { sticker ->
         typing.stop()
-        conversation.sendSticker(sticker)
+        val reply = takeReply()
+        conversation.sendSticker(sticker, reply)
+        if (reply != null) messaging?.drafts?.answer(attachedKey, null)
     }
     // A command's artwork is read and kept as the agent's other pictures are.
     ProvideLinks(links) { androidx.compose.runtime.CompositionLocalProvider(LocalPreviews provides previews, com.slopus.happy.ui.connection.LocalAgentPictures provides session.pictures, LocalConversationFeatures provides features, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost) { com.slopus.happy.ui.references.ProvideBusyLinks(references, session.references) {
@@ -777,6 +807,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             // Recent (left unsent, it stays there as "New Tab"), which is the same new work and asks the same.
             newTab = if (route.agentId == null || draft) rememberNewTab(graph, nav, session, entry, route.connectionId) else null,
             forwarding = forwarding,
+            replying = replying,
             shared = shared,
             channelNames = channelNames,
             link = link,
@@ -788,7 +819,12 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             bubbleColor = settings.userMessageBubbleColor,
             bubbles = bubbles,
             face = face,
-            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, messaging, you, someone) {
+            actions = remember(conversation, nav, kept, pipelinesOff, spacesAvailable, features.reactions, features.typing, features.agentForwards, features.agentReplies, messaging, you, someone) {
+                // What waited over the composer went with the send.
+                val went = { forward: com.slopus.happy.messaging.PendingForward?, reply: com.slopus.happy.conversation.RepliedMessage?, sent: Boolean ->
+                    if (sent && forward != null) messaging?.drafts?.forward(attachedKey, null)
+                    if (sent && reply != null) messaging?.drafts?.answer(attachedKey, null)
+                }
                 val typed: (String) -> Unit = if (features.typing) typing::typed else { _ -> }
                 ConversationScreenActions(
                     onBack = { nav.popBackStack() },
@@ -800,22 +836,29 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     onSubmit = if (session.cloudOutbox == null) null else { words, attachments, pending, request ->
                         typing.stop()
                         val forward = takeForward()
-                        conversation.submit(words, attachments, pending, request.takeIf { forward == null }, forward).also { went -> if (forward != null) forwarded(went) }
+                        val reply = takeReply()
+                        conversation.submit(words, attachments, pending, request.takeIf { forward == null }, forward, reply).also { went(forward, reply, it) }
                     },
                     onSend = { words, attachments ->
                         typing.stop()
                         val forward = takeForward()
-                        conversation.send(words, attachments, forward = forward).also { went -> if (forward != null) forwarded(went) }
+                        val reply = takeReply()
+                        conversation.send(words, attachments, forward = forward, replyTo = reply).also { went(forward, reply, it) }
                     },
                     onSendPending = { words, attachments, pending ->
                         typing.stop()
                         val forward = takeForward()
-                        conversation.send(words, attachments, pending, forward = forward).also { went -> if (forward != null) forwarded(went) }
+                        val reply = takeReply()
+                        conversation.send(words, attachments, pending, forward = forward, replyTo = reply).also { went(forward, reply, it) }
                     },
                     onOpenForwarded = { from ->
                         val (channelId, messageId) = from.channelId to from.messageId
                         if (channelId != null && messageId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId))
                     },
+                    swipeReply = if (!features.agentReplies || messaging == null) null else { messageId ->
+                        if (writes && messageId in conversation.state.value.answerable) ({ replyTo(session, conversation, messageId, scope) }) else null
+                    },
+                    onOpenReply = { messageId -> conversation.goTo(messageId, quietly = true) },
                     onModeChange = conversation::setMode,
                     onStop = conversation::stop,
                     onRetrySend = conversation::retrySend,
@@ -831,10 +874,18 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     messageExtras = { messageId, own ->
                         val link = if (LocalConversationFeatures.current.messageWindow) copyLinkAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_COPY_LINK) else null
                         val share = if (LocalConversationFeatures.current.messageWindow) shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_SHARE) else null
+                        val reply = replyMessageAction(session, conversation, messageId, writes, scope)
+                        val forward = forwardMessageAction(session, conversation, messageId, memberName, scope)
                         val pin = pinAction(messageId, pinList, ConversationScreenTags.MENU_PIN, setPinned)
                         val info = receiptsInfo(receiptBoard, messageId, own) { readsOf = it }
                         val reactions = liftReactions(messageId, conversation::reactionsOf, conversation::toggleReaction)
-                        if (link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(share ?: link, pin, info), reactions)
+                        if (reply == null && forward == null && link == null && pin == null && info == null && reactions == null) null else com.slopus.happy.ui.chat.LiftExtras(listOfNotNull(reply, forward, share ?: link, pin, info), reactions)
+                    },
+                    cardMenu = { messageId ->
+                        val reply = replyMessageAction(session, conversation, messageId, writes, scope)
+                        val forward = forwardMessageAction(session, conversation, messageId, memberName, scope)
+                        val share = if (forward != null && LocalConversationFeatures.current.messageWindow) shareMessageAction(HappyLink.Message(HappyLink.MessagePlace.Agent(conversation.agentId), messageId), ConversationScreenTags.MENU_SHARE) else null
+                        listOfNotNull(reply, forward, share)
                     },
                     onOwnShown = receiptBoard::show,
                     reactions = if (features.reactions) ReactionActions(conversation::toggleReaction, reactorNames(session, you, someone)) else null,
@@ -907,23 +958,52 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
 
 private val NoChannels = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.messaging.MessagingList(available = false, loaded = true))
 
-/** The forward waiting over an agent's composer under [key], as its bar reads it; null for none. */
+/** Counts each time something was just put over the composer under [key], which brings it the focus. */
 @Composable
-private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happy.messaging.MessagingSource, key: String, people: List<com.slopus.happy.agent.TeamUser>, someone: String): ForwardingShown? {
+private fun rememberAttachedAsks(messaging: com.slopus.happy.messaging.MessagingSource, key: String): Int {
     var asks by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(messaging, key) {
         messaging.composing.collect { if (it == key) { asks++; messaging.composing.compareAndSet(it, null) } }
     }
+    return asks
+}
+
+/** The message the next one to [conversation] answers, waiting under [key], as its bar reads it; null for none. */
+@Composable
+private fun rememberReplying(
+    session: AgentSession, conversation: Conversation, messaging: com.slopus.happy.messaging.MessagingSource, key: String,
+    people: List<com.slopus.happy.agent.TeamUser>, someone: String, asks: Int,
+): AttachedShown? {
+    val answers by messaging.drafts.answers.collectAsStateWithLifecycle()
+    val answer = answers[key] ?: return null
+    val references by session.references.references.collectAsStateWithLifecycle()
+    val names = remember(people) { people.associate { it.id to it.name } }
+    val quote = remember(answer, names, references, someone) {
+        answer.quote(conversation.agentId, references).named(answer.from) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }
+    }
+    return AttachedShown(
+        com.slopus.happy.ui.messaging.ComposerAttached(com.slopus.happy.ui.messaging.ComposerAttached.Kind.Reply, quote),
+        loadPicture = conversation::media,
+        asks = asks,
+        onCancel = { messaging.drafts.answer(key, null) },
+    )
+}
+
+/** The forward waiting over an agent's composer under [key], as its bar reads it; null for none. */
+@Composable
+private fun rememberForwarding(session: AgentSession, messaging: com.slopus.happy.messaging.MessagingSource, key: String, people: List<com.slopus.happy.agent.TeamUser>, someone: String, asks: Int): AttachedShown? {
     val forwards by messaging.drafts.forwards.collectAsStateWithLifecycle()
     val forward = forwards[key] ?: return null
     val names = remember(people) { people.associate { it.id to it.name } }
     val nameOf = { id: String -> names[id]?.takeIf(String::isNotBlank) ?: someone }
-    val author = forward.from.agent?.let { stringResource(R.string.messaging_agent_name, nameOf(it.ownerUserId)) } ?: nameOf(forward.from.authorUserId)
+    val author = forwardedName(com.slopus.happy.ui.messaging.forwardedLine(forward.from, nameOf) { null })
     val picture = com.slopus.happy.ui.messaging.barFile(forward.message)
-    val media = remember(session, forward.message.channelId) {
-        messaging.files?.let { com.slopus.happy.ui.messaging.MessagingMediaAccess(it, forward.message.channelId, session.connectionId) }
+    val media = remember(session, forward.source) {
+        messaging.files?.let { files ->
+            com.slopus.happy.ui.messaging.MessagingMediaAccess(forward.message.channelId, session.connectionId) { digest, variant, range -> session.forwardedFile(files, forward.source, digest, variant, range) }
+        }
     }
-    return ForwardingShown(
+    return AttachedShown(
         com.slopus.happy.ui.messaging.ComposerAttached(
             com.slopus.happy.ui.messaging.ComposerAttached.Kind.Forward,
             com.slopus.happy.ui.messaging.replyQuote(forward.message.id, forward.message, nameOf, null, { com.slopus.happy.ui.messaging.barPicture(it) }).copy(author = author),

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_presence.xml in b+zh+Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="presence_last_seen_just_now">刚刚在线</string>
+    <plurals name="presence_last_seen_minutes">
+        <item quantity="other">%1$d 分钟前在线</item>
+    </plurals>
+    <string name="presence_last_seen_today">今天 %1$s 在线</string>
+    <string name="presence_last_seen_yesterday">昨天 %1$s 在线</string>
+    <string name="presence_last_seen_date">%1$s在线</string>
+    <string name="presence_status_set">设置状态</string>
+    <string name="presence_status_placeholder">最近在做什么？</string>
+    <string name="presence_status_clear">清除状态</string>
+    <string name="presence_status_choose_emoji">在下方选择表情</string>
+    <string name="presence_status_remove_emoji">移除表情</string>
+    <string name="presence_status_failed">无法更改你的状态</string>
+    <string name="messaging_with_ai">使用 AI</string>
+    <string name="messaging_name_with_ai">%1$s（使用 AI）</string>
+</resources>

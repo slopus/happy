@@ -49,6 +49,7 @@ class ViewersTest {
             val at: Long,
             val streamId: String,
             val targets: List<ViewerTarget>,
+            val active: Boolean?,
             val apply: CompletableDeferred<Unit>,
             val reply: CompletableDeferred<Map<ViewerTarget, List<Viewer>>?>,
         )
@@ -62,9 +63,9 @@ class ViewersTest {
 
         fun answer(targets: List<ViewerTarget>) = targets.associateWith { people(it) }
 
-        val backend = ViewersBackend { streamId, targets ->
+        val backend = ViewersBackend { streamId, targets, active ->
             if (refuse) return@ViewersBackend null
-            val call = Call(clock(), streamId, targets, CompletableDeferred(), CompletableDeferred())
+            val call = Call(clock(), streamId, targets, active, CompletableDeferred(), CompletableDeferred())
             calls += call
             if (holdApply) call.apply.await()
             held[streamId] = targets
@@ -389,7 +390,7 @@ class ViewersTest {
     fun aRefusalHoldsForItsStreamAndANewStreamAsksAgain() = runTest {
         val computer = Computer().apply { refuse = true }
         var asked = 0
-        val counting = ViewersBackend { id, targets -> asked++; computer.backend.put(id, targets) }
+        val counting = ViewersBackend { id, targets, active -> asked++; computer.backend.put(id, targets, active) }
         computer.clock = { testScheduler.currentTime }
         val viewers = Viewers(backgroundScope, counting, now = { testScheduler.currentTime })
         viewers.opened("st1")
@@ -422,5 +423,99 @@ class ViewersTest {
         advanceTimeBy(Viewers.RETRY_MILLIS + 1)
         assertEquals(2, computer.calls.size)
         assertEquals(mapOf(chat to listOf(anna)), viewers.lists.value)
+    }
+
+    private fun said(computer: Computer) = computer.calls.map { it.targets to it.active }
+
+    @Test
+    fun aServerThatHearsPresenceIsToldOnAScreenThatViewsNothing() = runTest {
+        val computer = Computer()
+        val viewers = store(computer)
+        viewers.hearsPresence(true)
+        viewers.opened("st1")
+        advanceTimeBy(1)
+        assertEquals(listOf(emptyList<ViewerTarget>() to true), said(computer))
+        advanceTimeBy(2 * beat + 1)
+        assertEquals("every heartbeat, with nothing on screen", listOf(0L, beat, 2 * beat), computer.calls.map { it.at })
+        assertEquals(setOf<Boolean?>(true), computer.calls.map { it.active }.toSet())
+        viewing(viewers, chat)
+        advanceTimeBy(settle + 1)
+        assertEquals(listOf(chat) to true, said(computer).last())
+    }
+
+    @Test
+    fun aServerThatDoesNotHearPresenceIsToldOfTargetsAlone() = runTest {
+        val computer = Computer()
+        val viewers = store(computer)
+        viewers.opened("st1")
+        advanceTimeBy(3 * beat)
+        assertEquals("nothing viewed, nothing said", 0, computer.calls.size)
+        val job = viewing(viewers, chat)
+        advanceTimeBy(settle + 1)
+        job.cancel()
+        advanceTimeBy(3 * beat)
+        viewers.left()
+        runCurrent()
+        assertEquals(listOf(listOf(chat) to null, emptyList<ViewerTarget>() to null), said(computer))
+    }
+
+    @Test
+    fun leavingSaysSoAtOnceAndOnceThenNothingUntilTheReturn() = runTest {
+        val computer = Computer()
+        val viewers = store(computer)
+        viewers.hearsPresence(true)
+        viewers.opened("st1")
+        viewing(viewers, chat)
+        advanceTimeBy(settle + 1)
+        viewers.left()
+        runCurrent()
+        assertEquals(emptyList<ViewerTarget>() to false, said(computer).last())
+        val count = computer.calls.size
+        advanceTimeBy(4 * beat)
+        assertEquals("silent in the background", count, computer.calls.size)
+        viewers.returned()
+        advanceTimeBy(1)
+        assertEquals(listOf(chat) to true, said(computer).last())
+    }
+
+    @Test
+    fun theLastWordOutlivesTheStreamItWasSaidOnAndLandsAfterTheSendBeforeIt() = runTest {
+        val computer = Computer().apply { holdReplies = true }
+        val viewers = store(computer)
+        viewers.hearsPresence(true)
+        viewers.opened("st1")
+        advanceTimeBy(1)
+        viewers.left()
+        viewers.closed()
+        runCurrent()
+        assertEquals("the send before it is still out", 1, computer.calls.size)
+        computer.calls.single().reply.complete(emptyMap())
+        runCurrent()
+        assertEquals("st1" to false, computer.calls.last().let { it.streamId to it.active })
+        computer.calls.last().reply.complete(emptyMap())
+        // Back on a new stream: said there.
+        viewers.returned()
+        viewers.opened("st2")
+        advanceTimeBy(1)
+        assertEquals("st2" to true, computer.calls.last().let { it.streamId to it.active })
+    }
+
+    @Test
+    fun aSendNeverAnsweredHoldsTheLastWordOnlyBriefly() = runTest {
+        val computer = Computer().apply { holdReplies = true }
+        val viewers = store(computer)
+        viewers.hearsPresence(true)
+        viewers.opened("st1")
+        advanceTimeBy(1)
+        viewers.left()
+        advanceTimeBy(Viewers.FAREWELL_MILLIS + 1)
+        assertEquals(listOf(true, false), computer.calls.map { it.active })
+    }
+
+    @Test
+    fun theDeviceIsSaidOnlyBesideActive() {
+        assertEquals("""{"targets":[{"type":"agent","id":"a1"}]}""", viewersBody(listOf(chat), null, "phone").toString())
+        assertEquals("""{"targets":[],"active":true,"deviceKind":"phone"}""", viewersBody(emptyList(), true, "phone").toString())
+        assertEquals("""{"targets":[],"active":false,"deviceKind":"tablet"}""", viewersBody(emptyList(), false, "tablet").toString())
     }
 }

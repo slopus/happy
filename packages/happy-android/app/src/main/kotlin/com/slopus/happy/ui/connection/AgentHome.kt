@@ -56,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -144,7 +145,11 @@ import com.slopus.happy.ui.home.AccountMenuButton
 import com.slopus.happy.ui.home.rememberAccountMenu
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.theme.DarkColors
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.LightColors
+import com.slopus.happy.ui.theme.RoleToken
+import com.slopus.happy.ui.theme.themed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -203,6 +208,8 @@ class AgentHomeActions(
     val receiptsAvailable: Boolean = false,
     /** Settings' search finds Server: the person owns a server that keeps receipts. */
     val serverAvailable: Boolean = false,
+    /** Settings has the row for what agents may always do in this app. */
+    val clientToolsAvailable: Boolean = false,
     val notificationsAvailable: Boolean = false,
     /** The agent signs provider accounts in (health's `capabilities.providerSignIn`), so search finds Inference. */
     val providerAccountsAvailable: Boolean = false,
@@ -217,7 +224,7 @@ class AgentHomeActions(
     val onDiscardDraft: ((taskId: String) -> Unit)? = null,
     /** Bots' +: asks the Chief of Staff for a new bot; null where the person may not make bots there. */
     val onNewBot: (() -> Unit)? = null,
-    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's rename and picture; [TaskIconActions]: a task's icon). */
+    /** A held row's items beyond Discard draft ([com.slopus.happy.ui.bots.BotRowActions]: a bot's name and picture; [TaskIconActions]: a task's name and icon). */
     val holdActions: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
     /** Opens a conversation or channel on one of its messages, lit (`searchV2` with `messageWindow`); null opens the conversation. */
     val onOpenMessage: ((place: com.slopus.happy.agent.HappyLink.MessagePlace, messageId: String) -> Unit)? = null,
@@ -784,7 +791,7 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
     val connect = stringResource(R.string.agent_search_connect_agent)
     val scan = stringResource(R.string.onboarding_scan_button)
     val openSettings = stringResource(R.string.agent_search_open_settings)
-    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable)
+    val index = agentSettingsIndex(projectsAvailable = actions.projectsAvailable, notificationsAvailable = actions.notificationsAvailable, providerAccountsAvailable = actions.providerAccountsAvailable, cloud = actions.cloudSettingsAvailable, billingAvailable = actions.billingAvailable, hideSubtasksAvailable = actions.hideSubtasksAvailable, receiptsAvailable = actions.receiptsAvailable, serverAvailable = actions.serverAvailable, clientToolsAvailable = actions.clientToolsAvailable)
     return remember(actions, newTask, newTaskPicture, connect, scan, openSettings, index) {
         // happy-ios HomeViewController.quickActions (7a605f6ce). Connect and Scan both open the
         // scanner here: Android's one Add scanner takes a computer's, a terminal's or an agent's code.
@@ -797,6 +804,13 @@ private fun rememberSearchEntries(actions: AgentHomeActions, endSearch: () -> Un
             AgentSearchEntry("settings", openSettings, Ionicon.SettingsOutline, actions.onSettings),
         ) to index.filter { it.place != AgentSettingsPlace.Ask || actions.canAskChief }.map { row -> AgentSearchEntry(row.id, row.title, row.icon) { actions.onSettingsRow(row) } }
     }
+}
+
+/** What a library theme recolours of compose; left out, it is Material's button in Happy's neutrals. */
+internal object ComposeFabTokens {
+    val fill = RoleToken("ComposeFab.container", "fab-background", LightColors.surfaceHighest, DarkColors.surfaceHighest)
+    val icon = RoleToken("ComposeFab.icon", "fab-icon", LightColors.text, DarkColors.text)
+    val all = listOf(fill, icon)
 }
 
 /**
@@ -826,7 +840,9 @@ internal fun BoxScope.ComposeFab(onClick: () -> Unit, tag: String, label: String
             // The call's press of compose ([VoiceTouch]): its light inside the button, and the button's own press.
             val voice = rememberVoiceTouchSource()
             val shape = FloatingActionButtonDefaults.shape
-            FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag), shape = shape, interactionSource = voice) {
+            FloatingActionButton(onClick = onClick, modifier = Modifier.testTag(tag), shape = shape, interactionSource = voice,
+                containerColor = HappyTheme.colors.themed("fab-background") ?: FloatingActionButtonDefaults.containerColor,
+                contentColor = HappyTheme.colors.themed("fab-icon") ?: contentColorFor(FloatingActionButtonDefaults.containerColor)) {
                 Box(Modifier.size(56.dp).voiceTouch(CallControl.Compose, shape, voice), contentAlignment = Alignment.Center) {
                     Icon(Ionicon.Add, 24.dp, LocalContentColor.current, contentDescription = label)
                 }
@@ -928,6 +944,8 @@ fun AgentHome(
     onOpenWidgets: (String?) -> Unit = {},
     /** Handbook, Memory or Files, by its place row. */
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
+    /** Where a widget's card on home opens what its buttons name. */
+    widgetHost: @Composable (com.slopus.happy.agent.AgentSession) -> com.slopus.happy.ui.widgets.WidgetHost,
 ) {
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
@@ -985,7 +1003,7 @@ fun AgentHome(
             return
         }
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging, onAskChief, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, widgetHost)
 }
 
 /**
@@ -1108,6 +1126,7 @@ private fun SignedInAgentHome(
     onOpenAutomations: () -> Unit,
     onOpenWidgets: (String?) -> Unit,
     onOpenTeamPage: (AgentFeedRow) -> Unit,
+    widgetHostOf: @Composable (com.slopus.happy.agent.AgentSession) -> com.slopus.happy.ui.widgets.WidgetHost,
 ) {
     val scope = rememberCoroutineScope()
     val newBotAsk = stringResource(R.string.sidebar_new_bot_ask)
@@ -1138,15 +1157,15 @@ private fun SignedInAgentHome(
     val hideSubtasksAvailable = session.hideSubtasksAvailable.collectAsStateWithLifecycle().value
     val receiptsAvailable = session.client.conversationFeatures.collectAsStateWithLifecycle().value.readReceipts
     val serverAvailable = receiptsAvailable && permissions.owner
+    val clientToolsAvailable = com.slopus.happy.ui.clienttools.clientToolsAvailable(graph, session.connectionId, session)
     val hasChief = session.catalog.collectAsStateWithLifecycle().value.bots.values.any { it.string("systemKey") == "chief_of_staff" && !it.isArchived() }
-    // Every bot's asks of the Chief of Staff, where the person may write to it.
+    // A bot's name and picture, in the picker tasks, Spaces and channels open.
     val botActions = com.slopus.happy.ui.bots.rememberBotRowActions(
         session,
-        com.slopus.happy.ui.bots.rememberBotAsks(home.chiefOfStaffName()),
-        onAskChief?.takeIf { com.slopus.happy.ui.bots.BotAsks.allowed(permissions, hasChief) },
+        session.entityPicturesAvailable.collectAsStateWithLifecycle().value && session.entityIconsAvailable.collectAsStateWithLifecycle().value,
     )
     // A task's own icon, where the server keeps them.
-    val taskIcons = rememberTaskIconActions(session, session.entityAvatarsAvailable.collectAsStateWithLifecycle().value)
+    val taskIcons = rememberTaskIconActions(session, session.entityAvatarsAvailable.collectAsStateWithLifecycle().value, session.entityIconsAvailable.collectAsStateWithLifecycle().value)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
     val billingAvailable by session.billingAvailable.collectAsStateWithLifecycle()
     val billing = billingAvailable && permissions.allows(com.slopus.happy.agent.Permission.PAYMENTS_MANAGE)
@@ -1198,18 +1217,18 @@ private fun SignedInAgentHome(
     val messaging = remember(messagingRows) { messagingRows?.withOpen { channelId -> opening(com.slopus.happy.sidebar.SidebarItem.channel(channelId)) } }
     // Every conversation's hold shares it: the share sheet on its link, saying what it is.
     val shareSheet = com.slopus.happy.ui.shares.LocalShareSheet.current
-    val shareWord = stringResource(R.string.share_sheet_share)
+    val shareWord = stringResource(R.string.media_export_share)
     val shareHold: (AgentFeedRow.Conversation) -> HoldAction? = remember(shareSheet, shareWord) {
         { row ->
             shareSheet?.let { sheet ->
-                HoldAction(shareWord, Ionicon.ShareOutline) {
+                HoldAction(shareWord, Ionicon.Share) {
                     val role = com.slopus.happy.ui.conversation.agentKind(row, null, null)?.shareRole()
                     sheet.open(com.slopus.happy.ui.shares.Shareable(com.slopus.happy.agent.HappyLink.Reference(com.slopus.happy.agent.HappyReferenceKind.Agent, row.agentId), row.title.orEmpty(), role))
                 }
             }
         }
     }
-    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSpace, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn, billing, onAskChief, newBotAsk, botActions, taskIcons, hasChief, hideSubtasksAvailable, receiptsAvailable, serverAvailable, clientToolsAvailable, onOpenInbox, onOpenMessage, onOpenAutomations, onOpenWidgets, onOpenTeamPage, shareHold) {
         AgentHomeActions(
             onOpenConversation = { agentId -> opening(currentLayout?.keyOfConversation(agentId)); onOpenConversation(agentId) },
             onCompose = onCompose,
@@ -1248,6 +1267,7 @@ private fun SignedInAgentHome(
             hideSubtasksAvailable = hideSubtasksAvailable,
             receiptsAvailable = receiptsAvailable,
             serverAvailable = serverAvailable,
+            clientToolsAvailable = clientToolsAvailable,
             notificationsAvailable = push,
             providerAccountsAvailable = providerSignIn && !session.client.cloud,
             cloudSettingsAvailable = session.client.cloud,
@@ -1286,7 +1306,7 @@ private fun SignedInAgentHome(
     val shareState by session.shares.state.collectAsStateWithLifecycle()
     val searchExtras by rememberUpdatedState(searchExtras(feed, shareState, sharesAvailable))
     // A widget's card on home: its own buttons open their links; a tap elsewhere opens it on the Widgets page.
-    val widgetHost = remember(session, context) { com.slopus.happy.ui.widgets.widgetHost(session, onOpenWeb = { url -> com.slopus.happy.ui.gates.openUrl(context, url) }) }
+    val widgetHost = widgetHostOf(session)
     CompositionLocalProvider(LocalAgentPictures provides session.pictures, LocalSharedRowActions provides sharedRows, com.slopus.happy.ui.widgets.LocalWidgetHost provides widgetHost, LocalTeamPageOpener provides actions.onOpenTeamPage) {
         AgentHomeScreen(
             name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
@@ -1362,7 +1382,7 @@ private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Convers
     typesetter.reportPalette(ProsePalette.of(colors))
     typesetter.bubbles = bubbles
     typesetter.faced = row.happy
-    val face = remember(row.happy, row.picture, row.thumbhash) { if (row.happy) chiefFace(row.picture, row.thumbhash) else null }
+    val face = remember(row.happy, row.icon) { if (row.happy) chiefFace(row.icon) else null }
     // The agent's one conversation, the one its screen or a call may hold too: never shown, so never marked read from here.
     val conversation = remember(session, row.agentId) {
         PreviewHold(session.conversations.hold(row.agentId) { session.makeConversation(row.agentId, typesetter) })
@@ -1370,7 +1390,7 @@ private fun ConversationPreview(session: AgentSession, row: AgentFeedRow.Convers
     val state by conversation.state.collectAsStateWithLifecycle()
     val actions = remember(conversation, bubbles) { ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = conversation::media, wallpaper = bubbles) }
     CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalAgentFace provides face.takeIf { bubbles }, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt) {
-        ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.OwnPeerBubble else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
+        ChatPreviewTranscript(row.shownTitle(), state, if (bubbles) com.slopus.happy.ui.chat.ownPeerBubble(colors) else userMessageBubblePalette(bubbleColor, colors), actions, bubbles)
     }
 }
 

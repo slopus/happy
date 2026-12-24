@@ -7,9 +7,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.TransportResponse
+import com.slopus.happy.conversation.AgentForwards
+import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.mediaItem
+import com.slopus.happy.messaging.ForwardSource
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.MessagingFileVariant
@@ -79,6 +84,20 @@ internal class MessagingMediaAccess(
         fun ref(namespace: String, message: String, index: Int, file: MessagingFile): MediaRef = MediaRef(
             "messaging/$namespace/$message/${file.digest}", index,
             file.mediaItem(),
+        )
+    }
+}
+
+/** File [digest] of a forward that waits or is on its way, read from where its original is: a channel's file lane, or the agent's conversation. */
+internal suspend fun AgentSession.forwardedFile(files: MessagingFiles, source: ForwardSource, digest: String, variant: MessagingFileVariant?, range: LongRange?): TransportResponse = when (source) {
+    is ForwardSource.Channel -> files.download(source.channelId, digest, variant, range)
+    is ForwardSource.Agent -> {
+        val ref = AgentForwards.ref(source, digest)
+        client.send(
+            "GET", ConversationApi.mediaPath(source.agentId, ref),
+            // A picture of the agent's is read whole.
+            headers = range?.takeIf { ref.imageBlob == null }?.let { mapOf("Range" to "bytes=${it.first}-${it.last}") }.orEmpty(),
+            category = RequestCategory.File,
         )
     }
 }

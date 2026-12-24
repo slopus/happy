@@ -81,4 +81,144 @@ final class EntityIconTests: XCTestCase {
         opened.reconcile(draft, with: space)
         XCTAssertEqual(opened.items.first?.icon, space.icon)
     }
+
+    /// Change Icon… follows what every bootstrap's health says, as the
+    /// store publishes it, rather than one read of its own that a failure
+    /// or a race with the bootstrap left saying no for the session.
+    func testTheOfferFollowsTheServedHealth() async throws {
+        let store = Store(client: AgentClient(transport: NoComputer(), token: "t"))
+        var updates = store.updates.makeAsyncIterator()
+        await store.externalCapabilities(AgentWire.Health.Capabilities(entityAvatars: true))
+        let offered = await updates.next()
+        XCTAssertEqual(offered?.references.servesEntityAvatars, true)
+        await store.externalCapabilities(nil)
+        let withdrawn = await updates.next()
+        XCTAssertEqual(withdrawn?.references.servesEntityAvatars, false)
+    }
+
+    /// A built-in icon is read from its avatar route and drawn on a tile
+    /// of its own colour, no thumbhash; Remove Icon takes it away.
+    func testABuiltInIconIsDrawnOnItsTile() throws {
+        let json = ##"{"kind":"icon","name":"rocket","color":"#ff8800","thumbhash":"\##(Self.hash)"}"##
+        let avatar = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(json.utf8))
+        XCTAssertTrue(avatar.isOwn)
+        XCTAssertEqual(avatar.builtIn, EntityIcon(name: "rocket", color: "#ff8800"))
+        XCTAssertEqual(AgentWire.Avatar.icon(avatar, path: "/v0/tasks/t1/avatar"), .icon(path: "/v0/tasks/t1/avatar", face: EntityFace(color: "#ff8800")))
+        XCTAssertEqual(AgentWire.Avatar.icon(AgentWire.Avatar(thumbhash: Self.hash, kind: "image"), path: "/x"), .image(path: "/x", thumbhash: Self.hash))
+        XCTAssertNil(AgentWire.Avatar(kind: "image").builtIn)
+        XCTAssertNil(AgentWire.Avatar.icon(AgentWire.Avatar(kind: "sticker"), path: "/x"))
+    }
+
+    /// An icon with a dark tone asks for `theme=dark` in dark mode; art and
+    /// an emoji stand on a neutral tile, and the picker starts on them.
+    func testArtEmojiAndDarkTones() throws {
+        let icon = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"icon","name":"rocket","color":"#1A73E8","darkColor":"#8AB4F8"}"##.utf8))
+        XCTAssertEqual(icon.face, EntityFace(color: "#1a73e8", darkColor: "#8ab4f8"))
+        XCTAssertEqual(AgentWire.Avatar.icon(icon, path: "/x"), .icon(path: "/x", face: EntityFace(color: "#1a73e8", darkColor: "#8ab4f8")))
+        XCTAssertEqual(EntityIcon.themed("/x?size=64", dark: true), "/x?size=64&theme=dark")
+        XCTAssertEqual(EntityIcon.themed("/x", dark: false), "/x")
+
+        let art = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"art","name":"sunrise","thumbhash":"x"}"##.utf8))
+        XCTAssertTrue(art.isOwn)
+        XCTAssertEqual(art.pick, .art("sunrise"))
+        XCTAssertEqual(AgentWire.Avatar.icon(art, path: "/x"), .icon(path: "/x", face: .neutral))
+        let emoji = try JSONDecoder().decode(AgentWire.Avatar.self, from: Data(##"{"kind":"emoji","emoji":"🏳️‍🌈"}"##.utf8))
+        XCTAssertEqual(emoji.pick, .emoji("🏳️‍🌈"))
+        // Drawn as text, on the neutral tile.
+        XCTAssertEqual(AgentWire.Avatar.icon(emoji, path: "/x"), .icon(path: "/x", face: EntityFace(emoji: "🏳️‍🌈")))
+        XCTAssertEqual(EntityPick.emoji("🏳️‍🌈").path, "/v0/entity-icons/emoji/1f3f3-fe0f-200d-1f308.png")
+        XCTAssertEqual(EntityPick.art("sunrise").path, "/v0/entity-icons/art/sunrise.png")
+        XCTAssertEqual(EntityPick.art("sunrise").body, .object(["kind": .string("art"), "name": .string("sunrise")]))
+        XCTAssertEqual(EntityPick.emoji("🚀").body, .object(["kind": .string("emoji"), "emoji": .string("🚀")]))
+    }
+
+    /// The catalog pairs each colour with its dark tone, drops the tones
+    /// that don't pair, and keeps the emoji it can read.
+    func testTheCatalogsArtEmojiAndDarkColors() throws {
+        let json = ##"{"icons":["rocket"],"colors":["#1A73E8","#d93025"],"darkColors":["#8ab4f8","#f28b82"],"art":["sunrise","sunrise",""],"emoji":[{"emoji":"🚀","name":"rocket","category":"travel","keywords":["launch"]},{"name":"broken"}]}"##
+        let catalog = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(catalog.darkColor("#1a73e8"), "#8ab4f8")
+        XCTAssertEqual(catalog.art, ["sunrise"])
+        XCTAssertEqual(catalog.emoji.map(\.emoji), ["🚀"])
+        XCTAssertTrue(catalog.emoji[0].matches("LAUN"))
+        XCTAssertFalse(catalog.emoji[0].matches("cat"))
+        let unpaired = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(##"{"icons":[],"colors":["#1a73e8","#d93025"],"darkColors":["#8ab4f8"]}"##.utf8))
+        XCTAssertEqual(unpaired.darkColors, [])
+        XCTAssertNil(unpaired.darkColor("#1a73e8"))
+    }
+
+    /// Art is a list of names, in runs by the server's `artSections`; one
+    /// untitled run where it sends none.
+    func testArtSections() throws {
+        let plain = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(#"{"icons":[],"colors":[],"art":["a","b"]}"#.utf8))
+        XCTAssertEqual(plain.artBySection.map(\.section), [nil])
+        XCTAssertEqual(plain.artBySection.map(\.names), [["a", "b"]])
+        // The server's sections, in order; art in none follows untitled, and
+        // a name the list doesn't have, or a section that can't be read, is left out.
+        let json = #"{"icons":[],"colors":[],"art":["a","b","c","d"],"artSections":[{"id":"work","title":"Work","names":["a","c","zz"]},{"id":"food","title":"Food","names":["b"]},{"id":"bad"}]}"#
+        let sectioned = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(sectioned.art, ["a", "b", "c", "d"])
+        XCTAssertEqual(sectioned.artSections.map(\.id), ["work", "food"])
+        XCTAssertEqual(sectioned.artBySection.map(\.section), ["Work", "Food", nil])
+        XCTAssertEqual(sectioned.artBySection.map(\.names), [["a", "c"], ["b"], ["d"]])
+    }
+
+    /// The server's edit flags: a bot's picture and name apart, a
+    /// channel's, an automaton's and an artifact's.
+    func testEditFlags() throws {
+        let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(#"{"id":"b1","name":"Happy","canEdit":true,"canRename":false}"#.utf8))
+        XCTAssertEqual(bot.canEdit, true)
+        XCTAssertEqual(bot.canRename, false)
+        let automaton = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a1","name":"Digest","canEdit":false,"canRename":true}"#.utf8))
+        XCTAssertEqual(automaton.canEdit, false)
+        XCTAssertEqual(automaton.canRename, true)
+        let channel = try JSONDecoder().decode(MessagingWire.Channel.self, from: Data(#"{"id":"c1","kind":"channel","name":"general","canEdit":true}"#.utf8))
+        XCTAssertEqual(channel.canEdit, true)
+        let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"), "canEdit": .bool(false)])))
+        XCTAssertEqual(artifact.canEdit, false)
+        let older = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a2","name":"Digest"}"#.utf8))
+        XCTAssertNil(older.canEdit)
+    }
+
+    /// Every entity's targets and an automaton's union: an emoji with no
+    /// thumbhash is still its own face.
+    func testEveryEntitysAvatar() throws {
+        XCTAssertEqual(EntityIconTarget.automaton("a1").path, "/v0/automata/a1/avatar")
+        XCTAssertEqual(EntityIconTarget.artifact("r1").path, "/v0/artifacts/r1/image")
+        XCTAssertEqual(EntityIconTarget.repository("p1").path, "/v0/repositories/p1/avatar")
+        XCTAssertEqual(EntityIconTarget.server.path, "/v0/node/avatar")
+        XCTAssertTrue(EntityIconTarget.artifact("r1").needsVersion)
+        XCTAssertFalse(EntityIconTarget.automaton("a1").needsVersion)
+        let automaton = try JSONDecoder().decode(Automaton.self, from: Data(##"{"id":"a1","name":"Digest","avatar":{"kind":"emoji","emoji":"🚀"}}"##.utf8))
+        XCTAssertEqual(automaton.mark, .icon(path: "/v0/automata/a1/avatar", face: EntityFace(emoji: "🚀")))
+        XCTAssertEqual(automaton.pick, .emoji("🚀"))
+        let plain = try JSONDecoder().decode(Automaton.self, from: Data(#"{"id":"a2","name":"Digest"}"#.utf8))
+        XCTAssertEqual(plain.mark, .placeholder(seed: "a2"))
+        let artifact = try XCTUnwrap(ArtifactSummary(json: .object(["id": .string("r1"), "type": .string("markdown"), "title": .string("Notes"),
+                                                                    "avatar": .object(["kind": .string("art"), "name": .string("sunrise")])])))
+        XCTAssertEqual(artifact.faceMark, .icon(path: "/v0/artifacts/r1/image", face: .neutral))
+        XCTAssertEqual(artifact.pick, .art("sunrise"))
+    }
+
+    func testTheIconsBodyAndTilePath() {
+        let icon = EntityIcon(name: "rocket", color: "#FF8800")
+        XCTAssertEqual(icon.body, .object(["kind": .string("icon"), "name": .string("rocket"), "color": .string("#ff8800")]))
+        XCTAssertEqual(icon.path, "/v0/entity-icons/rocket.png?color=%23ff8800")
+    }
+
+    /// The grid and the colour row are the server's, in its order; what a
+    /// PUT wouldn't take is left out.
+    func testTheCatalogIsTheServers() throws {
+        let json = ##"{"icons":["rocket","star",null,"rocket",""],"colors":["#5F6368","red",null,"#1a73e8","#5f6368"]}"##
+        let catalog = try JSONDecoder().decode(EntityIconCatalog.self, from: Data(json.utf8))
+        XCTAssertEqual(catalog.icons, ["rocket", "star"])
+        XCTAssertEqual(catalog.colors, ["#5f6368", "#1a73e8"])
+    }
+
+    private struct NoComputer: AgentTransport {
+        func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+            HTTP1Response(status: 404, body: Data("{}".utf8))
+        }
+        func close() async {}
+    }
 }

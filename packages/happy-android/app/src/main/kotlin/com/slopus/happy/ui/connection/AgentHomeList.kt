@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -82,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.EntityIcon
+import com.slopus.happy.agent.EntityIconLook
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.ui.messaging.ChannelHomeRow
 import com.slopus.happy.ui.messaging.DirectMessageHomeRow
@@ -267,7 +270,7 @@ internal fun PlaceMark(row: AgentFeedRow) {
         is AgentFeedRow.Feed -> TileMark(Octicon.Pulse, RowTile.Red)
         is AgentFeedRow.Inbox -> TileMark(Ionicon.FileTrayOutline, RowTile.Blue)
         AgentFeedRow.Artifacts -> TileMark(Ionicon.DocumentTextOutline, RowTile.Purple)
-        is AgentFeedRow.OpenSpace -> row.icon?.let { AgentPicture(it.path, it.thumbhash, AgentHomeSpec.mark) } ?: TileMark(Ionicon.LayersOutline, RowTile.Blue)
+        is AgentFeedRow.OpenSpace -> row.icon?.let { EntityIconMark(it, AgentHomeSpec.mark) } ?: TileMark(Ionicon.LayersOutline, RowTile.Blue)
         AgentFeedRow.Plugins -> TileMark(Ionicon.ExtensionPuzzleOutline, RowTile.Orange)
         AgentFeedRow.Pipelines -> TileMark(Ionicon.GitNetworkOutline, RowTile.Teal)
         AgentFeedRow.Automations -> TileMark(Ionicon.FlashOutline, RowTile.Orange)
@@ -338,16 +341,81 @@ val LocalSubtasksHighlighted = compositionLocalOf { false }
 @Composable
 internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
     val picture = row.picture
+    val icon = row.icon
     when {
+        icon != null -> EntityIconMark(icon, size, radius)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
         row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
     }
 }
 
-/** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [picture], else its own. */
-internal fun chiefFace(picture: String?, thumbhash: String?): @Composable (Dp) -> Unit = { size ->
-    if (picture != null) AgentPicture(picture, thumbhash, size, size / 2) else ChiefOfStaffMark(size, size / 2)
+/**
+ * A task's, Space's, channel's or bot's own icon at [size]. An icon ([EntityIcon.look], catalog or custom)
+ * is a mark of its own kind, drawn as the # mark is (Steve): the rounded tile, filled with the
+ * icon's colour at 14% (22% dark), under the server's PNG drawn full-tile, its margin a sixth a
+ * side baked in. The tile is its placeholder; no ThumbHash. Art is the server's, drawn as it is on a
+ * neutral tile, and an emoji the phone's own font on that tile ([EmojiGlyph]). A picture fills its tile over its
+ * ThumbHash, with no tile, as any picture the agent serves.
+ */
+@Composable
+internal fun EntityIconMark(icon: EntityIcon, size: Dp, radius: Dp = AgentHomeSpec.tileRadius * (size / AgentHomeSpec.mark)) {
+    // Asked at the pixels it is drawn at (`?size=`); its ThumbHash still keys what is kept, so a new colour is read again.
+    val dark = HappyTheme.colors.dark
+    // An emoji is the phone's own, as text on the neutral tile: nothing is read for it.
+    (icon.look as? EntityIconLook.Emoji)?.let { emoji ->
+        return Box(Modifier.size(size).clip(RoundedCornerShape(radius)).background(RowTile.Gray.fill(dark)), contentAlignment = Alignment.Center) {
+            EmojiGlyph(emoji.emoji, size)
+        }
+    }
+    val path = EntityIcon.sized(icon.path, with(LocalDensity.current) { size.roundToPx() })
+    val look = icon.look ?: return AgentPicture(path, icon.thumbhash, size, radius)
+    // A tinted icon in dark mode: its lighter tone (`theme=dark`) on a tile of it, read again when the mode changes.
+    // Art and an emoji are drawn as they are, on a neutral tile as the # chip's.
+    val tile = entityTile(look, icon.darkColor, dark)
+    AgentPicture(
+        EntityIcon.themed(path, dark && look is EntityIconLook.Tinted), icon.thumbhash, Modifier.size(size), RoundedCornerShape(radius),
+        background = tile, blurs = false, keepsBackground = true,
+    )
+}
+
+/**
+ * [emoji] in the system's emoji font, its glyph two thirds of a [tile] wide (a sixth of margin
+ * a side, as the server's icons have), centred; no line height or padding of the font's.
+ */
+@Composable
+internal fun EmojiGlyph(emoji: String, tile: Dp) {
+    val density = LocalDensity.current
+    // An emoji's glyph is about 1.17 em wide in Noto Color Emoji; sized so that box is two thirds of the tile, whatever the font scale.
+    val size = with(density) { (tile * (2f / 3f) / 1.17f).toSp() }
+    Text(
+        emoji,
+        style = androidx.compose.ui.text.TextStyle(
+            fontSize = size, lineHeight = size, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+            ),
+        ),
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.wrapContentSize(unbounded = true),
+    )
+}
+
+/** The tile under [look]: a tinted icon's colour, its [darkColor] in dark mode, faint; art's and an emoji's the neutral one. */
+internal fun entityTile(look: EntityIconLook, darkColor: String?, dark: Boolean): Color = when (look) {
+    is EntityIconLook.Tinted -> entityIconTint(darkColor?.takeIf { dark } ?: look.color).copy(alpha = if (dark) 0.22f else 0.14f)
+    else -> RowTile.Gray.fill(dark)
+}
+
+/** A built-in icon's colour as the server wrote it, `#rrggbb`. */
+internal fun entityIconTint(hex: String): Color =
+    hex.removePrefix("#").takeIf { hex.length == 7 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) } ?: Color.Gray
+
+/** The Chief of Staff's face beside its bubbles ([com.slopus.happy.ui.conversation.LocalAgentFace]), round: its [icon] or picture, else its own. */
+internal fun chiefFace(icon: EntityIcon?): @Composable (Dp) -> Unit = { size ->
+    if (icon != null) EntityIconMark(icon, size, size / 2) else ChiefOfStaffMark(size, size / 2)
 }
 
 /** The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`), for one whose computer serves none. */
@@ -389,25 +457,34 @@ internal fun AgentPicture(
     fades: Boolean = true,
     /** Under the picture until it lands; a picture with transparency (a home card's icon) takes none. */
     background: Color = HappyTheme.colors.surfaceHighest,
+    /** False: [thumbhash] only keys what is kept, and no blur is drawn while it loads (an icon's tinted tile is its placeholder). */
+    blurs: Boolean = true,
+    /** True: [background] stays under the picture once it lands (an icon's tile). */
+    keepsBackground: Boolean = false,
 ) {
     val pictures = LocalAgentPictures.current
-    val bytes by produceState(pictures?.kept(path, thumbhash), pictures, path, thumbhash) {
-        value = pictures?.kept(path, thumbhash) ?: try {
-            pictures?.read(path, thumbhash)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // The ThumbHash stays in its place.
-            null
+    // The bytes with the key they were read under: while another path is read, the last one's
+    // bytes stay under their own key, never cached under the new one's.
+    val read by produceState(pictures?.kept(path, thumbhash)?.let { pictures.key(path, thumbhash) to it }, pictures, path, thumbhash) {
+        val key = pictures?.key(path, thumbhash)
+        value = key?.let { k ->
+            (pictures.kept(path, thumbhash) ?: try {
+                pictures.read(path, thumbhash)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The ThumbHash stays in its place.
+                null
+            })?.let { k to it }
         }
     }
     RemoteImage(
-        model = bytes,
+        model = read?.second,
         contentDescription = null,
-        modifier = modifier.clip(shape),
-        background = background,
-        cacheKey = pictures?.key(path, thumbhash),
-        placeholder = rememberThumbHash(thumbhash),
+        modifier = modifier.clip(shape).then(if (keepsBackground) Modifier.background(background) else Modifier),
+        background = if (keepsBackground) Color.Transparent else background,
+        cacheKey = read?.first,
+        placeholder = if (blurs) rememberThumbHash(thumbhash) else null,
         fades = fades,
     )
 }
@@ -646,11 +723,11 @@ internal fun AgentHomeCardRow(
     }
 }
 
-/** What a shared row does: opens it, and its hold's Share… and Share link where it has them. */
+/** What a shared row does: opens it, and its hold's Share and Share link where it has them. */
 @Immutable
 class SharedRowActions(
     val onOpen: (AgentFeedRow.Shared) -> Unit,
-    /** Share… on: null where the server has no shares. */
+    /** Share on: null where the server has no shares. */
     val onShare: ((AgentFeedRow.Shared) -> Unit)? = null,
     /** Its link to the Android sharesheet; null where it has none. */
     val link: (AgentFeedRow.Shared) -> String? = { null },
@@ -670,7 +747,7 @@ internal fun SharedMark(item: com.slopus.happy.shares.ShareItem, size: Dp = Agen
 /**
  * A Space or an automaton shared with the person, in Recent: its mark and title. While it is new
  * (unopened) the title is semibold over "Shared by <name>", with a "New" pill at its end; opened,
- * it is a plain one-line row. A hold offers Share… where the person may share it on, and its link.
+ * it is a plain one-line row. A hold offers Share where the person may share it on, and its link.
  */
 @Composable
 private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) {
@@ -716,7 +793,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
             if (row.new) NewPill(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_NEW))
         }
         com.slopus.happy.ui.components.HappyDropdownMenu(menu, { menu = false }) {
-            layoutActions.forEach { action -> com.slopus.happy.ui.components.HappyMenuItem(action.title, { menu = false; action.run() }) }
+            layoutActions.forEach { action -> com.slopus.happy.ui.components.HappyMenuItem(action.title, { menu = false; action.run() }, enabled = action.enabled) }
             if (share != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share), { menu = false; share(row) })
             if (link != null) com.slopus.happy.ui.components.HappyMenuItem(stringResource(R.string.shares_share_link), { menu = false; actions.onShareLink(link) })
         }

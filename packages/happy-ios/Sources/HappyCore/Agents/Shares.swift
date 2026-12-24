@@ -186,6 +186,14 @@ public struct Automaton: Equatable, Sendable, Decodable {
     /// Its picture's ThumbHash where it has a picture, empty where the
     /// server names one without it.
     public var avatar: String?
+    /// How its icon, art or emoji stands on its tile, where it wears one
+    /// (`capabilities.entityAvatarsEverywhere`), and what the picker starts from.
+    public var face: EntityFace?
+    public var pick: EntityPick?
+    /// The reader may change its picture, and its name
+    /// (`capabilities.entityCanEdit`); nil from an older server.
+    public var canEdit: Bool?
+    public var canRename: Bool?
     /// Since when, in milliseconds, a person's message waits for its reply
     /// (`replyPending`); nil while nothing does. Its next `automaton_reply`
     /// clears it, one that says nothing included.
@@ -239,7 +247,7 @@ public struct Automaton: Equatable, Sendable, Decodable {
         self.replyPendingSince = replyPendingSince
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar, replyPending }
+    enum CodingKeys: String, CodingKey { case id, name, username, agentId, archivedAt, canShare, status, audience, avatar, replyPending, canEdit, canRename }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -249,6 +257,8 @@ public struct Automaton: Equatable, Sendable, Decodable {
         agentId = (try? container.decodeIfPresent(String.self, forKey: .agentId)) ?? nil
         archivedAt = (try? container.decodeIfPresent(Double.self, forKey: .archivedAt)) ?? nil
         canShare = (try? container.decodeIfPresent(Bool.self, forKey: .canShare)) ?? false
+        canEdit = (try? container.decodeIfPresent(Bool.self, forKey: .canEdit)) ?? nil
+        canRename = (try? container.decodeIfPresent(Bool.self, forKey: .canRename)) ?? nil
         let status = (try? container.decodeIfPresent(JSONValue.self, forKey: .status)) ?? nil
         self.status = status.flatMap(Self.status)
         let audience = (try? container.decodeIfPresent(JSONValue.self, forKey: .audience)) ?? nil
@@ -260,6 +270,11 @@ public struct Automaton: Equatable, Sendable, Decodable {
         }
         let avatar = (try? container.decodeIfPresent(JSONValue.self, forKey: .avatar)) ?? nil
         self.avatar = avatar?["thumbhash"]?.stringValue ?? (avatar?["url"]?.stringValue == nil ? nil : "")
+        let union = avatar.flatMap { try? JSONDecoder().decode(AgentWire.Avatar.self, from: JSONEncoder().encode($0)) }
+        face = union?.face
+        pick = union?.pick
+        // An icon, art or emoji is its own face too: an emoji's has no thumbhash.
+        if face != nil, self.avatar == nil { self.avatar = "" }
         let pending = (try? container.decodeIfPresent(JSONValue.self, forKey: .replyPending)) ?? nil
         replyPendingSince = pending?["since"]?.numberValue
     }
@@ -281,7 +296,15 @@ public struct Automaton: Equatable, Sendable, Decodable {
     public var restricted: Bool { audience != nil }
 
     /// Where its picture is read from, as a bot's is.
-    public var avatarPath: String? { avatar.map { _ in "/v0/automata/\(AgentClient.escape(id))/avatar" } }
+    public var avatarPath: String? { avatar.map { _ in EntityIconTarget.automaton(id).path } }
+
+    /// Its face as a row draws it: its icon, art or emoji on its tile, its
+    /// picture, else the placeholder its ID picks.
+    public var mark: Row.Mark {
+        guard let path = avatarPath else { return .placeholder(seed: id) }
+        if let face { return .icon(path: path, face: face) }
+        return .image(path: path, thumbhash: avatar.flatMap { $0.isEmpty ? nil : $0 })
+    }
 
     /// `GET /v0/automata`'s list in the server's order, archived ones too.
     /// The list is `automata`, or `automaton` on a server that names it

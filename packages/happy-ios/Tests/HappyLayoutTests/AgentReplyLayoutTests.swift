@@ -76,6 +76,24 @@ final class AgentReplyLayoutTests: XCTestCase {
         XCTAssertNil(layout.face)
     }
 
+    /// A finished activity's card is in no bubble: from the bubbles' edge to
+    /// theirs at the widest, the face beside its foot where one shows.
+    func testAnActivitysCardStandsWhereTheWidestBubbleDoes() {
+        let plain = AgentCardLayout(width: 390, faces: false, height: 200, showsFace: true, top: 4, bottom: 4)
+        assertRect(plain.card, CGRect(x: 20, y: 4, width: 358, height: 200))
+        XCTAssertNil(plain.face)
+        XCTAssertNil(plain.name)
+        XCTAssertEqual(plain.size, CGSize(width: 390, height: 208))
+        XCTAssertEqual(plain.message.parts, [.page(plain.card)])
+        let faced = AgentCardLayout(width: 390, faces: true, name: CGSize(width: 60, height: 18), height: 200, showsFace: true, top: 4, bottom: 4)
+        assertRect(faced.name, CGRect(x: 59, y: 4, width: 60, height: 18))
+        assertRect(faced.card, CGRect(x: 48, y: 26, width: 330, height: 200))
+        assertRect(faced.face, CGRect(x: 12, y: 198, width: 28, height: 28))
+        XCTAssertEqual(faced.size.height, 230)
+        let wide = AgentCardLayout(width: 1200, maxContentWidth: 800, faces: false, height: 200, showsFace: false, top: 4, bottom: 4)
+        assertRect(wide.card, CGRect(x: 220, y: 4, width: 480, height: 200))
+    }
+
     /// How the turn ended sits at the foot's start on the time's line, and
     /// a short answer's bubble grows to keep both.
     func testHowTheTurnEndedSharesTheTimesLine() {

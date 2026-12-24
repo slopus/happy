@@ -32,7 +32,7 @@ final class FileExportUITests: XCTestCase {
         sleep(2)
         keep("ios-\(show)-closed")
         share.tap()
-        XCTAssertTrue(app.buttons["Share…"].waitForExistence(timeout: 5) || app.buttons["Share"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
         sleep(1)
         keep("ios-\(show)-open")
         app.terminate()
@@ -53,7 +53,7 @@ final class FileExportUITests: XCTestCase {
             sleep(8)
             if name == "chatPicture" { keep("ios-chat-closed") }
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).press(forDuration: 1.0)
-            XCTAssertTrue(app.buttons["Share…"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
             sleep(1)
             keep("ios-\(name)-open")
             app.terminate()

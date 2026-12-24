@@ -22,8 +22,8 @@ import UIKit
 /// Support us, About, then Disconnect or Sign out. A Happy account's
 /// picture is only that. A computer's page: the agent's picture, whose menu
 /// asks it to change its picture or name (`AgentEditButton`,
-/// `ChiefOfStaffAsk`; nothing renamed here, but a Happy Cloud server,
-/// `ServerRename`); the person's own Profile
+/// `ChiefOfStaffAsk`; nothing renamed here, but a Happy Cloud server, in
+/// its Edit, `ServerRename`); the person's own Profile
 /// there (`ProfileViewController`); Appearance (the theme, which
 /// each profile keeps on this phone, and Hide projects). A Happy
 /// account's, in the same places: Account and Backup & Restore where the
@@ -42,13 +42,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         guard let navigation = controller.navigationController, navigation.topViewController === controller else { return }
         let asks = [SettingsIndex.changeAgentName.id: ChatPrefill.agentName, SettingsIndex.changeAgentAvatar.id: ChatPrefill.agentAvatar]
         if let ask = reveal.flatMap({ asks[$0] }), let computer, let session = Session.session(for: computer, context: context) {
-            if ask == .agentName, ServerRename.renames(session) {
-                return ServerRename.ask(computer, context: context, on: controller)
+            // A Happy Cloud server's name: its Edit, over its page.
+            if ask != .agentName || !ServerRename.renames(session) {
+                return ChiefOfStaffAsk.open(ask, session: session, from: controller)
             }
-            return ChiefOfStaffAsk.open(ask, session: session, from: controller)
         }
         let settings = SettingsViewController(context: context, computer: computer)
         settings.reveal = reveal
+        settings.editsServer = reveal == SettingsIndex.changeAgentName.id
         navigation.pushViewController(settings, animated: true)
     }
 
@@ -163,6 +164,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// The row home's search found, shown once the page is on screen
     /// and has it (a row that waits on the computer comes a moment later).
     private var reveal: String?
+    /// Opened to rename the server: its Edit, once the page is up.
+    private var editsServer = false
     nonisolated(unsafe) private var rootChange: NSObjectProtocol?
     /// Support Happy's boba, one for the page, so it plays once and holds.
     private lazy var boba = SupportBobaArt()
@@ -232,6 +235,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         super.viewDidAppear(animated)
         placeAppeared(analyticsScreen)
         appeared = true
+        if editsServer {
+            editsServer = false
+            reveal = nil
+            return editServer()
+        }
         guard reveal != nil else { return }
         showRevealed()
         // A row that hasn't come by now isn't coming.
@@ -761,7 +769,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         switch page {
         case .appearance: SettingsPageViewController(title: SettingsIndex.appearance.title, screen: .settingsAppearance) { [weak self] in self?.appearanceRows() ?? [] }
         case .agents: SettingsPageViewController(title: SettingsIndex.agents.title, screen: .settingsAgents) { [weak self] in self?.agentRows() ?? [] }
-        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [[$0.analyticsRow()], [$0.privacyPolicyRow()]] } ?? [] }
+        case .privacy: SettingsPageViewController(title: SettingsIndex.privacySettings.title, screen: .settingsPrivacy) { [weak self] in self.map { [$0.agentActionsRow().map { [$0] } ?? [], [$0.analyticsRow()], [$0.privacyPolicyRow()]].filter { !$0.isEmpty } } ?? [] }
         case .supportUs: SupportUsViewController()
         case .account: activeSession.map { AccountSettingsViewController(context: context, session: $0) }
         case .backup: activeSession.map { BackupSettingsViewController(context: context, session: $0) }
@@ -967,6 +975,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
     }
 
+    /// What agents may do in this app without asking, on the Privacy page
+    /// of a server that has client tools.
+    private func agentActionsRow() -> SettingsRow? {
+        guard let profile = shown, profile.isAgentConnection else { return nil }
+        let id = profile.id, allowed = ClientToolPermissions.shared.allowed(on: id)
+        guard !allowed.isEmpty || Session.session(for: id, context: context)?.home.capabilities.contains(ClientToolWire.capability) == true else { return nil }
+        return SettingsRow(SettingsIndex.agentActions, value: allowed.isEmpty ? nil : "\(allowed.count)", action: { [weak self] in
+            self?.navigationController?.pushViewController(AgentActionsViewController(connection: id), animated: true)
+        })
+    }
+
     /// This phone's own analytics switch, whatever is signed in, on the
     /// Privacy page: a phone with only agent connections has no account
     /// setting to turn off. Off deletes what was waiting to be sent.
@@ -1117,8 +1136,17 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         // The profile's picture over its name, the one the accounts card
         // shows; only a connection's has the pencil and the agent's menu.
         agentButton.isHidden = searching
-        agentButton.editable = profile.isAgentConnection && mayAsk(profile.id)
+        let session = profile.isAgentConnection ? Session.session(for: profile.id, context: context) : nil
+        let everywhere = session.map(EntityIconActions.everywhere) ?? false
+        agentButton.editable = profile.isAgentConnection && (everywhere || mayAsk(profile.id))
         agentButton.nameable = nameable(profile.id)
+        if everywhere, let session {
+            let run: @MainActor () -> Void = { [weak self] in self?.editServer() }
+            let canEdit = context.account.agentConnections.accounts.first { $0.id == profile.id }?.canEdit
+            agentButton.edit = (enabled: EntityIconActions.may(session, canEdit, else: session.gate.allows(.configManage)), run: run)
+        } else {
+            agentButton.edit = nil
+        }
         agentButton.picture = images[profile.id]
         agentButton.liveSeed = liveSeeds[profile.id]
         empty.isHidden = !(searching && !(query ?? "").isEmpty && rows.isEmpty)
@@ -1215,16 +1243,41 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// "Change agent name" and "Change agent avatar" change nothing here:
     /// they open Happy's conversation on the computer shown with the ask
     /// typed in, unsent, for the person to finish (`ChiefOfStaffAsk`). A
-    /// Happy Cloud server's name is the server's: renamed here
+    /// Happy Cloud server's name is the server's: renamed in its Edit
     /// (`ServerRename`).
     private func ask(_ prefill: ChatPrefill) {
         guard isTop, let profile = shown, profile.isAgentConnection, let session = Session.session(for: profile.id, context: context) else { return }
         if prefill == .agentName, ServerRename.renames(session) {
             Analytics.shared.controlUsed(.serverRename, on: .settings, target: nil)
-            return ServerRename.ask(profile.id, context: context, on: self)
+            return editServer()
         }
         Analytics.shared.controlUsed(prefill == .agentName ? .agentEditName : .agentEditAvatar, on: .settings)
         ChiefOfStaffAsk.open(prefill, session: session, from: self)
+    }
+
+    /// The server's Edit: its name (a Happy Cloud server's is renamed
+    /// here, the one place it is) and, where the server gives every kind
+    /// an avatar, its picture, icon, art or emoji, in the shared picker.
+    private var serverEdits: EntityIconActions?
+
+    private func editServer() {
+        guard isTop, let profile = shown, let session = Session.session(for: profile.id, context: context),
+              let account = context.account.agentConnections.accounts.first(where: { $0.id == profile.id }) else { return }
+        let path = EntityIconTarget.server.path
+        let mark: Row.Mark = account.face.map { .icon(path: path, face: $0) }
+            ?? (account.thumbhash != nil ? .image(path: path, thumbhash: account.thumbhash) : .placeholder(seed: context.account.agentConnections.placeholderSeed(for: profile.id) ?? profile.id))
+        let connections = context.account.agentConnections
+        let id = profile.id
+        let edits = EntityIconActions(session: session, controller: self)
+        serverEdits = edits
+        edits.changed = { _ in Task { await connections.reread(id) } }
+        let everywhere = EntityIconActions.everywhere(session)
+        var subject = EntityIconActions.everywhere(.init(target: .server, name: account.name, renamable: ServerRename.renames(session) && session.gate.allows(.configManage),
+                                                         mark: mark, pick: account.pick, removable: account.face != nil || account.thumbhash != nil,
+                                                         editable: everywhere && EntityIconActions.may(session, account.canEdit, else: session.gate.allows(.configManage)),
+                                                         rename: { name in try await connections.rename(id, to: name) }), session: session)
+        if !everywhere { (subject.icons, subject.art, subject.emoji) = (false, false, false) }
+        edits.choose(subject)
     }
 
     private func setPrioritizing(_ on: Bool) {

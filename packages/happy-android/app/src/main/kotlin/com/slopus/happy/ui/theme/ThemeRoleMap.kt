@@ -1,8 +1,11 @@
 package com.slopus.happy.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.slopus.happy.ui.chat.BubbleTokens
 import com.slopus.happy.ui.chat.ChatColors
+import com.slopus.happy.ui.connection.ComposeFabTokens
 import com.slopus.happy.ui.diff.DiffTokens
+import com.slopus.happy.ui.messaging.ChannelWallpaperSpec
 
 /**
  * A colour drawn from a theme role in a palette built where it is drawn
@@ -10,7 +13,7 @@ import com.slopus.happy.ui.diff.DiffTokens
  * library theme that names [role] replaces.
  */
 class RoleToken(val name: String, val role: String, val light: Color, val dark: Color) {
-    fun of(colors: HappyColors): Color = colors.roles[role] ?: if (colors.dark) dark else light
+    fun of(colors: HappyColors): Color = colors.themed(role) ?: if (colors.dark) dark else light
 }
 
 /**
@@ -118,13 +121,16 @@ object ThemeRoleMap {
     )
 
     /** The colours drawn from a role in palettes built where they are drawn. */
-    val tokens: List<RoleToken> get() = DiffTokens.all
+    val tokens: List<RoleToken> get() = DiffTokens.all + BubbleTokens.all + ChannelWallpaperSpec.token + ComposeFabTokens.all
 
     /** The base's colours with [theme]'s roles applied; the built-in themes for null. */
     fun themed(theme: CustomTheme?, dark: Boolean): HappyColors {
         val base = if (theme?.dark ?: dark) DarkColors else LightColors
         if (theme == null || theme.colors.isEmpty()) return base
         val applied = fields.fold(base) { colors, field -> theme.colors[field.role]?.let { field.set(colors, it) } ?: colors }
-        return applied.copy(roles = theme.colors)
+        val named = applied.copy(roles = theme.colors)
+        // Grounds and fills the theme leaves out are tinted from its own ([ThemeTints]).
+        return fields.filter { (it.role in ThemeTints || it.role == "input-text") && it.role !in theme.colors }
+            .fold(named) { colors, field -> named.themed(field.role)?.let { field.set(colors, it) } ?: colors }
     }
 }

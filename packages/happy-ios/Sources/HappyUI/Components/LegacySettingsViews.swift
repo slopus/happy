@@ -15,7 +15,7 @@ public final class SettingsHeaderView: UIView {
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        card.backgroundColor = UIColor(Palette.surface)
+        card.backgroundColor = UIColor(Palette.groupedCard)
         card.layer.cornerRadius = SettingsHeaderLayout.Metrics.cornerRadius
         card.layer.cornerCurve = .continuous
         logoView.contentMode = .scaleAspectFit
@@ -95,7 +95,7 @@ public final class SettingsProfileHeaderView: UIView {
         self.content = content
         self.pictures = pictures
         super.init(frame: .zero)
-        card.backgroundColor = UIColor(Palette.surface)
+        card.backgroundColor = UIColor(Palette.groupedCard)
         card.layer.cornerRadius = SettingsProfileHeaderLayout.Metrics.cornerRadius
         card.layer.cornerCurve = .continuous
         addSubview(card)
@@ -592,7 +592,7 @@ public final class CenteredMessageView: UIView {
     public init(message: String, style: TextStyle, color: ColorToken) {
         label = StyledLabel(style: style, color: color, alignment: .center)
         super.init(frame: .zero)
-        backgroundColor = UIColor(Palette.groupedBackground)
+        backgroundColor = UIColor(Palette.groupedGround)
         label.string = message
         addSubview(label)
     }

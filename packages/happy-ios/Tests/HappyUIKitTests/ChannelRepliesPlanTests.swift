@@ -112,6 +112,22 @@ final class ChannelRepliesPlanTests: XCTestCase {
         XCTAssertFalse(hidden.hits.contains { if case .openForwarded = $0.action { true } else { false } })
     }
 
+    func testLargeForwardSurvivesCacheEncodingAndLaysOutThroughTheLastFile() throws {
+        let text = String(repeating: "Annex one ", count: 9999) + "Last words"
+        XCTAssertEqual(text.utf16.count, 100_000)
+        let files = (1...12).map { MessagingWire.File(digest: "sha256:\($0)", name: "File-\($0).pdf", mime: "application/pdf", size: 12, kind: .document) }
+        let from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: nil, ownerUserId: "olga"))
+        let original = message("long", seq: 1, text: text, files: files, from: from)
+        let cache = try JSONValue.decode(JSONEncoder().encode(original))
+        let read = try JSONDecoder().decode(MessagingWire.Message.self, from: JSONEncoder().encode(cache))
+        XCTAssertEqual(read, original)
+        let row = try XCTUnwrap(items([read])["long"])
+        XCTAssertEqual(row.pieces.filter { if case .file = $0 { true } else { false } }.count, 12)
+        let rendered = words(plan(row))
+        XCTAssertTrue(rendered.contains { $0.text.contains("Last words") })
+        XCTAssertTrue(rendered.contains { $0.text.contains("File-12.pdf") })
+    }
+
     func testAForwardOfHappysKeepsItsMarkdownInTheForwardersBubble() throws {
         let from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: "a", ownerUserId: "olga"), createdAt: 1)
         for author in ["steve", "kirill"] {

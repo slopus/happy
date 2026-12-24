@@ -33,5 +33,6 @@
         <item quantity="many">%d membres</item>
         <item quantity="other">%d membres</item>
     </plurals>
-    <string name="share_sheet_share_file">Comparteix el fitxer…</string>
+    <string name="share_sheet_share_file">Comparteix el fitxer</string>
+    <string name="share_sheet_title">Comparteix %1$s</string>
 </resources>

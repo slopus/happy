@@ -221,8 +221,8 @@ final class VaultViewController: UIViewController {
         ])
         let zipTitle = folder == nil ? Strings.Vaults.downloadVault : Strings.Vaults.downloadFolder
         let folder = folder
-        let shares = ShareActions.actions(shareSubject, session: session, from: self, item: navigationItem.rightBarButtonItems?.first)
-        return (shares.isEmpty ? [] : [UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20), children: shares)]) + [
+        let shares = ShareActions.actions(shareSubject, session: session, from: self)
+        return (shares.isEmpty ? [] : [UIMenu(options: .displayInline, children: shares)]) + [
             sortMenu,
             UIMenu(options: .displayInline, children: [
                 UIAction(title: zipTitle, image: Glyphs.image("download-outline", size: 20)) { [weak self] _ in self?.actions.share(folder, from: self?.navigationItem.rightBarButtonItems?.first) },
@@ -434,15 +434,13 @@ final class VaultViewController: UIViewController {
         guard let entry = entry(id) else { return nil }
         let view = list.rowView(id)
         var open: [UIMenuElement] = [UIAction(title: Strings.Vaults.open, image: Glyphs.image("chevron-forward", size: 20)) { [weak self] _ in self?.open(id) }]
-        // Share: its link (Copy link, Send to…, Share…), then the file
-        // itself, or a folder as a zip, under its name.
-        let export = UIAction(title: entry.kind == .file ? Strings.Shares.share : Strings.Vaults.downloadZip,
+        // Share… (its link, Share's sheet), then the file itself, or a folder as a zip.
+        let export = UIAction(title: entry.kind == .file ? Strings.Shares.shareFile : Strings.Vaults.downloadZip,
                               image: Glyphs.image(entry.kind == .file ? "document-outline" : "download-outline", size: 20)) { [weak self] _ in
             self?.actions.share(entry, view: view)
         }
-        let links = ShareActions.actions(shareSubject(entry), session: session, from: self, source: view)
-        open.append(UIMenu(title: Strings.Shares.title, image: Glyphs.image("share-outline", size: 20),
-                           children: links + [UIMenu(title: entry.shownName, options: .displayInline, children: [export])]))
+        let links = ShareActions.actions(shareSubject(entry), session: session, from: self)
+        open.append(UIMenu(options: .displayInline, children: links + [export]))
         if !entry.isFolder {
             open.append(UIAction(title: Strings.Vaults.history, image: Glyphs.image("time-outline", size: 20)) { [weak self] _ in self?.openHistory(entry) })
         }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="media_export_share">Teilen…</string>
+    <string name="media_export_share">Teilen</string>
     <string name="media_export_save_gallery">In Galerie speichern</string>
     <string name="media_export_save_downloads">In Downloads speichern</string>
     <string name="media_export_copy_image">Bild kopieren</string>

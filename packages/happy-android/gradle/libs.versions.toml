@@ -12,6 +12,7 @@ java-toolchain = "21"
 
 compose-bom = "2026.09.00"
 activity-compose = "1.13.0"
+window = "1.5.0"
 core-ktx = "1.19.1"
 exifinterface = "1.4.2"
 lifecycle = "2.11.0"
@@ -53,6 +54,7 @@ recyclerview = "1.4.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
+androidx-window = { module = "androidx.window:window", version.ref = "window" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }

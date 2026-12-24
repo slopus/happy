@@ -13,6 +13,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.ui.clienttools.ClientToolSettingsTags
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -42,10 +43,10 @@ internal fun NavGraphBuilder.privacyRoutes(graph: AppGraph, nav: NavHostControll
     page<PrivacyRoute> { PrivacyPage(graph, nav) }
 }
 
-/** Settings' Privacy row, a card of its own. */
+/** Settings' Privacy row, a card of its own; with it, on an agent connection, what its agents may do in this app. */
 @Composable
-fun privacySection(onPrivacy: () -> Unit) = SettingsSection(
-    listOf(
+fun privacySection(onPrivacy: () -> Unit, onClientTools: (() -> Unit)? = null) = SettingsSection(
+    listOfNotNull(
         SettingsEntry(
             id = PrivacyTags.ROW,
             target = com.slopus.happy.analytics.Screen.SettingsPrivacy,
@@ -53,6 +54,14 @@ fun privacySection(onPrivacy: () -> Unit) = SettingsSection(
             icon = { SettingsTile(Ionicon.LockClosedOutline, SettingsTiles.blue) },
             onClick = onPrivacy,
         ),
+        onClientTools?.let { open ->
+            SettingsEntry(
+                id = ClientToolSettingsTags.ROW,
+                title = stringResource(R.string.client_tools_title),
+                icon = { SettingsTile(Ionicon.PhonePortraitOutline, SettingsTiles.indigo) },
+                onClick = open,
+            )
+        },
     ),
 )
 

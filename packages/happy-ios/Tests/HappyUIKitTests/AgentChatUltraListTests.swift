@@ -94,6 +94,45 @@ final class AgentChatUltraListTests: XCTestCase {
         XCTAssertEqual(view.canvas.band, .null, "off screen: none of it")
     }
 
+    /// Beside an iPhone Duo's vertical bar the rows stop short of the
+    /// screen's edge, but a wide table runs on to it, nothing cutting it,
+    /// and scrolls from there too; any other row still clips.
+    func testAWideTableRunsPastTheRowsToTheScreensEdge() throws {
+        let screen = Screen()
+        let transcript = AgentChatUltraList(frame: CGRect(x: 0, y: 0, width: 480, height: 600))
+        transcript.host = screen
+        defer { transcript.deactivate() }
+        let window = UIWindow(frame: transcript.bounds)
+        window.addSubview(transcript)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let insets = UIEdgeInsets(top: 60, left: 0, bottom: 100, right: 0)
+        transcript.setViewport(frame: CGRect(x: 0, y: 0, width: 394, height: 600), insets: insets)
+        let inner = ChatRowPlan(id: "table", size: CGSize(width: 475, height: 80), items: [])
+        let table = ChatRowPlan(id: "table", size: CGSize(width: 394, height: 80), items: [.scroller(inner, frame: CGRect(x: 0, y: 0, width: 394, height: 80))])
+        XCTAssertTrue(table.crossesScreen)
+        XCTAssertFalse(plan("words").crossesScreen)
+        let row = AgentChatRow(identity: "chat:row:table", revision: 1, plan: table, transcript: transcript)
+        let view = try XCTUnwrap(row.makeView() as? AgentChatRowView)
+        // The screen shows the plan (`Screen` only notes it).
+        view.canvas.apply(table)
+        let strip = try XCTUnwrap(view.canvas.subviews.first { $0 is ChatScrollerView } as? ChatScrollerView)
+        XCTAssertEqual(strip.frame, CGRect(x: 0, y: 0, width: 480, height: 80))
+        XCTAssertEqual(strip.contentInset.right, 86)
+        XCTAssertFalse(view.clipsToBounds)
+        XCTAssertFalse(transcript.list.clipsToBounds)
+        XCTAssertTrue(transcript.clipsToBounds)
+        XCTAssertTrue(view.canvas.scroller(at: CGPoint(x: 440, y: 40)) === strip)
+        let words = AgentChatRow(identity: "chat:row:words", revision: 1, plan: plan("words"), transcript: transcript)
+        XCTAssertEqual((words.makeView() as? AgentChatRowView)?.clipsToBounds, true)
+        // The bar goes (the phone turned): the strip is its row's again.
+        transcript.setViewport(frame: CGRect(x: 0, y: 0, width: 480, height: 600), insets: insets)
+        view.takeSides()
+        XCTAssertEqual(strip.frame.width, 394)
+        XCTAssertEqual(strip.contentInset, .zero)
+        XCTAssertTrue(view.clipsToBounds)
+    }
+
     /// Let go of, the list answers nothing: its rows go, and a row view
     /// still held by something asks the screen for nothing.
     func testALetGoOfListAnswersNothing() throws {

@@ -37,8 +37,12 @@ internal data class CloudSend(
     val skill: String? = null,
     val files: List<Part> = emptyList(),
     val failed: Boolean = false,
+    /** What it answered or forwarded was refused for good and is off it: it waits for the person, and holds up nothing after it. */
+    val refused: Boolean = false,
     /** The channel message that goes with it ([com.slopus.happy.messaging.PendingForward]), as the phone keeps one. */
     val forward: JsonObject? = null,
+    /** The message of its conversation it answers ([RepliedMessage]), as the phone keeps one. */
+    val replyTo: JsonObject? = null,
     /** To an automaton, which needs no [mode]: known when it was written, whatever the app knows when it goes. */
     val automaton: Boolean = false,
     /** It is this sticker, as it was when picked: sent by its ID, drawn from the rest until the server's copy comes. */

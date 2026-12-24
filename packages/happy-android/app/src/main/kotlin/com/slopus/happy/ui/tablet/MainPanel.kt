@@ -165,6 +165,11 @@ class MainPanel internal constructor(internal val nav: NavHostController) {
 
     fun openDrawer() = onOpenDrawer()
 
+    internal var onCloseDrawer: () -> Unit = {}
+
+    /** Shuts the phone's drawer if it is open. */
+    internal fun closeDrawer() = onCloseDrawer()
+
     /** The sidebar's [MainPanelOpener]. Off the split it is a push. */
     val opener = MainPanelOpener { key, navigate ->
         if (!split) return@MainPanelOpener navigate()

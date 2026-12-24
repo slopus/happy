@@ -6,6 +6,9 @@ extension Strings {
     public enum Scan {
         public static var notHappyTitle: String { L.native_scan_notHappyTitle }
         public static var notHappy: String { L.native_scan_notHappy }
+        /// The code for downloading this app.
+        public static var downloadCodeTitle: String { L.native_scan_downloadCodeTitle }
+        public static var downloadCode: String { L.native_scan_downloadCode }
         public static var alreadyUsedTitle: String { L.native_scan_alreadyUsedTitle }
         public static var alreadyUsed: String { L.native_scan_alreadyUsed }
         public static var deviceNeedsAccountTitle: String { L.native_scan_deviceNeedsAccountTitle }

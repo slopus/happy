@@ -149,7 +149,7 @@ fun PipelineNodeScreen(
     Screen(header = { StackHeader(nodeId, onBack) }) {
         val top = barInsetTop()
         LazyColumn(
-            Modifier.fillMaxSize().background(colors.grouped.background).testTag(PipelineNodeTags.LIST),
+            Modifier.fillMaxSize().background(colors.surface).testTag(PipelineNodeTags.LIST),
             state = list,
             contentPadding = PaddingValues(top = top, bottom = ItemGroupSpec.listPaddingBottom),
         ) {
@@ -301,7 +301,7 @@ private fun LogSlice(first: Boolean, last: Boolean, modifier: Modifier = Modifie
             .contentMaxWidth(LocalWindowLayout.current)
             .padding(horizontal = PipelineLogSpec.cardInset)
             .clip(shape)
-            .background(HappyTheme.colors.surface)
+            .background(HappyTheme.colors.surfaceHigh)
             .then(modifier)
             .padding(
                 start = ItemSpec.paddingHorizontal,

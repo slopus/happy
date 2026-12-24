@@ -268,7 +268,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     /// A glyph's tile, by what the row opens (`RowView.tint`), with a key to tell them apart.
     private static func tint(_ row: Row) -> (key: String, ink: ColorToken, fill: ColorToken)? {
         guard let tint = RowView.tint(row) else { return nil }
-        return ("\(row.targetKind ?? "")|\(row.surfaceType ?? "")", tint.ink, tint.fill)
+        let icon = if case .icon(_, let face) = row.mark { "|" + (face.color ?? "") + "|" + (face.darkColor ?? "") } else { "" }
+        return ("\(row.targetKind ?? "")|\(row.surfaceType ?? "")" + icon, tint.ink, tint.fill)
     }
 
     /// The mark, as a grouped `RowView` wears it.
@@ -313,6 +314,10 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             picture.contentMode = .scaleAspectFill
             picture.layer.cornerRadius = radius
             placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
+        case .icon(let path, let face):
+            // On its tinted tile, two thirds of it (`layoutSubviews`).
+            picture.isHidden = false
+            markPicture.loadIcon(path, face: face, points: Metrics.mark, scale: traitCollection.displayScale, images: item.owner?.images, into: picture)
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false
@@ -337,7 +342,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         let frames = frames
         let mark = frames.mark ?? .zero
         seedling.frame = mark
-        picture.frame = mark
+        picture.frame = shownMark?.mark.isIcon == true ? EntityIconMark.icon(in: mark) : mark
         tile.frame = mark
         signal.frame = frames.corner ?? .zero
         titleBand?.frame = frames.label

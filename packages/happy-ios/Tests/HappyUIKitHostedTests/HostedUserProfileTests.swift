@@ -15,10 +15,11 @@ import XCTest
 private struct PeopleTransport: AgentTransport {
     enum Teams { case served, fail, beforeTeams }
     var teams = Teams.served
+    var presence = false
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         if path == "/v0/bootstrap/desktop" {
-            return HTTP1Response(status: 200, body: Data(#"{"cursor":"c","projects":[],"workspaces":[],"health":{"ok":true,"capabilities":{"search":true}}}"#.utf8))
+            return HTTP1Response(status: 200, body: Data(#"{"cursor":"c","projects":[],"workspaces":[],"health":{"ok":true,"capabilities":{"search":true,"presence":\#(presence)}}}"#.utf8))
         }
         if path == "/v0/search" {
             return HTTP1Response(status: 200, body: Data(#"""
@@ -67,10 +68,10 @@ private struct PeopleTransport: AgentTransport {
 
 @MainActor
 final class HostedUserProfileTests: XCTestCase {
-    private func rig(server: String?, teams: PeopleTransport.Teams = .served) async throws -> (AppContext, String) {
+    private func rig(server: String?, teams: PeopleTransport.Teams = .served, presence: Bool = false) async throws -> (AppContext, String) {
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "people-test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in PeopleTransport(teams: teams) })
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in PeopleTransport(teams: teams, presence: presence) })
         await account.agentConnections.setForeground(false)
         let connection: AgentConnection
         if let server {
@@ -107,8 +108,8 @@ final class HostedUserProfileTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 
-    private func search(_ server: String?, teams: PeopleTransport.Teams = .served) async throws -> (HomeViewController, HomeSearchResultsView, UINavigationController) {
-        let (context, id) = try await rig(server: server, teams: teams)
+    private func search(_ server: String?, teams: PeopleTransport.Teams = .served, presence: Bool = false) async throws -> (HomeViewController, HomeSearchResultsView, UINavigationController) {
+        let (context, id) = try await rig(server: server, teams: teams, presence: presence)
         let home = HomeViewController(context: context, computer: id)
         let navigation = try await host(home)
         home.beginSearch()
@@ -142,13 +143,20 @@ final class HostedUserProfileTests: XCTestCase {
         try await until { navigation.topViewController is ChatViewController }
     }
 
-    private func openAda(_ server: String, teams: PeopleTransport.Teams) async throws -> UserProfileViewController {
-        let (_, results, navigation) = try await search(HappyCloud.server(named: server), teams: teams)
+    private func openAda(_ server: String, teams: PeopleTransport.Teams = .served, presence: Bool = false) async throws -> UserProfileViewController {
+        let (_, results, navigation) = try await search(HappyCloud.server(named: server), teams: teams, presence: presence)
         try await until { results.list.shownRows.contains { $0.id == "search:people:ada" } }
         let row = try XCTUnwrap(results.list.shownRows.first { $0.id == "search:people:ada" })
         results.list.onSelect?(row)
         try await until { (navigation.topViewController as? UserProfileViewController)?.shownTiles.first == "12" }
         return try XCTUnwrap(navigation.topViewController as? UserProfileViewController)
+    }
+
+    /// Where the server says when she was last here, her tasks' last
+    /// activity isn't shown beside it, and the third tile takes its row.
+    func testPresenceReplacesLastActive() async throws {
+        let profile = try await openAda("people-presence-test", presence: true)
+        XCTAssertEqual(profile.shownTiles, ["12", "3", "14 of 30"])
     }
 
     func testTeamsItCantReadShowNone() async throws {

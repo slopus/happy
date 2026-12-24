@@ -2,6 +2,7 @@
 import HappyCore
 import HappyLayout
 @testable import HappyUI
+import HappyWire
 import XCTest
 
 /// An agent's conversation draws its people's messages in the DM's bubble:
@@ -75,7 +76,7 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertTrue(bubbles(plain).isEmpty)
         let bubble = bubbles(bubbled).first
         XCTAssertEqual(bubble?.frame.minX ?? 0, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
-        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.otherBubble)))
+        XCTAssertEqual(bubble.map { String(describing: $0.fill) }, String(describing: Optional(Palette.agentBubble)))
         XCTAssertTrue(bubbled[0].revealable)
     }
 
@@ -203,7 +204,7 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(work.fill, Palette.quietBubble)
         XCTAssertEqual(work.border, Palette.quietBubbleEdge)
         XCTAssertNil(work.depth, "flat, where the words' bubble is raised")
-        XCTAssertEqual(words.fill, Palette.otherBubble)
+        XCTAssertEqual(words.fill, Palette.agentBubble)
         XCTAssertEqual(work.frame.minX, words.frame.minX, accuracy: 0.01)
         XCTAssertTrue(plans[1].accessibilityLabel?.hasSuffix("Completed in\u{00a0}12s") == true)
         // A turn that ended on anything but words keeps its row.
@@ -235,6 +236,66 @@ final class AgentChatBubbleTests: XCTestCase {
         XCTAssertEqual(plan.selection?.texts.map(\.layout.string.string).last, "All green.")
         XCTAssertTrue(plan.revealable)
         XCTAssertEqual(plan.revealMap?.size, plan.size)
+    }
+
+    /// A reply many screens tall, parted by tables, shows its words at its
+    /// top when the reader scrolls up to it from its foot, and still has
+    /// views only for the part near the screen.
+    func testATallReplyWithTablesShowsItsWordsAtItsTop() async throws {
+        let paragraph = "The example is an issue tracker backend. Its definitions generate its types, its schema, its service and its client, and both versions pass the same tests."
+        let long = Array(repeating: paragraph, count: 16).joined(separator: "\n\n")
+        let table = "| Change | By hand |\n|---|---|\n| Add a due date | 4 |\n| Add labels | 56 |"
+        let text = ["First words.", long, table, long, table, long, "Last words."].joined(separator: "\n\n")
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let item = ChatItem(id: "a", role: .agent, pieces: [.text(text)], delivery: .sent, time: Self.start)
+        let plan = try await unwrapped(ChatPlanner(syntax: CodeSyntaxService()).plans([item], key: key, copied: nil).first)
+        XCTAssertGreaterThan(plan.size.height, 3000)
+        let view = ChatPlanView(frame: CGRect(origin: .zero, size: plan.size))
+        view.cutsTallPlans = true
+        func words() -> String {
+            func texts(_ view: UIView) -> [ChatTextView] {
+                view.isHidden ? [] : ((view as? ChatTextView).map { [$0] } ?? []) + view.subviews.flatMap(texts)
+            }
+            return texts(view).compactMap { $0.layout?.string.string }.joined(separator: "\n")
+        }
+        let screen: CGFloat = 600
+        view.band = CGRect(x: 0, y: plan.size.height - screen, width: 393, height: screen)
+        view.apply(plan)
+        XCTAssertTrue(words().contains("Last words."))
+        XCTAssertFalse(words().contains("First words."), "the whole reply has views")
+        view.band = CGRect(x: 0, y: 0, width: 393, height: screen)
+        XCTAssertTrue(words().contains("First words."), "its top is an empty bubble")
+        XCTAssertFalse(words().contains("Last words."), "the whole reply has views")
+    }
+
+    /// A finished activity's card is a card of its own, in no bubble and with
+    /// no time; the words around it keep theirs. Any other Gen UI card stays
+    /// in the words' bubble.
+    func testAFinishedActivitysCardIsInNoBubble() async throws {
+        let json = #"{"genuiRender":1,"compiler":"1.0.0","root":"c","elements":{"c":{"type":"box","props":{"role":"card"},"children":["t"]},"t":{"type":"text","props":{"spans":[{"text":"Landed"}],"role":"title"}}},"fallback":"Landed"}"#
+        let document = GenUIMessage.document(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))
+        func card(_ id: String, _ name: String) -> ChatItem {
+            ChatItem(id: id, role: .tool(.init(name: name, status: "completed", presentation: .init(type: "gen_ui"))),
+                     pieces: [.genUI(toolCallId: id, document: document)], delivery: .sent, turn: "r", madeAt: Self.start)
+        }
+        func words(_ id: String) -> ChatItem { ChatItem(id: id, role: .agent, pieces: [.text("Done \(id).")], delivery: .sent, turn: "r", madeAt: Self.start) }
+        let items = [words("a"), card("activity", "python"), words("b"), card("shown", "gen_ui")]
+        XCTAssertEqual(items.map(\.isActivityCard), [false, true, false, false])
+        let runs = ChatPlanner.runs(items, me: "steve", agents: true)
+        XCTAssertEqual(runs.map(\.endsRun), [true, true, false, true])
+        XCTAssertEqual(runs.map { $0.time != nil }, [true, false, false, true])
+        var key = ChatPlanner.Key(width: 393, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+        key.bubbles = true
+        let plans = await ChatPlanner(syntax: CodeSyntaxService()).plans(items, key: key, copied: nil)
+        func bubbles(_ plan: ChatRowPlan) -> [ChatBox] { plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box } else { nil } } }
+        func embed(_ plan: ChatRowPlan) -> CGRect? { plan.items.lazy.compactMap { if case .embed(_, let frame) = $0 { frame } else { nil } }.first }
+        XCTAssertEqual(plans.map { bubbles($0).count }, [1, 0, 1, 1])
+        XCTAssertFalse(plans[1].items.contains { if case .text = $0 { true } else { false } }, "no time")
+        let alone = try XCTUnwrap(embed(plans[1])), held = try XCTUnwrap(embed(plans[3]))
+        XCTAssertEqual(alone.minX, MessageLayout.Metrics.plainEdge, accuracy: 0.01)
+        XCTAssertEqual(alone.maxX, bubbles(plans[3])[0].frame.maxX, accuracy: 0.01)
+        XCTAssertGreaterThan(held.minX, alone.minX)
     }
 
     func testAnAgentsReplyEndsTheRun() {

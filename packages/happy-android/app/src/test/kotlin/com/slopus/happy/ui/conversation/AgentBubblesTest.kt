@@ -88,7 +88,7 @@ class AgentBubblesTest {
     private fun show(open: Boolean = false, dark: Boolean = false, bubbles: Boolean = true, chief: Boolean = false, rows: List<ConversationRow> = rows(open)) {
         rule.setHappyContent(dark) {
             ProvideWindowLayout {
-                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles, face = if (chief) com.slopus.happy.ui.connection.chiefFace(null, null) else null)
+                ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent, times = times), ConversationScreenActions(), bubbles = bubbles, face = if (chief) com.slopus.happy.ui.connection.chiefFace(null) else null)
             }
         }
     }
@@ -150,6 +150,45 @@ class AgentBubblesTest {
         assertDp("starts with the bubbles", 20.dp, drawn.left)
         assertDp("180 wide", 180.dp, drawn.right - drawn.left)
         for (bubble in all(AgentBubbleTags.WORDS) + all(AgentBubbleTags.WORK)) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
+    }
+
+    private fun card(id: String, name: String): Block.ToolCall {
+        val document = kotlinx.serialization.json.Json.parseToJsonElement(File("src/debug/assets/genui/fixtures/09-steps.json").readText())
+        return Block.ToolCall(id, name, "completed", Presentation.GenUi(document))
+    }
+
+    private fun withCard(name: String) = (built(Message("m1", "user", written, listOf(Block.Text("Land it")))) +
+        built(Message("m2", "agent", written, listOf(Block.Text("Both rebase cleanly."), card("c1", name), Block.Text("Both are on main."))))).asReversed()
+
+    @Test fun `a finished activity's card stands alone in no bubble`() {
+        val rows = withCard("python")
+        val shown = AgentBubbles.of(rows, times)
+        val card = shown.runs.getValue(rows.first { it is ConversationRow.GenUi }.key)
+        assertEquals(listOf(true, false, true, true), listOf(card.activity, card.work, card.starts, card.ends))
+        assertNull(card.time)
+        assertTrue("the words' runs end over it", shown.runs.getValue(rows.last { it is ConversationRow.Text }.key).ends)
+        show(rows = rows)
+        val drawn = all(AgentBubbleTags.ACTIVITY).single()
+        assertDp("starts with the bubbles", 20.dp, drawn.left)
+        assertDp("the widest", (PHONE_WIDTH - 12).dp, drawn.right)
+        val words = all(AgentBubbleTags.WORDS)
+        assertEquals(2, words.size)
+        for (bubble in words) assertTrue("in no bubble: $bubble $drawn", bubble.bottom <= drawn.top || bubble.top >= drawn.bottom)
+        val view = rule.node("genui.message").bounds
+        assertDp("no margin over it", drawn.top, view.top)
+        assertDp("or under it", drawn.bottom, view.bottom)
+        shot("bubbles-activity-light")
+    }
+
+    @Test fun `a finished activity's card, dark`() {
+        show(rows = withCard("python"), dark = true)
+        shot("bubbles-activity-dark")
+    }
+
+    @Test fun `any other card stays in the words' bubble`() {
+        show(rows = withCard("gen_ui"))
+        assertEquals(0, all(AgentBubbleTags.ACTIVITY).size)
+        assertEquals(3, all(AgentBubbleTags.WORDS).size)
     }
 
     @Test fun `work sits in a quieter bubble apart from the words, the turn's end inside the answer`() {

@@ -42,7 +42,7 @@ private val NoMessaging = MutableStateFlow(MessagingList(available = false, load
  * shown. Nothing is read for it but the names of what those messages link.
  */
 @Composable
-fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, leftOut: ChatDestination? = null, subtasks: Boolean = false): ChatPickerContent {
+fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, subtasks: Boolean = false): ChatPickerContent {
     val feed by session.feed.collectAsStateWithLifecycle()
     val messaging by (session.messaging?.list?.takeIf { kinds.messaging } ?: NoMessaging).collectAsStateWithLifecycle()
     val people by session.people.collectAsStateWithLifecycle()
@@ -58,7 +58,7 @@ fun rememberChatPickerContent(session: AgentSession, kinds: ChatPickerKinds, lef
     val resources = LocalResources.current
     val me = catalog.userId
     val words = remember(resources, me, people, references) { ChatPickerWords(resources, me, people, references) }
-    return remember(kinds, feed, messaging, laysOut, layout, words, leftOut, shares.listed, subtasks) {
-        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, leftOut, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty(), subtasks = subtasks)
+    return remember(kinds, feed, messaging, laysOut, layout, words, shares.listed, subtasks) {
+        chatPickerContent(kinds, feed, messaging, layout.space.takeIf { laysOut }, people, me, words, laidOut = !laysOut || layout.loaded, automata = shares.listed.orEmpty(), subtasks = subtasks)
     }
 }

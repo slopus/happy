@@ -5,7 +5,7 @@ import UIKit
 /// Home's bar at the foot of the iPad's sidebar (`SidebarBottomBarLayout`):
 /// settings at the bottom left in a glass circle, and compose at the
 /// bottom right as the column's prominent action, a pill in the app's
-/// primary (`Palette.roundButtonFill`, the send button's: black on light,
+/// primary (`Palette.composeFill`, the send button's: black on light,
 /// light on dark) that says what it starts. The phone keeps compose in its
 /// toolbar and settings in the header.
 ///
@@ -38,13 +38,13 @@ final class SidebarBottomBar: UIView {
         compose.configuration?.imagePadding = 8
         compose.configuration?.cornerStyle = .capsule
         compose.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 20)
-        compose.configuration?.baseForegroundColor = UIColor(Palette.roundButtonText)
+        compose.configuration?.baseForegroundColor = UIColor(Palette.composeInk)
         compose.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = Fonts.ui(.semiBold, size: 16)
             return attributes
         }
-        compose.tintColor = UIColor(Palette.roundButtonFill)
+        compose.tintColor = UIColor(Palette.composeFill)
         compose.accessibilityLabel = composeTitle
         compose.accessibilityIdentifier = "compose"
         compose.addAction(UIAction { _ in onCompose() }, for: .primaryActionTriggered)

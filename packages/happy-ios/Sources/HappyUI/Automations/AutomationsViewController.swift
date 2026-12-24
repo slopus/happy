@@ -64,6 +64,7 @@ final class AutomationsViewController: UIViewController {
         HeaderBar.edge(list.edge, in: self)
         list.onSelect = { [weak self] id in self?.open(id) }
         list.makeOverlay = { [weak self] overlay, _ in self?.makeFace(overlay) }
+        list.menu = { [weak self] id in self?.menu(id) }
 
         let initial = currentInput()
         shownAutomata = initial.automata
@@ -193,6 +194,19 @@ final class AutomationsViewController: UIViewController {
     private func makeFace(_ overlay: CardOverlay) -> UIView? {
         guard overlay.kind == AutomationListItems.faceKind, let mark = faces[overlay.key] else { return nil }
         return FeedFaceView(face: .mark(mark, round: false), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
+    }
+
+    /// A row's hold: Edit for its picture, icon, art or emoji, where the
+    /// server gives automata every avatar kind; greyed where the person's
+    /// role may not write.
+    private lazy var edits = EntityIconActions(session: session, controller: self)
+
+    private func menu(_ id: String) -> UIMenu? {
+        guard EntityIconActions.everywhere(session),
+              let automaton = shownAutomata?.first(where: { AutomationListItems.rowId($0) == id }) else { return nil }
+        let opens = EntityIconActions.opens(EntityIconActions.automatonSubject(automaton, session: session))
+        return UIMenu(children: [UIAction(title: Strings.EntityIcons.edit, image: Glyphs.image("create-outline", size: 20), identifier: .init("entity-edit"),
+                                          attributes: opens ? [] : .disabled) { [weak self] _ in self?.edits.editAutomaton(automaton) }])
     }
 
     // MARK: Opening

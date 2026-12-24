@@ -77,13 +77,29 @@ public struct StickerPanelLayout: Equatable, Sendable {
         delete = CGRect(x: sides.maxX - M.stripInset - M.tabs, y: bar.minY, width: M.tabs, height: M.tabs)
     }
 
-    /// How tall the panel is where the keyboard was `keyboard` tall, safe
-    /// area included: as tall, so nothing above it moves. A strip of
-    /// shortcuts over a hardware keyboard is not one to match.
-    public static func height(keyboard: CGFloat?, safeBottom: CGFloat, screen: CGFloat) -> CGFloat {
-        let own = StickerMetrics.panelHeight + safeBottom
-        let wanted = keyboard.map { $0 >= 200 ? $0 : own } ?? own
-        return min(wanted, (screen * 0.6).rounded())
+    /// How tall the panel is, safe area included, on a shape of screen no
+    /// keyboard was seen on yet (`KeyboardHeights`): what the system's own
+    /// has there with its suggestions, as measured on iOS 27: a phone on its
+    /// side, one with a home button, a narrow and a wide one; an iPad's with
+    /// its shortcuts bar.
+    public static func estimate(size: CGSize, safeBottom: CGFloat) -> CGFloat {
+        // A closed foldable: wide for its height, its keys lower.
+        let squat = max(size.width, size.height) < 1.6 * min(size.width, size.height)
+        let keys: CGFloat
+        if min(size.width, size.height) >= 700 {
+            if min(size.width, size.height) >= 1000 {
+                keys = size.width > size.height ? 478 : 383
+            } else {
+                keys = size.width > size.height ? 408 : 320
+            }
+        } else if size.width > size.height {
+            keys = safeBottom == 0 ? 206 : squat ? 196 : 204
+        } else if safeBottom == 0 {
+            keys = 260
+        } else {
+            keys = squat ? 270 : size.width >= 414 ? 313 : StickerMetrics.panelHeight
+        }
+        return min(keys + safeBottom, (size.height * 0.6).rounded())
     }
 }
 

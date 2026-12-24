@@ -9,8 +9,7 @@ import UIKit
 /// here ever resets the scroll position.
 ///
 /// A hold on a row opens a preview of its conversation over the blurred
-/// screen, with its menu beside it, as Telegram's chat list does. A row's
-/// title can turn into a field in place to be renamed.
+/// screen, with its menu beside it, as Telegram's chat list does.
 ///
 /// Home draws it grouped (`style`): each section a quiet card, as iOS's
 /// inset grouped lists are. The cards are views of their own under the
@@ -79,7 +78,6 @@ final class SidebarView: UIScrollView {
     private(set) var layoutResult: SidebarLayout.Result?
     /// A held row's preview and menu, while shown.
     private var hold: HoldOverlay?
-    private var editing: (id: String, commit: (String) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -95,10 +93,6 @@ final class SidebarView: UIScrollView {
         hold.cancelsTouchesInView = false
         hold.delegate = PressRecognizer.simultaneous
         addGestureRecognizer(hold)
-        let away = UITapGestureRecognizer(target: self, action: #selector(tappedAway(_:)))
-        away.cancelsTouchesInView = false
-        away.delegate = PressRecognizer.simultaneous
-        addGestureRecognizer(away)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (self: Self, _) in
             self.connectors.fillColor = UIColor(Palette.rowText).withAlphaComponent(Metrics.connectorAlpha).resolvedColor(with: self.traitCollection).cgColor
         }
@@ -175,7 +169,6 @@ final class SidebarView: UIScrollView {
         }
         for (id, view) in views where !live.contains(id) {
             views.removeValue(forKey: id)
-            if editing?.id == id { editing = nil }
             touched += 1
             guard glides else {
                 view.removeFromSuperview()
@@ -203,7 +196,7 @@ final class SidebarView: UIScrollView {
         view.addGestureRecognizer(press)
         // VoiceOver reaches the hold's menu as the row's actions.
         view.actions = { [weak self, weak view] in
-            guard let self, editing == nil, let row = view?.row else { return nil }
+            guard let self, let row = view?.row else { return nil }
             return (menu?(row) ?? []).joined().map { item in
                 UIAccessibilityCustomAction(name: item.title, image: Glyphs.image(item.icon)) { _ in
                     item.run()
@@ -223,12 +216,6 @@ final class SidebarView: UIScrollView {
     func tap(_ view: RowView, at point: CGPoint) {
         // The touch that opened a hold, let go: the hold stays and that is all.
         guard hold == nil, let row = view.row else { return }
-        // A tap while something is open closes it and does nothing else; a
-        // tap in the title being edited is the field's.
-        if editing != nil {
-            if let id = editing?.id, id != row.id { finishRename() }
-            return
-        }
         switch row.kind {
         case .section where row.collapsed == nil:
             // Search's heading: nothing folds under it.
@@ -253,13 +240,6 @@ final class SidebarView: UIScrollView {
     private func fold(_ row: Row) {
         folding = (row.id, CACurrentMediaTime())
         onFold?(row)
-    }
-
-    @objc private func tappedAway(_ gesture: UITapGestureRecognizer) {
-        let point = gesture.location(in: self)
-        // A row's own tap closes what is open, and only that.
-        guard row(at: point) == nil else { return }
-        if editing != nil { finishRename() }
     }
 
     @objc private func rowPressed(_ gesture: PressRecognizer) {
@@ -520,7 +500,7 @@ final class SidebarView: UIScrollView {
     /// of it with the menu under it, and a light tap is felt. A row with
     /// neither a menu nor a conversation shows nothing.
     func openHold(at point: CGPoint) {
-        guard hold == nil, editing == nil, let window, let view = row(at: point), let row = view.row else { return }
+        guard hold == nil, let window, let view = row(at: point), let row = view.row else { return }
         let items = menu?(row) ?? []
         let preview = preview?(row)
         guard !items.isEmpty || preview != nil else { return }
@@ -538,47 +518,6 @@ final class SidebarView: UIScrollView {
         panGestureRecognizer.isEnabled = false
         panGestureRecognizer.isEnabled = true
         overlay.present()
-    }
-
-    // MARK: Rename in place
-
-    /// Turns `rowId`'s title into a field holding `text`, selected, with the
-    /// keyboard up. Return or a tap elsewhere keeps it; Escape keeps the old one.
-    func beginRename(_ rowId: String, text: String, commit: @escaping (String) -> Void) {
-        beginRename(rowId, text: text, retries: 1, commit: commit)
-    }
-
-    private func beginRename(_ rowId: String, text: String, retries: Int, commit: @escaping (String) -> Void) {
-        guard let view = views[rowId] else { return }
-        if editing != nil { finishRename() }
-        editing = (rowId, commit)
-        scrollRectToVisible(view.frame.insetBy(dx: 0, dy: -24), animated: true)
-        let began = view.beginEditing(text) { [weak self, weak view] result in
-            guard let self, editing?.id == rowId else { return }
-            let commit = editing?.commit
-            editing = nil
-            guard let result else { return }
-            let trimmed = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, trimmed != text else { return }
-            Haptics.play(.renamed)
-            view?.holdLabel(trimmed)
-            commit?(trimmed)
-        }
-        guard !began else { return }
-        // The keyboard wasn't to be had (a menu still leaving): once more, a moment on.
-        editing = nil
-        guard retries > 0 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            self?.beginRename(rowId, text: text, retries: retries - 1, commit: commit)
-        }
-    }
-
-    /// Keeps what the field holds, and lets go of it however it stands.
-    private func finishRename() {
-        guard let id = editing?.id else { return }
-        views[id]?.commitEditing()
-        // A row that had no field (or is gone) can't say so.
-        if editing?.id == id { editing = nil }
     }
 }
 

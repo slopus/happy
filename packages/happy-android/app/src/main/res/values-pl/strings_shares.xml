@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shares_share">Udostępnij…</string>
+    <string name="shares_share">Udostępnij</string>
     <string name="shares_share_link">Udostępnij link</string>
     <string name="shares_title">Udostępnij „%1$s”</string>
     <string name="shares_search_people">Szukaj osób</string>

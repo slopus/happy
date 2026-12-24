@@ -91,6 +91,8 @@ public enum ScanRoute: Equatable, Sendable {
             return .problem(.invalidSignInRequest)
         case .invalid(.retiredDesktopSignIn):
             return .problem(.retiredDesktopSignIn)
+        case .download:
+            return .problem(.downloadCode)
         case .notHappy:
             return .problem(.notHappy)
         }
@@ -99,6 +101,8 @@ public enum ScanRoute: Equatable, Sendable {
 
 public enum ScanProblem: Equatable, Sendable {
     case notHappy
+    /// Where to download this app, which is already here.
+    case downloadCode
     case invalidTerminal
     case invalidAccount
     case agentConnection(PairingError)

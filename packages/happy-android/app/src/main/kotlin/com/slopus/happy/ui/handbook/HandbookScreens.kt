@@ -219,7 +219,7 @@ private fun HandbookSearch(query: String, onChange: (String) -> Unit) {
                 .fillMaxWidth()
                 .heightIn(min = HandbookSpec.searchHeight)
                 .clip(RoundedCornerShape(HandbookSpec.searchRadius))
-                .background(colors.surface)
+                .background(colors.surfaceHigh)
                 .border(hairline(), colors.divider, RoundedCornerShape(HandbookSpec.searchRadius))
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -333,7 +333,7 @@ private fun Faces(users: List<String>, agents: List<String>, people: Map<String,
                 Modifier
                     .size(size + 3.dp)
                     .clip(CircleShape)
-                    .background(colors.surface),
+                    .background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 if (person) PersonFace(people[id], id, size) else PlaceholderAvatar(id, size, shape = CircleShape)

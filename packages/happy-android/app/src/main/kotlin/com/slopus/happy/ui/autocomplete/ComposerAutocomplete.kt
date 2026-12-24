@@ -333,7 +333,7 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
             .shadow(AutocompleteSpec.shadow, shape)
             .then(
                 if (backdrop != null) {
-                    Modifier.glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors.dark), blurs).clip(shape)
+                    Modifier.glass(backdrop, shape, com.slopus.happy.ui.components.GlassColors.of(colors), blurs).clip(shape)
                 } else {
                     Modifier.clip(shape).background(colors.glass.backgroundStrong).border(hairline, ChatTheme.colors.glassBorder, shape)
                 },

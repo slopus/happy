@@ -288,4 +288,32 @@ class RepliesLayoutTest {
         assertEquals("The message you're replying to was deleted.", context.messagingRefusalText(MessagingRefusal.Conflict("reply_deleted", "x")))
         assertEquals("The message was deleted.", context.messagingRefusalText(MessagingRefusal.Conflict("deleted", "x")))
     }
+
+    /** The most a forwarded agent's message may hold (contract 10.6): 100,000 characters, and more files than a person attaches. Robolectric never wraps a line, so each has its own. */
+    private fun longest(text: String) {
+        val files = List(25) { com.slopus.happy.messaging.MessagingFile("sha256:pdf$it", "Report $it.pdf", "application/pdf", 84_000, com.slopus.happy.messaging.MessagingFileKind.Document) } +
+            List(12) { MessagingFixtures.photo.copy(digest = "sha256:p$it") }
+        val base = RepliesFixtures.forwards
+        val view = base.copy(messages = base.messages.take(2) + base.messages[2].copy(text = text, attachments = files))
+        val started = System.nanoTime()
+        show(view)
+        rule.waitForIdle()
+        val folded = System.nanoTime()
+        inMessage("m23", MessageEmbedTags.FORWARDED).assertExists()
+        val shut = inMessage("m23", MessageTags.USER_BUBBLE).bounds.height
+        inMessage("m23", com.slopus.happy.ui.conversation.ConversationRowTags.USER_FOLD).performClick()
+        rule.waitForIdle()
+        val opened = System.nanoTime()
+        val open = inMessage("m23", MessageTags.USER_BUBBLE).bounds.height
+        assertTrue("$shut then $open", open > shut)
+        hold("m23")
+        rule.node(ChannelTags.MENU_FORWARD).assertExists()
+        rule.node(com.slopus.happy.ui.chat.MessageLiftTags.SELECT).performClick()
+        rule.waitForIdle()
+        println("LONGEST ${text.length} folded ${(folded - started) / 1_000_000} ms at $shut, opened ${(opened - folded) / 1_000_000} ms at $open, selecting ${(System.nanoTime() - opened) / 1_000_000} ms")
+    }
+
+    @Test fun theLongestForwardIsFoldedOpenedAndSelected() = longest("- a\n".repeat(25_000))
+    @Test fun soIsOneQuoted() = longest("Look\n\nForwarded from Ann Lee:\n" + "> The branch is cut.\n> \n".repeat(4_000))
+    @Test fun soIsOneOfPlainLines() = longest("a\n".repeat(50_000))
 }

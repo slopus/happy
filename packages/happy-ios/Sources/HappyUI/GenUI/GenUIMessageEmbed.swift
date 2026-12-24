@@ -29,7 +29,7 @@ struct GenUIMessageEmbed: Equatable, Sendable {
     var displayOnly = false
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?,
-         served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil) {
+         served: GenUIServed = GenUIServed(), pictures: [String: GenUIPicture] = [:], recorded: GenUIRecordedCard? = nil, form: GenUIFormState? = nil, standsAlone: Bool = false) {
         self.agentId = agentId
         self.toolCallId = toolCallId
         self.document = document
@@ -38,7 +38,8 @@ struct GenUIMessageEmbed: Equatable, Sendable {
         self.pictures = pictures
         self.recorded = recorded
         self.form = form
-        planner = GenUIMessagePlanners.planner(agentId: agentId, toolCallId: toolCallId, document: document, traits: GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2))
+        planner = GenUIMessagePlanners.planner(agentId: agentId, toolCallId: toolCallId, document: document, traits: GenUITraits(text: environment, displayScale: environment?.displayScale ?? 2),
+                                                standsAlone: standsAlone)
     }
 
     init(agentId: String?, toolCallId: String, document: GenUIRenderDocument, width: CGFloat, environment: TextEnvironment?, plugins: Bool) {
@@ -87,16 +88,16 @@ struct GenUIMessageEmbed: Equatable, Sendable {
 
 /// Streaming text elsewhere in the chat must not remeasure an unchanged block.
 private enum GenUIMessagePlanners {
-    private struct Key: Hashable { var agentId: String?; var toolCallId: String; var traits: GenUITraits }
+    private struct Key: Hashable { var agentId: String?; var toolCallId: String; var traits: GenUITraits; var standsAlone: Bool }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var cached: [Key: (GenUIRenderDocument, GenUIPlanner)] = [:]
 
-    static func planner(agentId: String?, toolCallId: String, document: GenUIRenderDocument, traits: GenUITraits) -> GenUIPlanner {
-        let key = Key(agentId: agentId, toolCallId: toolCallId, traits: traits)
+    static func planner(agentId: String?, toolCallId: String, document: GenUIRenderDocument, traits: GenUITraits, standsAlone: Bool) -> GenUIPlanner {
+        let key = Key(agentId: agentId, toolCallId: toolCallId, traits: traits, standsAlone: standsAlone)
         return lock.withLock {
             if let held = cached[key], held.0 == document { return held.1 }
             if cached.count >= 64 { cached.removeAll() }
-            let planner = GenUIPlanner(document: document, traits: traits, framed: true)
+            let planner = GenUIPlanner(document: document, traits: traits, framed: true, standsAlone: standsAlone)
             cached[key] = (document, planner)
             return planner
         }
@@ -130,10 +131,12 @@ final class GenUIMessageFiles: GenUIFiles {
 
     /// The call's media item a picture is, as the conversation registers it.
     nonisolated static func media(toolCallId: String, _ picture: GenUIPicture) -> Media {
-        Media(toolCallId: toolCallId, index: picture.index, item: AgentWire.MediaItem(
+        var media = Media(toolCallId: toolCallId, index: picture.index, item: AgentWire.MediaItem(
             kind: "image", name: picture.file, mimeType: picture.mimeType, size: picture.size, width: picture.width, height: picture.height,
             thumbhash: picture.thumbhash
         ))
+        media.attachment = picture.digest
+        return media
     }
 
     func image(_ path: String, pixels: Int) async -> UIImage? {

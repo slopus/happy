@@ -17,6 +17,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,11 @@ private val LocalHappyColors = staticCompositionLocalOf { LightColors }
  * and links in white (90%, and whole) so both read on the fill.
  */
 val OnFillColors: HappyColors = DarkColors.copy(textSecondary = Color(0xE6FFFFFF), textLink = Color.White)
+
+/** [OnFillColors] where a library theme gives the filled bubble's words another [ink]. */
+fun onFillColors(ink: Color): HappyColors =
+    if (ink == Color.White) OnFillColors
+    else (if (ink.luminance() > 0.5f) DarkColors else LightColors).copy(text = ink, textSecondary = ink.copy(alpha = ink.alpha * 0.9f), textLink = ink)
 
 /** [content] drawn in [colors] instead of the theme's. */
 @Composable

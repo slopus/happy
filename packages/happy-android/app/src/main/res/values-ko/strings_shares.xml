@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="shares_share">공유…</string>
+    <string name="shares_share">공유</string>
     <string name="shares_share_link">링크 공유</string>
     <string name="shares_title">“%1$s” 공유</string>
     <string name="shares_search_people">사람 검색</string>

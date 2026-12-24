@@ -23,6 +23,8 @@
     <string name="scan_no_camera">Cet appareil n’a pas d’appareil photo. Collez plutôt le lien.</string>
     <string name="scan_camera_failed">L’appareil photo n’a pas pu démarrer. Réessayez ou collez plutôt le lien.</string>
     <string name="scan_not_happy_code">Ce code QR n’est pas un code Happy.</string>
+    <string name="scan_download_code_title">Vous avez déjà Happy</string>
+    <string name="scan_download_code">Ce code sert à télécharger l’app. Sur votre ordinateur, cliquez sur « Afficher le QR d’association » et scannez le code affiché. Si vous ne voyez pas ce bouton, suivez les étapes à côté de ce code.</string>
     <string name="scan_terminal_code_elsewhere">Ce code connecte un terminal. Scannez-le depuis Paramètres › Scanner un code QR pour s’authentifier.</string>
     <string name="scan_account_code_elsewhere">Ce code associe un nouvel appareil. Scannez-le depuis Paramètres › Sauvegarde et restauration › Associer un appareil.</string>
     <string name="scan_pairing_unavailable">Ce code connecte Happy Agent. Utilisez Ajouter dans le menu des comptes de l’accueil.</string>

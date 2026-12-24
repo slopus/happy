@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -30,7 +33,14 @@ data class AgentProfileState(
     val profile: WireProfile? = null,
     val pendingName: String? = null,
     val pendingPhoto: PendingPhoto? = null,
+    val pendingStatus: PendingStatus? = null,
 ) {
+    /** A status sent and not yet answered; [status] null while it is being cleared. */
+    data class PendingStatus(val status: com.slopus.happy.presence.UserStatus?)
+
+    /** The status to show: the one being saved, else the agent's. */
+    val status: com.slopus.happy.presence.UserStatus? get() = (if (pendingStatus != null) pendingStatus.status else profile?.status)?.takeIf { it.line.isNotEmpty() }
+
     /** A picture change sent and not yet answered. */
     sealed interface PendingPhoto {
         /** A new picture, by the id its bytes are kept under. */
@@ -165,6 +175,33 @@ class AgentProfileSource internal constructor(
         }
     }
 
+    /**
+     * Shows [status] at once and saves it, null clearing it; a failure shows the agent's again and throws.
+     * No read is out while it goes ([readLock]), so none brings the old one back after it.
+     */
+    suspend fun setStatus(status: com.slopus.happy.presence.UserStatus?) {
+        val hold = AgentProfileState.PendingStatus(status)
+        stateFlow.update { it.copy(pendingStatus = hold) }
+        try {
+            readLock.withLock {
+                val saved = if (status == null) {
+                    client.send("DELETE", STATUS_PATH)
+                    null
+                } else {
+                    val body = buildJsonObject {
+                        put("emoji", status.emoji?.let(::JsonPrimitive) ?: JsonNull)
+                        put("text", status.text)
+                        put("mutationId", AgentClient.newId())
+                    }
+                    com.slopus.happy.presence.UserStatus.parse(client.decode<JsonObject>("PUT", STATUS_PATH, body)["status"])
+                }
+                stateFlow.update { it.copy(profile = (it.profile ?: WireProfile()).copy(status = saved)) }
+            }
+        } finally {
+            stateFlow.update { if (it.pendingStatus === hold) it.copy(pendingStatus = null) else it }
+        }
+    }
+
     private fun showPhoto(bytes: ByteArray?, hash: String?) {
         photoFlow.value = bytes
         photoHash = hash
@@ -189,4 +226,6 @@ class AgentProfileSource internal constructor(
         } ?: return
         if (photoHash == hash) photoFlow.value = bytes
     }
+
+    private companion object { const val STATUS_PATH = "/v0/profile/status" }
 }

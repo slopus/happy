@@ -120,7 +120,12 @@ sealed interface Presentation {
         data class Source(val title: String, val url: String)
     }
     /** [columns] is the grid the producer asked for (`layout` `{type: "columns", columns}`, 1 or 2), else 0: justified rows. */
-    data class Media(val items: List<MediaItem>, val columns: Int = 0) : Presentation
+    data class Media(
+        val items: List<MediaItem>,
+        val columns: Int = 0,
+        /** The agent only looked at them (`read`): a forward of the message leaves them out. */
+        val read: Boolean = false,
+    ) : Presentation
     data class Artifact(val artifactId: String, val artifactType: String?, val title: String?, val version: Int?, val shows: String? = null) : Presentation
     /** A compiled render document carried by this tool call, without an artifact, and the pictures it showed (`images`), by file. */
     data class GenUi(
@@ -197,7 +202,7 @@ sealed interface Presentation {
                         Search.Source(source["title"].str.orEmpty(), source["url"].str ?: return@mapNotNull null)
                     },
                 )
-                "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]))
+                "media" -> Media(o["items"].arr.orEmpty().mapNotNull(MediaItem::parse), columns(o["layout"]), read = o["read"].bool == true)
                 "artifact" -> Artifact(o["artifactId"].str ?: return null, o["artifactType"].str, o["title"].str, o["version"].num?.toInt(), o["shows"].str)
                 "gen_ui" -> GenUi(o["document"], com.slopus.happy.genui.GenUiPicture.list(o["images"]), PresentedWidget.parse(o["widget"]))
                 "user_input" -> UserInput(
@@ -521,6 +526,13 @@ data class Message(
     val genUiForm: JsonObject? = null,
     /** What the person forwarded with it from Happy Messaging (`metadata.forwarded`); null for none. */
     val forwarded: ForwardedMessage? = null,
+    /** The message of this conversation it answers (`metadata.replyTo`); null for none. */
+    val replyTo: RepliedMessage? = null,
+    /**
+     * How many of its first blocks are the server's framing of what it forwards or answers, for the agent to read alone.
+     * `metadata.quotedBlocks` by itself hides nothing: a channel's mention of Happy sets it for context people see too.
+     */
+    val framing: Int = forwarded?.blocks ?: replyTo?.blocks ?: 0,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -541,7 +553,8 @@ data class Message(
     /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`). */
     val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
 ) {
-    val text: String get() = content.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+    /** Its words; never the framing a reply comes with, which is the agent's to read. */
+    val text: String get() = content.drop(if (forwarded == null) framing else 0).filterIsInstance<Block.Text>().joinToString("\n") { it.text }
 
     /** The ID the computer knows this message by; null for one it sent without. */
     val serverId: String? get() = id.takeUnless { localId }
@@ -572,6 +585,13 @@ data class Message(
             )
         }
 
+        /** [Message.framing] as [metadata] says it; of a reply this phone can't read, by `quotedBlocks`. */
+        private fun framing(metadata: JsonObject?): Int {
+            ForwardedMessage.parse(metadata?.get("forwarded"))?.let { return it.blocks }
+            val replyTo = metadata?.get("replyTo")?.takeUnless { it is kotlinx.serialization.json.JsonNull } ?: return 0
+            return RepliedMessage.parse(replyTo)?.blocks ?: metadata["quotedBlocks"].num?.toInt()?.coerceAtLeast(0) ?: 0
+        }
+
         /** A message as this phone kept it, or one already checked: read as far as it goes. */
         fun parse(value: JsonElement?): Message? {
             val o = value.obj ?: return null
@@ -588,6 +608,8 @@ data class Message(
                 genUiAction = o["metadata"].obj?.get("genUiAction").obj,
                 genUiForm = o["metadata"].obj?.get("genUiForm").obj,
                 forwarded = ForwardedMessage.parse(o["metadata"].obj?.get("forwarded")),
+                replyTo = RepliedMessage.parse(o["metadata"].obj?.get("replyTo")),
+                framing = framing(o["metadata"].obj),
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,

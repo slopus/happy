@@ -73,6 +73,8 @@ data class Channel(
     val agentsWorking: List<AgentWorking>? = null,
     /** Its own icon (`capabilities.entityAvatars`); null for none, a DM's always. */
     val icon: com.slopus.happy.agent.EntityIcon? = null,
+    /** The reader may change its name and avatar (`canEdit`, `capabilities.entityCanEdit`); null from an older server. */
+    val canEdit: Boolean? = null,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -106,6 +108,7 @@ data class Channel(
                 defaultNotify = NotifyLevel.of(o["defaultNotify"].str),
                 agentsWorking = o["agentsWorking"].arr?.mapNotNull(AgentWorking::parse),
                 icon = com.slopus.happy.agent.EntityIcon.of(com.slopus.happy.agent.EntityIcon.channelPath(id), o["avatar"]),
+                canEdit = o["canEdit"].bool,
             )
         }
     }
@@ -128,26 +131,46 @@ data class AgentWorking(val agentId: String, val ownerUserId: String, val since:
 
 /** The member's own @happy agent that posted a message ([ChannelMessage.agent]): [agentId] acting for [ownerUserId]. */
 @Immutable
-data class MessageAgent(val agentId: String?, val ownerUserId: String)
+data class MessageAgent(
+    val agentId: String?,
+    val ownerUserId: String,
+    /** A bot's or an automaton's name, on what was forwarded from its chat; null for a task, a subtask and @happy. */
+    val name: String? = null,
+)
+
+/**
+ * A person's message their agent wrote and sent as them, because they asked
+ * ([ChannelMessage.viaAgent]): it is theirs, and always marked "with AI".
+ */
+@Immutable
+data class ViaAgent(val agentId: String? = null) {
+    companion object {
+        /** Whatever is there marks the message, an agent this phone can't read included. */
+        fun parse(value: JsonElement?): ViaAgent? = value.obj?.let { ViaAgent(it["agentId"].str?.takeIf(String::isNotEmpty)) }
+    }
+}
 
 /**
  * Whose words a forwarded message holds, and when they were written: the
  * original's author, as [ChannelMessage.authorUserId] and
  * [ChannelMessage.agent] say it. [channelId] and [messageId] are there only
- * where the original was in a public channel.
+ * where the original was in a public channel, never for an agent's conversation:
+ * its reader can neither tell nor reach it.
  */
 @Immutable
 data class ForwardedFrom(
     val authorUserId: String, val agent: MessageAgent? = null, val createdAt: Long = 0,
     val channelId: String? = null, val messageId: String? = null,
+    /** The original was its author's by their agent ([ChannelMessage.viaAgent]). */
+    val viaAgent: ViaAgent? = null,
 ) {
     companion object {
         fun parse(value: JsonElement?): ForwardedFrom? {
             val o = value.obj ?: return null
-            val author = o["authorUserId"].str ?: return null
+            val author = o["authorUserId"].str.orEmpty()
             return ForwardedFrom(
-                author, o["agent"].obj?.let { MessageAgent(it["agentId"].str, it["ownerUserId"].str ?: author) },
-                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str,
+                author, o["agent"].obj?.let { MessageAgent(it["agentId"].str?.takeIf(String::isNotEmpty), it["ownerUserId"].str ?: author, it["name"].str?.takeIf(String::isNotBlank)) },
+                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]),
             )
         }
     }
@@ -332,6 +355,8 @@ data class ChannelMessage(
     val forwardedFrom: ForwardedFrom? = null,
     /** The server's previews of the Happy links its words share, by URL as written (`linkPreviews`, `kind: "happy"`); none on an event's copy. */
     val linkPreviews: Map<String, com.slopus.happy.shares.HappyPreview> = emptyMap(),
+    /** Its author's agent wrote it and sent it as them; null for their own. Always marked where it shows. */
+    val viaAgent: ViaAgent? = null,
 ) {
     val isService: Boolean get() = service != null
     val isAgent: Boolean get() = agent != null
@@ -362,17 +387,19 @@ data class ChannelMessage(
                 editedAt = o["editedAt"].long,
                 deletedAt = o["deletedAt"].long,
                 version = versionOf(o["version"]),
-                attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse).take(MAX_MESSAGING_FILES),
+                // All of them: an agent's message forwarded here may hold more than a person may attach ([MAX_MESSAGING_FILES]).
+                attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse),
                 service = if (kind == "service") ServiceMessage.parse(o["service"]) else null,
                 reactions = Reactions.of(o),
                 // The owner is the author where the agent object says no other.
-                agent = if (kind == "agent") o["agent"].obj.let { MessageAgent(it?.get("agentId").str, it?.get("ownerUserId").str ?: author) } else null,
+                agent = if (kind == "agent") o["agent"].obj.let { MessageAgent(it?.get("agentId").str?.takeIf(String::isNotEmpty), it?.get("ownerUserId").str ?: author) } else null,
                 replyToId = o["replyToId"].str,
                 embeds = MessageEmbed.list(o["embeds"]),
                 summonsHappy = kind != "agent" && kind != "service" && o["summonsHappy"].bool == true,
                 mentionsChannel = o["mentionsChannel"].bool == true,
                 forwardedFrom = ForwardedFrom.parse(o["forwardedFrom"]),
                 linkPreviews = com.slopus.happy.shares.HappyPreview.parseAll(o["linkPreviews"]),
+                viaAgent = ViaAgent.parse(o["viaAgent"]),
             )
         }
     }

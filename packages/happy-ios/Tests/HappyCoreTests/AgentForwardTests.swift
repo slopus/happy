@@ -71,11 +71,13 @@ final class AgentForwardTests: XCTestCase {
         let (conversation, updates) = try await open(Refusing(status: 409, code: "deleted"))
         _ = await conversation.send(id: "s1", text: "Can we?", forward: Self.original)
         let refused = await updates.next { $0.forwardRefusals == 1 }
+        XCTAssertEqual(refused?.canRetryRefusal, true)
         XCTAssertEqual(refused?.items.map(\.id), ["s1"])
         XCTAssertNil(refused?.items.first?.forwarded)
         guard case .failed? = refused?.items.first?.delivery else { return XCTFail("the comment stays unsent") }
         _ = await conversation.send(id: "s2", text: "", forward: Self.original)
         let alone = await updates.next { $0.forwardRefusals == 2 }
+        XCTAssertEqual(alone?.canRetryRefusal, false)
         XCTAssertEqual(alone?.items.map(\.id), ["s1"], "alone, nothing of it is left")
         await conversation.stop()
     }

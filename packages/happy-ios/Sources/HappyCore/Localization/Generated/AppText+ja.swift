@@ -1596,8 +1596,8 @@ extension JapaneseText {
     public var native_scanner_reading: String { "H をスキャン中" }
     public var native_scanner_checking: String { "H を確認中…" }
     public var native_scanner_fallback: String { "H を確認できませんでした。パソコンの QR コードをスキャンしてください。" }
-    public var native_shares_share: String { "共有…" }
-    public var native_shares_shareLink: String { "リンクを共有…" }
+    public var native_shares_share: String { "共有" }
+    public var native_shares_shareLink: String { "リンクを共有" }
     public var native_shares_title: String { "共有" }
     public var native_shares_send: String { "共有" }
     public var native_shares_people: String { "メンバー" }
@@ -2391,9 +2391,6 @@ extension JapaneseText {
     public var native_bots_name: String { "名前" }
     public var native_bots_instructions: String { "指示" }
     public var native_bots_instructionsPlaceholder: String { "このボットの役割と進め方" }
-    public var native_bots_changePhoto: String { "写真を変更" }
-    public var native_bots_choosePhoto: String { "写真を選択" }
-    public var native_bots_removePhoto: String { "写真を削除" }
     public var native_bots_renameAbout: String { "名前と画像の変更は、サーバー上のすべての人に反映されます。" }
     public var native_bots_save: String { "保存" }
     public var native_bots_tryAgain: String { "もう一度試す" }
@@ -2417,7 +2414,7 @@ extension JapaneseText {
     public var native_browser_reload: String { "再読み込み" }
     public var native_browser_stop: String { "停止" }
     public var native_browser_share: String { "共有" }
-    public var native_browser_shareLink: String { "共有…" }
+    public var native_browser_shareLink: String { "共有" }
     public var native_browser_copyLink: String { "リンクをコピー" }
     public var native_browser_openInSafari: String { "Safari で開く（プロキシ外）" }
     public var native_browser_tryAgain: String { "もう一度試す" }
@@ -3096,6 +3093,15 @@ extension JapaneseText {
     public func native_computerSignIn_doneBody(server: String) -> String {
         "コンピューターが \(server) にサインインできるようになりました。完了するには、コンピューターでアカウントを確認してください。"
     }
+    public func native_computerSignIn_server(server: String) -> String {
+        "あなたとして \(server) にサインインします。"
+    }
+    public var native_computerSignIn_chooseServer: String { "サインインするサーバーを選択" }
+    public var native_computerSignIn_unlistedServer: String { "新しいサーバーは一覧にありません。そのチャットからスキャンするか、別のサーバーを選択してください。" }
+    public func native_computerSignIn_openAccount(server: String) -> String {
+        "\(server)（開いているアカウント）"
+    }
+    public var native_computerSignIn_openFirst: String { "先に使いたいアカウントを開いてから、もう一度スキャンしてください。" }
     public var native_computerSignIn_rejectedTitle: String { "サインインされませんでした" }
     public var native_computerSignIn_rejected: String { "サインインはコンピューターでキャンセルされました。ご自身で開始していない場合は、無視してかまいません。" }
     public var native_computerSignIn_failedTitle: String { "コンピューターからのサインインを承認できませんでした" }
@@ -3600,7 +3606,7 @@ extension JapaneseText {
     public var native_dataStorage_files: String { "ファイル" }
     public var native_dataStorage_limit: String { "上限" }
     public var native_dataStorage_off: String { "オフ" }
-    public var native_mediaExport_share: String { "共有…" }
+    public var native_mediaExport_share: String { "共有" }
     public var native_mediaExport_saveToPhotos: String { "「写真」に保存" }
     public var native_mediaExport_saveToFiles: String { "「ファイル」に保存" }
     public var native_mediaExport_copyImage: String { "画像をコピー" }
@@ -4811,6 +4817,8 @@ extension JapaneseText {
     public var native_scanner_close: String { "閉じる" }
     public var native_scan_notHappyTitle: String { "Happy のコードではありません" }
     public var native_scan_notHappy: String { "コンピューターで Happy を開いて「Link Mobile App」を選び、表示されるコードをスキャンしてください。" }
+    public var native_scan_downloadCodeTitle: String { "Happy はすでに入っています" }
+    public var native_scan_downloadCode: String { "これはアプリをダウンロードするためのコードです。コンピューターで「ペアリング用 QR を表示」をクリックし、表示されるコードをスキャンしてください。ボタンが見当たらない場合は、このコードの横にある手順に従ってください。" }
     public var native_scan_alreadyUsedTitle: String { "使用済みのコードです" }
     public var native_scan_alreadyUsed: String { "このコードは使用済みか、有効期限が切れています。コンピューターで新しいコードを表示して、もう一度スキャンしてください。" }
     public var native_scan_deviceNeedsAccountTitle: String { "共有できるアカウントがありません" }
@@ -5597,6 +5605,34 @@ extension JapaneseText {
     public var native_vaults_selected: String { "選択済み" }
     public var native_vaults_settingsLoading: String { "設定を読み取り中…" }
     public var native_vaults_saveFailed: String { "設定を保存できませんでした。" }
+    public var native_clientTools_question_getCurrentView: String { "エージェントに画面の内容を見せますか？" }
+    public var native_clientTools_question_openLink: String { "Happyで開きますか？" }
+    public var native_clientTools_question_switchTab: String { "このタブに切り替えますか？" }
+    public var native_clientTools_question_createDraft: String { "下書きに追加しますか？" }
+    public var native_clientTools_question_openWebPage: String { "このウェブページを開きますか？" }
+    public var native_clientTools_note_getCurrentView: String { "ページの種類、タイトル、リンクが伝わります。" }
+    public var native_clientTools_note_createDraft: String { "自分で送信するまで何も送信されません。" }
+    public var native_clientTools_title_getCurrentView: String { "画面の内容を確認" }
+    public var native_clientTools_title_openLink: String { "Happyでページを開く" }
+    public var native_clientTools_title_switchTab: String { "タブを切り替える" }
+    public var native_clientTools_title_createDraft: String { "下書きに追加" }
+    public var native_clientTools_title_openWebPage: String { "ウェブページを開く" }
+    public var native_clientTools_askedIn: String { "依頼元の会話" }
+    public var native_clientTools_conversation: String { "会話" }
+    public var native_clientTools_address: String { "アドレス" }
+    public var native_clientTools_link: String { "リンク" }
+    public var native_clientTools_tab: String { "タブ" }
+    public var native_clientTools_text: String { "テキスト" }
+    public var native_clientTools_newTask: String { "新しいタスク" }
+    public var native_clientTools_untitledConversation: String { "無題の会話" }
+    public var native_clientTools_unattended: String { "これはあなたのメッセージから始まったものではありません。" }
+    public var native_clientTools_allowOnce: String { "今回のみ許可" }
+    public var native_clientTools_alwaysAllow: String { "常に許可" }
+    public var native_clientTools_dontAllow: String { "許可しない" }
+    public var native_clientTools_settings_title: String { "このアプリでのエージェントの操作" }
+    public var native_clientTools_settings_allowed: String { "常に許可" }
+    public var native_clientTools_settings_empty: String { "常に許可しているものはまだありません" }
+    public var native_clientTools_settings_footer: String { "オフにすると、次からまた確認します。ここで許可していても、あなたのメッセージなしにエージェントが操作するときは必ず確認します。" }
     public var native_viewers_title: String { "閲覧者" }
     public var native_viewers_someone: String { "誰か" }
     public func native_viewers_badge(minutes: Int) -> String {
@@ -6395,12 +6431,6 @@ extension JapaneseText {
         Plural.japanese(max, other: "ボットの大きなアバターに入れられるのは最大 \(TextNumber.format(max, "ja")) 個までです。")
     }
     public var native_sidebarArrangementStore_notABot: String { "大きなアバターとしてピン留めできるのはボットだけです。" }
-    public func native_chatPrefill_botPicture(bot: String) -> String {
-        "ボット \(bot) の画像を次に変更して: "
-    }
-    public func native_chatPrefill_botRename(bot: String) -> String {
-        "ボット \(bot) の名前を次に変更して: "
-    }
     public var native_messaging_yourAgent: String { "あなたのエージェント" }
     public var native_messaging_notifyChannel: String { "このチャンネルの全員に通知" }
     public var native_messaging_openMyHappy: String { "自分の Happy との会話を開く" }
@@ -6452,12 +6482,6 @@ extension JapaneseText {
     public var native_newTab_notAvailable: String { "このサーバーでは利用できません" }
     public var native_newTab_picturesInThreads: String { "画像は今のところスレッドで送れます。ここで送るには画像を外すか、スレッドを選んでください。" }
     public var native_newTab_sendFailed: String { "送信できませんでした" }
-    public func native_botAsks_picture(name: String) -> String {
-        "\(name) に新しい画像を頼む"
-    }
-    public func native_botAsks_rename(name: String) -> String {
-        "\(name) に名前の変更を頼む"
-    }
     public var native_widgets_title: String { "Widgets" }
     public var native_widgets_create: String { "Widget を作成" }
     public func native_widgets_createDetail(name: String) -> String {
@@ -6487,10 +6511,32 @@ extension JapaneseText {
     public var native_pipelines_startedByAgent: String { "エージェントによる" }
     public var native_entityIcons_change: String { "アイコンを変更…" }
     public var native_entityIcons_remove: String { "アイコンを削除" }
+    public var native_entityIcons_restore: String { "デフォルトの画像に戻す" }
+    public var native_entityIcons_edit: String { "編集" }
     public func native_entityIcons_failed(name: String) -> String {
         "「\(name)」のアイコンを変更できませんでした。"
     }
     public var native_entityIcons_failedUnnamed: String { "アイコンを変更できませんでした。" }
+    public var native_entityIcons_title: String { "アイコン" }
+    public var native_entityIcons_name: String { "名前" }
+    public var native_entityIcons_color: String { "色" }
+    public var native_entityIcons_icons: String { "アイコン" }
+    public var native_entityIcons_upload: String { "画像をアップロード" }
+    public func native_entityIcons_renameFailed(name: String) -> String {
+        "「\(name)」の名前を変更できませんでした。"
+    }
+    public var native_entityIcons_tabMinimal: String { "ミニマル" }
+    public var native_entityIcons_tabEmoji: String { "絵文字" }
+    public var native_entityIcons_searchEmoji: String { "絵文字を検索" }
+    public var native_entityIcons_category_smileys: String { "スマイリー" }
+    public var native_entityIcons_category_people: String { "人" }
+    public var native_entityIcons_category_animals: String { "動物と自然" }
+    public var native_entityIcons_category_food: String { "食べ物と飲み物" }
+    public var native_entityIcons_category_travel: String { "旅行と場所" }
+    public var native_entityIcons_category_activities: String { "アクティビティ" }
+    public var native_entityIcons_category_objects: String { "オブジェクト" }
+    public var native_entityIcons_category_symbols: String { "記号" }
+    public var native_entityIcons_category_flags: String { "旗" }
     public var native_handbook_title: String { "ハンドブック" }
     public var native_handbook_search: String { "ハンドブックを検索" }
     public var native_handbook_private: String { "プライベート" }
@@ -6566,12 +6612,16 @@ extension JapaneseText {
     public func native_messaging_forwardedFromIn(name: String, channel: String) -> String {
         "#\(channel) の \(name) からの転送"
     }
-    public var native_messaging_forwardTo: String { "転送先…" }
+    public var native_messaging_forwardMessage: String { "メッセージを転送" }
     public var native_messaging_searchChats: String { "チャットを検索" }
     public func native_messaging_forwardingFrom(name: String) -> String {
         "\(name)から転送"
     }
     public var native_messaging_cancelForward: String { "転送をキャンセル" }
+    public var native_messaging_forwardEmpty: String { "このメッセージには転送できる内容がありません。" }
+    public var native_messaging_forwardService: String { "サービスメッセージは転送できません。" }
+    public var native_messaging_forwardUnfinished: String { "このメッセージはまだ作成中です。作成が完了してからもう一度お試しください。" }
+    public var native_messaging_forwardUnavailable: String { "メッセージまたは転送先のチャットを利用できません。" }
     public var native_messaging_messageDeleted: String { "メッセージは削除されました。" }
     public var native_chatPicker_nothingFound: String { "チャットが見つかりません" }
     public var native_chatPicker_pinned: String { "ピン留め" }
@@ -6617,6 +6667,10 @@ extension JapaneseText {
     public var native_shares_sendTo: String { "送信先…" }
     public var native_shares_fileGoneTitle: String { "ファイルを開けません" }
     public var native_shares_fileGone: String { "このファイルは保管庫にないか、開く権限がありません。" }
+    public func native_shares_shareNamed(name: String) -> String {
+        "\(name)を共有"
+    }
+    public var native_shares_shareFile: String { "ファイルを共有" }
     public var native_happyCards_noAccess: String { "アクセス権がありません" }
     public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }
     public var native_happyCards_loading: String { "読み込み中…" }
@@ -6641,5 +6695,29 @@ extension JapaneseText {
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")
+    }
+    public var native_presence_lastSeenJustNow: String { "たった今オンライン" }
+    public func native_presence_lastSeenMinutes(count: Int) -> String {
+        Plural.japanese(count, other: "\(TextNumber.format(count, "ja")) 分前にオンライン")
+    }
+    public func native_presence_lastSeenToday(time: String) -> String {
+        "\(time) にオンライン"
+    }
+    public func native_presence_lastSeenYesterday(time: String) -> String {
+        "昨日 \(time) にオンライン"
+    }
+    public func native_presence_lastSeenDay(date: String) -> String {
+        "\(date)にオンライン"
+    }
+    public var native_status_title: String { "ステータス" }
+    public var native_status_set: String { "ステータスを設定" }
+    public var native_status_placeholder: String { "今何をしていますか？" }
+    public var native_status_save: String { "保存" }
+    public var native_status_clear: String { "ステータスを消去" }
+    public var native_status_removeEmoji: String { "絵文字を削除" }
+    public var native_status_couldNotSave: String { "ステータスを変更できませんでした" }
+    public var native_messaging_withAI: String { "AI使用" }
+    public func native_messaging_nameWithAI(name: String) -> String {
+        "\(name)（AI使用）"
     }
 }
