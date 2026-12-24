@@ -205,7 +205,10 @@ sealed interface ConversationRow {
      * Whose words a forwarded message holds: [author]'s, or the @happy
      * agent's that acts for [agentFor]. With [channelName], the public channel
      * it was written in, which the reader knows and [messageId] opens there.
-     * From a [task] it is that which is said and, unless private, opened.
+     * From elsewhere it is said as the reader sees it: [conversation], what
+     * the chat or DM [original] is in is called, after the author where these
+     * are words of theirs there ([authored]); or, of a task they can't open,
+     * only that it is one ([fromTask]).
      */
     @Immutable
     data class Forwarded(
@@ -213,12 +216,15 @@ sealed interface ConversationRow {
         val channelId: String? = null, val messageId: String? = null, val channelName: String? = null,
         /** The original was sent as its author by their agent: said after their name. */
         val withAi: Boolean = false,
-        val task: com.slopus.happy.messaging.ForwardedTask? = null,
+        val conversation: String? = null,
+        val authored: Boolean = true,
+        val fromTask: Boolean = false,
+        val original: com.slopus.happy.agent.HappyLink.Message? = null,
     ) {
         /** The original's place, where the reader may go to it. */
         val place: com.slopus.happy.agent.HappyLink.Message? get() = when {
+            original != null -> original
             channelId != null && messageId != null && channelName != null -> com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Channel(channelId), messageId)
-            task?.agentId != null && task.messageId != null -> com.slopus.happy.agent.HappyLink.Message(com.slopus.happy.agent.HappyLink.MessagePlace.Agent(task.agentId), task.messageId)
             else -> null
         }
         val opens: Boolean get() = place != null

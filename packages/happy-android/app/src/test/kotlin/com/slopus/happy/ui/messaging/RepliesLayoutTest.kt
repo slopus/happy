@@ -18,6 +18,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -28,6 +29,7 @@ import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.MessageEmbed
 import com.slopus.happy.messaging.MessagingRefusal
+import com.slopus.happy.references.References
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertDp
@@ -207,15 +209,35 @@ class RepliesLayoutTest {
         assertEquals(listOf("source:c-releases/m-rel"), happened)
     }
 
+    /** Each reader sees the original's conversation as it is called now and opens it, or is told nothing of what they can't open. */
     @Test
-    fun aForwardFromATaskNamesAndOpensItUnlessItIsPrivate() {
+    fun aForwardNamesAndOpensWhereItIsFromForWhoeverCanOpenIt() {
+        val linus = people["u-linus"]!!.name
+        val references = References(
+            agents = mapOf("a-login" to References.Entity("Fix the login", "a-login")), agentTitles = mapOf("a-offer" to References.AgentTitle.Private),
+            channels = mapOf("c-founders" to "founders"), surfaces = mapOf("c-founders" to "#founders", "c-dm" to linus),
+        )
         val opened = mutableListOf<Any?>()
-        rule.setHappyContent { ChannelScreen(RepliesFixtures.fromTasks, me, people, ChannelScreenActions(onOpenForwarded = { opened += it.place })) }
-        inMessage("m21", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Fix the login")
-        inMessage("m22", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from a task")
-        inMessage("m22", MessageEmbedTags.FORWARDED).assertHasNoClickAction()
-        inMessage("m21", MessageEmbedTags.FORWARDED).performClick()
-        assertEquals(listOf<Any?>(HappyLink.Message(HappyLink.MessagePlace.Agent("a-login"), "m-done")), opened)
+        rule.setHappyContent {
+            ChannelScreen(RepliesFixtures.fromPlaces, me, people, ChannelScreenActions(onOpenForwarded = { opened += it.place }), references = ChannelReferences(references) { true })
+        }
+        val agent = { id: String, message: String -> HappyLink.Message(HappyLink.MessagePlace.Agent(id), message) }
+        val channel = { id: String, message: String -> HappyLink.Message(HappyLink.MessagePlace.Channel(id), message) }
+        for ((id, line, opens) in listOf(
+            Triple("m21", "Forwarded from Fix the login", agent("a-login", "m-done")),
+            Triple("m22", "Forwarded from a task", null),
+            Triple("m23", "Forwarded from $linus · Fix the login", agent("a-login", "m-asked")),
+            Triple("m24", "Forwarded from $linus in #founders", channel("c-founders", "m-may")),
+            Triple("m25", "Forwarded from $linus", channel("c-dm", "m-lunch")),
+            Triple("m26", "Forwarded from $linus", null),
+        )) {
+            val shown = inMessage(id, MessageEmbedTags.FORWARDED).assertTextEquals(line)
+            if (opens == null) shown.assertHasNoClickAction() else {
+                shown.performScrollTo().performClick()
+                assertEquals(opens, opened.last())
+            }
+        }
+        assertEquals(4, opened.size)
     }
 
     @Test

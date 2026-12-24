@@ -233,10 +233,13 @@ internal fun markedWithAi(name: String, withAi: Boolean): String =
 @Composable
 internal fun ForwardedLine(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?) {
     val author = forwardedName(forwarded)
-    val task = forwarded.task
     Text(
-        if (task != null) task.name?.let { stringResource(R.string.messaging_forwarded_from, it) } ?: stringResource(R.string.messaging_forwarded_from_task)
-        else forwarded.channelName?.let { stringResource(R.string.messaging_forwarded_from_in, author, it) } ?: stringResource(R.string.messaging_forwarded_from, author),
+        when {
+            forwarded.fromTask -> stringResource(R.string.messaging_forwarded_from_task)
+            forwarded.conversation != null -> stringResource(R.string.messaging_forwarded_from, if (forwarded.authored) "$author · ${forwarded.conversation}" else forwarded.conversation)
+            forwarded.channelName != null -> stringResource(R.string.messaging_forwarded_from_in, author, forwarded.channelName)
+            else -> stringResource(R.string.messaging_forwarded_from, author)
+        },
         style = MessageEmbedSpec.replyText,
         color = HappyTheme.colors.textSecondary,
         maxLines = 2,

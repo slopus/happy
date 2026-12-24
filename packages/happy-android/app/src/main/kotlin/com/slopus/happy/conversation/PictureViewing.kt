@@ -166,7 +166,7 @@ object PictureViewing {
  */
 object ConversationViewing {
     /** One page: its item and where its bytes come from. */
-    data class Entry(val item: ViewerItem, val inline: Block.Image? = null, val presented: MediaRef? = null)
+    data class Entry(val item: ViewerItem, val inline: Block.Image? = null, val presented: MediaRef? = null, /** The message it is in, which it is forwarded and shared as. */ val messageId: String? = null)
 
     /** A message's own picture: [index] among its row's. */
     fun pictureKey(rowKey: String, index: Int) = "conversation/$rowKey:$index"
@@ -178,6 +178,7 @@ object ConversationViewing {
     fun entries(rows: List<ConversationRow>, pictureLabel: String, videoLabel: String, stickers: Boolean = false): List<Entry> {
         val entries = ArrayList<Entry>()
         for (row in rows.asReversed()) {
+            val from = entries.size
             when (row) {
                 is ConversationRow.User -> {
                     row.pictures.forEachIndexed { index, picture ->
@@ -189,6 +190,8 @@ object ConversationViewing {
                 is ConversationRow.Media -> entries += presented(row.items, pictureLabel, videoLabel, stickers)
                 else -> Unit
             }
+            val messageId = (row as? ConversationRow.User)?.messageId ?: row.key.substringBefore(':')
+            for (index in from until entries.size) entries[index] = entries[index].copy(messageId = messageId)
         }
         return entries
     }

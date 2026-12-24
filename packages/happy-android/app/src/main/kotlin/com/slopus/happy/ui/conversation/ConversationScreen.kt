@@ -327,6 +327,8 @@ fun ConversationScreen(
     shared: SharedIn? = null,
     /** The name of a channel the reader is in, by its ID: where a forwarded message's original is. */
     channelNames: Map<String, String> = emptyMap(),
+    /** What the conversations messages were forwarded from are called, for this reader. */
+    places: com.slopus.happy.references.References? = null,
     /** Always use bubbles: the agent's words and work are bubbles too ([AgentBubbles]), over the channels' wallpaper. */
     bubbles: Boolean = false,
     /** With [bubbles], the agent's face beside them ([LocalAgentFace]): the Chief of Staff's alone. */
@@ -401,8 +403,8 @@ fun ConversationScreen(
     // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
     // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val placedRows = remember(state.rows, self, people, someone, receipts, channelNames) {
-        com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone, channelNames), receipts?.states, receipts?.enabled == true)
+    val placedRows = remember(state.rows, self, people, someone, receipts, channelNames, places) {
+        com.slopus.happy.conversation.withReceipts(peopleRows(state.rows, self, people, someone, channelNames, places), receipts?.states, receipts?.enabled == true)
     }
     Typesetter.of(androidx.compose.ui.platform.LocalContext.current).let { it.bubbles = bubbles; it.faced = face != null }
     val stickers = LocalStickers.current
@@ -901,7 +903,7 @@ fun ConversationScreen(
                     if (stickers != null) ComposerPanelHost(panel, offered = stickers.available) {
                         StickerPanel(stickers, panel, onInsert = { panel.field?.insert(it) }, onErase = { panel.field?.erase() }, sends = forwarding == null)
                     }
-                    PictureViewerHost(pictures, store)
+                    PictureViewerHost(pictures, store, actions.cardMenu)
                     MediaPreview(media)
                 }
             }
@@ -1192,9 +1194,9 @@ internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): Pri
  * [com.slopus.happy.ui.chat.PeerSpec]): the reader's own at the end, another member's
  * ([ConversationRow.User.author] not [self]) at the start with their name and face.
  * Consecutive messages of one author are a run; an answer or anything else between ends it.
- * [channelNames] are the channels the reader is in, by ID.
+ * [channelNames] are the channels the reader is in, by ID; [references] what else a forward can be from.
  */
-internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String, channelNames: Map<String, String> = emptyMap()): List<ConversationRow> {
+internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String, channelNames: Map<String, String> = emptyMap(), references: com.slopus.happy.references.References? = null): List<ConversationRow> {
     if (rows.none { it is ConversationRow.User }) return rows
     val names = people.associate { it.id to it.name }
     /** Whose message a row is: null for none, "" for the reader's own. */
@@ -1216,7 +1218,7 @@ internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List
         val person = if (who.isEmpty()) ConversationRow.Person(self.orEmpty(), "", own = true, startsGroup = starts, endsGroup = ends)
         else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
         // What they forwarded names its author as the team does, and its channel where the reader is in it.
-        val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get) }
+        val forwarded = user.forwardedFrom?.let { from -> com.slopus.happy.ui.messaging.forwardedLine(from, { id -> names[id]?.takeIf(String::isNotBlank) ?: someone }, channelNames::get, references) }
         // What they answer names its author as this chat does.
         val reply = user.replyFrom?.let { from -> user.reply?.named(from) { id -> names[id]?.takeIf(String::isNotBlank) ?: someone } } ?: user.reply
         if (user.person == person && user.forwarded == forwarded && user.reply == reply) user else user.copy(person = person, forwarded = forwarded, reply = reply)

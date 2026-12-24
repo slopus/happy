@@ -87,10 +87,12 @@ class ChannelRepliesTest {
         val private = ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":{"authorUserId":"u-bob","agent":null,"createdAt":7,"channelId":null,"messageId":null}""")))!!.forwardedFrom
         assertEquals(ForwardedFrom("u-bob", createdAt = 7), private)
         assertNull(ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":null""")))!!.forwardedFrom)
-        val open = ForwardedFrom("u-bob", MessageAgent(null, "u-bob"), 7, task = ForwardedTask("Fix the login", "a1", "m9"))
-        for (from in listOf(open, open.copy(task = ForwardedTask()))) assertEquals("kept as it was", from, ForwardedFrom.parse(from.toJson()))
-        val hidden = json("""{"authorUserId":"u-bob","agent":null,"createdAt":7,"task":{"name":null,"agentId":null,"messageId":null}}""")
-        assertEquals(ForwardedTask(), ForwardedFrom.parse(hidden)!!.task)
+        for (type in ForwardedOrigin.Type.entries) {
+            val placed = ForwardedFrom("u-bob", MessageAgent(null, "u-bob"), 7, origin = ForwardedOrigin(type, "x1", "m9"))
+            assertEquals("kept as it was", placed, ForwardedFrom.parse(placed.toJson()))
+        }
+        val unknown = json("""{"authorUserId":"u-bob","agent":null,"createdAt":7,"origin":{"type":"planet","messageId":"m9"}}""")
+        assertNull(ForwardedFrom.parse(unknown)!!.origin)
         assertNull(ChannelMessage.parse(json(message("m", 1)))!!.forwardedFrom)
     }
 
