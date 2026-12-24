@@ -28,7 +28,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>218</string>
+	<string>219</string>
 	<key>GIDClientID</key>
 	<string>$(HAPPY_GOOGLE_CLIENT).apps.googleusercontent.com</string>
 	<key>HappyAppVariant</key>
