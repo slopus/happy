@@ -14,6 +14,7 @@
     <string name="messaging_agent_name">Happy（%1$s さん用）</string>
     <string name="messaging_forwarded_from">%1$s からの転送</string>
     <string name="messaging_forwarded_from_in">#%2$s の %1$s からの転送</string>
+    <string name="messaging_forwarded_from_task">タスクからの転送</string>
     <string name="messaging_forward_title">メッセージを転送</string>
     <string name="messaging_forwarding_from">%1$s のメッセージを転送</string>
     <string name="messaging_forward_cancel">転送をキャンセル</string>

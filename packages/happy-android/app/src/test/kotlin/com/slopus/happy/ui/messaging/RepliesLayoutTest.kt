@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.MessageEmbed
@@ -204,6 +205,17 @@ class RepliesLayoutTest {
         inMessage("m22", MessageEmbedTags.FORWARDED).assertHasNoClickAction()
         inMessage("m21", MessageEmbedTags.FORWARDED).performClick()
         assertEquals(listOf("source:c-releases/m-rel"), happened)
+    }
+
+    @Test
+    fun aForwardFromATaskNamesAndOpensItUnlessItIsPrivate() {
+        val opened = mutableListOf<Any?>()
+        rule.setHappyContent { ChannelScreen(RepliesFixtures.fromTasks, me, people, everything.copy(onOpenForwarded = { opened += it.place })) }
+        inMessage("m21", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from Fix the login")
+        inMessage("m22", MessageEmbedTags.FORWARDED).assertTextEquals("Forwarded from a task")
+        inMessage("m22", MessageEmbedTags.FORWARDED).assertHasNoClickAction()
+        inMessage("m21", MessageEmbedTags.FORWARDED).performClick()
+        assertEquals(listOf<Any?>(HappyLink.Message(HappyLink.MessagePlace.Agent("a-login"), "m-done")), opened)
     }
 
     @Test

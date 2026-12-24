@@ -852,8 +852,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         conversation.send(words, attachments, pending, forward = forward, replyTo = reply).also { went(forward, reply, it) }
                     },
                     onOpenForwarded = { from ->
-                        val (channelId, messageId) = from.channelId to from.messageId
-                        if (channelId != null && messageId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), messageId))
+                        from.place?.let { nav.openMessage(route.connectionId, it) }
                     },
                     swipeReply = if (!features.agentReplies || messaging == null) null else { messageId ->
                         if (writes && messageId in conversation.state.value.answerable) ({ replyTo(session, conversation, messageId, scope) }) else null

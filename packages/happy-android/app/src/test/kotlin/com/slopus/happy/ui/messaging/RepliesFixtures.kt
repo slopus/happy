@@ -3,6 +3,7 @@ package com.slopus.happy.ui.messaging
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.ForwardedFrom
+import com.slopus.happy.messaging.ForwardedTask
 import com.slopus.happy.messaging.MessageAgent
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
@@ -47,6 +48,14 @@ object RepliesFixtures {
             line(25, MessagingFixtures.ME, "Tests are green on CI.", 20).copy(forwardedFrom = ForwardedFrom("u-grace", createdAt = 1)),
         ),
         pending = emptyList(), referenced = emptyMap(),
+    )
+
+    /** What an open task's agent said, and a private one's. */
+    val fromTasks = forwards.copy(
+        messages = listOf(
+            line(21, "u-grace", "The login works again.", 60).copy(forwardedFrom = ForwardedFrom("u-grace", MessageAgent(null, "u-grace"), 1, task = ForwardedTask("Fix the login", "a-login", "m-done"))),
+            line(22, "u-grace", "The offer is out.", 50).copy(forwardedFrom = ForwardedFrom("u-grace", MessageAgent(null, "u-grace"), 1, task = ForwardedTask())),
+        ),
     )
 
     val channelNames = mapOf(ID to "general", "c-releases" to "releases")

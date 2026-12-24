@@ -262,7 +262,7 @@ internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, chan
     val channel = from.channelId?.let(channelName)
     return ConversationRow.Forwarded(
         author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
-        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null,
+        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null, task = from.task,
     )
 }
 

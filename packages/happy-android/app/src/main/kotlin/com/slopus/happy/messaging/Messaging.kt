@@ -151,11 +151,26 @@ data class ViaAgent(val agentId: String? = null) {
 }
 
 /**
+ * The task a forwarded message's original is from, as it was then: its name,
+ * and the conversation and message to open. All null for a private one, of
+ * which only that it is a task is said.
+ */
+@Immutable
+data class ForwardedTask(val name: String? = null, val agentId: String? = null, val messageId: String? = null) {
+    companion object {
+        fun parse(value: JsonElement?): ForwardedTask? = value.obj?.let { o ->
+            fun said(key: String) = o[key].str?.takeIf(String::isNotBlank)
+            ForwardedTask(said("name"), said("agentId"), said("messageId"))
+        }
+    }
+}
+
+/**
  * Whose words a forwarded message holds, and when they were written: the
  * original's author, as [ChannelMessage.authorUserId] and
  * [ChannelMessage.agent] say it. [channelId] and [messageId] are there only
- * where the original was in a public channel, never for an agent's conversation:
- * its reader can neither tell nor reach it.
+ * where the original was in a public channel; [task] says which task an agent's
+ * words are from.
  */
 @Immutable
 data class ForwardedFrom(
@@ -163,6 +178,8 @@ data class ForwardedFrom(
     val channelId: String? = null, val messageId: String? = null,
     /** The original was its author's by their agent ([ChannelMessage.viaAgent]). */
     val viaAgent: ViaAgent? = null,
+    /** Set where a task's agent wrote it; an older server never says. */
+    val task: ForwardedTask? = null,
 ) {
     companion object {
         fun parse(value: JsonElement?): ForwardedFrom? {
@@ -170,7 +187,7 @@ data class ForwardedFrom(
             val author = o["authorUserId"].str.orEmpty()
             return ForwardedFrom(
                 author, o["agent"].obj?.let { MessageAgent(it["agentId"].str?.takeIf(String::isNotEmpty), it["ownerUserId"].str ?: author, it["name"].str?.takeIf(String::isNotBlank)) },
-                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]),
+                o["createdAt"].long ?: 0, o["channelId"].str, o["messageId"].str, ViaAgent.parse(o["viaAgent"]), ForwardedTask.parse(o["task"]),
             )
         }
     }
