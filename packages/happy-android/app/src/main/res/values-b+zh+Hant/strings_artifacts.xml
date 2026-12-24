@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_artifacts.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="artifact_untitled">無標題工件</string>
+    <string name="artifact_deleted">此工件已刪除。</string>
+    <string name="artifact_unavailable">無法載入此工件。請確認你的電腦已開機。</string>
+    <string name="artifact_file_unavailable">無法開啟此檔案。</string>
+    <string name="artifact_picture">圖片</string>
+    <string name="artifact_video">影片</string>
+    <plurals name="artifact_count_images">
+        <item quantity="other">%1$d 張圖片</item>
+    </plurals>
+    <plurals name="artifact_count_videos">
+        <item quantity="other">%1$d 部影片</item>
+    </plurals>
+    <string name="artifact_share">分享</string>
+    <string name="artifact_play">播放</string>
+    <string name="artifact_pause">暫停</string>
+    <string name="artifact_open_with">在其他 App 中開啟</string>
+    <string name="artifact_open_with_body">Android 無法在此顯示此檔案。它會在此手機上能讀取它的 App 中開啟。</string>
+    <string name="browser_via">經由 %1$s</string>
+    <string name="browser_default_computer">代理程式連線</string>
+    <string name="browser_unsupported">此手機的 WebView 無法透過你的電腦傳送網頁。請更新 Android System WebView，然後點一下「重新載入」。</string>
+    <string name="browser_forward">下一頁</string>
+    <string name="browser_close">關閉</string>
+    <string name="browser_share_link">分享連結</string>
+    <string name="browser_open_outside">在瀏覽器中開啟（不經代理）</string>
+    <string name="link_menu_open_in_app">在 Happy 瀏覽器中開啟</string>
+    <string name="link_menu_open_in_app_direct">在 App 內，使用此手機的網路</string>
+    <string name="link_menu_open_external">在外部瀏覽器中開啟</string>
+    <string name="link_menu_open_external_proxied">不經過代理程式的網路</string>
+    <string name="link_menu_copy">複製連結</string>
+    <string name="link_menu_share">分享</string>
+
+    <string name="artifact_list_search">搜尋工件</string>
+    <string name="artifact_list_empty">還沒有工件。請代理建立一個吧。</string>
+    <string name="artifact_list_no_matches">沒有符合的工件。</string>
+    <string name="artifact_list_unsupported">此 Happy Agent 不保存工件。</string>
+    <string name="artifact_list_unavailable">無法載入工件。請確認你的電腦已開機。</string>
+    <string name="artifact_list_open">開啟</string>
+    <string name="artifact_list_copy_title">拷貝標題</string>
+    <string name="artifact_list_previous_7_days">前 7 天</string>
+    <string name="artifact_list_previous_30_days">前 30 天</string>
+    <string name="artifact_kind_live">即時頁面</string>
+    <string name="artifact_kind_html">網頁</string>
+    <string name="artifact_kind_image">圖片</string>
+    <string name="artifact_kind_image_series">圖片組</string>
+    <string name="artifact_kind_video">影片</string>
+    <string name="artifact_kind_document">檔案</string>
+    <string name="artifact_kind_unknown">工件</string>
+    <string name="artifact_kind_model">3D 模型</string>
+    <string name="artifact_kind_app">應用程式</string>
+
+    <string name="artifact_card_kind_image_series">圖片系列</string>
+    <string name="artifact_card_kind_document">文件</string>
+    <string name="artifact_card_version">%1$s · 版本 %2$d</string>
+
+    <string name="reference_artifact">工件</string>
+    <string name="reference_untitled_agent">無標題代理</string>
+    <string name="reference_untitled_workspace">無標題工作區</string>
+    <string name="reference_unavailable_artifact">無法使用的工件</string>
+    <string name="reference_unavailable_agent">無法使用的代理</string>
+    <string name="reference_unavailable_workspace">無法使用的工作區</string>
+    <string name="reference_unavailable_project">無法使用的專案</string>
+    <string name="reference_unavailable_service">無法使用的服務</string>
+    <string name="reference_unavailable_user">無法使用的使用者</string>
+    <string name="reference_unavailable_surface">無法使用的空間</string>
+    <string name="reference_unavailable_channel">無法使用的頻道</string>
+    <string name="reference_unavailable">無法使用的參照</string>
+    <string name="reference_no_access_agent">你無權存取的代理</string>
+    <string name="reference_no_access_agent_note">你無權存取此對話。</string>
+
+    <string name="artifact_history">歷史記錄</string>
+    <string name="artifact_history_version">版本 %1$s</string>
+    <string name="artifact_history_latest">最新</string>
+    <string name="artifact_history_showing">正在顯示版本 %1$s</string>
+    <string name="artifact_history_show_latest">顯示最新版本</string>
+    <string name="artifact_history_failed">無法載入版本。</string>
+
+    <string name="artifact_diff_since">自版本 %1$s 以來的變更</string>
+
+    <string name="artifact_delete_title">刪除「%1$s」？</string>
+    <string name="artifact_delete_message">它將對這台電腦上的所有人刪除。顯示過它的聊天會註明它已被刪除。</string>
+    <string name="artifact_delete_failed">無法刪除此工件。</string>
+
+    <string name="feed_activity">動態</string>
+    <string name="feed_following">追蹤</string>
+    <string name="feed_all">全部</string>
+    <string name="feed_highlights">精選</string>
+    <string name="feed_highlights_empty_title">還沒有精選內容</string>
+    <string name="feed_highlights_empty">精選是你參與的任務中帶圖片或摘要的成品。切換到「全部」可查看團隊的所有動態。</string>
+    <string name="feed_show_more">顯示更多</string>
+    <string name="feed_mark_all_read">全部標為已讀</string>
+    <string name="feed_empty">還沒有任何動態。新的任務、機器人、文件、待辦清單和成品會顯示在這裡，連同它們的每一次變更。</string>
+    <string name="feed_loading">正在載入動態…</string>
+    <string name="feed_unavailable">無法載入動態。請檢查你的電腦是否開機。</string>
+    <string name="feed_unsupported">這個 Happy Agent 沒有動態。更新後即可使用。</string>
+    <string name="feed_everywhere">全域</string>
+    <string name="feed_places">各個地方</string>
+    <string name="feed_no_clusters">還沒有可追蹤的內容。任務、機器人、文件和待辦清單有動靜後會顯示在這裡。</string>
+    <string name="feed_loading_clusters">正在載入…</string>
+    <string name="feed_clusters_unavailable">無法載入。請檢查你的電腦是否開機。</string>
+    <string name="feed_unread_mark">未讀</string>
+    <string name="feed_everything">全部</string>
+    <string name="feed_team">伺服器</string>
+    <string name="feed_follow">追蹤%1$s</string>
+    <string name="feed_mute">靜音%1$s</string>
+    <string name="feed_muted">已靜音</string>
+    <string name="feed_follow_failed">無法變更追蹤設定。%1$s</string>
+    <string name="feed_created_with">已建立 · %1$s</string>
+    <string name="feed_created">已建立</string>
+    <string name="feed_changed">已變更</string>
+    <string name="feed_peek_empty">過去 30 天這裡沒有任何動態。</string>
+    <string name="feed_you">你</string>
+    <string name="feed_two">%1$s和%2$s</string>
+    <plurals name="feed_others">
+        <item quantity="other">%1$s和另外 %2$d 位</item>
+    </plurals>
+    <plurals name="feed_unread">
+        <item quantity="other">%1$d 則未讀</item>
+    </plurals>
+    <plurals name="feed_new_todos">
+        <item quantity="other">%1$d 個新待辦</item>
+    </plurals>
+    <plurals name="feed_edits">
+        <item quantity="other">%1$d 次編輯</item>
+    </plurals>
+    <plurals name="feed_versions">
+        <item quantity="other">%1$d 個新版本</item>
+    </plurals>
+    <plurals name="feed_updates">
+        <item quantity="other">%1$d 次更新</item>
+    </plurals>
+
+    <string name="artifact_new">新增</string>
+    <string name="artifact_new_document">新增文件</string>
+    <string name="artifact_new_todo">新增待辦清單</string>
+    <string name="artifact_new_calendar">新增行事曆</string>
+    <string name="artifact_name">名稱</string>
+    <string name="artifact_create_failed">無法建立。</string>
+    <string name="artifact_rename_failed">無法重新命名。</string>
+    <string name="artifact_picture_failed">無法更改圖片。</string>
+    <string name="feed_team_view">團隊</string>
+    <string name="feed_team_empty_title">團隊暫無動態</string>
+    <string name="feed_team_empty">此伺服器上其他人發起的任務會顯示在這裡。</string>
+</resources>

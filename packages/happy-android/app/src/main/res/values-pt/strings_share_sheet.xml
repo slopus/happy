@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Compartilhar</string>
+    <string name="share_sheet_copy_link">Copiar link</string>
+    <string name="share_sheet_link_copied">Link copiado</string>
+    <string name="share_sheet_no_link">Isto não tem link neste servidor.</string>
+    <string name="share_preview_unavailable">Não foi possível abrir. Tente novamente.</string>
+    <string name="share_preview_no_access">Sem acesso</string>
+    <string name="share_preview_working">Trabalhando</string>
+    <string name="share_kind_task">Tarefa</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Subtarefa</string>
+    <string name="share_kind_subagent">Subagente</string>
+    <string name="share_kind_session">Conversa</string>
+    <string name="share_kind_artifact">Artefato</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Canal</string>
+    <string name="share_kind_dm">Mensagem direta</string>
+    <string name="share_kind_person">Pessoa</string>
+    <string name="share_kind_vault">Cofre</string>
+    <string name="share_kind_surface">Item compartilhado</string>
+    <string name="share_kind_file">Arquivo</string>
+    <string name="share_kind_message">Mensagem</string>
+    <string name="share_kind_settings">Configurações</string>
+    <string name="share_kind_workspace">Espaço de trabalho</string>
+    <string name="share_kind_project">Projeto</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d membro</item>
+        <item quantity="many">%d membros</item>
+        <item quantity="other">%d membros</item>
+    </plurals>
+    <string name="share_sheet_share_file">Compartilhar arquivo</string>
+    <string name="share_sheet_title">Compartilhar %1$s</string>
+</resources>

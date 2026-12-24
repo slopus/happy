@@ -1,0 +1,47 @@
+<resources>
+    <string name="todo_empty">Здесь пока ничего нет. Что нужно сделать?</string>
+    <string name="todo_loading">Загрузка дел…</string>
+    <string name="todo_missing">Этого списка дел здесь нет. Возможно, он принадлежит Happy Agent, недоступному этому агенту.</string>
+    <string name="todo_completed">Выполненные дела</string>
+    <string name="todo_deleted_todos">Удалённые дела</string>
+    <string name="todo_deleted_empty">Нет удалённых дел.</string>
+    <string name="todo_deleted_loading">Чтение удалённых дел…</string>
+    <string name="todo_undo">Отменить</string>
+    <string name="todo_deleted">Удалено «%1$s»</string>
+    <string name="todo_failure">Не удалось сохранить изменение, поэтому оно отменено: %1$s</string>
+    <string name="todo_failure_generic">Не удалось сохранить изменение, поэтому оно отменено.</string>
+    <string name="todo_text">Текст дела</string>
+    <string name="todo_not_sent">Ещё не отправлено</string>
+    <string name="todo_move_up">Переместить выше</string>
+    <string name="todo_move_down">Переместить ниже</string>
+    <string name="todo_someone">Кто-то</string>
+    <string name="todo_agent">Агент</string>
+    <string name="todo_mark_done">Отметить «%1$s» выполненным</string>
+    <string name="todo_mark_not_done">Отметить «%1$s» невыполненным</string>
+    <string name="todo_delete_heading">Удалить заголовок «%1$s»</string>
+    <string name="todo_added_by">Добавлено: %1$s</string>
+    <string name="todo_done">Выполнено</string>
+    <string name="todo_not_done">Не выполнено</string>
+    <string name="todo_heading">Заголовок</string>
+    <string name="todo_history_empty">Истории пока нет.</string>
+    <string name="todo_history_unavailable">Не удалось прочитать историю. Проверьте, включён ли компьютер.</string>
+    <string name="todo_history_loading">Чтение истории…</string>
+    <string name="todo_history_edited">Изменено с «%1$s»</string>
+    <string name="todo_history_done">Отмечено выполненным</string>
+    <string name="todo_history_not_done">Отмечено невыполненным</string>
+    <string name="todo_history_restored">Восстановлено</string>
+    <string name="todo_history_moved">Перемещено</string>
+    <string name="todo_history_changed_and">Изменено и %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Показать выполненные: %1$d</item>
+        <item quantity="few">Показать выполненные: %1$d</item>
+        <item quantity="many">Показать выполненные: %1$d</item>
+        <item quantity="other">Показать выполненные: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Скрыть выполненные: %1$d</item>
+        <item quantity="few">Скрыть выполненные: %1$d</item>
+        <item quantity="many">Скрыть выполненные: %1$d</item>
+        <item quantity="other">Скрыть выполненные: %1$d</item>
+    </plurals>
+</resources>

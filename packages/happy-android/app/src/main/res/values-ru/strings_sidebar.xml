@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">Новый бот</string>
+    <string name="sidebar_new_bot_ask">"Помоги мне создать нового бота. Спроси, что мне нужно, прежде чем настраивать его. Мне нужен бот, который "</string>
+    <string name="sidebar_bot_change_failed">Не удалось изменить бота. Попробуйте ещё раз.</string>
+    <string name="messaging_join_channel">Вступить в #%1$s</string>
+    <string name="settings_hide_subtasks">Скрывать подзадачи</string>
+    <string name="settings_hide_subtasks_footer">Подзадачи не показываются в боковой панели. Открывайте их из разговора, который их запустил, через поиск или по ссылке. Действует на всех ваших устройствах.</string>
+    <string name="search_kind_automaton">Автомат</string>
+    <string name="search_kind_channel">Канал</string>
+    <string name="inbox_new">Новые</string>
+    <string name="inbox_earlier">Ранее</string>
+    <string name="inbox_loading">Загрузка…</string>
+    <string name="inbox_failed">Не удалось загрузить входящие</string>
+    <string name="inbox_empty">Здесь появятся упоминания вас, реакции на ваши сообщения, их закрепления и папки, которыми с вами поделились.</string>
+    <string name="inbox_mark_all_read">Отметить все как прочитанные</string>
+    <string name="inbox_unread">Не прочитано</string>
+    <string name="inbox_an_agent">Агент</string>
+    <string name="inbox_mentioned">%1$s упоминает вас</string>
+    <string name="inbox_mentioned_in">%1$s упоминает вас в %2$s</string>
+    <string name="inbox_reacted">%1$s реагирует %2$s на ваше сообщение</string>
+    <string name="inbox_reacted_in">%1$s реагирует %2$s на ваше сообщение в %3$s</string>
+    <string name="inbox_pinned">%1$s закрепляет ваше сообщение</string>
+    <string name="inbox_pinned_in">%1$s закрепляет ваше сообщение в %2$s</string>
+    <string name="inbox_more">Показать более ранние</string>
+</resources>

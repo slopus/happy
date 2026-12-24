@@ -22,14 +22,14 @@ describe('Rig wire contract', () => {
     expect(MessageMetaSchema.parse({
       expectsAcceptance: true,
       queuedWhileBusy: true,
-      permissionMode: 'workspace_write',
+      permissionMode: 'full_access',
       model: 'shared-model',
       modelProviderId: 'codex',
       effort: 'high',
     })).toEqual({
       expectsAcceptance: true,
       queuedWhileBusy: true,
-      permissionMode: 'workspace_write',
+      permissionMode: 'full_access',
       model: 'shared-model',
       modelProviderId: 'codex',
       effort: 'high',

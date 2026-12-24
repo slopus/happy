@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_settings.xml in zh-Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="settings_search_placeholder">搜索设置</string>
+    <string name="settings_nothing_found">未找到任何内容</string>
+    <string name="settings_add_agent">添加智能体</string>
+    <string name="settings_edit_agent">编辑智能体</string>
+    <string name="settings_change_avatar">更换头像</string>
+    <string name="settings_edit_name">编辑名称</string>
+    <string name="settings_hide_projects">隐藏项目</string>
+    <string name="settings_hide_projects_footer">主页不显示你的项目，此处和 Happy Desktop 中均如此。</string>
+    <string name="settings_backup_restore">备份与恢复</string>
+    <string name="settings_show_secret_key">显示密钥</string>
+    <string name="settings_hide_secret_key">隐藏密钥</string>
+    <string name="settings_copy_secret_key">复制密钥</string>
+    <string name="settings_link_device_footer">扫描另一部手机在“恢复”中显示的代码，让它登录此账户。</string>
+    <string name="settings_copy_id_footer">点按 ID 即可复制。</string>
+    <string name="settings_change_photo">更换照片</string>
+    <string name="settings_remove_photo">移除照片</string>
+    <string name="settings_could_not_save_profile">无法保存你的个人资料</string>
+    <string name="settings_could_not_change_photo">无法更换你的照片</string>
+    <string name="settings_could_not_remove_photo">无法移除你的照片</string>
+    <string name="settings_agents_title">代理</string>
+    <string name="settings_agents_default">默认（%1$s）</string>
+    <string name="settings_agents_use_code_default">使用代码默认值</string>
+    <string name="settings_agents_custom_model">自定义模型…</string>
+    <string name="settings_agents_enter_model_id">输入准确的模型 ID</string>
+    <string name="settings_agents_no_machines">没有已连接的设备</string>
+    <string name="settings_agents_no_machines_subtitle">在电脑上运行 Happy 以连接它</string>
+    <string name="settings_agents_defaults">默认值</string>
+    <string name="settings_agents_clear_overrides">清除覆盖设置</string>
+    <string name="settings_agents_clear_overrides_subtitle">将所有代理恢复为代码默认值</string>
+    <string name="settings_agents_permission">权限</string>
+    <string name="settings_agents_model">模型</string>
+    <string name="settings_agents_effort">推理强度</string>
+    <string name="settings_agents_custom_codex_title">自定义 Codex 模型</string>
+    <string name="settings_agents_custom_codex_message">输入准确的模型 ID。是否可用取决于你的 Codex 账号或 API 配置。</string>
+    <string name="settings_commit">提交</string>
+    <string name="settings_commit_at">提交 %1$s</string>
+    <string name="settings_manage_subscriptions">管理订阅</string>
+    <string name="agent_settings_new_sessions_start">新会话开始于</string>
+    <string name="agent_settings_new_sessions_last">上次会话</string>
+    <string name="agent_settings_new_sessions_default">默认模型</string>
+    <string name="agent_settings_new_sessions_last_description">你上次开始的会话的模型和推理强度。</string>
+    <string name="agent_settings_new_sessions_default_description">下方选择的模型和推理强度。</string>
+    <string name="agent_settings_default_model_last_description">跟随你上次开始的会话，使用你上次选择的账户。</string>
+    <string name="agent_settings_default_model_default_description">使用你上次在聊天中选择的账户。</string>
+    <string name="agent_settings_default_effort">默认推理强度</string>
+    <string name="agent_settings_default_access">默认访问模式</string>
+    <string name="agent_settings_default_access_description">新会话无需询问即可执行的操作。保存在你的账户中，因此在你的所有设备上都生效。</string>
+    <string name="agent_settings_new_sessions_unreadable">无法读取模型。请检查连接后重新打开此页面。</string>
+    <string name="settings_analytics_not_saved">分析暂时已关闭，但无法保存此设置。下次启动 Happy 时将重新开启。</string>
+    <string name="settings_analytics_not_turned_on">无法开启分析。请稍后重试。</string>
+    <string name="settings_developer_mode_footer">开发者模式已开启。连续点按“版本”十次即可关闭。</string>
+    <string name="settings_privacy_analytics_what">Happy 会将产品分析数据发送到 PostHog，以了解大家使用哪些功能、在引导设置的哪一步流失以及应用在哪里出错：包括引导步骤、登录、发送的消息（不含内容）、创建的任务和打开的界面等操作，以及应用、操作系统和设备类型。</string>
+    <string name="settings_privacy_analytics_ids">每次安装都有一个随机 ID，事件还会带上你正在使用的账户的 ID。Happy Cloud：你的服务器 ID 和用户 ID 的哈希，Happy 可以将其与你的 Happy Cloud 账户对应，并据此关联你在桌面端和手机上在该账户中的活动；服务器 ID 的另一个哈希，用于按服务器归组事件和统计人数；以及你在该服务器上的角色（所有者或成员）。Happy 中继账户：由其密钥派生的 ID，Happy 无法将其与你的账户对应。你自己的电脑：其代理 ID 的哈希，以及用于按电脑归组事件的另一个哈希。自托管的团队服务器：不发送任何账户或服务器 ID。在 Happy Cloud 服务器上保存个人资料之前，事件使用安装 ID 而不是账户哈希，但仍会发送服务器哈希；尚不属于任何服务器的 Happy Cloud 事件（例如登录）带有安装 ID，不带服务器哈希；在 Happy Agent 版本过旧、无法报告 ID 的电脑上，事件使用安装 ID，不带哈希。由于安装 ID 保持不变，PostHog 可以看出同一台设备上使用了哪些账户。</string>
+    <string name="settings_privacy_analytics_never">绝不发送：消息内容、提示词、代码、文件名或路径、姓名、电子邮件，以及项目、机器人或账户的名称。不会用你的 IP 地址来定位（PostHog 会收到每个请求的 IP）。关闭分析后会立即停止发送，并删除安装 ID。Happy Agent（在你的电脑上运行代理的程序）不发送任何分析数据。</string>
+    <string name="settings_privacy_analytics_device">此开关属于这台手机：关闭后，无论其账户如何设置，这台手机都不会发送任何内容。</string>
+    <string name="settings_account_analytics_scope">此开关属于这个 Happy 账户，适用于登录该账户的每台设备：关闭后，这些设备都不会发送分析数据。每台手机在 设置 › 隐私 中还有自己的开关。</string>
+    <string name="cloud_settings_move_server">移到团队</string>
+    <string name="cloud_settings_move_mine">设为个人</string>
+    <string name="cloud_settings_move_server_about">可授予服务器的智能体，管理服务器密钥的人可以修改它。它的值保持不变。</string>
+    <string name="cloud_settings_move_mine_about">它将归你所有：只能授予你自己的智能体。它的值保持不变。</string>
+    <string name="cloud_settings_move_failed">无法移动此密钥</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_system_named">跟随系统（%1$s）</string>
+    <string name="settings_language_device_footer">仅在此设备上生效。在 Android 13 及更高版本中，也可以在系统设置的 Happy 应用信息页面中进行相同的选择。</string>
+</resources>

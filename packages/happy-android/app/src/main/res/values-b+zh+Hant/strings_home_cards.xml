@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_cards_greeting">又見面了 👋</string>
+    <string name="home_cards_prompt">有什麼可以幫你？</string>
+    <string name="home_cards_expand">顯示所有建議</string>
+    <string name="home_cards_close">關閉建議</string>
+    <string name="home_cards_start_failed">無法開始此建議</string>
+</resources>

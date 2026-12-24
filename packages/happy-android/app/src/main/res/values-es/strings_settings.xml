@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_settings.xml in es: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="settings_search_placeholder">Buscar en la configuración</string>
+    <string name="settings_nothing_found">No se encontró nada</string>
+    <string name="settings_add_agent">Añadir agente</string>
+    <string name="settings_edit_agent">Editar agente</string>
+    <string name="settings_change_avatar">Cambiar avatar</string>
+    <string name="settings_edit_name">Editar nombre</string>
+    <string name="settings_hide_projects">Ocultar proyectos</string>
+    <string name="settings_hide_projects_footer">Inicio no muestra tus proyectos, aquí y en Happy Desktop.</string>
+    <string name="settings_backup_restore">Copia de seguridad y restauración</string>
+    <string name="settings_show_secret_key">Mostrar clave secreta</string>
+    <string name="settings_hide_secret_key">Ocultar clave secreta</string>
+    <string name="settings_copy_secret_key">Copiar clave secreta</string>
+    <string name="settings_link_device_footer">Escanea el código que otro teléfono muestra en Restaurar para iniciar sesión en esta cuenta.</string>
+    <string name="settings_copy_id_footer">Toca un ID para copiarlo.</string>
+    <string name="settings_change_photo">Cambiar foto</string>
+    <string name="settings_remove_photo">Eliminar foto</string>
+    <string name="settings_could_not_save_profile">No se pudo guardar tu perfil</string>
+    <string name="settings_could_not_change_photo">No se pudo cambiar tu foto</string>
+    <string name="settings_could_not_remove_photo">No se pudo eliminar tu foto</string>
+    <string name="settings_agents_title">Agentes</string>
+    <string name="settings_agents_default">Predeterminado (%1$s)</string>
+    <string name="settings_agents_use_code_default">Usar el valor del código</string>
+    <string name="settings_agents_custom_model">Modelo personalizado…</string>
+    <string name="settings_agents_enter_model_id">Escribe el ID exacto del modelo</string>
+    <string name="settings_agents_no_machines">No hay máquinas conectadas</string>
+    <string name="settings_agents_no_machines_subtitle">Ejecuta Happy en un ordenador para conectarlo</string>
+    <string name="settings_agents_defaults">Valores predeterminados</string>
+    <string name="settings_agents_clear_overrides">Borrar personalizaciones</string>
+    <string name="settings_agents_clear_overrides_subtitle">Devolver todos los agentes a los valores del código</string>
+    <string name="settings_agents_permission">Permisos</string>
+    <string name="settings_agents_model">Modelo</string>
+    <string name="settings_agents_effort">Esfuerzo</string>
+    <string name="settings_agents_custom_codex_title">Modelo de Codex personalizado</string>
+    <string name="settings_agents_custom_codex_message">Escribe el ID exacto del modelo. La disponibilidad depende de tu cuenta de Codex o de la configuración de la API.</string>
+    <string name="settings_commit">Commit</string>
+    <string name="settings_commit_at">Commit %1$s</string>
+    <string name="settings_manage_subscriptions">Gestionar suscripciones</string>
+    <string name="agent_settings_new_sessions_start">Las sesiones nuevas empiezan con</string>
+    <string name="agent_settings_new_sessions_last">La última sesión</string>
+    <string name="agent_settings_new_sessions_default">El modelo predeterminado</string>
+    <string name="agent_settings_new_sessions_last_description">El modelo y el esfuerzo de la última sesión que iniciaste.</string>
+    <string name="agent_settings_new_sessions_default_description">El modelo y el esfuerzo elegidos abajo.</string>
+    <string name="agent_settings_default_model_last_description">Sigue a la última sesión que iniciaste, en la cuenta que elegiste por última vez.</string>
+    <string name="agent_settings_default_model_default_description">Usa la cuenta que elegiste por última vez en un chat.</string>
+    <string name="agent_settings_default_effort">Esfuerzo predeterminado</string>
+    <string name="agent_settings_default_access">Acceso predeterminado</string>
+    <string name="agent_settings_default_access_description">Lo que una sesión nueva puede hacer sin preguntar. Se guarda en tu cuenta, así que te acompaña en todos tus dispositivos.</string>
+    <string name="agent_settings_new_sessions_unreadable">No se pudieron leer los modelos. Comprueba la conexión y vuelve a abrir esta página.</string>
+    <string name="settings_analytics_not_saved">Las analíticas están desactivadas por ahora, pero no se pudo guardar el ajuste. Se volverán a activar la próxima vez que se inicie Happy.</string>
+    <string name="settings_analytics_not_turned_on">No se pudieron activar las analíticas. Inténtalo de nuevo más tarde.</string>
+    <string name="settings_developer_mode_footer">El modo desarrollador está activado. Toca Versión diez veces para desactivarlo.</string>
+    <string name="settings_privacy_analytics_what">Happy envía analíticas de producto a PostHog para ver qué funciones se usan, dónde se pierde la gente en la configuración inicial y dónde falla la app: acciones como los pasos de la configuración, los inicios de sesión, los mensajes enviados (no su contenido), las tareas creadas y las pantallas abiertas, además del tipo de app, sistema operativo y dispositivo.</string>
+    <string name="settings_privacy_analytics_ids">Cada instalación tiene un ID aleatorio, y los eventos llevan ID de la cuenta que usas. Happy Cloud: un hash del ID de tu servidor y de tu ID de usuario, que Happy puede asociar a tu cuenta de Happy Cloud y que vincula tu actividad allí entre el escritorio y el teléfono; un hash aparte del ID del servidor, para agrupar eventos y contar personas por servidor; y tu rol allí (titular o miembro). Una cuenta de relay de Happy: un ID derivado de su clave secreta, que Happy no puede asociar a tu cuenta. Tu propio ordenador: un hash del ID de su agente y un hash aparte para agrupar eventos por ordenador. Un servidor de equipo autoalojado: ningún ID de cuenta ni de servidor. Hasta que guardes tu perfil en un servidor de Happy Cloud, los eventos usan el ID de instalación en lugar del hash de la cuenta, y el hash del servidor se sigue enviando; los eventos de Happy Cloud que aún no pertenecen a ningún servidor, como iniciar sesión, llevan el ID de instalación y ningún hash de servidor; en un ordenador cuyo Happy Agent es demasiado antiguo para indicar un ID, los eventos usan el ID de instalación y ningún hash. Como el ID de instalación no cambia, PostHog puede ver qué cuentas se usan en el mismo dispositivo.</string>
+    <string name="settings_privacy_analytics_never">Nunca se envía: el contenido de los mensajes, prompts, código, nombres o rutas de archivos, nombres, correos ni nombres de proyectos, bots o cuentas. Tu dirección IP no se usa para ubicarte (PostHog recibe la IP de cada solicitud). Al desactivar las analíticas, el envío se detiene al instante y se borra el ID de instalación. Happy Agent, el programa que ejecuta agentes en tu ordenador, no envía analíticas.</string>
+    <string name="settings_privacy_analytics_device">Este interruptor es de este teléfono: desactivado, no se envía nada desde este teléfono, digan lo que digan los ajustes de sus cuentas.</string>
+    <string name="settings_account_analytics_scope">Este interruptor es de esta cuenta de Happy, en todos los dispositivos con sesión iniciada en ella: desactivado, ninguno envía analíticas. Cada teléfono tiene además su propio interruptor en Configuración › Privacidad.</string>
+    <string name="cloud_settings_move_server">Mover a Equipo</string>
+    <string name="cloud_settings_move_mine">Hacer personal</string>
+    <string name="cloud_settings_move_server_about">Se podrá conceder a los agentes del servidor, y quienes gestionan los secretos del servidor podrán cambiarlo. Sus valores no cambian.</string>
+    <string name="cloud_settings_move_mine_about">Pasa a ser tuyo: solo se podrá conceder a tus propios agentes. Sus valores no cambian.</string>
+    <string name="cloud_settings_move_failed">No se pudo mover este secreto</string>
+    <string name="settings_language_system">Sistema</string>
+    <string name="settings_language_system_named">Sistema (%1$s)</string>
+    <string name="settings_language_device_footer">Se aplica solo en este dispositivo. En Android 13 y versiones posteriores, Información de la app de Happy en los ajustes del sistema ofrece la misma opción.</string>
+</resources>

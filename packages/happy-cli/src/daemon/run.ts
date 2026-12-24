@@ -14,7 +14,7 @@ import { startCaffeinate, stopCaffeinate } from '@/utils/caffeinate';
 import packageJson from '../../package.json';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { spawnHappyCLI } from '@/utils/spawnHappyCLI';
-import { writeDaemonState, DaemonLocallyPersistedState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, markSessionStopped } from '@/persistence';
+import { writeDaemonState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, markSessionStopped } from '@/persistence';
 import type { PersistedSession } from '@/persistence';
 
 import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stopDaemon } from './controlClient';
@@ -409,23 +409,11 @@ export async function startDaemon(): Promise<void> {
           };
         }
 
-        // Check if tmux is available and should be used
-        const tmuxAvailable = await isTmuxAvailable();
-        let useTmux = tmuxAvailable;
-
-        // Get tmux session name from environment variables (now set by profile system)
-        // Empty string means "use current/most recent session" (tmux default behavior)
-        let tmuxSessionName: string | undefined = extraEnv.TMUX_SESSION_NAME;
-
-        // If tmux is not available or session name is explicitly undefined, fall back to regular spawning
-        // Note: Empty string is valid (means use current/most recent tmux session)
-        if (!tmuxAvailable || tmuxSessionName === undefined) {
-          useTmux = false;
-          if (tmuxSessionName !== undefined) {
-            logger.debug(`[DAEMON RUN] tmux session name specified but tmux not available, falling back to regular spawning`);
-          }
-        }
-
+        // Only probe tmux for an explicitly requested session. list-sessions
+        // contacts the user's tmux socket, even for ordinary process spawns.
+        // An empty string requests the current/most recent session.
+        const tmuxSessionName = extraEnv.TMUX_SESSION_NAME;
+        let useTmux = tmuxSessionName !== undefined && await isTmuxAvailable();
         if (useTmux && tmuxSessionName !== undefined) {
           // Try to spawn in tmux session
           const sessionDesc = tmuxSessionName || 'current/most recent session';
@@ -958,7 +946,7 @@ export async function startDaemon(): Promise<void> {
 
     let connectionReady = () => false;
     // Start control server
-    const { port: controlPort, stop: stopControlServer } = await startDaemonControlServer({
+    const { port: controlPort, controlToken, stop: stopControlServer } = await startDaemonControlServer({
       getChildren: getCurrentChildren,
       stopSession,
       spawnSession,
@@ -973,7 +961,8 @@ export async function startDaemon(): Promise<void> {
     });
 
     // Write initial daemon state (no lock needed for state file)
-    const fileState: DaemonLocallyPersistedState = {
+    const fileState = {
+      controlToken,
       pid: process.pid,
       httpPort: controlPort,
       startTime: new Date().toLocaleString(),
@@ -1112,13 +1101,9 @@ export async function startDaemon(): Promise<void> {
 
       // Heartbeat
       try {
-        const updatedState: DaemonLocallyPersistedState = {
-          pid: process.pid,
-          httpPort: controlPort,
-          startTime: fileState.startTime,
-          startedWithCliVersion: packageJson.version,
+        const updatedState = {
+          ...fileState,
           lastHeartbeat: new Date().toLocaleString(),
-          daemonLogPath: fileState.daemonLogPath
         };
         writeDaemonState(updatedState);
         if (process.env.DEBUG) {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Devices on Happy Cloud (ui/connection/AccountDevices.kt). -->
+    <string name="devices_title">Dispositivos</string>
+    <string name="devices_footer">Todos los dispositivos con sesión iniciada en tu cuenta de Happy, primero los usados más recientemente.</string>
+    <string name="devices_empty">No hay dispositivos</string>
+    <string name="devices_failed">No se pudieron leer tus dispositivos.</string>
+    <string name="devices_unavailable">Este servidor no muestra dispositivos.</string>
+    <string name="devices_unsupported">Este servidor aún no puede mostrar dispositivos.</string>
+    <string name="devices_kind_phone">Teléfono</string>
+    <string name="devices_kind_tablet">Tableta</string>
+    <string name="devices_kind_computer">Ordenador</string>
+    <string name="devices_kind_browser">Navegador</string>
+    <string name="devices_unknown">Dispositivo desconocido</string>
+    <string name="devices_account">Cuenta</string>
+    <string name="devices_hours_ago">hace %1$d h</string>
+</resources>

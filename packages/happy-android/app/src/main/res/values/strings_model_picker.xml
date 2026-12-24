@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The composer's model and effort chips and their lists (iOS e2238fdc4, 083c30df4; desktop ComposerModelControl.tsx). -->
+<resources>
+    <string name="conversation_models_not_configured">Models not configured</string>
+    <string name="conversation_model_hidden_account">Hidden account. It still works; it’s only kept out of the lists.</string>
+    <string name="conversation_model_account_removed">The %1$s account is no longer configured on this Happy Agent.</string>
+    <string name="conversation_model_account_off">The %1$s account is switched off, so nothing is sent to it.</string>
+    <string name="conversation_model_chip">Model: %1$s</string>
+    <string name="conversation_effort_chip">Effort: %1$s</string>
+    <string name="conversation_select_model">Select model</string>
+    <string name="conversation_select_effort">Select effort</string>
+    <string name="conversation_accounts_of">%1$s account</string>
+    <string name="conversation_usage_unknown">Usage unknown</string>
+    <string name="conversation_limit_reached">Limit reached</string>
+    <string name="conversation_limit_resets">Limit resets %1$s</string>
+    <string name="conversation_usage_updating">Updating…</string>
+    <string name="conversation_usage_couldnt_refresh">Couldn’t refresh</string>
+    <string name="conversation_usage_updated">Updated %1$s</string>
+    <string name="conversation_usage_updated_failed">Updated %1$s · couldn’t refresh</string>
+    <string name="conversation_usage_as_of">%1$s as of %2$s</string>
+    <string name="conversation_usage_just_now">just now</string>
+    <string name="conversation_usage_minutes_ago">%1$d min ago</string>
+    <string name="conversation_usage_hours_ago">%1$d hr ago</string>
+    <string name="conversation_usage_at">at %1$s</string>
+    <string name="conversation_usage_signed_out">Signed out</string>
+    <string name="conversation_speed_chip">Speed: %1$s</string>
+    <string name="conversation_speed">Speed</string>
+    <string name="conversation_model_sent_as">Sent as %1$s</string>
+    <string name="effort_none">None</string>
+    <string name="effort_minimal">Minimal</string>
+    <string name="effort_low">Low</string>
+    <string name="effort_medium">Medium</string>
+    <string name="effort_high">High</string>
+    <string name="effort_xhigh">Extra high</string>
+    <string name="effort_max">Maximum</string>
+    <string name="effort_ultra">Ultra</string>
+    <string name="effort_persistent">Persistent</string>
+    <!-- A picker's name for the level, where English keeps the harness's spelling (iOS effortDisplayName); a change row says effort_xhigh. -->
+    <string name="effort_picker_xhigh">xHigh</string>
+    <string name="effort_picker_max">Max</string>
+    <string name="model_desc_latest_most_capable">latest &amp; most capable</string>
+    <string name="model_desc_latest_fast">latest &amp; fast</string>
+    <string name="model_desc_latest_fastest">latest &amp; fastest</string>
+    <string name="model_desc_most_capable">most capable</string>
+    <string name="model_desc_fast_efficient">fast &amp; efficient</string>
+    <string name="model_desc_fastest">fastest</string>
+    <string name="model_default_model">Default model</string>
+    <string name="model_default">Default</string>
+    <string name="model_desc_claude_default">Claude’s default</string>
+    <string name="model_desc_custom">custom model</string>
+    <string name="model_desc_saved">saved model</string>
+    <string name="model_desc_unavailable">%1$s · unavailable</string>
+    <string name="mode_unavailable_in_catalog">Unavailable in the current Happy mode catalog</string>
+    <string name="model_desc_1m_context">1M context</string>
+    <!-- A model's speed tiers when the server gave them no words. -->
+    <string name="conversation_speed_regular">Regular</string>
+    <string name="conversation_speed_ultrafast">Ultrafast</string>
+    <!-- Permission modes' short names on the composer's chip; Yolo stays as it is. -->
+    <string name="mode_name_auto">Auto</string>
+    <string name="mode_name_edits">Edits</string>
+    <string name="mode_name_plan">Plan</string>
+    <string name="mode_name_default">Default</string>
+    <string name="mode_name_workspace">Workspace</string>
+    <string name="mode_name_read">Read</string>
+</resources>

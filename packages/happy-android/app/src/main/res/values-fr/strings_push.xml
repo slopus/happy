@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_push.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="push_background_send_pending_title">Message non envoyé</string>
+    <string name="push_background_send_pending_body">Un message est toujours en cours d’envoi en arrière-plan. L’envoi échouera dans 30 secondes s’il n’est pas distribué.</string>
+    <string name="push_background_send_failed_title">Échec du message</string>
+    <string name="push_background_send_failed_body">Un message n’a pas pu être envoyé pendant que l’app était en arrière-plan. Ouvrez Happy et réessayez.</string>
+
+    <string name="push_permission">Autorisation</string>
+    <string name="push_request_again">Redemander l’autorisation</string>
+    <string name="push_reregister">Réenregistrer cet appareil</string>
+    <string name="push_current_token">Jeton actuel %1$s</string>
+    <string name="push_label_loading">Chargement</string>
+    <string name="push_label_unavailable">Indisponible</string>
+    <string name="push_label_allowed">Autorisée</string>
+    <string name="push_label_denied">Refusée</string>
+    <string name="push_label_not_requested">Non demandée</string>
+    <string name="push_subtitle_checking">Vérification des autorisations de notifications push pour cet appareil.</string>
+    <string name="push_subtitle_unsupported">Les autorisations de notifications push ne se gèrent que sur les appareils mobiles.</string>
+    <string name="push_subtitle_granted">Cet appareil peut recevoir des notifications push.</string>
+    <string name="push_subtitle_can_ask">La demande du système peut encore être affichée à nouveau depuis l’app.</string>
+    <string name="push_subtitle_stopped">Le système n’affiche plus la demande. Ouvrez les paramètres du système pour réactiver les notifications.</string>
+    <string name="push_request_unsupported">Les autorisations de notifications push ne sont disponibles que sur iPhone et Android.</string>
+    <string name="push_request_can_ask">Affiche à nouveau la demande du système si le système l’autorise encore.</string>
+    <string name="push_request_settings">Ouvre les paramètres du système lorsque le système n’affichera plus la demande.</string>
+    <string name="push_tokens_hint">Affiche tous les jetons push enregistrés sur votre compte. Touchez un ancien jeton pour le supprimer.</string>
+    <string name="push_tokens_footer">Jetons enregistrés (%1$d). Les métadonnées de l’appareil actuel proviennent de ce téléphone. Les anciens jetons utilisent leur empreinte et les horodatages du serveur.</string>
+    <string name="push_no_tokens">Aucun jeton push enregistré</string>
+    <string name="push_this_device">Cet appareil</string>
+    <string name="push_delete_title">Supprimer le jeton push</string>
+    <string name="push_delete_message">Retirer %1$s de votre compte ?</string>
+    <string name="push_other_device">Autre appareil ou enregistrement obsolète</string>
+    <string name="push_registered">Enregistré : %1$s</string>
+    <string name="push_last_seen">Dernière activité : %1$s</string>
+    <string name="push_server_id">ID du serveur : %1$s</string>
+    <string name="push_token">Jeton : %1$s</string>
+    <string name="push_build">build %1$s</string>
+    <string name="push_simulator">simulateur</string>
+    <string name="push_android_device">appareil Android</string>
+    <string name="push_load_failed">Impossible de charger les paramètres des notifications push.</string>
+    <string name="push_enabled">Les notifications push sont activées pour cet appareil.</string>
+    <string name="push_opened_settings">Le système n’affichera plus la demande d’autorisation : Happy a donc ouvert les Paramètres.</string>
+    <string name="push_not_granted">L’autorisation des notifications push n’a pas été accordée.</string>
+    <string name="push_request_failed">Impossible de demander l’autorisation des notifications push.</string>
+    <string name="push_refreshed">Le jeton push de cet appareil a été actualisé.</string>
+    <string name="push_not_enabled">Les notifications push ne sont pas encore activées pour cet appareil.</string>
+    <string name="push_refresh_failed">Impossible d’actualiser le jeton push de cet appareil.</string>
+    <string name="push_delete_failed">Impossible de supprimer le jeton push.</string>
+    <string name="notification_channel_default">Par défaut</string>
+    <string name="notification_channel_messages">Messages</string>
+</resources>

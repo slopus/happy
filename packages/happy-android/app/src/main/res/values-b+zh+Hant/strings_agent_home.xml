@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_home.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_home_working">工作中…</string>
+    <string name="agent_home_empty_title">還沒有對話</string>
+    <string name="agent_home_empty_body">與此代理程式開始聊天，對話會顯示在這裡。</string>
+    <string name="agent_home_revoked">此手機已在 Happy Agent 中移除。請重新連線代理程式後再使用。</string>
+    <string name="agent_home_update_required">此代理程式需要較新版本的 Happy。請更新 App 後再使用。</string>
+    <string name="agent_artifacts_untitled">無標題</string>
+    <string name="agent_surface_add_todo">新增待辦</string>
+    <string name="agent_surface_open_on_computer">請在電腦上開啟以使用。</string>
+    <string name="agent_search_clear">清除</string>
+    <string name="agent_search_actions">快速動作</string>
+    <string name="agent_search_open_settings">開啟設定</string>
+    <string name="agent_search_todos">待辦</string>
+    <string name="agent_search_kind_todo">待辦清單</string>
+    <string name="agent_search_kind_document">文件</string>
+    <string name="agent_search_kind_calendar">行事曆</string>
+    <string name="agent_search_kind_system_monitor">系統監視器</string>
+    <string name="agent_search_kind_chat">聊天</string>
+    <string name="agent_search_kind_web_page">網頁</string>
+    <string name="agent_search_kind_image">圖片</string>
+    <string name="agent_search_kind_image_series">圖片系列</string>
+    <string name="agent_search_kind_video">影片</string>
+    <string name="agent_search_kind_artifact">工件</string>
+    <string name="agent_search_kind_shared">共享</string>
+    <string name="agent_search_by_agent">智慧體</string>
+    <string name="agent_search_task_not_joined">你未加入的任務</string>
+    <string name="agent_search_not_joined">未加入</string>
+    <string name="agent_settings_edit_name">變更代理程式名稱</string>
+    <string name="agent_settings_edit_avatar">變更代理程式頭像</string>
+    <string name="agent_settings_edit_name_prefix">把你的名字改成</string>
+    <string name="agent_settings_edit_avatar_prefix">把你的頭像改成</string>
+    <string name="agent_settings_connected">已連線</string>
+    <string name="agent_settings_connecting">正在連線</string>
+    <string name="agent_settings_revoked">已從 Happy Agent 中移除</string>
+    <string name="agent_settings_update">需要更新</string>
+    <string name="agent_settings_remove_message">Happy 會在此手機上忘記此代理程式。在你也從 Happy Agent 中移除之前，它會繼續列出此手機。</string>
+</resources>

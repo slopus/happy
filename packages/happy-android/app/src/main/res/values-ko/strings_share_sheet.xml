@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">공유</string>
+    <string name="share_sheet_copy_link">링크 복사</string>
+    <string name="share_sheet_link_copied">링크를 복사했습니다</string>
+    <string name="share_sheet_no_link">이 서버에서는 링크가 없습니다.</string>
+    <string name="share_preview_unavailable">열 수 없습니다. 다시 시도하세요.</string>
+    <string name="share_preview_no_access">접근 권한 없음</string>
+    <string name="share_preview_working">작업 중</string>
+    <string name="share_kind_task">작업</string>
+    <string name="share_kind_bot">봇</string>
+    <string name="share_kind_subtask">하위 작업</string>
+    <string name="share_kind_subagent">하위 에이전트</string>
+    <string name="share_kind_session">대화</string>
+    <string name="share_kind_artifact">아티팩트</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">채널</string>
+    <string name="share_kind_dm">다이렉트 메시지</string>
+    <string name="share_kind_person">사람</string>
+    <string name="share_kind_vault">보관함</string>
+    <string name="share_kind_surface">공유 항목</string>
+    <string name="share_kind_file">파일</string>
+    <string name="share_kind_message">메시지</string>
+    <string name="share_kind_settings">설정</string>
+    <string name="share_kind_workspace">작업 공간</string>
+    <string name="share_kind_project">프로젝트</string>
+    <plurals name="share_preview_members">
+        <item quantity="other">멤버 %d명</item>
+    </plurals>
+    <string name="share_sheet_share_file">파일 공유</string>
+    <string name="share_sheet_title">%1$s 공유</string>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Odpowiedz</string>
+    <string name="messaging_forward">Przekaż dalej</string>
+    <string name="messaging_reply_photo">Zdjęcie</string>
+    <string name="messaging_reply_video">Film</string>
+    <string name="messaging_reply_card">Karta</string>
+    <string name="messaging_reply_earlier">Wcześniejsza wiadomość</string>
+    <string name="messaging_reply_deleted">Usunięta wiadomość</string>
+    <string name="messaging_reply_open">Pokaż oryginalną wiadomość</string>
+    <string name="messaging_reply_gone">Wiadomość, na którą odpowiadasz, została usunięta.</string>
+    <string name="messaging_reply_refused">Na tę wiadomość nie można odpowiedzieć.</string>
+    <string name="messaging_reply_cancel">Anuluj odpowiedź</string>
+    <string name="messaging_agent_name">Happy (dla %1$s)</string>
+    <string name="messaging_forwarded_from">Przekazano od: %1$s</string>
+    <string name="messaging_forwarded_from_in">Przekazano od: %1$s, kanał #%2$s</string>
+    <string name="messaging_forward_title">Przekaż wiadomość dalej</string>
+    <string name="messaging_forwarding_from">Przekazywanie od: %1$s</string>
+    <string name="messaging_forward_cancel">Anuluj przekazywanie</string>
+    <string name="messaging_forward_gone">Wiadomość została usunięta.</string>
+    <string name="messaging_forward_unavailable">Wiadomość lub czat docelowy są niedostępne.</string>
+    <string name="messaging_forward_unfinished">Ta wiadomość jest jeszcze pisana. Spróbuj ponownie, gdy będzie gotowa.</string>
+</resources>

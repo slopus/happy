@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_pairing.xml in es: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="pairing_link_title">Vincula tu ordenador</string>
+    <string name="pairing_connecting">Conectando con %1$s…</string>
+    <string name="pairing_unverified">El nombre viene del código y no se verifica hasta que termine la conexión.</string>
+    <string name="pairing_compare">Comprueba que %1$s muestre los mismos cuatro emojis en el mismo orden.</string>
+    <string name="pairing_match">Coinciden</string>
+    <string name="pairing_mismatch">No coinciden</string>
+    <string name="pairing_confirming">Confirma también en %1$s.</string>
+    <string name="pairing_paired">Conectado a %1$s</string>
+    <string name="pairing_paired_detail">Sigue conectado hasta que lo quites aquí o en Happy en tu ordenador.</string>
+    <string name="pairing_failed">No se pudo conectar</string>
+    <string name="pairing_done">Hecho</string>
+    <string name="pairing_setup_title">Continúa la configuración en tu ordenador</string>
+    <string name="pairing_setup_body">Happy se abrirá aquí cuando termine la configuración.</string>
+    <string name="pairing_setup_open">Abrir de todos modos</string>
+    <string name="pairing_setup_here">Continuar en este teléfono</string>
+    <string name="pairing_error_invalid_code">Este código no es válido. Genera uno nuevo en Happy en tu ordenador.</string>
+    <string name="pairing_error_update_required">Actualiza Happy para usar este código.</string>
+    <string name="pairing_error_expired">Este código ha caducado. Genera uno nuevo en Happy en tu ordenador.</string>
+    <string name="pairing_error_used">Este código ya se ha usado. Genera uno nuevo en Happy en tu ordenador.</string>
+    <string name="pairing_error_rejected">La conexión se rechazó. Genera un código nuevo y vuelve a comparar los emojis.</string>
+    <string name="pairing_error_invalid_proof">No se pudo verificar el agente. Genera un código nuevo.</string>
+    <string name="pairing_error_invalid_response">El agente devolvió una respuesta no válida.</string>
+    <string name="pairing_error_unavailable">No se pudo contactar con el agente. Comprueba su conexión e inténtalo de nuevo.</string>
+    <string name="pairing_error_disabled">La vinculación de teléfonos está desactivada en este agente.</string>
+    <string name="pairing_error_revoked">Este dispositivo ya no está autorizado. Vuelve a conectar el agente.</string>
+</resources>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">このメッセージは表示できません</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="other">%2$s: リアクション%1$d件</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="other">ほか%d人</item>
+    </plurals>
+    <string name="conversation_pinned">ピン留め</string>
+    <string name="conversation_pinned_of">ピン留め · %2$d件中%1$d件目</string>
+    <string name="conversation_pins_title">ピン留めしたメッセージ</string>
+    <string name="conversation_pins_too_many">ここでピン留めできるのは50件までです</string>
+    <string name="conversation_typing_one">%1$sが入力中…</string>
+    <string name="conversation_typing_two">%1$sと%2$sが入力中…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="other">%d人が入力中…</item>
+    </plurals>
+    <string name="receipts_read">既読</string>
+    <string name="receipts_info">情報</string>
+    <string name="receipts_read_by_agent">エージェントが既読</string>
+    <string name="receipts_read_by_agent_at">エージェントが既読 · %1$s</string>
+    <string name="receipts_read_by">%1$sが既読</string>
+    <string name="receipts_read_by_at">%1$sが既読 · %2$s</string>
+    <string name="receipts_none">まだ読まれていません</string>
+    <string name="receipts_off">この会話では既読通知がオフになっています</string>
+    <string name="receipts_failed">このメッセージを読んだ人を読み込めませんでした</string>
+    <string name="receipts_conversation">既読通知</string>
+    <string name="receipts_conversation_footer">各メッセージを誰が読んだかを表示します。オフにすると、この会話の全員に既読通知が表示されなくなります。</string>
+    <string name="receipts_send">既読通知を送信</string>
+    <string name="receipts_send_footer">オフにすると、あなたがメッセージを読んだことが他の人に表示されません。</string>
+    <plurals name="receipts_more">
+        <item quantity="other">ほか%d人</item>
+    </plurals>
+    <string name="server_settings_title">サーバー</string>
+    <string name="server_settings_failed">サーバーの設定を読み込めませんでした。</string>
+    <string name="server_settings_save_failed">変更を保存できませんでした。もう一度お試しください。</string>
+    <string name="server_receipts_footer">エージェントや他の人がメッセージを読んだことを表示します。オフにすると、すべてのメッセージにチェックが1つだけ表示されます。</string>
+    <string name="server_read_times">既読時刻の保存期間</string>
+    <string name="server_read_times_footer">メッセージが読まれた時刻を保存する期間です。古い既読も引き続きカウントされ、時刻だけが消えます。</string>
+    <string name="server_read_times_none">保存しない</string>
+    <string name="server_read_times_year">1年</string>
+    <string name="server_small_group">既読時刻を表示する会話の人数上限</string>
+    <string name="server_small_group_footer">これより大きい会話では、誰が読んだかは表示されますが、いつ読んだかは表示されません。</string>
+    <string name="server_default">%1$s（デフォルト）</string>
+    <plurals name="server_days">
+        <item quantity="other">%d日</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="other">%s人</item>
+    </plurals>
+</resources>

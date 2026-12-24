@@ -1,0 +1,33 @@
+#if canImport(UIKit)
+import HappyCore
+import UIKit
+
+/// Where Settings' System Monitor opens: the computer's own, where its
+/// health says `hostSystemMonitor`; else the first `system_monitor`
+/// Surface of its catalog, from an older computer; else a note that there
+/// is none to read yet. None is ever made for it.
+@MainActor
+enum MonitorScreens {
+    static func open(session: Session, from controller: UIViewController) {
+        Task { [weak controller] in
+            let screen = await make(session: session)
+            controller?.navigationController?.pushViewController(screen, animated: true)
+        }
+    }
+
+    static func make(session: Session) async -> UIViewController {
+        let health = try? await session.client.health()
+        if health?.capabilities?.hostSystemMonitor == true {
+            return MonitorViewController(session: session, source: .host)
+        }
+        do {
+            if let surface = try await session.client.surfaces()?.first(where: { $0.type == "system_monitor" }) {
+                return MonitorViewController(session: session, source: .surface(surface.id), name: surface.name)
+            }
+        } catch {
+            return SurfaceElsewhereViewController(title: Strings.Monitor.title, message: Strings.Monitor.unreadable, identifier: "system-monitor-unreadable")
+        }
+        return SurfaceElsewhereViewController(title: Strings.Monitor.title, message: Strings.Monitor.none, identifier: "system-monitor-none")
+    }
+}
+#endif

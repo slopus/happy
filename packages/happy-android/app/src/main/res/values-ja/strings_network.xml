@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/strings_network.xml in ja. -->
+<resources>
+    <string name="network_offline">オフラインです。オンラインに戻ると Happy が再接続します。</string>
+    <string name="network_captive_portal">この Wi-Fi では、Happy が接続する前にサインインが必要です。</string>
+    <string name="network_no_internet">このネットワークはインターネットに接続されていません。別の Wi-Fi かモバイルデータをお試しください。</string>
+    <string name="network_blocked_cloud">お使いのネットワークが Happy Cloud をブロックしています。モバイルデータや別の Wi-Fi を試すか、VPN をオフにしてください。</string>
+    <string name="network_blocked">お使いのネットワークが Happy をブロックしています。モバイルデータや別の Wi-Fi を試すか、VPN をオフにしてください。</string>
+    <string name="network_unknown">Happy が接続できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="network_sign_in">Wi-Fi にサインイン</string>
+</resources>

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_artifacts.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="artifact_untitled">Artefacte sense títol</string>
+    <string name="artifact_deleted">Aquest artefacte s\'ha eliminat.</string>
+    <string name="artifact_unavailable">No s\'ha pogut carregar aquest artefacte. Comprova que l\'ordinador estigui engegat.</string>
+    <string name="artifact_file_unavailable">No s\'ha pogut obrir aquest fitxer.</string>
+    <string name="artifact_picture">Imatge</string>
+    <string name="artifact_video">Vídeo</string>
+    <plurals name="artifact_count_images">
+        <item quantity="one">%1$d imatge</item>
+        <item quantity="many">%1$d d\'imatges</item>
+        <item quantity="other">%1$d imatges</item>
+    </plurals>
+    <plurals name="artifact_count_videos">
+        <item quantity="one">%1$d vídeo</item>
+        <item quantity="many">%1$d de vídeos</item>
+        <item quantity="other">%1$d vídeos</item>
+    </plurals>
+    <string name="artifact_share">Comparteix</string>
+    <string name="artifact_play">Reprodueix</string>
+    <string name="artifact_pause">Pausa</string>
+    <string name="artifact_open_with">Obre en una altra app</string>
+    <string name="artifact_open_with_body">Android no pot mostrar aquest fitxer aquí. S\'obre en una app d\'aquest telèfon que el pugui llegir.</string>
+    <string name="browser_via">a través de %1$s</string>
+    <string name="browser_default_computer">connexió d\'agent</string>
+    <string name="browser_unsupported">El WebView d\'aquest telèfon no pot enviar pàgines a través de l\'ordinador. Actualitza Android System WebView i toca Torna a carregar.</string>
+    <string name="browser_forward">Endavant</string>
+    <string name="browser_close">Tanca</string>
+    <string name="browser_share_link">Comparteix l\'enllaç</string>
+    <string name="browser_open_outside">Obre al navegador (sense proxy)</string>
+    <string name="link_menu_open_in_app">Obre al navegador de Happy</string>
+    <string name="link_menu_open_in_app_direct">A l\'app, a la xarxa d\'aquest telèfon</string>
+    <string name="link_menu_open_external">Obre en un navegador extern</string>
+    <string name="link_menu_open_external_proxied">Fora de la xarxa de l\'agent</string>
+    <string name="link_menu_copy">Copia l\'enllaç</string>
+    <string name="link_menu_share">Comparteix</string>
+
+    <string name="artifact_list_search">Cerca artefactes</string>
+    <string name="artifact_list_empty">Encara no hi ha artefactes. Demana a un agent que en creï un.</string>
+    <string name="artifact_list_no_matches">Cap artefacte no coincideix.</string>
+    <string name="artifact_list_unsupported">Aquest Happy Agent no desa artefactes.</string>
+    <string name="artifact_list_unavailable">No s\'han pogut carregar els artefactes. Comprova que l\'ordinador estigui engegat.</string>
+    <string name="artifact_list_open">Obre</string>
+    <string name="artifact_list_copy_title">Copia el títol</string>
+    <string name="artifact_list_previous_7_days">7 dies anteriors</string>
+    <string name="artifact_list_previous_30_days">30 dies anteriors</string>
+    <string name="artifact_kind_live">Pàgina en directe</string>
+    <string name="artifact_kind_html">Pàgina web</string>
+    <string name="artifact_kind_image">Imatge</string>
+    <string name="artifact_kind_image_series">Imatges</string>
+    <string name="artifact_kind_video">Vídeo</string>
+    <string name="artifact_kind_document">Fitxer</string>
+    <string name="artifact_kind_unknown">Artefacte</string>
+    <string name="artifact_kind_model">Model 3D</string>
+    <string name="artifact_kind_app">Aplicació</string>
+
+    <string name="artifact_card_kind_image_series">Sèrie d\'imatges</string>
+    <string name="artifact_card_kind_document">Document</string>
+    <string name="artifact_card_version">%1$s · Versió %2$d</string>
+
+    <string name="reference_artifact">artefacte</string>
+    <string name="reference_untitled_agent">Agent sense títol</string>
+    <string name="reference_untitled_workspace">Espai de treball sense títol</string>
+    <string name="reference_unavailable_artifact">un artefacte no disponible</string>
+    <string name="reference_unavailable_agent">un agent no disponible</string>
+    <string name="reference_unavailable_workspace">un espai de treball no disponible</string>
+    <string name="reference_unavailable_project">un projecte no disponible</string>
+    <string name="reference_unavailable_service">un servei no disponible</string>
+    <string name="reference_unavailable_user">una persona no disponible</string>
+    <string name="reference_unavailable_surface">un espai no disponible</string>
+    <string name="reference_unavailable_channel">un canal no disponible</string>
+    <string name="reference_unavailable">una referència no disponible</string>
+    <string name="reference_no_access_agent">un agent al qual no tens accés</string>
+    <string name="reference_no_access_agent_note">No tens accés a aquesta conversa.</string>
+
+    <string name="artifact_history">Historial</string>
+    <string name="artifact_history_version">Versió %1$s</string>
+    <string name="artifact_history_latest">Més recent</string>
+    <string name="artifact_history_showing">Es mostra la versió %1$s</string>
+    <string name="artifact_history_show_latest">Mostra la més recent</string>
+    <string name="artifact_history_failed">No s’han pogut carregar les versions.</string>
+
+    <string name="artifact_diff_since">Canvis des de la versió %1$s</string>
+
+    <string name="artifact_delete_title">Vols suprimir «%1$s»?</string>
+    <string name="artifact_delete_message">Se suprimeix per a tothom en aquest ordinador. Els xats que el mostraven diran que s’ha suprimit.</string>
+    <string name="artifact_delete_failed">No s’ha pogut suprimir aquest artefacte.</string>
+
+    <string name="feed_activity">Activitat</string>
+    <string name="feed_following">Seguint</string>
+    <string name="feed_all">Tot</string>
+    <string name="feed_highlights">Destacats</string>
+    <string name="feed_highlights_empty_title">Encara no hi ha destacats</string>
+    <string name="feed_highlights_empty">Els destacats són artefactes amb una imatge o un resum, de les tasques on participes. Canvia a Tot per veure-ho tot del teu equip.</string>
+    <string name="feed_show_more">Mostra\'n més</string>
+    <string name="feed_mark_all_read">Marca-ho tot com a llegit</string>
+    <string name="feed_empty">Encara no ha passat res. Aquí apareixen les noves tasques, bots, documents, llistes de tasques i artefactes, amb cada canvi que tinguin.</string>
+    <string name="feed_loading">S’està carregant l’activitat…</string>
+    <string name="feed_unavailable">No s’ha pogut carregar l’activitat. Comprova que l’ordinador estigui encès.</string>
+    <string name="feed_unsupported">Aquest Happy Agent encara no registra l’activitat. Actualitza’l per veure-la aquí.</string>
+    <string name="feed_everywhere">Arreu</string>
+    <string name="feed_places">Llocs</string>
+    <string name="feed_no_clusters">Encara no hi ha res per seguir. Les tasques, bots, documents i llistes de tasques apareixen aquí quan hi passa alguna cosa.</string>
+    <string name="feed_loading_clusters">S’està carregant…</string>
+    <string name="feed_clusters_unavailable">No s’han pogut carregar. Comprova que l’ordinador estigui encès.</string>
+    <string name="feed_unread_mark">No llegit</string>
+    <string name="feed_everything">Tot</string>
+    <string name="feed_team">Servidor</string>
+    <string name="feed_follow">Segueix %1$s</string>
+    <string name="feed_mute">Silencia %1$s</string>
+    <string name="feed_muted">Silenciat</string>
+    <string name="feed_follow_failed">No s’ha pogut canviar el que segueixes. %1$s</string>
+    <string name="feed_created_with">Creat · %1$s</string>
+    <string name="feed_created">Creat</string>
+    <string name="feed_changed">Canviat</string>
+    <string name="feed_peek_empty">Aquí no ha passat res en els darrers 30 dies.</string>
+    <string name="feed_you">Tu</string>
+    <string name="feed_two">%1$s i %2$s</string>
+    <plurals name="feed_others">
+        <item quantity="one">%1$s i %2$d més</item>
+        <item quantity="many">%1$s i %2$d més</item>
+        <item quantity="other">%1$s i %2$d més</item>
+    </plurals>
+    <plurals name="feed_unread">
+        <item quantity="one">%1$d sense llegir</item>
+        <item quantity="many">%1$d sense llegir</item>
+        <item quantity="other">%1$d sense llegir</item>
+    </plurals>
+    <plurals name="feed_new_todos">
+        <item quantity="one">%1$d tasca nova</item>
+        <item quantity="many">%1$d tasques noves</item>
+        <item quantity="other">%1$d tasques noves</item>
+    </plurals>
+    <plurals name="feed_edits">
+        <item quantity="one">%1$d edició</item>
+        <item quantity="many">%1$d edicions</item>
+        <item quantity="other">%1$d edicions</item>
+    </plurals>
+    <plurals name="feed_versions">
+        <item quantity="one">%1$d versió nova</item>
+        <item quantity="many">%1$d versions noves</item>
+        <item quantity="other">%1$d versions noves</item>
+    </plurals>
+    <plurals name="feed_updates">
+        <item quantity="one">%1$d actualització</item>
+        <item quantity="many">%1$d actualitzacions</item>
+        <item quantity="other">%1$d actualitzacions</item>
+    </plurals>
+
+    <string name="artifact_new">Nou</string>
+    <string name="artifact_new_document">Document nou</string>
+    <string name="artifact_new_todo">Llista de tasques nova</string>
+    <string name="artifact_new_calendar">Calendari nou</string>
+    <string name="artifact_name">Nom</string>
+    <string name="artifact_create_failed">No s’ha pogut crear.</string>
+    <string name="artifact_rename_failed">No s’ha pogut canviar el nom.</string>
+    <string name="artifact_picture_failed">No s’ha pogut canviar la imatge.</string>
+    <string name="feed_team_view">Equip</string>
+    <string name="feed_team_empty_title">Encara res de l’equip</string>
+    <string name="feed_team_empty">Aquí apareixen les tasques que altres persones comencen en aquest servidor.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Zuletzt</string>
+    <string name="pins_pin">Anheften</string>
+    <string name="pins_unpin">Lösen</string>
+    <string name="pins_draft">Entwurf</string>
+    <string name="pins_discard_draft">Entwurf verwerfen</string>
+</resources>

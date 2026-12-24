@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_surfaces.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="surface_leave">Quitter</string>
+    <string name="surface_leave_title">Quitter « %1$s » ?</string>
+    <string name="surface_leave_message">Il disparaîtra de votre liste sur tous vos appareils. Les autres membres le conservent.</string>
+    <string name="surface_leave_failed">Impossible de quitter « %1$s »</string>
+    <string name="surface_leave_no_answer">L’agent n’a pas répondu. Réessayez dans un instant.</string>
+    <string name="conversation_jump_to_latest">Aller au plus récent</string>
+    <string name="conversation_jump_working">au travail</string>
+    <string name="surface_join_failed">Impossible de rejoindre « %1$s »</string>
+    <string name="surface_missing">Ce contenu n’est pas ici. Il appartient peut-être à un Happy Agent que celui-ci ne peut pas joindre.</string>
+    <string name="document_untitled">Sans titre</string>
+    <string name="document_saved">Enregistré</string>
+    <string name="document_saving">Enregistrement…</string>
+    <string name="document_waiting">En attente de synchronisation</string>
+    <string name="document_unavailable">Impossible d’ouvrir ce document.</string>
+    <string name="document_markdown_only">La modification de ce document nécessite un Happy Agent plus récent.</string>
+    <string name="document_gone">Ce document n’existe plus.</string>
+    <string name="document_refused">L’agent a refusé une modification : ce document a été rechargé.</string>
+    <string name="document_text_style">Style du texte</string>
+    <string name="document_text">Texte</string>
+    <string name="document_heading">Titre %1$d</string>
+    <string name="document_bold">Gras</string>
+    <string name="document_italic">Italique</string>
+    <string name="document_strike">Barré</string>
+    <string name="document_code">Code</string>
+    <string name="document_link">Lien</string>
+    <string name="document_bullets">Liste à puces</string>
+    <string name="document_numbers">Liste numérotée</string>
+    <string name="document_checklist">Liste de contrôle</string>
+    <string name="document_quote">Citation</string>
+    <string name="document_code_block">Bloc de code</string>
+    <string name="document_indent">Augmenter le retrait</string>
+    <string name="document_outdent">Réduire le retrait</string>
+    <string name="document_divider">Séparateur</string>
+    <string name="document_hide_keyboard">Masquer le clavier</string>
+    <string name="document_task_done">Terminé</string>
+    <string name="document_task_not_done">Non terminé</string>
+    <string name="document_picture">Image</string>
+    <string name="document_table">Tableau</string>
+    <string name="document_unsupported">Un élément que Happy ne peut pas afficher ici</string>
+    <string name="document_someone">Quelqu’un</string>
+    <string name="document_history">Historique</string>
+    <string name="document_history_empty">Aucune modification pour l’instant</string>
+    <string name="document_agent">Un agent</string>
+    <string name="document_conversion">Créé à partir de Markdown</string>
+    <string name="document_current">Version actuelle</string>
+    <string name="document_version">Version %1$d</string>
+    <string name="document_here_one">%1$s est là</string>
+    <string name="document_here_many">%1$s sont là</string>
+    <string name="surface_members_none">Personne n’a rejoint</string>
+    <string name="surface_members_two">%1$s et %2$s</string>
+    <plurals name="surface_members_more">
+        <item quantity="one">%1$s, %2$s et %3$d autre</item>
+        <item quantity="many">%1$s, %2$s et %3$d autres</item>
+        <item quantity="other">%1$s, %2$s et %3$d autres</item>
+    </plurals>
+    <string name="surface_created_by">Créé par %1$s</string>
+    <string name="surface_added_by">Ajouté par %1$s</string>
+    <string name="surface_open_artifact">Ouvrir l’artefact</string>
+    <string name="surface_open_chat">Ouvrir la discussion</string>
+    <string name="surface_unavailable">%1$s n’est pas disponible.</string>
+    <string name="surface_gone_deleted">Il a été supprimé, ou vous ne pouvez pas le voir. Il reste ici au cas où il reviendrait.</string>
+    <string name="surface_gone_archived">Il a été archivé, ou vous ne pouvez pas le voir. Il reste ici au cas où il reviendrait.</string>
+    <string name="surface_chat">Discussion</string>
+    <string name="surface_chat_failed">Impossible d’ouvrir la discussion</string>
+    <string name="surface_not_available_title">Indisponible</string>
+    <string name="surface_not_available">Ce contenu n’est pas disponible dans Happy pour le moment.</string>
+</resources>

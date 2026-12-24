@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_model_viewer.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="model_viewer_surface">Surface</string>
+    <string name="model_viewer_lighting">Éclairage</string>
+    <string name="model_viewer_background">Arrière-plan</string>
+    <string name="model_surface_original">Original</string>
+    <string name="model_surface_clay">Argile</string>
+    <string name="model_surface_wireframe">Fil de fer</string>
+    <string name="model_surface_normals">Normales</string>
+    <string name="model_lighting_studio">Studio</string>
+    <string name="model_lighting_soft">Doux</string>
+    <string name="model_lighting_dramatic">Dramatique</string>
+    <string name="model_lighting_rim">Contre-jour</string>
+    <string name="model_lighting_headlight">Frontal</string>
+    <string name="model_backdrop_none">Aucun</string>
+    <string name="model_backdrop_studio">Studio</string>
+    <string name="model_backdrop_sky">Ciel</string>
+    <string name="model_backdrop_sunset">Coucher de soleil</string>
+    <string name="model_backdrop_dusk">Crépuscule</string>
+    <string name="model_backdrop_paper">Papier</string>
+    <string name="model_viewer_turn">Faire pivoter le modèle</string>
+    <string name="model_viewer_lights">Faire tourner les lumières</string>
+    <string name="model_viewer_reset">Réinitialiser la vue</string>
+    <string name="model_viewer_opening">Ouverture de %1$s…</string>
+    <string name="model_viewer_failed">Impossible d’ouvrir %1$s</string>
+    <string name="model_viewer_unreadable">Impossible de lire ce modèle.</string>
+    <string name="model_viewer_label">Modèle 3D %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s triangle</item>
+        <item quantity="many">%1$s triangles</item>
+        <item quantity="other">%1$s triangles</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s point</item>
+        <item quantity="many">%1$s points</item>
+        <item quantity="other">%1$s points</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s segment</item>
+        <item quantity="many">%1$s segments</item>
+        <item quantity="other">%1$s segments</item>
+    </plurals>
+</resources>

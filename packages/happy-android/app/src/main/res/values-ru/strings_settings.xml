@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_settings.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="settings_search_placeholder">Поиск в настройках</string>
+    <string name="settings_nothing_found">Ничего не найдено</string>
+    <string name="settings_add_agent">Добавить агента</string>
+    <string name="settings_edit_agent">Изменить агента</string>
+    <string name="settings_change_avatar">Сменить аватар</string>
+    <string name="settings_edit_name">Изменить имя</string>
+    <string name="settings_hide_projects">Скрыть проекты</string>
+    <string name="settings_hide_projects_footer">Главный экран не показывает ваши проекты — здесь и в Happy Desktop.</string>
+    <string name="settings_backup_restore">Резервная копия и восстановление</string>
+    <string name="settings_show_secret_key">Показать секретный ключ</string>
+    <string name="settings_hide_secret_key">Скрыть секретный ключ</string>
+    <string name="settings_copy_secret_key">Скопировать секретный ключ</string>
+    <string name="settings_link_device_footer">Отсканируйте код, который другой телефон показывает в разделе «Восстановить», чтобы войти на нём в этот аккаунт.</string>
+    <string name="settings_copy_id_footer">Нажмите на ID, чтобы скопировать его.</string>
+    <string name="settings_change_photo">Сменить фото</string>
+    <string name="settings_remove_photo">Удалить фото</string>
+    <string name="settings_could_not_save_profile">Не удалось сохранить профиль</string>
+    <string name="settings_could_not_change_photo">Не удалось сменить фото</string>
+    <string name="settings_could_not_remove_photo">Не удалось удалить фото</string>
+    <string name="settings_agents_title">Агенты</string>
+    <string name="settings_agents_default">По умолчанию (%1$s)</string>
+    <string name="settings_agents_use_code_default">Значение из кода</string>
+    <string name="settings_agents_custom_model">Своя модель…</string>
+    <string name="settings_agents_enter_model_id">Введите точный ID модели</string>
+    <string name="settings_agents_no_machines">Нет подключённых машин</string>
+    <string name="settings_agents_no_machines_subtitle">Запустите Happy на компьютере, чтобы подключить его</string>
+    <string name="settings_agents_defaults">По умолчанию</string>
+    <string name="settings_agents_clear_overrides">Сбросить переопределения</string>
+    <string name="settings_agents_clear_overrides_subtitle">Вернуть всем агентам значения из кода</string>
+    <string name="settings_agents_permission">Разрешения</string>
+    <string name="settings_agents_model">Модель</string>
+    <string name="settings_agents_effort">Усилие</string>
+    <string name="settings_agents_custom_codex_title">Своя модель Codex</string>
+    <string name="settings_agents_custom_codex_message">Введите точный ID модели. Доступность зависит от вашего аккаунта Codex или настроек API.</string>
+    <string name="settings_commit">Коммит</string>
+    <string name="settings_commit_at">Коммит %1$s</string>
+    <string name="settings_manage_subscriptions">Управление подписками</string>
+    <string name="agent_settings_new_sessions_start">Новые сессии начинаются с</string>
+    <string name="agent_settings_new_sessions_last">Последней сессии</string>
+    <string name="agent_settings_new_sessions_default">Модели по умолчанию</string>
+    <string name="agent_settings_new_sessions_last_description">Модель и уровень усилий последней сессии, которую вы запустили.</string>
+    <string name="agent_settings_new_sessions_default_description">Модель и уровень усилий, выбранные ниже.</string>
+    <string name="agent_settings_default_model_last_description">Следует за последней запущенной сессией, на аккаунте, выбранном последним.</string>
+    <string name="agent_settings_default_model_default_description">Работает на аккаунте, выбранном последним в чате.</string>
+    <string name="agent_settings_default_effort">Усилия по умолчанию</string>
+    <string name="agent_settings_default_access">Доступ по умолчанию</string>
+    <string name="agent_settings_default_access_description">Что новая сессия может делать без вопросов. Сохраняется в вашем аккаунте и действует на всех ваших устройствах.</string>
+    <string name="agent_settings_new_sessions_unreadable">Не удалось загрузить модели. Проверьте подключение и откройте эту страницу снова.</string>
+    <string name="settings_analytics_not_saved">Аналитика пока выключена, но настройку не удалось сохранить. Она снова включится при следующем запуске Happy.</string>
+    <string name="settings_analytics_not_turned_on">Не удалось включить аналитику. Повторите попытку позже.</string>
+    <string name="settings_developer_mode_footer">Режим разработчика включён. Нажмите «Версия» десять раз, чтобы выключить его.</string>
+    <string name="settings_privacy_analytics_what">Happy отправляет продуктовую аналитику в PostHog, чтобы видеть, какими функциями пользуются, на каком шаге настройки люди уходят и где приложение ломается: действия вроде шагов настройки, входов, отправленных сообщений (без их содержимого), созданных задач и открытых экранов, а также тип приложения, ОС и устройства.</string>
+    <string name="settings_privacy_analytics_ids">У каждой установки есть случайный идентификатор, а события несут идентификаторы аккаунта, которым вы пользуетесь. Happy Cloud: хеш идентификатора вашего сервера и вашего идентификатора пользователя, который Happy может сопоставить с вашим аккаунтом Happy Cloud и который связывает вашу активность в нём на компьютере и телефоне; отдельный хеш идентификатора сервера, чтобы группировать события и считать людей по серверам; и ваша роль там (владелец или участник). Аккаунт ретранслятора Happy: идентификатор, выведенный из его секретного ключа, который Happy не может сопоставить с вашим аккаунтом. Ваш собственный компьютер: хеш идентификатора его агента и отдельный хеш, чтобы группировать события по компьютерам. Самостоятельно размещённый сервер команды: никаких идентификаторов аккаунта или сервера. Пока вы не сохраните профиль на сервере Happy Cloud, события используют идентификатор установки вместо хеша аккаунта, а хеш сервера всё равно отправляется; события Happy Cloud, ещё не относящиеся ни к одному серверу, например вход, несут идентификатор установки и не несут хеша сервера; на компьютере, где Happy Agent слишком старый, чтобы сообщить идентификатор, события используют идентификатор установки и не несут хеша. Поскольку идентификатор установки не меняется, PostHog видит, какие аккаунты используются на одном устройстве.</string>
+    <string name="settings_privacy_analytics_never">Никогда не отправляется: содержимое сообщений, промпты, код, имена и пути файлов, имена, адреса почты, названия проектов, ботов и аккаунтов. Ваш IP-адрес не используется для определения местоположения (PostHog получает IP каждого запроса). Если выключить аналитику, отправка сразу прекратится, а идентификатор установки будет удалён. Happy Agent, программа, которая запускает агентов на вашем компьютере, аналитику не отправляет.</string>
+    <string name="settings_privacy_analytics_device">Этот переключатель — этого телефона: если он выключен, с этого телефона ничего не отправляется, что бы ни было в настройках его аккаунтов.</string>
+    <string name="settings_account_analytics_scope">Этот переключатель — этого аккаунта Happy, на всех устройствах, где выполнен вход в него: если он выключен, ни одно из них не отправляет аналитику. У каждого телефона есть и свой переключатель в Настройки › Конфиденциальность.</string>
+    <string name="cloud_settings_move_server">Перенести в команду</string>
+    <string name="cloud_settings_move_mine">Сделать личным</string>
+    <string name="cloud_settings_move_server_about">Его можно будет выдать агентам сервера, а изменять — тем, кто управляет секретами сервера. Значения останутся прежними.</string>
+    <string name="cloud_settings_move_mine_about">Он станет вашим: выдать его можно будет только вашим агентам. Значения останутся прежними.</string>
+    <string name="cloud_settings_move_failed">Не удалось перенести секрет</string>
+    <string name="settings_language_system">Системный</string>
+    <string name="settings_language_system_named">Системный (%1$s)</string>
+    <string name="settings_language_device_footer">Действует только на этом устройстве. В Android 13 и новее тот же выбор есть на странице «О приложении» Happy в настройках системы.</string>
+</resources>

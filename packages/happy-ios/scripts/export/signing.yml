@@ -1,0 +1,20 @@
+include:
+  - path: project.yml
+# The wrapper must never inherit Call.xcconfig's Expo fallback or local overrides.
+configFiles:
+  Preview: scripts/export/Production.xcconfig
+  Release: scripts/export/Production.xcconfig
+targets:
+  Happy:
+    settings:
+      configs:
+        Preview:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          DEVELOPMENT_TEAM: 466DQWDR8C
+          PROVISIONING_PROFILE_SPECIFIER: $(HAPPY_DISTRIBUTION_PROFILE)
+        Release:
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Distribution
+          DEVELOPMENT_TEAM: 466DQWDR8C
+          PROVISIONING_PROFILE_SPECIFIER: $(HAPPY_DISTRIBUTION_PROFILE)

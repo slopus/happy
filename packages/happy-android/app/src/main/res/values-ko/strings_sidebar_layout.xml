@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">아이콘으로 고정</string>
+    <string name="sidebar_layout_remove">사이드바에서 제거</string>
+    <string name="sidebar_layout_rename_space">스페이스 이름 변경</string>
+    <string name="sidebar_layout_space_name">스페이스 이름</string>
+    <string name="sidebar_layout_add_list">고정 목록 추가</string>
+    <string name="sidebar_layout_add_icons">고정 아이콘 추가</string>
+    <string name="sidebar_layout_delete_space">스페이스 삭제</string>
+    <string name="sidebar_layout_new_space">새 스페이스</string>
+    <string name="sidebar_layout_space_default">스페이스 %1$d</string>
+    <string name="sidebar_layout_remove_list">고정 목록 제거</string>
+    <string name="sidebar_layout_remove_icons">고정 아이콘 제거</string>
+    <string name="sidebar_layout_empty_list">행을 길게 눌러 여기로 끌어와 고정하세요</string>
+    <string name="sidebar_layout_empty_icons">여기로 끌어와 아이콘으로 고정하세요</string>
+    <string name="sidebar_layout_failed">사이드바를 변경할 수 없습니다</string>
+    <string name="sidebar_layout_removed">사이드바에서 제거됨</string>
+    <string name="sidebar_layout_undo">실행 취소</string>
+    <string name="sidebar_layout_new">새로 만들기</string>
+    <string name="sidebar_layout_space_options">%1$s 옵션</string>
+    <string name="sidebar_layout_spaces">스페이스</string>
+    <string name="sidebar_layout_pin_avatar">큰 아바타로 고정</string>
+    <string name="sidebar_layout_add_avatars">큰 봇 아바타 추가</string>
+    <string name="sidebar_layout_remove_avatars">큰 봇 아바타 삭제</string>
+    <string name="sidebar_layout_empty_avatars">봇을 여기로 끌어 큰 아바타로 고정하세요</string>
+    <string name="sidebar_layout_separate_tabs">탭 분리</string>
+</resources>

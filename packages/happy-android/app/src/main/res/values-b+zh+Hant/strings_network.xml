@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/strings_network.xml in b+zh+Hant. -->
+<resources>
+    <string name="network_offline">你已離線。恢復連線後，Happy 會重新連線。</string>
+    <string name="network_captive_portal">此 Wi-Fi 需要先登入，Happy 才能連線。</string>
+    <string name="network_no_internet">此網路未連上網際網路。請嘗試其他 Wi-Fi 或行動數據。</string>
+    <string name="network_blocked_cloud">你的網路正在封鎖 Happy Cloud。請嘗試行動數據或其他 Wi-Fi，或關閉 VPN。</string>
+    <string name="network_blocked">你的網路正在封鎖 Happy。請嘗試行動數據或其他 Wi-Fi，或關閉 VPN。</string>
+    <string name="network_unknown">Happy 無法連線。請檢查網路連線後再試一次。</string>
+    <string name="network_sign_in">登入 Wi-Fi</string>
+</resources>

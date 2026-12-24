@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Пространства</string>
+    <string name="spaces_space">Пространство</string>
+    <string name="spaces_left">Вы вышли</string>
+    <string name="spaces_joined">Мои пространства</string>
+    <string name="spaces_draft_version">Черновик v%1$d</string>
+    <string name="spaces_live_version">Опубликовано v%1$d</string>
+    <string name="spaces_search">Поиск пространств</string>
+    <string name="spaces_no_matches">Подходящих пространств нет.</string>
+    <string name="spaces_joined_empty">Здесь появятся пространства, в которые вы вступите.</string>
+    <string name="spaces_discover_empty">Других доступных пространств нет.</string>
+    <string name="spaces_unavailable">Пространства недоступны. Проверьте подключение и права доступа.</string>
+    <string name="spaces_conflict">Пространство изменилось. Проверьте последнюю версию и повторите попытку.</string>
+    <string name="spaces_open_live">Открыть опубликованную версию</string>
+    <string name="spaces_open_draft">Просмотреть черновик</string>
+    <string name="spaces_fork">Создать личную копию черновика</string>
+    <string name="spaces_sharing">Управление доступом</string>
+    <string name="spaces_publish">Опубликовать черновик</string>
+    <string name="spaces_confirm_publish">Все, у кого есть доступ к «%1$s», увидят эту версию.</string>
+    <string name="spaces_confirm_discard">Удалить черновик «%1$s»? Это действие нельзя отменить.</string>
+    <string name="spaces_everyone">Все на этом сервере</string>
+    <string name="spaces_only_owner">Доступ есть только у владельца.</string>
+    <string name="spaces_memory">Доступ к памяти</string>
+    <string name="spaces_memory_preview">Память в предпросмотре</string>
+    <string name="spaces_memory_missing">На этом сервере не установлена память.</string>
+    <string name="spaces_memory_granted">«%1$s» может читать и изменять память команды от вашего имени. После отзыва права на запись останется только чтение.</string>
+    <string name="spaces_memory_read_only">«%1$s» может только читать память команды.</string>
+    <string name="spaces_memory_request">«%1$s» может читать память команды. Разрешить этой и будущим версиям вносить изменения от вашего имени?</string>
+    <string name="spaces_memory_warning">Изменения в предпросмотре затрагивают настоящую память команды.</string>
+    <string name="spaces_memory_revoke">Отозвать запись</string>
+    <string name="spaces_memory_allow">Разрешить запись</string>
+    <string name="spaces_remove_shortcut">Убрать «%1$s» с боковой панели</string>
+    <string name="spaces_preview_ended">Предпросмотр завершён. Доступные версии можно посмотреть в разделе «Артефакты».</string>
+    <string name="spaces_retrying">Не удалось загрузить пространство. Повторная попытка…</string>
+</resources>

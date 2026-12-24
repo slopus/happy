@@ -225,7 +225,7 @@ describe.skipIf(!(await isCodexAppServerAvailable()))(
 
             driver.permissionPolicy = "cancel";
             const result = await driver.send(
-                'create a file called /tmp/codex-cancel-test.txt with the text "hello"',
+                'create a file called ./codex-cancel-test.txt with the text "hello"',
                 { approvalPolicy: "on-request", sandbox: "read-only", cwd: integrationEnv.projectPath }
             );
 
@@ -254,7 +254,7 @@ describe.skipIf(!(await isCodexAppServerAvailable()))(
             driver.clearEvents();
             driver.permissionPolicy = "cancel";
             const r2 = await driver.continue(
-                'Create a file called /tmp/codex-test-context.txt with the text "test". Use a shell command.',
+                'Create a file called ./codex-test-context.txt with the text "test". Use a shell command.',
                 { approvalPolicy: "on-request", sandbox: "read-only" }
             );
             expect(driver.hasEvent("task_complete")).toBe(true);
@@ -279,7 +279,7 @@ describe.skipIf(!(await isCodexAppServerAvailable()))(
             driver.permissionPolicy = "hold";
 
             const turnPromise = driver.send(
-                'Create a file called /tmp/codex-interrupt-test.txt with the text "hello". Use a shell command.',
+                'Create a file called ./codex-interrupt-test.txt with the text "hello". Use a shell command.',
                 { approvalPolicy: "on-request", sandbox: "read-only", cwd: integrationEnv.projectPath }
             );
 
@@ -339,7 +339,7 @@ describe.skipIf(!(await isCodexAppServerAvailable()))(
             driver.permissionPolicy = "hold";
 
             const abortedTurn = driver.continue(
-                'Run this exact shell command: printf "test" > /tmp/codex-interrupt-context.txt',
+                'Run this exact shell command: printf "test" > ./codex-interrupt-context.txt',
                 { approvalPolicy: "on-request", sandbox: "read-only" }
             );
 

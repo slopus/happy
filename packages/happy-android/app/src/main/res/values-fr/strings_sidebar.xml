@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_new_bot">Nouveau bot</string>
+    <string name="sidebar_new_bot_ask">"Aide-moi à créer un nouveau bot. Demande-moi ce dont j’ai besoin avant de le configurer. Je voudrais un bot qui "</string>
+    <string name="sidebar_bot_change_failed">Impossible de modifier le bot. Réessayez.</string>
+    <string name="messaging_join_channel">Rejoindre #%1$s</string>
+    <string name="settings_hide_subtasks">Masquer les sous-tâches</string>
+    <string name="settings_hide_subtasks_footer">Les sous-tâches n’apparaissent pas dans la barre latérale. Ouvrez-les depuis la conversation qui les a lancées, depuis la recherche ou via un lien. S’applique à tous vos appareils.</string>
+    <string name="search_kind_automaton">Automate</string>
+    <string name="search_kind_channel">Canal</string>
+    <string name="inbox_new">Nouveau</string>
+    <string name="inbox_earlier">Plus tôt</string>
+    <string name="inbox_loading">Chargement…</string>
+    <string name="inbox_failed">Impossible de charger votre boîte de réception</string>
+    <string name="inbox_empty">Les mentions, les réactions à vos messages, vos messages épinglés et les dossiers partagés avec vous apparaissent ici.</string>
+    <string name="inbox_mark_all_read">Tout marquer comme lu</string>
+    <string name="inbox_unread">Non lus</string>
+    <string name="inbox_an_agent">Un agent</string>
+    <string name="inbox_mentioned">%1$s vous mentionne</string>
+    <string name="inbox_mentioned_in">%1$s vous mentionne dans %2$s</string>
+    <string name="inbox_reacted">%1$s a réagi avec %2$s à votre message</string>
+    <string name="inbox_reacted_in">%1$s a réagi avec %2$s à votre message dans %3$s</string>
+    <string name="inbox_pinned">%1$s a épinglé votre message</string>
+    <string name="inbox_pinned_in">%1$s a épinglé votre message dans %2$s</string>
+    <string name="inbox_more">Afficher les éléments plus anciens</string>
+</resources>

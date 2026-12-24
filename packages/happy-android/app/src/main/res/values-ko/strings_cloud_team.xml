@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_team.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_teams">팀</string>
+    <string name="cloud_members_you">%1$s(나)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="other">%1$d명</item>
+    </plurals>
+    <string name="cloud_members_reading">멤버를 불러오는 중…</string>
+    <string name="cloud_members_agents">봇과 자동화</string>
+    <string name="cloud_teams_reading">팀을 불러오는 중…</string>
+    <string name="cloud_teams_built_in">기본 제공</string>
+    <string name="cloud_teams_everyone">서버의 모든 사람</string>
+    <string name="cloud_teams_new">새 팀</string>
+    <string name="cloud_teams_name">이름</string>
+    <string name="cloud_teams_create">팀 만들기</string>
+    <string name="cloud_teams_read_only">팀 관리 권한이 있는 팀에 속한 사람만 팀을 변경할 수 있습니다.</string>
+    <string name="cloud_team_more">옵션 더보기</string>
+    <string name="cloud_team_rename_title">팀 이름 변경</string>
+    <string name="cloud_team_delete">팀 삭제</string>
+    <string name="cloud_team_delete_title">%1$s을(를) 삭제할까요?</string>
+    <string name="cloud_team_delete_message">팀원들은 이 팀을 통해 받은 권한을 잃습니다. 이 팀이 등록된 모든 팀, 볼트, 시크릿에서도 제외됩니다.</string>
+    <string name="cloud_team_built_in_note">소유자와 멤버 팀은 서버의 사람 목록을 그대로 따릅니다. 직접 추가하거나 제외할 수 없으며 이름도 바꿀 수 없습니다.</string>
+    <string name="cloud_team_people">사람</string>
+    <string name="cloud_team_directly">직접</string>
+    <string name="cloud_team_through">%1$s 통해</string>
+    <string name="cloud_team_add_people">사람 추가</string>
+    <string name="cloud_team_add_count">%1$d명 추가</string>
+    <string name="cloud_team_everyone_in">서버의 모든 사람이 이미 이 팀에 속해 있습니다.</string>
+    <string name="cloud_team_remove">팀에서 제외</string>
+    <string name="cloud_team_remove_title">%2$s에서 %1$s 님을 제외할까요?</string>
+    <string name="cloud_team_remove_message">이 팀을 통해 받은 권한을 잃게 됩니다. 서버에는 계속 남아 있습니다.</string>
+    <string name="cloud_team_remove_confirm">제외</string>
+    <string name="cloud_team_nobody">아직 이 팀에 아무도 없습니다.</string>
+    <string name="cloud_team_gone">이 팀은 삭제되었습니다.</string>
+    <string name="cloud_team_refused_not_held">자신이 가진 권한만 부여하거나 회수할 수 있는데, 이 작업은 내가 가지지 않은 권한을 부여하거나 회수합니다.</string>
+    <string name="cloud_team_refused_not_owner">소유자 권한을 부여하거나 회수하고 소유자를 초대하는 일은 소유자만 할 수 있습니다.</string>
+    <string name="cloud_team_refused_built_in">소유자와 멤버 팀은 서버의 사람 목록을 그대로 따릅니다. 직접 추가하거나 제외할 수 없고, 다른 팀을 넣을 수 없으며, 삭제할 수도 없습니다.</string>
+    <string name="cloud_team_refused_taken">이 이름의 ID를 쓰는 팀이 이미 있습니다. 다른 이름을 선택하세요.</string>
+    <string name="cloud_team_refused_too_many">이 서버는 만들 수 있는 팀 수의 한도에 도달했습니다.</string>
+    <string name="cloud_team_refused_stale">그사이 이 팀이 변경되었습니다. 최신 내용을 표시했으니 다시 시도하세요.</string>
+    <string name="cloud_team_refused_gone">해당 팀이나 사람이 더 이상 서버에 없습니다.</string>
+    <string name="cloud_invites">초대</string>
+    <string name="cloud_invites_email">이메일</string>
+    <string name="cloud_invites_create_link">링크 만들기</string>
+    <string name="cloud_invites_joins_as">새로 참여하는 사람은 %1$s(으)로 참여합니다.</string>
+    <string name="cloud_invites_link_made">이 링크가 있는 사람은 누구나 참여할 수 있습니다. 링크는 이번 한 번만 표시됩니다.</string>
+    <string name="cloud_invites_copy_link">링크 복사</string>
+    <string name="cloud_invites_share_link">링크 공유</string>
+    <string name="cloud_invites_sent">%1$s에게 보냄</string>
+    <string name="cloud_invites_email_failed">%1$s에게 이메일을 보내지 못했습니다. 초대는 생성되었지만 이메일이 발송되지 않았습니다.</string>
+    <string name="cloud_invites_no_email">이 서버는 아직 이메일을 보낼 수 없습니다. 대신 링크를 만드세요.</string>
+    <string name="cloud_invites_rate_limited">방금 너무 많은 초대가 생성되었습니다. 잠시 후 다시 시도하세요.</string>
+    <string name="cloud_invites_not_pending">이 초대는 이미 수락되었거나 취소되었거나 만료되었습니다.</string>
+    <string name="cloud_invites_pending">대기 중</string>
+    <string name="cloud_invites_past">지난 초대</string>
+    <string name="cloud_invites_none">대기 중인 초대가 없습니다.</string>
+    <string name="cloud_invites_reading">초대를 불러오는 중…</string>
+    <string name="cloud_invites_link">링크</string>
+    <string name="cloud_invites_resend">다시 보내기</string>
+    <string name="cloud_invites_accepted">수락됨</string>
+    <string name="cloud_invites_expired">만료됨</string>
+    <string name="cloud_invites_revoked">취소됨</string>
+    <string name="cloud_invites_used_up">사용 완료</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="other">%1$d일 후 만료</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="other">%1$d시간 후 만료</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="other">대기 중인 초대 %1$d개</item>
+    </plurals>
+    <string name="cloud_invites_email_failed_short">이메일 전송 실패</string>
+    <string name="cloud_invites_link_note">링크가 있는 사람은 누구나 참여할 수 있습니다. 링크는 한 번만 표시되므로 닫기 전에 복사하세요.</string>
+</resources>

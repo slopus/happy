@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">メッセージ</string>
+    <string name="cloud_chat_send">送信</string>
+    <string name="cloud_chat_complete">完了</string>
+    <string name="cloud_chat_typing">入力中…</string>
+    <string name="cloud_chat_read_failed">会話を読み込めませんでした。</string>
+    <string name="cloud_chat_complete_failed">サーバーの設定を完了できませんでした。</string>
+    <string name="cloud_chat_limited">この会話は上限に達しました。</string>
+    <string name="cloud_chat_invalid">その回答は受け付けられませんでした。</string>
+    <string name="cloud_chat_gone">会話はその質問から先に進みました。</string>
+    <string name="cloud_chat_too_long">メッセージが長すぎます。</string>
+    <string name="cloud_chat_reconnecting">再接続中…</string>
+    <!-- setup steps -->
+    <string name="cloud_chat_step_optional">任意</string>
+    <string name="cloud_chat_step_required">必須</string>
+    <string name="cloud_chat_step_done">完了</string>
+    <string name="cloud_chat_step_skipped">スキップ済み</string>
+    <string name="cloud_chat_step_skip">スキップ</string>
+    <string name="cloud_chat_step_later">あとで</string>
+    <string name="cloud_chat_step_approved">このスマートフォンで承認済み</string>
+    <string name="cloud_chat_step_continued">この下に続きます</string>
+    <string name="cloud_chat_step_working">処理中</string>
+    <string name="cloud_chat_step_connecting">接続中</string>
+    <string name="cloud_chat_step_connect_later">あとで設定から接続できます。</string>
+    <string name="cloud_chat_step_computer_title">お使いのコンピューター</string>
+    <string name="cloud_chat_step_computer_busy">スキャン中</string>
+    <string name="cloud_chat_step_computer_waiting">コンピューターを待っています</string>
+    <string name="cloud_chat_step_inference_title">AI アカウント</string>
+    <string name="cloud_chat_step_inference_body">ブラウザで一度サインインすると、エージェントは ChatGPT のプランで動きます。</string>
+    <string name="cloud_chat_step_inference_primary">ChatGPT でサインイン</string>
+    <string name="cloud_chat_step_inference_busy">サインイン中</string>
+    <string name="cloud_chat_step_inference_waiting">ChatGPT を待っています</string>
+    <string name="cloud_chat_step_inference_skipped">あとで設定から接続できます。</string>
+    <string name="cloud_chat_step_github_body">GitHub が開き、エージェントが使うアカウントとリポジトリを選びます。</string>
+    <string name="cloud_chat_step_github_primary">GitHub を接続</string>
+    <string name="cloud_chat_step_github_waiting">GitHub を待っています</string>
+    <string name="cloud_chat_step_gitlab_body">GitLab が開き、サインインしてプロジェクトへのアクセスを承認します。</string>
+    <string name="cloud_chat_step_gitlab_primary">GitLab を接続</string>
+    <string name="cloud_chat_step_gitlab_waiting">GitLab を待っています</string>
+    <string name="cloud_chat_step_plugins_title">ツール</string>
+    <string name="cloud_chat_step_plugins_body">各サービスを開いてサインインします。あとで設定から追加できます。</string>
+    <string name="cloud_chat_step_plugins_primary">ツールを選ぶ</string>
+    <string name="cloud_chat_step_plugins_skipped">あとで設定から追加できます。</string>
+    <string name="cloud_chat_step_teammates_title">チームメンバー</string>
+    <string name="cloud_chat_step_teammates_body">送るための招待リンクを作ります。各自が自分のアカウントで参加します。</string>
+    <string name="cloud_chat_step_teammates_primary">招待リンクを共有</string>
+    <string name="cloud_chat_step_teammates_busy">共有中</string>
+    <string name="cloud_chat_step_teammates_waiting">リンクを作成中</string>
+    <string name="cloud_chat_step_teammates_skipped">あとで設定から招待できます。</string>
+    <string name="cloud_chat_step_other_body">このステップは Happy Desktop または設定で完了します。</string>
+    <string name="cloud_chat_step_other_skipped">設定にあります。</string>
+    <string name="cloud_chat_theme_use">%1$s を使う</string>
+    <string name="cloud_chat_step_offline">接続できませんでした</string>
+    <string name="cloud_chat_step_computer_waiting_named">%1$s を待っています</string>
+    <string name="cloud_chat_step_computer_linking">コンピュータに接続中</string>
+    <string name="cloud_chat_step_computer_linking_named">%1$s に接続中</string>
+    <string name="cloud_chat_step_computer_linked">%1$s をリンクしました</string>
+    <string name="cloud_chat_found_on">%2$s の %1$s</string>
+    <string name="cloud_chat_found_on_yours">このコンピュータの %1$s</string>
+    <string name="cloud_chat_found_key">%1$s API キー</string>
+    <string name="cloud_chat_found_looking">%1$s でサインインを探しています…</string>
+    <string name="cloud_chat_found_looking_yours">コンピュータでサインインを探しています…</string>
+    <string name="cloud_chat_found_none">%1$s にサインインは見つかりませんでした</string>
+    <string name="cloud_chat_found_none_yours">コンピュータにサインインは見つかりませんでした</string>
+    <string name="cloud_chat_found_import">インポート</string>
+    <string name="cloud_chat_found_importing">インポート中</string>
+    <string name="cloud_chat_found_imported">インポート済み</string>
+    <string name="cloud_chat_found_failed">インポートできませんでした。</string>
+    <string name="cloud_chat_step_profile_title">あなたの名前</string>
+    <string name="cloud_chat_step_profile_body">チームメイトとエージェントからの表示名です。</string>
+    <string name="cloud_chat_step_profile_primary">名前を追加</string>
+    <string name="cloud_chat_step_card_primary">カードを追加</string>
+    <string name="cloud_chat_step_credit_primary">クレジットを追加</string>
+    <string name="cloud_chat_step_payment_waiting">Stripe を待っています</string>
+    <string name="cloud_chat_step_mobile_done">Happy はこのスマートフォンにあります</string>
+    <string name="cloud_chat_found_sign_in">%1$s のサインイン</string>
+    <string name="cloud_chat_step_inference_body_claude">Claude アカウントを接続すると、エージェントがあなたの Claude プランで動きます。</string>
+    <string name="cloud_chat_step_inference_primary_claude">Claude を接続</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Claude を待っています</string>
+    <string name="cloud_chat_found_import_named">%1$s をインポート</string>
+    <string name="cloud_chat_found_where">%1$s 上</string>
+    <string name="cloud_chat_found_where_yours">このコンピュータ上</string>
+    <string name="cloud_chat_step_notifications_primary">モバイル通知をオンにする</string>
+    <string name="cloud_chat_step_notifications_skipped">後で設定からオンにできます。</string>
+    <string name="cloud_chat_handoff_card_title">コンピューターで Happy を使う</string>
+    <string name="cloud_chat_handoff_card_body">エージェントがコンピューター上のファイルやアプリで直接作業できます。</string>
+    <string name="cloud_chat_handoff_continue">デスクトップで続ける</string>
+    <string name="cloud_chat_handoff_title">コンピューターで続ける</string>
+    <string name="cloud_chat_handoff_waiting_title">コンピューターで続行中</string>
+    <string name="cloud_chat_handoff_waiting_body">コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Recentes</string>
+    <string name="pins_pin">Fixar</string>
+    <string name="pins_unpin">Desafixar</string>
+    <string name="pins_draft">Rascunho</string>
+    <string name="pins_discard_draft">Descartar rascunho</string>
+</resources>

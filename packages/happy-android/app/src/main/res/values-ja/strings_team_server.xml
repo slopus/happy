@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_team_server.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="team_server_title">サーバーにサインイン</string>
+    <string name="team_server_checking">%1$s を確認しています…</string>
+    <string name="team_server_continue_with">%1$s で続ける</string>
+    <string name="team_server_browser_host">ブラウザで %1$s にサインインします。</string>
+    <string name="team_server_waiting">ブラウザでサインインを完了してください。</string>
+    <string name="team_server_reopen">ブラウザをもう一度開く</string>
+    <string name="team_server_finishing">サインインしています…</string>
+    <string name="team_server_name_title">お名前は?</string>
+    <string name="team_server_name_detail">%1$s のメンバーにこの名前が表示されます。</string>
+    <string name="team_server_name_placeholder">名前</string>
+    <string name="team_server_name_failed">名前を保存できませんでした。もう一度お試しください。</string>
+    <string name="team_server_failed">サインインできませんでした</string>
+    <string name="team_server_try_again">もう一度試す</string>
+    <string name="team_server_no_browser">サインインページを開けるブラウザがありません。</string>
+    <string name="team_server_error_invalid_address">このサーバーのアドレスは有効な https:// アドレスではありません。</string>
+    <string name="team_server_error_no_sign_in">このサーバーには電話で使えるサインイン方法がないため、ここでは追加できません。管理者に問い合わせてください。</string>
+    <string name="team_server_error_edge_blocked">サーバーのロードバランサーがサインインを通しませんでした。/v0/authentication をサインインなしで許可するよう管理者に依頼してください。</string>
+    <string name="team_server_error_unreachable">Happy が接続できませんでした。アドレスと接続を確認してください。</string>
+    <string name="team_server_error_denied">サインインがキャンセルされたか拒否されました。</string>
+    <string name="team_server_error_expired">このサインインは期限切れです。もう一度お試しください。</string>
+    <string name="team_server_error_invalid_token">サインインサービスから有効なトークンが返されませんでした。</string>
+    <string name="team_server_error_rejected">サーバーがこのサインインを受け付けませんでした。</string>
+    <string name="team_server_error_sign_in_required">このサーバーへのサインインの有効期限が切れました。もう一度サインインしてください。</string>
+    <string name="team_server_sign_in_again">もう一度サインイン</string>
+    <string name="team_server_status_signed_out">サインアウト済み</string>
+    <string name="team_server_settings_signed_out">サインアウト済み</string>
+    <string name="browser_tunnels_blocked">このサーバーのネットワークではプレビューを利用できません。</string>
+    <string name="team_server_profile_required">このサーバーを引き続き使うには名前を追加してください。</string>
+    <string name="team_server_add_name">名前を追加</string>
+    <string name="happy_link_unknown_title">リンクを開けません</string>
+    <string name="happy_link_unknown_server">このリンクは、接続していない Happy サーバーのものです。</string>
+    <string name="happy_link_unknown_cloud_server">このリンクは %1$s にあります。このスマートフォンでは参加またはサインインしていない Happy Cloud サーバーです。</string>
+    <string name="team_server_code_invalid">このサーバーコードは使用できません。コンピューターの Happy に表示されたコードをもう一度スキャンしてください。</string>
+    <string name="team_server_error_wrong_server">このコードは、指しているサーバーと一致しません。</string>
+    <string name="team_server_code_path">このサーバーは Web アドレスのパスの下に設定されているため、Android 版 Happy はまだ接続できません。</string>
+    <string name="team_server_code_scan_only">サーバーコードはスキャンしたときだけ使えます。コンピューターの Happy に表示されたコードをスキャンしてください。</string>
+    <string name="team_server_error_cross_origin">このサーバーのサインイン設定ではサインイン情報が別のサイトに送られるため、使用できません。</string>
+    <string name="team_server_error_wrong_audience">このサインインは別のサーバー用です。</string>
+    <string name="share_link_copy_task">タスクへのリンクをコピー</string>
+    <string name="share_link_copy_bot">ボットへのリンクをコピー</string>
+    <string name="share_link_copy_subtask">サブタスクへのリンクをコピー</string>
+    <string name="share_link_copy_subagent">サブエージェントへのリンクをコピー</string>
+    <string name="share_link_copy_session">会話へのリンクをコピー</string>
+    <string name="share_link_copy_artifact">アーティファクトへのリンクをコピー</string>
+</resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shares_share">Condividi</string>
+    <string name="shares_share_link">Condividi link</string>
+    <string name="shares_title">Condividi «%1$s»</string>
+    <string name="shares_search_people">Cerca persone</string>
+    <string name="shares_message_hint">Aggiungi un messaggio (facoltativo)</string>
+    <string name="shares_send">Condividi</string>
+    <string name="shares_no_people">Non c’è ancora nessun altro su questo server.</string>
+    <string name="shares_done">Condiviso</string>
+    <string name="shares_error_forbidden">Non puoi condividere questo elemento.</string>
+    <string name="shares_error_not_visible">Non è più disponibile per te.</string>
+    <string name="shares_error_bad_users">Alcune di queste persone non possono riceverlo.</string>
+    <string name="shares_error_too_many">Troppe persone insieme. Scegline meno.</string>
+    <string name="shares_error_failed">Happy non è riuscito a connettersi per condividerlo. Riprova.</string>
+    <string name="shares_new">Nuovo</string>
+    <string name="shares_shared_by">Condiviso da %1$s</string>
+</resources>

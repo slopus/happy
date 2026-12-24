@@ -2,6 +2,7 @@
 #
 # One-click integration test runner.
 #
+#   ./run-all.sh --local      # disposable loopback cluster (no Kubernetes)
 #   ./run-all.sh              # run all tests (assumes cluster is deployed)
 #   ./run-all.sh --deploy     # build, deploy, then run all tests
 #   ./run-all.sh --safe-only  # skip pod-killing tests
@@ -9,7 +10,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REDIS_PORT=6379
+if [[ ${1:-} == --local ]]; then
+    shift
+    exec "$SCRIPT_DIR/../../../happy-server-rs/compat/withpg.sh" node "$SCRIPT_DIR/run-local.mjs" "$@"
+fi
+REDIS_PORT=""
 DEPLOY=false
 SAFE_ONLY=false
 PF_PIDS=()
@@ -28,7 +33,8 @@ for arg in "$@"; do
         --deploy)  DEPLOY=true ;;
         --safe-only) SAFE_ONLY=true ;;
         -h|--help)
-            echo "Usage: $0 [--deploy] [--safe-only]"
+            echo "Usage: $0 [--local [scenario] | --deploy] [--safe-only]"
+            echo "  --local      Use isolated local PostgreSQL, Redis and three Node replicas"
             echo "  --deploy     Build image and redeploy before testing"
             echo "  --safe-only  Skip pod-killing (destructive) tests"
             exit 0
@@ -44,24 +50,27 @@ cleanup() {
     for pid in "${PF_PIDS[@]+"${PF_PIDS[@]}"}"; do
         kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true
     done
-    pkill -f "port-forward svc/handy-server" 2>/dev/null || true
-    pkill -f "port-forward svc/happy-redis" 2>/dev/null || true
+    rm -rf -- "$scratch"
 }
+scratch_root="$SCRIPT_DIR/../../../../.context"
+mkdir -p "$scratch_root"
+scratch=$(mktemp -d "$scratch_root/integration.XXXXXXXX")
+export TMPDIR="$scratch" TEMP="$scratch" TMP="$scratch"
 trap cleanup EXIT
 
 # --- Prerequisites ---
 echo -e "${BOLD}=== Integration Test Runner ===${NC}"
 echo ""
 
-for cmd in kubectl node minikube; do
+for cmd in kubectl node; do
     if ! command -v "$cmd" &>/dev/null; then
         echo -e "${RED}Missing: $cmd${NC}"
         exit 1
     fi
 done
 
-if ! minikube status --format='{{.Host}}' 2>/dev/null | grep -q Running; then
-    echo -e "${RED}minikube is not running. Start it with: minikube start${NC}"
+if [[ $(kubectl config current-context) != minikube ]]; then
+    echo 'Select the minikube context or run ./run-all.sh --local.' >&2
     exit 1
 fi
 
@@ -71,7 +80,7 @@ echo -e "${GREEN}Prerequisites OK${NC}"
 if $DEPLOY; then
     echo ""
     echo -e "${BOLD}=== Building & Deploying ===${NC}"
-    bash "$SCRIPT_DIR/../../../deploy/integration-tests/local.sh" 2>&1 || bash "$SCRIPT_DIR/local.sh" 2>&1
+    bash "$SCRIPT_DIR/local.sh" 2>&1
 fi
 
 # --- Wait for pods ---
@@ -81,43 +90,28 @@ kubectl wait --for=condition=ready pod -l app=handy-server --timeout=120s
 PODS=$(kubectl get pods -l app=handy-server --no-headers | wc -l | tr -d ' ')
 echo -e "${GREEN}$PODS server pods ready${NC}"
 
-# --- Server URL: use minikube tunnel for NodePort (real LB, survives pod kills) ---
-setup_server_url() {
-    local svc_type
-    svc_type=$(kubectl get svc handy-server -o jsonpath='{.spec.type}' 2>/dev/null)
-
-    if [ "$svc_type" = "NodePort" ]; then
-        # minikube service creates a tunnel that goes through kube-proxy.
-        # Unlike port-forward (single pod tunnel), this uses iptables rules
-        # that route to healthy pods — survives pod kills.
-        local tmpfile
-        tmpfile=$(mktemp)
-        minikube service handy-server --url > "$tmpfile" 2>/dev/null &
-        PF_PIDS+=($!)
-        sleep 2
-        SERVER_URL=$(head -1 "$tmpfile")
-        rm -f "$tmpfile"
-        echo -e "${GREEN}Using minikube tunnel: $SERVER_URL (survives pod kills)${NC}"
-    else
-        kubectl port-forward svc/handy-server 3005:3000 &>/dev/null &
-        PF_PIDS+=($!)
-        SERVER_URL="http://127.0.0.1:3005"
-        echo -e "${YELLOW}Using port-forward: $SERVER_URL (pod-kill tests will fail)${NC}"
-    fi
-
-    # Redis always needs port-forward (only used by stress-prod-realistic)
-    kubectl port-forward svc/happy-redis "$REDIS_PORT:6379" &>/dev/null &
-    PF_PIDS+=($!)
-
-    # Wait for server
-    for i in {1..20}; do
-        if curl -s -o /dev/null -w '' "$SERVER_URL/health" 2>/dev/null; then
-            return 0
-        fi
-        sleep 0.5
+# kubectl reports the assigned loopback port once it is listening.
+forward_service() {
+    local service=$1 remote=$2 log="$scratch/$1.log" pid port
+    kubectl port-forward --address=127.0.0.1 "svc/$service" ":$remote" > "$log" 2>&1 &
+    pid=$!
+    PF_PIDS+=("$pid")
+    for i in {1..100}; do
+        kill -0 "$pid" 2>/dev/null || break
+        port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+) ->.*/\1/p' "$log" | head -1)
+        if [[ -n $port ]]; then FORWARDED_PORT=$port; return; fi
+        sleep 0.1
     done
-    echo -e "${RED}Server not reachable at $SERVER_URL${NC}"
+    cat "$log" >&2
     return 1
+}
+
+setup_server_url() {
+    forward_service handy-server 3000
+    SERVER_URL="http://127.0.0.1:$FORWARDED_PORT"
+    forward_service happy-redis 6379
+    export REDIS_PORT=$FORWARDED_PORT
+    curl -qfsS --noproxy '*' --retry 10 --retry-connrefused --max-time 3 -o /dev/null "$SERVER_URL/health"
 }
 
 wait_for_pods() {

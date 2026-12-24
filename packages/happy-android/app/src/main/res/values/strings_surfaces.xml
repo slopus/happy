@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Leaving a Surface from an agent connection's home, the agent chat's
+  jump to the newest message and the document Surface's editor
+  (ui/connection, ui/conversation, ui/surfaces, ui/documents). Not in
+  happy-app's catalogs; written here, with every supported language in its
+  own values-*/strings_surfaces.xml.
+-->
+<resources>
+    <!-- iOS's Strings.leaveSurface: desktop's menu says it. -->
+    <string name="surface_leave">Leave</string>
+    <string name="surface_leave_title">Leave “%1$s”?</string>
+    <string name="surface_leave_message">It goes from your list on all your devices. Everyone else in it keeps it.</string>
+    <string name="surface_leave_failed">Couldn\'t leave “%1$s”</string>
+    <string name="surface_leave_no_answer">The agent didn\'t answer. Try again in a moment.</string>
+
+    <!-- iOS's Strings.jumpToLatest and jumpWorking, for TalkBack. -->
+    <string name="conversation_jump_to_latest">Jump to latest</string>
+    <string name="conversation_jump_working">working</string>
+
+    <!-- Desktop de78af49: opening a Surface the person isn't in joins it; a refusal is said while it stays open. -->
+    <string name="surface_join_failed">Couldn’t join “%1$s”</string>
+
+    <!-- Desktop's missing Surface page: a Surface this computer doesn't know. -->
+    <string name="surface_missing">This isn’t here. It may belong to a Happy Agent this one can’t reach.</string>
+
+    <!-- A document Surface (iOS Strings.Documents, desktop DocumentSurface): its bar, menu and status words. -->
+    <string name="document_untitled">Untitled</string>
+    <string name="document_saved">Saved</string>
+    <string name="document_saving">Saving…</string>
+    <string name="document_waiting">Waiting to sync</string>
+    <string name="document_unavailable">This document couldn’t be opened.</string>
+    <string name="document_markdown_only">Editing this document needs a newer Happy Agent.</string>
+    <string name="document_gone">This document is gone.</string>
+    <string name="document_refused">The agent didn’t take a change, so this document was read again.</string>
+
+    <!-- The formatting bar over the keyboard and its text style menu (iOS DocumentToolbar). -->
+    <string name="document_text_style">Text Style</string>
+    <string name="document_text">Text</string>
+    <string name="document_heading">Heading %1$d</string>
+    <string name="document_bold">Bold</string>
+    <string name="document_italic">Italic</string>
+    <string name="document_strike">Strikethrough</string>
+    <string name="document_code">Code</string>
+    <string name="document_link">Link</string>
+    <string name="document_bullets">Bulleted List</string>
+    <string name="document_numbers">Numbered List</string>
+    <string name="document_checklist">Checklist</string>
+    <string name="document_quote">Quote</string>
+    <string name="document_code_block">Code Block</string>
+    <string name="document_indent">Indent</string>
+    <string name="document_outdent">Outdent</string>
+    <string name="document_divider">Divider</string>
+    <string name="document_hide_keyboard">Hide Keyboard</string>
+
+    <!-- What TalkBack says of a line beyond its text (iOS Strings.Documents). -->
+    <string name="document_task_done">Done</string>
+    <string name="document_task_not_done">Not done</string>
+    <string name="document_picture">Picture</string>
+    <string name="document_table">Table</string>
+    <string name="document_unsupported">Something Happy can’t show here</string>
+
+    <!-- This phone's name for desktop's cursor label when the profile has none (iOS Strings.Documents.someone). -->
+    <string name="document_someone">Someone</string>
+
+    <!-- A document's history (iOS DocumentHistoryViewController). -->
+    <string name="document_history">History</string>
+    <string name="document_history_empty">No changes yet</string>
+    <string name="document_agent">An agent</string>
+    <string name="document_conversion">Made from Markdown</string>
+    <string name="document_current">Current version</string>
+    <string name="document_version">Version %1$d</string>
+
+    <!-- Who else has the document open, read by TalkBack on their faces in the bar (iOS Strings.Documents.editing). -->
+    <string name="document_here_one">%1$s is here</string>
+    <string name="document_here_many">%1$s are here</string>
+
+
+
+    <!-- Who is in a Surface, atop its menu (desktop surfaceMembersText). -->
+    <string name="surface_members_none">Nobody has joined</string>
+    <string name="surface_members_two">%1$s and %2$s</string>
+    <plurals name="surface_members_more">
+        <item quantity="one">%1$s, %2$s and %3$d other</item>
+        <item quantity="other">%1$s, %2$s and %3$d others</item>
+    </plurals>
+    <string name="surface_created_by">Created by %1$s</string>
+    <string name="surface_added_by">Added by %1$s</string>
+
+
+    <!-- An artifact, bot or task kept among the Surfaces (desktop HappyAgentSurfaceReferencePage). -->
+    <string name="surface_open_artifact">Open artifact</string>
+    <string name="surface_open_chat">Open chat</string>
+    <string name="surface_unavailable">%1$s isn’t available.</string>
+    <string name="surface_gone_deleted">It was deleted, or you can’t see it. It stays here in case it comes back.</string>
+    <string name="surface_gone_archived">It was archived, or you can’t see it. It stays here in case it comes back.</string>
+
+    <!-- A Surface's one shared chat, from its menu (desktop b3204bde). -->
+    <string name="surface_chat">Chat</string>
+    <string name="surface_chat_failed">The chat couldn’t be opened</string>
+    <string name="surface_not_available_title">Not available</string>
+    <string name="surface_not_available">This isn’t available in Happy right now.</string>
+</resources>

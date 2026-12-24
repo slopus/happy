@@ -1,0 +1,523 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Latency by service: worker is slowest at 410 ms p95. Uptime over 60 days stayed between 85% and 98%.",
+  "root": "stack",
+  "elements": {
+    "stack": {
+      "type": "box",
+      "props": {
+        "gap": "blocks"
+      },
+      "children": [
+        "chart",
+        "chart-2",
+        "chart-3"
+      ]
+    },
+    "chart": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "chart.plot",
+        "chart.caption"
+      ]
+    },
+    "chart.plot": {
+      "type": "box",
+      "props": {
+        "gap": "items"
+      },
+      "children": [
+        "chart.plot.0",
+        "chart.plot.1",
+        "chart.plot.2"
+      ]
+    },
+    "chart.plot.0": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "chart.plot.0.line",
+        "chart.plot.0.bar"
+      ]
+    },
+    "chart.plot.0.line": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "justify": "between"
+      },
+      "children": [
+        "chart.plot.0.label",
+        "chart.plot.0.value"
+      ]
+    },
+    "chart.plot.0.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "worker"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "chart.plot.0.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "410 ms"
+          }
+        ],
+        "role": "detail",
+        "align": "end"
+      }
+    },
+    "chart.plot.0.bar": {
+      "type": "bar",
+      "props": {
+        "value": 1,
+        "tone": "accent"
+      }
+    },
+    "chart.plot.1": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "chart.plot.1.line",
+        "chart.plot.1.bar"
+      ]
+    },
+    "chart.plot.1.line": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "justify": "between"
+      },
+      "children": [
+        "chart.plot.1.label",
+        "chart.plot.1.value"
+      ]
+    },
+    "chart.plot.1.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "api"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "chart.plot.1.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "182 ms"
+          }
+        ],
+        "role": "detail",
+        "align": "end"
+      }
+    },
+    "chart.plot.1.bar": {
+      "type": "bar",
+      "props": {
+        "value": 0.4439,
+        "tone": "accent"
+      }
+    },
+    "chart.plot.2": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "chart.plot.2.line",
+        "chart.plot.2.bar"
+      ]
+    },
+    "chart.plot.2.line": {
+      "type": "box",
+      "props": {
+        "direction": "row",
+        "gap": "inline",
+        "align": "baseline",
+        "justify": "between"
+      },
+      "children": [
+        "chart.plot.2.label",
+        "chart.plot.2.value"
+      ]
+    },
+    "chart.plot.2.label": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "web"
+          }
+        ],
+        "role": "label"
+      }
+    },
+    "chart.plot.2.value": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "96 ms"
+          }
+        ],
+        "role": "detail",
+        "align": "end"
+      }
+    },
+    "chart.plot.2.bar": {
+      "type": "bar",
+      "props": {
+        "value": 0.2341,
+        "tone": "accent"
+      }
+    },
+    "chart.caption": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Last 24 hours."
+          }
+        ],
+        "role": "note"
+      }
+    },
+    "chart-2": {
+      "type": "box",
+      "props": {
+        "gap": "labeled"
+      },
+      "children": [
+        "chart-2.yTitle",
+        "chart-2.plot",
+        "chart-2.xTitle"
+      ]
+    },
+    "chart-2.yTitle": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Uptime"
+          }
+        ],
+        "role": "note"
+      }
+    },
+    "chart-2.plot": {
+      "type": "plot",
+      "props": {
+        "kind": "line",
+        "x": [
+          "Nov 1",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Nov 9",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Nov 17",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Nov 25",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Dec 3",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Dec 11",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Dec 19",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "Dec 27",
+          "",
+          "",
+          ""
+        ],
+        "y": {
+          "min": 0.8,
+          "max": 1,
+          "ticks": [
+            {
+              "value": 0.8,
+              "label": "80%"
+            },
+            {
+              "value": 0.85,
+              "label": "85%"
+            },
+            {
+              "value": 0.9,
+              "label": "90%"
+            },
+            {
+              "value": 0.95,
+              "label": "95%"
+            },
+            {
+              "value": 1,
+              "label": "100%"
+            }
+          ]
+        },
+        "series": [
+          {
+            "name": "Uptime",
+            "values": [
+              0.9,
+              0.9111,
+              0.9219,
+              0.9318,
+              0.9407,
+              0.9481,
+              0.9538,
+              0.9577,
+              0.9596,
+              0.9595,
+              0.9575,
+              0.9536,
+              0.9482,
+              0.9414,
+              0.9335,
+              0.9251,
+              0.9163,
+              0.9076,
+              0.8995,
+              0.8922,
+              0.8862,
+              0.8816,
+              0.8788,
+              0.8779,
+              0.879,
+              0.8821,
+              0.887,
+              0.8938,
+              0.902,
+              0.9116,
+              0.922,
+              0.933,
+              0.9442,
+              0.9552,
+              0.9655,
+              0.9748,
+              0.9829,
+              0.9893,
+              0.994,
+              0.9967,
+              0.9975,
+              0.9962,
+              0.9931,
+              0.9883,
+              0.982,
+              0.9746,
+              0.9663,
+              0.9576,
+              0.9489,
+              0.9405,
+              0.9328,
+              0.9262,
+              0.921,
+              0.9175,
+              0.9158,
+              0.916,
+              0.9182,
+              0.9224,
+              0.9285,
+              0.9361
+            ],
+            "labels": [
+              "90%",
+              "91%",
+              "92%",
+              "93%",
+              "94%",
+              "95%",
+              "95%",
+              "96%",
+              "96%",
+              "96%",
+              "96%",
+              "95%",
+              "95%",
+              "94%",
+              "93%",
+              "93%",
+              "92%",
+              "91%",
+              "90%",
+              "89%",
+              "89%",
+              "88%",
+              "88%",
+              "88%",
+              "88%",
+              "88%",
+              "89%",
+              "89%",
+              "90%",
+              "91%",
+              "92%",
+              "93%",
+              "94%",
+              "96%",
+              "97%",
+              "97%",
+              "98%",
+              "99%",
+              "99%",
+              "100%",
+              "100%",
+              "100%",
+              "99%",
+              "99%",
+              "98%",
+              "97%",
+              "97%",
+              "96%",
+              "95%",
+              "94%",
+              "93%",
+              "93%",
+              "92%",
+              "92%",
+              "92%",
+              "92%",
+              "92%",
+              "92%",
+              "93%",
+              "94%"
+            ],
+            "color": 1
+          }
+        ],
+        "summary": "Line chart, Nov 1 to Dec 30. Uptime: Nov 1 90%, Nov 2 91%, Nov 3 92%, Nov 4 93%, Nov 5 94%, Nov 6 95%, Nov 7 95%, Nov 8 96%, Nov 9 96%, Nov 10 96%, Nov 11 96%, Nov 12 95%, Nov 13 95%, Nov 14 94%, Nov 15 93%, Nov 16 93%, Nov 17 92%, Nov 18 91%, Nov 19 90%, Nov 20 89%, Nov 21 89%, Nov 22 88%, Nov 23 88%, Nov 24 88%, Nov 25 88%, Nov 26 88%, Nov 27 89%, Nov 28 89%, Nov 29 90%, Nov 30 91%, Dec 1 92%, Dec 2 93%, Dec 3 94%, Dec 4 96%, Dec 5 97%, Dec 6 97%, Dec 7 98%, Dec 8 99%, Dec 9 99%, Dec 10 100%, Dec 11 100%, Dec 12 100%, Dec 13 99%, Dec 14 99%, Dec 15 98%, Dec 16 97%, Dec 17 97%, Dec 18 96%, Dec 19 95%, Dec 20 94%, Dec 21 93%, Dec 22 93%, Dec 23 92%, Dec 24 92%, Dec 25 92%, Dec 26 92%, Dec 27 92%, Dec 28 92%, Dec 29 93%, Dec 30 94%."
+      }
+    },
+    "chart-2.xTitle": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Day"
+          }
+        ],
+        "role": "note",
+        "align": "end"
+      }
+    },
+    "chart-3": {
+      "type": "plot",
+      "props": {
+        "kind": "bar",
+        "x": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ],
+        "y": {
+          "min": 0,
+          "max": 2000000,
+          "ticks": [
+            {
+              "value": 0,
+              "label": "€0"
+            },
+            {
+              "value": 500000,
+              "label": "€500,000"
+            },
+            {
+              "value": 1000000,
+              "label": "€1,000,000"
+            },
+            {
+              "value": 1500000,
+              "label": "€1,500,000"
+            },
+            {
+              "value": 2000000,
+              "label": "€2,000,000"
+            }
+          ]
+        },
+        "series": [
+          {
+            "name": "Revenue",
+            "values": [
+              1240000,
+              1385000,
+              1512500
+            ],
+            "labels": [
+              "€1,240,000",
+              "€1,385,000",
+              "€1,512,500"
+            ],
+            "color": 1
+          }
+        ],
+        "summary": "Bar chart, Q1 to Q3. Revenue: Q1 €1,240,000, Q2 €1,385,000, Q3 €1,512,500."
+      }
+    }
+  }
+}

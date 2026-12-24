@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- app.config.js android.permissions; asked for at runtime (push/PushPermission.kt) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The QR scanner's camera (ui/connect/QrScannerActivity.kt), asked for when a scan starts.
+         A phone without one still installs; the scan then asks for the link. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The ElevenLabs module's Wi-Fi state permissions would otherwise imply a required Wi-Fi
+         feature, hiding the app on devices without Wi-Fi. Nothing here needs Wi-Fi itself. -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <!-- The attachment sheet's gallery of recent photos and videos (ui/attach/), asked for as it
+         opens; Android 14 may give only some (READ_MEDIA_VISUAL_USER_SELECTED). -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Saving a picture or file to the gallery or Downloads before Android 10 (MediaExporter); MediaStore needs nothing after. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- Removal markers are absent from the merged manifest; lint still inspects them. -->
+    <!-- The agent's voice call ends in the background. Foreground services: ChatGPT's sign-in
+         listener (agent/LoopbackService.kt), a short service, which needs no permission of its type,
+         and a Happy Call going on (calls/CallNotifications.kt CallService), a phone call with the microphone. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Happy Calls as the system's own calls (calls/CallTelecom.kt), and their ringing over the lock screen. -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-feature android:name="android.software.telecom" android:required="false" />
+    <!-- ElevenLabs uses audio only; remove LiveKit's unused screen capture. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+
+    <queries>
+        <!-- Pin a preview's one-time link to a Custom Tabs provider. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <!-- Only offer an in-app review on devices with Google Play enabled. -->
+        <package android:name="com.android.vending" />
+        <!-- Whether anything on the phone can open a conversation's video or file. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".HappyApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        tools:targetApi="31"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Happy">
+        <service android:name="io.livekit.android.room.track.screencapture.ScreenCaptureService"
+            tools:node="remove" tools:ignore="MissingClass" />
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <!-- app.config.js scheme: happy://terminal?<key> (ui/connect/DeepLinks.kt),
+                 happy://oauth/callback, team server sign-in's redirect URI (MainActivity.oauthCallback), and
+                 happy://cloud/join#<token>, a Happy Cloud invite from the web join page, and
+                 happy://cloud/servers, the account's servers after joining there -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="happy" />
+            </intent-filter>
+            <!-- A bot invitation (guest/GuestInvitation.kt, happy-ios docs/APP-CLIP.md): this one path, in every
+                 build; production's overlay (src/release) takes the host's other paths as well. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.happy.engineering" android:pathPrefix="/bot/invite/" />
+            </intent-filter>
+            <!-- A Happy Cloud invite, https://WEB/join#<token> (connection/CloudInvite.kt): this one path, in every
+                 build and whatever Settings' Happy Cloud switch says, which only hides Cloud's ways in. The host's
+                 `/` is the server picker and <name>.WEB the servers' web apps: neither is claimed. It verifies
+                 once https://WEB/.well-known/assetlinks.json lists the build's package and signing certificate;
+                 the web join page's "Open in Happy", happy://cloud/join#<token>, comes in by the scheme above. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${happyCloudWebHost}" android:path="/join" />
+            </intent-filter>
+            <!-- A Happy Cloud invite at its own host, https://join.happy.engineering/#<token> (connection/CloudInvite.kt):
+                 the token is the fragment, so the host's one page, `/`, is all a filter can name. It verifies once
+                 https://join.happy.engineering/.well-known/assetlinks.json lists the build's package and certificate. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="join.happy.engineering" android:path="/" />
+            </intent-filter>
+            <!-- A Happy Cloud server's web app link to what it holds, https://<name>.WEB/<the Happy URL's rest>
+                 (agent/CloudWebLinks.kt): the share paths alone, never the web app's own (`/`, `/auth`, `/v0`, `/assets`), nor
+                 `/settings/`, whose pages the phone lacks open in a Custom Tab that a claimed path would send back here.
+                 A wildcard host verifies against the bare domain's https://WEB/.well-known/assetlinks.json, the same
+                 file the invite's `/join` needs. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="*.${happyCloudWebHost}" />
+                <data android:pathPrefix="/artifacts/" />
+                <data android:pathPrefix="/agents/" />
+                <data android:pathPrefix="/workspaces/" />
+                <data android:pathPrefix="/projects/" />
+                <data android:pathPrefix="/surfaces/" />
+                <data android:pathPrefix="/users/" />
+                <data android:pathPrefix="/spaces/" />
+                <data android:pathPrefix="/channels/" />
+                <!-- A server's own invite link, https://<name>.WEB/join#<token>: an invite (CloudInviteLink.of), never a share link. -->
+                <data android:path="/join" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="happybases.com" android:pathPrefix="/servers/" />
+            </intent-filter>
+            <!-- What other apps share (share/): pictures, videos, text, links and any file, one or many. All of it is
+                 untrusted input; ShareIntents and SharedReader say what is taken. */* holds every type of its own. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+        <!-- The launcher entry. The React Native app's was com.ex3ndr.happy.MainActivity, and
+             home-screen icons store that component: some launchers drop an icon whose
+             component is gone after an update. Never rename or remove this alias. -->
+        <activity-alias
+            android:name="com.ex3ndr.happy.MainActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The system reads the share targets off the launcher's own entry. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <!-- Our QR scanner (ui/connect/QrScanner.kt): a full-screen camera, started for a result. -->
+        <activity
+            android:name=".ui.connect.QrScannerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:theme="@style/Theme.Happy.Scanner" />
+        <!-- The Baseline Profile is written after the start instead (MainActivity), not from an initializer before it. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+                tools:node="remove" />
+        </provider>
+        <!-- Firebase starts where push needs it (push/FirebaseStart.kt), not before every cold start. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <!-- Pushes relayed by Expo arrive as FCM data messages (push/PushServices.kt). -->
+        <service
+            android:name=".push.HappyMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Holds the app up while ChatGPT's page in the browser calls its loopback back (agent/LoopbackService.kt). -->
+        <service
+            android:name=".agent.LoopbackService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+        <!-- Happy Calls (calls/): the call going on, the system's way in, the notifications' actions, the ringing screen. -->
+        <service
+            android:name=".calls.CallService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall|microphone" />
+        <service
+            android:name=".calls.CallConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".calls.CallActionReceiver"
+            android:exported="false" />
+        <activity
+            android:name=".calls.IncomingCallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.slopus.happy.calls"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Happy" />
+        <!-- sync.ts's scheduled "Message not sent" (push/BackgroundSendNotifications.kt). -->
+        <receiver
+            android:name=".push.BackgroundSendReceiver"
+            android:exported="false" />
+        <!--
+          Hands one conversation media file at a time to whatever opens it,
+          read-only and per URI (conversation/MediaFiles.kt). It shares the
+          one directory conversation_media_paths.xml names and nothing else,
+          and no other app may call it.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.conversation.media"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/conversation_media_paths" />
+        </provider>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/notification_icon" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="default" />
+    </application>
+
+</manifest>

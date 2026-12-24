@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">最近</string>
+    <string name="pins_pin">ピン留め</string>
+    <string name="pins_unpin">ピン留めを外す</string>
+    <string name="pins_draft">下書き</string>
+    <string name="pins_discard_draft">下書きを破棄</string>
+</resources>

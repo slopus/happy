@@ -1,0 +1,205 @@
+{
+  "genuiRender": 1,
+  "compiler": "1.0.0",
+  "fallback": "Plan the offsite: where, when, how many, dietary needs and whether you bring a guest.",
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "box",
+      "props": {
+        "role": "card",
+        "gap": "blocks"
+      },
+      "children": [
+        "card.header",
+        "select",
+        "textfield",
+        "textfield-2",
+        "select-2",
+        "textfield-3",
+        "toggle",
+        "card.actions"
+      ]
+    },
+    "card.header": {
+      "type": "box",
+      "props": {
+        "role": "header",
+        "direction": "row",
+        "gap": "inline",
+        "align": "start",
+        "justify": "between"
+      },
+      "children": [
+        "card.icon",
+        "card.heading"
+      ]
+    },
+    "card.icon": {
+      "type": "icon",
+      "props": {
+        "name": "calendar",
+        "role": "leading"
+      }
+    },
+    "card.heading": {
+      "type": "box",
+      "props": {
+        "gap": "tight",
+        "grow": true
+      },
+      "children": [
+        "card.title"
+      ]
+    },
+    "card.title": {
+      "type": "text",
+      "props": {
+        "spans": [
+          {
+            "text": "Plan the offsite"
+          }
+        ],
+        "role": "title"
+      }
+    },
+    "select": {
+      "type": "input",
+      "props": {
+        "name": "city",
+        "kind": "select",
+        "label": "Where?",
+        "required": false,
+        "default": [
+          "lisbon"
+        ],
+        "options": [
+          {
+            "value": "lisbon",
+            "label": "Lisbon",
+            "description": "Rooftops and 22°C in March.",
+            "icon": "map-pin"
+          },
+          {
+            "value": "kyoto",
+            "label": "Kyoto",
+            "description": "Temples and early cherry blossom.",
+            "icon": "map-pin"
+          }
+        ],
+        "multiple": false,
+        "layout": "list",
+        "other": {
+          "label": "Other",
+          "placeholder": "Somewhere else"
+        }
+      }
+    },
+    "textfield": {
+      "type": "input",
+      "props": {
+        "name": "start",
+        "kind": "date",
+        "label": "Start date",
+        "required": true
+      }
+    },
+    "textfield-2": {
+      "type": "input",
+      "props": {
+        "name": "people",
+        "kind": "number",
+        "label": "How many people",
+        "required": false,
+        "default": "12",
+        "min": 2,
+        "max": 40
+      }
+    },
+    "select-2": {
+      "type": "input",
+      "props": {
+        "name": "food",
+        "kind": "select",
+        "label": "Dietary needs",
+        "required": false,
+        "max": 2,
+        "options": [
+          {
+            "value": "veg",
+            "label": "Vegetarian"
+          },
+          {
+            "value": "vegan",
+            "label": "Vegan"
+          },
+          {
+            "value": "gf",
+            "label": "Gluten-free"
+          }
+        ],
+        "multiple": true,
+        "layout": "chips"
+      }
+    },
+    "textfield-3": {
+      "type": "input",
+      "props": {
+        "name": "notes",
+        "kind": "multiline",
+        "label": "Anything else?",
+        "help": "Only the organisers see this.",
+        "required": false,
+        "placeholder": "Access needs, dates to avoid",
+        "maxLength": 2000
+      }
+    },
+    "toggle": {
+      "type": "input",
+      "props": {
+        "name": "plus_one",
+        "kind": "toggle",
+        "label": "Bringing a guest",
+        "required": false,
+        "default": false,
+        "description": "We book a double room."
+      }
+    },
+    "card.actions": {
+      "type": "box",
+      "props": {
+        "role": "actions",
+        "direction": "row",
+        "gap": "inline",
+        "wrap": true
+      },
+      "children": [
+        "button",
+        "button-2"
+      ]
+    },
+    "button": {
+      "type": "button",
+      "props": {
+        "label": "Send",
+        "action": {
+          "type": "submit"
+        },
+        "variant": "primary"
+      }
+    },
+    "button-2": {
+      "type": "button",
+      "props": {
+        "label": "I can't come",
+        "action": {
+          "type": "submit",
+          "values": {
+            "declined": true
+          }
+        },
+        "variant": "secondary"
+      }
+    }
+  }
+}

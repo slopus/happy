@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">新しいボット</string>
+    <string name="sidebar_new_bot_ask">新しいボットの作成を手伝ってください。設定する前に、何が必要か聞いてください。作りたいのは、</string>
+    <string name="sidebar_bot_change_failed">ボットを変更できませんでした。もう一度お試しください。</string>
+    <string name="messaging_join_channel">#%1$s に参加</string>
+    <string name="settings_hide_subtasks">サブタスクを隠す</string>
+    <string name="settings_hide_subtasks_footer">サブタスクはサイドバーに表示されません。開始した会話、検索、リンクから開けます。すべてのデバイスに適用されます。</string>
+    <string name="search_kind_automaton">オートマトン</string>
+    <string name="search_kind_channel">チャンネル</string>
+    <string name="inbox_new">新着</string>
+    <string name="inbox_earlier">以前</string>
+    <string name="inbox_loading">読み込み中…</string>
+    <string name="inbox_failed">受信トレイを読み込めませんでした</string>
+    <string name="inbox_empty">あなたへのメンション、あなたのメッセージへのリアクションやピン留め、共有されたフォルダがここに表示されます。</string>
+    <string name="inbox_mark_all_read">すべて既読にする</string>
+    <string name="inbox_unread">未読</string>
+    <string name="inbox_an_agent">エージェント</string>
+    <string name="inbox_mentioned">%1$s があなたをメンションしました</string>
+    <string name="inbox_mentioned_in">%1$s が %2$s であなたをメンションしました</string>
+    <string name="inbox_reacted">%1$s があなたのメッセージに %2$s でリアクションしました</string>
+    <string name="inbox_reacted_in">%1$s が %3$s であなたのメッセージに %2$s でリアクションしました</string>
+    <string name="inbox_pinned">%1$s があなたのメッセージをピン留めしました</string>
+    <string name="inbox_pinned_in">%1$s が %2$s であなたのメッセージをピン留めしました</string>
+    <string name="inbox_more">以前のものを表示</string>
+</resources>

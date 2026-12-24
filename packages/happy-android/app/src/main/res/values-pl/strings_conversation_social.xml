@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Ta wiadomość jest niedostępna</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reakcja</item>
+        <item quantity="few">%2$s: %1$d reakcje</item>
+        <item quantity="many">%2$s: %1$d reakcji</item>
+        <item quantity="other">%2$s: %1$d reakcji</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">i jeszcze %d</item>
+        <item quantity="few">i jeszcze %d</item>
+        <item quantity="many">i jeszcze %d</item>
+        <item quantity="other">i jeszcze %d</item>
+    </plurals>
+    <string name="conversation_pinned">Przypięte</string>
+    <string name="conversation_pinned_of">Przypięte · %1$d z %2$d</string>
+    <string name="conversation_pins_title">Przypięte wiadomości</string>
+    <string name="conversation_pins_too_many">Tutaj można przypiąć maksymalnie 50 wiadomości</string>
+    <string name="conversation_typing_one">%1$s pisze…</string>
+    <string name="conversation_typing_two">%1$s i %2$s piszą…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d osoba pisze…</item>
+        <item quantity="few">%d osoby piszą…</item>
+        <item quantity="many">%d osób pisze…</item>
+        <item quantity="other">%d osoby piszą…</item>
+    </plurals>
+    <string name="receipts_read">Przeczytano</string>
+    <string name="receipts_info">Informacje</string>
+    <string name="receipts_read_by_agent">Przeczytane przez agenta</string>
+    <string name="receipts_read_by_agent_at">Przeczytane przez agenta · %1$s</string>
+    <string name="receipts_read_by">Przeczytane przez: %1$s</string>
+    <string name="receipts_read_by_at">Przeczytane przez: %1$s · %2$s</string>
+    <string name="receipts_none">Jeszcze nieprzeczytane</string>
+    <string name="receipts_off">Potwierdzenia odczytu są wyłączone w tej rozmowie</string>
+    <string name="receipts_failed">Nie udało się wczytać, kto przeczytał tę wiadomość</string>
+    <string name="receipts_conversation">Potwierdzenia odczytu</string>
+    <string name="receipts_conversation_footer">Pokazuj, kto przeczytał każdą wiadomość. Po wyłączeniu potwierdzenia odczytu znikną dla wszystkich w tej rozmowie.</string>
+    <string name="receipts_send">Wysyłaj potwierdzenia odczytu</string>
+    <string name="receipts_send_footer">Gdy to jest wyłączone, inni nie zobaczą, że przeczytano ich wiadomości.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">jeszcze %d</item>
+        <item quantity="few">jeszcze %d</item>
+        <item quantity="many">jeszcze %d</item>
+        <item quantity="other">jeszcze %d</item>
+    </plurals>
+    <string name="server_settings_title">Serwer</string>
+    <string name="server_settings_failed">Nie udało się wczytać ustawień serwera.</string>
+    <string name="server_settings_save_failed">Nie udało się zapisać zmiany. Spróbuj ponownie.</string>
+    <string name="server_receipts_footer">Pokazuj, kiedy wiadomości przeczytał agent lub inne osoby. Po wyłączeniu każda wiadomość ma jeden znacznik.</string>
+    <string name="server_read_times">Przechowuj czas odczytu</string>
+    <string name="server_read_times_footer">Jak długo przechowywany jest czas przeczytania wiadomości. Starsze odczyty nadal się liczą; znika tylko ich czas.</string>
+    <string name="server_read_times_none">Nie przechowuj</string>
+    <string name="server_read_times_year">1 rok</string>
+    <string name="server_small_group">Czas odczytu w rozmowach do</string>
+    <string name="server_small_group_footer">W większych rozmowach widać, kto przeczytał wiadomość, ale nie kiedy.</string>
+    <string name="server_default">%1$s (domyślnie)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d dzień</item>
+        <item quantity="few">%d dni</item>
+        <item quantity="many">%d dni</item>
+        <item quantity="other">%d dnia</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s członek</item>
+        <item quantity="few">%s członkowie</item>
+        <item quantity="many">%s członków</item>
+        <item quantity="other">%s członka</item>
+    </plurals>
+</resources>

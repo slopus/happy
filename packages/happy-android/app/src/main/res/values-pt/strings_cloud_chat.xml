@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">Mensagem</string>
+    <string name="cloud_chat_send">Enviar</string>
+    <string name="cloud_chat_complete">Concluir</string>
+    <string name="cloud_chat_typing">Digitando…</string>
+    <string name="cloud_chat_read_failed">Não foi possível carregar a conversa.</string>
+    <string name="cloud_chat_complete_failed">Não foi possível concluir a configuração do servidor.</string>
+    <string name="cloud_chat_limited">Esta conversa atingiu o limite.</string>
+    <string name="cloud_chat_invalid">Essa resposta não foi aceita.</string>
+    <string name="cloud_chat_gone">A conversa já passou dessa pergunta.</string>
+    <string name="cloud_chat_too_long">Essa mensagem é longa demais.</string>
+    <string name="cloud_chat_reconnecting">Reconectando…</string>
+    <!-- setup steps -->
+    <string name="cloud_chat_step_optional">Opcional</string>
+    <string name="cloud_chat_step_required">Obrigatório</string>
+    <string name="cloud_chat_step_done">Concluído</string>
+    <string name="cloud_chat_step_skipped">Ignorado</string>
+    <string name="cloud_chat_step_skip">Ignorar</string>
+    <string name="cloud_chat_step_later">Mais tarde</string>
+    <string name="cloud_chat_step_approved">Aprovado neste telefone</string>
+    <string name="cloud_chat_step_continued">Continua abaixo</string>
+    <string name="cloud_chat_step_working">Em andamento</string>
+    <string name="cloud_chat_step_connecting">Conectando</string>
+    <string name="cloud_chat_step_connect_later">Conecte mais tarde em Ajustes.</string>
+    <string name="cloud_chat_step_computer_title">Seu computador</string>
+    <string name="cloud_chat_step_computer_busy">Escaneando</string>
+    <string name="cloud_chat_step_computer_waiting">Aguardando seu computador</string>
+    <string name="cloud_chat_step_inference_title">Conta de IA</string>
+    <string name="cloud_chat_step_inference_body">Entre uma vez no navegador. Seus agentes usarão seu plano do ChatGPT.</string>
+    <string name="cloud_chat_step_inference_primary">Entrar com ChatGPT</string>
+    <string name="cloud_chat_step_inference_busy">Entrando</string>
+    <string name="cloud_chat_step_inference_waiting">Aguardando o ChatGPT</string>
+    <string name="cloud_chat_step_inference_skipped">Conecte uma mais tarde em Ajustes.</string>
+    <string name="cloud_chat_step_github_body">Abre o GitHub, onde você escolhe a conta e os repositórios para os agentes.</string>
+    <string name="cloud_chat_step_github_primary">Conectar GitHub</string>
+    <string name="cloud_chat_step_github_waiting">Aguardando o GitHub</string>
+    <string name="cloud_chat_step_gitlab_body">Abre o GitLab, onde você entra e aprova o acesso aos seus projetos.</string>
+    <string name="cloud_chat_step_gitlab_primary">Conectar GitLab</string>
+    <string name="cloud_chat_step_gitlab_waiting">Aguardando o GitLab</string>
+    <string name="cloud_chat_step_plugins_title">Ferramentas</string>
+    <string name="cloud_chat_step_plugins_body">Abre cada serviço para entrar. Você pode adicionar mais em Ajustes.</string>
+    <string name="cloud_chat_step_plugins_primary">Escolher ferramentas</string>
+    <string name="cloud_chat_step_plugins_skipped">Adicione mais tarde em Ajustes.</string>
+    <string name="cloud_chat_step_teammates_title">Colegas</string>
+    <string name="cloud_chat_step_teammates_body">Cria um link de convite para enviar. Cada pessoa entra com a própria conta.</string>
+    <string name="cloud_chat_step_teammates_primary">Compartilhar link</string>
+    <string name="cloud_chat_step_teammates_busy">Compartilhando</string>
+    <string name="cloud_chat_step_teammates_waiting">Criando seu link</string>
+    <string name="cloud_chat_step_teammates_skipped">Convide pessoas mais tarde em Ajustes.</string>
+    <string name="cloud_chat_step_other_body">Esta etapa é concluída no Happy Desktop ou em Ajustes.</string>
+    <string name="cloud_chat_step_other_skipped">Está em Ajustes.</string>
+    <string name="cloud_chat_theme_use">Usar %1$s</string>
+    <string name="cloud_chat_step_offline">Não foi possível conectar</string>
+    <string name="cloud_chat_step_computer_waiting_named">Aguardando %1$s</string>
+    <string name="cloud_chat_step_computer_linking">Conectando seu computador</string>
+    <string name="cloud_chat_step_computer_linking_named">Conectando %1$s</string>
+    <string name="cloud_chat_step_computer_linked">%1$s vinculado</string>
+    <string name="cloud_chat_found_on">%1$s em %2$s</string>
+    <string name="cloud_chat_found_on_yours">%1$s no seu computador</string>
+    <string name="cloud_chat_found_key">Chave de API da %1$s</string>
+    <string name="cloud_chat_found_looking">Procurando logins em %1$s…</string>
+    <string name="cloud_chat_found_looking_yours">Procurando logins no seu computador…</string>
+    <string name="cloud_chat_found_none">Nenhum login encontrado em %1$s</string>
+    <string name="cloud_chat_found_none_yours">Nenhum login encontrado no seu computador</string>
+    <string name="cloud_chat_found_import">Importar</string>
+    <string name="cloud_chat_found_importing">Importando</string>
+    <string name="cloud_chat_found_imported">Importado</string>
+    <string name="cloud_chat_found_failed">Não foi possível importar.</string>
+    <string name="cloud_chat_step_profile_title">Seu nome</string>
+    <string name="cloud_chat_step_profile_body">Como sua equipe e seus agentes vão ver você aqui.</string>
+    <string name="cloud_chat_step_profile_primary">Adicionar seu nome</string>
+    <string name="cloud_chat_step_card_primary">Adicionar um cartão</string>
+    <string name="cloud_chat_step_credit_primary">Adicionar crédito</string>
+    <string name="cloud_chat_step_payment_waiting">Aguardando o Stripe</string>
+    <string name="cloud_chat_step_mobile_done">O Happy está neste telefone</string>
+    <string name="cloud_chat_found_sign_in">Login do %1$s</string>
+    <string name="cloud_chat_step_inference_body_claude">Conecte sua conta do Claude e seus agentes vão usar seu plano do Claude.</string>
+    <string name="cloud_chat_step_inference_primary_claude">Conectar Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">Aguardando o Claude</string>
+    <string name="cloud_chat_found_import_named">Importar %1$s</string>
+    <string name="cloud_chat_found_where">Em %1$s</string>
+    <string name="cloud_chat_found_where_yours">No seu computador</string>
+    <string name="cloud_chat_step_notifications_primary">Ativar notificações no celular</string>
+    <string name="cloud_chat_step_notifications_skipped">Ative depois em Ajustes.</string>
+    <string name="cloud_chat_handoff_card_title">Tenha o Happy no seu computador</string>
+    <string name="cloud_chat_handoff_card_body">Deixe os agentes trabalharem nos seus arquivos e apps, direto no seu computador.</string>
+    <string name="cloud_chat_handoff_continue">Continuar no computador</string>
+    <string name="cloud_chat_handoff_title">Continue no seu computador</string>
+    <string name="cloud_chat_handoff_waiting_title">Continuando no seu computador</string>
+    <string name="cloud_chat_handoff_waiting_body">Termine a configuração no seu computador. Esta tela avança sozinha quando terminar.</string>
+</resources>

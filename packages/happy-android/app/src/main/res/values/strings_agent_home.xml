@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  An agent connection's home, search and settings (ui/connection). Not in
+  happy-app's catalogs. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="agent_home_working">Working…</string>
+    <string name="agent_home_empty_title">No conversations yet</string>
+    <string name="agent_home_empty_body">Start a chat with this agent and it shows here.</string>
+    <string name="agent_home_revoked">This phone was removed in Happy Agent. Connect the agent again to use it.</string>
+    <string name="agent_home_update_required">This agent needs a newer Happy. Update the app to use it.</string>
+
+    <string name="agent_artifacts_untitled">Untitled</string>
+    <string name="agent_surface_add_todo">Add a todo</string>
+    <string name="agent_surface_open_on_computer">Open this on your computer to use it.</string>
+
+    <string name="agent_search_clear">Clear</string>
+    <string name="agent_search_actions">Quick actions</string>
+    <string name="agent_search_open_settings">Open settings</string>
+    <!-- What search also finds, as desktop's ⌘K palette (28342477): its sections, and the kinds a query finds a row by too. -->
+    <string name="agent_search_todos">Todos</string>
+    <string name="agent_search_kind_todo">Todo list</string>
+    <string name="agent_search_kind_document">Document</string>
+    <string name="agent_search_kind_calendar">Calendar</string>
+    <string name="agent_search_kind_system_monitor">System monitor</string>
+    <string name="agent_search_kind_chat">Chat</string>
+    <string name="agent_search_kind_markdown" translatable="false">Markdown</string>
+    <string name="agent_search_kind_web_page">Web page</string>
+    <string name="agent_search_kind_image">Image</string>
+    <string name="agent_search_kind_image_series">Image series</string>
+    <string name="agent_search_kind_video">Video</string>
+    <string name="agent_search_kind_artifact">Artifact</string>
+    <string name="agent_search_kind_shared">Shared</string>
+    <!-- A message in a found result's line: an agent wrote it, not the person. -->
+    <string name="agent_search_by_agent">Agent</string>
+    <!-- A found Surface's line: one the person isn't in (desktop's "not joined"), and a list's open todos ("Todo list · 5 open"). -->
+    <string name="agent_search_task_not_joined">Task you have not joined</string>
+    <string name="agent_search_not_joined">not joined</string>
+
+    <string name="agent_settings_edit_name">Change agent name</string>
+    <string name="agent_settings_edit_avatar">Change agent avatar</string>
+    <!-- Typed into the Chief of Staff's composer, unsent; the trailing space is deliberate. -->
+    <string name="agent_settings_edit_name_prefix">"Change your name to "</string>
+    <string name="agent_settings_edit_avatar_prefix">"Change your avatar to "</string>
+    <string name="agent_settings_connected">Connected</string>
+    <string name="agent_settings_connecting">Connecting</string>
+    <string name="agent_settings_revoked">Removed from Happy Agent</string>
+    <string name="agent_settings_update">Update required</string>
+    <string name="agent_settings_remove_message">Happy forgets this agent on this phone. Happy Agent keeps listing the phone until you remove it there too.</string>
+</resources>

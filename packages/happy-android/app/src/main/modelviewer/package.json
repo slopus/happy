@@ -1,0 +1,16 @@
+{
+    "name": "happy-android-model-viewer",
+    "private": true,
+    "description": "Happy Desktop's 3D model viewer (happy-desktop-ui src/modelViewer) bundled for the Android app's WebView. Run `npm ci && npm run build`; the output is app/src/main/assets/modelviewer.",
+    "type": "module",
+    "scripts": {
+        "build": "node build.mjs"
+    },
+    "dependencies": {
+        "occt-import-js": "0.0.23",
+        "three": "0.187.0"
+    },
+    "devDependencies": {
+        "esbuild": "0.25.12"
+    }
+}

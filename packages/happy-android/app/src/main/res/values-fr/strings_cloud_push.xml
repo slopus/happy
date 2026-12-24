@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_push.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_push_title">Notifications</string>
+    <string name="cloud_push_server">Notifications de ce serveur</string>
+    <string name="cloud_push_footer">S’applique à votre compte sur ce serveur. Les agents choisissent les titres et le texte des notifications.</string>
+    <string name="cloud_push_permission">Autorisation de l’appareil</string>
+    <string name="cloud_push_device">Activer sur cet appareil</string>
+</resources>

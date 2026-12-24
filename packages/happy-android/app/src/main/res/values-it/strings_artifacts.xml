@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_artifacts.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="artifact_untitled">Artefatto senza titolo</string>
+    <string name="artifact_deleted">Questo artefatto è stato eliminato.</string>
+    <string name="artifact_unavailable">Impossibile caricare questo artefatto. Verifica che il computer sia acceso.</string>
+    <string name="artifact_file_unavailable">Impossibile aprire questo file.</string>
+    <string name="artifact_picture">Immagine</string>
+    <string name="artifact_video">Video</string>
+    <plurals name="artifact_count_images">
+        <item quantity="one">%1$d immagine</item>
+        <item quantity="many">%1$d di immagini</item>
+        <item quantity="other">%1$d immagini</item>
+    </plurals>
+    <plurals name="artifact_count_videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="many">%1$d di video</item>
+        <item quantity="other">%1$d video</item>
+    </plurals>
+    <string name="artifact_share">Condividi</string>
+    <string name="artifact_play">Riproduci</string>
+    <string name="artifact_pause">Pausa</string>
+    <string name="artifact_open_with">Apri in un\'altra app</string>
+    <string name="artifact_open_with_body">Android non può mostrare questo file qui. Si apre in un\'app di questo telefono in grado di leggerlo.</string>
+    <string name="browser_via">tramite %1$s</string>
+    <string name="browser_default_computer">connessione agente</string>
+    <string name="browser_unsupported">Il WebView di questo telefono non può inviare pagine tramite il computer. Aggiorna Android System WebView, poi tocca Ricarica.</string>
+    <string name="browser_forward">Avanti</string>
+    <string name="browser_close">Chiudi</string>
+    <string name="browser_share_link">Condividi link</string>
+    <string name="browser_open_outside">Apri nel browser (senza proxy)</string>
+    <string name="link_menu_open_in_app">Apri nel browser di Happy</string>
+    <string name="link_menu_open_in_app_direct">Nell\'app, sulla rete di questo telefono</string>
+    <string name="link_menu_open_external">Apri in un browser esterno</string>
+    <string name="link_menu_open_external_proxied">Fuori dalla rete dell\'agente</string>
+    <string name="link_menu_copy">Copia link</string>
+    <string name="link_menu_share">Condividi</string>
+
+    <string name="artifact_list_search">Cerca artefatti</string>
+    <string name="artifact_list_empty">Ancora nessun artefatto. Chiedi a un agente di crearne uno.</string>
+    <string name="artifact_list_no_matches">Nessun artefatto corrisponde.</string>
+    <string name="artifact_list_unsupported">Questo Happy Agent non conserva artefatti.</string>
+    <string name="artifact_list_unavailable">Impossibile caricare gli artefatti. Verifica che il computer sia acceso.</string>
+    <string name="artifact_list_open">Apri</string>
+    <string name="artifact_list_copy_title">Copia titolo</string>
+    <string name="artifact_list_previous_7_days">7 giorni precedenti</string>
+    <string name="artifact_list_previous_30_days">30 giorni precedenti</string>
+    <string name="artifact_kind_live">Pagina dal vivo</string>
+    <string name="artifact_kind_html">Pagina web</string>
+    <string name="artifact_kind_image">Immagine</string>
+    <string name="artifact_kind_image_series">Immagini</string>
+    <string name="artifact_kind_video">Video</string>
+    <string name="artifact_kind_document">File</string>
+    <string name="artifact_kind_unknown">Artefatto</string>
+    <string name="artifact_kind_model">Modello 3D</string>
+    <string name="artifact_kind_app">App</string>
+
+    <string name="artifact_card_kind_image_series">Serie di immagini</string>
+    <string name="artifact_card_kind_document">Documento</string>
+    <string name="artifact_card_version">%1$s · Versione %2$d</string>
+
+    <string name="reference_artifact">artefatto</string>
+    <string name="reference_untitled_agent">Agente senza titolo</string>
+    <string name="reference_untitled_workspace">Spazio di lavoro senza titolo</string>
+    <string name="reference_unavailable_artifact">un artefatto non disponibile</string>
+    <string name="reference_unavailable_agent">un agente non disponibile</string>
+    <string name="reference_unavailable_workspace">uno spazio di lavoro non disponibile</string>
+    <string name="reference_unavailable_project">un progetto non disponibile</string>
+    <string name="reference_unavailable_service">un servizio non disponibile</string>
+    <string name="reference_unavailable_user">una persona non disponibile</string>
+    <string name="reference_unavailable_surface">uno spazio non disponibile</string>
+    <string name="reference_unavailable_channel">un canale non disponibile</string>
+    <string name="reference_unavailable">un riferimento non disponibile</string>
+    <string name="reference_no_access_agent">un agente a cui non hai accesso</string>
+    <string name="reference_no_access_agent_note">Non hai accesso a questa conversazione.</string>
+
+    <string name="artifact_history">Cronologia</string>
+    <string name="artifact_history_version">Versione %1$s</string>
+    <string name="artifact_history_latest">Più recente</string>
+    <string name="artifact_history_showing">Versione %1$s visualizzata</string>
+    <string name="artifact_history_show_latest">Mostra la più recente</string>
+    <string name="artifact_history_failed">Impossibile caricare le versioni.</string>
+
+    <string name="artifact_diff_since">Modifiche dalla versione %1$s</string>
+
+    <string name="artifact_delete_title">Eliminare «%1$s»?</string>
+    <string name="artifact_delete_message">Viene eliminato per tutte le persone su questo computer. Le chat che lo mostravano diranno che è stato eliminato.</string>
+    <string name="artifact_delete_failed">Impossibile eliminare questo artefatto.</string>
+
+    <string name="feed_activity">Attività</string>
+    <string name="feed_following">Seguiti</string>
+    <string name="feed_all">Tutto</string>
+    <string name="feed_highlights">In evidenza</string>
+    <string name="feed_highlights_empty_title">Ancora niente in evidenza</string>
+    <string name="feed_highlights_empty">In evidenza ci sono gli artefatti con un’immagine o un riepilogo, dai task di cui fai parte. Passa a Tutto per vedere tutto il tuo team.</string>
+    <string name="feed_show_more">Mostra altro</string>
+    <string name="feed_mark_all_read">Segna tutto come letto</string>
+    <string name="feed_empty">Non è ancora successo niente. Qui compaiono nuovi task, bot, documenti, liste di cose da fare e artefatti, con ogni loro modifica.</string>
+    <string name="feed_loading">Caricamento dell’attività…</string>
+    <string name="feed_unavailable">Impossibile caricare l’attività. Controlla che il computer sia acceso.</string>
+    <string name="feed_unsupported">Questo Happy Agent non registra ancora l’attività. Aggiornalo per vederla qui.</string>
+    <string name="feed_everywhere">Ovunque</string>
+    <string name="feed_places">Luoghi</string>
+    <string name="feed_no_clusters">Non c’è ancora niente da seguire. Task, bot, documenti e liste di cose da fare compaiono qui quando vi succede qualcosa.</string>
+    <string name="feed_loading_clusters">Caricamento…</string>
+    <string name="feed_clusters_unavailable">Impossibile caricarli. Controlla che il computer sia acceso.</string>
+    <string name="feed_unread_mark">Non letto</string>
+    <string name="feed_everything">Tutto</string>
+    <string name="feed_team">Server</string>
+    <string name="feed_follow">Segui %1$s</string>
+    <string name="feed_mute">Silenzia %1$s</string>
+    <string name="feed_muted">Silenziato</string>
+    <string name="feed_follow_failed">Impossibile cambiare ciò che segui. %1$s</string>
+    <string name="feed_created_with">Creato · %1$s</string>
+    <string name="feed_created">Creato</string>
+    <string name="feed_changed">Modificato</string>
+    <string name="feed_peek_empty">Qui non è successo niente negli ultimi 30 giorni.</string>
+    <string name="feed_you">Tu</string>
+    <string name="feed_two">%1$s e %2$s</string>
+    <plurals name="feed_others">
+        <item quantity="one">%1$s e %2$d in più</item>
+        <item quantity="many">%1$s e %2$d in più</item>
+        <item quantity="other">%1$s e %2$d in più</item>
+    </plurals>
+    <plurals name="feed_unread">
+        <item quantity="one">%1$d non letto</item>
+        <item quantity="many">%1$d non letti</item>
+        <item quantity="other">%1$d non letti</item>
+    </plurals>
+    <plurals name="feed_new_todos">
+        <item quantity="one">%1$d nuova cosa da fare</item>
+        <item quantity="many">%1$d nuove cose da fare</item>
+        <item quantity="other">%1$d nuove cose da fare</item>
+    </plurals>
+    <plurals name="feed_edits">
+        <item quantity="one">%1$d modifica</item>
+        <item quantity="many">%1$d modifiche</item>
+        <item quantity="other">%1$d modifiche</item>
+    </plurals>
+    <plurals name="feed_versions">
+        <item quantity="one">%1$d nuova versione</item>
+        <item quantity="many">%1$d nuove versioni</item>
+        <item quantity="other">%1$d nuove versioni</item>
+    </plurals>
+    <plurals name="feed_updates">
+        <item quantity="one">%1$d aggiornamento</item>
+        <item quantity="many">%1$d aggiornamenti</item>
+        <item quantity="other">%1$d aggiornamenti</item>
+    </plurals>
+
+    <string name="artifact_new">Nuovo</string>
+    <string name="artifact_new_document">Nuovo documento</string>
+    <string name="artifact_new_todo">Nuova lista di cose da fare</string>
+    <string name="artifact_new_calendar">Nuovo calendario</string>
+    <string name="artifact_name">Nome</string>
+    <string name="artifact_create_failed">Non è stato possibile crearlo.</string>
+    <string name="artifact_rename_failed">Non è stato possibile rinominarlo.</string>
+    <string name="artifact_picture_failed">Non è stato possibile cambiare l’immagine.</string>
+    <string name="feed_team_view">Team</string>
+    <string name="feed_team_empty_title">Ancora niente dal team</string>
+    <string name="feed_team_empty">Qui compaiono le attività che altre persone avviano su questo server.</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:app.happy.engineering</string>
+		<!-- Happy Cloud's invite links, https://<name>.happybases.com/join#<token> and the older
+		     https://join.happy.engineering/#<token> and https://happybases.com/join#<token>, and its
+		     servers' links, https://<name>.happybases.com/…,
+		     in every variant: they open in the installed app. The site associations list /join and
+		     the Happy link paths only. -->
+		<string>applinks:happybases.com</string>
+		<string>applinks:*.happybases.com</string>
+		<string>applinks:join.happy.engineering</string>
+		<string>applinks:link.happy.page</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">Gałąź</string>
+    <string name="session_info_loading_delayed">Wczytywanie szczegółów sesji trwa dłużej niż oczekiwano</string>
+    <string name="session_info_copy_metadata_and_logs">Kopiuj metadane sesji i logi klienta</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="few">%1$d agentów</item>
+        <item quantity="many">%1$d agentów</item>
+        <item quantity="other">%1$d agenta</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d przepływ pracy</item>
+        <item quantity="few">%1$d przepływy pracy</item>
+        <item quantity="many">%1$d przepływów pracy</item>
+        <item quantity="other">%1$d przepływu pracy</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d proces</item>
+        <item quantity="few">%1$d procesy</item>
+        <item quantity="many">%1$d procesów</item>
+        <item quantity="other">%1$d procesu</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d zadanie</item>
+        <item quantity="few">%1$d zadania</item>
+        <item quantity="many">%1$d zadań</item>
+        <item quantity="other">%1$d zadania</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d w kolejce</item>
+        <item quantity="few">+%1$d w kolejce</item>
+        <item quantity="many">+%1$d w kolejce</item>
+        <item quantity="other">+%1$d w kolejce</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

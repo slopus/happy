@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_model_viewer.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="model_viewer_surface">Oberfläche</string>
+    <string name="model_viewer_lighting">Beleuchtung</string>
+    <string name="model_viewer_background">Hintergrund</string>
+    <string name="model_surface_original">Original</string>
+    <string name="model_surface_clay">Ton</string>
+    <string name="model_surface_wireframe">Drahtgitter</string>
+    <string name="model_surface_normals">Normalen</string>
+    <string name="model_lighting_studio">Studio</string>
+    <string name="model_lighting_soft">Weich</string>
+    <string name="model_lighting_dramatic">Dramatisch</string>
+    <string name="model_lighting_rim">Kante</string>
+    <string name="model_lighting_headlight">Frontlicht</string>
+    <string name="model_backdrop_none">Keiner</string>
+    <string name="model_backdrop_studio">Studio</string>
+    <string name="model_backdrop_sky">Himmel</string>
+    <string name="model_backdrop_sunset">Sonnenuntergang</string>
+    <string name="model_backdrop_dusk">Dämmerung</string>
+    <string name="model_backdrop_paper">Papier</string>
+    <string name="model_viewer_turn">Modell drehen</string>
+    <string name="model_viewer_lights">Licht kreisen lassen</string>
+    <string name="model_viewer_reset">Ansicht zurücksetzen</string>
+    <string name="model_viewer_opening">%1$s wird geöffnet…</string>
+    <string name="model_viewer_failed">%1$s konnte nicht geöffnet werden</string>
+    <string name="model_viewer_unreadable">Dieses Modell konnte nicht gelesen werden.</string>
+    <string name="model_viewer_label">3D-Modell %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="one">%1$s Dreieck</item>
+        <item quantity="other">%1$s Dreiecke</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="one">%1$s Punkt</item>
+        <item quantity="other">%1$s Punkte</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="one">%1$s Segment</item>
+        <item quantity="other">%1$s Segmente</item>
+    </plurals>
+</resources>

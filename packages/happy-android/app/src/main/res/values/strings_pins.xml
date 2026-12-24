@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Recent's title, a message's Pin and Unpin, and a draft task's mark and Discard draft.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="pins_recent">Recent</string>
+    <string name="pins_pin">Pin</string>
+    <string name="pins_unpin">Unpin</string>
+    <string name="pins_draft">Draft</string>
+    <string name="pins_discard_draft">Discard draft</string>
+</resources>

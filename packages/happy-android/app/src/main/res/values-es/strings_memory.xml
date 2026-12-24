@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Memoria</string>
+    <string name="memory_graph">Grafo</string>
+    <string name="memory_table">Tabla</string>
+    <string name="memory_class">Clase</string>
+    <string name="memory_name">Nombre</string>
+    <string name="memory_updated">Actualizado</string>
+    <string name="memory_links">Vínculos</string>
+    <string name="memory_history">Historial</string>
+    <string name="memory_retracted">Retirado</string>
+    <string name="memory_evidence">Evidencia: %1$s</string>
+    <string name="memory_disabled">Desactivado</string>
+    <string name="memory_open">Abrir</string>
+    <string name="memory_fit">Ver todo el grafo</string>
+    <string name="memory_truncated">Una memoria grande: se muestra su parte más reciente</string>
+    <string name="memory_no_records">Aún no hay registros de esta clase</string>
+    <string name="memory_empty_title">Aún no hay nada en la memoria</string>
+    <string name="memory_empty_body">Aquí aparece lo que aprenden los agentes de tu equipo.</string>
+    <string name="memory_unavailable_title">La memoria no está disponible</string>
+    <string name="memory_unavailable_body">La memoria no está activada para esta cuenta en este servidor.</string>
+    <string name="memory_load_failed">No se pudo cargar la memoria</string>
+    <string name="memory_load_failed_body">Happy no pudo conectarse para cargar la memoria. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="memory_entity_gone">Esta entrada ya no existe</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d vínculo</item>
+        <item quantity="many">%1$d de vínculos</item>
+        <item quantity="other">%1$d vínculos</item>
+    </plurals>
+</resources>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_settings.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="settings_search_placeholder">設定を検索</string>
+    <string name="settings_nothing_found">見つかりませんでした</string>
+    <string name="settings_add_agent">エージェントを追加</string>
+    <string name="settings_edit_agent">エージェントを編集</string>
+    <string name="settings_change_avatar">アバターを変更</string>
+    <string name="settings_edit_name">名前を編集</string>
+    <string name="settings_hide_projects">プロジェクトを隠す</string>
+    <string name="settings_hide_projects_footer">ホームにプロジェクトを表示しません（ここと Happy Desktop の両方）。</string>
+    <string name="settings_backup_restore">バックアップと復元</string>
+    <string name="settings_show_secret_key">シークレットキーを表示</string>
+    <string name="settings_hide_secret_key">シークレットキーを隠す</string>
+    <string name="settings_copy_secret_key">シークレットキーをコピー</string>
+    <string name="settings_link_device_footer">別のスマートフォンの「復元」に表示されるコードをスキャンすると、そのスマートフォンがこのアカウントにサインインします。</string>
+    <string name="settings_copy_id_footer">ID をタップするとコピーできます。</string>
+    <string name="settings_change_photo">写真を変更</string>
+    <string name="settings_remove_photo">写真を削除</string>
+    <string name="settings_could_not_save_profile">プロフィールを保存できませんでした</string>
+    <string name="settings_could_not_change_photo">写真を変更できませんでした</string>
+    <string name="settings_could_not_remove_photo">写真を削除できませんでした</string>
+    <string name="settings_agents_title">エージェント</string>
+    <string name="settings_agents_default">デフォルト（%1$s）</string>
+    <string name="settings_agents_use_code_default">コードのデフォルトを使う</string>
+    <string name="settings_agents_custom_model">カスタムモデル…</string>
+    <string name="settings_agents_enter_model_id">正確なモデル ID を入力</string>
+    <string name="settings_agents_no_machines">接続されたマシンはありません</string>
+    <string name="settings_agents_no_machines_subtitle">コンピューターで Happy を実行すると接続できます</string>
+    <string name="settings_agents_defaults">デフォルト</string>
+    <string name="settings_agents_clear_overrides">上書きをクリア</string>
+    <string name="settings_agents_clear_overrides_subtitle">すべてのエージェントをコードのデフォルトに戻す</string>
+    <string name="settings_agents_permission">権限</string>
+    <string name="settings_agents_model">モデル</string>
+    <string name="settings_agents_effort">思考量</string>
+    <string name="settings_agents_custom_codex_title">Codex のカスタムモデル</string>
+    <string name="settings_agents_custom_codex_message">正確なモデル ID を入力してください。利用できるかどうかは Codex アカウントまたは API の設定によります。</string>
+    <string name="settings_commit">コミット</string>
+    <string name="settings_commit_at">コミット %1$s</string>
+    <string name="settings_manage_subscriptions">サブスクリプションを管理</string>
+    <string name="agent_settings_new_sessions_start">新しいセッションの開始設定</string>
+    <string name="agent_settings_new_sessions_last">前回のセッション</string>
+    <string name="agent_settings_new_sessions_default">デフォルトモデル</string>
+    <string name="agent_settings_new_sessions_last_description">最後に開始したセッションのモデルと推論レベル。</string>
+    <string name="agent_settings_new_sessions_default_description">下で選んだモデルと推論レベル。</string>
+    <string name="agent_settings_default_model_last_description">最後に開始したセッションに合わせ、最後に選んだアカウントで実行します。</string>
+    <string name="agent_settings_default_model_default_description">チャットで最後に選んだアカウントで実行します。</string>
+    <string name="agent_settings_default_effort">デフォルトの推論レベル</string>
+    <string name="agent_settings_default_access">デフォルトのアクセスモード</string>
+    <string name="agent_settings_default_access_description">新しいセッションが確認なしで行えること。アカウントに保存されるため、すべてのデバイスで共通です。</string>
+    <string name="agent_settings_new_sessions_unreadable">モデルを読み込めませんでした。接続を確認して、このページを開き直してください。</string>
+    <string name="settings_analytics_not_saved">アナリティクスは一時的にオフになっていますが、設定を保存できませんでした。次回 Happy を起動すると再びオンになります。</string>
+    <string name="settings_analytics_not_turned_on">アナリティクスをオンにできませんでした。しばらくしてからもう一度お試しください。</string>
+    <string name="settings_developer_mode_footer">開発者モードがオンです。オフにするには「バージョン」を10回タップしてください。</string>
+    <string name="settings_privacy_analytics_what">Happy は、どの機能が使われているか、オンボーディングのどこで離脱が起きるか、アプリがどこで壊れるかを知るために、プロダクト分析を PostHog に送信します。対象はオンボーディングの手順、サインイン、送信したメッセージ（内容は含みません）、作成したタスク、開いた画面などの操作と、アプリ・OS・デバイスの種類です。</string>
+    <string name="settings_privacy_analytics_ids">インストールごとにランダムな ID があり、イベントには使用中のアカウントの ID も付きます。Happy Cloud：サーバーの ID とユーザー ID のハッシュ。Happy はこれをあなたの Happy Cloud アカウントと照合でき、デスクトップとスマートフォンでのそのアカウントの利用を結び付けます。さらに、サーバーごとにイベントをまとめて人数を数えるためのサーバー ID の別のハッシュと、そのサーバーでのあなたの役割（オーナーまたはメンバー）。Happy リレーアカウント：秘密鍵から導いた ID で、Happy はあなたのアカウントと照合できません。自分のコンピューター：そのエージェントの ID のハッシュと、コンピューターごとにイベントをまとめるための別のハッシュ。セルフホストのチームサーバー：アカウントやサーバーの ID は送りません。Happy Cloud のサーバーでプロフィールを保存するまでは、イベントはアカウントのハッシュの代わりにインストール ID を使い、サーバーのハッシュは送られます。サインインなど、まだどのサーバーにも属さない Happy Cloud のイベントはインストール ID を使い、サーバーのハッシュは付きません。Happy Agent が古く ID を報告できないコンピューターでは、イベントはインストール ID を使い、ハッシュは付きません。インストール ID は変わらないため、PostHog は同じデバイスでどのアカウントが使われているかを把握できます。</string>
+    <string name="settings_privacy_analytics_never">送信しないもの：メッセージの内容、プロンプト、コード、ファイル名やパス、名前、メールアドレス、プロジェクト・ボット・アカウントの名前。IP アドレスを位置情報には使いません（PostHog は各リクエストの IP を受け取ります）。分析をオフにすると送信はすぐに止まり、インストール ID は削除されます。コンピューターでエージェントを実行するプログラム Happy Agent は分析を送信しません。</string>
+    <string name="settings_privacy_analytics_device">このスイッチはこのスマートフォン自体のものです。オフにすると、アカウント側の設定にかかわらず、このスマートフォンからは何も送信されません。</string>
+    <string name="settings_account_analytics_scope">このスイッチはこの Happy アカウントのもので、サインインしているすべてのデバイスに適用されます。オフにすると、どのデバイスも分析を送信しません。各スマートフォンには、設定 › プライバシー にも専用のスイッチがあります。</string>
+    <string name="cloud_settings_move_server">チームに移す</string>
+    <string name="cloud_settings_move_mine">個人用にする</string>
+    <string name="cloud_settings_move_server_about">サーバーのエージェントに付与でき、サーバーのシークレットを管理する人が変更できます。値はそのままです。</string>
+    <string name="cloud_settings_move_mine_about">あなたのものになり、自分のエージェントにだけ付与できます。値はそのままです。</string>
+    <string name="cloud_settings_move_failed">このシークレットを移せませんでした</string>
+    <string name="settings_language_system">システム</string>
+    <string name="settings_language_system_named">システム（%1$s）</string>
+    <string name="settings_language_device_footer">この端末にのみ適用されます。Android 13 以降では、システム設定の Happy のアプリ情報ページでも同じ設定を選べます。</string>
+</resources>

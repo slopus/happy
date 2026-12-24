@@ -10,11 +10,13 @@
  * 3. Sandbox/approval policy behavior under MCP transport
  *
  * Usage:
- *   npx tsx experiments/codex.ts
- *   npx tsx experiments/codex.ts "your prompt here"
- *   CWD=/some/project npx tsx experiments/codex.ts
+ *   node --import tsx experiments/codex.ts
+ *   node --import tsx experiments/codex.ts "your prompt here"
+ *   CWD=/some/project node --import tsx experiments/codex.ts
  */
 
+import '../../../scripts/test-scratch.mjs';
+import { tmpdir } from 'node:os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -25,7 +27,7 @@ import { execSync } from 'child_process';
 // ── Config ──────────────────────────────────────────────────────────────────
 
 const PROMPT = process.argv[2] || 'curl google home page';
-const WORK_DIR = process.env.CWD || '/Users/kirilldubovitskiy/projects/happy/happy/packages/happy-cli/demo-project';
+const WORK_DIR = process.env.CWD || tmpdir();
 const TIMEOUT = 60_000; // 60s hard timeout for the whole run
 // 'on-request' triggers elicitation for commands; 'never' auto-approves everything
 const APPROVAL_POLICY: 'untrusted' | 'on-failure' | 'on-request' | 'never' = 'on-request';

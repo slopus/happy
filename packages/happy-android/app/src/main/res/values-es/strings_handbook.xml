@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="handbook_title">Manual</string>
+    <string name="handbook_search">Buscar en el manual</string>
+    <string name="handbook_search_clear">Borrar búsqueda</string>
+    <string name="handbook_private">Privado</string>
+    <string name="handbook_untitled">Página sin título</string>
+    <string name="handbook_untitled_folder">Carpeta sin título</string>
+    <string name="handbook_always_in_context">Siempre en contexto</string>
+    <string name="handbook_security">Documento de seguridad</string>
+    <string name="handbook_unapplied">Cambios sin aplicar</string>
+    <string name="handbook_unapplied_note">Esta página tiene cambios que aún no se han aplicado. Esto es lo aplicado.</string>
+    <string name="handbook_draft_only">Esta página aún no se ha aplicado. Este es su borrador.</string>
+    <string name="handbook_empty_title">El manual está vacío</string>
+    <string name="handbook_empty_body">Aquí aparecen las páginas que escriben tu equipo y sus agentes.</string>
+    <string name="handbook_no_results">Ninguna página coincide con «%1$s»</string>
+    <string name="handbook_unavailable_title">No hay manual aquí</string>
+    <string name="handbook_unavailable_body">Este servidor no tiene manual.</string>
+    <string name="handbook_load_failed">No se pudo cargar el manual</string>
+    <string name="handbook_load_failed_body">Happy no pudo conectarse para cargar el manual. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="handbook_page_gone">Esta página ya no existe</string>
+</resources>

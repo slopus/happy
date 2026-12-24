@@ -1,0 +1,305 @@
+package com.slopus.happy.search
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.connection.AgentConnectionException
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * One thing `POST /v0/search` found (happy-agent API.md, "Search" ›
+ * Result types): its [key] (`<type>:<id>`, the same one the phone's own
+ * search gives it), its 1-based [rank] in the daemon's whole list, and the
+ * fields its row shows. Skills (`skill`) have no page on the phone, so
+ * they are left out as types it doesn't know are. A document's, todo's or
+ * calendar event's `surfaceId` is the artifact that holds it (the wire's
+ * `artifactId`, which it repeats).
+ */
+@Immutable
+sealed interface SearchHit {
+    val key: String
+    val rank: Int
+
+    @Serializable
+    data class VaultFile(
+        override val key: String,
+        override val rank: Int,
+        val surfaceId: String,
+        val fileId: String,
+        val name: String,
+        val path: String = "",
+        /** `file`, or `artifact` for a vault app. */
+        val kind: String = "file",
+        val match: String = "name",
+        val innerPath: String? = null,
+        val line: Int? = null,
+        val snippet: String? = null,
+    ) : SearchHit
+
+    @Serializable
+    data class VaultFolder(override val key: String, override val rank: Int, val surfaceId: String, val folderId: String, val name: String, val path: String = "", val match: String = "name") : SearchHit
+
+    @Serializable
+    data class Document(override val key: String, override val rank: Int, val surfaceId: String, val name: String, val match: String = "name", val line: Int? = null, val snippet: String? = null) : SearchHit
+
+    @Serializable
+    data class Todo(override val key: String, override val rank: Int, val surfaceId: String, val todoId: String, val text: String, val status: String = "active") : SearchHit
+
+    @Serializable
+    data class CalendarEvent(
+        override val key: String,
+        override val rank: Int,
+        val surfaceId: String,
+        val eventId: String,
+        val title: String,
+        val allDay: Boolean = false,
+        val start: Long = 0,
+        /** `name`, or `content` in its notes or location, with [snippet]. */
+        val match: String = "name",
+        val snippet: String? = null,
+    ) : SearchHit
+
+    /**
+     * One message, found by its text: a person's (`user`) or an agent's (`agent`), in an agent's
+     * conversation ([agentId]) or, where the server searches them, a channel or DM ([channelId]).
+     */
+    @Serializable
+    data class Message(
+        override val key: String,
+        override val rank: Int,
+        val agentId: String? = null,
+        val messageId: String,
+        val role: String = "agent",
+        val snippet: String? = null,
+        val createdAt: Long = 0,
+        val workspaceId: String? = null,
+        val projectId: String? = null,
+        val channelId: String? = null,
+        val authorUserId: String? = null,
+    ) : SearchHit
+
+    @Serializable
+    data class Artifact(override val key: String, override val rank: Int, val artifactId: String, val title: String, val artifactType: String = "", val match: String = "name", val snippet: String? = null) : SearchHit
+
+    @Serializable
+    data class Space(
+        override val key: String,
+        override val rank: Int = 1,
+        val spaceId: String,
+        val title: String,
+        val spaceType: String,
+        val publishedVersion: Int?,
+        val joined: Boolean,
+    ) : SearchHit
+
+    @Serializable
+    data class Surface(override val key: String, override val rank: Int, val surfaceId: String, val surfaceType: String = "", val name: String) : SearchHit
+
+    /** A conversation: `chat`, `task`, `subtask` or `bot`; [workspaceId] and [projectId] where it is, null where it is in none. */
+    @Serializable
+    data class Agent(
+        override val key: String,
+        override val rank: Int,
+        val agentId: String,
+        val title: String = "",
+        val kind: String = "chat",
+        val archived: Boolean = false,
+        val workspaceId: String? = null,
+        val projectId: String? = null,
+    ) : SearchHit
+
+    /** A team member, found by name; their profile is on Happy Cloud servers only. Their picture is read apart ([com.slopus.happy.agent.TeamDirectory]). */
+    @Serializable
+    data class User(override val key: String, override val rank: Int, val userId: String, val name: String = "") : SearchHit
+
+    /** A task the reader may read (`searchV2`): one they joined, left, or archived, or a draft of their own; it opens its conversation. */
+    @Serializable
+    data class Task(
+        override val key: String,
+        override val rank: Int,
+        val taskId: String,
+        val agentId: String,
+        val title: String = "",
+        val joined: Boolean = true,
+        val left: Boolean = false,
+        val archived: Boolean = false,
+        val draft: Boolean = false,
+    ) : SearchHit
+
+    /** A bot the reader sees (`searchV2`), in their sidebar or not; [agentId] their conversation with it, null while they have none. */
+    @Serializable
+    data class Bot(override val key: String, override val rank: Int, val botId: String, val name: String = "", val username: String? = null, val archived: Boolean = false, val agentId: String? = null) : SearchHit
+
+    /** An automaton the reader sees (`searchV2`), as a bot is found. */
+    @Serializable
+    data class Automaton(override val key: String, override val rank: Int, val automatonId: String, val name: String = "", val username: String? = null, val archived: Boolean = false, val agentId: String? = null) : SearchHit
+
+    /** A channel or DM (`searchV2`, [kind] `channel` or `dm`): a public one the reader isn't in too; a DM's [name] is the others'. */
+    @Serializable
+    data class Channel(override val key: String, override val rank: Int, val channelId: String, val kind: String = "channel", val name: String = "", val joined: Boolean = true, val archived: Boolean = false) : SearchHit
+
+    @Serializable
+    data class Project(override val key: String, override val rank: Int, val projectId: String, val name: String, val archived: Boolean = false) : SearchHit
+
+    @Serializable
+    data class Workspace(override val key: String, override val rank: Int, val workspaceId: String, val projectId: String? = null, val name: String, val archived: Boolean = false) : SearchHit
+
+    companion object {
+        /** The types in the daemon's provider order, which the phone's own search ranks in too. */
+        val TYPES = listOf("vault_file", "vault_folder", "document", "message", "todo", "calendar_event", "artifact", "space", "surface", "agent", "project", "workspace", "user")
+
+        /** The types a server with `capabilities.searchV2` adds (happy-cluster's §4); its pages are never asked for. */
+        val V2_TYPES = listOf("task", "bot", "automaton", "channel")
+
+        /**
+         * What [hit] fuses under: what it opens, so home's row for it and every result naming it are
+         * one. A task, a bot or an automaton is its conversation (`agent:<agentId>`, as the phone's own
+         * row is keyed); anything else is its own key.
+         */
+        fun fusionKey(hit: SearchHit): String = when (hit) {
+            is Task -> "agent:${hit.agentId}"
+            is Bot -> hit.agentId?.let { "agent:$it" } ?: hit.key
+            is Automaton -> hit.agentId?.let { "agent:$it" } ?: hit.key
+            else -> hit.key
+        }
+
+        /**
+         * [value] as the hit its `type` names, any field this phone doesn't
+         * know left out ([AgentClient.json] ignores them); null for a type
+         * it doesn't know, or one that doesn't read.
+         */
+        fun parse(value: kotlinx.serialization.json.JsonElement): SearchHit? {
+            val obj = value as? JsonObject ?: return null
+            val serializer: KSerializer<out SearchHit> = when ((obj["type"] as? JsonPrimitive)?.content) {
+                "vault_file" -> VaultFile.serializer()
+                "vault_folder" -> VaultFolder.serializer()
+                "document" -> Document.serializer()
+                "message" -> Message.serializer()
+                "todo" -> Todo.serializer()
+                "calendar_event" -> CalendarEvent.serializer()
+                "artifact" -> Artifact.serializer()
+                "space" -> Space.serializer()
+                "surface" -> Surface.serializer()
+                "agent" -> Agent.serializer()
+                "project" -> Project.serializer()
+                "workspace" -> Workspace.serializer()
+                "user" -> User.serializer()
+                "task" -> Task.serializer()
+                "bot" -> Bot.serializer()
+                "automaton" -> Automaton.serializer()
+                "channel" -> Channel.serializer()
+                else -> return null
+            }
+            return try {
+                AgentClient.json.decodeFromJsonElement(serializer, obj).takeIf {
+                    it !is Space || (it.spaceType == "html" && com.slopus.happy.spaces.Space.validId(it.spaceId))
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/** What the daemon found for [query]: [hits] in its fused order; [truncated] more matched; [partial] a provider was too slow. */
+@Immutable
+data class SearchAnswer(val query: String, val hits: List<SearchHit>, val truncated: Boolean = false, val partial: Boolean = false)
+
+/** `POST /v0/search`, a daemon's half of search. */
+class SearchClient(private val client: AgentClient) {
+    /**
+     * [query]'s results, at most [limit]; null where the daemon has no search (an older one's `404`).
+     * With [v2] (`capabilities.searchV2`) every type is named, as the contract asks, so a task comes
+     * as a `task` and not as its conversation.
+     */
+    suspend fun search(query: String, limit: Int = DEFAULT_LIMIT, v2: Boolean = false): SearchAnswer? {
+        val q = query.trim().take(MAX_QUERY)
+        if (q.isEmpty()) return SearchAnswer(q, emptyList())
+        val response = try {
+            // A query in the body, never in a URL; searching changes nothing.
+            client.send("POST", "/v0/search", request(q, limit, v2))
+        } catch (e: AgentApiException) {
+            if (e.status == 404) return null
+            throw e
+        }
+        val body = try {
+            AgentClient.json.parseToJsonElement(response.text).jsonObject
+        } catch (e: Exception) {
+            throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse).initCause(e)
+        }
+        val hits = (body["results"] as? JsonArray).orEmpty().mapNotNull(SearchHit::parse)
+        fun flag(name: String) = (body[name] as? JsonPrimitive)?.content == "true"
+        return SearchAnswer(q, hits, flag("truncated"), flag("partial"))
+    }
+
+    companion object {
+        const val DEFAULT_LIMIT = 20
+        const val MAX_QUERY = 256
+
+        fun request(query: String, limit: Int, v2: Boolean): JsonObject = JsonObject(buildMap {
+            put("q", JsonPrimitive(query))
+            put("limit", JsonPrimitive(limit))
+            if (v2) put("types", JsonArray((SearchHit.TYPES + SearchHit.V2_TYPES).map(::JsonPrimitive)))
+        })
+    }
+}
+
+/**
+ * Search's fusion (API.md, "Search" › Fusing results; the
+ * client package's `fuseSearchResults()`): Reciprocal Rank Fusion of
+ * the daemon's list and the phone's own. A remote result scores
+ * `1 / (k + rank)`, a local one `1 / (k + p)` at its 1-based position; a
+ * key in both is one result scored as the remote term plus the local term,
+ * carrying the remote fields. Highest score first; then by remote rank,
+ * results the daemon didn't return last; then by local position.
+ */
+object SearchFusion {
+    const val K = 60
+
+    /** One fused result: what the daemon said of it, what the phone holds of it, or both. */
+    data class Fused<R, L>(val key: String, val remote: R?, val local: L?)
+
+    fun <R, L> fuse(
+        remote: List<R>,
+        local: List<L>,
+        remoteKey: (R) -> String,
+        remoteRank: (R) -> Int,
+        localKey: (L) -> String,
+        k: Int = K,
+    ): List<Fused<R, L>> {
+        class Entry(val key: String, var remote: R?, var rank: Int?, var local: L?, var position: Int?, var score: Double)
+        val byKey = LinkedHashMap<String, Entry>()
+        for (result in remote) {
+            val key = remoteKey(result)
+            if (key in byKey) continue
+            val rank = remoteRank(result)
+            byKey[key] = Entry(key, result, rank, null, null, 1.0 / (k + rank))
+        }
+        local.forEachIndexed { index, result ->
+            val key = localKey(result)
+            val position = index + 1
+            val held = byKey[key]
+            when {
+                held == null -> byKey[key] = Entry(key, null, null, result, position, 1.0 / (k + position))
+                held.position != null -> Unit
+                else -> {
+                    held.local = result
+                    held.position = position
+                    held.score = held.score + 1.0 / (k + position)
+                }
+            }
+        }
+        return byKey.values
+            .sortedWith(
+                compareByDescending<Entry> { it.score }
+                    .thenBy { it.rank ?: Int.MAX_VALUE }
+                    .thenBy { it.position ?: Int.MAX_VALUE },
+            )
+            .map { Fused(it.key, it.remote, it.local) }
+    }
+}

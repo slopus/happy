@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_providers_title">Inferencia</string>
+    <string name="cloud_providers_included">Incluido</string>
+    <string name="cloud_providers_team">Servidor</string>
+    <string name="cloud_providers_mine">Mi cuenta</string>
+    <string name="cloud_providers_free">Happy (gratis)</string>
+    <string name="cloud_providers_off">Desactivado</string>
+    <string name="cloud_providers_attention">Requiere atención</string>
+    <string name="cloud_providers_empty">Aún no hay nada</string>
+    <string name="cloud_providers_add">Añadir</string>
+    <string name="cloud_providers_add_chatgpt">Iniciar sesión con ChatGPT</string>
+    <string name="cloud_providers_add_setup_token">Usar un token de configuración de Claude</string>
+    <string name="cloud_providers_add_key">Añadir clave de API</string>
+    <string name="cloud_providers_save_to">Guardar en</string>
+    <string name="cloud_providers_waiting">Esperando a que termines…</string>
+    <string name="cloud_providers_setup_token">Token de configuración</string>
+    <string name="cloud_providers_setup_token_hint">De `claude setup-token` en tu ordenador.</string>
+    <string name="cloud_providers_key">Clave de API</string>
+    <string name="cloud_providers_checking">Comprobando la clave…</string>
+    <string name="cloud_providers_chatgpt_done">ChatGPT conectado</string>
+    <string name="cloud_providers_claude_done">Claude conectado</string>
+    <string name="cloud_providers_key_done">Clave de API añadida</string>
+    <string name="cloud_providers_failed">No se pudo iniciar sesión</string>
+    <string name="cloud_providers_key_failed">No se pudo añadir la clave</string>
+    <string name="cloud_providers_try_again">Reintentar</string>
+    <string name="cloud_providers_unavailable">No se pudieron cargar los proveedores.</string>
+    <plurals name="cloud_providers_credentials">
+        <item quantity="one">%1$d credencial</item>
+        <item quantity="many">%1$d credenciales</item>
+        <item quantity="other">%1$d credenciales</item>
+    </plurals>
+    <string name="cloud_loopback_signed_in">Sesión iniciada</string>
+    <string name="cloud_loopback_signed_in_body">Vuelve a Happy para terminar.</string>
+    <string name="cloud_loopback_failed">No se completó el inicio de sesión</string>
+    <string name="cloud_loopback_failed_body">Vuelve a Happy para intentarlo de nuevo.</string>
+    <string name="cloud_loopback_return">Volver a Happy</string>
+    <string name="cloud_loopback_channel">Inicio de sesión</string>
+    <string name="cloud_loopback_notification">Esperando el inicio de sesión de ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
+    <string name="cloud_providers_chatgpt_expired">El inicio de sesión caducó. Inténtalo de nuevo.</string>
+    <string name="cloud_providers_chatgpt_failed_title">No se pudo iniciar sesión</string>
+    <string name="cloud_loopback_wrong_sign_in">Este no es el inicio de sesión que Happy está esperando.</string>
+</resources>

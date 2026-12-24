@@ -28,7 +28,8 @@ function checkManifest(manifest, version) {
   }
 }
 
-function checkVersionOutput(output, version) {
+function checkVersionOutput(output, version, stderr = '') {
+  assert.doesNotMatch(output + stderr, /Raw mode is not supported/i, 'Version lookup entered interactive mode');
   assert(output.split(/\r?\n/).includes(`happy version: ${version}`),
     `The installed CLI did not report happy version: ${version}\n${output}`);
 }
@@ -61,6 +62,7 @@ function checkPackage(root, version) {
 }
 
 function smoke(prefix, version) {
+  require('./test-scratch.mjs');
   const root = path.join(prefix, 'node_modules', 'happy');
   checkPackage(root, version);
   for (const args of [['--version'], ['--help'], ['daemon', 'status']]) {
@@ -79,7 +81,7 @@ function smoke(prefix, version) {
     process.stderr.write(result.stderr || '');
     if (result.error) throw result.error;
     assert.equal(result.status, 0, `happy ${args.join(' ')} failed`);
-    if (args[0] === '--version') checkVersionOutput(result.stdout, version);
+    if (args[0] === '--version') checkVersionOutput(result.stdout, version, result.stderr);
   }
 }
 

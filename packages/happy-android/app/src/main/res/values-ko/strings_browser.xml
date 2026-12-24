@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_stop">중지</string>
+    <string name="browser_try_again">다시 시도</string>
+    <string name="browser_problem_offline_title">오프라인 상태입니다</string>
+    <string name="browser_problem_offline_message">이 휴대폰이 인터넷에 연결되어 있지 않습니다. 연결되면 페이지가 열립니다.</string>
+    <string name="browser_problem_unreachable_title">%1$s에 연결할 수 없음</string>
+    <string name="browser_problem_unreachable_message">페이지는 %1$s을(를) 통해 열리는데, 응답이 없습니다. 해당 기기가 깨어 있고 Happy가 실행 중인지 확인하세요.</string>
+    <string name="browser_problem_unavailable_title">이 페이지를 열 수 없음</string>
+    <string name="browser_problem_unavailable_message">페이지는 Happy Agent를 실행 중인 컴퓨터를 통해 열리는데, 이 페이지를 열 수 있는 연결이 없습니다.</string>
+    <string name="browser_problem_live_unavailable_title">이 페이지의 컴퓨터를 사용할 수 없음</string>
+    <string name="browser_problem_live_unavailable_message">이 페이지는 이를 공유한 에이전트가 작업하는 컴퓨터에서 실행됩니다. 지금 그 컴퓨터를 사용할 수 없거나, 페이지가 더 이상 공유되지 않습니다.</string>
+    <string name="browser_problem_compute_disconnected_title">컴퓨터 연결 끊김</string>
+    <string name="browser_problem_compute_disconnected_message">이 에이전트가 작업하는 컴퓨터의 연결이 끊어졌습니다. 다시 연결되면 페이지가 다시 열립니다.</string>
+    <string name="browser_problem_host_not_found_title">서버를 찾을 수 없음</string>
+    <string name="browser_problem_host_not_found_message">%1$s에서 “%2$s”을(를) 찾을 수 없습니다. 주소를 확인하세요.</string>
+    <string name="browser_problem_host_not_found_message_no_host">%1$s에서 서버를 찾을 수 없습니다. 주소를 확인하세요.</string>
+    <string name="browser_problem_server_title">서버가 응답하지 않음</string>
+    <string name="browser_problem_server_message">컴퓨터의 “%1$s”에 있는 서버가 응답하지 않습니다. 서버가 실행 중인지 확인한 다음 다시 시도하세요.</string>
+    <string name="browser_problem_server_message_no_host">컴퓨터의 서버가 응답하지 않습니다. 서버가 실행 중인지 확인한 다음 다시 시도하세요.</string>
+    <string name="browser_problem_timed_out_title">페이지 응답 시간 초과</string>
+    <string name="browser_problem_timed_out_message">“%1$s”이(가) 제시간에 응답하지 않았습니다.</string>
+    <string name="browser_problem_timed_out_message_no_host">서버가 제시간에 응답하지 않았습니다.</string>
+    <string name="browser_problem_insecure_title">안전하게 열 수 없음</string>
+    <string name="browser_problem_insecure_message">“%1$s”에 대한 보안 연결을 설정할 수 없습니다.</string>
+    <string name="browser_problem_insecure_message_no_host">서버에 대한 보안 연결을 설정할 수 없습니다.</string>
+    <string name="browser_problem_cleartext_message">Android는 일반 http:// 페이지를 localhost에서만 엽니다. 대신 https://로 “%1$s”을(를) 여세요.</string>
+    <string name="browser_problem_cleartext_message_no_host">Android는 일반 http:// 페이지를 localhost에서만 엽니다. 대신 https:// 주소를 사용하세요.</string>
+    <string name="browser_problem_http_title">페이지 오류 %1$d</string>
+    <string name="browser_problem_http_message">서버가 “%1$s” 응답을 보냈지만 표시할 내용이 없습니다.</string>
+    <string name="browser_problem_http_message_no_reason">서버가 오류로 응답했으며 표시할 내용이 없습니다.</string>
+    <string name="browser_problem_crashed_title">이 페이지가 작동을 멈췄습니다</string>
+    <string name="browser_problem_crashed_message">페이지를 불러오는 동안 문제가 계속 발생했습니다. 다시 열어 보세요.</string>
+    <string name="browser_problem_unsupported_title">이 링크를 열 수 없음</string>
+    <string name="browser_problem_unsupported_message">이 휴대폰에는 “%1$s:” 링크를 여는 앱이 없습니다.</string>
+    <string name="browser_problem_unsupported_message_no_scheme">이 휴대폰에는 이 링크를 여는 앱이 없습니다.</string>
+    <string name="browser_allow">허용</string>
+    <string name="browser_dont_allow">허용 안 함</string>
+    <string name="browser_permission_camera">“%1$s”에서 카메라를 사용하도록 허용할까요?</string>
+    <string name="browser_permission_microphone">“%1$s”에서 마이크를 사용하도록 허용할까요?</string>
+    <string name="browser_permission_camera_microphone">“%1$s”에서 카메라와 마이크를 사용하도록 허용할까요?</string>
+    <string name="browser_permission_message">“%1$s”은(는) 이 페이지가 열려 있는 동안에만 사용할 수 있습니다.</string>
+</resources>

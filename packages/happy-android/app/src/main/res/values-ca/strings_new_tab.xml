@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_tab_thread">Fil</string>
+    <string name="new_tab_channel">Canal</string>
+    <string name="new_tab_dm">MD</string>
+    <string name="new_tab_in">A:</string>
+    <string name="new_tab_to">Per a:</string>
+    <string name="new_tab_create_and_send">Crea i envia</string>
+    <string name="new_tab_find_channel">Cerca un canal o escriu un nom nou…</string>
+    <string name="new_tab_new_channel">Canal nou</string>
+    <string name="new_tab_create_channel">Crea #%1$s</string>
+    <string name="new_tab_find_dm">Cerca una persona…</string>
+    <string name="new_tab_new_group_dm">MD de grup nou</string>
+    <string name="new_tab_pick_channel">Tria un canal</string>
+    <string name="new_tab_pick_person">Tria algú</string>
+    <string name="new_tab_thread_description">Parla amb un agent</string>
+    <string name="new_tab_channel_description">Publica per al teu equip</string>
+    <string name="new_tab_dm_description">Escriu a una persona</string>
+    <string name="new_tab_spaces_description">Crea i obre apps</string>
+    <string name="new_tab_plugins_description">Afegeix eines i habilitats</string>
+    <string name="new_tab_automations_description">Executa segons una programació</string>
+    <string name="new_tab_widgets_description">Informació en directe d’un cop d’ull</string>
+    <string name="new_tab_artifacts_description">Documents, pàgines i fitxers</string>
+    <string name="new_tab_activity_description">Què fan els teus agents</string>
+    <string name="new_tab_handbook_description">Com es treballa aquí</string>
+    <string name="new_tab_memory_description">El que recorda l’equip</string>
+    <string name="new_tab_files_description">Les caixes fortes de l’equip</string>
+</resources>

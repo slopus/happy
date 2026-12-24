@@ -1,0 +1,4 @@
+# Kotlin's generated objects are AutoCloseable, whose close() releases the handle; the core's own
+# close (withdraw the broadcast, end the connection) would clash with it, so Kotlin calls it shutdown.
+[bindings.kotlin.rename]
+"CallRelay.close" = "shutdown"

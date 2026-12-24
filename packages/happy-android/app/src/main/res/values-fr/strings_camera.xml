@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_camera.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="camera_timer">Retardateur</string>
+    <string name="camera_timer_seconds">%1$d s</string>
+    <string name="camera_shape">Format de photo</string>
+    <string name="camera_grid">Grille</string>
+    <string name="camera_flash">Flash</string>
+    <string name="camera_flash_auto">Auto</string>
+    <string name="camera_on">Activé</string>
+    <string name="camera_off">Désactivé</string>
+    <string name="camera_flip">Changer de caméra</string>
+    <string name="camera_exposure">Exposition</string>
+    <string name="camera_ae_af_lock">VERROU AE/AF</string>
+    <string name="camera_af_lock">VERROU AF</string>
+    <string name="camera_ae_lock">VERROU AE</string>
+    <string name="camera_zoom">Zoom %1$s</string>
+    <string name="camera_take_photo">Prendre une photo</string>
+    <string name="camera_permission">Autorisez Happy à utiliser la caméra dans les Paramètres pour prendre des photos.</string>
+    <string name="camera_no_camera">Cet appareil n’a pas de caméra.</string>
+    <string name="camera_unavailable">Impossible de démarrer la caméra. Réessayez.</string>
+    <string name="camera_in_use">La caméra est utilisée par une autre app.</string>
+    <string name="camera_capture_failed">Impossible de prendre la photo. Réessayez.</string>
+    <string name="camera_viewfinder">Viseur</string>
+</resources>

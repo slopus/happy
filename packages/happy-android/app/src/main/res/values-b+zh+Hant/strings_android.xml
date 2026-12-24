@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_android.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <plurals name="conversation_attached_picture_count">
+        <item quantity="other">%1$d 張附加圖片</item>
+    </plurals>
+    <string name="server_url_empty">伺服器 URL 不能為空</string>
+    <string name="server_url_protocol">伺服器 URL 必須使用 HTTP 或 HTTPS 通訊協定</string>
+    <string name="server_url_invalid">URL 格式無效</string>
+    <string name="settings_agents">代理程式</string>
+    <string name="happy_action_unknown_error">未知錯誤</string>
+    <string name="live_avatars_title">動態頭像</string>
+    <string name="live_avatars_description">沒有照片的頭像會動起來。耗電較多。</string>
+    <string name="settings_appearance_file_diffs_sidebar">檔案差異側邊欄</string>
+    <string name="settings_appearance_file_diffs_sidebar_description">在桌面版於聊天旁顯示 git 變更</string>
+    <string name="chat_scroll_to_bottom">捲動到底部</string>
+    <string name="scan_unavailable">此裝置無法使用 QR 碼掃描器。請改為貼上連結。</string>
+    <string name="scan_not_happy_code">這不是 Happy 的 QR 碼。</string>
+    <string name="scan_download_code_title">你已經有 Happy 了</string>
+    <string name="scan_download_code">此代碼用於下載 App。請在電腦上點一下「顯示配對 QR 碼」，然後掃描它顯示的代碼。如果沒有看到該按鈕，請依照此代碼旁邊的步驟操作。</string>
+    <string name="scan_terminal_code_elsewhere">此代碼用於連線終端機。請在「設定 › 掃描 QR Code 進行驗證」中掃描。</string>
+    <string name="scan_account_code_elsewhere">此代碼用於連結新裝置。請在「設定 › 備份與還原 › 連結新裝置」中掃描。</string>
+    <string name="scan_pairing_unavailable">此代碼用於連線 Happy Agent。請使用首頁帳戶選單中的「新增」。</string>
+    <string name="scan_close">關閉</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">關閉</string>
+    <string name="scan_hint">將相機對準 QR 碼</string>
+    <string name="scan_hold_steady">請保持手機穩定</string>
+    <string name="scan_h_failed">無法驗證 H。請嘗試新代碼或掃描 QR 碼。</string>
+    <string name="scan_open_settings">開啟設定</string>
+    <string name="scan_torch_on">開啟手電筒</string>
+    <string name="scan_torch_off">關閉手電筒</string>
+    <string name="state_animation_replay">再次播放</string>
+    <string name="scan_no_camera">此裝置沒有相機。請貼上連結。</string>
+    <string name="scan_camera_failed">無法啟動相機。請重試或貼上連結。</string>
+    <string name="scan_explanation">在電腦上設定 Local Happy 時配對此手機，或稍後在 Settings › Mobile access 中配對。</string>
+    <string name="review_enjoying_happy">到目前為止，喜歡 Happy 嗎？</string>
+    <string name="review_yeah">喜歡！</string>
+</resources>

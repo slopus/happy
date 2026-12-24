@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Apple's logo for Sign in with Apple, Apple's own artwork, unaltered: the path of
+  "Logo - SIWA - Left-aligned - Black - Small.svg" (24 by 44, for a 44 tall button) in
+  Apple Design Resources' Logo-Sign-in-with-Apple.dmg
+  (https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg,
+  developer.apple.com/design/resources), with the file's own padding kept as its viewport
+  and only its white background left out. Small is the variant whose glyph sits closest to
+  the middle of its file, so it looks centred drawn as tall as its button (Apple's HIG,
+  Sign in with Apple: "Using Apple-provided logo files"). Never redrawn. Drawn in the button's
+  ink: black on the dark theme's white pill, white on the light theme's black one, which is
+  Apple's White file (the same path, filled white).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="44dp"
+    android:viewportWidth="24"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12.2337427,16.9879688 C12.8896607,16.9879688 13.7118677,16.5445313 14.2014966,15.9532812 C14.6449341,15.4174609 14.968274,14.6691602 14.968274,13.9208594 C14.968274,13.8192383 14.9590357,13.7176172 14.9405591,13.6344727 C14.2107349,13.6621875 13.3330982,14.1241016 12.8065162,14.7430664 C12.3907935,15.2142188 12.012024,15.9532812 12.012024,16.7108203 C12.012024,16.8216797 12.0305005,16.9325391 12.0397388,16.9694922 C12.0859302,16.9787305 12.1598365,16.9879688 12.2337427,16.9879688 Z M9.92417241,28.1662891 C10.8202857,28.1662891 11.2175318,27.5658008 12.3353638,27.5658008 C13.4716724,27.5658008 13.721106,28.1478125 14.7188404,28.1478125 C15.6980982,28.1478125 16.3540162,27.2424609 16.972981,26.3555859 C17.6658521,25.339375 17.9522388,24.3416406 17.9707154,24.2954492 C17.9060474,24.2769727 16.0306763,23.5101953 16.0306763,21.3576758 C16.0306763,19.491543 17.5088013,18.6508594 17.5919459,18.5861914 C16.612688,17.1819727 15.1253248,17.1450195 14.7188404,17.1450195 C13.6194849,17.1450195 12.7233716,17.8101758 12.1598365,17.8101758 C11.5501099,17.8101758 10.7463794,17.1819727 9.79483648,17.1819727 C7.98413335,17.1819727 6.14571538,18.6785742 6.14571538,21.5054883 C6.14571538,23.2607617 6.8293482,25.1176563 7.67003179,26.3186328 C8.39061773,27.3348438 9.01882085,28.1662891 9.92417241,28.1662891 Z" />
+</vector>

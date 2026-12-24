@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_tab_thread">Hilo</string>
+    <string name="new_tab_channel">Canal</string>
+    <string name="new_tab_dm">MD</string>
+    <string name="new_tab_in">En:</string>
+    <string name="new_tab_to">Para:</string>
+    <string name="new_tab_create_and_send">Crear y enviar</string>
+    <string name="new_tab_find_channel">Busca un canal o escribe un nombre nuevo…</string>
+    <string name="new_tab_new_channel">Canal nuevo</string>
+    <string name="new_tab_create_channel">Crear #%1$s</string>
+    <string name="new_tab_find_dm">Busca una persona…</string>
+    <string name="new_tab_new_group_dm">MD de grupo nuevo</string>
+    <string name="new_tab_pick_channel">Elige un canal</string>
+    <string name="new_tab_pick_person">Elige a alguien</string>
+    <string name="new_tab_thread_description">Habla con un agente</string>
+    <string name="new_tab_channel_description">Publica para tu equipo</string>
+    <string name="new_tab_dm_description">Escribe a una persona</string>
+    <string name="new_tab_spaces_description">Crea y abre apps</string>
+    <string name="new_tab_plugins_description">Añade herramientas y habilidades</string>
+    <string name="new_tab_automations_description">Ejecuta según una programación</string>
+    <string name="new_tab_widgets_description">Información en directo de un vistazo</string>
+    <string name="new_tab_artifacts_description">Documentos, páginas y archivos</string>
+    <string name="new_tab_activity_description">Qué hacen tus agentes</string>
+    <string name="new_tab_handbook_description">Cómo se trabaja aquí</string>
+    <string name="new_tab_memory_description">Lo que recuerda tu equipo</string>
+    <string name="new_tab_files_description">Las bóvedas del equipo</string>
+</resources>

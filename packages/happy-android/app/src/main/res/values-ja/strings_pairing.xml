@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_pairing.xml in ja: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="pairing_link_title">パソコンをリンク</string>
+    <string name="pairing_connecting">%1$s に接続中…</string>
+    <string name="pairing_unverified">名前はコードから取得したもので、接続が完了するまで検証されていません。</string>
+    <string name="pairing_compare">%1$s に同じ 4 つの絵文字が同じ順番で表示されているか確認してください。</string>
+    <string name="pairing_match">一致しています</string>
+    <string name="pairing_mismatch">一致していません</string>
+    <string name="pairing_confirming">%1$s でも確認してください。</string>
+    <string name="pairing_paired">%1$s に接続しました</string>
+    <string name="pairing_paired_detail">ここかコンピューターの Happy で削除するまで接続されたままです。</string>
+    <string name="pairing_failed">接続できませんでした</string>
+    <string name="pairing_done">完了</string>
+    <string name="pairing_setup_title">パソコンで設定を続けてください</string>
+    <string name="pairing_setup_body">設定が完了すると、ここで Happy が開きます。</string>
+    <string name="pairing_setup_open">このまま開く</string>
+    <string name="pairing_setup_here">このスマートフォンで続ける</string>
+    <string name="pairing_error_invalid_code">このコードは無効です。コンピューターの Happy で新しいコードを生成してください。</string>
+    <string name="pairing_error_update_required">このコードを使うには Happy を更新してください。</string>
+    <string name="pairing_error_expired">このコードは期限切れです。コンピューターの Happy で新しいコードを生成してください。</string>
+    <string name="pairing_error_used">このコードはすでに使用されています。コンピューターの Happy で新しいコードを生成してください。</string>
+    <string name="pairing_error_rejected">接続が拒否されました。新しいコードを生成して、もう一度絵文字を比べてください。</string>
+    <string name="pairing_error_invalid_proof">エージェントを検証できませんでした。新しいコードを生成してください。</string>
+    <string name="pairing_error_invalid_response">エージェントから無効な応答が返されました。</string>
+    <string name="pairing_error_unavailable">エージェントに接続できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="pairing_error_disabled">このエージェントではスマートフォンのペアリングがオフになっています。</string>
+    <string name="pairing_error_revoked">このデバイスは認可されなくなりました。エージェントをもう一度接続してください。</string>
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">更改图标…</string>
+    <string name="entity_icon_edit">编辑</string>
+    <string name="entity_icon_remove">移除图标</string>
+    <string name="entity_icon_failed">无法更改“%1$s”的图标。</string>
+    <string name="entity_icon_failed_unnamed">无法更改图标。</string>
+    <string name="entity_icon_name">名称</string>
+    <string name="entity_icon_upload">上传图片</string>
+    <string name="entity_icon_color">颜色</string>
+    <string name="entity_icon_tab_icons">图标</string>
+    <string name="entity_icon_tab_minimal">简约</string>
+    <string name="entity_icon_tab_emoji">表情</string>
+    <string name="entity_icon_emoji_search">搜索表情</string>
+    <string name="entity_icon_emoji_none">未找到表情</string>
+    <string name="entity_icon_emoji_smileys">笑脸与情感</string>
+    <string name="entity_icon_emoji_people">人物与身体</string>
+    <string name="entity_icon_emoji_animals">动物与自然</string>
+    <string name="entity_icon_emoji_food">食物与饮料</string>
+    <string name="entity_icon_emoji_travel">旅行与地点</string>
+    <string name="entity_icon_emoji_activities">活动</string>
+    <string name="entity_icon_emoji_objects">物品</string>
+    <string name="entity_icon_emoji_symbols">符号</string>
+    <string name="entity_icon_emoji_flags">旗帜</string>
+    <string name="entity_icon_catalog_failed">无法加载图标。</string>
+    <string name="entity_icon_crop_title">移动和缩放</string>
+    <string name="entity_icon_crop_use">使用</string>
+</resources>

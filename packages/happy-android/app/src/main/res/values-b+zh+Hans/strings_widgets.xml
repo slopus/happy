@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widgets_title">小组件</string>
+    <string name="widgets_create">创建小组件</string>
+    <string name="widgets_create_body">请 %1$s 制作一个小组件：为你想关注的任何内容提供一张实时卡片</string>
+    <string name="widgets_add_to_sidebar">添加到侧边栏</string>
+    <string name="widgets_remove_from_sidebar">从侧边栏移除</string>
+    <string name="widgets_delete">删除</string>
+    <string name="widgets_delete_confirm">删除“%1$s”？</string>
+    <string name="widgets_delete_body">服务器上的所有人都将看不到它，所有侧边栏中也会移除。</string>
+    <string name="widgets_delete_failed">无法删除小组件</string>
+    <string name="widgets_removed">小组件已删除：%1$s</string>
+    <string name="widgets_removed_unnamed">小组件已删除</string>
+    <string name="widgets_open">在小组件中打开</string>
+    <string name="widgets_delete_widget">删除小组件</string>
+</resources>

@@ -193,14 +193,15 @@ jobs:
           node "$NPM_CLI" publish "$GITHUB_WORKSPACE/release-assets/happy-$RELEASE_VERSION.tgz" \
             --access public --tag "$RELEASE_CHANNEL" --provenance --registry https://registry.npmjs.org/
       - name: Verify npm publication
+        # npm processes this 105 MB package for several minutes before serving it.
         run: |
           published_version=''
           published_tag=''
-          for attempt in {1..30}; do
+          for attempt in {1..60}; do
             published_version="$(node "$NPM_CLI" view "happy@$RELEASE_VERSION" version --registry https://registry.npmjs.org/ 2>/dev/null || true)"
             published_tag="$(node "$NPM_CLI" view happy "dist-tags.$RELEASE_CHANNEL" --registry https://registry.npmjs.org/ 2>/dev/null || true)"
             if [[ "$published_version" == "$RELEASE_VERSION" && "$published_tag" == "$RELEASE_VERSION" ]]; then break; fi
-            sleep 2
+            sleep 10
           done
           test "$published_version" = "$RELEASE_VERSION"
           test "$published_tag" = "$RELEASE_VERSION"

@@ -1,0 +1,73 @@
+# The app with its share extension. Opt-in, as AppClip/FullApp.yml is: the
+# extension's App IDs, the App Group and their profiles don't exist yet, so
+# project.yml (every ordinary and store build) knows nothing of it.
+# Generate with: xcodegen generate --spec Share.yml
+include:
+  - path: ../project.yml
+    relativePaths: true
+name: HappyWithShare
+targets:
+  Happy:
+    # The host must declare the intent before iOS accepts a suggested
+    # conversation. Keep each variant's other keys and ordinary builds intact.
+    preBuildScripts:
+      - name: Declare conversations for share suggestions
+        inputFiles: ["$(SRCROOT)/App/Info-$(HAPPY_SHARE_VARIANT).plist"]
+        outputFiles: ["$(DERIVED_FILE_DIR)/HappyWithShare.plist"]
+        script: |
+          /usr/bin/plutil -insert NSUserActivityTypes -json '["INSendMessageIntent"]' -o "$SCRIPT_OUTPUT_FILE_0" "$SCRIPT_INPUT_FILE_0"
+    dependencies:
+      - target: HappyShare
+        embed: true
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HAPPY_SHARE"
+        HAPPY_SHARE_GROUP: group.$(PRODUCT_BUNDLE_IDENTIFIER).share
+      configs:
+        Debug:
+          HAPPY_SHARE_VARIANT: Development
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
+          CODE_SIGN_ENTITLEMENTS: Share/App.entitlements
+        Preview:
+          HAPPY_SHARE_VARIANT: Preview
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
+          CODE_SIGN_ENTITLEMENTS: Share/App.entitlements
+        Release:
+          HAPPY_SHARE_VARIANT: Production
+          INFOPLIST_FILE: "$(DERIVED_FILE_DIR)/HappyWithShare.plist"
+          CODE_SIGN_ENTITLEMENTS: Share/App-Production.entitlements
+  HappyShare: &share
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension.swift
+      - path: ../App/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: HappyIOS
+        product: HappyShareKit
+    settings:
+      base:
+        PRODUCT_NAME: HappyShare
+        PRODUCT_MODULE_NAME: HappyShareExtension
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Share/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Share/Share.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        ENABLE_DEBUG_DYLIB: NO
+        SKIP_INSTALL: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.dev.Share
+          HAPPY_SHARE_GROUP: group.com.slopus.happy.dev.share
+          HAPPY_SHARE_NAME: Happy (dev)
+        Preview:
+          PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.preview.Share
+          HAPPY_SHARE_GROUP: group.com.slopus.happy.preview.share
+          HAPPY_SHARE_NAME: Happy (preview)
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.ex3ndr.happy.Share
+          HAPPY_SHARE_GROUP: group.com.ex3ndr.happy.share
+          HAPPY_SHARE_NAME: Happy
+          CURRENT_PROJECT_VERSION: "219"

@@ -15,7 +15,9 @@ rg_ver=15.1.0
 # where we are
 dir=$(cd "$(dirname "$0")" && pwd)
 archives="$dir/../tools/archives"
-tmp="${TMPDIR:-/tmp}/dl-tools.$$"
+mkdir -p "$dir/../.context" || exit 1
+tmp=$(mktemp -d "$dir/../.context/dl-tools.XXXXXXXX") || exit 1
+export TMPDIR="$tmp" TEMP="$tmp" TMP="$tmp"
 
 trap 'rm -rf "$tmp"' EXIT INT TERM
 

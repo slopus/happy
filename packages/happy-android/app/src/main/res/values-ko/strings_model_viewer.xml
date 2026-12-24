@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_viewer_surface">표면</string>
+    <string name="model_viewer_lighting">조명</string>
+    <string name="model_viewer_background">배경</string>
+    <string name="model_surface_original">원본</string>
+    <string name="model_surface_clay">클레이</string>
+    <string name="model_surface_wireframe">와이어프레임</string>
+    <string name="model_surface_normals">노멀</string>
+    <string name="model_lighting_studio">스튜디오</string>
+    <string name="model_lighting_soft">소프트</string>
+    <string name="model_lighting_dramatic">드라마틱</string>
+    <string name="model_lighting_rim">림</string>
+    <string name="model_lighting_headlight">헤드라이트</string>
+    <string name="model_backdrop_none">없음</string>
+    <string name="model_backdrop_studio">스튜디오</string>
+    <string name="model_backdrop_sky">하늘</string>
+    <string name="model_backdrop_sunset">석양</string>
+    <string name="model_backdrop_dusk">황혼</string>
+    <string name="model_backdrop_paper">종이</string>
+    <string name="model_viewer_turn">모델 회전</string>
+    <string name="model_viewer_lights">조명 돌리기</string>
+    <string name="model_viewer_reset">보기 초기화</string>
+    <string name="model_viewer_opening">%1$s 여는 중…</string>
+    <string name="model_viewer_failed">%1$s을(를) 열 수 없습니다</string>
+    <string name="model_viewer_unreadable">이 모델을 읽을 수 없습니다.</string>
+    <string name="model_viewer_label">3D 모델 %1$s</string>
+    <plurals name="model_stats_triangles">
+        <item quantity="other">삼각형 %1$s개</item>
+    </plurals>
+    <plurals name="model_stats_points">
+        <item quantity="other">점 %1$s개</item>
+    </plurals>
+    <plurals name="model_stats_segments">
+        <item quantity="other">선분 %1$s개</item>
+    </plurals>
+</resources>

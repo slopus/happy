@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memory_title">Gedächtnis</string>
+    <string name="memory_graph">Graph</string>
+    <string name="memory_table">Tabelle</string>
+    <string name="memory_class">Klasse</string>
+    <string name="memory_name">Name</string>
+    <string name="memory_updated">Aktualisiert</string>
+    <string name="memory_links">Verknüpfungen</string>
+    <string name="memory_history">Verlauf</string>
+    <string name="memory_retracted">Zurückgezogen</string>
+    <string name="memory_evidence">Beleg: %1$s</string>
+    <string name="memory_disabled">Deaktiviert</string>
+    <string name="memory_open">Öffnen</string>
+    <string name="memory_fit">Ganzen Graph zeigen</string>
+    <string name="memory_truncated">Ein großes Gedächtnis: der neueste Teil wird gezeigt</string>
+    <string name="memory_no_records">Noch keine Einträge dieser Klasse</string>
+    <string name="memory_empty_title">Noch nichts im Gedächtnis</string>
+    <string name="memory_empty_body">Was die Agenten deines Teams lernen, erscheint hier.</string>
+    <string name="memory_unavailable_title">Gedächtnis ist nicht verfügbar</string>
+    <string name="memory_unavailable_body">Das Gedächtnis ist für dieses Konto auf diesem Server nicht aktiviert.</string>
+    <string name="memory_load_failed">Gedächtnis konnte nicht geladen werden</string>
+    <string name="memory_load_failed_body">Happy konnte keine Verbindung herstellen, um das Gedächtnis zu laden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="memory_entity_gone">Diesen Eintrag gibt es nicht mehr</string>
+    <plurals name="memory_links">
+        <item quantity="one">%1$d Verknüpfung</item>
+        <item quantity="other">%1$d Verknüpfungen</item>
+    </plurals>
+</resources>

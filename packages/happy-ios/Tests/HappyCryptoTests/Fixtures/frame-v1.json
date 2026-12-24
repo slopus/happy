@@ -1,0 +1,61 @@
+{
+  "scheme": "happy-calls-frame-v1",
+  "notes": "sender_key = HKDF-SHA256(ikm = call key, salt = empty, info = \"happy-calls-frame-v1/<participantId>/<track>\"); nonce = 4 zero bytes || counter (8 bytes BE); AAD = timestamp in microseconds (8 bytes BE); frame = 0x01 || counter (8 bytes BE) || AES-256-GCM ciphertext || 16-byte tag. Hex throughout.",
+  "cases": [
+    {
+      "name": "desktop sample",
+      "callKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "participantId": "participant_7",
+      "track": "audio",
+      "counter": 5,
+      "timestampUs": 1234567,
+      "plaintext": "68656c6c6f2c206672616d65",
+      "senderKey": "7e4cb45d5dbc57097eb602e859b669b730359f12f498094c581abad1af6af3d8",
+      "frame": "0100000000000000058643d656f1fde69b39028b4572cf707c7327d4b0ecb222601cad6c47"
+    },
+    {
+      "name": "first frame",
+      "callKey": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "participantId": "p4k2m7q9x3t8r5w1z6c0v2b4n7",
+      "track": "audio",
+      "counter": 0,
+      "timestampUs": 0,
+      "plaintext": "666972737420414143206672616d65",
+      "senderKey": "2e5703845fb4be67f52dd75d7ccaee4f6a4878f678cc0dd7d28595b50b7e7c6d",
+      "frame": "010000000000000000e2d4e95445476e1d02d4c42e9f5128dd77623d249ce921ad63874a091e663c"
+    },
+    {
+      "name": "empty payload",
+      "callKey": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+      "participantId": "p4k2m7q9x3t8r5w1z6c0v2b4n7",
+      "track": "audio",
+      "counter": 1,
+      "timestampUs": 21333,
+      "plaintext": "",
+      "senderKey": "8e3c7824656e42e0310179ce24c7378745039abe7beb7854f1bacaac5c5a4cdb",
+      "frame": "01000000000000000127e04b035e187e48d362236f87253f28"
+    },
+    {
+      "name": "another track, same participant",
+      "callKey": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "participantId": "p4k2m7q9x3t8r5w1z6c0v2b4n7",
+      "track": "audio2",
+      "counter": 0,
+      "timestampUs": 0,
+      "plaintext": "666972737420414143206672616d65",
+      "senderKey": "75cf6723edc36c74f5afd21d5df6f131d47eac21be6d8b18eeaf6428f38f8cda",
+      "frame": "010000000000000000aef202b4ab217691ea51eb732bc55123b63d43d73648b19d82239605221f23"
+    },
+    {
+      "name": "large counter and timestamp",
+      "callKey": "00070e151c232a31383f464d545b626970777e858c939aa1a8afb6bdc4cbd2d9",
+      "participantId": "q1w2e3r4t5y6u7i8o9p0a1s2d3",
+      "track": "audio",
+      "counter": 4294967313,
+      "timestampUs": 1797379488294210,
+      "plaintext": "010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf90613202d3a4754616e7b8895a2afbcc9d6e3f0fd0a1724313e4b5865727f8c99a6b3c0cddae7f4010e1b2835424f5c697683909daab7c4d1deebf805121f2c394653606d7a8794a1aebbc8d5e2effc09162330",
+      "senderKey": "f2390105a843e62c6eb4bddc13f224af5aa536d0e053bf6d6a045b834430c6c8",
+      "frame": "0100000001000000110b6ab3d6926d9aa0b61b44c5c3097e7cfb93eef0aadf264fbaedba8b6178c126b4b078754166af51cbeda3a964a386b489813c1c26a8a4041f359bcccd00242fc370f1e734d5795730aeba27fc3f1719642fa86c96aefca0971ea3ea319163a18de99875e855f146afdabc190301e5532ae775eb8106e4803fed87895c6f8bc3cccdede01f81428c23ea8b19aecf9342b7bd8e07c40776beb9fd0df93491ae1ce2830e59df25b718ac4703716db4ee2f8f93b4e68b9cb89ad713210b812708de82d57e8fb46d12976ae309562f7f22f77d5004c230487bafc6d81807126577a7ee1c8c99612c5ff842dc309315201480ade0699b4306bc1b63989831e02c622662ab916271eb6ad18b26ef8baee13e461da32ef4c5d76ebd0cc6ae04e2aed95df13f9eacbf29bc976f29232916e07a87f65aba780a0e0d34faf03a2b"
+    }
+  ]
+}

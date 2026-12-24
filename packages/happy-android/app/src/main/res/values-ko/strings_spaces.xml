@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_spaces.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="spaces_title">스페이스</string>
+    <string name="spaces_space">스페이스</string>
+    <string name="spaces_left">나감</string>
+    <string name="spaces_joined">참여함</string>
+    <string name="spaces_draft_version">초안 v%1$d</string>
+    <string name="spaces_live_version">게시됨 v%1$d</string>
+    <string name="spaces_search">스페이스 검색</string>
+    <string name="spaces_no_matches">일치하는 스페이스가 없습니다.</string>
+    <string name="spaces_joined_empty">참여한 스페이스가 여기에 표시됩니다.</string>
+    <string name="spaces_discover_empty">더 둘러볼 스페이스가 없습니다.</string>
+    <string name="spaces_unavailable">스페이스를 사용할 수 없습니다. 연결 상태와 액세스 권한을 확인하세요.</string>
+    <string name="spaces_conflict">이 스페이스가 변경되었습니다. 최신 버전을 확인하고 다시 시도하세요.</string>
+    <string name="spaces_open_live">게시된 버전 열기</string>
+    <string name="spaces_open_draft">초안 미리보기</string>
+    <string name="spaces_fork">비공개 초안으로 포크</string>
+    <string name="spaces_sharing">액세스 관리</string>
+    <string name="spaces_publish">초안 게시</string>
+    <string name="spaces_confirm_publish">“%1$s”에 액세스할 수 있는 모든 사람에게 이 버전이 표시됩니다.</string>
+    <string name="spaces_confirm_discard">“%1$s”의 초안을 삭제할까요? 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="spaces_everyone">이 서버의 모든 사람</string>
+    <string name="spaces_only_owner">소유자만 액세스할 수 있습니다.</string>
+    <string name="spaces_memory">메모리 액세스</string>
+    <string name="spaces_memory_preview">메모리 액세스 미리보기</string>
+    <string name="spaces_memory_missing">이 서버에는 메모리가 설치되어 있지 않습니다.</string>
+    <string name="spaces_memory_granted">“%1$s”은(는) 나를 대신해 팀 메모리를 읽고 변경할 수 있습니다. 쓰기 권한을 취소하면 읽기 전용 액세스로 돌아갑니다.</string>
+    <string name="spaces_memory_read_only">“%1$s”은(는) 팀 메모리를 읽기만 할 수 있습니다.</string>
+    <string name="spaces_memory_request">“%1$s”은(는) 팀 메모리를 읽을 수 있습니다. 이 버전과 이후 버전이 나를 대신해 변경할 수 있도록 허용할까요?</string>
+    <string name="spaces_memory_warning">이 미리보기에서 변경한 내용은 팀의 실제 메모리에 반영됩니다.</string>
+    <string name="spaces_memory_revoke">쓰기 권한 취소</string>
+    <string name="spaces_memory_allow">쓰기 허용</string>
+    <string name="spaces_remove_shortcut">사이드바에서 삭제, %1$s</string>
+    <string name="spaces_preview_ended">미리보기가 종료되었습니다. 아티팩트로 돌아가 사용 가능한 버전을 확인하세요.</string>
+    <string name="spaces_retrying">이 스페이스를 불러오지 못했습니다. 다시 시도하는 중…</string>
+</resources>

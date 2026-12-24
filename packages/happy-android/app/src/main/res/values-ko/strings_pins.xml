@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">최근</string>
+    <string name="pins_pin">고정</string>
+    <string name="pins_unpin">고정 해제</string>
+    <string name="pins_draft">임시 저장</string>
+    <string name="pins_discard_draft">임시 저장 삭제</string>
+</resources>

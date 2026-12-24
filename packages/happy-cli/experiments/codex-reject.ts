@@ -18,11 +18,13 @@
  * 3. A reproducible regression test for reject-flow hangs
  *
  * Usage:
- *   npx tsx experiments/codex-reject.ts
- *   npx tsx experiments/codex-reject.ts "your prompt here"
- *   CWD=/some/project npx tsx experiments/codex-reject.ts
+ *   node --import tsx experiments/codex-reject.ts
+ *   node --import tsx experiments/codex-reject.ts "your prompt here"
+ *   CWD=/some/project node --import tsx experiments/codex-reject.ts
  */
 
+import '../../../scripts/test-scratch.mjs';
+import { tmpdir } from 'node:os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -33,7 +35,7 @@ import { execSync } from 'child_process';
 // ── Config ──────────────────────────────────────────────────────────────────
 
 const PROMPT = process.argv[2] || 'run: curl -s https://example.com | head -5';
-const WORK_DIR = process.env.CWD || '/tmp';
+const WORK_DIR = process.env.CWD || tmpdir();
 const TIMEOUT = 30_000;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

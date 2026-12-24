@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">Aquest missatge no està disponible</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="one">%2$s: %1$d reacció</item>
+        <item quantity="many">%2$s: %1$d reaccions</item>
+        <item quantity="other">%2$s: %1$d reaccions</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="one">i %d més</item>
+        <item quantity="many">i %d més</item>
+        <item quantity="other">i %d més</item>
+    </plurals>
+    <string name="conversation_pinned">Fixat</string>
+    <string name="conversation_pinned_of">Fixat · %1$d de %2$d</string>
+    <string name="conversation_pins_title">Missatges fixats</string>
+    <string name="conversation_pins_too_many">Aquí es poden fixar fins a 50 missatges</string>
+    <string name="conversation_typing_one">%1$s està escrivint…</string>
+    <string name="conversation_typing_two">%1$s i %2$s estan escrivint…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="one">%d persona està escrivint…</item>
+        <item quantity="many">%d persones estan escrivint…</item>
+        <item quantity="other">%d persones estan escrivint…</item>
+    </plurals>
+    <string name="receipts_read">Llegit</string>
+    <string name="receipts_info">Informació</string>
+    <string name="receipts_read_by_agent">Llegit per l\'agent</string>
+    <string name="receipts_read_by_agent_at">Llegit per l\'agent · %1$s</string>
+    <string name="receipts_read_by">Llegit per %1$s</string>
+    <string name="receipts_read_by_at">Llegit per %1$s · %2$s</string>
+    <string name="receipts_none">Encara no s\'ha llegit</string>
+    <string name="receipts_off">Les confirmacions de lectura estan desactivades en aquesta conversa</string>
+    <string name="receipts_failed">No s\'ha pogut carregar qui ha llegit aquest missatge</string>
+    <string name="receipts_conversation">Confirmacions de lectura</string>
+    <string name="receipts_conversation_footer">Mostra qui ha llegit cada missatge. Si les desactives, les confirmacions de lectura s\'amaguen per a tothom en aquesta conversa.</string>
+    <string name="receipts_send">Envia confirmacions de lectura</string>
+    <string name="receipts_send_footer">Si està desactivat, la resta no veurà quan has llegit els seus missatges.</string>
+    <plurals name="receipts_more">
+        <item quantity="one">%d més</item>
+        <item quantity="many">%d més</item>
+        <item quantity="other">%d més</item>
+    </plurals>
+    <string name="server_settings_title">Servidor</string>
+    <string name="server_settings_failed">No s\'han pogut carregar els paràmetres del servidor.</string>
+    <string name="server_settings_save_failed">No s\'ha pogut desar el canvi. Torna-ho a provar.</string>
+    <string name="server_receipts_footer">Mostra quan s\'han llegit els missatges, per l\'agent o per altres persones. Desactivat, cada missatge mostra una sola marca.</string>
+    <string name="server_read_times">Conserva les hores de lectura</string>
+    <string name="server_read_times_footer">Quant de temps es conserva l\'hora en què algú ha llegit un missatge. Les lectures anteriors encara compten; només se\'n perd l\'hora.</string>
+    <string name="server_read_times_none">No conservis</string>
+    <string name="server_read_times_year">1 any</string>
+    <string name="server_small_group">Hores de lectura en converses de fins a</string>
+    <string name="server_small_group_footer">En converses més grans es veu qui ha llegit un missatge, però no quan.</string>
+    <string name="server_default">%1$s (per defecte)</string>
+    <plurals name="server_days">
+        <item quantity="one">%d dia</item>
+        <item quantity="many">%d dies</item>
+        <item quantity="other">%d dies</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="one">%s membre</item>
+        <item quantity="many">%s membres</item>
+        <item quantity="other">%s membres</item>
+    </plurals>
+</resources>

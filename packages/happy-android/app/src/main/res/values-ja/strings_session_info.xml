@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">ブランチ</string>
+    <string name="session_info_loading_delayed">セッションの詳細の読み込みに予想以上の時間がかかっています</string>
+    <string name="session_info_copy_metadata_and_logs">セッションのメタデータとクライアントログをコピー</string>
+    <plurals name="session_bar_agents">
+        <item quantity="other">エージェント %1$d</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="other">ワークフロー %1$d</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="other">プロセス %1$d</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="other">タスク %1$d</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="other">+%1$d 件待機中</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

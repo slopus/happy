@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">Canvia la icona…</string>
+    <string name="entity_icon_edit">Edita</string>
+    <string name="entity_icon_remove">Elimina la icona</string>
+    <string name="entity_icon_failed">No s\'ha pogut canviar la icona de «%1$s».</string>
+    <string name="entity_icon_failed_unnamed">No s\'ha pogut canviar la icona.</string>
+    <string name="entity_icon_name">Nom</string>
+    <string name="entity_icon_upload">Puja una imatge</string>
+    <string name="entity_icon_color">Color</string>
+    <string name="entity_icon_tab_icons">Icones</string>
+    <string name="entity_icon_tab_minimal">Minimal</string>
+    <string name="entity_icon_tab_emoji">Emoji</string>
+    <string name="entity_icon_emoji_search">Cerca emojis</string>
+    <string name="entity_icon_emoji_none">No s’ha trobat cap emoji</string>
+    <string name="entity_icon_emoji_smileys">Cares i emocions</string>
+    <string name="entity_icon_emoji_people">Persones i cos</string>
+    <string name="entity_icon_emoji_animals">Animals i natura</string>
+    <string name="entity_icon_emoji_food">Menjar i beguda</string>
+    <string name="entity_icon_emoji_travel">Viatges i llocs</string>
+    <string name="entity_icon_emoji_activities">Activitats</string>
+    <string name="entity_icon_emoji_objects">Objectes</string>
+    <string name="entity_icon_emoji_symbols">Símbols</string>
+    <string name="entity_icon_emoji_flags">Banderes</string>
+    <string name="entity_icon_catalog_failed">No s\'han pogut carregar les icones.</string>
+    <string name="entity_icon_crop_title">Mou i amplia</string>
+    <string name="entity_icon_crop_use">Fes servir</string>
+</resources>

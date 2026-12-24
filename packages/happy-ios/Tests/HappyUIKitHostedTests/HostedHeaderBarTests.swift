@@ -1,0 +1,381 @@
+#if canImport(UIKit)
+import Foundation
+import HappyCore
+import HappyLayout
+@testable import HappyUI
+import UIKit
+import XCTest
+
+private struct HeaderNoNetwork: HTTPTransport {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
+private struct HeaderNoSockets: WebSocketConnector {
+    func connect(to url: URL) async throws -> WebSocketConnection {
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
+private struct HeaderUnreachable: AgentTransport {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        throw URLError(.cannotConnectToHost)
+    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
+        throw URLError(.cannotConnectToHost)
+    }
+    func reset() async {}
+    func close() async {}
+}
+
+/// Home, chat and settings under a running window: the bar is UIKit's,
+/// clear, its items in `HeaderBar.Trailing`'s order with the switcher alone
+/// at the left; and search opens, finds and closes over home without home's
+/// list moving at all. With `HAPPY_PREVIEW_DIR` set, it writes what it saw.
+@MainActor
+final class HostedHeaderBarTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        LegacyFonts.registerBundledFonts()
+    }
+
+    private static let rows: [Row] = [
+        Row(id: "space:happy", nodeId: "happy", kind: .space, label: "Happy", mark: .happy, isHappy: true, agentId: "agent-happy", spaceId: "happy"),
+        Row(id: "section:priority", nodeId: "priority", kind: .section, label: "Priority", collapsed: false),
+    ] + (0..<40).map { index in
+        Row(id: "space:\(index)", nodeId: "n\(index)", kind: .space, label: "Work item \(index)", mark: .glyph(index.isMultiple(of: 2) ? "tasks" : "agents"), agentId: "agent-\(index)", spaceId: "s\(index)")
+    }
+
+    private func agentHome(style: UIUserInterfaceStyle) async throws -> (UIWindow, UINavigationController, AgentHomeViewController, SidebarList) {
+        let controller = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()),
+            clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(),
+            storeDirectory: nil,
+            agentTransport: { _ in HeaderUnreachable() },
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: HeaderNoNetwork(),
+            connector: HeaderNoSockets()
+        )
+        await controller.agentConnections.setForeground(false)
+        let computer = try await controller.agentConnections.add(
+            JSONDecoder().decode(AgentConnectionCredentials.self, from: Data(#"{"address":"header-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"token"}"#.utf8)),
+            name: "Steve’s Mac"
+        )
+        addTeardownBlock { @MainActor in
+            Session.forget(computer.id)
+            try? await controller.agentConnections.remove(computer.id)
+        }
+        let context = AppContext(account: controller, variant: .preview, version: "test")
+        let home = AgentHomeViewController(context: context, id: computer.id)
+        let navigation = UINavigationController(rootViewController: home)
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        let scene = try await hostedActiveScene()
+        let window = hostedKeyWindow(in: scene, root: navigation)
+        window.overrideUserInterfaceStyle = style
+        window.layoutIfNeeded()
+        let sidebar = try XCTUnwrap(Self.subview(SidebarList.self, in: home.view))
+        sidebar.apply(Self.rows)
+        await sidebar.settle()
+        home.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        return (window, navigation, home, sidebar)
+    }
+
+    private struct ListState: Equatable {
+        var ids: [String]
+        var offset: CGFloat
+        var inset: UIEdgeInsets
+        var frame: CGRect
+    }
+
+    private func state(_ sidebar: SidebarList) -> ListState {
+        ListState(ids: sidebar.rows.map(\.id), offset: sidebar.contentOffsetY, inset: sidebar.contentInsets, frame: sidebar.frame)
+    }
+
+    /// An iPhone's ☰ (its drawer's) at the left and the switcher the
+    /// bar's title, centred; the iPad's switcher at the left.
+    func testAgentHomeBarIsClearWithTheSwitcherAtTheLeft() async throws {
+        let (window, _, home, _) = try await agentHome(style: .light)
+        defer { window.isHidden = true }
+        let item = home.navigationItem
+        XCTAssertTrue(item.searchController === home.search.controller)
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let left = item.leftBarButtonItems?.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier } ?? []
+        XCTAssertEqual(left, phone ? ["drawer-menu"] : ["account-switcher"])
+        let switcher = try XCTUnwrap(item.accountSwitcher)
+        XCTAssertEqual(item.titleView === switcher, phone)
+        if phone, let bar = home.navigationController?.navigationBar {
+            let frame = switcher.convert(switcher.bounds, to: bar)
+            XCTAssertEqual(frame.midX, bar.bounds.midX, accuracy: 1, "the switcher isn't centred")
+        }
+        // The bar gives a custom item 36: the picture must sit inside it.
+        // The title's own glass reaches round it, as the bar's does.
+        for child in switcher.subviews where !child.isHidden && !(child is GlassCapsuleView) {
+            XCTAssertTrue(switcher.bounds.contains(child.frame), "\(child) is cut by the bar")
+        }
+        let right = item.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? []
+        // Right to left: Settings, then the call; an iPhone's Settings is
+        // its drawer's.
+        XCTAssertEqual(right, UIDevice.current.userInterfaceIdiom == .phone ? ["voice-call"] : ["settings", "voice-call"])
+        XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
+        let bar = try XCTUnwrap(home.navigationController?.navigationBar)
+        Self.assertClear(bar)
+    }
+
+    /// As the sidebar, the call stays beside the switcher, as on the phone;
+    /// only settings leaves, for the sidebar's foot.
+    func testAsTheSidebarTheCallStaysInTheHeader() async throws {
+        let (window, navigation, home, _) = try await agentHome(style: .light)
+        defer { window.isHidden = true }
+        navigation.traitOverrides.isSidebarColumn = true
+        navigation.updateTraitsIfNeeded()
+        home.updateTraitsIfNeeded()
+        XCTAssertTrue(home.traitCollection.isSidebarColumn)
+        let right = home.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? []
+        XCTAssertEqual(right, ["voice-call"])
+        XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+    }
+
+    func testSearchOpensFindsAndClosesWithoutMovingHome() async throws {
+        for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
+            let (window, navigation, home, sidebar) = try await agentHome(style: style)
+            defer { window.isHidden = true }
+            keep(window, "home-top-\(name)")
+            // Mid-scroll: the case that moved before.
+            sidebar.setContentOffsetY(400)
+            home.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            keep(window, "home-scrolled-\(name)")
+            let before = state(sidebar)
+
+            home.search.begin()
+            try await Task.sleep(for: .milliseconds(600))
+            XCTAssertTrue(home.search.isActive)
+            // The header stays as it was: account and settings (an
+            // iPhone's call, its settings the drawer's), while search is open.
+            let outermost = UIDevice.current.userInterfaceIdiom == .phone ? "voice-call" : "settings"
+            XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+            XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
+            XCTAssertEqual(state(sidebar), before, "opening search moved home")
+            let results = try XCTUnwrap(Self.subview(HomeSearchResultsView.self, in: home.view))
+            XCTAssertTrue(results.showsResults, "empty search also covers home")
+            keep(window, "search-open-\(name)")
+
+            type("settings", into: home.search)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertTrue(results.showsResults)
+            XCTAssertTrue(results.list.rows.contains { $0.kind == .result }, "the settings quick action answers")
+            XCTAssertEqual(state(sidebar), before, "results replaced or moved home")
+            keep(window, "search-results-\(name)")
+
+            type("zzzz-nothing", into: home.search)
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertTrue(results.showsResults)
+            XCTAssertEqual(state(sidebar), before)
+            keep(window, "search-nothing-\(name)")
+
+            type("", into: home.search)
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertTrue(results.showsResults)
+            XCTAssertEqual(state(sidebar), before)
+
+            // A result opens its screen; back, the search is still there.
+            type("settings", into: home.search)
+            try await Task.sleep(for: .milliseconds(200))
+            let open = try XCTUnwrap(results.list.rows.first { $0.id == "search:actions:settings" })
+            await results.list.settle()
+            let row = try XCTUnwrap(results.list.view(for: open.id))
+            results.list.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
+            try await settle(navigation)
+            XCTAssertTrue(navigation.topViewController is SettingsViewController)
+            navigation.popViewController(animated: true)
+            try await settle(navigation)
+            XCTAssertTrue(navigation.topViewController === home)
+            XCTAssertTrue(home.search.isActive)
+            XCTAssertEqual(state(sidebar), before)
+
+            home.search.end()
+            try await Task.sleep(for: .milliseconds(600))
+            XCTAssertFalse(home.search.isActive)
+            XCTAssertFalse(results.showsResults)
+            XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+            XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
+            XCTAssertEqual(state(sidebar), before, "closing search moved home")
+            keep(window, "search-closed-\(name)")
+        }
+    }
+
+    func testChatAndSettingsHaveTheClearBar() async throws {
+        for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
+            let (window, navigation, home, sidebar) = try await agentHome(style: style)
+            defer { window.isHidden = true }
+            let row = try XCTUnwrap(sidebar.view(for: "space:1"))
+            sidebar.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
+            try await settle(navigation)
+            let chat = try XCTUnwrap(navigation.topViewController as? ChatViewController)
+            // Back and the name alone: no More menu, no Compose (home's alone).
+            XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
+            XCTAssertNil(chat.navigationItem.leftBarButtonItems, "Back alone at the left")
+            // The name and status sit on one capsule of the system's glass,
+            // the bar's 44 tall, inside the room the bar gave the title.
+            let header = try XCTUnwrap(chat.navigationItem.titleView as? ChatHeaderView)
+            XCTAssertTrue(header.capsule.effect is UIGlassEffect, "the title is on Liquid Glass, not a blur")
+            XCTAssertEqual(header.capsule.frame.height, ChatHeaderLayout.Metrics.height)
+            XCTAssertTrue(header.bounds.contains(header.capsule.frame), "the capsule runs past what the bar gave it")
+            // On the line of the bar's buttons, which sit at the top of its 54.
+            let capsule = header.capsule.convert(header.capsule.bounds, to: navigation.navigationBar)
+            XCTAssertEqual(capsule.midY, header.convert(header.bounds, to: navigation.navigationBar).midY, accuracy: 1, "the capsule is off the title's line")
+            XCTAssertTrue(navigation.navigationBar.bounds.contains(capsule), "the capsule leaves the bar")
+            XCTAssertGreaterThan(capsule.minX, 16 + 44, "the capsule runs under Back")
+            // "Work item 1" is short: the capsule is Telegram's minimum, on
+            // the bar's middle.
+            XCTAssertEqual(capsule.midX, navigation.navigationBar.bounds.midX, accuracy: 1, "a short title is off the bar's middle")
+            XCTAssertEqual(capsule.width, ChatHeaderLayout.Metrics.minContent + 2 * ChatHeaderLayout.Metrics.padding, "a short title's capsule isn't the minimum")
+            XCTAssertNotNil(Self.subview(UILabel.self, in: header.capsule.contentView) { $0.accessibilityIdentifier == "chat-status" }, "the status is on the glass")
+            XCTAssertNil(chat.navigationItem.standardAppearance, "the bar's own, shared look")
+            Self.assertClear(navigation.navigationBar)
+            keep(window, "chat-\(name)")
+            navigation.popViewController(animated: false)
+            try await settle(navigation)
+            SettingsViewController.open(context: try XCTUnwrap(Mirror(reflecting: home).descendant("context") as? AppContext), computer: nil, from: home)
+            try await until { navigation.topViewController is SettingsViewController && navigation.transitionCoordinator == nil }
+            try await Task.sleep(for: .milliseconds(500))
+            let settings = try XCTUnwrap(navigation.topViewController as? SettingsViewController)
+            XCTAssertNil(settings.navigationItem.standardAppearance)
+            XCTAssertFalse((settings.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings-qr" }, "no QR in settings' bar")
+            XCTAssertEqual(settings.view.window, window)
+            Self.assertClear(navigation.navigationBar)
+            keep(window, "settings-\(name)")
+        }
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition())
+    }
+
+    func testLegacyHomeHasTheSwitcherAndTheClearBar() async throws {
+        let controller = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: HeaderNoNetwork(), connector: HeaderNoSockets()
+        )
+        try await controller.signIn(Credentials(token: "t", secret: Data(repeating: 7, count: 32)))
+        let account = try XCTUnwrap(controller.session)
+        let context = AppContext(account: controller, variant: .preview, version: "test")
+        let home = LegacyHomeViewController(context: context, session: account)
+        let navigation = UINavigationController(rootViewController: home)
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        let scene = try await hostedActiveScene()
+        let window = hostedKeyWindow(in: scene, root: navigation)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+        // Read on screen from the left: filter, compose (when this home
+        // composes), settings outermost; an iPhone's settings is its
+        // drawer's, behind ☰ at the left. Named, so a test needs no label.
+        let trailing = (home.navigationItem.rightBarButtonItems ?? []).reversed().compactMap(\.accessibilityIdentifier)
+        XCTAssertEqual(trailing.first, "filter")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertFalse(trailing.contains("settings"))
+            XCTAssertEqual(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
+        } else {
+            XCTAssertEqual(trailing.last, "settings")
+        }
+        XCTAssertNil(home.navigationItem.standardAppearance)
+        Self.assertClear(navigation.navigationBar)
+        keep(window, "legacy-home-light")
+    }
+
+    /// A signed-in Happy account and an open agent connection each report
+    /// themselves active, from two fields that know nothing of each other
+    /// (`AccountController.accounts`: the anon ID and the connections'
+    /// active ID). The menu must still tick exactly one, and it has to be
+    /// the one the button draws, or the switcher says two things at once.
+    func testTheMenuTicksOneAccountWithAComputerAndAnAccountBothActive() async throws {
+        let controller = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentTransport: { _ in HeaderUnreachable() },
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: HeaderNoNetwork(), connector: HeaderNoSockets()
+        )
+        try await controller.signIn(Credentials(token: "t", secret: Data(repeating: 12, count: 32)))
+        await controller.agentConnections.setForeground(false)
+        let computer = try await controller.agentConnections.add(JSONDecoder().decode(AgentConnectionCredentials.self,
+            from: Data(#"{"address":"switcher-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"test"}"#.utf8)), name: "A computer")
+        addTeardownBlock { @MainActor in try? await controller.agentConnections.remove(computer.id) }
+
+        // Both say they are active: that is the case under test.
+        let accounts = controller.accounts
+        XCTAssertEqual(accounts.filter(\.isActive).count, 2, "the fixture is not the mixed case")
+
+        let context = AppContext(account: controller, variant: .preview, version: "test")
+        let host = UIViewController()
+        let switcher = AccountSwitcher(context: context, controller: host)
+        let actions = switcher.menuElements().flatMap { ($0 as? UIMenu)?.children ?? [$0] }.compactMap { $0 as? UIAction }
+        let ticked = actions.filter { $0.state == .on }
+        XCTAssertEqual(ticked.count, 1, "the menu ticked \(ticked.map(\.title))")
+        // The button draws the first active one, so the tick belongs there.
+        let shown = try XCTUnwrap(accounts.first(where: \.isActive))
+        XCTAssertEqual(ticked.first?.accessibilityIdentifier, "account-\(shown.id)")
+        // Every account is still offered, with one Add (Self Hosted or
+        // Happy Cloud, or a scanned code); Manage Accounts is gone
+        // (Settings' accounts card signs one out from its row).
+        XCTAssertEqual(actions.dropFirst(accounts.count).map(\.accessibilityIdentifier), ["account-add"])
+        XCTAssertEqual(actions.count, accounts.count + 1)
+        XCTAssertFalse(actions.contains { $0.accessibilityIdentifier == "account-manage" })
+    }
+
+    /// No ground, no blur, no line, the same scrolled as at the edge: the
+    /// bar is whatever background the screen has.
+    private static func assertClear(_ bar: UINavigationBar, file: StaticString = #filePath, line: UInt = #line) {
+        for appearance in [bar.standardAppearance, bar.scrollEdgeAppearance, bar.compactAppearance, bar.compactScrollEdgeAppearance].compactMap({ $0 }) {
+            XCTAssertTrue(appearance.backgroundColor == nil || appearance.backgroundColor == .clear, file: file, line: line)
+            XCTAssertNil(appearance.backgroundEffect, file: file, line: line)
+            XCTAssertTrue(appearance.shadowColor == nil || appearance.shadowColor == .clear, file: file, line: line)
+            XCTAssertNil(appearance.backgroundImage, file: file, line: line)
+        }
+        XCTAssertEqual(bar.standardAppearance, bar.scrollEdgeAppearance, "no change between the edge and scrolled", file: file, line: line)
+    }
+
+    private func type(_ text: String, into search: BarSearch) {
+        search.bar.text = text
+        search.updateSearchResults(for: search.controller)
+    }
+
+    private func settle(_ navigation: UINavigationController) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while navigation.transitionCoordinator != nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(navigation.transitionCoordinator, "the transition never ended")
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
+    private func keep(_ window: UIWindow, _ name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["HAPPY_PREVIEW_DIR"] {
+            try? image.pngData()?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    private static func subview<T: UIView>(_ type: T.Type, in view: UIView, where test: (T) -> Bool = { _ in true }) -> T? {
+        if let match = view as? T, test(match) { return match }
+        for child in view.subviews {
+            if let match = subview(type, in: child, where: test) { return match }
+        }
+        return nil
+    }
+}
+#endif

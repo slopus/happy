@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">Branca</string>
+    <string name="session_info_loading_delayed">Els detalls de la sessió triguen més del previst a carregar-se</string>
+    <string name="session_info_copy_metadata_and_logs">Copia les metadades de la sessió i els registres del client</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="many">%1$d agents</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d flux de treball</item>
+        <item quantity="many">%1$d fluxos de treball</item>
+        <item quantity="other">%1$d fluxos de treball</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d procés</item>
+        <item quantity="many">%1$d processos</item>
+        <item quantity="other">%1$d processos</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d tasca</item>
+        <item quantity="many">%1$d tasques</item>
+        <item quantity="other">%1$d tasques</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d a la cua</item>
+        <item quantity="many">+%1$d a la cua</item>
+        <item quantity="other">+%1$d a la cua</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

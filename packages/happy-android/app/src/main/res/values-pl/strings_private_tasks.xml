@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Prywatny</string>
+    <string name="private_task_title">Utwórz prywatny wątek</string>
+    <string name="private_task_lede">Tylko Ty możesz go czytać. Nie trafia do pamięci i możesz ustawić jego samousunięcie.</string>
+    <string name="private_task_self_destruct">Samousunięcie</string>
+    <string name="private_task_off">Wył.</string>
+    <string name="private_task_hour">1 godzina</string>
+    <string name="private_task_day">1 dzień</string>
+    <string name="private_task_week">7 dni</string>
+    <string name="private_task_month">30 dni</string>
+    <string name="private_task_deletes_at">Usunie się %1$s</string>
+    <string name="private_task_delete">Usuń</string>
+    <string name="private_task_delete_title">Usunąć ten wątek?</string>
+    <string name="private_task_delete_message">Zostanie usunięty na zawsze wraz z całą zawartością. Tego nie można cofnąć.</string>
+    <string name="private_task_delete_failed">Nie udało się usunąć wątku</string>
+    <string name="private_task_change_failed">Nie udało się zmienić wątku</string>
+    <string name="private_task_shared">Wspólny</string>
+</resources>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_team_server.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="team_server_title">Accedi a un server</string>
+    <string name="team_server_checking">Verifica di %1$s…</string>
+    <string name="team_server_continue_with">Continua con %1$s</string>
+    <string name="team_server_browser_host">Accederai su %1$s nel browser.</string>
+    <string name="team_server_waiting">Completa l\'accesso nel browser.</string>
+    <string name="team_server_reopen">Riapri il browser</string>
+    <string name="team_server_finishing">Accesso in corso…</string>
+    <string name="team_server_name_title">Come ti chiami?</string>
+    <string name="team_server_name_detail">Le persone su %1$s vedono questo nome.</string>
+    <string name="team_server_name_placeholder">Il tuo nome</string>
+    <string name="team_server_name_failed">Impossibile salvare il nome. Riprova.</string>
+    <string name="team_server_failed">Impossibile accedere</string>
+    <string name="team_server_try_again">Riprova</string>
+    <string name="team_server_no_browser">Nessun browser può aprire la pagina di accesso.</string>
+    <string name="team_server_error_invalid_address">L\'indirizzo di questo server non è un indirizzo https:// valido.</string>
+    <string name="team_server_error_no_sign_in">Questo server non offre un accesso utilizzabile da un telefono, quindi non può essere aggiunto qui. Chiedi a chi amministra il server.</string>
+    <string name="team_server_error_edge_blocked">Il bilanciatore di carico del server non ha lasciato passare l\'accesso. Chiedi a chi amministra il server di consentire /v0/authentication senza accesso.</string>
+    <string name="team_server_error_unreachable">Happy non è riuscito a connettersi. Controlla l’indirizzo e la connessione.</string>
+    <string name="team_server_error_denied">L\'accesso è stato annullato o rifiutato.</string>
+    <string name="team_server_error_expired">Questo accesso è scaduto. Riprova.</string>
+    <string name="team_server_error_invalid_token">Il servizio di accesso non ha restituito un token valido.</string>
+    <string name="team_server_error_rejected">Il server non ha accettato questo accesso.</string>
+    <string name="team_server_error_sign_in_required">Il tuo accesso a questo server è scaduto. Accedi di nuovo.</string>
+    <string name="team_server_sign_in_again">Accedi di nuovo</string>
+    <string name="team_server_status_signed_out">accesso non effettuato</string>
+    <string name="team_server_settings_signed_out">Accesso non effettuato</string>
+    <string name="browser_tunnels_blocked">La rete di questo server non consente le anteprime.</string>
+    <string name="team_server_profile_required">Aggiungi il tuo nome per continuare a usare questo server.</string>
+    <string name="team_server_add_name">Aggiungi il tuo nome</string>
+    <string name="happy_link_unknown_title">Impossibile aprire il link</string>
+    <string name="happy_link_unknown_server">Questo link appartiene a un server Happy che non hai collegato.</string>
+    <string name="happy_link_unknown_cloud_server">Questo link è su %1$s, un server Happy Cloud di cui non fai parte o a cui non hai effettuato l\'accesso su questo telefono.</string>
+    <string name="team_server_code_invalid">Questo codice server non può essere usato. Scansiona di nuovo il codice di Happy sul computer.</string>
+    <string name="team_server_error_wrong_server">Questo codice non corrisponde al server a cui rimanda.</string>
+    <string name="team_server_code_path">Questo server è configurato sotto un percorso di un indirizzo web, e Happy per Android non può ancora collegarsi a un server così.</string>
+    <string name="team_server_code_scan_only">Un codice server funziona solo se lo scansioni. Scansiona il codice di Happy sul computer.</string>
+    <string name="team_server_error_cross_origin">Le impostazioni di accesso di questo server invierebbero il tuo accesso a un altro sito, quindi non possono essere usate.</string>
+    <string name="team_server_error_wrong_audience">Questo accesso è per un altro server.</string>
+    <string name="share_link_copy_task">Copia link all\'attività</string>
+    <string name="share_link_copy_bot">Copia link al bot</string>
+    <string name="share_link_copy_subtask">Copia link alla sottoattività</string>
+    <string name="share_link_copy_subagent">Copia link al subagente</string>
+    <string name="share_link_copy_session">Copia link alla conversazione</string>
+    <string name="share_link_copy_artifact">Copia link all\'artefatto</string>
+</resources>

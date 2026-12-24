@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_voice_support_title">Happy ist Open Source</string>
+    <string name="agent_voice_support_line">Unterstütze uns mit einem Bubble Tea und erhalte 2 Stunden Anrufe mit Agenten</string>
+    <string name="agent_voice_support_spoken">Happy ist Open Source. Unterstütze uns mit einem Bubble Tea und erhalte 2 Stunden Anrufe mit Agenten</string>
+    <string name="agent_voice_support_thanks_title">Danke, dass du Happy unterstützt</string>
+    <string name="agent_voice_support_manage">Abo verwalten</string>
+    <string name="agent_voice_support_thanks_spoken">Danke, dass du Happy unterstützt. Abo verwalten</string>
+    <string name="agent_voice_title">Sprache</string>
+    <plurals name="agent_voice_minutes_left">
+        <item quantity="one">Noch %1$d Min.</item>
+        <item quantity="other">Noch %1$d Min.</item>
+    </plurals>
+    <string name="agent_voice_used_up">Aufgebraucht</string>
+    <string name="agent_voice_plan">Abo</string>
+    <string name="agent_voice_free">Kostenlos</string>
+    <string name="agent_voice_free_time">Kostenlose Sprachzeit</string>
+    <string name="agent_voice_free_time_value">20 Min. / 30 Tage</string>
+    <string name="agent_voice_left">Verbleibend</string>
+    <string name="agent_voice_minutes">%1$d Min.</string>
+    <string name="agent_voice_back">Mehr von</string>
+    <string name="agent_voice_about">Für Sprache nutzt Happy ElevenLabs, damit du mit deinen Agenten sprechen kannst. Das Mikrofon ist nur während eines Anrufs an.</string>
+    <string name="agent_voice_subscribe">2 Std. Sprache holen</string>
+    <string name="agent_voice_not_yet">Noch nicht erhältlich</string>
+    <string name="agent_voice_not_yet_hint">Sprach-Abos sind noch nicht erhältlich.</string>
+    <string name="agent_voice_coming_footer">Ein monatlicher Bubble Tea unterstützt Happy und bringt dir 2 Stunden Sprache in Echtzeit. Noch nicht erhältlich.</string>
+    <string name="agent_voice_restore">Käufe wiederherstellen</string>
+    <string name="agent_voice_restore_unavailable">Nicht verfügbar</string>
+    <string name="agent_voice_restore_hint">Nichts wiederherzustellen, solange Sprach-Abos nicht erhältlich sind.</string>
+    <string name="agent_voice_sheet_title">Unterstütze Happy als Open Source</string>
+    <string name="agent_voice_sheet_body">Happy ist Open Source. Unterstütze uns mit einem Bubble Tea und erhalte 2 Stunden Anrufe mit Agenten</string>
+    <string name="agent_voice_sheet_not_yet">Unterstützung ist noch nicht möglich.</string>
+    <string name="agent_voice_sheet_pledge">%1$s/Monat beitragen</string>
+    <string name="agent_voice_sheet_subscribed">Du hast ein Abo für %1$s/Monat.</string>
+    <string name="agent_voice_sheet_subscribed_no_price">Du hast ein Abo.</string>
+    <string name="agent_voice_sheet_thanks">Danke für deine Unterstützung!</string>
+</resources>

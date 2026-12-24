@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_monitor.xml in ko: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="monitor_title">시스템 모니터</string>
+    <string name="monitor_overview">머신 개요</string>
+    <string name="monitor_waiting_host">CPU, 그래픽, 메모리, 저장 공간을 한눈에</string>
+    <string name="monitor_unreachable">머신에 연결할 수 없습니다. 자동으로 다시 연결을 시도합니다.</string>
+    <string name="monitor_loading">이 머신에 연결하는 중…</string>
+    <string name="monitor_live">실시간</string>
+    <string name="monitor_reconnecting">다시 연결 중 · 마지막 샘플 표시</string>
+    <string name="monitor_missing">이 시스템 모니터는 더 이상 사용할 수 없습니다.</string>
+    <string name="monitor_unsupported">이 Happy Agent는 아직 시스템 모니터를 지원하지 않습니다.</string>
+    <string name="monitor_short_loading">연결 중…</string>
+    <string name="monitor_short_reconnecting">다시 연결 중</string>
+    <string name="monitor_short_missing">사용할 수 없음</string>
+    <string name="monitor_short_unsupported">지원되지 않음</string>
+    <string name="monitor_cpu">CPU</string>
+    <string name="monitor_gpu">GPU</string>
+    <string name="monitor_memory">메모리</string>
+    <string name="monitor_disk">디스크</string>
+    <string name="monitor_processes">프로세스</string>
+    <string name="monitor_waiting_cpu">프로세서 데이터를 기다리는 중</string>
+    <string name="monitor_waiting_gpu">그래픽 데이터를 기다리는 중</string>
+    <string name="monitor_no_gpu">감지된 GPU 없음</string>
+    <string name="monitor_gpu_unavailable">이 머신에서는 그래픽 지표를 사용할 수 없습니다.</string>
+    <string name="monitor_gpu_waiting">그래픽 지표가 여기에 표시됩니다.</string>
+    <string name="monitor_waiting_memory">메모리 데이터를 기다리는 중</string>
+    <string name="monitor_no_volumes">사용 가능한 볼륨 없음</string>
+    <string name="monitor_logical_cores">논리 코어</string>
+    <string name="monitor_frequency">클럭</string>
+    <string name="monitor_temperature">온도</string>
+    <string name="monitor_video_memory">비디오 메모리</string>
+    <string name="monitor_power">전력</string>
+    <string name="monitor_physical_used">사용 중인 물리 메모리</string>
+    <string name="monitor_available">사용 가능</string>
+    <string name="monitor_cached">캐시됨</string>
+    <string name="monitor_swap">스왑</string>
+    <string name="monitor_read_io">읽기 I/O</string>
+    <string name="monitor_write_io">쓰기 I/O</string>
+    <string name="monitor_unknown_filesystem">알 수 없는 파일 시스템</string>
+    <string name="monitor_memory_subtitle">물리 메모리 %1$s 중</string>
+    <string name="monitor_disk_subtitle">%2$s 중 %1$s 사용</string>
+    <string name="monitor_free">%1$s 남음</string>
+    <string name="monitor_host_meta">%1$s · %2$s · 가동 시간 %3$s</string>
+    <string name="monitor_filter">프로세스 필터…</string>
+    <string name="monitor_sort">정렬</string>
+    <string name="monitor_waiting_processes">프로세스를 기다리는 중</string>
+    <string name="monitor_processes_unavailable">프로세스 지표를 사용할 수 없음</string>
+    <string name="monitor_processes_unavailable_note">이 머신은 프로세스 목록을 보고하지 않습니다. 다른 리소스 지표는 계속 실시간으로 표시됩니다.</string>
+    <string name="monitor_no_matches">일치하는 프로세스 없음</string>
+    <string name="monitor_no_processes">보고된 프로세스 없음</string>
+    <string name="monitor_last_sample">마지막 샘플</string>
+    <plurals name="monitor_process_count">
+        <item quantity="other">프로세스 %1$s개</item>
+    </plurals>
+    <plurals name="monitor_thread_count">
+        <item quantity="other">스레드 %1$s개</item>
+    </plurals>
+    <string name="monitor_pid">PID</string>
+    <string name="monitor_user">사용자</string>
+    <string name="monitor_state">상태</string>
+    <string name="monitor_threads">스레드</string>
+    <string name="monitor_shown">샘플: %2$d개 중 %1$d개 · CPU·메모리 사용량 상위 · CPU는 머신 전체 대비 비율 · 5초마다 순서 업데이트</string>
+    <plurals name="monitor_activity">
+        <item quantity="other">%1$d초간의 활동</item>
+    </plurals>
+    <string name="monitor_collecting">활동 기록 수집 중</string>
+    <string name="monitor_sampled">%1$s 샘플링 · %2$s초마다</string>
+    <string name="monitor_waiting_sample">첫 샘플을 기다리는 중</string>
+    <string name="monitor_none">이 Happy Agent에는 아직 읽을 시스템 모니터가 없습니다.</string>
+</resources>

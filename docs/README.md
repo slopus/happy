@@ -2,7 +2,15 @@
 
 This folder documents how Happy works internally, with a focus on protocol, backend architecture, deployment, and the CLI tool. Start here.
 
+Mobile clients are native [iOS](../packages/happy-ios) and
+[Android](../packages/happy-android), with shared
+[JSON translations](../packages/happy-i18n). The React Native/Expo
+app and expo-tailcat have been removed. Older plans and porting notes that
+mention their paths describe historical implementations available in Git.
+
 ## Index
+- [Desktop and phone pairing](desktop-pairing.md) covers scanner compatibility and checks for both phone platforms.
+- full-screen-steps.md: Layout rules for full-screen steps on every platform (templates, anchor lines, spacing, keyboard, chrome), with a review checklist.
 - protocol.md: Wire protocol (WebSocket), payload formats, sequencing, and concurrency rules.
 - realtime-sync-and-rpc.md: High-level overview of realtime socket management and RPC control flow.
 - api.md: HTTP endpoints and authentication flows.

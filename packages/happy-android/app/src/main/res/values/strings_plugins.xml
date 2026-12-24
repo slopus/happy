@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plugins (ui/plugins/): home's Plugins row, the list of installed and available plugins, and one
+  plugin's page with install, set up, sign in, disconnect and remove. Words follow desktop's plugin pages.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="plugins_title">Plugins</string>
+    <string name="plugins_installed">Installed</string>
+    <string name="plugins_available">Available</string>
+    <string name="plugins_features">Features</string>
+    <string name="plugins_loading">Loading plugins…</string>
+    <string name="plugins_empty">This server offers no plugins yet.</string>
+    <string name="plugins_failed">Plugins couldn\'t be loaded</string>
+    <string name="plugins_tap_to_retry">Tap to try again.</string>
+    <string name="plugins_manage_note">Only people with permission to manage plugins can install and set them up.</string>
+    <string name="plugins_status_ready">Ready</string>
+    <string name="plugins_status_needs_setup">Needs setup</string>
+    <string name="plugins_status_setup_again">Needs setup again</string>
+    <string name="plugins_status_installing">Installing…</string>
+    <string name="plugins_status_failed">Couldn\'t install</string>
+    <string name="plugins_status_unavailable">Unavailable</string>
+    <string name="plugins_version">Version %1$s</string>
+    <string name="plugins_install">Install</string>
+    <string name="plugins_install_again">Install again</string>
+    <string name="plugins_tools">Tools</string>
+    <string name="plugins_set_up">Set up</string>
+    <string name="plugins_continue_with">Continue with %1$s</string>
+    <string name="plugins_save">Save</string>
+    <string name="plugins_connected">Signed in</string>
+    <string name="plugins_disconnect">Disconnect</string>
+    <string name="plugins_disconnect_title">Disconnect %1$s?</string>
+    <string name="plugins_disconnect_body">Its saved sign-in is deleted, and its tools stop working until it is set up again.</string>
+    <string name="plugins_remove">Remove</string>
+    <string name="plugins_remove_title">Remove %1$s?</string>
+    <string name="plugins_remove_body">Agents lose its tools, and its saved sign-ins are deleted.</string>
+    <string name="plugins_not_offered">This server doesn\'t offer this plugin.</string>
+    <string name="plugins_no_longer_offered">This server no longer offers this plugin.</string>
+    <string name="plugins_refused_unsupported">This server can\'t run that sign-in yet.</string>
+    <string name="plugins_refused_gone">That\'s no longer there.</string>
+    <string name="plugins_refused_failed">That didn\'t work. Try again.</string>
+    <string name="plugins_field_required">Required</string>
+    <string name="plugins_not_installable">Happy Agent can\'t install this plugin yet.</string>
+    <string name="plugins_signed_in_browser">Finish signing in in your browser, then come back here.</string>
+    <string name="plugins_uninstall">Uninstall</string>
+    <string name="plugins_uninstall_title">Uninstall %1$s?</string>
+    <string name="plugins_uninstall_body">%1$s will be hidden from you on every server you belong to. Nothing is deleted, and installing it again brings everything back.</string>
+    <string name="plugins_feature_note">Just for you, on every server you belong to. Uninstalling hides %1$s and keeps all its data: what others made with it stays, and installing it again brings everything back.</string>
+    <string name="plugins_configure">Configure</string>
+    <string name="plugins_open">Open</string>
+    <string name="plugins_search">Search plugins</string>
+    <string name="plugins_tab_discover">Discover</string>
+    <string name="plugins_tab_team">Made by your team</string>
+    <string name="plugins_search_empty">No plugins match “%1$s”.</string>
+    <string name="plugins_installed_empty">Nothing installed yet.</string>
+    <string name="plugins_team_empty">Nothing made by your team yet.</string>
+    <string name="plugins_more">More plugins</string>
+    <string name="plugins_preview">Preview</string>
+    <string name="plugins_what_agents_can_do">What agents can do</string>
+    <string name="plugins_about">About</string>
+    <string name="plugins_information">Information</string>
+    <string name="plugins_installations">Installations</string>
+    <string name="plugins_fact_actions">Actions</string>
+    <string name="plugins_fact_pricing">Pricing</string>
+    <string name="plugins_pricing_free">Free</string>
+    <string name="plugins_pricing_pay_per_use">Pay per use</string>
+    <string name="plugins_pricing_own_account">Your plan</string>
+    <string name="plugins_fact_setup">Setup</string>
+    <string name="plugins_setup_none">None</string>
+    <string name="plugins_setup_none_detail">Works right away</string>
+    <string name="plugins_setup_sign_in">Sign-in</string>
+    <string name="plugins_setup_sign_in_detail">Connect an account</string>
+    <string name="plugins_fact_made_by">Made by</string>
+    <string name="plugins_built_in">Built in</string>
+    <string name="plugins_info_category">Category</string>
+    <string name="plugins_info_installed_for">Installed for</string>
+    <string name="plugins_whole_team">Whole team</string>
+    <string name="plugins_just_you">Just you</string>
+    <string name="plugins_info_version">Version</string>
+    <string name="plugins_info_website">Website</string>
+    <string name="plugins_note_install">For the whole team.</string>
+    <string name="plugins_note_installed">Installed for the whole team.</string>
+    <string name="plugins_note_needs_setup">Installed for the whole team. Connect an account to turn it on.</string>
+    <string name="plugins_banner_title">One step left.</string>
+    <string name="plugins_banner_body">Connect an account so agents can use %1$s.</string>
+    <string name="plugins_setup_title">Set up %1$s</string>
+    <string name="plugins_setup_intro">For the whole team. You can change this any time.</string>
+    <string name="plugins_step_method">How it signs in</string>
+    <string name="plugins_step_connect">Connect</string>
+    <string name="plugins_step_fields">Enter the details</string>
+    <string name="plugins_step_tools">What agents may do</string>
+    <string name="plugins_recommended">Recommended</string>
+    <string name="plugins_connect">Connect</string>
+    <string name="plugins_connect_again">Connect again</string>
+    <string name="plugins_connect_title">Connect with %1$s</string>
+    <string name="plugins_connect_body">Opens %1$s in your browser. Come back here when you\'re done.</string>
+    <string name="plugins_connected_title">Connected</string>
+    <string name="plugins_connected_body">Agents can use %1$s now.</string>
+    <string name="plugins_guide">Guide</string>
+    <string name="plugins_done">Done</string>
+    <string name="plugins_play_video">Play video</string>
+    <plurals name="plugins_action_count">
+        <item quantity="one">%1$d action</item>
+        <item quantity="other">%1$d actions</item>
+    </plurals>
+    <plurals name="plugins_group_count">
+        <item quantity="one">in %1$d group</item>
+        <item quantity="other">in %1$d groups</item>
+    </plurals>
+    <string name="plugins_discover_empty">You\'ve installed every plugin.</string>
+    <string name="plugins_groups_on">Groups on: %1$d of %2$d</string>
+</resources>

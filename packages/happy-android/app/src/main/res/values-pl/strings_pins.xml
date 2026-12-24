@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Ostatnie</string>
+    <string name="pins_pin">Przypnij</string>
+    <string name="pins_unpin">Odepnij</string>
+    <string name="pins_draft">Szkic</string>
+    <string name="pins_discard_draft">Odrzuć szkic</string>
+</resources>

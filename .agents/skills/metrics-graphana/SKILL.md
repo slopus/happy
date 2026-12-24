@@ -101,13 +101,16 @@ grafanactl resources push dashboards -p ./resources --dry-run
 
 ```bash
 # 1. Pull current state
-mkdir -p /tmp/grafana-work
-grafanactl resources pull dashboards -p /tmp/grafana-work -o json
+mkdir -p "$PWD/.context"
+work=$(mktemp -d "$PWD/.context/grafana.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export TMPDIR="$work" TEMP="$work" TMP="$work"
+grafanactl resources pull dashboards -p "$work" -o json
 
 # 2. Edit the JSON files (add panels, modify queries, etc.)
 
 # 3. Push back — always use --omit-manager-fields to avoid locking the UI
-grafanactl resources push dashboards -p /tmp/grafana-work --omit-manager-fields
+grafanactl resources push dashboards -p "$work" --omit-manager-fields
 ```
 
 > **Warning:** Pushing without `--omit-manager-fields` marks the dashboard as "provisioned"

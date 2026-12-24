@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">Equipes</string>
+    <string name="cloud_members_you">%1$s (você)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d pessoa</item>
+        <item quantity="many">%1$d pessoas</item>
+        <item quantity="other">%1$d pessoas</item>
+    </plurals>
+    <string name="cloud_members_reading">Carregando os membros…</string>
+    <string name="cloud_members_agents">Bots e automações</string>
+    <string name="cloud_teams_reading">Carregando as equipes…</string>
+    <string name="cloud_teams_built_in">Integrada</string>
+    <string name="cloud_teams_everyone">Todo mundo no servidor</string>
+    <string name="cloud_teams_new">Nova equipe</string>
+    <string name="cloud_teams_name">Nome</string>
+    <string name="cloud_teams_create">Criar equipe</string>
+    <string name="cloud_teams_read_only">Só quem está em equipes que podem gerenciar equipes consegue alterá-las.</string>
+    <string name="cloud_team_more">Mais opções</string>
+    <string name="cloud_team_rename_title">Renomear equipe</string>
+    <string name="cloud_team_delete">Excluir equipe</string>
+    <string name="cloud_team_delete_title">Excluir %1$s?</string>
+    <string name="cloud_team_delete_message">As pessoas dela perdem o que ela concedia. Ela sai de todas as equipes, cofres e segredos que a incluem.</string>
+    <string name="cloud_team_built_in_note">As equipes Proprietários e Membros acompanham as pessoas do servidor: não é possível adicionar nem retirar pessoas delas, e os nomes não mudam.</string>
+    <string name="cloud_team_people">Pessoas</string>
+    <string name="cloud_team_directly">Diretamente</string>
+    <string name="cloud_team_through">Por meio de %1$s</string>
+    <string name="cloud_team_add_people">Adicionar pessoas</string>
+    <string name="cloud_team_add_count">Adicionar %1$d</string>
+    <string name="cloud_team_everyone_in">Todo mundo no servidor já está nesta equipe.</string>
+    <string name="cloud_team_remove">Remover da equipe</string>
+    <string name="cloud_team_remove_title">Remover %1$s de %2$s?</string>
+    <string name="cloud_team_remove_message">Perde o que esta equipe concede, mas continua no servidor.</string>
+    <string name="cloud_team_remove_confirm">Remover</string>
+    <string name="cloud_team_nobody">Ainda não há ninguém nesta equipe.</string>
+    <string name="cloud_team_gone">Esta equipe foi excluída.</string>
+    <string name="cloud_team_refused_not_held">Você só pode dar ou tirar permissões que tem, e isto daria ou tiraria uma permissão que você não tem.</string>
+    <string name="cloud_team_refused_not_owner">Só pessoas proprietárias podem dar ou tirar a marca de proprietário ou convidar outra pessoa proprietária.</string>
+    <string name="cloud_team_refused_built_in">As equipes Proprietários e Membros acompanham as pessoas do servidor: não é possível adicionar nem retirar pessoas delas, colocar outras equipes dentro delas ou excluí-las.</string>
+    <string name="cloud_team_refused_taken">Já existe uma equipe com o ID deste nome. Escolha outro nome.</string>
+    <string name="cloud_team_refused_too_many">Este servidor já tem o número máximo de equipes.</string>
+    <string name="cloud_team_refused_stale">Esta equipe mudou nesse meio-tempo. A versão mais recente já está aparecendo; tente novamente.</string>
+    <string name="cloud_team_refused_gone">Essa equipe ou pessoa não está mais no servidor.</string>
+    <string name="cloud_invites">Convites</string>
+    <string name="cloud_invites_email">E-mail</string>
+    <string name="cloud_invites_create_link">Criar link</string>
+    <string name="cloud_invites_joins_as">As novas pessoas entram como %1$s.</string>
+    <string name="cloud_invites_link_made">Qualquer pessoa com este link pode entrar. Ele só é mostrado desta vez.</string>
+    <string name="cloud_invites_copy_link">Copiar link</string>
+    <string name="cloud_invites_share_link">Compartilhar link</string>
+    <string name="cloud_invites_sent">Enviado para %1$s</string>
+    <string name="cloud_invites_email_failed">Não foi possível enviar o e-mail para %1$s. O convite foi criado, mas o e-mail não foi enviado.</string>
+    <string name="cloud_invites_no_email">Este servidor ainda não pode enviar e-mails. Crie um link.</string>
+    <string name="cloud_invites_rate_limited">Muitos convites foram criados agora há pouco. Tente de novo daqui a um minuto.</string>
+    <string name="cloud_invites_not_pending">Esse convite já foi aceito, revogado ou expirou.</string>
+    <string name="cloud_invites_pending">Pendentes</string>
+    <string name="cloud_invites_past">Anteriores</string>
+    <string name="cloud_invites_none">Nenhum convite pendente.</string>
+    <string name="cloud_invites_reading">Carregando os convites…</string>
+    <string name="cloud_invites_link">Link</string>
+    <string name="cloud_invites_resend">Reenviar</string>
+    <string name="cloud_invites_accepted">Aceito</string>
+    <string name="cloud_invites_expired">Expirado</string>
+    <string name="cloud_invites_revoked">Revogado</string>
+    <string name="cloud_invites_used_up">Esgotado</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Expira em %1$d dia</item>
+        <item quantity="many">Expira em %1$d dias</item>
+        <item quantity="other">Expira em %1$d dias</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Expira em %1$d hora</item>
+        <item quantity="many">Expira em %1$d horas</item>
+        <item quantity="other">Expira em %1$d horas</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d convite pendente</item>
+        <item quantity="many">%1$d convites pendentes</item>
+        <item quantity="other">%1$d convites pendentes</item>
+    </plurals>
+    <string name="cloud_invites_email_failed_short">Falha no e-mail</string>
+    <string name="cloud_invites_link_note">Qualquer pessoa com um link pode entrar com ele. Um link é mostrado só uma vez, então copie-o antes de fechar.</string>
+</resources>

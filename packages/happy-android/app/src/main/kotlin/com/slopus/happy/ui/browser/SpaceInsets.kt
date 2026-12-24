@@ -1,0 +1,77 @@
+package com.slopus.happy.ui.browser
+
+import android.net.Uri
+import android.webkit.WebView
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.slopus.happy.ui.browser.BrowserAppMode.Sides
+import kotlinx.serialization.json.JsonPrimitive
+
+/** One-way layout information for a Space. Never installs a message listener or a JavaScript interface. */
+class SpaceInsets internal constructor(initial: Sides) {
+    internal var documentRefused: (Int) -> Unit = {}
+    internal var sides = initial
+        private set
+    private var view: WebView? = null
+    private var origin = ""
+    private var start: ScriptHandler? = null
+
+    internal fun layout(next: Sides) {
+        if (next == sides) return
+        sides = next
+        val web = view ?: return
+        register(web)
+        loaded(web)
+    }
+
+    internal fun prepare(web: WebView, url: String) {
+        view = web
+        origin = Uri.parse(url).let { "${it.scheme}://${it.authority}" }
+        register(web)
+    }
+
+    private fun register(web: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        start?.remove()
+        // As for an HTML artifact, only the page's own synthetic origin receives layout values.
+        start = runCatching { WebViewCompat.addDocumentStartJavaScript(web, script(origin, sides), setOf(origin)) }.getOrNull()
+    }
+
+    internal fun loaded(web: WebView) {
+        if (view === web) web.evaluateJavascript(script(origin, sides), null)
+    }
+
+    internal fun released(web: WebView) {
+        if (view !== web) return
+        start?.remove()
+        start = null
+        view = null
+    }
+
+    internal companion object {
+        private fun length(value: Float) = if (value.isFinite() && value > 0f) value else 0f
+
+        /** At document start the parser may not have created the root yet. The observer runs before paint. */
+        fun script(origin: String, sides: Sides): String {
+            val (top, right, bottom, left) = sides
+            return """(() => {
+  if (window !== window.top || location.protocol + '//' + location.host !== ${JsonPrimitive(origin)}) return;
+  const next = {top:${length(top)},right:${length(right)},bottom:${length(bottom)},left:${length(left)}};
+  const apply = (root) => {
+    const previous = window.__happySpaceInsets;
+    const changed = previous && Object.keys(next).some(side => previous[side] !== next[side]);
+    for (const side of Object.keys(next)) root.style.setProperty('--happy-inset-' + side, next[side] + 'px');
+    window.__happySpaceInsets = next;
+    if (changed) window.dispatchEvent(new CustomEvent('happy:insetschange', {detail: {...next}}));
+  };
+  if (document.documentElement) apply(document.documentElement);
+  else new MutationObserver((_, watch) => {
+    if (!document.documentElement) return;
+    watch.disconnect();
+    apply(document.documentElement);
+  }).observe(document, {childList: true});
+})()"""
+        }
+    }
+}

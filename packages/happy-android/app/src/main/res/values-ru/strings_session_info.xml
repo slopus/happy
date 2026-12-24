@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">Ветка</string>
+    <string name="session_info_loading_delayed">Загрузка сведений о сессии занимает больше времени, чем ожидалось</string>
+    <string name="session_info_copy_metadata_and_logs">Копировать метаданные сессии и журналы клиента</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d агент</item>
+        <item quantity="few">%1$d агента</item>
+        <item quantity="many">%1$d агентов</item>
+        <item quantity="other">%1$d агента</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d рабочий процесс</item>
+        <item quantity="few">%1$d рабочих процесса</item>
+        <item quantity="many">%1$d рабочих процессов</item>
+        <item quantity="other">%1$d рабочих процесса</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d процесс</item>
+        <item quantity="few">%1$d процесса</item>
+        <item quantity="many">%1$d процессов</item>
+        <item quantity="other">%1$d процесса</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d задача</item>
+        <item quantity="few">%1$d задачи</item>
+        <item quantity="many">%1$d задач</item>
+        <item quantity="other">%1$d задачи</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d в очереди</item>
+        <item quantity="few">+%1$d в очереди</item>
+        <item quantity="many">+%1$d в очереди</item>
+        <item quantity="other">+%1$d в очереди</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

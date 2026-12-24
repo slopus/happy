@@ -1,0 +1,9 @@
+name = "SyncProofs"
+defaultTargets = ["SyncProofs"]
+
+[[lean_lib]]
+name = "SyncProofs"
+
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"

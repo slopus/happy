@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_start.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="start_connect">Conectar</string>
+    <string name="start_more">Mais</string>
+    <string name="start_enter_link">Inserir link manualmente</string>
+    <string name="start_enter_link_title">Inserir link</string>
+    <string name="start_slide_happy_title">Qualquer modelo. Sua equipe. Um só app.</string>
+    <string name="start_slide_happy_body">O Happy integra modelos, equipes e computação em um único app de código aberto.</string>
+    <string name="start_slide_team_title">Multijogador por natureza</string>
+    <string name="start_slide_team_body">Reúna sua equipe em uma sessão com todos os agentes.</string>
+    <string name="start_slide_mix_title">Um app. Todos os agentes.</string>
+    <string name="start_slide_mix_body">Deixe o Claude planejar, o Codex construir e o Grok revisar, ou execute-os lado a lado.</string>
+    <string name="start_slide_open_title">Seu para executar. Seu para mudar.</string>
+    <string name="start_slide_open_body">Execute-o no seu hardware, na sua nuvem ou na nossa.</string>
+    <string name="start_install_choose">Escolha Link\u00A0Mobile\u00A0App durante a configuração.</string>
+    <string name="start_install_settings">Ou vá em Settings\u00A0›\u00A0Mobile\u00A0access.</string>
+    <string name="start_install_download">Baixe em %1$s</string>
+    <string name="start_install_step_download">Baixe o Happy no computador em\u00A0%1$s</string>
+    <string name="start_install_step_setup">Siga a configuração até ver um código\u00A0QR.</string>
+    <string name="start_cloud">Usar o Happy Cloud</string>
+    <string name="start_toggle_self_hosted">Auto-hospedado</string>
+    <string name="start_toggle_beta">Beta</string>
+    <string name="start_toggle_beta_waitlist">Beta · Lista de espera</string>
+    <string name="start_computer_action">Parear meu computador</string>
+    <string name="start_close">Fechar</string>
+    <string name="start_or">ou</string>
+    <string name="phone_sign_in_gone">Este código expirou ou já foi usado. Obtenha um novo código no computador.</string>
+    <string name="start_no_computer">Sem um computador por perto?</string>
+    <string name="scan_retired_sign_in">Este código é de uma versão antiga do Happy. Atualize o Happy no seu computador e escaneie o novo código.</string>
+    <string name="phone_sign_in_title">Confirme no seu computador</string>
+    <string name="phone_sign_in_body">Verifique se o seu computador mostra os mesmos quatro emojis.</string>
+    <string name="phone_sign_in_denied">A sessão do seu computador terminou. Entre novamente no computador e escaneie o novo código.</string>
+    <string name="scan_switch_title">Mudar a configuração?</string>
+    <string name="scan_switch_pair">Continue com a configuração local para vincular seu computador.</string>
+    <string name="scan_switch_server">Continue para entrar em um servidor próprio.</string>
+    <string name="scan_switch_phone">Acesse o Happy Cloud para entrar neste celular.</string>
+    <string name="scan_switch_computer">Acesse o Happy Cloud para entrar no computador.</string>
+    <string name="scan_switch_invite">Continue para abrir um convite do Happy Cloud.</string>
+    <string name="scan_switch_terminal">Continue para vincular um terminal ao Happy CLI.</string>
+    <string name="scan_switch_content">Saia da configuração para abrir este link no servidor correspondente.</string>
+    <string name="phone_sign_in_rescan">O código foi usado, mas não foi possível salvar o servidor. Gere outro código QR no computador, escaneie e confirme novamente.</string>
+</resources>

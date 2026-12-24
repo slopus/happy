@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Devices on Happy Cloud (ui/connection/AccountDevices.kt). -->
+    <string name="devices_title">裝置</string>
+    <string name="devices_footer">已登入你的 Happy 帳號的所有裝置，最近使用的排在前面。</string>
+    <string name="devices_empty">沒有裝置</string>
+    <string name="devices_failed">無法讀取你的裝置。</string>
+    <string name="devices_unavailable">此伺服器不顯示裝置。</string>
+    <string name="devices_unsupported">此伺服器暫時無法顯示裝置。</string>
+    <string name="devices_kind_phone">手機</string>
+    <string name="devices_kind_tablet">平板電腦</string>
+    <string name="devices_kind_computer">電腦</string>
+    <string name="devices_kind_browser">瀏覽器</string>
+    <string name="devices_unknown">未知裝置</string>
+    <string name="devices_account">帳號</string>
+    <string name="devices_hours_ago">%1$d 小時前</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_push_title">알림</string>
+    <string name="cloud_push_server">이 서버의 알림</string>
+    <string name="cloud_push_footer">이 서버의 내 계정에 적용됩니다. 알림 제목과 메시지는 에이전트가 정합니다.</string>
+    <string name="cloud_push_permission">기기 권한</string>
+    <string name="cloud_push_device">이 기기에서 사용</string>
+</resources>

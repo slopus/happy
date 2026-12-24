@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_providers_title">Inferència</string>
+    <string name="cloud_providers_included">Inclòs</string>
+    <string name="cloud_providers_team">Servidor</string>
+    <string name="cloud_providers_mine">El meu compte</string>
+    <string name="cloud_providers_free">Happy (gratuït)</string>
+    <string name="cloud_providers_off">Desactivat</string>
+    <string name="cloud_providers_attention">Cal revisar-ho</string>
+    <string name="cloud_providers_empty">Encara no hi ha res</string>
+    <string name="cloud_providers_add">Afegeix</string>
+    <string name="cloud_providers_add_chatgpt">Inicia sessió amb ChatGPT</string>
+    <string name="cloud_providers_add_setup_token">Fes servir un token de configuració de Claude</string>
+    <string name="cloud_providers_add_key">Afegeix una clau d\'API</string>
+    <string name="cloud_providers_save_to">Desa a</string>
+    <string name="cloud_providers_waiting">Esperant que acabis…</string>
+    <string name="cloud_providers_setup_token">Token de configuració</string>
+    <string name="cloud_providers_setup_token_hint">De `claude setup-token` al teu ordinador.</string>
+    <string name="cloud_providers_key">Clau d\'API</string>
+    <string name="cloud_providers_checking">Comprovant la clau…</string>
+    <string name="cloud_providers_chatgpt_done">ChatGPT connectat</string>
+    <string name="cloud_providers_claude_done">Claude connectat</string>
+    <string name="cloud_providers_key_done">Clau d\'API afegida</string>
+    <string name="cloud_providers_failed">No s\'ha pogut iniciar sessió</string>
+    <string name="cloud_providers_key_failed">No s\'ha pogut afegir la clau</string>
+    <string name="cloud_providers_try_again">Torna-ho a provar</string>
+    <string name="cloud_providers_unavailable">No s\'han pogut carregar els proveïdors.</string>
+    <plurals name="cloud_providers_credentials">
+        <item quantity="one">%1$d credencial</item>
+        <item quantity="many">%1$d credencials</item>
+        <item quantity="other">%1$d credencials</item>
+    </plurals>
+    <string name="cloud_loopback_signed_in">Sessió iniciada</string>
+    <string name="cloud_loopback_signed_in_body">Torna a Happy per acabar.</string>
+    <string name="cloud_loopback_failed">No s\'ha pogut iniciar la sessió</string>
+    <string name="cloud_loopback_failed_body">Torna a Happy per tornar-ho a provar.</string>
+    <string name="cloud_loopback_return">Torna a Happy</string>
+    <string name="cloud_loopback_channel">Inici de sessió</string>
+    <string name="cloud_loopback_notification">Esperant l\'inici de sessió de ChatGPT</string>
+    <string name="cloud_providers_chatgpt_unavailable">No s\'ha pogut iniciar la sessió. Torna-ho a provar.</string>
+    <string name="cloud_providers_chatgpt_expired">L\'inici de sessió ha caducat. Torna-ho a provar.</string>
+    <string name="cloud_providers_chatgpt_failed_title">No s\'ha pogut iniciar la sessió</string>
+    <string name="cloud_loopback_wrong_sign_in">Aquest no és l’inici de sessió que Happy està esperant.</string>
+</resources>

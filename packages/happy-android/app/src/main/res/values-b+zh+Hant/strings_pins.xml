@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">最近</string>
+    <string name="pins_pin">釘選</string>
+    <string name="pins_unpin">取消釘選</string>
+    <string name="pins_draft">草稿</string>
+    <string name="pins_discard_draft">捨棄草稿</string>
+</resources>

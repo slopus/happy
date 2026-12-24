@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_network.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="network_offline">Vous êtes hors ligne. Happy se reconnectera dès le retour de la connexion.</string>
+    <string name="network_captive_portal">Ce Wi-Fi demande une connexion avant que Happy puisse se connecter.</string>
+    <string name="network_no_internet">Ce réseau n’est pas connecté à Internet. Essayez un autre Wi-Fi ou les données mobiles.</string>
+    <string name="network_blocked_cloud">Votre réseau bloque Happy Cloud. Essayez les données mobiles ou un autre Wi-Fi, ou désactivez votre VPN.</string>
+    <string name="network_blocked">Votre réseau bloque Happy. Essayez les données mobiles ou un autre Wi-Fi, ou désactivez votre VPN.</string>
+    <string name="network_unknown">Happy n’a pas pu se connecter. Vérifiez votre connexion et réessayez.</string>
+    <string name="network_sign_in">Se connecter au Wi-Fi</string>
+</resources>

@@ -1,3 +1,4 @@
+require('./test-scratch.mjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -51,6 +52,13 @@ test('checks the Happy version, not the bundled Claude version or a substring', 
   checkVersionOutput('happy version: 1.2.4-beta.0\nUsing Claude Code v2.1.224\n2.1.224 (Claude Code)\n', '1.2.4-beta.0');
   assert.throws(() => checkVersionOutput('happy version: 1.2.3\n1.2.4-beta.0 (Claude Code)\n', '1.2.4-beta.0'));
   assert.throws(() => checkVersionOutput('happy version: 1.2.4-beta.01\n', '1.2.4-beta.0'));
+});
+
+test('rejects interactive sign-in errors even when --version printed the right value', () => {
+  const output = 'happy version: 1.2.4\n';
+  const error = 'ERROR Raw mode is not supported on the current process.stdin';
+  assert.throws(() => checkVersionOutput(output + error, '1.2.4'), /interactive mode/);
+  assert.throws(() => checkVersionOutput(output, '1.2.4', error), /interactive mode/);
 });
 
 function packageFixture(t) {

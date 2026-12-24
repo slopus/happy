@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Rispondi</string>
+    <string name="messaging_forward">Inoltra</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Video</string>
+    <string name="messaging_reply_card">Scheda</string>
+    <string name="messaging_reply_earlier">Messaggio precedente</string>
+    <string name="messaging_reply_deleted">Messaggio eliminato</string>
+    <string name="messaging_reply_open">Mostra il messaggio originale</string>
+    <string name="messaging_reply_gone">Il messaggio a cui stai rispondendo è stato eliminato.</string>
+    <string name="messaging_reply_refused">Non è possibile rispondere a questo messaggio.</string>
+    <string name="messaging_reply_cancel">Annulla risposta</string>
+    <string name="messaging_agent_name">Happy (per %1$s)</string>
+    <string name="messaging_forwarded_from">Inoltrato da %1$s</string>
+    <string name="messaging_forwarded_from_in">Inoltrato da %1$s in #%2$s</string>
+    <string name="messaging_forward_title">Inoltra messaggio</string>
+    <string name="messaging_forwarding_from">Inoltro da %1$s</string>
+    <string name="messaging_forward_cancel">Annulla inoltro</string>
+    <string name="messaging_forward_gone">Il messaggio è stato eliminato.</string>
+    <string name="messaging_forward_unavailable">Il messaggio o la chat di destinazione non è disponibile.</string>
+    <string name="messaging_forward_unfinished">Il messaggio è ancora in fase di scrittura. Riprova quando sarà completo.</string>
+</resources>

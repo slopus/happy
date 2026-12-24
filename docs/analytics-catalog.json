@@ -1,0 +1,3287 @@
+{
+  "version": 15,
+  "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
+  "types": {
+    "count": "integer 0..1000000",
+    "version": "string matching ^[0-9]+(\\.[0-9]+){0,3}$, at most 32 characters. Clients strip any prerelease or build suffix (everything from the first '-' or '+') before sending; a value that still does not match is sent as null.",
+    "os_version": "string matching ^[0-9]+(\\.[0-9]+)?$ (major.minor only)",
+    "class_name": "string matching ^[A-Za-z_$][A-Za-z0-9_$.]{0,127}$: a class name as the runtime names it (possibly obfuscated by R8), never a message.",
+    "frame_list": "1 to 5 stack frames joined by single spaces, at most 400 characters. Each is one of: iOS binary+offset, ^[A-Za-z0-9_.$-]{1,64}\\+0x[0-9a-f]{1,12}$; Android class.method:line, ^[A-Za-z0-9_$.<>-]{1,128}:[0-9]{1,7}$ (the line R8 leaves, retraced with the build's mapping; 0 when unknown). No file names, paths or arguments.",
+    "signal": "integer 1..64, a POSIX signal number",
+    "build_uuid": "string matching ^[0-9A-F]{32}$: a binary's build UUID, dashes removed",
+    "platform_class": "string matching ^(java|javax|android|kotlin|dalvik)(\\.[A-Za-z_][A-Za-z0-9_$]*)+$, at most 100 characters: the full name of a platform or JDK class. For an app class, clients send the nearest platform class it extends, never the app's own (or obfuscated) name.",
+    "hash": "string matching ^[0-9a-f]{32}$: H(x) as identity.hash defines it, and nothing else.",
+    "happy_identity": "string matching ^([0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$: an H(x) hash, a Happy relay account's anonId (16 lowercase hex), or this install's distinct_id (a lowercase UUID), as identity.happy_identity says."
+  },
+  "shared_enums": {
+    "provider_kind": [
+      "claude",
+      "codex",
+      "grok",
+      "bedrock",
+      "anthropic",
+      "gemini",
+      "glm",
+      "kimi",
+      "openai",
+      "other"
+    ],
+    "failure_kind": [
+      "signin_missing",
+      "usage_limit",
+      "no_account_available",
+      "rate_limited",
+      "provider_unavailable",
+      "network",
+      "context_too_long",
+      "provider_disabled",
+      "provider_error",
+      "internal",
+      "other",
+      "untyped"
+    ],
+    "duration": [
+      "under_10s",
+      "10s_to_30s",
+      "30s_to_2m",
+      "2m_to_5m",
+      "5m_to_15m",
+      "15m_to_1h",
+      "over_1h"
+    ],
+    "error_code": [
+      "offline",
+      "timeout",
+      "unauthorized",
+      "forbidden",
+      "not_found",
+      "conflict",
+      "too_large",
+      "rate_limited",
+      "server_error",
+      "refused",
+      "version_mismatch",
+      "invalid_response",
+      "unsupported",
+      "unknown"
+    ],
+    "pairing_method": [
+      "relay",
+      "direct"
+    ],
+    "pairing_surface": [
+      "onboarding",
+      "mobile_access",
+      "settings",
+      "connect_agent"
+    ],
+    "result": [
+      "ok",
+      "failed",
+      "cancelled"
+    ],
+    "effort": [
+      "off",
+      "on",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+      "ultra",
+      "persistent"
+    ],
+    "permission_mode": [
+      "auto",
+      "full_access"
+    ],
+    "create_error_code": [
+      "refused",
+      "offline",
+      "unknown"
+    ],
+    "model_family": [
+      "claude_opus",
+      "claude_sonnet",
+      "claude_haiku",
+      "claude_fable",
+      "gpt",
+      "grok",
+      "gemini",
+      "glm",
+      "kimi",
+      "other"
+    ],
+    "account_kind": [
+      "happy_cloud",
+      "happy_relay",
+      "team_server",
+      "my_computer",
+      "none"
+    ],
+    "onboarding_surface": [
+      "first_launch",
+      "add_account",
+      "sign_in_again"
+    ],
+    "onboarding_gate": [
+      "profile",
+      "computer",
+      "mobile_app",
+      "inference",
+      "plugins",
+      "teammates",
+      "payment_method",
+      "payment",
+      "unknown"
+    ],
+    "onboarding_part": [
+      "person",
+      "organization"
+    ],
+    "screen": [
+      "home",
+      "conversation",
+      "activity",
+      "artifacts",
+      "artifact",
+      "handbook",
+      "vault",
+      "account_switcher",
+      "account_add",
+      "account_remove_confirm",
+      "sign_out_confirm",
+      "settings",
+      "settings_search",
+      "settings_general",
+      "settings_account",
+      "settings_profile",
+      "settings_appearance",
+      "settings_language",
+      "settings_agents",
+      "settings_voice",
+      "settings_data_storage",
+      "settings_connection",
+      "settings_privacy",
+      "settings_about",
+      "settings_changelog",
+      "settings_backup",
+      "settings_notifications",
+      "settings_usage",
+      "settings_system_monitor",
+      "settings_billing",
+      "settings_secrets",
+      "settings_secret",
+      "settings_instructions",
+      "settings_security_policy",
+      "settings_policies",
+      "settings_sharing",
+      "settings_tunnels",
+      "settings_repositories",
+      "settings_mobile_access",
+      "settings_browser",
+      "settings_terminal",
+      "settings_tools",
+      "settings_this_computer",
+      "settings_experimental",
+      "settings_developer",
+      "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
+      "team_members",
+      "team_invites",
+      "member_profile",
+      "teams",
+      "team",
+      "computers",
+      "computer",
+      "machine",
+      "model_providers",
+      "provider_accounts",
+      "provider_account",
+      "plugins",
+      "plugin",
+      "plugin_installation",
+      "bot_settings",
+      "channel_settings",
+      "vault_settings",
+      "connection_diagnostics",
+      "troubleshoot",
+      "provider_add",
+      "provider_api_key",
+      "provider_custom",
+      "provider_subscription",
+      "provider_sign_in",
+      "provider_models",
+      "provider_remove_confirm",
+      "computer_add",
+      "computer_rename",
+      "computer_remove_confirm",
+      "plugin_install",
+      "plugin_configure",
+      "plugin_remove_confirm",
+      "invite_create",
+      "invite_qr",
+      "invite_revoke_confirm",
+      "member_role",
+      "member_remove_confirm",
+      "team_create",
+      "team_rename",
+      "team_add_member",
+      "team_delete_confirm",
+      "server_rename",
+      "secret_add",
+      "secret_remove_confirm",
+      "profile_photo",
+      "agent_name",
+      "agent_avatar",
+      "payment_method_add",
+      "credit_purchase",
+      "spend_cap",
+      "pair_phone",
+      "phone_unpair_confirm",
+      "backup_key",
+      "tunnel_add",
+      "repository_add",
+      "enter_link",
+      "pairing_confirm",
+      "sign_in_browser",
+      "unlock_account",
+      "desktop_migration"
+    ],
+    "tracked_place": [
+      "account_switcher",
+      "account_add",
+      "account_remove_confirm",
+      "sign_out_confirm",
+      "settings",
+      "settings_search",
+      "settings_general",
+      "settings_account",
+      "settings_profile",
+      "settings_appearance",
+      "settings_language",
+      "settings_agents",
+      "settings_voice",
+      "settings_data_storage",
+      "settings_connection",
+      "settings_privacy",
+      "settings_about",
+      "settings_changelog",
+      "settings_backup",
+      "settings_notifications",
+      "settings_usage",
+      "settings_system_monitor",
+      "settings_billing",
+      "settings_secrets",
+      "settings_secret",
+      "settings_instructions",
+      "settings_security_policy",
+      "settings_policies",
+      "settings_sharing",
+      "settings_tunnels",
+      "settings_repositories",
+      "settings_mobile_access",
+      "settings_browser",
+      "settings_terminal",
+      "settings_tools",
+      "settings_this_computer",
+      "settings_experimental",
+      "settings_developer",
+      "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
+      "team_members",
+      "team_invites",
+      "member_profile",
+      "teams",
+      "team",
+      "computers",
+      "computer",
+      "machine",
+      "model_providers",
+      "provider_accounts",
+      "provider_account",
+      "plugins",
+      "plugin",
+      "plugin_installation",
+      "bot_settings",
+      "channel_settings",
+      "vault_settings",
+      "connection_diagnostics",
+      "troubleshoot",
+      "provider_add",
+      "provider_api_key",
+      "provider_custom",
+      "provider_subscription",
+      "provider_sign_in",
+      "provider_models",
+      "provider_remove_confirm",
+      "computer_add",
+      "computer_rename",
+      "computer_remove_confirm",
+      "plugin_install",
+      "plugin_configure",
+      "plugin_remove_confirm",
+      "invite_create",
+      "invite_qr",
+      "invite_revoke_confirm",
+      "member_role",
+      "member_remove_confirm",
+      "team_create",
+      "team_rename",
+      "team_add_member",
+      "team_delete_confirm",
+      "server_rename",
+      "secret_add",
+      "secret_remove_confirm",
+      "profile_photo",
+      "agent_name",
+      "agent_avatar",
+      "payment_method_add",
+      "credit_purchase",
+      "spend_cap",
+      "pair_phone",
+      "phone_unpair_confirm",
+      "backup_key",
+      "tunnel_add",
+      "repository_add",
+      "enter_link",
+      "pairing_confirm",
+      "sign_in_browser",
+      "unlock_account",
+      "desktop_migration",
+      "step_setup",
+      "step_subscriptions",
+      "step_get_app",
+      "step_welcome",
+      "step_pair",
+      "step_sign_in",
+      "step_sandbox",
+      "step_email",
+      "step_email_code",
+      "step_servers",
+      "step_interview",
+      "step_create_server",
+      "step_waitlist",
+      "step_install_desktop",
+      "step_server_sign_in",
+      "step_qr_sign_in",
+      "step_invite",
+      "step_profile",
+      "step_restore_account",
+      "step_custom_server",
+      "gate_profile",
+      "gate_computer",
+      "gate_mobile_app",
+      "gate_inference",
+      "gate_plugins",
+      "gate_teammates",
+      "gate_payment_method",
+      "gate_payment",
+      "gate_unknown"
+    ],
+    "place": [
+      "home",
+      "conversation",
+      "activity",
+      "artifacts",
+      "artifact",
+      "handbook",
+      "vault",
+      "account_switcher",
+      "account_add",
+      "account_remove_confirm",
+      "sign_out_confirm",
+      "settings",
+      "settings_search",
+      "settings_general",
+      "settings_account",
+      "settings_profile",
+      "settings_appearance",
+      "settings_language",
+      "settings_agents",
+      "settings_voice",
+      "settings_data_storage",
+      "settings_connection",
+      "settings_privacy",
+      "settings_about",
+      "settings_changelog",
+      "settings_backup",
+      "settings_notifications",
+      "settings_usage",
+      "settings_system_monitor",
+      "settings_billing",
+      "settings_secrets",
+      "settings_secret",
+      "settings_instructions",
+      "settings_security_policy",
+      "settings_policies",
+      "settings_sharing",
+      "settings_tunnels",
+      "settings_repositories",
+      "settings_mobile_access",
+      "settings_browser",
+      "settings_terminal",
+      "settings_tools",
+      "settings_this_computer",
+      "settings_experimental",
+      "settings_developer",
+      "settings_support",
+      "settings_administration",
+      "settings_danger_zone",
+      "settings_file_tiers",
+      "team_members",
+      "team_invites",
+      "member_profile",
+      "teams",
+      "team",
+      "computers",
+      "computer",
+      "machine",
+      "model_providers",
+      "provider_accounts",
+      "provider_account",
+      "plugins",
+      "plugin",
+      "plugin_installation",
+      "bot_settings",
+      "channel_settings",
+      "vault_settings",
+      "connection_diagnostics",
+      "troubleshoot",
+      "provider_add",
+      "provider_api_key",
+      "provider_custom",
+      "provider_subscription",
+      "provider_sign_in",
+      "provider_models",
+      "provider_remove_confirm",
+      "computer_add",
+      "computer_rename",
+      "computer_remove_confirm",
+      "plugin_install",
+      "plugin_configure",
+      "plugin_remove_confirm",
+      "invite_create",
+      "invite_qr",
+      "invite_revoke_confirm",
+      "member_role",
+      "member_remove_confirm",
+      "team_create",
+      "team_rename",
+      "team_add_member",
+      "team_delete_confirm",
+      "server_rename",
+      "secret_add",
+      "secret_remove_confirm",
+      "profile_photo",
+      "agent_name",
+      "agent_avatar",
+      "payment_method_add",
+      "credit_purchase",
+      "spend_cap",
+      "pair_phone",
+      "phone_unpair_confirm",
+      "backup_key",
+      "tunnel_add",
+      "repository_add",
+      "enter_link",
+      "pairing_confirm",
+      "sign_in_browser",
+      "unlock_account",
+      "desktop_migration",
+      "step_setup",
+      "step_subscriptions",
+      "step_get_app",
+      "step_welcome",
+      "step_pair",
+      "step_sign_in",
+      "step_sandbox",
+      "step_email",
+      "step_email_code",
+      "step_servers",
+      "step_interview",
+      "step_create_server",
+      "step_waitlist",
+      "step_install_desktop",
+      "step_server_sign_in",
+      "step_qr_sign_in",
+      "step_invite",
+      "step_profile",
+      "step_restore_account",
+      "step_custom_server",
+      "gate_profile",
+      "gate_computer",
+      "gate_mobile_app",
+      "gate_inference",
+      "gate_plugins",
+      "gate_teammates",
+      "gate_payment_method",
+      "gate_payment",
+      "gate_unknown",
+      "other",
+      "none"
+    ],
+    "control": [
+      "back",
+      "close",
+      "swipe_dismiss",
+      "cancel",
+      "confirm",
+      "continue",
+      "done",
+      "skip",
+      "retry",
+      "open",
+      "more",
+      "help",
+      "learn_more",
+      "copy",
+      "share",
+      "search",
+      "refresh",
+      "edit",
+      "save",
+      "remove",
+      "terms",
+      "privacy_policy",
+      "setup.install",
+      "setup.details",
+      "sandbox.enable",
+      "subscriptions.sign_in",
+      "subscriptions.install",
+      "subscriptions.check_again",
+      "get_app.ios",
+      "get_app.android",
+      "get_app.pair",
+      "welcome.happy_cloud",
+      "welcome.my_computer",
+      "welcome.team_server",
+      "welcome.self_hosted",
+      "welcome.scan_code",
+      "welcome.enter_link",
+      "welcome.restore_account",
+      "welcome.custom_server",
+      "welcome.toggle",
+      "sign_in.apple",
+      "sign_in.google",
+      "sign_in.github",
+      "sign_in.email",
+      "sign_in.test_account",
+      "sign_in.other_account",
+      "sign_in.open_browser",
+      "email.send_code",
+      "email_code.verify",
+      "email_code.resend",
+      "email_code.change_email",
+      "servers.open",
+      "servers.create",
+      "servers.join_code",
+      "servers.scan",
+      "servers.paste_link",
+      "servers.sign_out",
+      "create_server.create",
+      "waitlist.check_again",
+      "waitlist.switch_account",
+      "install_desktop.copy_link",
+      "install_desktop.share_link",
+      "install_desktop.scan",
+      "install_desktop.enter_link",
+      "install_desktop.continue_on_phone",
+      "pair.scan",
+      "pair.enter_link",
+      "pair.torch",
+      "pair.camera_settings",
+      "pair.emoji_match",
+      "pair.emoji_mismatch",
+      "server_sign_in.continue",
+      "server_sign_in.sign_in",
+      "qr_sign_in.approve",
+      "invite.accept",
+      "invite.decline",
+      "invite.switch_account",
+      "profile.save",
+      "profile.photo",
+      "restore_account.scan",
+      "restore_account.enter_key",
+      "custom_server.save",
+      "custom_server.reset",
+      "unlock.retry",
+      "unlock.remove",
+      "gate.continue",
+      "gate.profile.save",
+      "gate.profile.photo",
+      "gate.profile.skip",
+      "gate.computer.add",
+      "gate.computer.copy_command",
+      "gate.computer.skip",
+      "gate.mobile_app.download",
+      "gate.mobile_app.pair",
+      "gate.mobile_app.notifications",
+      "gate.mobile_app.skip",
+      "gate.inference.connect",
+      "gate.inference.skip",
+      "gate.plugins.install",
+      "gate.plugins.configure",
+      "gate.plugins.skip",
+      "gate.teammates.copy_link",
+      "gate.teammates.send_email",
+      "gate.teammates.skip",
+      "gate.payment_method.add",
+      "gate.payment_method.skip",
+      "gate.payment.buy",
+      "gate.payment.skip",
+      "gate.sign_out",
+      "account.switch",
+      "account.add",
+      "account.remove",
+      "account.sign_out",
+      "account.sign_in_again",
+      "profile.edit_name",
+      "profile.edit_photo",
+      "agent.edit_name",
+      "agent.edit_avatar",
+      "provider.add",
+      "provider.connect",
+      "provider.disconnect",
+      "provider.sign_in",
+      "provider.sign_out",
+      "provider.models",
+      "provider.set_default",
+      "computer.add",
+      "computer.copy_command",
+      "computer.rename",
+      "computer.remove",
+      "computer.restart",
+      "computer.monitor",
+      "plugin.install",
+      "plugin.uninstall",
+      "plugin.enable",
+      "plugin.disable",
+      "plugin.configure",
+      "plugin.add_installation",
+      "invite.create_link",
+      "invite.send_email",
+      "invite.copy_link",
+      "invite.show_qr",
+      "invite.revoke",
+      "member.open",
+      "member.change_role",
+      "member.remove",
+      "team.create",
+      "team.rename",
+      "team.delete",
+      "team.add_member",
+      "team.remove_member",
+      "server.rename",
+      "secret.add",
+      "secret.remove",
+      "policy.edit",
+      "policy.save",
+      "phone.pair",
+      "phone.unpair",
+      "notifications.system_settings",
+      "notifications.test",
+      "billing.add_payment_method",
+      "billing.buy_credit",
+      "billing.spend_cap",
+      "backup.show_key",
+      "backup.copy_key",
+      "data.clear_cache",
+      "connection.diagnose",
+      "tunnel.add",
+      "tunnel.remove",
+      "repository.add",
+      "repository.remove",
+      "about.whats_new",
+      "about.github",
+      "about.report_issue",
+      "about.terms",
+      "about.privacy",
+      "about.eula",
+      "setting.analytics",
+      "setting.notifications",
+      "setting.notification_kind",
+      "setting.theme",
+      "setting.language",
+      "setting.animated_avatars",
+      "setting.shimmer_low_power",
+      "setting.group_tool_calls",
+      "setting.show_thinking",
+      "setting.highlight_subtasks",
+      "setting.hide_projects",
+      "setting.dictation_opens_task",
+      "setting.multilingual_dictation",
+      "setting.chat_pages",
+      "setting.context_ring",
+      "setting.subtle_send",
+      "setting.voice",
+      "setting.default_model",
+      "setting.default_effort",
+      "setting.permission_mode",
+      "setting.default_computer",
+      "setting.sandbox",
+      "setting.launch_at_login",
+      "setting.auto_update",
+      "setting.mobile_access",
+      "setting.direct_connection",
+      "setting.experiment",
+      "billing.open_portal",
+      "secret.move",
+      "notifications.delete_token",
+      "setting.usage_limit",
+      "setting.monochrome_avatars",
+      "setting.compact_tool_calls",
+      "setting.diffs_sidebar",
+      "setting.line_numbers",
+      "setting.harness_icon",
+      "setting.message_sound",
+      "setting.auto_download",
+      "setting.grouping",
+      "chat.complete",
+      "chat.step_start",
+      "chat.step_cancel",
+      "chat.handoff_open",
+      "chat.import_found",
+      "chat.open_link",
+      "chat.play_video"
+    ],
+    "config_action": [
+      "provider_connect",
+      "provider_disconnect",
+      "provider_sign_in",
+      "provider_sign_out",
+      "provider_models_change",
+      "provider_default_change",
+      "computer_add",
+      "computer_rename",
+      "computer_remove",
+      "computer_restart",
+      "plugin_install",
+      "plugin_uninstall",
+      "plugin_enable",
+      "plugin_disable",
+      "plugin_configure",
+      "invite_link_create",
+      "invite_email_send",
+      "invite_revoke",
+      "member_role_change",
+      "member_remove",
+      "team_create",
+      "team_rename",
+      "team_delete",
+      "team_member_add",
+      "team_member_remove",
+      "account_remove",
+      "account_sign_out",
+      "phone_unpair",
+      "notification_enable",
+      "notification_disable",
+      "analytics_enable",
+      "profile_save",
+      "profile_photo_change",
+      "agent_name_change",
+      "agent_avatar_change",
+      "server_rename",
+      "secret_add",
+      "secret_remove",
+      "policy_save",
+      "payment_method_add",
+      "credit_purchase",
+      "spend_cap_change",
+      "setting_save",
+      "assistant_sign_in",
+      "tunnel_add",
+      "tunnel_remove",
+      "repository_add",
+      "repository_remove",
+      "backup_key_show",
+      "custom_server_save",
+      "account_switch",
+      "secret_move",
+      "push_token_delete",
+      "tunnel_rename",
+      "tunnel_route_add",
+      "tunnel_route_remove",
+      "repository_edit",
+      "server_delete",
+      "server_leave",
+      "team_permission_change",
+      "billing_portal_open"
+    ],
+    "config_error_code": [
+      "offline",
+      "timeout",
+      "unauthorized",
+      "forbidden",
+      "not_found",
+      "conflict",
+      "too_large",
+      "rate_limited",
+      "server_error",
+      "refused",
+      "version_mismatch",
+      "invalid_response",
+      "unsupported",
+      "invalid_input",
+      "invalid_credential",
+      "already_exists",
+      "limit_reached",
+      "payment_required",
+      "system_denied",
+      "storage_failed",
+      "browser_failed",
+      "unknown"
+    ],
+    "config_surface": [
+      "onboarding",
+      "settings",
+      "other"
+    ],
+    "chat_prompt": [
+      "text",
+      "options",
+      "step",
+      "theme",
+      "complete"
+    ],
+    "chat_step": [
+      "profile",
+      "computer",
+      "mobile_app",
+      "notifications",
+      "inference",
+      "plugins",
+      "teammates",
+      "payment_method",
+      "payment",
+      "unknown"
+    ],
+    "chat_focus": [
+      "github",
+      "gitlab",
+      "claude",
+      "chatgpt"
+    ],
+    "chat_topic": [
+      "space_kind",
+      "team_size",
+      "private_tasks",
+      "work",
+      "website",
+      "ai_account",
+      "theme",
+      "server_name",
+      "assistant_name",
+      "avatar_style",
+      "avatar_pick",
+      "code_host",
+      "heard_from",
+      "other"
+    ],
+    "chat_answer": [
+      "just_me",
+      "shared",
+      "team_2_99",
+      "team_100_999",
+      "team_1000_plus",
+      "yes",
+      "no",
+      "engineer",
+      "founder",
+      "product_design",
+      "student",
+      "hobby",
+      "no_website",
+      "claude",
+      "chatgpt",
+      "github",
+      "gitlab",
+      "neither",
+      "friend",
+      "x",
+      "search",
+      "youtube",
+      "community",
+      "use_this",
+      "try_another",
+      "change_style",
+      "type_my_own",
+      "skip",
+      "other",
+      "unlisted"
+    ],
+    "chat_theme": [
+      "system",
+      "light",
+      "dark"
+    ]
+  },
+  "common": {
+    "client": {
+      "enum": [
+        "desktop",
+        "ios",
+        "android"
+      ]
+    },
+    "app_version": {
+      "type": "version"
+    },
+    "os": {
+      "enum": [
+        "mac",
+        "win",
+        "linux",
+        "ios",
+        "android"
+      ]
+    },
+    "os_version": {
+      "type": "os_version",
+      "nullable": true
+    },
+    "device_class": {
+      "enum": [
+        "desktop",
+        "phone",
+        "tablet"
+      ]
+    },
+    "arch": {
+      "enum": [
+        "arm64",
+        "x64",
+        "other"
+      ],
+      "nullable": true,
+      "clients": [
+        "desktop"
+      ]
+    },
+    "agent_location": {
+      "enum": [
+        "local",
+        "remote",
+        "relay"
+      ],
+      "nullable": true
+    },
+    "agent_os": {
+      "enum": [
+        "mac",
+        "win",
+        "linux",
+        "other"
+      ],
+      "nullable": true
+    },
+    "happy_agent_version": {
+      "type": "version",
+      "nullable": true
+    },
+    "flavor": {
+      "enum": [
+        "standard",
+        "nightly",
+        "preview",
+        "development"
+      ]
+    },
+    "happy_identity": {
+      "type": "happy_identity"
+    },
+    "account_kind": {
+      "enum": "account_kind"
+    },
+    "connection_hash": {
+      "type": "hash",
+      "nullable": true
+    },
+    "member_role": {
+      "enum": [
+        "owner",
+        "member"
+      ],
+      "nullable": true
+    }
+  },
+  "events": {
+    "chat_failure_shown": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A failed agent turn's card is first rendered in the visible, focused conversation and the failure message is at most 5 minutes old. Deduplicated per device by message id in a bounded local set (500); the id is never sent. untyped means a Happy Agent service-message error without a typed failure (an older daemon). Happy CLI session errors are not detectable without matching text and are not sent. provider_error_code: for kind provider_error, the machine code the provider refused the turn with; other for a code not listed, null when it gave none and for every other kind.",
+      "properties": {
+        "kind": {
+          "enum": "failure_kind"
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "nullable": true
+        },
+        "target": {
+          "enum": [
+            "chief_of_staff",
+            "bot",
+            "session"
+          ]
+        },
+        "session_client": {
+          "enum": [
+            "happy_agent",
+            "cli"
+          ]
+        },
+        "is_pool": {
+          "type": "bool"
+        },
+        "provider_error_code": {
+          "enum": [
+            "model_not_found",
+            "credit_balance_exhausted",
+            "cyber_policy",
+            "invalid_request",
+            "unsupported_endpoint",
+            "other"
+          ],
+          "nullable": true
+        }
+      }
+    },
+    "chat_failure_action_clicked": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person taps an action on a failure card, on the device where they tapped.",
+      "properties": {
+        "kind": {
+          "enum": "failure_kind"
+        },
+        "action": {
+          "enum": [
+            "retry",
+            "switch_model",
+            "new_chat",
+            "ask_chief",
+            "sign_in",
+            "copy_command",
+            "open_settings"
+          ]
+        }
+      }
+    },
+    "agent_connection_lost": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once per outage, when it ends, only if the connection to the agent (or relay) was down for 10 seconds or more while the app was in the foreground. Reconnects under 10 s send nothing.",
+      "properties": {
+        "transport": {
+          "enum": [
+            "local",
+            "remote",
+            "direct",
+            "relay"
+          ]
+        },
+        "code": {
+          "enum": [
+            "unreachable",
+            "timeout",
+            "auth_expired",
+            "revoked",
+            "version_mismatch",
+            "edge_blocked",
+            "server_error",
+            "unknown"
+          ]
+        },
+        "outcome": {
+          "enum": [
+            "recovered",
+            "restarted",
+            "gave_up",
+            "backgrounded",
+            "closed"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "is_recovery_screen_shown": {
+          "type": "bool"
+        }
+      }
+    },
+    "cloud_delivery_changed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "For an ordinary Happy Cloud agent message, once when first deferred for connectivity or retry (pending), once when delivery needs user action (failed) and once when the server confirms receipt (confirmed). Only report transitions that occur. Measure from the original send. Retries and duplicate confirmations do not repeat a transition. Never report the size of the queue.",
+      "properties": {
+        "outcome": {
+          "enum": [
+            "pending",
+            "confirmed",
+            "failed"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_recovery_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once when a previously connected Happy Cloud account has reconnected and applied the required catch-up. Measure from the detected interruption. Exclude initial connections and intentional disconnects.",
+      "properties": {
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_sync_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once when a failed refresh leaves cached Happy Cloud content stale on home or in an agent chat. A successful refresh ends the episode. Further failed attempts in the same episode send nothing.",
+      "properties": {
+        "surface": {
+          "enum": [
+            "home",
+            "chat"
+          ]
+        }
+      }
+    },
+    "error_shown": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Any other error state a person saw. At most one per (area, code) per 10 minutes per device; repeats inside that window are dropped, not counted. Failed creates are not error_shown: they are the *_created / project_added events with result failed.",
+      "properties": {
+        "area": {
+          "enum": [
+            "conversation_load",
+            "message_send",
+            "attachment_upload",
+            "file_load",
+            "diff_load",
+            "artifact_load",
+            "browser_load",
+            "terminal",
+            "voice",
+            "model_list",
+            "settings_save",
+            "push_setup",
+            "update",
+            "ui_render"
+          ]
+        },
+        "code": {
+          "enum": "error_code"
+        }
+      }
+    },
+    "app_crashed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A process of the app died abnormally. Mobile: read at the next launch from the OS's own exit records (MetricKit, ApplicationExitInfo); only the closed fields above are read, and never the termination text, messages, memory regions, file paths or thread names. On iOS a crash's signal, Mach exception type and code, Objective-C exception class (never its message), the crashed thread's top frames as binary+offset and the app binary's UUID (binary_id, for symbolicating with the build's dSYM) come from the MetricKit diagnostic's numbers and call stack tree; never an address or another thread's frames. On Android a JVM crash's exception_class, cause_class and crash_frames are written by the crashing process's uncaught-exception handler to one small file in the app's no-backup storage, only while analytics is on, then read and deleted at the next start (or deleted when analytics is turned off); they are sent only when the system's record says that process crashed. Desktop: a renderer or child process that dies is reported by the main process to the reloaded window in memory; a main-process crash is not reported, and nothing is written to disk.",
+      "properties": {
+        "process": {
+          "enum": [
+            "main",
+            "renderer",
+            "app",
+            "extension"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "crash",
+            "native_crash",
+            "oom",
+            "hang",
+            "killed",
+            "launch_failed",
+            "integrity",
+            "unknown"
+          ]
+        },
+        "crashed_version": {
+          "type": "version",
+          "nullable": true
+        },
+        "exception_class": {
+          "type": "class_name",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios",
+            "android"
+          ]
+        },
+        "cause_class": {
+          "type": "class_name",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "android"
+          ]
+        },
+        "crash_frames": {
+          "type": "frame_list",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios",
+            "android"
+          ]
+        },
+        "signal": {
+          "type": "signal",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios",
+            "android"
+          ]
+        },
+        "exception_type": {
+          "type": "count",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios"
+          ]
+        },
+        "exception_code": {
+          "type": "count",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios"
+          ]
+        },
+        "binary_id": {
+          "type": "build_uuid",
+          "nullable": true,
+          "optional": true,
+          "clients": [
+            "ios"
+          ]
+        }
+      }
+    },
+    "rn_import_failed": {
+      "tier": "error",
+      "clients": [
+        "android"
+      ],
+      "fires": "At a start, the React Native app's account item was found on the phone and couldn't be opened here, at a start where it is the account the person would open (the selected one, or the only one): another account that can be read opens in its place, else the unlock screen shows (or, server_unconfirmed, sent once when the account came over but its server couldn't be trusted). The item and its account stay. A read that throws past the envelope is tried three times in all (about 350 ms) first; one that then succeeds sends nothing. Once another account is open it isn't sent again. Sent with the start's first events, only if that start sends. Only the reason and, for a read that threw, the exception's platform class and its root cause's; never a message, a trace, the item, its key, the token or the server.",
+      "properties": {
+        "reason": {
+          "enum": [
+            "key_missing",
+            "key_invalidated",
+            "decrypt_failed",
+            "auth_required",
+            "malformed_item",
+            "keystore",
+            "invalid_credentials",
+            "server_unconfirmed",
+            "unknown"
+          ]
+        },
+        "error_class": {
+          "type": "platform_class",
+          "nullable": true
+        },
+        "error_cause_class": {
+          "type": "platform_class",
+          "nullable": true
+        }
+      }
+    },
+    "onboarding_setup_result": {
+      "tier": "error",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Unchanged from the existing desktop catalog.",
+      "properties": {
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "node_missing",
+            "download_failed",
+            "start_failed",
+            "start_timeout",
+            "version_mismatch",
+            "connect_failed",
+            "state_unreadable",
+            "closed_during_setup"
+          ],
+          "optional": true
+        },
+        "error_detail": {
+          "enum": [
+            "release_lookup_rate_limited",
+            "release_lookup_failed",
+            "release_unavailable",
+            "network_unreachable",
+            "transfer_interrupted",
+            "transfer_timeout",
+            "transfer_http_error",
+            "integrity_mismatch",
+            "disk_full",
+            "filesystem_locked",
+            "extract_failed",
+            "install_lock_timeout",
+            "unclassified"
+          ],
+          "optional": true
+        },
+        "attempt_count": {
+          "type": "count",
+          "optional": true
+        },
+        "transfer_percent_bucket": {
+          "enum": [
+            "none",
+            "under_half",
+            "over_half",
+            "complete"
+          ],
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "mobile_pairing_completed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A phone pairing linked. Existing desktop event; the phones send the same name.",
+      "properties": {
+        "method": {
+          "enum": "pairing_method"
+        },
+        "start": {
+          "enum": [
+            "scan",
+            "paste_link",
+            "opened_link"
+          ],
+          "optional": true,
+          "note": "phone only"
+        }
+      }
+    },
+    "mobile_pairing_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A phone pairing ended unlinked by an error or a refusal. Existing desktop event, now with error_code.",
+      "properties": {
+        "method": {
+          "enum": "pairing_method"
+        },
+        "start": {
+          "enum": [
+            "scan",
+            "paste_link",
+            "opened_link"
+          ],
+          "optional": true,
+          "note": "phone only"
+        },
+        "error_code": {
+          "enum": [
+            "invalid_code",
+            "expired",
+            "rejected",
+            "emoji_mismatch",
+            "invalid_proof",
+            "invalid_response",
+            "unavailable",
+            "revoked",
+            "disabled",
+            "update_required",
+            "profile_required",
+            "sign_in_required",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "mobile_pairing_cancelled": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A pairing in progress was left. Existing desktop event.",
+      "properties": {
+        "method": {
+          "enum": "pairing_method"
+        },
+        "start": {
+          "enum": [
+            "scan",
+            "paste_link",
+            "opened_link"
+          ],
+          "optional": true,
+          "note": "phone only"
+        }
+      }
+    },
+    "sign_in_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Creating, restoring, or signing in to an account failed. Leaving a sign-in is covered by sign_in_cancelled. method is the flow's origin (the Happy Cloud sign-in, a relay flow, a team server's sign-in), never the account on screen; its account is identity.flow_accounts'. Desktop sends happy_cloud and team_server only; relay_create and relay_restore are the phones' Happy relay accounts. sign_in_provider: Happy Cloud only: the way the person signed in (apple, google, github, email for an emailed code, or qr_code for a computer signing this phone in); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say).",
+      "properties": {
+        "method": {
+          "enum": [
+            "relay_create",
+            "relay_restore",
+            "team_server",
+            "happy_cloud"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "invalid_address",
+            "no_sign_in",
+            "edge_blocked",
+            "unreachable",
+            "denied",
+            "expired",
+            "invalid_token",
+            "rejected",
+            "profile_required",
+            "wrong_server",
+            "rate_limited",
+            "server_error",
+            "invalid_response",
+            "storage_failed",
+            "unknown"
+          ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only: the way the person signed in (apple, google, github, email for an emailed code, or qr_code for a computer signing this phone in); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
+        }
+      }
+    },
+    "voice_session_error": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A voice session failed to start or dropped.",
+      "properties": {
+        "error_code": {
+          "enum": [
+            "mic_denied",
+            "connect_failed",
+            "dropped",
+            "quota_exhausted",
+            "unknown"
+          ]
+        },
+        "duration": {
+          "enum": "duration",
+          "nullable": true
+        }
+      }
+    },
+    "paywall_error": {
+      "tier": "error",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "A purchase or restore failed.",
+      "properties": {
+        "product": {
+          "enum": [
+            "pro",
+            "support",
+            "voice",
+            "other"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "store_unavailable",
+            "payment_invalid",
+            "not_allowed",
+            "network",
+            "verification_failed",
+            "nothing_to_restore",
+            "pending",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "onboarding_gate_blocked": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A shown gate went from not blocked to blocked, the person unable to pass it: waiting_on_owner (an owner must act first), unavailable (the server can't offer it now), update_required (this app is too old for it). Once each time it goes from not blocked to blocked, a gate blocked when it is first shown included; staying blocked, or a re-render, sends nothing more.",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "reason": {
+          "enum": [
+            "waiting_on_owner",
+            "unavailable",
+            "update_required"
+          ]
+        }
+      }
+    },
+    "app_opened": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Desktop: once per launch. Mobile: a cold start, or returning to the foreground after 30 minutes or more in the background. Carries only notifications permission and whether it was a cold start.",
+      "properties": {
+        "notifications": {
+          "enum": [
+            "granted",
+            "denied",
+            "not_asked"
+          ],
+          "optional": true
+        },
+        "is_cold_start": {
+          "type": "bool"
+        }
+      }
+    },
+    "message_sent": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person sends a message. The denominator for failure rates.",
+      "properties": {
+        "source": {
+          "enum": [
+            "chat",
+            "new_session",
+            "voice",
+            "notification_reply",
+            "share"
+          ]
+        },
+        "bot_system_key": {
+          "enum": [
+            "chief_of_staff"
+          ],
+          "nullable": true
+        },
+        "effort": {
+          "enum": "effort",
+          "nullable": true
+        },
+        "has_attachment": {
+          "type": "bool"
+        },
+        "is_steering": {
+          "type": "bool",
+          "note": "sent while the agent was still working"
+        },
+        "model_family": {
+          "enum": "model_family",
+          "nullable": true
+        },
+        "model_provider_kind": {
+          "enum": "provider_kind",
+          "nullable": true
+        },
+        "session_client": {
+          "enum": [
+            "happy_agent",
+            "cli"
+          ],
+          "nullable": true
+        },
+        "target": {
+          "enum": [
+            "chief_of_staff",
+            "bot",
+            "session"
+          ],
+          "nullable": true
+        },
+        "task_depth": {
+          "type": "count",
+          "nullable": true
+        }
+      }
+    },
+    "conversation_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A new conversation starts. Existing desktop event, kept.",
+      "properties": {
+        "source": {
+          "enum": [
+            "workspace",
+            "command_palette",
+            "shortcut",
+            "voice",
+            "home"
+          ]
+        },
+        "effort": {
+          "enum": "effort",
+          "nullable": true
+        },
+        "model_family": {
+          "enum": "model_family",
+          "nullable": true
+        },
+        "model_provider_kind": {
+          "enum": "provider_kind",
+          "nullable": true
+        }
+      }
+    },
+    "project_added": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Existing desktop event, kept: fires when the attempt ends, ok or failed.",
+      "properties": {
+        "source": {
+          "enum": [
+            "open_folder",
+            "clone_github"
+          ]
+        },
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        }
+      }
+    },
+    "workspace_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Existing desktop event, kept: fires when the attempt ends.",
+      "properties": {
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        }
+      }
+    },
+    "bot_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Existing desktop event, kept: fires when the attempt ends.",
+      "properties": {
+        "source": {
+          "enum": [
+            "sidebar",
+            "voice",
+            "home"
+          ]
+        },
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        }
+      }
+    },
+    "task_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A task was created, when the attempt ends. source is where the person asked for it: chat (from a conversation with a bot or session), chief_of_staff (the Chief of Staff made it in its conversation at the person's request), sidebar, home, or voice.",
+      "properties": {
+        "source": {
+          "enum": [
+            "chat",
+            "chief_of_staff",
+            "sidebar",
+            "home",
+            "voice"
+          ]
+        },
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        }
+      }
+    },
+    "team_server_signed_in": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "Sign-in to a team server succeeded, sent only together with sign_in_completed {method: team_server}. Deprecated in version 7: sent for one release, then removed.",
+      "properties": {}
+    },
+    "voice_session_stopped": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A connected voice session ended normally. Also the voice usage event: there is no start event.",
+      "properties": {
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "paywall_presented": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "A purchase screen was presented. Name kept from the earlier app.",
+      "properties": {
+        "product": {
+          "enum": [
+            "pro",
+            "support",
+            "voice",
+            "other"
+          ]
+        }
+      }
+    },
+    "paywall_purchased": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "A purchase completed.",
+      "properties": {
+        "product": {
+          "enum": [
+            "pro",
+            "support",
+            "voice",
+            "other"
+          ]
+        }
+      }
+    },
+    "paywall_restored": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "A restore found and restored a purchase.",
+      "properties": {
+        "product": {
+          "enum": [
+            "pro",
+            "support",
+            "voice",
+            "other"
+          ]
+        }
+      }
+    },
+    "paywall_cancelled": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The person cancelled the store sheet.",
+      "properties": {
+        "product": {
+          "enum": [
+            "pro",
+            "support",
+            "voice",
+            "other"
+          ]
+        }
+      }
+    },
+    "onboarding_step_viewed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), interview (the first successful signup chat page, once per arrival, with interview_avatar from the server), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in), qr_sign_in (a computer signing this phone in), invite (an invite link), profile (iOS only, before entering a server), restore_account (restoring a Happy CLI account by its secret key) and custom_server (a Happy CLI server's address). server_sign_in is a team server's address and sign-in on desktop too. surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent. previous_screen: the place shown just before this arrival (place), on every step.",
+      "properties": {
+        "step": {
+          "enum": [
+            "setup",
+            "subscriptions",
+            "get_app",
+            "connect_phone",
+            "welcome",
+            "pair",
+            "sign_in",
+            "notifications",
+            "done",
+            "sandbox",
+            "email",
+            "email_code",
+            "servers",
+            "interview",
+            "create_server",
+            "waitlist",
+            "install_desktop",
+            "server_sign_in",
+            "qr_sign_in",
+            "invite",
+            "profile",
+            "restore_account",
+            "custom_server"
+          ]
+        },
+        "surface": {
+          "enum": "onboarding_surface",
+          "optional": true,
+          "note": "getting-in steps only"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        },
+        "previous_screen": {
+          "enum": "place",
+          "optional": true,
+          "note": "The place that was the top visible one just before this arrival in the same window: a screen (screen's values), an onboarding step (step_<step>) or gate (gate_<gate>), other for anything not listed, none for the first arrival after launch."
+        }
+      }
+    },
+    "onboarding_chat_prompt_shown": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The signup chat (step interview) asked the person something new and it was on screen in front: a question typed into (text), buttons (options), a setup step's card (step), the theme picker (theme), or the Complete button (complete). Once per question, told apart by the agent item it belongs to (awaiting), per opening of the chat; not again on a re-render, a new read of the same question, or coming back from the background. A chat opened again shows its current question again. A question that came and went while the chat was off screen sends nothing. wait: from the person's last accepted answer in this opening (or the chat's first request, for the first prompt) to this prompt showing, which is how long the agent kept them waiting; omitted when neither happened in this opening. Nothing the agent or the person wrote is sent: no question, label, placeholder, option ID as written, or link.",
+      "properties": {
+        "prompt": {
+          "enum": "chat_prompt"
+        },
+        "topic": {
+          "enum": "chat_topic",
+          "optional": true,
+          "note": "The fixed subject the server put on the question (input.topic); other for a value not listed; omitted for a step's card, Complete, and a question the server gave no topic. Never read from the question's words."
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "focus": {
+          "enum": "chat_focus",
+          "optional": true,
+          "note": "step only: what the agent put first on the card, when it named one"
+        },
+        "option_count": {
+          "type": "count",
+          "optional": true,
+          "note": "options only: how many buttons it offers"
+        },
+        "is_multiple": {
+          "type": "bool",
+          "optional": true,
+          "note": "options only: several may be ticked"
+        },
+        "has_text": {
+          "type": "bool",
+          "optional": true,
+          "note": "options only: a text box beside the buttons"
+        },
+        "prompt_index": {
+          "type": "count",
+          "note": "This prompt's place among the prompts this app showed in this chat since it opened, from 1."
+        },
+        "wait": {
+          "enum": "duration",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_prompt_answered": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted this app's answer to a prompt of the signup chat. how: option (a button tapped), options (several ticked and sent), text (typed words sent), theme (a look picked), step_done (a card's step was finished here and the app answered it so), step_skipped (Skip on a card or on its instructions). Once per answer; an answer sent again after a failure counts once, and one the server called superseded, or made on another device, sends nothing. Complete is onboarding_chat_completed, never this. answer: the tapped option's ID when it is one of chat_answer's, unlisted for any other ID; the ID is compared, never the label. option_index: the button's place, from 1. duration: from the prompt showing to the person's answer (the tap, not the server's word). Typed words are never sent, nor their length.",
+      "properties": {
+        "prompt": {
+          "enum": [
+            "text",
+            "options",
+            "step",
+            "theme"
+          ]
+        },
+        "how": {
+          "enum": [
+            "option",
+            "options",
+            "text",
+            "theme",
+            "step_done",
+            "step_skipped"
+          ]
+        },
+        "topic": {
+          "enum": "chat_topic",
+          "optional": true,
+          "note": "The fixed subject the server put on the question (input.topic); other for a value not listed; omitted for a step's card, Complete, and a question the server gave no topic. Never read from the question's words."
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "focus": {
+          "enum": "chat_focus",
+          "optional": true,
+          "note": "step only: what the agent put first on the card, when it named one"
+        },
+        "answer": {
+          "enum": "chat_answer",
+          "optional": true,
+          "note": "how option only"
+        },
+        "option_index": {
+          "type": "count",
+          "optional": true,
+          "note": "how option only: the button's place, from 1"
+        },
+        "option_count": {
+          "type": "count",
+          "optional": true,
+          "note": "options only: how many buttons it offered"
+        },
+        "picked_count": {
+          "type": "count",
+          "optional": true,
+          "note": "how options only: how many were ticked"
+        },
+        "theme": {
+          "enum": "chat_theme",
+          "optional": true,
+          "note": "how theme only"
+        },
+        "prompt_index": {
+          "type": "count",
+          "note": "This prompt's place among the prompts this app showed in this chat since it opened, from 1."
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The signup chat could not go on and the person saw it: a read or an answer refused, or failing until the app says it is reconnecting (read, answer), Complete not taken (complete), the chat's server not connecting, so its cards can't work (connect), or the agent kept them waiting until the app said so (agent_stalled). Once per episode: from when the screen says so until it goes away. error_code is read from the failure as error_shown reads it; omitted for agent_stalled. prompt and step: what was being asked, when anything was.",
+      "properties": {
+        "action": {
+          "enum": [
+            "read",
+            "answer",
+            "complete",
+            "connect",
+            "agent_stalled"
+          ]
+        },
+        "error_code": {
+          "enum": "error_code",
+          "optional": true
+        },
+        "prompt": {
+          "enum": "chat_prompt",
+          "optional": true
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step only: the setup step on the card, by its gate; unknown for one not listed"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_chat_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server completed the signup chat after Complete was pressed in this app (or its instructions screen finished it here). Once per chat. A chat completed on another device sends nothing. It comes before onboarding_completed, which a server on the wait list only reaches later. duration: from the chat's arrival in this opening (onboarding_step_viewed, step interview). prompt_count: the prompts this app showed in this opening.",
+      "properties": {
+        "duration": {
+          "enum": "duration"
+        },
+        "prompt_count": {
+          "type": "count"
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "onboarding_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration. Send interview_avatar only for an onboarding with a completed signup interview.",
+      "properties": {
+        "part": {
+          "enum": "onboarding_part",
+          "optional": true
+        },
+        "lands_on": {
+          "enum": [
+            "chief_of_staff",
+            "home"
+          ],
+          "optional": true
+        },
+        "interview_avatar": {
+          "enum": [
+            "founder",
+            "happy"
+          ],
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration",
+          "optional": true
+        }
+      }
+    },
+    "onboarding_assistant_status": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Once per assistant per pass through Subscriptions, when its check settles (not still checking), whether or not the person goes on; again each time that assistant's status changes while the step stays shown (the person signs it in).",
+      "properties": {
+        "assistant": {
+          "enum": [
+            "claude",
+            "codex",
+            "grok",
+            "custom"
+          ]
+        },
+        "status": {
+          "enum": [
+            "signed_in",
+            "not_signed_in",
+            "not_installed",
+            "check_failed"
+          ]
+        },
+        "path_refreshed": {
+          "type": "bool"
+        }
+      }
+    },
+    "onboarding_mobile": {
+      "tier": "usage",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Unchanged from the existing desktop catalog.",
+      "properties": {
+        "action": {
+          "enum": [
+            "paired",
+            "skipped"
+          ]
+        }
+      }
+    },
+    "onboarding_way_chosen": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person continues from Start (mobile) or the welcome choice (desktop, at first launch or from the sidebar's +) with a way to use Happy. self_hosted is a server the person runs themselves; team_server is one someone else runs for their team. scan_code (phones): Scan QR code or Enter link on Start, where what is read decides the rest (mobile_pairing_*, sign_in_*). surface first_launch: no account on this device yet; add_account: adding another, including a welcome shown again because no account on the device is usable.",
+      "properties": {
+        "way": {
+          "enum": [
+            "happy_cloud",
+            "my_computer",
+            "team_server",
+            "self_hosted",
+            "scan_code"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "first_launch",
+            "add_account"
+          ]
+        }
+      }
+    },
+    "sign_in_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A sign-in or account creation succeeded: the account or connection is saved on this device. happy_cloud: the Happy Cloud account's session began (POST /v1/session), or a computer's Cloud QR code signed this phone in and the server was saved. The event has no server (identity.flow_accounts). happy_relay_create and happy_relay_restore: a Happy relay account was made or restored. team_server: a self-hosted team server's sign-in succeeded, and only then is team_server_signed_in sent with it (for one release). computer_code: this app was linked to a computer with the code it showed (QR code or link), sent with mobile_pairing_completed. is_new_account: true for happy_relay_create. For happy_cloud, true when the product's own unfiltered GET /v1/servers result right after the sign-in is empty, false when it lists a server, and omitted when the flow didn't list servers; no request is made for analytics. For team_server, true when GET /v0/authentication had no userId (no profile there yet). false for happy_relay_restore and computer_code. surface: sign_in_again for any re-authentication of an account already on this device whose session ended (Happy Cloud or team server); else first_launch when this device had no account, add_account when it had one. sign_in_provider: Happy Cloud only: the way the person signed in (apple, google, github, email for an emailed code, or qr_code for a computer signing this phone in); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say).",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "happy_relay_create",
+            "happy_relay_restore",
+            "team_server",
+            "computer_code"
+          ]
+        },
+        "is_new_account": {
+          "type": "bool",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only: the way the person signed in (apple, google, github, email for an emailed code, or qr_code for a computer signing this phone in); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
+        }
+      }
+    },
+    "cloud_server_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Creating a Happy Cloud server ended (POST /v1/servers answered, or failed). duration runs from the create request to that answer. A name refused before the request (taken, reserved, invalid) sends nothing. ok belongs to the new server's connection once known; failed, and ok before then, has no server (identity.flow_accounts).",
+      "properties": {
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_server_joined": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A new Happy Cloud server connection was added to this app for the account; reusing a connection already here sends nothing. invite_link: an invite link was accepted; invite_code: a typed invite code was accepted; sign_in: a server the account already belonged to was added when it signed in. One event per connection added. Creating a server sends cloud_server_created, not this. It belongs to the new server's connection once known (identity.flow_accounts).",
+      "properties": {
+        "via": {
+          "enum": [
+            "invite_link",
+            "invite_code",
+            "sign_in"
+          ]
+        }
+      }
+    },
+    "sign_in_started": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person began a sign-in: a Happy Cloud provider pressed (apple, google, github), an email code requested or retried after a failed verification (email), a test account submitted (no provider), or a server sign-in begun. Once per attempt; a resend or a page opened again sends nothing more. surface as sign_in_completed reads it. sign_in_provider: Happy Cloud only.",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "team_server"
+          ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only."
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        }
+      }
+    },
+    "sign_in_cancelled": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A sign-in in progress was left before it ended: the browser's sign-in closed or given up with no answer, a provider's own sheet dismissed, an email code abandoned, a server sign-in left unfinished, or a computer's QR code sign-in (qr_code) cancelled before the computer confirmed. A failure sends sign_in_failed instead, never this. sign_in_provider: Happy Cloud only.",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "team_server"
+          ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email",
+            "qr_code"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only."
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        }
+      }
+    },
+    "cloud_server_join_failed": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Adding a Happy Cloud server failed. invite_link: the invite was refused as it was previewed or accepted (expired, revoked, used_up, already_accepted, invalid, email_mismatch), or its accept or the server's sign-in after it failed (unreachable, unknown). sign_in: signing in to a server the account belongs to, to add it, failed. A preview that couldn't be loaded sends nothing.",
+      "properties": {
+        "via": {
+          "enum": [
+            "invite_link",
+            "sign_in"
+          ]
+        },
+        "error_code": {
+          "enum": [
+            "expired",
+            "revoked",
+            "used_up",
+            "already_accepted",
+            "invalid",
+            "email_mismatch",
+            "unreachable",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "permission_result": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The system's permission prompt was answered: once per prompt shown, never for a permission read without a prompt or changed in the system settings. qr_scan: the camera, as the QR scanner opens; onboarding: notifications, from a Happy Cloud server's mobile_app gate; home: notifications, asked outside onboarding, including from settings.",
+      "properties": {
+        "permission": {
+          "enum": [
+            "camera",
+            "notifications"
+          ]
+        },
+        "result": {
+          "enum": [
+            "granted",
+            "denied"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "qr_scan",
+            "onboarding",
+            "home"
+          ]
+        }
+      }
+    },
+    "cloud_waitlist_notice_shown": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A Happy Cloud admission notice becomes visible on Home, once per server per showing. Re-renders and a return from the background on the same Home visit do not count again. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
+    "cloud_waitlist_notice_opened": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person taps a Happy Cloud admission notice to continue setup. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
+    "cloud_waitlist_notice_dismissed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person dismisses a Happy Cloud admission notice with its close button; opening the server or leaving Home does not count. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
+    "onboarding_gate_viewed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A server onboarding gate (step, from GET /v0/onboarding) became the top visible screen. Once per arrival at that gate in a walk: not again while the person stays on it, on a re-render, when the gate's state changes while it stays shown (requirement, blocked, waiting), or on coming back from the background; such a change doesn't reset its timer. Leaving the gate and coming back is a new arrival. A gate this client doesn't know is unknown. part is the gate's scope in GET /v0/onboarding: member is person, server is organization (the same in every onboarding_gate_* event). previous_screen: the place shown just before this arrival (place).",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "part": {
+          "enum": "onboarding_part"
+        },
+        "requirement": {
+          "enum": [
+            "required",
+            "optional"
+          ]
+        },
+        "previous_screen": {
+          "enum": "place",
+          "optional": true,
+          "note": "The place that was the top visible one just before this arrival in the same window: a screen (screen's values), an onboarding step (step_<step>) or gate (gate_<gate>), other for anything not listed, none for the first arrival after launch."
+        }
+      }
+    },
+    "onboarding_gate_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted a gate as done (done) or skipped (skipped). Once per gate per walk, and only for a gate that wasn't already done before this walk began. duration runs from the gate's latest arrival (onboarding_gate_viewed) on this device. provider_kind: for the inference gate, the vendor of the credential the person actually connected in this walk, mapped to provider_kind; omitted when none was observed (skipped, or connected elsewhere) and for every other gate.",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "part": {
+          "enum": "onboarding_part"
+        },
+        "outcome": {
+          "enum": [
+            "done",
+            "skipped"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "optional": true
+        }
+      }
+    },
+    "invite_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted a new invite: a link was made (link) or an email invite was sent (email). One event per request, never a count of addresses.",
+      "properties": {
+        "method": {
+          "enum": [
+            "link",
+            "email"
+          ]
+        },
+        "role": {
+          "enum": [
+            "member",
+            "owner"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "onboarding",
+            "settings"
+          ]
+        }
+      }
+    },
+    "rating_link_shown": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "At least half the positive response button is visible on the boba rating dialog, once per presentation on iOS or Android. A tap also proves visibility.",
+      "properties": {}
+    },
+    "rating_link_clicked": {
+      "tier": "usage",
+      "clients": [
+        "ios",
+        "android"
+      ],
+      "fires": "The first positive response on the boba rating dialog, before the native in-app review request. Requires the same analytics consent generation as rating_link_shown. Sheet visibility and rating outcomes are unknown.",
+      "properties": {}
+    },
+    "screen_viewed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A screen, sheet or dialog listed in screen became the top visible one. Core screens (home, conversation, activity, artifacts, artifact, handbook, vault): once per arrival, not again for the same screen value within 5 seconds, never on a re-render, and not on coming back from the background. Every other value (accounts, Settings and its pages, a server's people, teams, computers, providers and plugins, and every configuration or onboarding sheet and dialog): every arrival, with no 5-second rule, so paths can be followed; still never on a re-render or on coming back from the background. A sheet or dialog arrives when it opens; when it closes, the place under it arrives again, with the sheet as its previous_screen. account_switcher is sent each time the account switcher's menu or sheet opens. A server's onboarding gates and the onboarding steps are onboarding_gate_viewed and onboarding_step_viewed, never this; their sheets and dialogs (a gate's provider_add, plugin_configure or invite_create, enter_link, pairing_confirm) are this. Screens not listed send nothing. conversation_kind is sent for conversation only; artifact_type for artifact only, and omitted for an artifact type not listed. previous_screen: as place says; sent with every value.",
+      "properties": {
+        "screen": {
+          "enum": "screen"
+        },
+        "previous_screen": {
+          "enum": "place",
+          "optional": true,
+          "note": "The place that was the top visible one just before this arrival in the same window: a screen (screen's values), an onboarding step (step_<step>) or gate (gate_<gate>), other for anything not listed, none for the first arrival after launch."
+        },
+        "conversation_kind": {
+          "enum": [
+            "chief_of_staff",
+            "bot",
+            "task",
+            "session"
+          ],
+          "optional": true
+        },
+        "artifact_type": {
+          "enum": [
+            "markdown",
+            "html",
+            "gen_ui",
+            "image",
+            "video",
+            "document"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "control_used": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person used a control on an onboarding step or gate, or on an accounts, Settings or configuration screen, sheet or dialog (tracked_place): a button, link, row, menu item, switch, picker, segment, the back button or edge swipe (back), a close button (close), a sheet swiped down (swipe_dismiss), a dialog's cancel or confirm. Once per use, when it acts; a control that is disabled and does nothing sends nothing. Never on core screens (home, conversation, activity, artifacts, artifact, handbook, vault, chats): those have no tap tracking. control is one shared vocabulary on every client: the generic words (back, close, swipe_dismiss, cancel, confirm, continue, done, skip, retry, open, more, help, learn_more, copy, share, search, refresh, edit, save, remove, terms, privacy_policy) wherever they mean the same, else the <area>.<what> name the control does (welcome.my_computer, sign_in.google, gate.profile.skip, provider.connect, setting.analytics). A control without a name of its own sends the generic word for what it does. open is a row or link that leads to another place, with target. Nothing typed is sent: editing a field is not a use, its submit is. is_on: for a setting.* switch, its new state; omitted otherwise. provider_kind: for a provider.* or gate.inference.* control naming one vendor; omitted otherwise. gate: for a control on a gate or on a sheet a gate opened. surface: on getting-in steps, as onboarding_step_viewed reads it. In the signup chat (step_interview) an answer is onboarding_chat_prompt_answered and never this too, so option buttons, ticks, sending, picking a theme and Skip send no control_used. Its other buttons do: chat.complete, chat.step_start (a setup card's main button), chat.step_cancel (stopping a step under way), chat.handoff_open (the Continue on the other device instructions), close when they are dismissed, chat.import_found (an AI sign-in found on the computer), chat.open_link and chat.play_video (an attachment), retry and back. The card's step goes in step.",
+      "properties": {
+        "screen": {
+          "enum": "tracked_place"
+        },
+        "control": {
+          "enum": "control"
+        },
+        "target": {
+          "enum": "place",
+          "optional": true,
+          "note": "open only: where it leads"
+        },
+        "is_on": {
+          "type": "bool",
+          "optional": true
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "optional": true
+        },
+        "gate": {
+          "enum": "onboarding_gate",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface",
+          "optional": true
+        },
+        "step": {
+          "enum": "chat_step",
+          "optional": true,
+          "note": "step_interview only: the setup card the control is on"
+        }
+      }
+    },
+    "config_started": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person started a configuration change: the press that sends it, opens its browser or system sheet, or begins its request. Once per attempt; a retry after a result is a new attempt. Every config_started is followed by one config_ended for the same action, unless the app quits first. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result) and desktop's local setup (onboarding_setup_result). An explicit account switch sends config events for the attempt and account_switched only on success. A timeout means that confirmation did not arrive in time, not that a purchase was refused. Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
+      "properties": {
+        "action": {
+          "enum": "config_action"
+        },
+        "surface": {
+          "enum": "config_surface"
+        },
+        "screen": {
+          "enum": "tracked_place"
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "optional": true,
+          "note": "provider_* and assistant_sign_in only"
+        },
+        "gate": {
+          "enum": "onboarding_gate",
+          "optional": true,
+          "note": "surface onboarding only"
+        }
+      }
+    },
+    "config_ended": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A configuration change ended: ok when the server or system accepted it, failed with error_code when it was refused or could not be made, cancelled when the person left it unfinished (closed its sheet, dismissed the browser or system sheet, pressed cancel on its confirmation). Once per config_started. error_code: failed only, read from the status or error as error_shown reads it, plus invalid_input (the server refused what was entered), invalid_credential (a provider key or token refused), already_exists, limit_reached, payment_required, system_denied (the OS refused), storage_failed (couldn't be kept on the device), browser_failed (the browser sign-in couldn't open or return). duration: from its config_started. action is one change to configuration the person asked for (config_action). The ones other events already cover never send config_*: signing in or creating an account (sign_in_*), pairing a phone (mobile_pairing_*), creating or joining a Happy Cloud server (cloud_server_*), a gate's completion (onboarding_gate_*), a system permission prompt (permission_result) and desktop's local setup (onboarding_setup_result). An explicit account switch sends config events for the attempt and account_switched only on success. A timeout means that confirmation did not arrive in time, not that a purchase was refused. Turning analytics off sends nothing: it deletes everything at once. surface: onboarding when started from a step or gate or a sheet one opened, settings from Settings or a configuration page, other from anywhere else (a chat's failure card, a notice). screen is the place it was started from.",
+      "properties": {
+        "action": {
+          "enum": "config_action"
+        },
+        "surface": {
+          "enum": "config_surface"
+        },
+        "screen": {
+          "enum": "tracked_place"
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "optional": true,
+          "note": "provider_* and assistant_sign_in only"
+        },
+        "gate": {
+          "enum": "onboarding_gate",
+          "optional": true,
+          "note": "surface onboarding only"
+        },
+        "result": {
+          "enum": "result"
+        },
+        "error_code": {
+          "enum": "config_error_code",
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "onboarding_left": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person left onboarding unfinished: an onboarding step or a server's gate was left by going back (back: the back button or edge swipe), by closing it (close: a close button, or swipe_dismiss: a sheet swiped down), by signing out of or removing the account being onboarded (signed_out), or by switching to another account (account_switched). Going forward (a step's next step, a gate passed, sign_in_completed, onboarding_completed) is never this, nor is the app going to the background or quitting. Once per leaving. Exactly one of step and gate. duration: from that step's or gate's latest arrival. is_walk_ended: for a gate, true when leaving ends the walk (the person left the server's onboarding altogether), false when it goes back to an earlier gate. surface: getting-in steps only, as onboarding_step_viewed reads it; part: gates only.",
+      "properties": {
+        "step": {
+          "enum": [
+            "setup",
+            "subscriptions",
+            "get_app",
+            "welcome",
+            "pair",
+            "sign_in",
+            "sandbox",
+            "email",
+            "email_code",
+            "servers",
+            "interview",
+            "create_server",
+            "waitlist",
+            "install_desktop",
+            "server_sign_in",
+            "qr_sign_in",
+            "invite",
+            "profile",
+            "restore_account",
+            "custom_server"
+          ],
+          "optional": true
+        },
+        "gate": {
+          "enum": "onboarding_gate",
+          "optional": true
+        },
+        "how": {
+          "enum": [
+            "back",
+            "close",
+            "swipe_dismiss",
+            "signed_out",
+            "account_switched"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "is_walk_ended": {
+          "type": "bool",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface",
+          "optional": true
+        },
+        "part": {
+          "enum": "onboarding_part",
+          "optional": true
+        }
+      }
+    },
+    "account_switched": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once, after a selection the person made (an account switcher, menu, sheet or list) actually changed the open account to the one they picked. Nothing when the selection fails or picks the open account, when an account opens at launch, when one is added (that is sign_in_completed), or when the app changes account itself (one removed or signed out, a link opening another account). Its account properties are the account switched to.",
+      "properties": {
+        "from_kind": {
+          "enum": "account_kind"
+        },
+        "to_kind": {
+          "enum": "account_kind"
+        }
+      }
+    },
+    "mobile_pairing_options_shown": {
+      "tier": "experiment",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Existing desktop event, unchanged. Temporary: delete when the direct-connection rollout ends.",
+      "properties": {
+        "options": {
+          "enum": [
+            "relay_direct"
+          ]
+        },
+        "default_method": {
+          "enum": "pairing_method"
+        },
+        "surface": {
+          "enum": "pairing_surface"
+        }
+      }
+    },
+    "mobile_pairing_option_selected": {
+      "tier": "experiment",
+      "clients": [
+        "desktop"
+      ],
+      "fires": "Existing desktop event, unchanged. Temporary, as above.",
+      "properties": {
+        "from": {
+          "enum": "pairing_method"
+        },
+        "to": {
+          "enum": "pairing_method"
+        },
+        "surface": {
+          "enum": "pairing_surface"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "message_sent": "Fires when the person presses send, including when an offline-first client only queues it locally. Conversation creation also sends conversation_created; steering is message_sent with is_steering.",
+    "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids.",
+    "no aggregates": "An event describes one action by one person. It never carries a count or total of state: accounts on the device, agents connected, members, tasks and so on. Count events in PostHog instead.",
+    "screen views": "Screens, sheets and dialogs are recorded through screen_viewed, with previous_screen. The exceptions are onboarding's own steps: onboarding_gate_viewed (a server's gates) and onboarding_step_viewed (desktop's local setup, and getting in on every client), which carry previous_screen too. rating_link_shown counts visibility of the mobile rating button independently of screen visits. No other event fires for opening a screen or viewing something.",
+    "chief_of_staff": "The bot whose systemKey is \"chief_of_staff\": each person's own on Happy Cloud.",
+    "walk": "One run through a server's onboarding on this device: it begins when this device shows that connection a gate, and ends with onboarding_completed, the onboarding having nothing left, the connection being removed, or the app quitting. Its state (arrivals, timers, gates shown and completed) is in memory only.",
+    "places": "place is where a person can be: screen's values, each onboarding step as step_<step> and each gate as gate_<gate>, other for a screen not listed, and none before the first arrival after launch. tracked_place is the part of it where controls are recorded: everything but the core screens.",
+    "controls": "control is one vocabulary shared by every client, so funnels line up: a generic word (back, close, ...) wherever it means the same thing, else <area>.<what>. A new control takes an existing name when one fits; otherwise it is added to the catalog first."
+  },
+  "naming": {
+    "events": "snake_case `<object>_<past-tense verb>`, as PostHog's capture docs recommend ('project created', 'user signed up', 'invite sent') and as the existing events already are (message_sent, bot_created, app_opened). One event per step in how a person uses Happy; onboarding and configuration use the generic control_used, config_started and config_ended with closed properties rather than one event per button. Static names; variable parts go in properties. No category: prefix.",
+    "verbs": [
+      "opened",
+      "created",
+      "added",
+      "sent",
+      "answered",
+      "stopped",
+      "changed",
+      "switched",
+      "completed",
+      "failed",
+      "cancelled",
+      "shown",
+      "selected",
+      "clicked",
+      "copied",
+      "crashed",
+      "lost",
+      "started",
+      "presented",
+      "purchased",
+      "restored",
+      "signed_in",
+      "viewed",
+      "chosen",
+      "joined",
+      "blocked",
+      "used",
+      "ended",
+      "left"
+    ],
+    "properties": "snake_case `<object>_<adjective>`; new booleans start with is_ or has_. Existing property names are never renamed.",
+    "continuity": "Event and property names already in PostHog (desktop since 2026-10-08, the earlier Expo app before that) are kept. Only privacy fixes change existing events."
+  },
+  "principle": "Two halves. Core usage (conversations, messages, tasks, bots, chats, artifacts, voice) stays minimal: an event earns its place only if it answers a question no existing event answers, anything derivable from message_sent is not its own event, and core screens have no tap tracking. Onboarding, accounts, Settings and configuration are recorded exhaustively: every screen, sheet and dialog shown, with the place before it (screen_viewed, onboarding_step_viewed, onboarding_gate_viewed), every control used (control_used), every attempt and its outcome (config_started, config_ended, and the sign_in_*, mobile_pairing_*, cloud_server_*, onboarding_gate_* events), and every exit partway (onboarding_left), so the paths people take and where they stop can be read. Both halves keep the same privacy: closed enums, booleans, buckets and versions only, and never an aggregate of state (definitions: no aggregates).",
+  "packaging": {
+    "rule": "Analytics lives in its own package or module on every platform, with one small facade the app calls. Deleting the module plus its one-line call sites removes analytics entirely. A build without a PostHog key compiles the module but sends nothing.",
+    "desktop": "packages/happy-desktop-analytics (exists)",
+    "ios": "a separate SwiftPM target HappyAnalytics, depended on by HappyApp and HappyUI only for the facade",
+    "android": "a separate Gradle module :analytics",
+    "settings": "Every client has an Analytics switch in Settings that stops sending and deletes the queue. Mobile also honours each account's synced analyticsOptOut."
+  },
+  "model_family_rule": {
+    "about": "Strip any providerId: prefix, then take the first rule whose prefix the model id starts with. Anything else, including every custom or self-hosted model, is other. The raw model id is never sent.",
+    "rules": [
+      [
+        "anthropic/opus",
+        "claude_opus"
+      ],
+      [
+        "anthropic/claude-opus",
+        "claude_opus"
+      ],
+      [
+        "anthropic/sonnet",
+        "claude_sonnet"
+      ],
+      [
+        "anthropic/claude-sonnet",
+        "claude_sonnet"
+      ],
+      [
+        "anthropic/haiku",
+        "claude_haiku"
+      ],
+      [
+        "anthropic/claude-haiku",
+        "claude_haiku"
+      ],
+      [
+        "anthropic/fable",
+        "claude_fable"
+      ],
+      [
+        "openai/gpt",
+        "gpt"
+      ],
+      [
+        "xai/grok",
+        "grok"
+      ],
+      [
+        "google/gemini",
+        "gemini"
+      ],
+      [
+        "zai/glm",
+        "glm"
+      ],
+      [
+        "moonshotai/kimi",
+        "kimi"
+      ]
+    ]
+  },
+  "timestamps": "Event timestamps are truncated to whole seconds.",
+  "consent": {
+    "default": "On for a new install, with the Settings switch to turn it off (and DO_NOT_TRACK=1 on desktop once wired, account analyticsOptOut on mobile).",
+    "fail_closed": "If the stored preference cannot be read or parsed, analytics is off. A failed write of an opt-out is shown to the person.",
+    "opt_out": "Turning analytics off stops sending at once, stops analytics-only observers, and deletes all analytics-only stored state: the install id, queue, dedupe set and throttle times. Turning it back on starts with a new install id.",
+    "transport": "Every request uses credentials omit, no referrer, redirect error, and only an https host (or a loopback http capture host in debug).",
+    "state": "Analytics-only state is created and updated only while analytics is on and consent is settled: walk state, gate and screen arrivals and their timers, the previous place, config attempts' start times, dedupe sets and throttles. While consent is off or not yet read nothing is recorded for later, and opting out clears all of it."
+  },
+  "storage": "Nothing is saved to disk except the random install id, which is deleted on opt-out, and on Android the last JVM crash's app_crashed class names and frames (see app_crashed), kept only until the next start or opt-out. Queues, dedupe sets and throttle times live in memory only; unsent events are lost when the app quits.",
+  "identity": {
+    "distinct_id": "The random install ID (a lowercase UUID), the same whichever account is open. Every event also carries $process_person_profile: false, $ip: null and $geoip_disable: true. Never send $identify, $create_alias, alias, $groups, $groupidentify, $set, $set_once or any person property.",
+    "hash": {
+      "about": "H(x) is the lowercase hex SHA-256 of x's UTF-8 bytes, cut to its first 32 characters. x is the exact string shown, with no trimming, normalization or separator other than the ':' written.",
+      "test_vectors": [
+        {
+          "input": "",
+          "output": "e3b0c44298fc1c149afbf4c8996fb924"
+        },
+        {
+          "input": "abc",
+          "output": "ba7816bf8f01cfea414140de5dae2223"
+        },
+        {
+          "input": "happy-identity:cloud:k3x9q2m7p0a4b8c1d5e6f7g2:m4p8q2r6s0t3v7w1x5y9z2a4",
+          "output": "d57d4ddd717264c9f15936f7363c2967"
+        },
+        {
+          "input": "happy-connection:cloud:k3x9q2m7p0a4b8c1d5e6f7g2",
+          "output": "b80a0513e78e12adeb67c08224c895fd"
+        },
+        {
+          "input": "happy-identity:agent:h7j3k9m2n5p8q1r4s6t0v3w5",
+          "output": "5557bc1b55d86ecf107cc178cc656c3d"
+        },
+        {
+          "input": "happy-connection:agent:h7j3k9m2n5p8q1r4s6t0v3w5",
+          "output": "ae1a514e954a010911c973b46fc98173"
+        },
+        {
+          "input": "happy-identity:agent:k3x9q2m7p0a4b8c1d5e6f7g2",
+          "output": "2b634859cb96b8655b7f06033c0f61e4"
+        },
+        {
+          "input": "happy-identity:cloud:\u00e9t\u00e9:\ud83d\ude00",
+          "output": "c32292b3bc8cbc334e49ac643c84f564"
+        }
+      ]
+    },
+    "ids": {
+      "server_id": "A Happy Cloud server's health instanceId: GET /v0/health's instanceId, or GET /v0/bootstrap's health.instanceId, as the client already keeps per connection for instance links. 24 characters matching ^[a-z][a-z0-9]{23}$, random and fixed for the server's life. Never the server's name, handle, host or URL, and never the accounts API's server id.",
+      "user_id": "The server's user ID for the person: GET /v0/authentication's userId, the same as GET /v0/profile's profile.userId. 24 characters matching ^[a-z][a-z0-9]{23}$. It exists once the person has saved a profile on that server; never the accounts API's account id, an email or a token subject.",
+      "agent_id": "A Happy Agent installation's health instanceId (GET /v0/health), the one in its home's instance-id file. Same pattern as server_id. Older Happy Agents report none.",
+      "anon_id": "A Happy relay account's anonId: the first 16 lowercase hex characters of the key derived from the account secret (usage \"Happy Coder\", path [\"analytics\", \"id\"]). Sent as it is, never hashed again.",
+      "invalid": "An id that doesn't match its pattern is treated as unknown."
+    },
+    "event_account": "Which account an event belongs to: the account the action happened in (the conversation's, or the flow's, such as the server being onboarded or signed in to), else the account on screen, else none. It is captured when the action starts (the person presses send, create, invite or sign in), not when its result arrives: an answer that comes back after the person switched accounts still belongs to the account it started in. Every common identity property describes that one account.",
+    "account_kind": {
+      "happy_cloud": "A Happy Cloud server: a server signed in to whose origin is https://<name>.<Happy Cloud base> (desktop: a connection whose id is cloud-<name>); also the Happy Cloud account's own events that belong to no server (flow_accounts.happy_cloud_serverless).",
+      "happy_relay": "A Happy relay account (the secret-key account of the Happy CLI relay), including computers reached through it. Phones only.",
+      "team_server": "Any other server signed in to (OAuth or WorkOS): self-hosted, whoever runs it.",
+      "my_computer": "A Happy Agent reached with no account: this desktop's own agent, or one paired directly or by relay with a device token (desktop: a bearer connection).",
+      "none": "No account: nothing open yet, or the event belongs to no account."
+    },
+    "happy_identity": {
+      "happy_cloud": "H(\"happy-identity:cloud:\" + server_id + \":\" + user_id). The install ID while server_id or user_id is unknown: no profile saved yet, health not read yet, or an event with no server (flow_accounts.happy_cloud_serverless).",
+      "happy_relay": "The account's anon_id, as it is. The install ID while there is none (a relay flow that failed).",
+      "my_computer": "H(\"happy-identity:agent:\" + agent_id). While agent_id is unknown (an older Happy Agent, or health not read yet), the install ID.",
+      "team_server": "The install ID. Its operator didn't agree to Happy seeing their server, so nothing of it is hashed or sent.",
+      "none": "The install ID."
+    },
+    "connection_hash": {
+      "happy_cloud": "H(\"happy-connection:cloud:\" + server_id); null while server_id is unknown or the event has no server. Sent even while user_id is unknown.",
+      "my_computer": "H(\"happy-connection:agent:\" + agent_id); null while agent_id is unknown.",
+      "happy_relay": "null",
+      "team_server": "null",
+      "none": "null"
+    },
+    "member_role": "happy_cloud only: owner when the server's GET /v0/permissions says owner: true, member when it says false; null while not read yet and for an event with no server. null for every other account_kind.",
+    "flow_accounts": {
+      "about": "The account of an account-making flow's events, where event_account alone doesn't say. The flow's origin decides the kind, never the account on screen.",
+      "happy_cloud_serverless": "A Happy Cloud event attributed to the install rather than a server: the Happy Cloud account's sign-in (sign_in_started, sign_in_cancelled, sign_in_completed or sign_in_failed with method happy_cloud), cloud_server_join_failed, cloud_server_created with result failed, cloud_server_created or cloud_server_joined while the destination server's connection isn't known yet, and the cloud_waitlist_notice_* events. account_kind happy_cloud, happy_identity the install ID, connection_hash null, member_role null.",
+      "cloud_server_created_ok_and_joined": "The destination server's connection, once it is known (its server_id read); until then happy_cloud_serverless.",
+      "happy_relay": "sign_in_completed with happy_relay_create or happy_relay_restore: happy_relay with the new account's anon_id. sign_in_failed with relay_create or relay_restore: happy_relay with the install ID (there is no account).",
+      "team_server": "sign_in_completed and sign_in_failed with team_server, and team_server_signed_in: team_server.",
+      "computer_code": "sign_in_completed with computer_code: my_computer, with the paired agent's agent_id once read, else the install ID and null connection_hash."
+    },
+    "attribution_fixture": {
+      "about": "Inputs to the four common identity values, for every client's contract test. Input: account_kind (from flow_accounts or event_account), install_id, and the ids the client holds for that account (null when unknown; is_owner is GET /v0/permissions' owner). Output: account_kind, happy_identity, connection_hash, member_role.",
+      "cases": [
+        {
+          "name": "Happy Cloud server, profile saved, owner",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": "owner"
+          }
+        },
+        {
+          "name": "Happy Cloud server, profile saved, member",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": false
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": "member"
+          }
+        },
+        {
+          "name": "Happy Cloud server, permissions not read yet",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud server, no profile saved yet",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": null,
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud, no server (account sign-in, failed create)",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": null,
+            "user_id": null,
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud server, invalid server_id",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "Acme-Server",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy relay account",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_relay",
+            "anon_id": "3fa1c09b77e2d4a8"
+          },
+          "output": {
+            "account_kind": "happy_relay",
+            "happy_identity": "3fa1c09b77e2d4a8",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy relay flow that failed",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_relay",
+            "anon_id": null
+          },
+          "output": {
+            "account_kind": "happy_relay",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "My computer",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "my_computer",
+            "agent_id": "h7j3k9m2n5p8q1r4s6t0v3w5"
+          },
+          "output": {
+            "account_kind": "my_computer",
+            "happy_identity": "5557bc1b55d86ecf107cc178cc656c3d",
+            "connection_hash": "ae1a514e954a010911c973b46fc98173",
+            "member_role": null
+          }
+        },
+        {
+          "name": "My computer, older Happy Agent",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "my_computer",
+            "agent_id": null
+          },
+          "output": {
+            "account_kind": "my_computer",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Team server (ids ignored)",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "team_server",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "team_server",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "No account",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "none"
+          },
+          "output": {
+            "account_kind": "none",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        }
+      ]
+    }
+  }
+}

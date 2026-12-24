@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The new sidebar laid out by the server (docs/sidebar-layout.md): its spaces, pinned
+  lists and icons, and taking an entry out of it. Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_layout_pin_icon">Pin as icon</string>
+    <string name="sidebar_layout_remove">Remove from sidebar</string>
+    <string name="sidebar_layout_rename_space">Rename space</string>
+    <string name="sidebar_layout_space_name">Space name</string>
+    <string name="sidebar_layout_add_list">Add pinned list</string>
+    <string name="sidebar_layout_add_icons">Add pinned icons</string>
+    <string name="sidebar_layout_delete_space">Delete space</string>
+    <string name="sidebar_layout_new_space">New space</string>
+    <string name="sidebar_layout_space_default">Space %1$d</string>
+    <string name="sidebar_layout_remove_list">Remove pinned list</string>
+    <string name="sidebar_layout_remove_icons">Remove pinned icons</string>
+    <string name="sidebar_layout_empty_list">Hold a row and drag it here to pin it</string>
+    <string name="sidebar_layout_empty_icons">Drag here to pin as icons</string>
+    <string name="sidebar_layout_failed">Couldn’t change the sidebar</string>
+    <string name="sidebar_layout_removed">Removed from sidebar</string>
+    <string name="sidebar_layout_undo">Undo</string>
+    <string name="sidebar_layout_new">New</string>
+    <string name="sidebar_layout_space_options">%1$s options</string>
+    <string name="sidebar_layout_spaces">Spaces</string>
+    <string name="sidebar_layout_pin_avatar">Pin as large avatar</string>
+    <string name="sidebar_layout_add_avatars">Add large bot avatars</string>
+    <string name="sidebar_layout_remove_avatars">Remove large bot avatars</string>
+    <string name="sidebar_layout_empty_avatars">Drag a bot here to pin it as a large avatar</string>
+    <string name="sidebar_layout_separate_tabs">Separate tabs</string>
+</resources>

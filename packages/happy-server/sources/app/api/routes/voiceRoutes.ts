@@ -4,9 +4,10 @@ import { VoiceConversationResponseSchema, VoiceUsageResponseSchema } from "@slop
 import { type Fastify } from "../types";
 import { log } from "@/utils/log";
 
-const VOICE_FREE_LIMIT_SECONDS = 1200;  // 20 minutes free tier per 30 days (~$0.76 cost)
-const VOICE_HARD_LIMIT_SECONDS = 18000; // 5 hours absolute cap per 30 days (even with subscription)
-const VOICE_MAX_CONVERSATIONS = 100;    // Max conversations trackable per 30 days (ElevenLabs page_size limit)
+// Subscriptions live on the phones (RevenueCat, per install); the server checks none.
+// It only caps every account's voice as a cost safety net.
+const VOICE_HARD_LIMIT_SECONDS = 7200; // 2 hours absolute cap per 30 days
+const VOICE_USAGE_PAGE_SIZE = 100;     // ElevenLabs maximum page size, not a conversation quota
 const ELEVEN_LABS_API = "https://api.elevenlabs.io/v1/convai";
 
 function deriveElevenUserId(happyUserId: string): string {
@@ -26,60 +27,66 @@ function deriveElevenUserId(happyUserId: string): string {
  * Queries ElevenLabs directly by user_id (set via participant_name on token mint).
  * ElevenLabs is the source of truth — no local DB needed.
  *
- * Returns { usedSeconds, conversationCount }.
+ * Returns { usedSeconds, conversationCount }, stopping once the hard duration
+ * quota is reached. Above that quota, these are lower bounds on monthly usage.
  */
 async function getVoiceUsage(
     elevenLabsApiKey: string,
     elevenUserId: string,
 ): Promise<{ usedSeconds: number; conversationCount: number }> {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
+    const thirtyDaysAgo = Math.floor(Date.now() / 1000) - 30 * 86400;
 
-    // Query across all agents — usage is per-user, not per-agent
-    const res = await fetch(
-        `${ELEVEN_LABS_API}/conversations?user_id=${elevenUserId}&created_after=${thirtyDaysAgo}&page_size=100`,
-        { headers: { "xi-api-key": elevenLabsApiKey } }
-    );
-
-    if (!res.ok) {
-        log({ module: 'voice' }, `ElevenLabs conversations query failed: ${res.status}`);
-        return { usedSeconds: 0, conversationCount: 0 };
-    }
-
-    const data = (await res.json()) as {
-        conversations?: Array<{ call_duration_secs: number }>;
-    };
-
-    const conversations = data.conversations || [];
     let usedSeconds = 0;
-    for (const c of conversations) {
-        usedSeconds += c.call_duration_secs ?? 0;
-    }
-    return { usedSeconds, conversationCount: conversations.length };
-}
+    let conversationCount = 0;
+    let cursor: string | undefined;
+    const seenCursors = new Set<string>();
+    const signal = AbortSignal.timeout(15_000);
 
-async function hasActiveSubscription(userId: string): Promise<boolean> {
-    const revenueCatApiKey = process.env.REVENUECAT_API_KEY;
-    if (!revenueCatApiKey) return false;
-
-    try {
-        const response = await fetch(
-            `https://api.revenuecat.com/v2/projects/proj493735ad/customers/${userId}/active_entitlements`,
-            {
-                method: "GET",
-                headers: {
-                    "Authorization": `Bearer ${revenueCatApiKey}`,
-                },
-            }
-        );
-        if (!response.ok) {
-            log({ module: 'voice' }, `RevenueCat check failed for ${userId}: ${response.status}`);
-            return false;
+    do {
+        // Query across all agents — usage is per-user, not per-agent.
+        const query = new URLSearchParams({
+            user_id: elevenUserId,
+            call_start_after_unix: String(thirtyDaysAgo),
+            page_size: String(VOICE_USAGE_PAGE_SIZE),
+        });
+        if (cursor) query.set("cursor", cursor);
+        const res = await fetch(`${ELEVEN_LABS_API}/conversations?${query}`, {
+            headers: { "xi-api-key": elevenLabsApiKey },
+            // Bridge the conflicting Node/undici AbortSignal declarations,
+            // as in pushSend; at runtime these refer to the same native signal.
+            signal: signal as unknown as RequestInit['signal'],
+        });
+        if (!res.ok) {
+            throw new Error(`ElevenLabs conversations query failed: ${res.status}`);
         }
-        const data = (await response.json()) as { items?: Array<{ entitlement_id: string }> };
-        return (data.items?.length ?? 0) > 0;
-    } catch {
-        return false;
-    }
+
+        const data = (await res.json()) as {
+            conversations?: Array<{ call_duration_secs?: number | null }>;
+            has_more?: boolean;
+            next_cursor?: string | null;
+        };
+        if (!Array.isArray(data.conversations) || typeof data.has_more !== "boolean") {
+            throw new Error("Invalid ElevenLabs conversation history");
+        }
+        for (const conversation of data.conversations) {
+            const duration = conversation.call_duration_secs ?? 0;
+            if (!Number.isFinite(duration) || duration < 0) {
+                throw new Error("Invalid ElevenLabs conversation duration");
+            }
+            usedSeconds += duration;
+        }
+        conversationCount += data.conversations.length;
+
+        // Once the actual duration quota is reached, further history cannot allow voice.
+        if (usedSeconds >= VOICE_HARD_LIMIT_SECONDS || !data.has_more) break;
+        if (!data.next_cursor || typeof data.next_cursor !== "string" || seenCursors.has(data.next_cursor)) {
+            throw new Error("Invalid ElevenLabs conversation history cursor");
+        }
+        seenCursors.add(data.next_cursor);
+        cursor = data.next_cursor;
+    } while (cursor);
+
+    return { usedSeconds, conversationCount };
 }
 
 export function voiceRoutes(app: Fastify) {
@@ -104,28 +111,20 @@ export function voiceRoutes(app: Fastify) {
         if (!elevenLabsApiKey) {
             return reply.code(500).send({ error: 'ELEVENLABS_API_KEY not configured' });
         }
-        if (!process.env.REVENUECAT_API_KEY) {
-            return reply.code(500).send({ error: 'REVENUECAT_API_KEY not configured' });
-        }
-
         const elevenUserId = deriveElevenUserId(userId);
 
         // Check usage from ElevenLabs directly
-        const { usedSeconds, conversationCount } = await getVoiceUsage(elevenLabsApiKey, elevenUserId);
-        log({ module: 'voice' }, `User ${userId}: ${usedSeconds}s used, ${conversationCount} convos (free=${VOICE_FREE_LIMIT_SECONDS}s, hard=${VOICE_HARD_LIMIT_SECONDS}s)`);
-
-        // Conversation count cap — we can only track 100 per query (ElevenLabs page_size limit)
-        if (conversationCount >= VOICE_MAX_CONVERSATIONS) {
-            return reply.send({
-                allowed: false as const,
-                reason: 'voice_conversation_limit_reached' as const,
-                usedSeconds,
-                limitSeconds: VOICE_HARD_LIMIT_SECONDS,
-                agentId,
-            });
+        let usage: Awaited<ReturnType<typeof getVoiceUsage>>;
+        try {
+            usage = await getVoiceUsage(elevenLabsApiKey, elevenUserId);
+        } catch (error) {
+            log({ module: 'voice' }, `Failed to get voice usage for user ${userId}: ${error}`);
+            return reply.code(500).send({ error: 'Failed to get voice usage' });
         }
+        const { usedSeconds, conversationCount } = usage;
+        log({ module: 'voice' }, `User ${userId}: ${usedSeconds}s used, ${conversationCount} convos (hard=${VOICE_HARD_LIMIT_SECONDS}s)`);
 
-        // Hard cap — 5 hours, no exceptions
+        // Hard cap — 2 hours, no exceptions
         if (usedSeconds >= VOICE_HARD_LIMIT_SECONDS) {
             return reply.send({
                 allowed: false as const,
@@ -134,21 +133,6 @@ export function voiceRoutes(app: Fastify) {
                 limitSeconds: VOICE_HARD_LIMIT_SECONDS,
                 agentId,
             });
-        }
-
-        // Free tier — 1 hour, then need subscription
-        if (usedSeconds >= VOICE_FREE_LIMIT_SECONDS) {
-            const subscribed = await hasActiveSubscription(userId);
-            log({ module: 'voice' }, `User ${userId}: subscription check = ${subscribed}`);
-            if (!subscribed) {
-                return reply.send({
-                    allowed: false as const,
-                    reason: 'subscription_required' as const,
-                    usedSeconds,
-                    limitSeconds: VOICE_FREE_LIMIT_SECONDS,
-                    agentId,
-                });
-            }
         }
 
         // Get conversation token (JWT for WebRTC) with user identity
@@ -182,7 +166,7 @@ export function voiceRoutes(app: Fastify) {
                 agentId,
                 elevenUserId,
                 usedSeconds,
-                limitSeconds: usedSeconds >= VOICE_FREE_LIMIT_SECONDS ? VOICE_HARD_LIMIT_SECONDS : VOICE_FREE_LIMIT_SECONDS,
+                limitSeconds: VOICE_HARD_LIMIT_SECONDS,
             });
         } catch (error) {
             log({ module: 'voice' }, `ElevenLabs request error for user ${userId}: ${error}`);
@@ -213,15 +197,13 @@ export function voiceRoutes(app: Fastify) {
         const elevenUserId = deriveElevenUserId(userId);
 
         try {
-            const [{ usedSeconds, conversationCount }, subscribed] = await Promise.all([
-                getVoiceUsage(elevenLabsApiKey, elevenUserId),
-                hasActiveSubscription(userId),
-            ]);
+            const { usedSeconds, conversationCount } = await getVoiceUsage(elevenLabsApiKey, elevenUserId);
             return reply.send({
                 usedSeconds,
-                limitSeconds: subscribed ? VOICE_HARD_LIMIT_SECONDS : VOICE_FREE_LIMIT_SECONDS,
+                limitSeconds: VOICE_HARD_LIMIT_SECONDS,
                 conversationCount,
-                conversationLimit: VOICE_MAX_CONVERSATIONS,
+                // Legacy display field required by shipped clients; page size no longer gates voice.
+                conversationLimit: VOICE_USAGE_PAGE_SIZE,
                 elevenUserId,
             });
         } catch (error) {

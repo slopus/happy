@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shares_share">共有</string>
+    <string name="shares_share_link">リンクを共有</string>
+    <string name="shares_title">「%1$s」を共有</string>
+    <string name="shares_search_people">ユーザーを検索</string>
+    <string name="shares_message_hint">メッセージを追加（任意）</string>
+    <string name="shares_send">共有</string>
+    <string name="shares_no_people">このサーバーにはまだ他のメンバーがいません。</string>
+    <string name="shares_done">共有しました</string>
+    <string name="shares_error_forbidden">これは共有できません。</string>
+    <string name="shares_error_not_visible">これはもう利用できません。</string>
+    <string name="shares_error_bad_users">受け取れない人が含まれています。</string>
+    <string name="shares_error_too_many">一度に選べる人数を超えています。人数を減らしてください。</string>
+    <string name="shares_error_failed">Happy は共有のために接続できませんでした。もう一度お試しください。</string>
+    <string name="shares_new">新着</string>
+    <string name="shares_shared_by">%1$s が共有</string>
+</resources>

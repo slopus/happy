@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">Cambiar icono…</string>
+    <string name="entity_icon_edit">Editar</string>
+    <string name="entity_icon_remove">Quitar icono</string>
+    <string name="entity_icon_failed">No se pudo cambiar el icono de “%1$s”.</string>
+    <string name="entity_icon_failed_unnamed">No se pudo cambiar el icono.</string>
+    <string name="entity_icon_name">Nombre</string>
+    <string name="entity_icon_upload">Subir imagen</string>
+    <string name="entity_icon_color">Color</string>
+    <string name="entity_icon_tab_icons">Iconos</string>
+    <string name="entity_icon_tab_minimal">Mínimo</string>
+    <string name="entity_icon_tab_emoji">Emoji</string>
+    <string name="entity_icon_emoji_search">Buscar emoji</string>
+    <string name="entity_icon_emoji_none">No se encontró ningún emoji</string>
+    <string name="entity_icon_emoji_smileys">Caras y emociones</string>
+    <string name="entity_icon_emoji_people">Personas y cuerpo</string>
+    <string name="entity_icon_emoji_animals">Animales y naturaleza</string>
+    <string name="entity_icon_emoji_food">Comida y bebida</string>
+    <string name="entity_icon_emoji_travel">Viajes y lugares</string>
+    <string name="entity_icon_emoji_activities">Actividades</string>
+    <string name="entity_icon_emoji_objects">Objetos</string>
+    <string name="entity_icon_emoji_symbols">Símbolos</string>
+    <string name="entity_icon_emoji_flags">Banderas</string>
+    <string name="entity_icon_catalog_failed">No se pudieron cargar los iconos.</string>
+    <string name="entity_icon_crop_title">Mover y escalar</string>
+    <string name="entity_icon_crop_use">Usar</string>
+</resources>

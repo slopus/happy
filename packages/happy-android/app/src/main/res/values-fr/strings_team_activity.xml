@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_team_activity.xml in fr: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="team_activity_this_week">Cette semaine</string>
+    <string name="team_activity_active_days">Jours actifs</string>
+    <string name="team_activity_active_this_week">Activité cette semaine</string>
+    <string name="team_activity_of">%1$s sur %2$s</string>
+    <string name="team_activity_everyone">Tout le monde</string>
+    <string name="team_activity_messages">Messages</string>
+    <string name="team_activity_empty_title">Aucune activité pour l’instant</string>
+    <string name="team_activity_empty_detail">Chaque jour où un membre de l’équipe parle à un agent s’affiche ici.</string>
+    <string name="team_activity_failed">Impossible de lire l’activité de l’équipe.</string>
+    <string name="team_activity_day">%1$s · %2$s : %3$s</string>
+</resources>

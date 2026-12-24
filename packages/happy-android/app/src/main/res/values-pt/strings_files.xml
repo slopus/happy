@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_files.xml in pt: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="workspace_initializing">Este espaço de trabalho ainda está sendo preparado. Tente novamente daqui a pouco.</string>
+    <string name="workspace_unreachable">Não é possível contactar o computador agora.</string>
+    <string name="workspace_not_found">Esta pasta ou arquivo não existe mais.</string>
+    <string name="workspace_file_too_large">Este arquivo é grande demais para abrir no telefone.</string>
+    <string name="workspace_folder">Pasta</string>
+    <string name="workspace_folder_empty">Esta pasta está vazia</string>
+    <string name="workspace_rendered">Renderizado</string>
+    <string name="workspace_source">Fonte</string>
+    <string name="file_save">Baixar</string>
+    <string name="file_saving">Baixando…</string>
+    <string name="file_saved">Salvo</string>
+    <string name="file_save_failed">Falha ao baixar. Toque para tentar novamente.</string>
+    <string name="attach_files_workspace">Espaço de trabalho</string>
+    <string name="attach_files_workspace_detail">Indique um arquivo que já está no computador</string>
+    <plurals name="markdown_diff_unchanged">
+        <item quantity="one">Mostrar %1$d bloco sem alterações</item>
+        <item quantity="many">Mostrar %1$d blocos sem alterações</item>
+        <item quantity="other">Mostrar %1$d blocos sem alterações</item>
+    </plurals>
+    <string name="files_git_unreadable">O Happy Agent enviou uma resposta que o Happy não conseguiu ler.</string>
+    <string name="files_git_unavailable">As alterações do Git não estão disponíveis para esta sessão.</string>
+    <string name="files_git_too_large">Este arquivo é grande demais para visualizar no celular.</string>
+    <string name="files_git_binary">Alterações em arquivos binários não podem ser visualizadas.</string>
+    <string name="files_git_no_side">Não há outra versão deste arquivo para comparar.</string>
+    <string name="files_git_image_empty">A imagem está vazia.</string>
+    <string name="files_git_too_many_lines">Este arquivo tem linhas demais para visualizar aqui.</string>
+    <string name="files_git_not_utf8">Este arquivo não é um texto UTF-8 válido.</string>
+    <string name="files_git_binary_data">Este arquivo contém dados binários e não pode ser exibido como texto.</string>
+    <string name="files_git_conflicted">Este arquivo tem conflitos não resolvidos e não pode ser visualizado.</string>
+    <string name="files_git_submodule">Alterações em submódulos não podem ser visualizadas.</string>
+    <string name="files_git_type_changed">Este arquivo mudou de tipo e não pode ser visualizado.</string>
+    <string name="diff_too_large">As alterações são grandes demais para exibir neste dispositivo.</string>
+</resources>

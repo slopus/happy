@@ -1,0 +1,325 @@
+{
+  "_note": "Real output of the server built from happy/presence-status-messages. IDs are of a test team. Events are shown as the stream's data; `payload` is theirs.",
+  "event: presence.updated (came online)": {
+    "cursor": "01a2a515-ed51-7000-8000-000014000000",
+    "type": "presence.updated",
+    "occurredAt": 1798066007377,
+    "payload": {
+      "userId": "rudx0jaszcy909ggtfhlasdz",
+      "online": true,
+      "lastSeenAt": 1798066007374
+    }
+  },
+  "PUT /v0/profile/status {emoji, text, mutationId}": {
+    "status": {
+      "emoji": "🌴",
+      "text": "On vacation",
+      "updatedAt": 1798066007408
+    }
+  },
+  "event: profile.updated (status set)": {
+    "cursor": "01a2a515-ed74-7000-8000-000015000000",
+    "type": "profile.updated",
+    "occurredAt": 1798066007412,
+    "payload": {
+      "userId": "rudx0jaszcy909ggtfhlasdz",
+      "mutationId": "m1"
+    }
+  },
+  "PUT /v0/profile/status, refused (400)": {
+    "error": "`emoji` must be exactly one emoji.",
+    "code": "invalid_request"
+  },
+  "GET /v0/users?ids=": {
+    "users": [
+      {
+        "id": "rudx0jaszcy909ggtfhlasdz",
+        "name": "bob",
+        "photo": null,
+        "version": "01a2a515-ed72-712b-8149-4ee3b3de76fb",
+        "updatedAt": 1798066007410,
+        "kind": "member",
+        "canLogIn": true,
+        "role": null,
+        "follows": null,
+        "status": {
+          "emoji": "🌴",
+          "text": "On vacation",
+          "updatedAt": 1798066007408
+        },
+        "presence": {
+          "online": true,
+          "lastSeenAt": 1798066007374
+        }
+      },
+      {
+        "id": "do6xxrtabombxmmxhvey5j4a",
+        "name": "alice",
+        "photo": null,
+        "version": "01a2a515-ed20-712b-a330-2d5061b99317",
+        "updatedAt": 1798066007328,
+        "kind": "member",
+        "canLogIn": true,
+        "role": null,
+        "follows": null,
+        "status": null,
+        "presence": {
+          "online": false,
+          "lastSeenAt": null
+        }
+      }
+    ]
+  },
+  "GET /v0/users/{id}/profile (its `user`)": {
+    "id": "rudx0jaszcy909ggtfhlasdz",
+    "name": "bob",
+    "photo": null,
+    "version": "01a2a515-ed72-712b-8149-4ee3b3de76fb",
+    "updatedAt": 1798066007410,
+    "kind": "member",
+    "canLogIn": true,
+    "role": null,
+    "follows": null,
+    "status": {
+      "emoji": "🌴",
+      "text": "On vacation",
+      "updatedAt": 1798066007408
+    },
+    "presence": {
+      "online": true,
+      "lastSeenAt": 1798066007374
+    },
+    "teamRole": "member"
+  },
+  "GET /v0/profile": {
+    "profile": {
+      "userId": "rudx0jaszcy909ggtfhlasdz",
+      "name": "bob",
+      "email": null,
+      "photo": null,
+      "status": {
+        "emoji": "🌴",
+        "text": "On vacation",
+        "updatedAt": 1798066007408
+      },
+      "version": "01a2a515-ed72-712b-8149-4ee3b3de76fb",
+      "updatedAt": 1798066007410,
+      "role": null,
+      "follows": null,
+      "saved": true,
+      "suggestedPhoto": null
+    }
+  },
+  "event: messaging.message.created (sampleashappy)": {
+    "cursor": "01a2a515-eda9-7000-8000-000024000000",
+    "type": "messaging.message.created",
+    "occurredAt": 1798066007465,
+    "payload": {
+      "message": {
+        "id": "sampleashappy",
+        "channelId": "nffkntrq8z19bo81w70dv6on",
+        "seq": 1,
+        "kind": "agent",
+        "service": null,
+        "agent": {
+          "agentId": "intpvx85865rtxrqe8em05id",
+          "ownerUserId": "do6xxrtabombxmmxhvey5j4a"
+        },
+        "viaAgent": null,
+        "replyToId": null,
+        "forwardedFrom": null,
+        "embeds": [],
+        "summonsHappy": false,
+        "mentionsChannel": false,
+        "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+        "text": "The build is green.",
+        "mentions": [],
+        "attachments": [],
+        "status": "active",
+        "createdAt": 1798066007461,
+        "editedAt": null,
+        "deletedAt": null,
+        "version": "01a2a515-eda5-749d-a3bb-ec786817ee3b"
+      },
+      "referencedMessages": []
+    }
+  },
+  "event: messaging.message.created (sampleasuser)": {
+    "cursor": "01a2a515-edaf-7000-8000-000026000000",
+    "type": "messaging.message.created",
+    "occurredAt": 1798066007471,
+    "payload": {
+      "message": {
+        "id": "sampleasuser",
+        "channelId": "nffkntrq8z19bo81w70dv6on",
+        "seq": 2,
+        "kind": "user",
+        "service": null,
+        "agent": null,
+        "viaAgent": {
+          "agentId": "intpvx85865rtxrqe8em05id"
+        },
+        "replyToId": null,
+        "forwardedFrom": null,
+        "embeds": [],
+        "summonsHappy": false,
+        "mentionsChannel": false,
+        "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+        "text": "I'll review it today.",
+        "mentions": [],
+        "attachments": [],
+        "status": "active",
+        "createdAt": 1798066007469,
+        "editedAt": null,
+        "deletedAt": null,
+        "version": "01a2a515-edad-71eb-9da7-3a7cd26e2779"
+      },
+      "referencedMessages": []
+    }
+  },
+  "a forward of sampleasuser": {
+    "message": {
+      "id": "sampleforward",
+      "channelId": "nffkntrq8z19bo81w70dv6on",
+      "seq": 3,
+      "kind": "user",
+      "service": null,
+      "agent": null,
+      "viaAgent": null,
+      "replyToId": null,
+      "forwardedFrom": {
+        "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+        "agent": null,
+        "viaAgent": {
+          "agentId": "intpvx85865rtxrqe8em05id"
+        },
+        "createdAt": 1798066007469,
+        "channelId": null,
+        "messageId": null
+      },
+      "embeds": [],
+      "summonsHappy": false,
+      "mentionsChannel": false,
+      "authorUserId": "rudx0jaszcy909ggtfhlasdz",
+      "text": "I'll review it today.",
+      "mentions": [],
+      "attachments": [],
+      "status": "active",
+      "createdAt": 1798066007477,
+      "editedAt": null,
+      "deletedAt": null,
+      "version": "01a2a515-edb5-721a-8e69-4a40e0ec312e"
+    },
+    "referencedMessages": [],
+    "linkPreviews": []
+  },
+  "GET /v0/messaging/channels/{id}/messages": {
+    "messages": [
+      {
+        "id": "sampleashappy",
+        "channelId": "nffkntrq8z19bo81w70dv6on",
+        "seq": 1,
+        "kind": "agent",
+        "service": null,
+        "agent": {
+          "agentId": "intpvx85865rtxrqe8em05id",
+          "ownerUserId": "do6xxrtabombxmmxhvey5j4a"
+        },
+        "viaAgent": null,
+        "replyToId": null,
+        "forwardedFrom": null,
+        "embeds": [],
+        "summonsHappy": false,
+        "mentionsChannel": false,
+        "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+        "text": "The build is green.",
+        "mentions": [],
+        "attachments": [],
+        "status": "active",
+        "createdAt": 1798066007461,
+        "editedAt": null,
+        "deletedAt": null,
+        "version": "01a2a515-eda5-749d-a3bb-ec786817ee3b"
+      },
+      {
+        "id": "sampleasuser",
+        "channelId": "nffkntrq8z19bo81w70dv6on",
+        "seq": 2,
+        "kind": "user",
+        "service": null,
+        "agent": null,
+        "viaAgent": {
+          "agentId": "intpvx85865rtxrqe8em05id"
+        },
+        "replyToId": null,
+        "forwardedFrom": null,
+        "embeds": [],
+        "summonsHappy": false,
+        "mentionsChannel": false,
+        "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+        "text": "I'll review it today.",
+        "mentions": [],
+        "attachments": [],
+        "status": "active",
+        "createdAt": 1798066007469,
+        "editedAt": null,
+        "deletedAt": null,
+        "version": "01a2a515-edad-71eb-9da7-3a7cd26e2779"
+      },
+      {
+        "id": "sampleforward",
+        "channelId": "nffkntrq8z19bo81w70dv6on",
+        "seq": 3,
+        "kind": "user",
+        "service": null,
+        "agent": null,
+        "viaAgent": null,
+        "replyToId": null,
+        "forwardedFrom": {
+          "authorUserId": "do6xxrtabombxmmxhvey5j4a",
+          "agent": null,
+          "viaAgent": {
+            "agentId": "intpvx85865rtxrqe8em05id"
+          },
+          "createdAt": 1798066007469,
+          "channelId": null,
+          "messageId": null
+        },
+        "embeds": [],
+        "summonsHappy": false,
+        "mentionsChannel": false,
+        "authorUserId": "rudx0jaszcy909ggtfhlasdz",
+        "text": "I'll review it today.",
+        "mentions": [],
+        "attachments": [],
+        "status": "active",
+        "createdAt": 1798066007477,
+        "editedAt": null,
+        "deletedAt": null,
+        "version": "01a2a515-edb5-721a-8e69-4a40e0ec312e"
+      }
+    ],
+    "referencedMessages": [],
+    "nextBeforeSeq": null,
+    "nextAfterSeq": null,
+    "linkPreviews": [],
+    "cursor": "01a2a515-edb8-7000-8000-00002a000000"
+  },
+  "DELETE /v0/profile/status": {
+    "status": null
+  },
+  "event: presence.updated (went offline)": {
+    "cursor": "01a2a516-145c-7000-8000-00002c000000",
+    "type": "presence.updated",
+    "occurredAt": 1798066017372,
+    "payload": {
+      "userId": "do6xxrtabombxmmxhvey5j4a",
+      "online": false,
+      "lastSeenAt": 1798065977488
+    }
+  },
+  "GET /v0/health (two of its capabilities)": {
+    "presence": true,
+    "userStatus": true
+  }
+}

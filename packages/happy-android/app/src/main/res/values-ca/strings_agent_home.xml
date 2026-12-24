@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_home.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_home_working">Treballant…</string>
+    <string name="agent_home_empty_title">Encara no hi ha converses</string>
+    <string name="agent_home_empty_body">Comença un xat amb aquest agent i apareixerà aquí.</string>
+    <string name="agent_home_revoked">Aquest telèfon s\'ha eliminat a Happy Agent. Torna a connectar l\'agent per fer-lo servir.</string>
+    <string name="agent_home_update_required">Aquest agent necessita una versió més nova de Happy. Actualitza l\'app per fer-lo servir.</string>
+    <string name="agent_artifacts_untitled">Sense títol</string>
+    <string name="agent_surface_add_todo">Afegeix una tasca</string>
+    <string name="agent_surface_open_on_computer">Obre-ho a l\'ordinador per fer-ho servir.</string>
+    <string name="agent_search_clear">Esborra</string>
+    <string name="agent_search_actions">Accions ràpides</string>
+    <string name="agent_search_open_settings">Obre la configuració</string>
+    <string name="agent_search_todos">Tasques</string>
+    <string name="agent_search_kind_todo">Llista de tasques</string>
+    <string name="agent_search_kind_document">Document</string>
+    <string name="agent_search_kind_calendar">Calendari</string>
+    <string name="agent_search_kind_system_monitor">Monitor del sistema</string>
+    <string name="agent_search_kind_chat">Xat</string>
+    <string name="agent_search_kind_web_page">Pàgina web</string>
+    <string name="agent_search_kind_image">Imatge</string>
+    <string name="agent_search_kind_image_series">Sèrie d\'imatges</string>
+    <string name="agent_search_kind_video">Vídeo</string>
+    <string name="agent_search_kind_artifact">Artefacte</string>
+    <string name="agent_search_kind_shared">Compartit</string>
+    <string name="agent_search_by_agent">Agent</string>
+    <string name="agent_search_task_not_joined">Tasca a la qual no t’has unit</string>
+    <string name="agent_search_not_joined">sense unir-t’hi</string>
+    <string name="agent_settings_edit_name">Canvia el nom de l\'agent</string>
+    <string name="agent_settings_edit_avatar">Canvia l\'avatar de l\'agent</string>
+    <string name="agent_settings_edit_name_prefix">"Canvia el teu nom a "</string>
+    <string name="agent_settings_edit_avatar_prefix">"Canvia el teu avatar a "</string>
+    <string name="agent_settings_connected">Connectat</string>
+    <string name="agent_settings_connecting">Connectant</string>
+    <string name="agent_settings_revoked">Eliminat de Happy Agent</string>
+    <string name="agent_settings_update">Cal actualitzar</string>
+    <string name="agent_settings_remove_message">Happy oblida aquest agent en aquest telèfon. Happy Agent continuarà mostrant el telèfon fins que també l\'eliminis allà.</string>
+</resources>

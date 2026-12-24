@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_android.xml in ru: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <plurals name="conversation_attached_picture_count">
+        <item quantity="one">%1$d прикреплённое изображение</item>
+        <item quantity="few">%1$d прикреплённых изображения</item>
+        <item quantity="many">%1$d прикреплённых изображений</item>
+        <item quantity="other">%1$d прикреплённого изображения</item>
+    </plurals>
+    <string name="server_url_empty">URL сервера не может быть пустым</string>
+    <string name="server_url_protocol">URL сервера должен использовать протокол HTTP или HTTPS</string>
+    <string name="server_url_invalid">Неверный формат URL</string>
+    <string name="settings_agents">Агенты</string>
+    <string name="happy_action_unknown_error">Неизвестная ошибка</string>
+    <string name="live_avatars_title">Анимированные аватары</string>
+    <string name="live_avatars_description">Аватары без фото двигаются. Расходует больше заряда.</string>
+    <string name="settings_appearance_file_diffs_sidebar">Боковая панель изменений файлов</string>
+    <string name="settings_appearance_file_diffs_sidebar_description">Показывать изменения git рядом с чатом на компьютере</string>
+    <string name="chat_scroll_to_bottom">Прокрутить вниз</string>
+    <string name="scan_unavailable">QR-сканер недоступен на этом устройстве. Вставьте ссылку вместо этого.</string>
+    <string name="scan_not_happy_code">Это не QR-код Happy.</string>
+    <string name="scan_download_code_title">Happy у вас уже есть</string>
+    <string name="scan_download_code">Этот код нужен, чтобы скачать приложение. На компьютере нажмите «Показать QR-код» и отсканируйте показанный код. Если такой кнопки нет, следуйте шагам рядом с этим кодом.</string>
+    <string name="scan_terminal_code_elsewhere">Этот код подключает терминал. Отсканируйте его в «Настройки › Отсканируйте QR-код для авторизации».</string>
+    <string name="scan_account_code_elsewhere">Этот код привязывает новое устройство. Отсканируйте его в «Настройки › Резервная копия и восстановление › Привязать новое устройство».</string>
+    <string name="scan_pairing_unavailable">Этот код подключает Happy Agent. Используйте «Добавить» в меню аккаунтов на главном экране.</string>
+    <string name="scan_close">Закрыть</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">Закрыть</string>
+    <string name="scan_hint">Наведите камеру на QR-код</string>
+    <string name="scan_hold_steady">Держите телефон ровно</string>
+    <string name="scan_h_failed">Не удалось проверить H. Попробуйте новый код или отсканируйте QR-код.</string>
+    <string name="scan_open_settings">Открыть настройки</string>
+    <string name="scan_torch_on">Включить фонарик</string>
+    <string name="scan_torch_off">Выключить фонарик</string>
+    <string name="state_animation_replay">Воспроизвести снова</string>
+    <string name="scan_no_camera">На этом устройстве нет камеры. Вставьте ссылку.</string>
+    <string name="scan_camera_failed">Не удалось запустить камеру. Попробуйте снова или вставьте ссылку.</string>
+    <string name="scan_explanation">Подключите этот телефон, когда будете настраивать Local Happy на компьютере, или позже в Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Вам нравится Happy?</string>
+    <string name="review_yeah">Да!</string>
+</resources>

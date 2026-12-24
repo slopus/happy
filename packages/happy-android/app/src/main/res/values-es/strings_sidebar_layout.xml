@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sidebar_layout_pin_icon">Fijar como icono</string>
+    <string name="sidebar_layout_remove">Quitar de la barra lateral</string>
+    <string name="sidebar_layout_rename_space">Renombrar espacio</string>
+    <string name="sidebar_layout_space_name">Nombre del espacio</string>
+    <string name="sidebar_layout_add_list">Añadir lista fijada</string>
+    <string name="sidebar_layout_add_icons">Añadir iconos fijados</string>
+    <string name="sidebar_layout_delete_space">Eliminar espacio</string>
+    <string name="sidebar_layout_new_space">Nuevo espacio</string>
+    <string name="sidebar_layout_space_default">Espacio %1$d</string>
+    <string name="sidebar_layout_remove_list">Quitar lista fijada</string>
+    <string name="sidebar_layout_remove_icons">Quitar iconos fijados</string>
+    <string name="sidebar_layout_empty_list">Mantén pulsada una fila y arrástrala aquí para fijarla</string>
+    <string name="sidebar_layout_empty_icons">Arrastra aquí para fijar como icono</string>
+    <string name="sidebar_layout_failed">No se pudo cambiar la barra lateral</string>
+    <string name="sidebar_layout_removed">Quitado de la barra lateral</string>
+    <string name="sidebar_layout_undo">Deshacer</string>
+    <string name="sidebar_layout_new">Nuevo</string>
+    <string name="sidebar_layout_space_options">Opciones de %1$s</string>
+    <string name="sidebar_layout_spaces">Espacios</string>
+    <string name="sidebar_layout_pin_avatar">Fijar como avatar grande</string>
+    <string name="sidebar_layout_add_avatars">Añadir avatares grandes de bots</string>
+    <string name="sidebar_layout_remove_avatars">Quitar avatares grandes de bots</string>
+    <string name="sidebar_layout_empty_avatars">Arrastra aquí un bot para fijarlo como avatar grande</string>
+    <string name="sidebar_layout_separate_tabs">Separar pestañas</string>
+</resources>

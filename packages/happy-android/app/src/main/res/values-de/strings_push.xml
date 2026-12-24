@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="push_background_send_pending_title">Nachricht nicht gesendet</string>
+    <string name="push_background_send_pending_body">Eine Nachricht wird noch im Hintergrund gesendet. Wird sie nicht zugestellt, schlägt sie in 30 Sekunden fehl.</string>
+    <string name="push_background_send_failed_title">Nachricht fehlgeschlagen</string>
+    <string name="push_background_send_failed_body">Eine Nachricht konnte nicht gesendet werden, während die App im Hintergrund war. Öffne Happy und versuche es erneut.</string>
+
+    <string name="push_permission">Berechtigung</string>
+    <string name="push_request_again">Berechtigung erneut anfordern</string>
+    <string name="push_reregister">Dieses Gerät neu registrieren</string>
+    <string name="push_current_token">Aktuelles Token %1$s</string>
+    <string name="push_label_loading">Wird geladen</string>
+    <string name="push_label_unavailable">Nicht verfügbar</string>
+    <string name="push_label_allowed">Erlaubt</string>
+    <string name="push_label_denied">Abgelehnt</string>
+    <string name="push_label_not_requested">Nicht angefordert</string>
+    <string name="push_subtitle_checking">Push-Berechtigungen für dieses Gerät werden geprüft.</string>
+    <string name="push_subtitle_unsupported">Push-Berechtigungen werden nur auf Mobilgeräten verwaltet.</string>
+    <string name="push_subtitle_granted">Dieses Gerät kann Push-Benachrichtigungen empfangen.</string>
+    <string name="push_subtitle_can_ask">Die Systemabfrage kann von der App aus erneut angezeigt werden.</string>
+    <string name="push_subtitle_stopped">Das System fragt nicht mehr nach. Öffne die Systemeinstellungen, um Benachrichtigungen wieder zu aktivieren.</string>
+    <string name="push_request_unsupported">Push-Berechtigungen gibt es nur auf iPhone und Android.</string>
+    <string name="push_request_can_ask">Zeigt die Systemabfrage erneut, wenn das System es noch zulässt.</string>
+    <string name="push_request_settings">Öffnet die Systemeinstellungen, wenn das System nicht mehr nachfragt.</string>
+    <string name="push_tokens_hint">Zeigt alle Push-Tokens, die für dein Konto registriert sind. Tippe auf ein altes Token, um es zu löschen.</string>
+    <string name="push_tokens_footer">Registrierte Tokens (%1$d). Die Metadaten des aktuellen Geräts stammen von diesem Smartphone. Ältere Tokens zeigen ihren Token-Fingerabdruck und Zeitstempel vom Server.</string>
+    <string name="push_no_tokens">Keine registrierten Push-Tokens</string>
+    <string name="push_this_device">Dieses Gerät</string>
+    <string name="push_delete_title">Push-Token löschen</string>
+    <string name="push_delete_message">%1$s aus deinem Konto entfernen?</string>
+    <string name="push_other_device">Anderes Gerät oder veraltete Registrierung</string>
+    <string name="push_registered">Registriert: %1$s</string>
+    <string name="push_last_seen">Zuletzt gesehen: %1$s</string>
+    <string name="push_server_id">Server-ID: %1$s</string>
+    <string name="push_token">Token: %1$s</string>
+    <string name="push_build">Build %1$s</string>
+    <string name="push_simulator">Simulator</string>
+    <string name="push_android_device">Android-Gerät</string>
+    <string name="push_load_failed">Push-Einstellungen konnten nicht geladen werden.</string>
+    <string name="push_enabled">Push-Benachrichtigungen sind für dieses Gerät aktiviert.</string>
+    <string name="push_opened_settings">Das System zeigt die Berechtigungsabfrage nicht mehr an, daher hat Happy stattdessen die Einstellungen geöffnet.</string>
+    <string name="push_not_granted">Die Berechtigung für Push-Benachrichtigungen wurde nicht erteilt.</string>
+    <string name="push_request_failed">Die Berechtigung für Push-Benachrichtigungen konnte nicht angefordert werden.</string>
+    <string name="push_refreshed">Das Push-Token dieses Geräts wurde aktualisiert.</string>
+    <string name="push_not_enabled">Push-Benachrichtigungen sind für dieses Gerät noch nicht aktiviert.</string>
+    <string name="push_refresh_failed">Das Push-Token dieses Geräts konnte nicht aktualisiert werden.</string>
+    <string name="push_delete_failed">Das Push-Token konnte nicht gelöscht werden.</string>
+    <string name="notification_channel_default">Standard</string>
+    <string name="notification_channel_messages">Nachrichten</string>
+</resources>

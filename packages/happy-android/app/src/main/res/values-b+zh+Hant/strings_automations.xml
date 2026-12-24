@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">自動化</string>
+    <string name="automations_loading">正在載入自動化…</string>
+    <string name="automations_empty">還沒有自動化</string>
+    <string name="automations_empty_body">自動化是持續為你處理某件事的代理。請 %1$s 設定一個，它就會出現在這裡。</string>
+    <string name="automations_ask_chief">詢問 %1$s</string>
+    <string name="automations_ask_chief_draft">設定一個自動化：</string>
+    <string name="automations_restricted">僅部分人可見</string>
+    <string name="automations_state_ongoing">進行中</string>
+    <string name="automations_state_blocked">已封鎖</string>
+    <string name="automations_state_paused">已暫停</string>
+    <string name="automations_state_completed">已完成</string>
+    <string name="automations_outcome_success">成功</string>
+    <string name="automations_outcome_failure">失敗</string>
+    <string name="automations_outcome_canceled">已取消</string>
+    <string name="automations_updated">%1$s前更新</string>
+    <string name="automations_updated_now">剛剛更新</string>
+</resources>

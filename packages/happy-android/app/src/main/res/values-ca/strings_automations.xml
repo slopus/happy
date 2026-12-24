@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automations_title">Automatitzacions</string>
+    <string name="automations_loading">Carregant les automatitzacions…</string>
+    <string name="automations_empty">Encara no hi ha automatitzacions</string>
+    <string name="automations_empty_body">Les automatitzacions són agents que continuen treballant en alguna cosa per a tu. Demana a %1$s que en configuri una i apareixerà aquí.</string>
+    <string name="automations_ask_chief">Pregunta a %1$s</string>
+    <string name="automations_ask_chief_draft">"Configura una automatització que "</string>
+    <string name="automations_restricted">Només algunes persones la poden veure</string>
+    <string name="automations_state_ongoing">En curs</string>
+    <string name="automations_state_blocked">Bloquejada</string>
+    <string name="automations_state_paused">En pausa</string>
+    <string name="automations_state_completed">Completada</string>
+    <string name="automations_outcome_success">Correcta</string>
+    <string name="automations_outcome_failure">Fallida</string>
+    <string name="automations_outcome_canceled">Cancel·lada</string>
+    <string name="automations_updated">Actualitzada fa %1$s</string>
+    <string name="automations_updated_now">Actualitzada ara mateix</string>
+</resources>

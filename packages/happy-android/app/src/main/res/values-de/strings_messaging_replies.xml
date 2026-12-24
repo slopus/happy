@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Antworten</string>
+    <string name="messaging_forward">Weiterleiten</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Video</string>
+    <string name="messaging_reply_card">Karte</string>
+    <string name="messaging_reply_earlier">Frühere Nachricht</string>
+    <string name="messaging_reply_deleted">Gelöschte Nachricht</string>
+    <string name="messaging_reply_open">Ursprüngliche Nachricht zeigen</string>
+    <string name="messaging_reply_gone">Die Nachricht, auf die du antwortest, wurde gelöscht.</string>
+    <string name="messaging_reply_refused">Auf diese Nachricht kann nicht geantwortet werden.</string>
+    <string name="messaging_reply_cancel">Antwort abbrechen</string>
+    <string name="messaging_agent_name">Happy (für %1$s)</string>
+    <string name="messaging_forwarded_from">Weitergeleitet von %1$s</string>
+    <string name="messaging_forwarded_from_in">Weitergeleitet von %1$s in #%2$s</string>
+    <string name="messaging_forward_title">Nachricht weiterleiten</string>
+    <string name="messaging_forwarding_from">Weiterleiten von %1$s</string>
+    <string name="messaging_forward_cancel">Weiterleiten abbrechen</string>
+    <string name="messaging_forward_gone">Die Nachricht wurde gelöscht.</string>
+    <string name="messaging_forward_unavailable">Die Nachricht oder der Zielchat ist nicht verfügbar.</string>
+    <string name="messaging_forward_unfinished">Diese Nachricht wird noch geschrieben. Versuche es erneut, wenn sie fertig ist.</string>
+</resources>

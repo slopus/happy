@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_export_share">공유</string>
+    <string name="media_export_save_gallery">갤러리에 저장</string>
+    <string name="media_export_save_downloads">다운로드에 저장</string>
+    <string name="media_export_copy_image">이미지 복사</string>
+    <string name="media_export_saved_gallery">갤러리에 저장됨</string>
+    <string name="media_export_saved_downloads">다운로드에 저장됨</string>
+    <string name="media_export_copied">이미지 복사됨</string>
+    <string name="media_export_failed">저장할 수 없습니다. 다시 시도하세요.</string>
+    <string name="media_export_denied">파일을 저장하려면 저장소 접근을 허용하세요.</string>
+    <string name="media_export_copy_text">텍스트 복사</string>
+    <string name="media_export_copied_text">텍스트 복사됨</string>
+    <string name="media_export_actions">공유 및 저장</string>
+</resources>

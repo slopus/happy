@@ -20,6 +20,7 @@ vi.mock('./utils/permissionHandler', () => ({
         setOnPermissionRequest = vi.fn();
         getResponseLookup = () => new Map();
         handleToolCall = vi.fn();
+        handleModeChange = vi.fn();
     },
 }));
 
@@ -93,5 +94,76 @@ describe('claudeRemoteLauncher provider auth', () => {
         expect(JSON.stringify(session.client.sendSessionEvent.mock.calls)).not.toContain('fixture-secret');
         expect(notification).not.toHaveBeenCalled();
         expect(claudeRemote).toHaveBeenCalledTimes(2);
+    });
+});
+describe('claudeRemoteLauncher model switches', () => {
+    beforeEach(() => { vi.mocked(claudeRemote).mockReset(); });
+
+    it.each([false, true])('preserves images across consecutive switches (isolated: %s)', async isolate => {
+        const { session, stop } = fixture();
+        const sent = ['opus', 'fable', 'sonnet'].map((model, index) => ({
+            message: `on ${model}`, mode: { permissionMode: 'default', model }, hash: model,
+            isolate: index === 2 && isolate,
+            attachments: index === 2 ? [{ name: 'image.png', mimeType: 'image/png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) }] : [],
+        }));
+        (session.queue as any).waitForMessagesAndGetAsString = vi.fn(async () => sent.shift() ?? null);
+        const queries: Array<Array<{ message: unknown; model: string | undefined }>> = [];
+        vi.mocked(claudeRemote).mockImplementation(async opts => {
+            const received: typeof queries[number] = [];
+            for (let next = await opts.nextMessage(); next; next = await opts.nextMessage()) {
+                received.push({ message: next.message, model: next.mode.model });
+            }
+            queries.push(received);
+            if (queries.length === 3) stop();
+        });
+        await claudeRemoteLauncher(session as any);
+        expect(queries).toEqual([
+            [{ message: 'on opus', model: 'opus' }],
+            [{ message: 'on fable', model: 'fable' }],
+            [{ message: [
+                { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+                { type: 'text', text: 'on sonnet' },
+            ], model: 'sonnet' }],
+        ]);
+    });
+
+    it('starts a new query for every model switch, including one right after another', async () => {
+        const { session, stop } = fixture();
+        const sent = ['opus', 'fable', 'sonnet'].map(model => ({
+            message: `on ${model}`, mode: { permissionMode: 'default', model }, hash: model, isolate: false,
+        }));
+        (session.queue as any).waitForMessagesAndGetAsString = vi.fn(async () => sent.shift() ?? null);
+        const queries: string[][] = [];
+        vi.mocked(claudeRemote).mockImplementation(async opts => {
+            const received: string[] = [];
+            for (let next = await opts.nextMessage(); next; next = await opts.nextMessage()) {
+                received.push(next.mode.model!);
+            }
+            queries.push(received);
+            if (queries.length === 3) stop();
+        });
+        await claudeRemoteLauncher(session as any);
+        expect(queries).toEqual([['opus'], ['fable'], ['sonnet']]);
+    });
+});
+describe('claudeRemoteLauncher model metadata', () => {
+    beforeEach(() => { vi.mocked(claudeRemote).mockReset(); });
+
+    it('publishes the model each turn runs as currentModelCode, for the app\'s model chip', async () => {
+        const { session, stop } = fixture();
+        let metadata: Record<string, unknown> = { currentModelCode: 'claude-opus-5' };
+        (session.client as any).updateMetadata = vi.fn((update: (current: Record<string, unknown>) => Record<string, unknown>) => {
+            metadata = update(metadata);
+        });
+        vi.mocked(claudeRemote)
+            .mockImplementationOnce(async opts => {
+                // An init without a model (an older SDK) leaves what was published.
+                opts.onSDKMetadata?.({ tools: ['Bash'] });
+                expect(metadata).toEqual({ currentModelCode: 'claude-opus-5', tools: ['Bash'] });
+                opts.onSDKMetadata?.({ tools: ['Bash'], model: 'claude-sonnet-5-5' });
+                stop();
+            });
+        await claudeRemoteLauncher(session as any);
+        expect(metadata).toMatchObject({ currentModelCode: 'claude-sonnet-5-5', tools: ['Bash'] });
     });
 });

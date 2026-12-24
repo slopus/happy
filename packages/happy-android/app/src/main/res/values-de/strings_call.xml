@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_call.xml in de: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="call_start">Sprachanruf starten</string>
+    <string name="call_voice_call">Sprachanruf</string>
+    <string name="call_muted">Stummgeschaltet</string>
+    <string name="call_mute">Mikrofon stummschalten</string>
+    <string name="call_unmute">Mikrofon einschalten</string>
+    <string name="call_end">Anruf beenden</string>
+    <string name="call_close">Schließen</string>
+    <string name="call_listening">Hört zu</string>
+    <string name="call_user_speaking">Du sprichst</string>
+    <string name="call_agent_speaking">Happy spricht</string>
+    <string name="call_not_set_up">Sprache ist für diese Verbindung noch nicht eingerichtet</string>
+    <string name="call_microphone">Mikrofonzugriff ist deaktiviert</string>
+    <string name="call_subscription">Sprache erfordert ein Abo</string>
+    <string name="call_limit">Kostenlose Sprachzeit verbraucht: 20 Min. pro 30 Tage</string>
+    <string name="call_authentication">Melde dich erneut an, um Sprache zu nutzen</string>
+    <string name="call_connection">Anruf beendet: Verbindung unterbrochen</string>
+    <string name="call_open_settings">Einstellungen öffnen</string>
+    <string name="call_paywall_title">Sprachzeit</string>
+    <string name="call_welcome_title">Sprich mit deinen Agenten</string>
+    <string name="call_welcome_ask">Frag, wie deine Arbeit vorankommt</string>
+    <string name="call_welcome_act">Per Sprache öffnen und senden</string>
+    <string name="call_welcome_free">20 Minuten kostenlos</string>
+    <string name="call_start_session">Sprachsitzung starten</string>
+    <string name="call_used_today">Deine kostenlose Sprachzeit ist verbraucht. Ab %1$s gibt es wieder mehr.</string>
+    <string name="call_used_week">Deine kostenlose Sprachzeit ist verbraucht. Am %1$s um %2$s gibt es wieder mehr.</string>
+    <string name="call_used_date">Deine kostenlose Sprachzeit ist verbraucht. Am %1$s gibt es wieder mehr.</string>
+    <string name="call_used_later">Deine kostenlose Sprachzeit ist verbraucht. Sie kommt zurück, sobald ältere Anrufe mehr als 30 Tage zurückliegen.</string>
+    <string name="call_support_for">Unterstütze Happy für %1$s/Monat</string>
+    <string name="call_subscribe_allowance">2 Stunden Echtzeit-Sprache inklusive</string>
+    <string name="call_subscribe_support">Happy ist Open Source. Dein Sprach-Abo finanziert die Entwicklung.</string>
+    <string name="call_subscribe">Abonnieren</string>
+    <string name="call_preview_note">Testvorschau. Es wird nichts berechnet.</string>
+    <string name="call_preview_title">Nur Vorschau</string>
+    <string name="call_preview_message">Sprach-Abos sind noch nicht erhältlich. Es wurde nichts gekauft oder berechnet, und deine Sprachzeit hat sich nicht geändert.</string>
+    <string name="call_paid_used">Die 2 Stunden Sprache für diesen Monat sind verbraucht. Am %1$s gibt es wieder mehr.</string>
+    <string name="call_paid_used_later">Die 2 Stunden Sprache für diesen Monat sind verbraucht.</string>
+    <string name="call_restore">Käufe wiederherstellen</string>
+    <string name="call_restore_done">Dein Abo wurde wiederhergestellt.</string>
+    <string name="call_restore_none">Für dieses Store-Konto wurde kein Sprach-Abo gefunden.</string>
+    <string name="call_restore_failed">Der Store ist nicht erreichbar. Versuche es später erneut.</string>
+    <string name="call_purchase_unconfirmed">Dein Kauf ist noch nicht bestätigt. Happy prüft es erneut, wenn du zurückkommst.</string>
+</resources>

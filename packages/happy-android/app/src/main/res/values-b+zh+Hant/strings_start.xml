@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_start.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="start_connect">連線</string>
+    <string name="start_more">更多</string>
+    <string name="start_enter_link">手動輸入連結</string>
+    <string name="start_enter_link_title">輸入連結</string>
+    <string name="start_slide_happy_title">任何模型。你的團隊。一個應用程式。</string>
+    <string name="start_slide_happy_body">Happy 將模型、團隊和算力整合進一個開源應用程式。</string>
+    <string name="start_slide_team_title">原生多人協作</string>
+    <string name="start_slide_team_body">讓你的團隊和所有代理進入同一個工作階段。</string>
+    <string name="start_slide_mix_title">一個應用程式。所有代理。</string>
+    <string name="start_slide_mix_body">讓 Claude 規劃、Codex 建構、Grok 審查\u2060——或者讓它們並排執行。</string>
+    <string name="start_slide_open_title">由你執行。由你改變。</string>
+    <string name="start_slide_open_body">在你的硬體、你的雲端或我們的雲端上執行它。</string>
+    <string name="start_install_choose">在初始設定中選擇 Link\u00A0Mobile\u00A0App。</string>
+    <string name="start_install_settings">或前往 Settings\u00A0›\u00A0Mobile\u00A0access。</string>
+    <string name="start_install_download">從 %1$s 下載</string>
+    <string name="start_install_step_download">在電腦上從 %1$s 下載 Happy</string>
+    <string name="start_install_step_setup">依照設定步驟操作，直到看到 QR 碼。</string>
+    <string name="start_cloud">使用 Happy Cloud</string>
+    <string name="start_toggle_self_hosted">自行託管</string>
+    <string name="start_toggle_beta">測試版</string>
+    <string name="start_toggle_beta_waitlist">測試版 · 候補名單</string>
+    <string name="start_computer_action">配對我的電腦</string>
+    <string name="start_close">關閉</string>
+    <string name="start_or">或</string>
+    <string name="phone_sign_in_gone">此代碼已過期或已使用。請在電腦上取得新代碼。</string>
+    <string name="start_no_computer">手邊沒有電腦？</string>
+    <string name="scan_retired_sign_in">此代碼來自舊版 Happy。請在電腦上更新 Happy，然後掃描新的代碼。</string>
+    <string name="phone_sign_in_title">請在電腦上確認</string>
+    <string name="phone_sign_in_body">請確認電腦上顯示的是相同的四個表情符號。</string>
+    <string name="phone_sign_in_denied">電腦上的登入已結束。請在電腦上重新登入，然後掃描新的代碼。</string>
+    <string name="scan_switch_title">切換設定方式？</string>
+    <string name="scan_switch_pair">前往自架設定以連結電腦。</string>
+    <string name="scan_switch_server">繼續以登入自架伺服器。</string>
+    <string name="scan_switch_phone">前往 Happy Cloud，在這支手機上登入。</string>
+    <string name="scan_switch_computer">前往 Happy Cloud，在電腦上登入。</string>
+    <string name="scan_switch_invite">繼續以開啟 Happy Cloud 邀請。</string>
+    <string name="scan_switch_terminal">繼續以將終端機連結至 Happy CLI。</string>
+    <string name="scan_switch_content">離開設定，在對應的伺服器上開啟此連結。</string>
+    <string name="phone_sign_in_rescan">此代碼已使用，但無法儲存伺服器。請在電腦上取得新的 QR 碼，掃描後再次確認。</string>
+</resources>

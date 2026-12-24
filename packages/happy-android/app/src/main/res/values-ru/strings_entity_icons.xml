@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">Изменить значок…</string>
+    <string name="entity_icon_edit">Изменить</string>
+    <string name="entity_icon_remove">Удалить значок</string>
+    <string name="entity_icon_failed">Не удалось изменить значок «%1$s».</string>
+    <string name="entity_icon_failed_unnamed">Не удалось изменить значок.</string>
+    <string name="entity_icon_name">Название</string>
+    <string name="entity_icon_upload">Загрузить изображение</string>
+    <string name="entity_icon_color">Цвет</string>
+    <string name="entity_icon_tab_icons">Значки</string>
+    <string name="entity_icon_tab_minimal">Минимал</string>
+    <string name="entity_icon_tab_emoji">Эмодзи</string>
+    <string name="entity_icon_emoji_search">Поиск эмодзи</string>
+    <string name="entity_icon_emoji_none">Эмодзи не найдены</string>
+    <string name="entity_icon_emoji_smileys">Смайлики и эмоции</string>
+    <string name="entity_icon_emoji_people">Люди и тело</string>
+    <string name="entity_icon_emoji_animals">Животные и природа</string>
+    <string name="entity_icon_emoji_food">Еда и напитки</string>
+    <string name="entity_icon_emoji_travel">Путешествия и места</string>
+    <string name="entity_icon_emoji_activities">Занятия</string>
+    <string name="entity_icon_emoji_objects">Предметы</string>
+    <string name="entity_icon_emoji_symbols">Символы</string>
+    <string name="entity_icon_emoji_flags">Флаги</string>
+    <string name="entity_icon_catalog_failed">Не удалось загрузить значки.</string>
+    <string name="entity_icon_crop_title">Переместите и масштабируйте</string>
+    <string name="entity_icon_crop_use">Выбрать</string>
+</resources>

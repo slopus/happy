@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_team_server.xml in ca: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="team_server_title">Inicia sessió en un servidor</string>
+    <string name="team_server_checking">Comprovant %1$s…</string>
+    <string name="team_server_continue_with">Continua amb %1$s</string>
+    <string name="team_server_browser_host">Iniciaràs sessió a %1$s des del navegador.</string>
+    <string name="team_server_waiting">Acaba d\'iniciar sessió al navegador.</string>
+    <string name="team_server_reopen">Torna a obrir el navegador</string>
+    <string name="team_server_finishing">Iniciant sessió…</string>
+    <string name="team_server_name_title">Com et dius?</string>
+    <string name="team_server_name_detail">Les persones de %1$s veuen aquest nom.</string>
+    <string name="team_server_name_placeholder">El teu nom</string>
+    <string name="team_server_name_failed">No s\'ha pogut desar el nom. Torna-ho a provar.</string>
+    <string name="team_server_failed">No s\'ha pogut iniciar sessió</string>
+    <string name="team_server_try_again">Torna-ho a provar</string>
+    <string name="team_server_no_browser">Cap navegador pot obrir la pàgina d\'inici de sessió.</string>
+    <string name="team_server_error_invalid_address">L\'adreça d\'aquest servidor no és una adreça https:// vàlida.</string>
+    <string name="team_server_error_no_sign_in">Aquest servidor no ofereix cap inici de sessió que pugui fer servir un telèfon, així que no es pot afegir aquí. Pregunta-ho a qui administra el servidor.</string>
+    <string name="team_server_error_edge_blocked">L\'equilibrador de càrrega del servidor no ha deixat passar l\'inici de sessió. Demana a qui administra el servidor que permeti /v0/authentication sense iniciar sessió.</string>
+    <string name="team_server_error_unreachable">Happy no s’ha pogut connectar. Comprova l’adreça i la connexió.</string>
+    <string name="team_server_error_denied">L\'inici de sessió s\'ha cancel·lat o s\'ha rebutjat.</string>
+    <string name="team_server_error_expired">Aquest inici de sessió ha caducat. Torna-ho a provar.</string>
+    <string name="team_server_error_invalid_token">El servei d\'inici de sessió no ha retornat un testimoni vàlid.</string>
+    <string name="team_server_error_rejected">El servidor no ha acceptat aquest inici de sessió.</string>
+    <string name="team_server_error_sign_in_required">La teva sessió en aquest servidor ha caducat. Torna a iniciar sessió.</string>
+    <string name="team_server_sign_in_again">Torna a iniciar sessió</string>
+    <string name="team_server_status_signed_out">sessió tancada</string>
+    <string name="team_server_settings_signed_out">Sessió tancada</string>
+    <string name="browser_tunnels_blocked">La xarxa d\'aquest servidor no permet previsualitzacions.</string>
+    <string name="team_server_profile_required">Afegeix el teu nom per continuar fent servir aquest servidor.</string>
+    <string name="team_server_add_name">Afegeix el teu nom</string>
+    <string name="happy_link_unknown_title">No es pot obrir l\'enllaç</string>
+    <string name="happy_link_unknown_server">Aquest enllaç pertany a un servidor de Happy que no tens connectat.</string>
+    <string name="happy_link_unknown_cloud_server">Aquest enllaç és a %1$s, un servidor de Happy Cloud al qual no t\'has unit o on no has iniciat la sessió en aquest telèfon.</string>
+    <string name="team_server_code_invalid">No es pot fer servir aquest codi de servidor. Torna a escanejar el codi de Happy a l\'ordinador.</string>
+    <string name="team_server_error_wrong_server">Aquest codi no coincideix amb el servidor al qual apunta.</string>
+    <string name="team_server_code_path">Aquest servidor està configurat sota un camí d\'una adreça web, i Happy per a Android encara no s\'hi pot connectar.</string>
+    <string name="team_server_code_scan_only">Un codi de servidor només funciona si l\'escaneges. Escaneja el codi de Happy a l\'ordinador.</string>
+    <string name="team_server_error_cross_origin">La configuració d\'inici de sessió d\'aquest servidor enviaria el teu inici de sessió a un altre lloc, així que no es pot fer servir.</string>
+    <string name="team_server_error_wrong_audience">Aquest inici de sessió és per a un altre servidor.</string>
+    <string name="share_link_copy_task">Copia l\'enllaç a la tasca</string>
+    <string name="share_link_copy_bot">Copia l\'enllaç al bot</string>
+    <string name="share_link_copy_subtask">Copia l\'enllaç a la subtasca</string>
+    <string name="share_link_copy_subagent">Copia l\'enllaç al subagent</string>
+    <string name="share_link_copy_session">Copia l\'enllaç a la conversa</string>
+    <string name="share_link_copy_artifact">Copia l\'enllaç a l\'artefacte</string>
+</resources>

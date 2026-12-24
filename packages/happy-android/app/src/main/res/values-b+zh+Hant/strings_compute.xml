@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compute_title">運算</string>
+    <string name="compute_permission">使用運算需要 compute.use 權限。</string>
+    <string name="compute_action_failed">未能完成</string>
+    <string name="compute_requests_title">加入請求</string>
+    <string name="compute_requests_footer">你的智慧代理請求加入你的私人電腦。獲准的代理可以一直使用這台電腦，直到它離開。</string>
+    <string name="compute_request_agent">一個代理</string>
+    <string name="compute_request_line">想加入 %1$s · %2$s</string>
+    <string name="compute_request_line_unnamed">想加入你的電腦 · %1$s</string>
+    <string name="compute_approve">批准</string>
+    <string name="compute_deny">拒絕</string>
+    <string name="compute_empty_title">還沒有運算資源</string>
+    <string name="compute_empty_manage">新增一台電腦，讓代理有地方執行。</string>
+    <string name="compute_empty_use">還沒有電腦加入這台伺服器。你可以新增一台自己的私人電腦。</string>
+    <string name="compute_computers_title">電腦</string>
+    <string name="compute_computers_footer_manage">代理選擇一台電腦並加入。共用電腦任何成員的代理都能使用；私人電腦只有擁有者的代理能使用。</string>
+    <string name="compute_computers_footer_use">代理選擇一台電腦並加入。你可以新增一台自己的私人電腦。</string>
+    <string name="compute_no_computers">還沒有電腦加入。</string>
+    <string name="compute_add">新增電腦</string>
+    <string name="compute_status_online">線上</string>
+    <string name="compute_status_full">已滿</string>
+    <string name="compute_status_offline">離線</string>
+    <string name="compute_status_draining">正在撤出</string>
+    <string name="compute_status_joining">正在加入</string>
+    <string name="compute_access_title">誰可以使用</string>
+    <string name="compute_access_shared">共用</string>
+    <string name="compute_access_private">私人</string>
+    <string name="compute_access_shared_about">供整個伺服器使用。任何成員的代理都可以在上面工作。</string>
+    <string name="compute_access_private_about">只供你使用。只有你的代理可以加入，每一個都由你批准。</string>
+    <string name="compute_access_member_footer">共用電腦需要管理電腦的權限。你可以新增一台自己的私人電腦。</string>
+    <string name="compute_yours">你的</string>
+    <string name="compute_owner_named">%1$s 的</string>
+    <string name="compute_owner_member">成員的</string>
+    <plurals name="compute_agents_count">
+        <item quantity="other">%1$d / %2$d 個代理</item>
+    </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="other">%1$d 個代理</item>
+    </plurals>
+    <string name="compute_no_agents">這裡沒有正在工作的代理。</string>
+    <string name="compute_remove">移除</string>
+    <string name="compute_remove_confirm">移除「%1$s」？</string>
+    <string name="compute_remove_message">該代理將停止在這台電腦上工作，並空出它的位置。</string>
+    <string name="compute_boundary_title">這裡無法執行受限指令</string>
+    <string name="compute_boundary_footer">這台電腦只執行完整存取權限的指令。</string>
+    <string name="compute_concurrency_title">同時執行的代理</string>
+    <string name="compute_concurrency_footer">這台電腦上可同時工作的代理數量，1 到 %1$d。</string>
+    <string name="compute_concurrency_unlimited">不限</string>
+    <string name="compute_concurrency_unlimited_footer">這台電腦可同時執行任意數量的代理。</string>
+    <string name="compute_concurrency_fewer">減少代理</string>
+    <string name="compute_concurrency_more">增加代理</string>
+    <string name="compute_gone">這台電腦已不在列表中。</string>
+    <string name="compute_add_title">新增電腦</string>
+    <string name="compute_create_failed">沒有安裝命令</string>
+    <string name="compute_no_command">Happy Cloud 沒有傳送安裝命令。</string>
+    <string name="compute_create">建立安裝命令</string>
+    <string name="compute_install_shared">請以管理員身分在伺服器代理將使用的電腦上執行。它會為整個系統安裝 Happy supervisor，並將電腦作為共用電腦加入。</string>
+    <string name="compute_install_private">請在你自己的電腦上、以你自己的帳號執行。它會安裝 Happy supervisor，並將電腦以你的名義加入。</string>
+    <string name="compute_command_note">此命令只能使用一次，並含有密鑰，請勿外流。</string>
+    <string name="compute_expires">到期時間：%1$s</string>
+    <string name="compute_expired">命令已於 %1$s 到期</string>
+    <string name="compute_command_unix">macOS 和 Linux</string>
+    <string name="compute_server">伺服器</string>
+    <string name="compute_join_token">加入權杖</string>
+    <string name="compute_done">完成</string>
+</resources>

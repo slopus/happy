@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_page_started">시작</string>
+    <string name="agent_page_media">미디어</string>
+    <string name="agent_page_links">링크</string>
+    <string name="agent_page_family">관련 에이전트</string>
+    <string name="agent_page_show_more">더 보기</string>
+    <string name="agent_page_completed">완료됨</string>
+    <string name="agent_page_subtask">하위 작업</string>
+    <string name="agent_page_subagent">하위 에이전트</string>
+    <string name="agent_page_awaiting_answer">답변 대기 중</string>
+    <string name="agent_page_started_today">오늘 %1$s</string>
+    <string name="agent_page_started_yesterday">어제 %1$s</string>
+    <string name="agent_page_age_just_now">방금</string>
+    <string name="agent_page_status_closed">닫힘</string>
+    <string name="agent_page_status_done">완료</string>
+    <string name="agent_page_status_thinking">생각 중</string>
+    <string name="agent_page_status_running_tools">도구 실행 중</string>
+    <string name="agent_page_status_working">작업 중</string>
+    <string name="agent_page_terminal_running">실행 중</string>
+    <string name="agent_page_details">세부 정보</string>
+    <string name="agent_page_provider">제공자</string>
+    <string name="agent_page_parent">시작한 주체</string>
+    <string name="agent_page_context">컨텍스트</string>
+    <string name="agent_page_context_value">%1$s / %2$s</string>
+    <string name="agent_page_expanded">펼쳐짐</string>
+    <string name="agent_page_collapsed">접힘</string>
+    <plurals name="agent_page_age_minutes">
+        <item quantity="other">%1$d분</item>
+    </plurals>
+    <plurals name="agent_page_age_hours">
+        <item quantity="other">%1$d시간</item>
+    </plurals>
+    <plurals name="agent_page_age_days">
+        <item quantity="other">%1$d일</item>
+    </plurals>
+    <plurals name="agent_page_age_months">
+        <item quantity="other">%1$d개월</item>
+    </plurals>
+    <plurals name="agent_page_age_years">
+        <item quantity="other">%1$d년</item>
+    </plurals>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">Branch</string>
+    <string name="session_info_loading_delayed">Die Sitzungsdetails brauchen länger als erwartet</string>
+    <string name="session_info_copy_metadata_and_logs">Sitzungsmetadaten &amp; Client-Logs kopieren</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d Agent</item>
+        <item quantity="other">%1$d Agenten</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d Workflow</item>
+        <item quantity="other">%1$d Workflows</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d Prozess</item>
+        <item quantity="other">%1$d Prozesse</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d Aufgabe</item>
+        <item quantity="other">%1$d Aufgaben</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d in der Warteschlange</item>
+        <item quantity="other">+%1$d in der Warteschlange</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

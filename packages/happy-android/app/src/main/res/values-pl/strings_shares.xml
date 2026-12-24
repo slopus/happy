@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shares_share">Udostępnij</string>
+    <string name="shares_share_link">Udostępnij link</string>
+    <string name="shares_title">Udostępnij „%1$s”</string>
+    <string name="shares_search_people">Szukaj osób</string>
+    <string name="shares_message_hint">Dodaj wiadomość (opcjonalnie)</string>
+    <string name="shares_send">Udostępnij</string>
+    <string name="shares_no_people">Na tym serwerze nie ma jeszcze nikogo innego.</string>
+    <string name="shares_done">Udostępniono</string>
+    <string name="shares_error_forbidden">Nie możesz tego udostępnić.</string>
+    <string name="shares_error_not_visible">To nie jest już dla Ciebie dostępne.</string>
+    <string name="shares_error_bad_users">Niektóre z tych osób nie mogą tego otrzymać.</string>
+    <string name="shares_error_too_many">Za dużo osób naraz. Wybierz mniej.</string>
+    <string name="shares_error_failed">Happy nie mógł się połączyć, aby to udostępnić. Spróbuj ponownie.</string>
+    <string name="shares_new">Nowe</string>
+    <string name="shares_shared_by">Udostępnione przez: %1$s</string>
+</resources>

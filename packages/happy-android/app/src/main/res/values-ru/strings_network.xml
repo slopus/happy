@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/strings_network.xml in ru. -->
+<resources>
+    <string name="network_offline">Вы не в сети. Happy переподключится, когда связь вернётся.</string>
+    <string name="network_captive_portal">В этой сети Wi-Fi нужно войти, прежде чем Happy сможет подключиться.</string>
+    <string name="network_no_internet">Эта сеть не подключена к интернету. Попробуйте другую сеть Wi-Fi или мобильный интернет.</string>
+    <string name="network_blocked_cloud">Ваша сеть блокирует Happy Cloud. Попробуйте мобильный интернет или другую сеть Wi-Fi либо отключите VPN.</string>
+    <string name="network_blocked">Ваша сеть блокирует Happy. Попробуйте мобильный интернет или другую сеть Wi-Fi либо отключите VPN.</string>
+    <string name="network_unknown">Happy не удалось подключиться. Проверьте соединение и попробуйте ещё раз.</string>
+    <string name="network_sign_in">Войти в сеть Wi-Fi</string>
+</resources>

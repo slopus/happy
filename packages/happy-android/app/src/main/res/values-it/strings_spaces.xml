@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Spazi</string>
+    <string name="spaces_space">Spazio</string>
+    <string name="spaces_left">Hai lasciato lo spazio</string>
+    <string name="spaces_joined">I miei spazi</string>
+    <string name="spaces_draft_version">Bozza v%1$d</string>
+    <string name="spaces_live_version">Pubblicata v%1$d</string>
+    <string name="spaces_search">Cerca spazi</string>
+    <string name="spaces_no_matches">Nessuno spazio corrispondente.</string>
+    <string name="spaces_joined_empty">Gli spazi a cui ti unisci appariranno qui.</string>
+    <string name="spaces_discover_empty">Non ci sono altri spazi da scoprire.</string>
+    <string name="spaces_unavailable">Spazi non disponibili. Controlla la connessione e i permessi.</string>
+    <string name="spaces_conflict">Questo spazio è cambiato. Controlla la versione più recente e riprova.</string>
+    <string name="spaces_open_live">Apri versione pubblicata</string>
+    <string name="spaces_open_draft">Anteprima bozza</string>
+    <string name="spaces_fork">Crea una copia privata</string>
+    <string name="spaces_sharing">Gestisci accesso</string>
+    <string name="spaces_publish">Pubblica bozza</string>
+    <string name="spaces_confirm_publish">Chiunque abbia accesso a «%1$s» vedrà questa versione.</string>
+    <string name="spaces_confirm_discard">Eliminare la bozza di «%1$s»? L’operazione non può essere annullata.</string>
+    <string name="spaces_everyone">Tutto questo server</string>
+    <string name="spaces_only_owner">Solo chi ne è titolare può accedere.</string>
+    <string name="spaces_memory">Accesso alla memoria</string>
+    <string name="spaces_memory_preview">Memoria in anteprima</string>
+    <string name="spaces_memory_missing">La memoria non è installata su questo server.</string>
+    <string name="spaces_memory_granted">«%1$s» può leggere e modificare la memoria del team per tuo conto. Revocando la scrittura ripristini l’accesso in sola lettura.</string>
+    <string name="spaces_memory_read_only">«%1$s» può solo leggere la memoria del team.</string>
+    <string name="spaces_memory_request">«%1$s» può leggere la memoria del team. Consentire a questa versione e alle successive di apportare modifiche per tuo conto?</string>
+    <string name="spaces_memory_warning">Le modifiche in questa anteprima incidono sulla memoria reale del team.</string>
+    <string name="spaces_memory_revoke">Revoca scrittura</string>
+    <string name="spaces_memory_allow">Consenti scrittura</string>
+    <string name="spaces_remove_shortcut">Rimuovi %1$s dalla barra laterale</string>
+    <string name="spaces_preview_ended">Questa anteprima è terminata. Torna ad Artefatti per vedere le versioni disponibili.</string>
+    <string name="spaces_retrying">Impossibile caricare questo spazio. Nuovo tentativo…</string>
+</resources>

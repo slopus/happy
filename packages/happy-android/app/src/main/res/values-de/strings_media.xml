@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_download">Herunterladen</string>
+    <string name="media_pause_download">Download pausieren</string>
+    <string name="data_storage_title">Daten und Speicher</string>
+    <string name="data_storage_usage">Speichernutzung</string>
+    <string name="data_storage_calculating">Wird berechnet…</string>
+    <string name="data_storage_clear_media">Medien löschen</string>
+    <string name="data_storage_clear_footer">Fotos, Videos und Dateien bleiben dauerhaft auf diesem Smartphone, damit sie sich auch ohne Netz öffnen lassen. Löschen gibt den Platz frei; Gelöschtes wird beim Öffnen erneut heruntergeladen.</string>
+    <string name="data_storage_clear_confirm">%1$s an Medien von diesem Smartphone löschen? Sie werden beim Öffnen erneut heruntergeladen.</string>
+    <string name="data_storage_clear">Löschen</string>
+    <string name="data_storage_auto">Automatischer Mediendownload</string>
+    <string name="data_storage_auto_footer">Medien bis zur Größengrenze werden automatisch geladen, sobald sie in einem Chat erscheinen, und sind so offline verfügbar. Gilt für WLAN und mobile Daten gleichermaßen.</string>
+    <string name="data_storage_photos">Fotos</string>
+    <string name="data_storage_videos">Videos</string>
+    <string name="data_storage_limit">Bis zu</string>
+</resources>

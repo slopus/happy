@@ -1,0 +1,45 @@
+<resources>
+    <string name="todo_empty">Todavía no hay nada aquí. ¿Qué hay que hacer?</string>
+    <string name="todo_loading">Cargando tareas…</string>
+    <string name="todo_missing">Esta lista de tareas no está aquí. Puede pertenecer a un Happy Agent al que este no puede acceder.</string>
+    <string name="todo_completed">Tareas completadas</string>
+    <string name="todo_deleted_todos">Tareas eliminadas</string>
+    <string name="todo_deleted_empty">No hay tareas eliminadas.</string>
+    <string name="todo_deleted_loading">Leyendo tareas eliminadas…</string>
+    <string name="todo_undo">Deshacer</string>
+    <string name="todo_deleted">Se eliminó «%1$s»</string>
+    <string name="todo_failure">No se pudo guardar el cambio, así que se deshizo: %1$s</string>
+    <string name="todo_failure_generic">No se pudo guardar el cambio, así que se deshizo.</string>
+    <string name="todo_text">Texto de la tarea</string>
+    <string name="todo_not_sent">Aún sin enviar</string>
+    <string name="todo_move_up">Mover arriba</string>
+    <string name="todo_move_down">Mover abajo</string>
+    <string name="todo_someone">Alguien</string>
+    <string name="todo_agent">Un agente</string>
+    <string name="todo_mark_done">Marcar «%1$s» como completada</string>
+    <string name="todo_mark_not_done">Marcar «%1$s» como pendiente</string>
+    <string name="todo_delete_heading">Eliminar el encabezado «%1$s»</string>
+    <string name="todo_added_by">Añadida por %1$s</string>
+    <string name="todo_done">Completada</string>
+    <string name="todo_not_done">Pendiente</string>
+    <string name="todo_heading">Encabezado</string>
+    <string name="todo_history_empty">No hay historial que mostrar.</string>
+    <string name="todo_history_unavailable">No se pudo leer el historial. Comprueba que el ordenador esté encendido.</string>
+    <string name="todo_history_loading">Leyendo el historial…</string>
+    <string name="todo_history_edited">Se cambió de «%1$s»</string>
+    <string name="todo_history_done">Marcada como completada</string>
+    <string name="todo_history_not_done">Marcada como pendiente</string>
+    <string name="todo_history_restored">Restaurada</string>
+    <string name="todo_history_moved">Movida</string>
+    <string name="todo_history_changed_and">Se cambió y %1$s</string>
+    <plurals name="todo_show_completed">
+        <item quantity="one">Mostrar completadas: %1$d</item>
+        <item quantity="many">Mostrar completadas: %1$d</item>
+        <item quantity="other">Mostrar completadas: %1$d</item>
+    </plurals>
+    <plurals name="todo_hide_completed">
+        <item quantity="one">Ocultar completadas: %1$d</item>
+        <item quantity="many">Ocultar completadas: %1$d</item>
+        <item quantity="other">Ocultar completadas: %1$d</item>
+    </plurals>
+</resources>

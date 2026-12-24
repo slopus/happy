@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_info_branch">Rama</string>
+    <string name="session_info_loading_delayed">Los detalles de la sesión tardan más de lo esperado en cargarse</string>
+    <string name="session_info_copy_metadata_and_logs">Copiar metadatos de la sesión y registros del cliente</string>
+    <plurals name="session_bar_agents">
+        <item quantity="one">%1$d agente</item>
+        <item quantity="many">%1$d agentes</item>
+        <item quantity="other">%1$d agentes</item>
+    </plurals>
+    <plurals name="session_bar_workflows">
+        <item quantity="one">%1$d flujo de trabajo</item>
+        <item quantity="many">%1$d flujos de trabajo</item>
+        <item quantity="other">%1$d flujos de trabajo</item>
+    </plurals>
+    <plurals name="session_bar_processes">
+        <item quantity="one">%1$d proceso</item>
+        <item quantity="many">%1$d procesos</item>
+        <item quantity="other">%1$d procesos</item>
+    </plurals>
+    <plurals name="session_bar_tasks">
+        <item quantity="one">%1$d tarea</item>
+        <item quantity="many">%1$d tareas</item>
+        <item quantity="other">%1$d tareas</item>
+    </plurals>
+    <plurals name="session_bar_queued">
+        <item quantity="one">+%1$d en cola</item>
+        <item quantity="many">+%1$d en cola</item>
+        <item quantity="other">+%1$d en cola</item>
+    </plurals>
+    <string name="session_bar_activity">%1$s %2$s</string>
+</resources>

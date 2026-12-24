@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="entity_icon_change">アイコンを変更…</string>
+    <string name="entity_icon_edit">編集</string>
+    <string name="entity_icon_remove">アイコンを削除</string>
+    <string name="entity_icon_failed">「%1$s」のアイコンを変更できませんでした。</string>
+    <string name="entity_icon_failed_unnamed">アイコンを変更できませんでした。</string>
+    <string name="entity_icon_name">名前</string>
+    <string name="entity_icon_upload">画像をアップロード</string>
+    <string name="entity_icon_color">色</string>
+    <string name="entity_icon_tab_icons">アイコン</string>
+    <string name="entity_icon_tab_minimal">ミニマル</string>
+    <string name="entity_icon_tab_emoji">絵文字</string>
+    <string name="entity_icon_emoji_search">絵文字を検索</string>
+    <string name="entity_icon_emoji_none">絵文字が見つかりません</string>
+    <string name="entity_icon_emoji_smileys">スマイリーと感情</string>
+    <string name="entity_icon_emoji_people">人と体</string>
+    <string name="entity_icon_emoji_animals">動物と自然</string>
+    <string name="entity_icon_emoji_food">食べ物と飲み物</string>
+    <string name="entity_icon_emoji_travel">旅行と場所</string>
+    <string name="entity_icon_emoji_activities">アクティビティ</string>
+    <string name="entity_icon_emoji_objects">物</string>
+    <string name="entity_icon_emoji_symbols">記号</string>
+    <string name="entity_icon_emoji_flags">旗</string>
+    <string name="entity_icon_catalog_failed">アイコンを読み込めませんでした。</string>
+    <string name="entity_icon_crop_title">移動と拡大縮小</string>
+    <string name="entity_icon_crop_use">使用</string>
+</resources>

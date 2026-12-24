@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_reply">Responder</string>
+    <string name="messaging_forward">Encaminhar</string>
+    <string name="messaging_reply_photo">Foto</string>
+    <string name="messaging_reply_video">Vídeo</string>
+    <string name="messaging_reply_card">Cartão</string>
+    <string name="messaging_reply_earlier">Mensagem anterior</string>
+    <string name="messaging_reply_deleted">Mensagem apagada</string>
+    <string name="messaging_reply_open">Mostrar a mensagem original</string>
+    <string name="messaging_reply_gone">A mensagem que você está respondendo foi apagada.</string>
+    <string name="messaging_reply_refused">Não é possível responder a essa mensagem.</string>
+    <string name="messaging_reply_cancel">Cancelar resposta</string>
+    <string name="messaging_agent_name">Happy (para %1$s)</string>
+    <string name="messaging_forwarded_from">Encaminhada de %1$s</string>
+    <string name="messaging_forwarded_from_in">Encaminhada de %1$s em #%2$s</string>
+    <string name="messaging_forward_title">Encaminhar mensagem</string>
+    <string name="messaging_forwarding_from">Encaminhando de %1$s</string>
+    <string name="messaging_forward_cancel">Cancelar encaminhamento</string>
+    <string name="messaging_forward_gone">A mensagem foi apagada.</string>
+    <string name="messaging_forward_unavailable">A mensagem ou o chat de destino não está disponível.</string>
+    <string name="messaging_forward_unfinished">Essa mensagem ainda está sendo escrita. Tente de novo quando estiver pronta.</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_agent_home.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="agent_home_working">Al lavoro…</string>
+    <string name="agent_home_empty_title">Ancora nessuna conversazione</string>
+    <string name="agent_home_empty_body">Avvia una chat con questo agente e comparirà qui.</string>
+    <string name="agent_home_revoked">Questo telefono è stato rimosso in Happy Agent. Ricollega l\'agente per usarlo.</string>
+    <string name="agent_home_update_required">Questo agente richiede una versione più recente di Happy. Aggiorna l\'app per usarlo.</string>
+    <string name="agent_artifacts_untitled">Senza titolo</string>
+    <string name="agent_surface_add_todo">Aggiungi attività</string>
+    <string name="agent_surface_open_on_computer">Aprilo sul computer per usarlo.</string>
+    <string name="agent_search_clear">Cancella</string>
+    <string name="agent_search_actions">Azioni rapide</string>
+    <string name="agent_search_open_settings">Apri impostazioni</string>
+    <string name="agent_search_todos">Attività</string>
+    <string name="agent_search_kind_todo">Elenco attività</string>
+    <string name="agent_search_kind_document">Documento</string>
+    <string name="agent_search_kind_calendar">Calendario</string>
+    <string name="agent_search_kind_system_monitor">Monitor di sistema</string>
+    <string name="agent_search_kind_chat">Chat</string>
+    <string name="agent_search_kind_web_page">Pagina web</string>
+    <string name="agent_search_kind_image">Immagine</string>
+    <string name="agent_search_kind_image_series">Serie di immagini</string>
+    <string name="agent_search_kind_video">Video</string>
+    <string name="agent_search_kind_artifact">Artefatto</string>
+    <string name="agent_search_kind_shared">Condiviso</string>
+    <string name="agent_search_by_agent">Agente</string>
+    <string name="agent_search_task_not_joined">Attività di cui non fai parte</string>
+    <string name="agent_search_not_joined">non ne fai parte</string>
+    <string name="agent_settings_edit_name">Cambia nome dell\'agente</string>
+    <string name="agent_settings_edit_avatar">Cambia avatar dell\'agente</string>
+    <string name="agent_settings_edit_name_prefix">"Cambia il tuo nome in "</string>
+    <string name="agent_settings_edit_avatar_prefix">"Cambia il tuo avatar in "</string>
+    <string name="agent_settings_connected">Connesso</string>
+    <string name="agent_settings_connecting">Connessione in corso</string>
+    <string name="agent_settings_revoked">Rimosso da Happy Agent</string>
+    <string name="agent_settings_update">Aggiornamento necessario</string>
+    <string name="agent_settings_remove_message">Happy dimentica questo agente su questo telefono. Happy Agent continua a mostrare il telefono finché non lo rimuovi anche lì.</string>
+</resources>

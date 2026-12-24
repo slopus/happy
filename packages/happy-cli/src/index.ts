@@ -29,6 +29,7 @@ import { handleSandboxCommand } from './commands/sandbox'
 import { handleServerCommand } from './commands/server'
 import { spawnHappyCLI } from './utils/spawnHappyCLI'
 import { claudeCliPath } from './claude/claudeLocal'
+import { isPermissionMode } from './claude/utils/permissionMode'
 import { execFileSync } from 'node:child_process'
 import { extractNoSandboxFlag } from './utils/sandboxFlags'
 import { handleResumeCommand } from '@/resume/handleResumeCommand'
@@ -449,11 +450,29 @@ Conversation history is preserved on the server, but in-flight tool calls are in
 
       let startedBy: 'daemon' | 'terminal' | undefined = undefined;
       let verbose = false;
+      let model: string | undefined = undefined;
+      let effort: string | undefined = undefined;
+      let permissionMode: StartOptions['permissionMode'] = undefined;
       for (let i = 1; i < args.length; i++) {
-        if (args[i] === '--started-by') {
+        if (args[i] === '--started-by' && i + 1 < args.length) {
           startedBy = args[++i] as 'daemon' | 'terminal';
+        } else if (args[i] === '--happy-starting-mode' && i + 1 < args.length) {
+          i++;
         } else if (args[i] === '--verbose') {
           verbose = true;
+        } else if (args[i] === '--model' && i + 1 < args.length) {
+          model = args[++i];
+        } else if (args[i] === '--effort' && i + 1 < args.length) {
+          effort = args[++i];
+        } else if (args[i] === '--permission-mode' && i + 1 < args.length) {
+          const value = args[++i];
+          if (isPermissionMode(value)) {
+            permissionMode = value;
+          } else {
+            console.warn(chalk.yellow(`Ignoring unknown --permission-mode '${value}'`));
+          }
+        } else if (args[i] === '--yolo' || args[i] === '--dangerously-skip-permissions') {
+          permissionMode = 'bypassPermissions';
         }
       }
 
@@ -464,6 +483,9 @@ Conversation history is preserved on the server, but in-flight tool calls are in
         credentials,
         startedBy,
         verbose,
+        model,
+        effort,
+        permissionMode,
       });
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
@@ -562,8 +584,11 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       await startDaemon()
       process.exit(0)
     } else if (daemonSubcommand === 'stop') {
-      await stopDaemon()
-      process.exit(0)
+      try { await stopDaemon() } catch (error) {
+        console.error(error instanceof Error ? error.message : 'Could not stop daemon')
+        process.exitCode = 1
+      }
+      return
     } else if (daemonSubcommand === 'status') {
       await runDoctorDaemon()
       process.exit(0)
@@ -636,8 +661,6 @@ ${chalk.bold('To clean up runaway processes:')} Use ${chalk.cyan('happy doctor c
         unknownArgs.push(arg)
       } else if (arg === '-v' || arg === '--version') {
         showVersion = true
-        // Also pass through to claude (will show after our version)
-        unknownArgs.push(arg)
       } else if (arg === '--happy-starting-mode') {
         options.startingMode = z.enum(['local', 'remote']).parse(args[++i])
       } else if (arg === '--yolo') {
@@ -769,7 +792,17 @@ ${chalk.bold.cyan('Claude Code Options (from `claude --help`):')}
     // Show version
     if (showVersion) {
       console.log(`happy version: ${packageJson.version}`)
-      // Don't exit - continue to pass --version to Claude Code
+      // Version probes run without a terminal or credentials. Preserve the
+      // optional Claude version without starting a session, sign-in or daemon.
+      try {
+        const version = execFileSync(process.execPath, [claudeCliPath, '--version'], {
+          encoding: 'utf8', windowsHide: true, timeout: 5_000, stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        process.stdout.write(version)
+      } catch {
+        // Claude may be absent from a fresh Happy installation.
+      }
+      return
     }
 
     // Normal flow - auth and machine setup

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_chat.xml in b+zh+Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="chat_send_failed">消息发送失败。</string>
+    <string name="chat_no_messages">还没有消息</string>
+    <string name="chat_created">创建于 %1$s</string>
+    <string name="chat_permissions_in_terminal">权限仅在终端中显示。重置或发送消息即可在应用中控制。</string>
+    <string name="chat_stop">停止</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_markdown_image">Markdown 图片</string>
+    <string name="chat_remove_image">移除 %1$s</string>
+    <string name="chat_add_photo">添加照片</string>
+    <string name="diff_badge_new">新增</string>
+    <string name="diff_badge_deleted">已删除</string>
+    <string name="diff_badge_renamed">已重命名</string>
+    <string name="files_no_session_path">没有会话路径</string>
+    <string name="files_outside_root">文件位于会话根目录之外。</string>
+    <string name="files_decode_failed">无法解码文件</string>
+    <string name="files_diff_failed">无法获取差异</string>
+    <string name="files_load_failed">无法加载文件</string>
+    <string name="files_contents_match">文件内容与比较基准一致。</string>
+    <string name="files_truncated">显示 %2$s 个已更改文件中的 %1$s 个。在电脑上打开工作区以查看完整列表。</string>
+    <string name="files_counts_approximate">此工作区的更改计数为近似值。</string>
+    <string name="files_conflicted">此工作区有未解决的合并冲突。</string>
+    <string name="files_changes_failed">无法从 Happy Agent 加载更改。</string>
+    <string name="files_file_failed">无法加载此文件。请重新加载更改后重试。</string>
+    <string name="files_update_agent">在电脑上更新 Happy Agent 才能查看此会话的更改。</string>
+    <string name="files_no_comparison">此工作区无法与 origin/main 进行比较。</string>
+    <string name="files_no_details">此比较没有可用的文件详情。</string>
+    <string name="link_status_updating">同步中…</string>
+    <string name="link_status_connecting">连接中…</string>
+    <string name="link_status_waiting_for_network">等待网络…</string>
+    <string name="link_status_restarting">Agent 重启中…</string>
+    <string name="message_select">选择</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_plugin_note">為此伺服器上的所有人選擇模型。存取權限由 %1$s 外掛程式管理。用量從伺服器的 Happy 點數中扣除。</string>
+    <string name="cloud_plugin_add">新增提供者</string>
+    <string name="cloud_plugin_remove">移除提供者</string>
+    <string name="cloud_plugin_remove_title">移除 %1$s？</string>
+    <string name="cloud_plugin_remove_body">其模型將從所有人的模型選擇中移除。%1$s 外掛程式仍保持安裝。</string>
+    <plurals name="cloud_plugin_models">
+        <item quantity="other">%1$d 個模型</item>
+    </plurals>
+</resources>

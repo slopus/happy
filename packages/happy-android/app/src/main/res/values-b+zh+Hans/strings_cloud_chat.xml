@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_cloud_chat.xml in zh-Hans: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="cloud_chat_placeholder">消息</string>
+    <string name="cloud_chat_send">发送</string>
+    <string name="cloud_chat_complete">完成</string>
+    <string name="cloud_chat_typing">正在输入…</string>
+    <string name="cloud_chat_read_failed">无法加载对话。</string>
+    <string name="cloud_chat_complete_failed">无法完成服务器设置。</string>
+    <string name="cloud_chat_limited">此对话已达到上限。</string>
+    <string name="cloud_chat_invalid">该回答未被接受。</string>
+    <string name="cloud_chat_gone">对话已经越过了这个问题。</string>
+    <string name="cloud_chat_too_long">消息太长。</string>
+    <string name="cloud_chat_reconnecting">正在重新连接…</string>
+    <!-- setup steps -->
+    <string name="cloud_chat_step_optional">可选</string>
+    <string name="cloud_chat_step_required">必需</string>
+    <string name="cloud_chat_step_done">已完成</string>
+    <string name="cloud_chat_step_skipped">已跳过</string>
+    <string name="cloud_chat_step_skip">跳过</string>
+    <string name="cloud_chat_step_later">稍后</string>
+    <string name="cloud_chat_step_approved">已在这部手机上批准</string>
+    <string name="cloud_chat_step_continued">下方继续</string>
+    <string name="cloud_chat_step_working">进行中</string>
+    <string name="cloud_chat_step_connecting">正在连接</string>
+    <string name="cloud_chat_step_connect_later">稍后可在设置中连接。</string>
+    <string name="cloud_chat_step_computer_title">你的电脑</string>
+    <string name="cloud_chat_step_computer_busy">正在扫描</string>
+    <string name="cloud_chat_step_computer_waiting">正在等待你的电脑</string>
+    <string name="cloud_chat_step_inference_title">AI 账户</string>
+    <string name="cloud_chat_step_inference_body">在浏览器中登录一次，你的智能体就会使用你的 ChatGPT 套餐运行。</string>
+    <string name="cloud_chat_step_inference_primary">使用 ChatGPT 登录</string>
+    <string name="cloud_chat_step_inference_busy">正在登录</string>
+    <string name="cloud_chat_step_inference_waiting">正在等待 ChatGPT</string>
+    <string name="cloud_chat_step_inference_skipped">稍后可在设置中连接。</string>
+    <string name="cloud_chat_step_github_body">打开 GitHub，选择智能体可以使用的账户和仓库。</string>
+    <string name="cloud_chat_step_github_primary">连接 GitHub</string>
+    <string name="cloud_chat_step_github_waiting">正在等待 GitHub</string>
+    <string name="cloud_chat_step_gitlab_body">打开 GitLab，登录并批准访问你的项目。</string>
+    <string name="cloud_chat_step_gitlab_primary">连接 GitLab</string>
+    <string name="cloud_chat_step_gitlab_waiting">正在等待 GitLab</string>
+    <string name="cloud_chat_step_plugins_title">工具</string>
+    <string name="cloud_chat_step_plugins_body">逐个打开服务进行登录。稍后可在设置中添加更多。</string>
+    <string name="cloud_chat_step_plugins_primary">选择工具</string>
+    <string name="cloud_chat_step_plugins_skipped">稍后可在设置中添加。</string>
+    <string name="cloud_chat_step_teammates_title">团队成员</string>
+    <string name="cloud_chat_step_teammates_body">生成一个可发送的邀请链接。每个人用自己的账户加入。</string>
+    <string name="cloud_chat_step_teammates_primary">分享邀请链接</string>
+    <string name="cloud_chat_step_teammates_busy">正在分享</string>
+    <string name="cloud_chat_step_teammates_waiting">正在生成链接</string>
+    <string name="cloud_chat_step_teammates_skipped">稍后可在设置中邀请成员。</string>
+    <string name="cloud_chat_step_other_body">这一步在 Happy Desktop 或设置中完成。</string>
+    <string name="cloud_chat_step_other_skipped">可在设置中找到。</string>
+    <string name="cloud_chat_theme_use">使用%1$s</string>
+    <string name="cloud_chat_step_offline">无法连接</string>
+    <string name="cloud_chat_step_computer_waiting_named">正在等待 %1$s</string>
+    <string name="cloud_chat_step_computer_linking">正在连接你的电脑</string>
+    <string name="cloud_chat_step_computer_linking_named">正在连接 %1$s</string>
+    <string name="cloud_chat_step_computer_linked">已关联 %1$s</string>
+    <string name="cloud_chat_found_on">%2$s 上的 %1$s</string>
+    <string name="cloud_chat_found_on_yours">你电脑上的 %1$s</string>
+    <string name="cloud_chat_found_key">%1$s API 密钥</string>
+    <string name="cloud_chat_found_looking">正在 %1$s 上查找登录…</string>
+    <string name="cloud_chat_found_looking_yours">正在你的电脑上查找登录…</string>
+    <string name="cloud_chat_found_none">%1$s 上没有找到登录</string>
+    <string name="cloud_chat_found_none_yours">你的电脑上没有找到登录</string>
+    <string name="cloud_chat_found_import">导入</string>
+    <string name="cloud_chat_found_importing">正在导入</string>
+    <string name="cloud_chat_found_imported">已导入</string>
+    <string name="cloud_chat_found_failed">无法导入。</string>
+    <string name="cloud_chat_step_profile_title">你的名字</string>
+    <string name="cloud_chat_step_profile_body">队友和智能体在这里看到的你的名字。</string>
+    <string name="cloud_chat_step_profile_primary">添加你的名字</string>
+    <string name="cloud_chat_step_card_primary">添加银行卡</string>
+    <string name="cloud_chat_step_credit_primary">添加额度</string>
+    <string name="cloud_chat_step_payment_waiting">正在等待 Stripe</string>
+    <string name="cloud_chat_step_mobile_done">Happy 已在这部手机上</string>
+    <string name="cloud_chat_found_sign_in">%1$s 登录</string>
+    <string name="cloud_chat_step_inference_body_claude">连接你的 Claude 账号，智能体就会使用你的 Claude 套餐。</string>
+    <string name="cloud_chat_step_inference_primary_claude">连接 Claude</string>
+    <string name="cloud_chat_step_inference_waiting_claude">正在等待 Claude</string>
+    <string name="cloud_chat_found_import_named">导入 %1$s</string>
+    <string name="cloud_chat_found_where">在 %1$s 上</string>
+    <string name="cloud_chat_found_where_yours">在你的电脑上</string>
+    <string name="cloud_chat_step_notifications_primary">开启移动通知</string>
+    <string name="cloud_chat_step_notifications_skipped">稍后可在“设置”中开启。</string>
+    <string name="cloud_chat_handoff_card_title">在电脑上使用 Happy</string>
+    <string name="cloud_chat_handoff_card_body">让智能体直接在你的电脑上处理文件和应用。</string>
+    <string name="cloud_chat_handoff_continue">在电脑上继续</string>
+    <string name="cloud_chat_handoff_title">在你的电脑上继续</string>
+    <string name="cloud_chat_handoff_waiting_title">正在电脑上继续</string>
+    <string name="cloud_chat_handoff_waiting_body">在电脑上完成设置。完成后此页面会自动继续。</string>
+</resources>

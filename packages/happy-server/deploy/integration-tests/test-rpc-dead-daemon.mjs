@@ -1,9 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import tweetnacl from "tweetnacl";
 import { io } from "socket.io-client";
 import { Buffer } from "buffer";
 import { execSync, spawn } from "child_process";
 
-const SERVER = process.env.SERVER_URL || "http://127.0.0.1:3000";
+const SERVER = process.env.SERVER_URL;
+if (!SERVER) throw new Error('Set SERVER_URL to the test server or use run-all.sh --local');
 const base64 = (buf) => Buffer.from(buf).toString("base64");
 
 async function getToken() {
@@ -24,13 +26,13 @@ async function getToken() {
 }
 
 function getPods() {
-    return execSync("kubectl get pods -l app=handy-server -o jsonpath='{.items[*].metadata.name}'")
+    return execSync("kubectl --context=minikube get pods -l app=handy-server -o jsonpath='{.items[*].metadata.name}'")
         .toString().replace(/'/g, "").trim().split(/\s+/);
 }
 
 function findSocketPod(socketId, pods) {
     for (const pod of pods) {
-        const logs = execSync(`kubectl logs ${pod} --tail=500 2>/dev/null`).toString();
+        const logs = execSync(`kubectl --context=minikube logs ${pod} --tail=500 2>/dev/null`).toString();
         if (logs.includes(socketId)) return pod;
     }
     return null;
@@ -41,7 +43,7 @@ function waitForPodReady(label, timeoutSec = 60) {
     while (Date.now() < deadline) {
         try {
             const out = execSync(
-                `kubectl get pods -l ${label} -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}'`
+                `kubectl --context=minikube get pods -l ${label} -o jsonpath='{.items[*].status.conditions[?(@.type=="Ready")].status}'`
             ).toString().replace(/'/g, "").trim();
             const statuses = out.split(/\s+/);
             if (statuses.length > 0 && statuses.every(s => s === "True")) return true;
@@ -66,13 +68,26 @@ function connectSocket(token, opts = {}, serverUrl = SERVER) {
 }
 
 // Port-forward to a specific pod on a given local port. Returns a cleanup function.
-function portForwardPod(pod, localPort) {
-    const child = spawn("kubectl", ["port-forward", pod, `${localPort}:3005`], {
-        stdio: "pipe",
-        detached: true,
-    });
-    child.unref();
-    return { url: `http://127.0.0.1:${localPort}`, kill: () => { try { process.kill(-child.pid); } catch {} } };
+async function portForwardPod(pod) {
+    const child = spawn('kubectl', ['--context=minikube', 'port-forward', '--address=127.0.0.1', pod, ':3005'], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const kill = () => child.kill();
+    try {
+        const port = await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('port-forward timed out')), 15000);
+            child.on('error', reject);
+            child.on('close', () => { clearTimeout(timeout); reject(new Error('port-forward exited')); });
+            let output = '';
+            child.stdout.on('data', chunk => {
+                output += chunk;
+                const match = output.match(/Forwarding from 127\.0\.0\.1:(\d+) ->/);
+                if (match) { clearTimeout(timeout); resolve(match[1]); }
+            });
+        });
+        return { url: `http://127.0.0.1:${port}`, kill };
+    } catch (error) {
+        kill();
+        throw error;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -151,8 +166,8 @@ async function testCleanDisconnect(token) {
 //         port-forwards. Then kill the daemon's pod. The caller's pod
 //         must detect the dead daemon cross-replica.
 // ---------------------------------------------------------------------------
-async function testPodKill(token) {
-    const pods = getPods();
+async function testPodKill(token, cluster) {
+    const pods = cluster?.names ?? getPods();
     if (pods.length < 2) {
         console.log(`  SKIP: need >= 2 pods for pod-kill test (have ${pods.length})`);
         return true;
@@ -164,11 +179,11 @@ async function testPodKill(token) {
     console.log(`  Caller pod: ${callerPod}`);
 
     // Port-forward each pod on a separate local port
-    const daemonPf = portForwardPod(daemonPod, 4001);
-    const callerPf = portForwardPod(callerPod, 4002);
-    await new Promise(r => setTimeout(r, 2000)); // let port-forwards establish
+    const daemonPf = cluster ? { url: cluster.url(daemonPod) } : await portForwardPod(daemonPod);
+    let callerPf;
 
     try {
+        callerPf = cluster ? { url: cluster.url(callerPod) } : await portForwardPod(callerPod);
         const sessionId = `podkill-${Date.now()}`;
         const METHOD = `${sessionId}:slowecho`;
 
@@ -194,11 +209,8 @@ async function testPodKill(token) {
         // Kill the daemon's pod (hard kill, no graceful shutdown)
         await new Promise(r => setTimeout(r, 2000)); // let RPC get in-flight
         console.log(`  KILLING pod ${daemonPod} (force, grace-period=0)...`);
-        try {
-            execSync(`kubectl delete pod ${daemonPod} --force --grace-period=0 2>&1`);
-        } catch (e) {
-            console.log(`  kubectl delete output: ${e.stdout?.toString() || e.message}`);
-        }
+        if (cluster) await cluster.stop(daemonPod, 'SIGKILL');
+        else execSync(`kubectl --context=minikube delete pod ${daemonPod} --force --grace-period=0`);
         const killTime = Date.now() - t0;
         console.log(`  Pod killed at ${killTime}ms`);
 
@@ -223,7 +235,8 @@ async function testPodKill(token) {
 
         // Wait for replacement pod
         console.log(`  Waiting for replacement pod...`);
-        waitForPodReady("app=handy-server", 90);
+        if (cluster) await cluster.recover();
+        else waitForPodReady("app=handy-server", 90);
         await new Promise(r => setTimeout(r, 3000));
 
         if (!result.ok && elapsed < 20000) {
@@ -236,19 +249,19 @@ async function testPodKill(token) {
         }
         return false;
     } finally {
-        daemonPf.kill();
-        callerPf.kill();
+        daemonPf.kill?.();
+        callerPf?.kill?.();
     }
 }
 
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
-async function main() {
+export async function deadDaemon(cluster) {
     console.log("=== RPC DEAD-DAEMON DETECTION TEST ===\n");
 
     const health = await fetch(`${SERVER}/health`).then(r => r.json());
-    const pods = getPods();
+    const pods = cluster?.names ?? getPods();
     console.log(`Health: ${health.status}`);
     console.log(`Pods: ${pods.join(", ")} (${pods.length} replicas)\n`);
 
@@ -269,7 +282,7 @@ async function main() {
 
     // Test 3: THE REAL TEST — kill the pod
     console.log("Test 3: Pod kill (hard) ...");
-    const t3 = await testPodKill(token);
+    const t3 = await testPodKill(token, cluster);
     console.log(t3 ? "  PASS\n" : "  FAIL\n");
     allPassed = allPassed && t3;
 
@@ -277,10 +290,7 @@ async function main() {
     console.log("           VERDICT");
     console.log("========================================");
     console.log(allPassed ? "ALL PASSED" : "FAILURES DETECTED");
-    process.exit(allPassed ? 0 : 1);
+    return allPassed;
 }
 
-main().catch((err) => {
-    console.error("Test failed:", err.message);
-    process.exit(1);
-});
+if (fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await deadDaemon() ? 0 : 1);

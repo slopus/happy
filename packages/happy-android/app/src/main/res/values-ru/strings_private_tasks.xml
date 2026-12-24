@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="private_task_toggle">Приватно</string>
+    <string name="private_task_title">Создать приватную ветку</string>
+    <string name="private_task_lede">Читать её можете только вы. Она не попадает в память, и её можно настроить на самоудаление.</string>
+    <string name="private_task_self_destruct">Самоудаление</string>
+    <string name="private_task_off">Выкл.</string>
+    <string name="private_task_hour">1 час</string>
+    <string name="private_task_day">1 день</string>
+    <string name="private_task_week">7 дней</string>
+    <string name="private_task_month">30 дней</string>
+    <string name="private_task_deletes_at">Удалится %1$s</string>
+    <string name="private_task_delete">Удалить</string>
+    <string name="private_task_delete_title">Удалить эту ветку?</string>
+    <string name="private_task_delete_message">Она будет удалена навсегда со всем содержимым. Это нельзя отменить.</string>
+    <string name="private_task_delete_failed">Не удалось удалить ветку</string>
+    <string name="private_task_change_failed">Не удалось изменить ветку</string>
+    <string name="private_task_shared">Общая</string>
+</resources>

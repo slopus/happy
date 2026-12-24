@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_space">Space</string>
+    <string name="spaces_left">Verlassen</string>
+    <string name="spaces_joined">Beigetreten</string>
+    <string name="spaces_draft_version">Entwurf v%1$d</string>
+    <string name="spaces_live_version">Live v%1$d</string>
+    <string name="spaces_search">Spaces durchsuchen</string>
+    <string name="spaces_no_matches">Keine passenden Spaces.</string>
+    <string name="spaces_joined_empty">Spaces, denen du beitrittst, erscheinen hier.</string>
+    <string name="spaces_discover_empty">Keine weiteren Spaces zu entdecken.</string>
+    <string name="spaces_unavailable">Spaces sind nicht verfügbar. Prüfe deine Verbindung und deinen Zugriff.</string>
+    <string name="spaces_conflict">Dieser Space hat sich geändert. Sieh dir die neueste Version an und versuche es erneut.</string>
+    <string name="spaces_open_live">Live-Version öffnen</string>
+    <string name="spaces_open_draft">Entwurf ansehen</string>
+    <string name="spaces_fork">Als privaten Entwurf forken</string>
+    <string name="spaces_sharing">Zugriff verwalten</string>
+    <string name="spaces_publish">Entwurf veröffentlichen</string>
+    <string name="spaces_confirm_publish">Alle mit Zugriff auf „%1$s“ sehen diese Version.</string>
+    <string name="spaces_confirm_discard">Den Entwurf von „%1$s“ verwerfen? Das kann nicht rückgängig gemacht werden.</string>
+    <string name="spaces_everyone">Alle auf diesem Server</string>
+    <string name="spaces_only_owner">Nur die Person, der der Space gehört, hat Zugriff.</string>
+    <string name="spaces_memory">Zugriff auf das Gedächtnis</string>
+    <string name="spaces_memory_preview">Vorschau: Zugriff auf das Gedächtnis</string>
+    <string name="spaces_memory_missing">Das Gedächtnis ist auf diesem Server nicht installiert.</string>
+    <string name="spaces_memory_granted">„%1$s“ kann das Team-Gedächtnis in deinem Namen lesen und ändern. Wenn du den Schreibzugriff widerrufst, bleibt nur Lesezugriff.</string>
+    <string name="spaces_memory_read_only">„%1$s“ kann das Team-Gedächtnis nur lesen.</string>
+    <string name="spaces_memory_request">„%1$s“ kann das Team-Gedächtnis lesen. Dieser und künftigen Versionen erlauben, in deinem Namen Änderungen vorzunehmen?</string>
+    <string name="spaces_memory_warning">Änderungen in dieser Vorschau wirken sich auf das echte Gedächtnis deines Teams aus.</string>
+    <string name="spaces_memory_revoke">Schreibzugriff widerrufen</string>
+    <string name="spaces_memory_allow">Schreiben erlauben</string>
+    <string name="spaces_remove_shortcut">Aus der Seitenleiste entfernen, %1$s</string>
+    <string name="spaces_preview_ended">Diese Vorschau ist beendet. Geh zurück zu den Artefakten, um verfügbare Versionen zu sehen.</string>
+    <string name="spaces_retrying">Dieser Space konnte nicht geladen werden. Neuer Versuch…</string>
+</resources>

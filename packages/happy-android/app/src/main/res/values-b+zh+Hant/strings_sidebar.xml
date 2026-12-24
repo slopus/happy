@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Steve's sidebar and conversation features (happy-cluster docs/sidebar-folders-mentions-presence.md):
+  section titles, mentions, seen by, typing, reactions, message links and pins.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="sidebar_new_bot">新增機器人</string>
+    <string name="sidebar_new_bot_ask">幫我建立一個新機器人。設定之前先問問我需要什麼。我想要一個能夠</string>
+    <string name="sidebar_bot_change_failed">無法變更機器人，請再試一次。</string>
+    <string name="messaging_join_channel">加入 #%1$s</string>
+    <string name="settings_hide_subtasks">隱藏子任務</string>
+    <string name="settings_hide_subtasks_footer">子任務不會顯示在側邊欄中。可從啟動它們的對話、搜尋或連結中開啟。適用於你的所有裝置。</string>
+    <string name="search_kind_automaton">自動化</string>
+    <string name="search_kind_channel">頻道</string>
+    <string name="inbox_new">新的</string>
+    <string name="inbox_earlier">更早</string>
+    <string name="inbox_loading">正在載入…</string>
+    <string name="inbox_failed">無法載入收件匣</string>
+    <string name="inbox_empty">提及你的訊息、對你訊息的回應和釘選，以及與你共用的資料夾會顯示在這裡。</string>
+    <string name="inbox_mark_all_read">全部標為已讀</string>
+    <string name="inbox_unread">未讀</string>
+    <string name="inbox_an_agent">某個代理</string>
+    <string name="inbox_mentioned">%1$s 提及了你</string>
+    <string name="inbox_mentioned_in">%1$s 在 %2$s 中提及了你</string>
+    <string name="inbox_reacted">%1$s 用 %2$s 回應了你的訊息</string>
+    <string name="inbox_reacted_in">%1$s 在 %3$s 中用 %2$s 回應了你的訊息</string>
+    <string name="inbox_pinned">%1$s 釘選了你的訊息</string>
+    <string name="inbox_pinned_in">%1$s 在 %2$s 中釘選了你的訊息</string>
+    <string name="inbox_more">顯示更早的</string>
+</resources>

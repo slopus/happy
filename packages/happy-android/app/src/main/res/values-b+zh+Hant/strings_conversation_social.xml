@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversation_message_unavailable">此訊息無法使用</string>
+    <plurals name="conversation_reactions_count">
+        <item quantity="other">%2$s：%1$d 個表情回應</item>
+    </plurals>
+    <plurals name="conversation_reactions_more">
+        <item quantity="other">還有 %d 人</item>
+    </plurals>
+    <string name="conversation_pinned">已置頂</string>
+    <string name="conversation_pinned_of">已置頂 · 第 %1$d 則，共 %2$d 則</string>
+    <string name="conversation_pins_title">置頂訊息</string>
+    <string name="conversation_pins_too_many">這裡最多可置頂 50 則訊息</string>
+    <string name="conversation_typing_one">%1$s 正在輸入…</string>
+    <string name="conversation_typing_two">%1$s 和 %2$s 正在輸入…</string>
+    <plurals name="conversation_typing_many">
+        <item quantity="other">%d 人正在輸入…</item>
+    </plurals>
+    <string name="receipts_read">已讀</string>
+    <string name="receipts_info">資訊</string>
+    <string name="receipts_read_by_agent">代理已讀</string>
+    <string name="receipts_read_by_agent_at">代理已讀 · %1$s</string>
+    <string name="receipts_read_by">%1$s 已讀</string>
+    <string name="receipts_read_by_at">%1$s 已讀 · %2$s</string>
+    <string name="receipts_none">還沒有人讀過</string>
+    <string name="receipts_off">此對話已關閉已讀回條</string>
+    <string name="receipts_failed">無法載入誰讀過這則訊息</string>
+    <string name="receipts_conversation">已讀回條</string>
+    <string name="receipts_conversation_footer">顯示每則訊息有誰讀過。關閉後，此對話中的所有人都將看不到已讀回條。</string>
+    <string name="receipts_send">傳送已讀回條</string>
+    <string name="receipts_send_footer">關閉後，對方將看不到你何時讀過其訊息。</string>
+    <plurals name="receipts_more">
+        <item quantity="other">還有 %d 人</item>
+    </plurals>
+    <string name="server_settings_title">伺服器</string>
+    <string name="server_settings_failed">無法載入伺服器設定。</string>
+    <string name="server_settings_save_failed">無法儲存變更，請再試一次。</string>
+    <string name="server_receipts_footer">顯示訊息何時被代理或其他人讀過。關閉後，每則訊息只顯示一個勾。</string>
+    <string name="server_read_times">保留已讀時間</string>
+    <string name="server_read_times_footer">保留某人讀訊息時間的時長。較早的已讀仍會計算，只是時間不再保留。</string>
+    <string name="server_read_times_none">不保留</string>
+    <string name="server_read_times_year">1 年</string>
+    <string name="server_small_group">顯示已讀時間的對話人數上限</string>
+    <string name="server_small_group_footer">較大的對話會顯示誰讀過訊息，但不顯示何時讀的。</string>
+    <string name="server_default">%1$s（預設）</string>
+    <plurals name="server_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="server_members">
+        <item quantity="other">%s 人</item>
+    </plurals>
+</resources>

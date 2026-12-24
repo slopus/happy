@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_share_sheet.xml in pl: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="share_sheet_share">Udostępnij</string>
+    <string name="share_sheet_copy_link">Kopiuj link</string>
+    <string name="share_sheet_link_copied">Skopiowano link</string>
+    <string name="share_sheet_no_link">To nie ma linku na tym serwerze.</string>
+    <string name="share_preview_unavailable">Nie udało się otworzyć. Spróbuj ponownie.</string>
+    <string name="share_preview_no_access">Brak dostępu</string>
+    <string name="share_preview_working">Pracuje</string>
+    <string name="share_kind_task">Zadanie</string>
+    <string name="share_kind_bot">Bot</string>
+    <string name="share_kind_subtask">Podzadanie</string>
+    <string name="share_kind_subagent">Podagent</string>
+    <string name="share_kind_session">Rozmowa</string>
+    <string name="share_kind_artifact">Artefakt</string>
+    <string name="share_kind_space">Space</string>
+    <string name="share_kind_channel">Kanał</string>
+    <string name="share_kind_dm">Wiadomość prywatna</string>
+    <string name="share_kind_person">Osoba</string>
+    <string name="share_kind_vault">Sejf</string>
+    <string name="share_kind_surface">Udostępniony element</string>
+    <string name="share_kind_file">Plik</string>
+    <string name="share_kind_message">Wiadomość</string>
+    <string name="share_kind_settings">Ustawienia</string>
+    <string name="share_kind_workspace">Obszar roboczy</string>
+    <string name="share_kind_project">Projekt</string>
+    <plurals name="share_preview_members">
+        <item quantity="one">%d członek</item>
+        <item quantity="few">%d członkowie</item>
+        <item quantity="many">%d członków</item>
+        <item quantity="other">%d członka</item>
+    </plurals>
+    <string name="share_sheet_share_file">Udostępnij plik</string>
+    <string name="share_sheet_title">Udostępnij %1$s</string>
+</resources>

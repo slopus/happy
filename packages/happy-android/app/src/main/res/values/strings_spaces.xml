@@ -1,0 +1,35 @@
+<resources>
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_space">Space</string>
+    <string name="spaces_left">Left</string>
+    <string name="spaces_joined">Joined</string>
+    <string name="spaces_draft_version">Draft v%1$d</string>
+    <string name="spaces_live_version">Live v%1$d</string>
+    <string name="spaces_search">Search Spaces</string>
+    <string name="spaces_no_matches">No matching Spaces.</string>
+    <string name="spaces_joined_empty">Spaces you join will appear here.</string>
+    <string name="spaces_discover_empty">No other Spaces to discover.</string>
+    <string name="spaces_unavailable">Spaces are unavailable. Check your connection and access.</string>
+    <string name="spaces_conflict">This Space changed. Review the latest version and try again.</string>
+    <string name="spaces_open_live">Open live version</string>
+    <string name="spaces_open_draft">Preview draft</string>
+    <string name="spaces_fork">Fork as private draft</string>
+    <string name="spaces_sharing">Manage access</string>
+    <string name="spaces_publish">Publish draft</string>
+    <string name="spaces_confirm_publish">Everyone with access to “%1$s” will see this version.</string>
+    <string name="spaces_confirm_discard">Discard the draft of “%1$s”? This cannot be undone.</string>
+    <string name="spaces_everyone">Everyone on this server</string>
+    <string name="spaces_only_owner">Only the owner has access.</string>
+    <string name="spaces_memory">Memory access</string>
+    <string name="spaces_memory_preview">Preview Memory access</string>
+    <string name="spaces_memory_missing">Memory isn’t installed on this server.</string>
+    <string name="spaces_memory_granted">“%1$s” can read and change team Memory on your behalf. Revoking write access restores read-only access.</string>
+    <string name="spaces_memory_read_only">“%1$s” can only read team Memory.</string>
+    <string name="spaces_memory_request">“%1$s” can read team Memory. Allow this and future versions to make changes on your behalf?</string>
+    <string name="spaces_memory_warning">Changes made in this preview affect your team’s real Memory.</string>
+    <string name="spaces_memory_revoke">Revoke write access</string>
+    <string name="spaces_memory_allow">Allow writes</string>
+    <string name="spaces_remove_shortcut">Remove from sidebar, %1$s</string>
+    <string name="spaces_preview_ended">This preview has ended. Go back to Artifacts to see available versions.</string>
+    <string name="spaces_retrying">Couldn’t load this Space. Retrying…</string>
+</resources>

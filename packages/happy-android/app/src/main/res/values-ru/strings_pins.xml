@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Недавние</string>
+    <string name="pins_pin">Закрепить</string>
+    <string name="pins_unpin">Открепить</string>
+    <string name="pins_draft">Черновик</string>
+    <string name="pins_discard_draft">Удалить черновик</string>
+</resources>

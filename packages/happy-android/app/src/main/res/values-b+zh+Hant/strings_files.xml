@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_files.xml in zh-Hant: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <string name="workspace_initializing">此工作區仍在準備中，請稍後再試。</string>
+    <string name="workspace_unreachable">目前無法連線到電腦。</string>
+    <string name="workspace_not_found">此資料夾或檔案已不存在。</string>
+    <string name="workspace_file_too_large">此檔案太大，無法在手機上開啟。</string>
+    <string name="workspace_folder">資料夾</string>
+    <string name="workspace_folder_empty">此資料夾是空的</string>
+    <string name="workspace_rendered">渲染</string>
+    <string name="workspace_source">原始碼</string>
+    <string name="file_save">下載</string>
+    <string name="file_saving">正在下載…</string>
+    <string name="file_saved">已儲存</string>
+    <string name="file_save_failed">下載失敗。點一下以重試。</string>
+    <string name="attach_files_workspace">工作區</string>
+    <string name="attach_files_workspace_detail">指定電腦上已有的檔案</string>
+    <plurals name="markdown_diff_unchanged">
+        <item quantity="other">顯示 %1$d 個未變更的區塊</item>
+    </plurals>
+    <string name="files_git_unreadable">Happy Agent 傳回了 Happy 無法讀取的回應。</string>
+    <string name="files_git_unavailable">此工作階段無法查看 Git 變更。</string>
+    <string name="files_git_too_large">此檔案太大，無法在手機上預覽。</string>
+    <string name="files_git_binary">無法預覽二進位檔案的變更。</string>
+    <string name="files_git_no_side">此檔案沒有可比較的版本。</string>
+    <string name="files_git_image_empty">圖片是空的。</string>
+    <string name="files_git_too_many_lines">此檔案行數太多，無法在此預覽。</string>
+    <string name="files_git_not_utf8">此檔案不是有效的 UTF-8 文字。</string>
+    <string name="files_git_binary_data">此檔案包含二進位資料，無法以文字顯示。</string>
+    <string name="files_git_conflicted">此檔案有未解決的衝突，無法預覽。</string>
+    <string name="files_git_submodule">無法預覽子模組的變更。</string>
+    <string name="files_git_type_changed">此檔案的類型已變更，無法預覽。</string>
+    <string name="diff_too_large">此差異太大，無法在此裝置上顯示。</string>
+</resources>

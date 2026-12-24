@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  values/strings_android.xml in it: Android-only strings, not in happy-app's
+  catalogs. AndroidStringsTranslatedTest fails while one is missing here.
+-->
+<resources>
+    <plurals name="conversation_attached_picture_count">
+        <item quantity="one">%1$d immagine allegata</item>
+        <item quantity="many">%1$d di immagini allegate</item>
+        <item quantity="other">%1$d immagini allegate</item>
+    </plurals>
+    <string name="server_url_empty">L\'URL del server non può essere vuoto</string>
+    <string name="server_url_protocol">L\'URL del server deve usare il protocollo HTTP o HTTPS</string>
+    <string name="server_url_invalid">Formato URL non valido</string>
+    <string name="settings_agents">Agenti</string>
+    <string name="happy_action_unknown_error">Errore sconosciuto</string>
+    <string name="live_avatars_title">Avatar animati</string>
+    <string name="live_avatars_description">Gli avatar senza foto si muovono. Consuma più batteria.</string>
+    <string name="settings_appearance_file_diffs_sidebar">Barra laterale delle modifiche ai file</string>
+    <string name="settings_appearance_file_diffs_sidebar_description">Mostra le modifiche git accanto alla chat su desktop</string>
+    <string name="chat_scroll_to_bottom">Scorri in fondo</string>
+    <string name="scan_unavailable">Lo scanner QR non è disponibile su questo dispositivo. Incolla invece il link.</string>
+    <string name="scan_not_happy_code">Questo codice QR non è di Happy.</string>
+    <string name="scan_download_code_title">Hai già Happy</string>
+    <string name="scan_download_code">Questo codice serve a scaricare l’app. Sul computer fai clic su “Mostra QR di abbinamento” e scansiona il codice mostrato. Se non vedi quel pulsante, segui i passaggi accanto a questo codice.</string>
+    <string name="scan_terminal_code_elsewhere">Questo codice collega un terminale. Scansionalo da Impostazioni › Scansiona codice QR per autenticarti.</string>
+    <string name="scan_account_code_elsewhere">Questo codice collega un nuovo dispositivo. Scansionalo da Impostazioni › Backup e ripristino › Collega nuovo dispositivo.</string>
+    <string name="scan_pairing_unavailable">Questo codice collega Happy Agent. Usa Aggiungi nel menu account della home.</string>
+    <string name="scan_close">Chiudi</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">Chiudi</string>
+    <string name="scan_hint">Inquadra il codice QR con la fotocamera</string>
+    <string name="scan_hold_steady">Tieni ferma la fotocamera</string>
+    <string name="scan_h_failed">Impossibile verificare la H. Prova un nuovo codice o inquadra il codice QR.</string>
+    <string name="scan_open_settings">Apri impostazioni</string>
+    <string name="scan_torch_on">Accendi la torcia</string>
+    <string name="scan_torch_off">Spegni la torcia</string>
+    <string name="state_animation_replay">Riproduci di nuovo</string>
+    <string name="scan_no_camera">Questo dispositivo non ha una fotocamera. Incolla il link.</string>
+    <string name="scan_camera_failed">Impossibile avviare la fotocamera. Riprova o incolla il link.</string>
+    <string name="scan_explanation">Associa questo telefono mentre configuri Local Happy sul computer, oppure più tardi in Settings › Mobile access.</string>
+    <string name="review_enjoying_happy">Ti sta piacendo Happy?</string>
+    <string name="review_yeah">Sì!</string>
+</resources>
