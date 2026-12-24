@@ -683,6 +683,12 @@ final class CloudLayoutTests: XCTestCase {
     /// With no action over it, the step is whole.
     func testAWholeScrollingStepWithoutAnActionDoesNotFade() {
         XCTAssertEqual(CloudStageLayout.footFade(height: 800, from: 800).map(\.alpha), [1, 1])
+        // Over a text action: gone by the action, for good.
+        let quiet = CloudStageLayout.quietFade(height: 800, clear: 700)
+        XCTAssertEqual(quiet.map(\.alpha), [1, 1, 0, 0])
+        XCTAssertLessThan(quiet[2].location, 700.0 / 800)
+        XCTAssertGreaterThan(quiet[1].location, 600.0 / 800)
+        XCTAssertEqual(CloudStageLayout.quietFade(height: 800, clear: 800).map(\.alpha), [1, 1])
         XCTAssertEqual(CloudStageLayout.footFade(height: 0, from: 0).map(\.alpha), [1, 1])
     }
 

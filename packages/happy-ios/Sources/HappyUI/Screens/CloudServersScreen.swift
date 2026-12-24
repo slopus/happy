@@ -1444,9 +1444,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         if whole {
-            let from = actionsTop + primary.bounds.height / 2
+            // A text action has no ground of its own: what scrolls is gone
+            // before it, behind the pill over it.
+            let quiet = placedSecondary.flatMap { $0.isHidden || $0.display == .filled ? nil : $0.frame.minY }
+            let from = quiet ?? actionsTop + primary.bounds.height / 2
             if scroll.layer.mask == nil || footFade != from || fade.bounds.size != scroll.bounds.size {
-                let stops = CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
+                let stops = quiet.map { CloudStageLayout.quietFade(height: scroll.bounds.height, clear: $0) }
+                    ?? CloudStageLayout.footFade(height: scroll.bounds.height, from: from)
                 fade.colors = stops.map { UIColor.black.withAlphaComponent($0.alpha).cgColor }
                 fade.locations = stops.map { NSNumber(value: $0.location) }
                 footFade = from

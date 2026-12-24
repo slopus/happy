@@ -10,10 +10,12 @@ import UIKit
 /// your computer has, with Scan QR code as desktop's rainbow pill. Once the
 /// phone approved the computer it says setup goes on there, and it stays
 /// until the chat says onboarding is finished; then the chat completes, as
-/// its Complete does. Continue on mobile, in the bar, goes back to the chat
-/// and answers the card as skipped. The mirror of Happy Desktop's Continue on
-/// the phone. The agent's own words stand over the app's where it wrote them,
-/// before the approval and after it, the bodies in Markdown.
+/// its Complete does. Continue here, under Scan QR code before the
+/// approval and after it (the chat presents this with no bar around it),
+/// goes back to the chat and answers the card as skipped. The mirror of
+/// Happy Desktop's Continue on the phone. The agent's own words stand over
+/// the app's where it wrote them, before the approval and after it, the
+/// bodies in Markdown.
 final class ComputerHandoffViewController: CloudStageViewController {
     /// Scan QR code: the step's own scan and approval, over this screen.
     var onScan: ((ComputerHandoffViewController) -> Void)?
@@ -36,10 +38,11 @@ final class ComputerHandoffViewController: CloudStageViewController {
                    secondary: copy?.skipLabel ?? Text.handoffMobile)
         showBody(copy?.screenBody ?? "", markdown: copy?.screenBodyMarkdown) { Self.linkOpened() }
         raisesHeader = true
-        secondaryInBar = true
         pinsActions = true
         scrollsHeader = true
         primary.rainbow = true
+        // Beside the pill it stands under, never larger than it.
+        secondary?.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
         for (index, step) in steps.enumerated() {
             step.decoration = { text in Text.stepControls.forEach { Self.bold($0, in: text) } }
             step.accessibilityLabel = "\(index + 1). \(step.string)"

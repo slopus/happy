@@ -135,6 +135,15 @@ public struct CloudStageLayout: Equatable, Sendable {
         return (top > 0 ? [.init(location: 0, alpha: 1)] : []) + foot
     }
 
+    /// What is left of a step that scrolls whole under a pill with a text
+    /// action below it, which starts at `clear`: whole down to the pill,
+    /// then gone by the text, which has no ground to read on.
+    public static func quietFade(height: CGFloat, clear: CGFloat) -> [HeaderScrim.Stop] {
+        guard height > 0, clear < height else { return [.init(location: 0, alpha: 1), .init(location: 1, alpha: 1)] }
+        let end = max(0, clear - Metrics.textActionGap), start = max(0, end - Metrics.pinnedFade)
+        return [.init(location: 0, alpha: 1), .init(location: Double(start / height), alpha: 1), .init(location: Double(end / height), alpha: 0), .init(location: 1, alpha: 0)]
+    }
+
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
         /// The Letter variant (the waitlist): the art and title where the
