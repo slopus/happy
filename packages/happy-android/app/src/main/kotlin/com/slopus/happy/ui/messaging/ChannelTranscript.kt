@@ -437,7 +437,11 @@ internal fun ChannelTranscript(
         onRetryFailure = {},
         // A tile shows the server's preview; the viewer reads the picture itself through the store. A sticker is the file itself: a preview doesn't move.
         loadMedia = { ref -> if (stickers && ref.item.sticker != null) store.file(ref) else media?.thumbnail(projected.files.getValue(ref)) ?: throw IllegalStateException("No preview") },
-        loadVideo = { ref -> media?.poster(projected.files.getValue(ref)) },
+        // The server's poster; a recording it holds none of, as one forwarded from an agent's chat, draws its own first frame.
+        loadVideo = { ref ->
+            val file = projected.files.getValue(ref)
+            if (file.poster == null) store.poster(ref) ?: media?.poster(file) else media?.poster(file)
+        },
         onOpenPicture = { key -> pictures.show(ConversationViewing.entries(shown, pictureLabel, videoLabel, stickers = stickers), key) },
         onOpenMedia = media?.let { { ref -> opener.open(ref.key, ref.item, inApp = true) { store.file(ref) } } },
         mediaOpening = { ref -> opener.state(ref.key) },
