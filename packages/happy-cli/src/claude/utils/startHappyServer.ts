@@ -632,7 +632,20 @@ export async function startHappyServer(
                         ...(input.delegationBatchId !== undefined ? { delegationBatchId: input.delegationBatchId } : {}),
                         ...(input.error !== undefined ? { error: input.error } : {}),
                     }
-                    : input.action === 'gate'
+                    : input.action === 'insert'
+                        ? {
+                            action: 'insert' as const,
+                            sessionId,
+                            title: input.title!,
+                            contextMode: input.contextMode ?? 'isolated-blind' as const,
+                            ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+                            ...(input.afterNodeId ? { afterNodeId: input.afterNodeId } : {}),
+                            ...(input.engine ? { engine: input.engine } : {}),
+                            ...(input.summary !== undefined ? { summary: input.summary } : {}),
+                            ...(input.delegatedTaskId !== undefined ? { delegatedTaskId: input.delegatedTaskId } : {}),
+                            ...(input.delegationBatchId !== undefined ? { delegationBatchId: input.delegationBatchId } : {}),
+                        }
+                        : input.action === 'gate'
                         ? {
                             action: 'gate' as const,
                             sessionId,

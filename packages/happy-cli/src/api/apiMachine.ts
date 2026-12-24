@@ -177,6 +177,7 @@ type MachineRpcHandlers = {
     };
     workflow?: {
         resolveGate: (input: unknown) => Promise<import('@slopus/happy-wire').WorkflowResolveGateRpcResponse>;
+        insertNode?: (input: unknown) => Promise<import('@slopus/happy-wire').WorkflowInsertNodeRpcResponse>;
     };
     delegationConnected?: () => void;
     queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
@@ -458,11 +459,16 @@ export class ApiMachineClient {
             this.rpcHandlerManager.registerHandler('prWatchRefresh', (input: unknown) => prWatch.refresh(input));
             this.rpcHandlerManager.registerHandler('prWatchMerge', (input: unknown) => prWatch.merge(input));
         }
-        if (this.rpcHandlerManager.hasHandler('workflowResolveGate')) {
-            this.rpcHandlerManager.unregisterHandler('workflowResolveGate');
+        for (const method of ['workflowResolveGate', 'workflowInsertNode']) {
+            if (this.rpcHandlerManager.hasHandler(method)) {
+                this.rpcHandlerManager.unregisterHandler(method);
+            }
         }
         if (workflow) {
             this.rpcHandlerManager.registerHandler('workflowResolveGate', (input: unknown) => workflow.resolveGate(input));
+            if (workflow.insertNode) {
+                this.rpcHandlerManager.registerHandler('workflowInsertNode', (input: unknown) => workflow.insertNode!(input));
+            }
         }
         if (this.socket?.connected) {
             this.advertiseDelegation();

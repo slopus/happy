@@ -11,22 +11,28 @@ import {
     effectiveDelegatedTaskMaxVersions,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
+    formatWorkflowInsertNodeWakePrompt,
     GOAL_NODE_IDS,
     goalTaskNodeId,
     HANDOFF_NODE_IDS,
     mapGoalTaskStatusToWorkflowNodeStatus,
     resolveHandoffEngineLabels,
+    resolveWorkflowGatePhase,
+    resolveWorkflowPhaseRound,
     truncateWorkflowText,
     WORKFLOW_COUNCIL_LANE_OUTPUT_MAX_CHARS,
     WORKFLOW_DEFAULT_MAX_ROUNDS,
     WORKFLOW_GATE_NOTE_MAX_CHARS,
     WORKFLOW_GOAL_MAX_TASKS,
+    WORKFLOW_MAX_NODES,
     WORKFLOW_MAX_ROUNDS_HARD_CAP,
     WORKFLOW_MCP_BRIEF_MAX_CHARS,
+    WORKFLOW_NODE_HISTORY_MAX_ITEMS,
     WORKFLOW_NODE_OUTPUT_MAX_CHARS,
     WORKFLOW_NODE_SUMMARY_MAX_CHARS,
     WORKFLOW_NODE_TITLE_MAX_CHARS,
     WORKFLOW_RUN_VERSION,
+    WorkflowInsertNodeRpcRequestSchema,
     WorkflowMcpRequestSchema,
     WorkflowResolveGateRpcRequestSchema,
     WorkflowRunV1Schema,
@@ -35,9 +41,12 @@ import {
     type WorkflowCouncilBatchV1,
     type WorkflowDispatchChannel,
     type WorkflowDispatchVerdictV1,
+    type WorkflowInsertNodeRpcRequest,
+    type WorkflowInsertNodeRpcResponse,
     type WorkflowMcpRequest,
     type WorkflowMcpResponse,
     type WorkflowNodeDispatchV1,
+    type WorkflowNodeRoundRecordV1,
     type WorkflowNodeV1,
     type WorkflowResolveGateRpcRequest,
     type WorkflowResolveGateRpcResponse,
@@ -190,6 +199,7 @@ export interface WorkflowCoordinator {
     getBoundBatchIds(sessionId: string): string[];
     handleMcp(raw: unknown): Promise<WorkflowMcpResponse>;
     resolveGate(raw: unknown): Promise<WorkflowResolveGateRpcResponse>;
+    insertNode(raw: unknown): Promise<WorkflowInsertNodeRpcResponse>;
     onDelegatedTaskEvent(info: DelegationTaskEventInfo): Promise<void>;
     onDelegationBatchUpdated(batch: DelegationBatch): Promise<void>;
     republishSession(sessionId: string): Promise<void>;
@@ -435,6 +445,37 @@ function projectDelegatedTaskDispatch(
     };
 }
 
+function archiveNodeRoundIfTerminal(node: WorkflowNodeV1, ts: number): void {
+    if (node.status !== 'done' && node.status !== 'failed') return;
+    if (!node.summary && !node.output && !node.error && !node.dispatch) return;
+    const existingHistory = node.history ?? [];
+    const lastArchivedRound = existingHistory.length > 0
+        ? existingHistory[existingHistory.length - 1].round
+        : 0;
+    const recordedRound = Math.max(node.dispatch?.round ?? 1, lastArchivedRound + 1);
+    const record: WorkflowNodeRoundRecordV1 = {
+        round: recordedRound,
+        status: node.status,
+        ...(node.summary ? { summary: node.summary } : {}),
+        ...(node.output ? { output: node.output } : {}),
+        ...(node.error ? { error: node.error } : {}),
+        ...(node.dispatch ? { dispatch: structuredClone(node.dispatch) } : {}),
+        recordedAt: node.finishedAt ?? ts,
+    };
+    node.history = [...existingHistory, record].slice(-WORKFLOW_NODE_HISTORY_MAX_ITEMS);
+}
+
+function formatEngineDisplayLabel(engine?: string): string | undefined {
+    const trimmed = engine?.trim();
+    if (!trimmed) return undefined;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'codex' || lower === 'openai' || lower === 'gpt') return 'Codex';
+    if (lower === 'antigravity' || lower === 'gemini') return 'Gemini';
+    if (lower === 'claude') return 'Claude';
+    if (lower === 'opencode') return 'OpenCode';
+    return trimmed.slice(0, 64);
+}
+
 function applyDelegatedTaskToNode(
     node: WorkflowNodeV1,
     info: DelegationTaskEventInfo,
@@ -443,6 +484,7 @@ function applyDelegatedTaskToNode(
         preserveSummary?: boolean;
         preserveOutput?: boolean;
         preserveLegacyDone?: boolean;
+        skipArchive?: boolean;
     },
 ): boolean {
     if (node.status === 'skipped') return false;
@@ -467,7 +509,12 @@ function applyDelegatedTaskToNode(
         output: node.output,
         error: node.error,
         dispatch: node.dispatch,
+        history: node.history,
     });
+
+    if (!options?.skipArchive && isNewRevision && (node.status === 'done' || node.status === 'failed')) {
+        archiveNodeRoundIfTerminal(node, ts);
+    }
 
     const dispatch = projectDelegatedTaskDispatch(info.task, {
         status: info.status,
@@ -490,6 +537,15 @@ function applyDelegatedTaskToNode(
             node.startedAt = node.startedAt ?? ts;
             delete node.finishedAt;
             delete node.error;
+            if (isNewRevision) {
+                if (!options?.preserveOutput) delete node.output;
+                if (!options?.preserveSummary) {
+                    node.summary = truncateWorkflowText(
+                        `第 ${dispatch.round} 轮派发执行中…`,
+                        WORKFLOW_NODE_SUMMARY_MAX_CHARS,
+                    );
+                }
+            }
         }
     } else if (info.status === 'completed') {
         const extracted = summarizeTaskOutput(info);
@@ -528,6 +584,7 @@ function applyDelegatedTaskToNode(
         node.status = 'failed';
         node.startedAt = node.startedAt ?? ts;
         node.finishedAt = ts;
+        if (isNewRevision && !options?.preserveOutput) delete node.output;
         if (!options?.preserveSummary && extracted.summary) node.summary = extracted.summary;
         if (extracted.error) node.error = extracted.error;
     }
@@ -538,6 +595,7 @@ function applyDelegatedTaskToNode(
         output: node.output,
         error: node.error,
         dispatch: node.dispatch,
+        history: node.history,
     });
     return beforeFingerprint !== afterFingerprint;
 }
@@ -739,7 +797,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             },
             ts,
             isUnprojectedLegacyDone
-                ? { preserveLegacyDone: true, preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output) }
+                ? { preserveLegacyDone: true, preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output), skipArchive: true }
                 : isSameCompletedVersion
                     ? { preserveSummary: Boolean(node.summary), preserveOutput: Boolean(node.output) }
                     : undefined,
@@ -858,6 +916,129 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
 
     const isGateApproved = (candidate: WorkflowNodeV1): boolean =>
         candidate.status === 'done' && candidate.gate?.resolution?.decision === 'approve';
+
+    const planInsertedNode = (
+        run: WorkflowRunV1,
+        input: {
+            requestedNodeId?: string;
+            afterNodeId?: string;
+            title: string;
+            engine?: string;
+            contextMode: 'hot-handoff' | 'isolated-blind';
+            summary?: string;
+            insertedBy: 'agent' | 'human-app';
+            status: 'pending' | 'running';
+            ts: number;
+        },
+    ): { error: string } | { insertIndex: number; node: WorkflowNodeV1 } => {
+        if (run.nodes.length >= WORKFLOW_MAX_NODES) {
+            return { error: `已达到单流程最大节点数上限（${WORKFLOW_MAX_NODES}），无法继续追加节点。` };
+        }
+        if (run.mode === 'goal') {
+            const breakdownGate = run.nodes.find(n => n.id === GOAL_NODE_IDS.GATE_BREAKDOWN);
+            if (breakdownGate && !isGateApproved(breakdownGate)) {
+                return {
+                    error: `Cannot insert extra steps in goal mode before breakdown gate (${breakdownGate.id}) is approved.`,
+                };
+            }
+        }
+        let insertIndex: number;
+        if (input.afterNodeId) {
+            const anchorIdx = run.nodes.findIndex(n => n.id === input.afterNodeId);
+            if (anchorIdx < 0) {
+                return { error: `Unknown afterNodeId: ${input.afterNodeId}` };
+            }
+            const anchorNode = run.nodes[anchorIdx];
+            if (
+                anchorNode.id === HANDOFF_NODE_IDS.GATE_FINAL
+                || anchorNode.id === GOAL_NODE_IDS.GATE_FINAL
+                || anchorNode.gate?.kind === 'final'
+            ) {
+                return { error: 'Cannot insert a step after the final confirmation gate.' };
+            }
+            insertIndex = anchorIdx + 1;
+        } else {
+            const finalGateIdx = run.nodes.findIndex(
+                n => n.id === HANDOFF_NODE_IDS.GATE_FINAL || n.id === GOAL_NODE_IDS.GATE_FINAL || n.gate?.kind === 'final',
+            );
+            insertIndex = finalGateIdx >= 0 ? finalGateIdx : run.nodes.length;
+        }
+
+        const approvedLaterGate = run.nodes
+            .slice(insertIndex)
+            .find(item => item.contextMode === 'human-gate' && isGateApproved(item));
+        if (approvedLaterGate) {
+            return { error: `Cannot insert a step before already-approved human gate (${approvedLaterGate.id}).` };
+        }
+
+        const earlierUnapprovedGate = run.nodes
+            .slice(0, insertIndex)
+            .find(item => item.contextMode === 'human-gate' && !isGateApproved(item));
+        if (earlierUnapprovedGate) {
+            return {
+                error: `Cannot insert a step before earlier human gate (${earlierUnapprovedGate.id}) is approved.`,
+            };
+        }
+
+        const existingIds = new Set(run.nodes.map(n => n.id));
+        let nodeId: string;
+        if (input.requestedNodeId) {
+            if (existingIds.has(input.requestedNodeId)) {
+                return { error: `Workflow nodeId "${input.requestedNodeId}" already exists.` };
+            }
+            nodeId = input.requestedNodeId;
+        } else {
+            let seq = 1;
+            while (existingIds.has(`extra_review_${seq}`)) {
+                seq += 1;
+            }
+            nodeId = `extra_review_${seq}`;
+        }
+
+        const rawTitle = input.title.trim();
+        const codeReviewIdx = run.nodes.findIndex(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW);
+        const finalGateIdx = run.nodes.findIndex(
+            n => n.id === HANDOFF_NODE_IDS.GATE_FINAL || n.id === GOAL_NODE_IDS.GATE_FINAL,
+        );
+        let displayTitle = rawTitle;
+        if (
+            codeReviewIdx >= 0
+            && insertIndex > codeReviewIdx
+            && (finalGateIdx < 0 || insertIndex <= finalGateIdx)
+            && !/^\d+[a-z]?\./i.test(rawTitle)
+        ) {
+            const priorExtras = run.nodes
+                .slice(codeReviewIdx + 1, finalGateIdx >= 0 ? finalGateIdx : run.nodes.length)
+                .filter(n => n.contextMode !== 'human-gate').length;
+            const suffix = priorExtras < 25 ? String.fromCharCode(98 + priorExtras) : `+${priorExtras + 1}`;
+            displayTitle = `6${suffix}. ${rawTitle}`;
+        }
+        const safeTitle = truncateWorkflowText(displayTitle, WORKFLOW_NODE_TITLE_MAX_CHARS) ?? rawTitle.slice(0, WORKFLOW_NODE_TITLE_MAX_CHARS);
+
+        const baseEngine = formatEngineDisplayLabel(input.engine);
+        const rawEngineLabel = baseEngine
+            ? (input.contextMode === 'isolated-blind' && !baseEngine.includes('只读')
+                ? `${baseEngine.slice(0, 61).trimEnd()} 只读`
+                : baseEngine)
+            : undefined;
+        const engineLabel = rawEngineLabel ? truncateWorkflowText(rawEngineLabel, 64) : undefined;
+        const fallbackSummary = input.contextMode === 'isolated-blind'
+            ? `等待 ${baseEngine ?? '新评审'} 以空白视角独立复核`
+            : `等待 ${baseEngine ?? '搭档引擎'} 在同上下文接力复核`;
+
+        const node: WorkflowNodeV1 = {
+            id: nodeId,
+            title: safeTitle,
+            ...(engineLabel ? { engine: engineLabel } : {}),
+            contextMode: input.contextMode,
+            status: input.status,
+            summary: truncateWorkflowText(input.summary || fallbackSummary, WORKFLOW_NODE_SUMMARY_MAX_CHARS),
+            insertedAt: input.ts,
+            insertedBy: input.insertedBy,
+            ...(input.status === 'running' ? { startedAt: input.ts } : {}),
+        };
+        return { insertIndex, node };
+    };
 
     const formatGoalTaskNodeMeta = (
         task: GoalWorkflowFeatureSnapshot['tasks'][number],
@@ -1029,9 +1210,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 }
             }
 
-            // Append newly added active tasks on disk before gate_final (respecting WORKFLOW_GOAL_MAX_TASKS).
+            // Append newly added active tasks on disk before gate_final (respecting both WORKFLOW_GOAL_MAX_TASKS and WORKFLOW_MAX_NODES).
             const currentGoalNodes = run.nodes.filter(n => Boolean(n.goalTaskId)).length;
-            let remainingBudget = Math.max(0, WORKFLOW_GOAL_MAX_TASKS - currentGoalNodes);
+            let remainingBudget = Math.max(
+                0,
+                Math.min(WORKFLOW_GOAL_MAX_TASKS - currentGoalNodes, WORKFLOW_MAX_NODES - run.nodes.length),
+            );
             const insertAt = finalGateIdx >= 0 ? finalGateIdx : run.nodes.length;
             const appended: WorkflowNodeV1[] = [];
             for (const diskTask of cappedTasks) {
@@ -1062,6 +1246,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 if (finalGate) {
                     finalGate.title = `${run.nodes.length}. 最终验收确认`;
                 }
+            }
+            const renderedGoalCount = run.nodes.filter(n => Boolean(n.goalTaskId) && byTaskId.has(n.goalTaskId!)).length;
+            if (snapshot.tasks.length > renderedGoalCount) {
+                run.goal.truncatedTaskCount = snapshot.tasks.length - renderedGoalCount;
+            } else {
+                delete run.goal.truncatedTaskCount;
             }
         }
 
@@ -1373,6 +1563,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             status: 'running',
                             round: 1,
                             maxRounds,
+                            planRound: 1,
+                            deliveryRound: 1,
                             primaryAgent: labels.primaryLabel,
                             peerAgent: labels.peerLabel,
                             goal: {
@@ -1500,6 +1692,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                                         error: initialTaskView.task.error,
                                     },
                                     ts,
+                                    { skipArchive: true },
                                 );
                             } else {
                                 target.status = 'running';
@@ -1531,6 +1724,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         status: 'running',
                         round: 1,
                         maxRounds,
+                        planRound: 1,
+                        deliveryRound: 1,
                         primaryAgent: labels.primaryLabel,
                         peerAgent: labels.peerLabel,
                         activeNodeId: nodes.find(n => n.status === 'running')?.id ?? nodes[0]?.id,
@@ -1791,6 +1986,38 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         }
                     }
 
+                    const prevDelegatedTaskId = node.delegatedTaskId;
+                    const prevDispatchRound = node.dispatch?.round ?? 0;
+                    const prevDispatchStatus = node.dispatch?.status;
+                    const isStaleSameTaskRebind = Boolean(
+                        req.delegatedTaskId !== undefined
+                        && req.delegatedTaskId === prevDelegatedTaskId
+                        && boundTaskView
+                        && boundTaskView.task.version <= prevDispatchRound
+                        && boundTaskView.task.status === prevDispatchStatus,
+                    );
+                    const isNewerTaskVersion = Boolean(
+                        req.delegatedTaskId !== undefined
+                        && req.delegatedTaskId === prevDelegatedTaskId
+                        && boundTaskView
+                        && boundTaskView.task.version > prevDispatchRound,
+                    );
+                    const isSwitchingTask = req.delegatedTaskId !== undefined && req.delegatedTaskId !== prevDelegatedTaskId;
+                    const isSwitchingBatch = req.delegationBatchId !== undefined && req.delegationBatchId !== node.delegationBatchId;
+                    const isReopeningRound = (node.status === 'done' || node.status === 'failed')
+                        && !isStaleSameTaskRebind
+                        && (req.status === 'running' || isSwitchingTask || isNewerTaskVersion || isSwitchingBatch);
+                    if (isReopeningRound) {
+                        archiveNodeRoundIfTerminal(node, ts);
+                        delete node.finishedAt;
+                        delete node.error;
+                        if (req.output === undefined) delete node.output;
+                        if (req.delegatedTaskId === undefined && req.delegationBatchId === undefined) {
+                            delete node.delegatedTaskId;
+                            delete node.dispatch;
+                        }
+                    }
+
                     node.status = req.status;
                     if (req.summary !== undefined) node.summary = truncateWorkflowText(req.summary, WORKFLOW_NODE_SUMMARY_MAX_CHARS);
                     if (req.output !== undefined) node.output = truncateWorkflowText(req.output, WORKFLOW_NODE_OUTPUT_MAX_CHARS);
@@ -1814,6 +2041,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                                 {
                                     preserveSummary: req.summary !== undefined,
                                     preserveOutput: req.output !== undefined,
+                                    skipArchive: true,
                                 },
                             );
                         }
@@ -1841,6 +2069,97 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     await persist();
                     await publishSafely(req.sessionId, existing);
                     return { success: true, run: cloneRun(existing) };
+                }
+
+                if (req.action === 'insert') {
+                    const activeGate = findActiveWorkflowGateNode(existing);
+                    if (activeGate) {
+                        return {
+                            success: false,
+                            error: `Human gate (${activeGate.id}) is awaiting confirmation; agents cannot insert steps to bypass a human gate. Ask the user to click "+ 追加评审" in the Flow panel or resolve the gate first.`,
+                        };
+                    }
+                    if (req.delegatedTaskId !== undefined && req.delegationBatchId !== undefined) {
+                        return {
+                            success: false,
+                            error: 'Cannot bind both delegatedTaskId and delegationBatchId to an inserted workflow node.',
+                        };
+                    }
+
+                    let boundTaskView: { task: DelegatedTask; attachParentHistory?: boolean } | undefined;
+                    if (req.delegatedTaskId !== undefined && deps.readTaskView) {
+                        boundTaskView = deps.readTaskView(req.sessionId, req.delegatedTaskId);
+                        if (!boundTaskView) {
+                            return {
+                                success: false,
+                                error: `Delegated task ${req.delegatedTaskId} was not found for this session.`,
+                            };
+                        }
+                    }
+
+                    let boundBatchView: DelegationBatch | undefined;
+                    if (req.delegationBatchId !== undefined && deps.readBatchView) {
+                        boundBatchView = deps.readBatchView(req.sessionId, req.delegationBatchId);
+                        if (!boundBatchView) {
+                            return {
+                                success: false,
+                                error: `Delegation batch ${req.delegationBatchId} was not found for this session.`,
+                            };
+                        }
+                    }
+
+                    const planned = planInsertedNode(existing, {
+                        requestedNodeId: req.nodeId,
+                        afterNodeId: req.afterNodeId,
+                        title: req.title,
+                        engine: req.engine,
+                        contextMode: req.contextMode,
+                        summary: req.summary,
+                        insertedBy: 'agent',
+                        status: req.delegatedTaskId || req.delegationBatchId ? 'running' : 'pending',
+                        ts,
+                    });
+                    if ('error' in planned) {
+                        return { success: false, error: planned.error };
+                    }
+
+                    const newNode = planned.node;
+                    if (req.delegatedTaskId !== undefined) {
+                        newNode.delegatedTaskId = req.delegatedTaskId;
+                        if (boundTaskView) {
+                            applyDelegatedTaskToNode(
+                                newNode,
+                                {
+                                    task: boundTaskView.task,
+                                    version: boundTaskView.task.version,
+                                    status: boundTaskView.task.status,
+                                    attachParentHistory: boundTaskView.attachParentHistory,
+                                    resultText: boundTaskView.task.result?.text,
+                                    error: boundTaskView.task.error,
+                                },
+                                ts,
+                                { preserveSummary: req.summary !== undefined, skipArchive: true },
+                            );
+                        }
+                    }
+                    if (req.delegationBatchId !== undefined) {
+                        newNode.delegationBatchId = req.delegationBatchId;
+                        if (boundBatchView) {
+                            applyCouncilBatchToNode(newNode, boundBatchView, ts);
+                        }
+                    }
+
+                    existing.nodes.splice(planned.insertIndex, 0, newNode);
+                    existing.updatedAt = ts;
+                    updateRunStatusFromNodes(existing);
+                    await persist();
+                    await publishSafely(req.sessionId, existing);
+                    return {
+                        success: true,
+                        run: cloneRun(existing),
+                        insertedNodeId: newNode.id,
+                        message: `Inserted workflow step "${newNode.title}" (${newNode.id}).`,
+                    };
                 }
 
                 if (req.action === 'gate') {
@@ -1921,8 +2240,29 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         }
                     }
 
+                    // Reject activating the gate if any human-inserted extra review step before it has not been executed yet.
+                    for (let i = 0; i < syncedGateIdx; i++) {
+                        if (hasResolvedLaterGate(existing, i)) continue;
+                        const earlier = existing.nodes[i];
+                        if (
+                            earlier.insertedBy === 'human-app'
+                            && (earlier.status === 'running' || earlier.status === 'pending')
+                        ) {
+                            if (dirty) {
+                                existing.updatedAt = ts;
+                                updateRunStatusFromNodes(existing);
+                                await persist();
+                                await publishSafely(req.sessionId, existing);
+                            }
+                            return {
+                                success: false,
+                                error: `Cannot activate human gate ${syncedGateNode.id} while human-inserted review step ${earlier.id} (${earlier.title}) is still ${earlier.status}. Dispatch and finish it before re-opening the gate.`,
+                            };
+                        }
+                    }
+
                     // Mark any earlier running non-gate step done if not already finished,
-                    // EXCEPT disk-backed GFT task nodes and nodes with an in-flight delegated dispatch.
+                    // EXCEPT disk-backed GFT task nodes, human-inserted review steps, and nodes with an in-flight delegated dispatch.
                     for (let i = 0; i < syncedGateIdx; i++) {
                         const earlier = existing.nodes[i];
                         const hasInFlightDispatch = Boolean(
@@ -1931,6 +2271,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         if (
                             earlier.contextMode !== 'human-gate'
                             && !earlier.goalTaskId
+                            && earlier.insertedBy !== 'human-app'
                             && !hasInFlightDispatch
                             && earlier.status === 'running'
                         ) {
@@ -1943,6 +2284,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         ?? (syncedGateNode.id === HANDOFF_NODE_IDS.GATE_PLAN || syncedGateNode.id === GOAL_NODE_IDS.GATE_BREAKDOWN ? 'plan'
                             : syncedGateNode.id === HANDOFF_NODE_IDS.GATE_FINAL ? 'final'
                                 : 'custom');
+                    const gatePhase = resolveWorkflowGatePhase(inferredKind);
+                    const gatePhaseRound = resolveWorkflowPhaseRound(existing, gatePhase);
 
                     syncedGateNode.status = 'awaiting-human';
                     syncedGateNode.startedAt = syncedGateNode.startedAt ?? ts;
@@ -1958,11 +2301,12 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         gateId: randomUUID(),
                         kind: inferredKind,
                         prompt: req.prompt,
-                        round: existing.round,
+                        round: gatePhaseRound,
                         maxRounds: existing.maxRounds,
                         createdAt: ts,
                     };
 
+                    existing.round = gatePhaseRound;
                     existing.status = 'awaiting-human';
                     existing.activeNodeId = syncedGateNode.id;
                     existing.updatedAt = ts;
@@ -2020,6 +2364,11 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
             }
             const req: WorkflowResolveGateRpcRequest = parsed.data;
 
+            if (resolvingGateSessions.has(req.sessionId)) {
+                return { success: false, error: '当前会话已有进行中的流程操作，请稍候重试。' };
+            }
+            resolvingGateSessions.add(req.sessionId);
+            try {
             // Pre-flight check before mutating state so offline sessions never silently burn a round.
             const preflight = await serialize((): {
                 error?: string;
@@ -2033,8 +2382,10 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 if (!gateNode || !gateNode.gate || gateNode.gate.gateId !== req.gateId) {
                     return { error: 'This decision gate is no longer active or does not match' };
                 }
-                if (req.decision === 'revise' && run.round >= run.maxRounds) {
-                    return { error: `已达到本流程最大审校轮次上限（${run.round}/${run.maxRounds}），无法再自动打回。` };
+                const preflightPhase = resolveWorkflowGatePhase(gateNode.gate.kind);
+                const preflightPhaseRound = resolveWorkflowPhaseRound(run, preflightPhase);
+                if (req.decision === 'revise' && preflightPhaseRound >= run.maxRounds) {
+                    return { error: `当前阶段已达到最大审校轮次上限（${preflightPhaseRound}/${run.maxRounds}），无法再自动打回。` };
                 }
                 const gateIdx = run.nodes.findIndex(n => n.id === gateNode.id);
                 const nextNode = gateIdx >= 0 ? run.nodes[gateIdx + 1] : undefined;
@@ -2060,8 +2411,6 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 }
             }
 
-            resolvingGateSessions.add(req.sessionId);
-            try {
             const outcome = await serialize(async (): Promise<{
                 response: WorkflowResolveGateRpcResponse;
                 previousRun?: WorkflowRunV1;
@@ -2081,12 +2430,14 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 const ts = Math.max(now(), run.updatedAt + 1);
                 const cleanNote = truncateWorkflowText(req.note, WORKFLOW_GATE_NOTE_MAX_CHARS);
                 const gateKind = gateNode.gate.kind;
+                const gatePhase = resolveWorkflowGatePhase(gateKind);
+                const currentPhaseRound = resolveWorkflowPhaseRound(run, gatePhase);
 
-                if (req.decision === 'revise' && run.round >= run.maxRounds) {
+                if (req.decision === 'revise' && currentPhaseRound >= run.maxRounds) {
                     return {
                         response: {
                             success: false,
-                            error: `已达到本流程最大审校轮次上限（${run.round}/${run.maxRounds}），无法再自动打回。`,
+                            error: `当前阶段已达到最大审校轮次上限（${currentPhaseRound}/${run.maxRounds}），无法再自动打回。`,
                         },
                     };
                 }
@@ -2133,6 +2484,9 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         nextNode.status = 'running';
                         nextNode.startedAt = nextNode.startedAt ?? ts;
                     }
+                    if (gateKind === 'plan' && run.deliveryRound !== undefined) {
+                        run.round = run.deliveryRound;
+                    }
                     run.status = 'running';
                     run.activeNodeId = nextNode.id;
                     run.updatedAt = ts;
@@ -2160,7 +2514,15 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 }
 
                 if (req.decision === 'revise') {
-                    run.round = Math.min(run.maxRounds, run.round + 1);
+                    const nextPhaseRound = Math.min(run.maxRounds, currentPhaseRound + 1);
+                    if (gatePhase === 'delivery') {
+                        run.planRound = run.planRound ?? run.round;
+                        run.deliveryRound = nextPhaseRound;
+                    } else {
+                        run.planRound = nextPhaseRound;
+                        run.deliveryRound = run.deliveryRound ?? 1;
+                    }
+                    run.round = nextPhaseRound;
                     const snapshotGateNode = structuredClone(gateNode);
                     const gateIdx = run.nodes.findIndex(n => n.id === gateNode.id);
 
@@ -2175,8 +2537,15 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
 
                     if (gateKind === 'final') {
                         const devNode = run.nodes.find(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY) ?? findFallbackNode();
-                        const revNode = run.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW);
+                        const devIdx = devNode ? run.nodes.findIndex(n => n.id === devNode.id) : -1;
+                        const reviewNodesToReset = devIdx >= 0 && gateIdx > devIdx
+                            ? run.nodes
+                                .slice(devIdx + 1, gateIdx)
+                                .filter(n => n.contextMode !== 'human-gate' && n.status !== 'skipped')
+                            : run.nodes.filter(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW && n.id !== devNode?.id);
+
                         if (devNode) {
+                            archiveNodeRoundIfTerminal(devNode, ts);
                             devNode.status = 'running';
                             devNode.startedAt = ts;
                             delete devNode.finishedAt;
@@ -2187,10 +2556,11 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete devNode.output;
                             delete devNode.error;
                             devNode.summary = cleanNote
-                                ? `按你的意见补改（第 ${run.round}/${run.maxRounds} 轮）：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
-                                : `进入第 ${run.round}/${run.maxRounds} 轮补改`;
+                                ? `按你的意见补改（验收第 ${nextPhaseRound}/${run.maxRounds} 轮）：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                : `进入验收第 ${nextPhaseRound}/${run.maxRounds} 轮补改`;
                         }
-                        if (revNode && revNode.id !== devNode?.id) {
+                        for (const revNode of reviewNodesToReset) {
+                            archiveNodeRoundIfTerminal(revNode, ts);
                             revNode.status = 'pending';
                             delete revNode.startedAt;
                             delete revNode.finishedAt;
@@ -2200,6 +2570,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete revNode.council;
                             delete revNode.output;
                             delete revNode.error;
+                            revNode.summary = `等待补改后进行第 ${nextPhaseRound}/${run.maxRounds} 轮复审`;
                         }
                         gateNode.status = 'pending';
                         delete gateNode.startedAt;
@@ -2211,6 +2582,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                     } else if (run.mode === 'goal' && gateNode.id === GOAL_NODE_IDS.GATE_BREAKDOWN) {
                         const breakdownNode = run.nodes.find(n => n.id === GOAL_NODE_IDS.BREAKDOWN) ?? findFallbackNode();
                         if (breakdownNode) {
+                            archiveNodeRoundIfTerminal(breakdownNode, ts);
                             breakdownNode.status = 'running';
                             breakdownNode.startedAt = ts;
                             delete breakdownNode.finishedAt;
@@ -2220,8 +2592,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete breakdownNode.council;
                             delete breakdownNode.error;
                             breakdownNode.summary = cleanNote
-                                ? `第 ${run.round}/${run.maxRounds} 轮调整拆解：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
-                                : `进入第 ${run.round}/${run.maxRounds} 轮任务拆解调整`;
+                                ? `第 ${nextPhaseRound}/${run.maxRounds} 轮调整拆解：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                : `进入第 ${nextPhaseRound}/${run.maxRounds} 轮任务拆解调整`;
                         }
                         gateNode.status = 'pending';
                         delete gateNode.startedAt;
@@ -2235,6 +2607,7 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                         const peerNode = councilNode ?? run.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW) ?? findFallbackNode();
                         const masterNode = run.nodes.find(n => n.id === HANDOFF_NODE_IDS.MASTER_FINAL);
                         if (peerNode) {
+                            archiveNodeRoundIfTerminal(peerNode, ts);
                             peerNode.status = 'running';
                             peerNode.startedAt = ts;
                             delete peerNode.finishedAt;
@@ -2246,13 +2619,14 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete peerNode.error;
                             peerNode.summary = councilNode
                                 ? (cleanNote
-                                    ? `第 ${run.round}/${run.maxRounds} 轮多视角复议：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
-                                    : `正在启动第 ${run.round}/${run.maxRounds} 轮多视角并发盲评`)
+                                    ? `第 ${nextPhaseRound}/${run.maxRounds} 轮多视角复议：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                    : `正在启动第 ${nextPhaseRound}/${run.maxRounds} 轮多视角并发盲评`)
                                 : (cleanNote
-                                    ? `第 ${run.round}/${run.maxRounds} 轮复审：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
-                                    : `正在进行第 ${run.round}/${run.maxRounds} 轮工程复审`);
+                                    ? `第 ${nextPhaseRound}/${run.maxRounds} 轮复审：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                                    : `正在进行第 ${nextPhaseRound}/${run.maxRounds} 轮工程复审`);
                         }
                         if (masterNode && masterNode.id !== peerNode?.id) {
+                            archiveNodeRoundIfTerminal(masterNode, ts);
                             masterNode.status = 'pending';
                             delete masterNode.startedAt;
                             delete masterNode.finishedAt;
@@ -2263,8 +2637,8 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                             delete masterNode.output;
                             delete masterNode.error;
                             masterNode.summary = councilNode
-                                ? `等待第 ${run.round}/${run.maxRounds} 轮并发盲评封口后汇总`
-                                : `等待第 ${run.round}/${run.maxRounds} 轮审校意见回传`;
+                                ? `等待第 ${nextPhaseRound}/${run.maxRounds} 轮并发盲评封口后汇总`
+                                : `等待第 ${nextPhaseRound}/${run.maxRounds} 轮审校意见回传`;
                         }
                         gateNode.status = 'pending';
                         delete gateNode.startedAt;
@@ -2362,6 +2736,198 @@ export function createWorkflowCoordinator(deps: WorkflowCoordinatorDeps): Workfl
                 ...outcome.response,
                 wokeSession,
             };
+            } finally {
+                resolvingGateSessions.delete(req.sessionId);
+                if (deferredGoalSyncSessions.delete(req.sessionId)) {
+                    scheduleGoalSync(req.sessionId);
+                }
+            }
+        },
+
+        async insertNode(raw: unknown): Promise<WorkflowInsertNodeRpcResponse> {
+            const parsed = WorkflowInsertNodeRpcRequestSchema.safeParse(raw);
+            if (!parsed.success) {
+                return { success: false, error: 'Invalid workflow insert node request' };
+            }
+            const req: WorkflowInsertNodeRpcRequest = parsed.data;
+
+            if (resolvingGateSessions.has(req.sessionId)) {
+                return { success: false, error: '当前会话已有进行中的流程操作，请稍候重试。' };
+            }
+            resolvingGateSessions.add(req.sessionId);
+            try {
+                // Pre-flight check before mutating state so offline sessions never leave orphaned inserted nodes.
+                const preflight = await serialize((): { error?: string } => {
+                    const run = runs.get(req.sessionId);
+                    if (!run || run.runId !== req.runId) {
+                        return { error: 'Workflow run was not found for this session' };
+                    }
+                    if (run.status === 'completed' || run.status === 'stopped') {
+                        return { error: `流程已${run.status === 'completed' ? '完成' : '停止'}，无法继续追加评审节点。` };
+                    }
+                    const activeGate = findActiveWorkflowGateNode(run);
+                    if (activeGate && activeGate.gate?.kind !== 'final') {
+                        return { error: `请先完成当前门禁「${activeGate.title}」的拍板，再追加评审节点。` };
+                    }
+                    const check = planInsertedNode(run, {
+                        afterNodeId: req.afterNodeId,
+                        title: req.title,
+                        engine: req.engine,
+                        contextMode: req.contextMode,
+                        insertedBy: 'human-app',
+                        status: 'running',
+                        ts: now(),
+                    });
+                    return 'error' in check ? { error: check.error } : {};
+                });
+
+                if (preflight.error) {
+                    return { success: false, error: preflight.error };
+                }
+
+                if (deps.isWorkerAlive && !deps.isWorkerAlive(req.sessionId)) {
+                    const resumed = deps.resumeSession
+                        ? await deps.resumeSession(req.sessionId).catch(() => false)
+                        : false;
+                    if (!resumed && !deps.isWorkerAlive(req.sessionId)) {
+                        return {
+                            success: false,
+                            wokeSession: false,
+                            error: '当前主会话已离线且未能自动恢复，尚未插入评审节点。请先打开或恢复该会话后再试。',
+                        };
+                    }
+                }
+
+                const outcome = await serialize(async (): Promise<{
+                    response: WorkflowInsertNodeRpcResponse;
+                    previousRun?: WorkflowRunV1;
+                    committedUpdatedAt?: number;
+                    wake?: { sessionId: string; localId: string; text: string; displayText: string };
+                }> => {
+                    const run = runs.get(req.sessionId);
+                    if (!run || run.runId !== req.runId) {
+                        return { response: { success: false, error: 'Workflow run was not found for this session' } };
+                    }
+                    if (run.status === 'completed' || run.status === 'stopped') {
+                        return {
+                            response: {
+                                success: false,
+                                error: `流程已${run.status === 'completed' ? '完成' : '停止'}，无法继续追加评审节点。`,
+                            },
+                        };
+                    }
+                    const activeGate = findActiveWorkflowGateNode(run);
+                    if (activeGate && activeGate.gate?.kind !== 'final') {
+                        return {
+                            response: {
+                                success: false,
+                                error: `请先完成当前门禁「${activeGate.title}」的拍板，再追加评审节点。`,
+                            },
+                        };
+                    }
+
+                    const ts = Math.max(now(), run.updatedAt + 1);
+                    const cleanNote = truncateWorkflowText(req.note, WORKFLOW_GATE_NOTE_MAX_CHARS);
+                    if (activeGate) {
+                        syncRunBoundCouncilNodes(req.sessionId, run, ts);
+                    }
+
+                    const planned = planInsertedNode(run, {
+                        afterNodeId: req.afterNodeId,
+                        title: req.title,
+                        engine: req.engine,
+                        contextMode: req.contextMode,
+                        summary: cleanNote
+                            ? `追加评审重点：${cleanNote}`.slice(0, WORKFLOW_NODE_SUMMARY_MAX_CHARS)
+                            : undefined,
+                        insertedBy: 'human-app',
+                        status: 'running',
+                        ts,
+                    });
+                    if ('error' in planned) {
+                        return { response: { success: false, error: planned.error } };
+                    }
+
+                    const previousRun = cloneRun(run);
+
+                    if (activeGate) {
+                        activeGate.status = 'pending';
+                        delete activeGate.startedAt;
+                        delete activeGate.finishedAt;
+                        delete activeGate.output;
+                        delete activeGate.gate;
+                        activeGate.summary = '等待追加评审完成后再次确认';
+                    }
+
+                    run.nodes.splice(planned.insertIndex, 0, planned.node);
+                    run.status = 'running';
+                    run.activeNodeId = planned.node.id;
+                    run.updatedAt = ts;
+
+                    const wakePrompt = formatWorkflowInsertNodeWakePrompt({
+                        run: cloneRun(run),
+                        node: structuredClone(planned.node),
+                        engine: req.engine,
+                        note: cleanNote,
+                    });
+
+                    await persist();
+                    await publishSafely(req.sessionId, run);
+                    return {
+                        response: {
+                            success: true,
+                            run: cloneRun(run),
+                            insertedNodeId: planned.node.id,
+                        },
+                        previousRun,
+                        committedUpdatedAt: ts,
+                        wake: {
+                            sessionId: req.sessionId,
+                            localId: `workflow-insert:${planned.node.id}:${ts}`,
+                            text: wakePrompt.text,
+                            displayText: wakePrompt.displayText,
+                        },
+                    };
+                });
+
+                if (!outcome.response.success || !outcome.wake) {
+                    return outcome.response;
+                }
+
+                let wokeSession = false;
+                try {
+                    wokeSession = await deps.deliverSessionMessage(outcome.wake);
+                } catch {
+                    wokeSession = false;
+                }
+
+                if (!wokeSession && outcome.previousRun && outcome.committedUpdatedAt !== undefined) {
+                    const rolledBack = await serialize(async () => {
+                        const current = runs.get(req.sessionId);
+                        if (current && current.runId === req.runId && current.updatedAt === outcome.committedUpdatedAt) {
+                            const restored: WorkflowRunV1 = {
+                                ...cloneRun(outcome.previousRun!),
+                                updatedAt: Math.max(now(), outcome.committedUpdatedAt + 1),
+                            };
+                            runs.set(req.sessionId, restored);
+                            await persist();
+                            await publishSafely(req.sessionId, restored);
+                            return cloneRun(restored);
+                        }
+                        return current ? cloneRun(current) : cloneRun(outcome.previousRun!);
+                    });
+                    return {
+                        success: false,
+                        run: rolledBack,
+                        wokeSession: false,
+                        error: '唤醒主会话派发追加评审失败，已自动回滚。请确认会话在线后重试。',
+                    };
+                }
+
+                return {
+                    ...outcome.response,
+                    wokeSession,
+                };
             } finally {
                 resolvingGateSessions.delete(req.sessionId);
                 if (deferredGoalSyncSessions.delete(req.sessionId)) {

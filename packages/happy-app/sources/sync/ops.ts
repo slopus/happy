@@ -840,6 +840,33 @@ export async function machineWorkflowResolveGate(
     }
 }
 
+export async function machineWorkflowInsertNode(
+    machineId: string,
+    request: import('@slopus/happy-wire').WorkflowInsertNodeRpcRequest,
+): Promise<import('@slopus/happy-wire').WorkflowInsertNodeRpcResponse> {
+    const { WorkflowInsertNodeRpcRequestSchema, WorkflowInsertNodeRpcResponseSchema } = await import('@slopus/happy-wire');
+    try {
+        const validated = WorkflowInsertNodeRpcRequestSchema.parse(request);
+        const raw = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').WorkflowInsertNodeRpcRequest>(
+            machineId,
+            'workflowInsertNode',
+            validated,
+            { timeoutMs: 25_000 },
+        );
+        const parsed = WorkflowInsertNodeRpcResponseSchema.safeParse(raw);
+        if (parsed.success) return parsed.data;
+        const errText = raw && typeof raw === 'object' && 'error' in raw && typeof (raw as { error?: unknown }).error === 'string'
+            ? (raw as { error: string }).error
+            : 'Failed to insert workflow review step';
+        return { success: false, error: errText };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Failed to insert workflow review step',
+        };
+    }
+}
+
 export async function machineLaunchStewardBot(
     machineId: string,
     input: import('@slopus/happy-wire').StewardBotLaunchRequest,

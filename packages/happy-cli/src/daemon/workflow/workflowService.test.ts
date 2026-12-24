@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    buildDefaultHandoffNodes,
     COUNCIL_NODE_IDS,
     GOAL_NODE_IDS,
     goalTaskNodeId,
@@ -2263,6 +2264,545 @@ describe('workflowService', () => {
                 attachParentHistory: true,
             });
             expect(coordinator.getRun('sess-p1-summary')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!.status).toBe('done');
+        } finally {
+            coordinator.dispose();
+        }
+    });
+
+    it('tracks plan and delivery rounds independently, archives node round history, and supports mid-flow extra review insert + secondary loop', async () => {
+        let nowMs = 200_000;
+        const delivered: Array<{ sessionId: string; localId: string; text: string; displayText: string }> = [];
+        const liveTasks = new Map<string, { task: DelegatedTask; attachParentHistory?: boolean }>();
+        let workerAlive = true;
+        let deliverShouldSucceed = true;
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath: join(dir, 'workflow-loop-insert-state.json'),
+            now: () => { nowMs += 100; return nowMs; },
+            resolveSessionFlavor: () => 'antigravity',
+            isWorkerAlive: () => workerAlive,
+            readTaskView: (_sessionId, taskId) => liveTasks.get(taskId),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async msg => {
+                if (!deliverShouldSucceed) return false;
+                delivered.push(msg);
+                return true;
+            },
+        });
+        await coordinator.load();
+
+        try {
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-loop',
+                mode: 'handoff',
+                title: '抽屉交互改版',
+            });
+            expect(started.success).toBe(true);
+            expect(started.run!.planRound).toBe(1);
+            expect(started.run!.deliveryRound).toBe(1);
+
+            // Revise once at gate_plan -> planRound becomes 2/2, deliveryRound stays 1/2
+            const planGate1 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                prompt: '请拍板终稿 v1',
+            });
+            expect(planGate1.success).toBe(true);
+            const planRevise1 = await coordinator.resolveGate({
+                sessionId: 'sess-loop',
+                runId: planGate1.run!.runId,
+                gateId: planGate1.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'revise',
+                note: '补充窄屏断点',
+            });
+            expect(planRevise1.success).toBe(true);
+            expect(planRevise1.run!.planRound).toBe(2);
+            expect(planRevise1.run!.deliveryRound).toBe(1);
+            // peer_review should have archived round 1 into history when gate_plan revised
+            const peerAfterRevise = planRevise1.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.PEER_REVIEW)!;
+            expect(peerAfterRevise.history).toHaveLength(1);
+
+            // Second revise at gate_plan is blocked because planRound reached 2/2
+            const planGate2 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                prompt: '请拍板终稿 v2',
+            });
+            const planReviseBlocked = await coordinator.resolveGate({
+                sessionId: 'sess-loop',
+                runId: planGate2.run!.runId,
+                gateId: planGate2.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'revise',
+            });
+            expect(planReviseBlocked.success).toBe(false);
+            expect(planReviseBlocked.error).toContain('2/2');
+
+            // Approve gate_plan -> enters delivery phase (deliveryRound is still 1/2)
+            const planApproved = await coordinator.resolveGate({
+                sessionId: 'sess-loop',
+                runId: planGate2.run!.runId,
+                gateId: planGate2.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'approve',
+            });
+            expect(planApproved.success).toBe(true);
+            expect(planApproved.run!.planRound).toBe(2);
+            expect(planApproved.run!.deliveryRound).toBe(1);
+            expect(planApproved.run!.round).toBe(1);
+
+            // Dev round 1 completes -> Code Review round 1 fails with P1 -> Dev reopens (round 2) -> Code Review v2 passes
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+                status: 'done',
+                summary: '第 1 轮前端实现完成',
+                output: '初版抽屉组件',
+            });
+            const reviewTaskV1: DelegatedTask = {
+                id: 'task-cr-loop',
+                parentSessionId: 'sess-loop',
+                title: 'Blind review',
+                agent: 'codex',
+                roleName: '只读盲审',
+                status: 'completed',
+                version: 1,
+                startedAt: 201_100,
+                finishedAt: 201_500,
+                updatedAt: 201_500,
+                resultAvailable: true,
+                prompt: 'Blind review',
+                history: [],
+                result: { text: '[P1-1] 窄屏遮挡底栏' },
+                verdict: {
+                    decision: 'request-changes',
+                    summary: '发现 1 个 P1 窄屏遮挡',
+                    findings: [{ id: 'P1-1', severity: 'P1', title: '窄屏遮挡', impact: '按钮不可点', evidence: 'Drawer.tsx:42', suggestedFix: '增加底部留白' }],
+                },
+            };
+            liveTasks.set('task-cr-loop', { task: reviewTaskV1, attachParentHistory: false });
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                status: 'running',
+                delegatedTaskId: 'task-cr-loop',
+            });
+            const crAfterV1 = coordinator.getRun('sess-loop')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crAfterV1.status).toBe('failed');
+            expect(crAfterV1.history).toBeUndefined();
+
+            // Rebinding the exact same completed version should NOT create duplicate archived history
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                status: 'running',
+                delegatedTaskId: 'task-cr-loop',
+            });
+            expect(coordinator.getRun('sess-loop')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.history).toBeUndefined();
+
+            // Developer reopens dev_relay to fix P1 -> round 1 is archived into dev_relay.history
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+                status: 'running',
+                summary: '修复 P1 窄屏遮挡中',
+            });
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+                status: 'done',
+                summary: 'P1 已修复并补回归测试',
+                output: '修复后 14/14 通过',
+            });
+            const devAfterFix = coordinator.getRun('sess-loop')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)!;
+            expect(devAfterFix.history).toHaveLength(1);
+            expect(devAfterFix.history![0].round).toBe(1);
+            expect(devAfterFix.history![0].summary).toBe('第 1 轮前端实现完成');
+
+            // Code Review revision 2 passes -> round 1 P1 block is archived in code_review.history
+            const reviewTaskV2: DelegatedTask = {
+                ...reviewTaskV1,
+                version: 2,
+                startedAt: 202_000,
+                finishedAt: 202_500,
+                updatedAt: 202_500,
+                result: { text: 'P1 已闭环，P2-1 样式建议自动放行' },
+                verdict: {
+                    decision: 'approve-with-notes',
+                    effectiveDecision: 'approve-with-notes',
+                    summary: 'P1 已闭环，自动放行',
+                    findings: [{ id: 'P2-1', severity: 'P2', title: '样式 token', impact: '低', evidence: 'Drawer.tsx:10', suggestedFix: '复用 token' }],
+                    p2OnlyAutoApproved: true,
+                },
+            };
+            liveTasks.set('task-cr-loop', { task: reviewTaskV2, attachParentHistory: false });
+            await coordinator.onDelegatedTaskEvent({
+                task: reviewTaskV2,
+                version: 2,
+                status: 'completed',
+                attachParentHistory: false,
+            });
+            const crAfterV2 = coordinator.getRun('sess-loop')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crAfterV2.status).toBe('done');
+            expect(crAfterV2.history).toHaveLength(1);
+            expect(crAfterV2.history![0].status).toBe('failed');
+            expect(crAfterV2.history![0].dispatch?.verdict?.p1).toBe(1);
+            expect(crAfterV2.dispatch?.verdict?.passed).toBe(true);
+
+            // Pause at gate_final: agent MCP insert MUST be rejected while awaiting human confirmation
+            const finalGate1 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '请确认交付结果',
+            });
+            expect(finalGate1.success).toBe(true);
+            const agentInsertWhileGate = await coordinator.handleMcp({
+                action: 'insert',
+                sessionId: 'sess-loop',
+                title: '试图绕过门禁',
+                engine: 'claude',
+            });
+            expect(agentInsertWhileGate.success).toBe(false);
+
+            // Human RPC insert fails cleanly and rolls back when wake fails
+            deliverShouldSucceed = false;
+            const failedWakeInsert = await coordinator.insertNode({
+                sessionId: 'sess-loop',
+                runId: finalGate1.run!.runId,
+                title: '前端交互复核',
+                engine: 'claude',
+                contextMode: 'isolated-blind',
+                note: '检查 Esc 焦点恢复',
+            });
+            expect(failedWakeInsert.success).toBe(false);
+            expect(failedWakeInsert.wokeSession).toBe(false);
+            expect(coordinator.getRun('sess-loop')!.nodes).toHaveLength(7);
+            expect(coordinator.getRun('sess-loop')!.status).toBe('awaiting-human');
+
+            // Human RPC insert succeeds when online -> inserts 6b before gate_final, clears gate_final, wakes parent
+            deliverShouldSucceed = true;
+            const humanInsert = await coordinator.insertNode({
+                sessionId: 'sess-loop',
+                runId: finalGate1.run!.runId,
+                title: '前端交互复核',
+                engine: 'claude',
+                contextMode: 'isolated-blind',
+                afterNodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                note: '检查 Esc 焦点恢复',
+            });
+            expect(humanInsert.success).toBe(true);
+            expect(humanInsert.wokeSession).toBe(true);
+            expect(humanInsert.insertedNodeId).toBe('extra_review_1');
+            expect(humanInsert.run!.nodes).toHaveLength(8);
+            const insertedIdx = humanInsert.run!.nodes.findIndex(n => n.id === 'extra_review_1');
+            const finalIdx = humanInsert.run!.nodes.findIndex(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL);
+            expect(insertedIdx).toBe(6);
+            expect(finalIdx).toBe(7);
+            expect(humanInsert.run!.nodes[insertedIdx].title).toBe('6b. 前端交互复核');
+            expect(humanInsert.run!.nodes[insertedIdx].insertedBy).toBe('human-app');
+            expect(humanInsert.run!.nodes[finalIdx].status).toBe('pending');
+            expect(humanInsert.run!.nodes[finalIdx].gate).toBeUndefined();
+            // Original code_review + its history stayed 100% intact
+            expect(humanInsert.run!.nodes[5].history).toHaveLength(1);
+            expect(delivered.at(-1)?.text).toContain('extra_review_1');
+            expect(delivered.at(-1)?.text).toContain('检查 Esc 焦点恢复');
+
+            // Agent can also insert another review step (6c) while workflow is running (not paused at a gate)
+            const agentInsert = await coordinator.handleMcp({
+                action: 'insert',
+                sessionId: 'sess-loop',
+                title: '无障碍专项检查',
+                engine: 'antigravity',
+                contextMode: 'isolated-blind',
+                afterNodeId: 'extra_review_1',
+            });
+            expect(agentInsert.success).toBe(true);
+            expect(agentInsert.insertedNodeId).toBe('extra_review_2');
+            expect(agentInsert.run!.nodes.find(n => n.id === 'extra_review_2')!.title).toBe('6c. 无障碍专项检查');
+
+            // Complete extra reviews, re-open gate_final, and verify delivery revise STILL works (deliveryRound 1 -> 2)
+            await coordinator.handleMcp({ action: 'step', sessionId: 'sess-loop', nodeId: 'extra_review_1', status: 'done', summary: '6b 通过' });
+            await coordinator.handleMcp({ action: 'step', sessionId: 'sess-loop', nodeId: 'extra_review_2', status: 'done', summary: '6c 通过' });
+            const finalGate2 = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-loop',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '全部评审通过，请最终确认',
+            });
+            expect(finalGate2.success).toBe(true);
+            const finalRevise = await coordinator.resolveGate({
+                sessionId: 'sess-loop',
+                runId: finalGate2.run!.runId,
+                gateId: finalGate2.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_FINAL)!.gate!.gateId,
+                decision: 'revise',
+                note: '再微调下过渡时长',
+            });
+            expect(finalRevise.success).toBe(true);
+            expect(finalRevise.run!.planRound).toBe(2);
+            expect(finalRevise.run!.deliveryRound).toBe(2);
+            // All review nodes between dev_relay and gate_final (code_review, extra_review_1, extra_review_2) archived & reset!
+            expect(finalRevise.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.status).toBe('pending');
+            expect(finalRevise.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.history).toHaveLength(2);
+            expect(finalRevise.run!.nodes.find(n => n.id === 'extra_review_1')!.status).toBe('pending');
+            expect(finalRevise.run!.nodes.find(n => n.id === 'extra_review_1')!.history).toHaveLength(1);
+            expect(finalRevise.run!.nodes.find(n => n.id === 'extra_review_2')!.status).toBe('pending');
+            expect(finalRevise.run!.nodes.find(n => n.id === 'extra_review_2')!.history).toHaveLength(1);
+            expect(delivered.at(-1)?.text).toContain('extra_review_1');
+
+            // Offline worker preflight rejects human insert without mutating state
+            workerAlive = false;
+            const offlineInsert = await coordinator.insertNode({
+                sessionId: 'sess-loop',
+                runId: finalRevise.run!.runId,
+                title: '离线测试',
+                engine: 'codex',
+                contextMode: 'isolated-blind',
+            });
+            expect(offlineInsert.success).toBe(false);
+            expect(offlineInsert.wokeSession).toBe(false);
+        } finally {
+            coordinator.dispose();
+        }
+    });
+
+    it('covers P1/P2 invariants: no phantom archive on terminal step bind, human-inserted gate guard, legacy revise phase migration, concurrent RPC guard, and 64-char engine cap', async () => {
+        let nowMs = 300_000;
+        const liveTasks = new Map<string, { task: DelegatedTask; attachParentHistory?: boolean }>();
+        let releaseWake: (() => void) | undefined;
+        let onWakeEntered: (() => void) | undefined;
+        let holdNextWake = false;
+
+        const stateFilePath = join(dir, 'workflow-p1p2-invariants.json');
+        // Seed a legacy persisted run (without planRound/deliveryRound) to verify P1-3 migration
+        const legacyNodes = buildDefaultHandoffNodes({ primaryAgent: 'antigravity', now: 299_000 });
+        legacyNodes[1] = { ...legacyNodes[1], status: 'done', summary: 'legacy peer done' };
+        legacyNodes[2] = { ...legacyNodes[2], status: 'done', summary: 'legacy master done' };
+        legacyNodes[3] = {
+            ...legacyNodes[3],
+            status: 'awaiting-human',
+            gate: {
+                gateId: 'legacy-gate-plan',
+                kind: 'plan',
+                prompt: '请拍板旧版流程',
+                round: 1,
+                maxRounds: 2,
+                createdAt: 299_500,
+            },
+        };
+        await writeFile(stateFilePath, JSON.stringify({
+            version: 1,
+            runs: {
+                'sess-legacy': {
+                    version: 1,
+                    runId: 'wf-legacy',
+                    sessionId: 'sess-legacy',
+                    mode: 'handoff',
+                    title: '旧版持久化流程',
+                    status: 'awaiting-human',
+                    round: 1,
+                    maxRounds: 2,
+                    activeNodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                    nodes: legacyNodes,
+                    createdAt: 299_000,
+                    updatedAt: 299_500,
+                },
+            },
+        }));
+
+        const coordinator = createWorkflowCoordinator({
+            stateFilePath,
+            now: () => { nowMs += 100; return nowMs; },
+            resolveSessionFlavor: () => 'antigravity',
+            isWorkerAlive: () => true,
+            readTaskView: (_sessionId, taskId) => liveTasks.get(taskId),
+            publishWorkflowRun: async () => {},
+            deliverSessionMessage: async () => {
+                if (holdNextWake) {
+                    holdNextWake = false;
+                    await new Promise<void>(resolve => {
+                        releaseWake = resolve;
+                        onWakeEntered?.();
+                    });
+                }
+                return true;
+            },
+        });
+        await coordinator.load();
+
+        try {
+            // P1-3: Revising gate_plan on a legacy run populates BOTH planRound=2 AND deliveryRound=1
+            const legacyRevise = await coordinator.resolveGate({
+                sessionId: 'sess-legacy',
+                runId: 'wf-legacy',
+                gateId: 'legacy-gate-plan',
+                decision: 'revise',
+                note: '补充边界',
+            });
+            expect(legacyRevise.success).toBe(true);
+            expect(legacyRevise.run!.planRound).toBe(2);
+            expect(legacyRevise.run!.deliveryRound).toBe(1);
+
+            // P1-1: First-time step(status="done", delegatedTaskId="t1") must NOT fabricate phantom history
+            const started = await coordinator.handleMcp({
+                action: 'start',
+                sessionId: 'sess-invariants',
+                mode: 'handoff',
+                title: 'P1 回归验证',
+            });
+            const gatePlan = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.GATE_PLAN,
+                prompt: '拍板方案',
+            });
+            await coordinator.resolveGate({
+                sessionId: 'sess-invariants',
+                runId: gatePlan.run!.runId,
+                gateId: gatePlan.run!.nodes.find(n => n.id === HANDOFF_NODE_IDS.GATE_PLAN)!.gate!.gateId,
+                decision: 'approve',
+            });
+            const t1: DelegatedTask = {
+                id: 't-first-done',
+                parentSessionId: 'sess-invariants',
+                title: 'Dev task 1',
+                agent: 'codex',
+                roleName: '后端',
+                status: 'completed',
+                version: 1,
+                startedAt: 300_500,
+                finishedAt: 300_900,
+                updatedAt: 300_900,
+                resultAvailable: true,
+                prompt: 'Implement backend',
+                history: [],
+                result: { text: 'Backend complete' },
+            };
+            const t2: DelegatedTask = {
+                ...t1,
+                id: 't-second-done',
+                title: 'Dev task 2',
+                result: { text: 'Backend round 2 complete' },
+            };
+            liveTasks.set('t-first-done', { task: t1, attachParentHistory: true });
+            liveTasks.set('t-second-done', { task: t2, attachParentHistory: true });
+
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+                status: 'done',
+                summary: '首轮完成',
+                delegatedTaskId: 't-first-done',
+            });
+            expect(coordinator.getRun('sess-invariants')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)!.history).toBeUndefined();
+
+            // Switching to t2 with status="done" archives t1 EXACTLY ONCE (not twice!)
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.DEV_RELAY,
+                status: 'done',
+                summary: '二轮完成',
+                delegatedTaskId: 't-second-done',
+            });
+            const devAfterSwitch = coordinator.getRun('sess-invariants')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.DEV_RELAY)!;
+            expect(devAfterSwitch.history).toHaveLength(1);
+            expect(devAfterSwitch.history![0].dispatch?.taskId).toBe('t-first-done');
+
+            // P2-1: New revision in-flight clears stale output & updates summary
+            const crFailV1: DelegatedTask = {
+                ...t1,
+                id: 't-cr-clear',
+                result: { text: '[P1-1] Old blocked output' },
+                verdict: {
+                    decision: 'request-changes',
+                    summary: '旧 P1 阻断',
+                    findings: [{ id: 'P1-1', severity: 'P1', title: 'bug', impact: 'high', evidence: 'a.ts:1', suggestedFix: 'fix' }],
+                },
+            };
+            liveTasks.set('t-cr-clear', { task: crFailV1, attachParentHistory: false });
+            await coordinator.handleMcp({
+                action: 'step',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+                status: 'running',
+                delegatedTaskId: 't-cr-clear',
+            });
+            expect(coordinator.getRun('sess-invariants')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!.output).toContain('Old blocked output');
+
+            await coordinator.onDelegatedTaskEvent({
+                task: { ...crFailV1, version: 2, status: 'running', verdict: undefined, result: undefined },
+                version: 2,
+                status: 'running',
+                attachParentHistory: false,
+            });
+            const crInFlightV2 = coordinator.getRun('sess-invariants')!.nodes.find(n => n.id === HANDOFF_NODE_IDS.CODE_REVIEW)!;
+            expect(crInFlightV2.output).toBeUndefined();
+            expect(crInFlightV2.history).toHaveLength(1);
+            expect(crInFlightV2.history![0].output).toContain('Old blocked output');
+
+            // P2-2: 64-char engine on insert stays <= 64 chars and passes WorkflowRunV1Schema
+            const longEngineInsert = await coordinator.handleMcp({
+                action: 'insert',
+                sessionId: 'sess-invariants',
+                title: '长引擎名测试',
+                engine: 'x'.repeat(64),
+                contextMode: 'isolated-blind',
+            });
+            expect(longEngineInsert.success).toBe(true);
+            const insertedLong = longEngineInsert.run!.nodes.find(n => n.id === longEngineInsert.insertedNodeId)!;
+            expect(insertedLong.engine!.length).toBeLessThanOrEqual(64);
+
+            // P1-6 + P1-7: Concurrent human insert is rejected while wake is in flight,
+            // AND agent calling action="gate" cannot auto-stamp an unexecuted human-app review as done
+            await coordinator.handleMcp({ action: 'step', sessionId: 'sess-invariants', nodeId: HANDOFF_NODE_IDS.CODE_REVIEW, status: 'done' });
+            await coordinator.handleMcp({ action: 'step', sessionId: 'sess-invariants', nodeId: longEngineInsert.insertedNodeId!, status: 'done' });
+            const fg = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '准备终审',
+            });
+            holdNextWake = true;
+            const wakeEntered = new Promise<void>(resolve => { onWakeEntered = resolve; });
+            const firstInsertPromise = coordinator.insertNode({
+                sessionId: 'sess-invariants',
+                runId: fg.run!.runId,
+                title: '人工追加盲审',
+                engine: 'claude',
+                contextMode: 'isolated-blind',
+            });
+            await wakeEntered;
+            const overlappingInsert = await coordinator.insertNode({
+                sessionId: 'sess-invariants',
+                runId: fg.run!.runId,
+                title: '并发重复插入',
+                engine: 'codex',
+                contextMode: 'isolated-blind',
+            });
+            expect(overlappingInsert.success).toBe(false);
+            expect(overlappingInsert.error).toContain('进行中');
+            releaseWake?.();
+            const firstInsert = await firstInsertPromise;
+            expect(firstInsert.success).toBe(true);
+
+            // P1-7: Agent tries to immediately re-open gate_final without finishing the human-inserted step -> MUST fail!
+            const prematureGate = await coordinator.handleMcp({
+                action: 'gate',
+                sessionId: 'sess-invariants',
+                nodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+                prompt: '试图跳过人工追加评审',
+            });
+            expect(prematureGate.success).toBe(false);
+            expect(prematureGate.error).toContain(firstInsert.insertedNodeId!);
+            expect(coordinator.getRun('sess-invariants')!.nodes.find(n => n.id === firstInsert.insertedNodeId!)!.status).toBe('running');
         } finally {
             coordinator.dispose();
         }

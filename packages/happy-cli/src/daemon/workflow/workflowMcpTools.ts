@@ -18,12 +18,12 @@ export const WORKFLOW_MCP_TOOL_NAMES = ['workflow_run'] as const;
 export type WorkflowMcpToolName = typeof WORKFLOW_MCP_TOOL_NAMES[number];
 
 export const WorkflowRunMcpInputSchema = z.object({
-    action: z.enum(['start', 'step', 'gate', 'sync', 'checkpoint', 'brief', 'complete', 'status']).describe(
-        'Action: start a workflow, update a step, pause at a human gate, sync goal-first-ops tasks from disk, write an immutable rollover checkpoint, read a continuation brief, complete, or read status.',
+    action: z.enum(['start', 'step', 'insert', 'gate', 'sync', 'checkpoint', 'brief', 'complete', 'status']).describe(
+        'Action: start a workflow, update a step, insert an extra review/handoff step mid-run, pause at a human gate, sync goal-first-ops tasks from disk, write an immutable rollover checkpoint, read a continuation brief, complete, or read status.',
     ),
     mode: WorkflowModeSchema.optional().describe('Workflow mode: "handoff" (default), "council" (parallel blind proposals), or "goal" (goal-first-ops feature tasks & file memory).'),
-    title: z.string().trim().min(1).max(160).optional().describe('Short workflow title. Required for action="start".'),
-    maxRounds: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP).optional().describe('Max review/revision rounds (1-2, default 2).'),
+    title: z.string().trim().min(1).max(160).optional().describe('Short workflow or inserted step title. Required for action="start" and action="insert".'),
+    maxRounds: z.number().int().min(1).max(WORKFLOW_MAX_ROUNDS_HARD_CAP).optional().describe('Max review/revision rounds per phase (1-2, default 2).'),
     primaryAgent: z.string().trim().min(1).max(64).optional().describe('Primary orchestrating agent label/flavor.'),
     peerAgent: z.string().trim().min(1).max(64).optional().describe('Peer handoff agent label/flavor (e.g. codex or antigravity).'),
     initialSummary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional().describe('Short summary for step 1 on start.'),
@@ -33,7 +33,10 @@ export const WorkflowRunMcpInputSchema = z.object({
     featurePath: z.string().trim().min(1).max(2_048).optional().describe('Authorized goal-first-ops feature directory path. Required for mode="goal" on start.'),
     resumeTaskId: z.string().trim().min(1).max(64).optional().describe('Optional GFT-xxxxxxxx task ID to resume an already-started goal feature from disk file memory.'),
     nodes: z.array(WorkflowCustomNodeInputSchema).min(2).max(WORKFLOW_MAX_NODES).optional().describe('Optional custom step list overriding the default template.'),
-    nodeId: z.string().trim().min(1).max(64).optional().describe('Target step id (e.g. clarify, peer_review, council_parallel, gate_breakdown, gft_xxxxxxxx, gate_plan, gate_final). Required for step/gate.'),
+    nodeId: z.string().trim().min(1).max(64).optional().describe('Target step id (e.g. clarify, peer_review, council_parallel, gate_breakdown, gft_xxxxxxxx, gate_plan, gate_final, or custom id for action="insert"). Required for step/gate.'),
+    afterNodeId: z.string().trim().min(1).max(64).optional().describe('Optional anchor nodeId for action="insert" (defaults to inserting before gate_final).'),
+    engine: z.string().trim().min(1).max(64).optional().describe('Optional engine label for action="insert" (e.g. claude, codex, antigravity).'),
+    contextMode: z.enum(['hot-handoff', 'isolated-blind']).optional().describe('Optional context mode for action="insert" (defaults to "isolated-blind").'),
     goalTaskId: z.string().trim().min(1).max(64).optional().describe('Optional GFT-xxxxxxxx task ID for action="checkpoint" or action="brief".'),
     status: z.enum(['pending', 'running', 'done', 'failed', 'skipped', 'completed', 'stopped']).optional().describe('Node status for step, or run terminal status for complete.'),
     summary: z.string().trim().max(WORKFLOW_NODE_SUMMARY_MAX_CHARS).optional().describe('Short 1-line summary shown on the flowchart node.'),
@@ -60,15 +63,15 @@ export function registerWorkflowMcpTools(
 ): void {
     server.registerTool('workflow_run', {
         title: 'Session Workflow',
-        description: 'Drive the live session flowchart, human decision gates, and goal-first-ops file-memory rollover (start, step, gate, sync, checkpoint, brief, complete, status). Never self-approves human gates; after action="gate", yield your turn for the user.',
+        description: 'Drive the live session flowchart, human decision gates, and goal-first-ops file-memory rollover (start, step, insert, gate, sync, checkpoint, brief, complete, status). Never self-approves human gates; after action="gate", yield your turn for the user.',
         inputSchema: WorkflowRunMcpInputSchema.shape,
     }, async args => {
         const parsed = WorkflowRunMcpInputSchema.safeParse(args);
         if (!parsed.success) {
             return workflowToolError('Invalid workflow_run arguments: ' + parsed.error.issues.map(i => i.message).join('; '));
         }
-        if (parsed.data.action === 'start' && !parsed.data.title) {
-            return workflowToolError('title is required when action="start".');
+        if ((parsed.data.action === 'start' || parsed.data.action === 'insert') && !parsed.data.title) {
+            return workflowToolError(`title is required when action="${parsed.data.action}".`);
         }
         if (parsed.data.action === 'step') {
             if (!parsed.data.nodeId || !parsed.data.status) {

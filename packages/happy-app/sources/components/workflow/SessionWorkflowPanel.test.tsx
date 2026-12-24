@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     theme: null as any,
     machineActive: true,
     resolveGate: vi.fn(),
+    insertNode: vi.fn(),
 }));
 
 vi.mock('react-native', () => {
@@ -70,6 +71,7 @@ vi.mock('@/sync/storage', () => ({
 
 vi.mock('@/sync/ops', () => ({
     machineWorkflowResolveGate: (...args: any[]) => mocks.resolveGate(...args),
+    machineWorkflowInsertNode: (...args: any[]) => mocks.insertNode(...args),
 }));
 
 vi.mock('../DesktopReadingWidth', () => ({
@@ -125,6 +127,7 @@ describe('SessionWorkflowPanel & ginghamDark theme', () => {
         mocks.theme = appThemes.ginghamDark;
         mocks.machineActive = true;
         mocks.resolveGate.mockReset();
+        mocks.insertNode.mockReset();
     });
 
     it('renders all 7 handoff nodes, toggles inline node output, and submits human approval via RPC', async () => {
@@ -791,5 +794,265 @@ describe('SessionWorkflowPanel & ginghamDark theme', () => {
         expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft1Id}` }))).toBe('workflow.dispatchWaitingInput');
         expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft2Id}` }))).toBe('workflow.dispatchAwaitingDecision');
         expect(textOf(edgeTree.root.findByProps({ testID: `workflow-dispatch-verdict-${gft3Id}` }))).toBe('workflow.dispatchVerdictBlockGeneric');
+    });
+
+    it('renders phase-split rounds, revision loop zone with round history switching, and mid-flow extra review insert form', async () => {
+        const textOf = (el: any): string =>
+            el.findAll((node: any) => typeof node.props?.children === 'string')
+                .map((node: any) => node.props.children)
+                .join(' ');
+
+        // During early plan gate, loop zone and "+ 追加评审" must stay completely hidden
+        const earlyPlanRun = makeAwaitingPlanRun({ planRound: 1, deliveryRound: 1 });
+        let earlyTree!: any;
+        await act(async () => {
+            earlyTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: earlyPlanRun, machineId: 'machine-1' }),
+            );
+        });
+        expect(earlyTree.root.findAllByProps({ testID: 'workflow-loop-zone' })).toHaveLength(0);
+        expect(earlyTree.root.findAllByProps({ testID: 'workflow-add-review-trigger' })).toHaveLength(0);
+        expect(textOf(earlyTree.root.findByProps({ testID: 'workflow-round-pill' }))).toContain(
+            'workflow.roundBadgePlanDelivery:{"planRound":1,"deliveryRound":1,"maxRounds":2}',
+        );
+
+        // Delivery phase after a P1 revision loop: planRound=2, deliveryRound=1 -> gate_final revise is STILL enabled
+        const nodes = buildDefaultHandoffNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        nodes[1] = { ...nodes[1], status: 'done' };
+        nodes[2] = { ...nodes[2], status: 'done' };
+        nodes[3] = {
+            ...nodes[3],
+            status: 'done',
+            gate: {
+                gateId: 'gate-plan-1',
+                kind: 'plan',
+                prompt: '确认方案',
+                round: 2,
+                maxRounds: 2,
+                createdAt: 1_200,
+                resolution: { decision: 'approve', resolvedBy: 'human-app', resolvedAt: 1_300 },
+            },
+        };
+        nodes[4] = {
+            ...nodes[4],
+            status: 'done',
+            summary: '第 2 轮修复 P1 窄屏遮挡',
+            history: [
+                {
+                    round: 1,
+                    status: 'done',
+                    summary: '第 1 轮初版实现',
+                    output: '初版抽屉组件',
+                    recordedAt: 1_500,
+                },
+            ],
+        };
+        nodes[5] = {
+            ...nodes[5],
+            status: 'done',
+            summary: '第 2 轮复审放行',
+            output: '第 2 轮复审正文：P1 已闭环',
+            delegatedTaskId: 'task-cr-1',
+            dispatch: {
+                taskId: 'task-cr-1',
+                channel: 'mailbox-blind',
+                agent: 'codex',
+                status: 'completed',
+                round: 2,
+                maxRounds: 2,
+                verdict: { p0: 0, p1: 0, p2: 1, passed: true, autoApproved: true },
+            },
+            history: [
+                {
+                    round: 1,
+                    status: 'failed',
+                    summary: '第 1 轮拦回 P1=1',
+                    output: '[P1-1] 窄屏抽屉遮挡底栏',
+                    error: '窄屏遮挡底栏',
+                    dispatch: {
+                        taskId: 'task-cr-1',
+                        channel: 'mailbox-blind',
+                        agent: 'codex',
+                        status: 'completed',
+                        round: 1,
+                        maxRounds: 2,
+                        verdict: { p0: 0, p1: 1, p2: 0, passed: false },
+                    },
+                    recordedAt: 1_800,
+                },
+            ],
+        };
+        nodes[6] = {
+            ...nodes[6],
+            status: 'awaiting-human',
+            summary: '等待最终确认',
+            gate: {
+                gateId: 'gate-final-1',
+                kind: 'final',
+                prompt: '确认收口？',
+                round: 1,
+                maxRounds: 2,
+                createdAt: 2_500,
+            },
+        };
+        const deliveryRun: WorkflowRunV1 = {
+            version: 1,
+            runId: 'wf-loop-ui',
+            sessionId: 'sess-loop-ui',
+            mode: 'handoff',
+            title: '详情抽屉改版',
+            status: 'awaiting-human',
+            round: 1,
+            maxRounds: 2,
+            planRound: 2,
+            deliveryRound: 1,
+            activeNodeId: HANDOFF_NODE_IDS.GATE_FINAL,
+            nodes,
+            createdAt: 1_000,
+            updatedAt: 2_500,
+        };
+
+        const insertedRun: WorkflowRunV1 = {
+            ...deliveryRun,
+            status: 'running',
+            activeNodeId: 'extra_review_1',
+            updatedAt: 3_000,
+            nodes: [
+                ...deliveryRun.nodes.slice(0, 6),
+                {
+                    id: 'extra_review_1',
+                    title: '6b. 前端交互复核',
+                    engine: 'Gemini 只读',
+                    contextMode: 'isolated-blind',
+                    status: 'running',
+                    summary: '追加评审重点：检查 Esc 焦点',
+                    insertedAt: 3_000,
+                    insertedBy: 'human-app',
+                    startedAt: 3_000,
+                },
+                { ...deliveryRun.nodes[6], status: 'pending', gate: undefined },
+            ],
+        };
+        mocks.insertNode.mockResolvedValueOnce({
+            success: true,
+            run: insertedRun,
+            insertedNodeId: 'extra_review_1',
+            wokeSession: true,
+        });
+
+        let tree!: any;
+        await act(async () => {
+            tree = renderer.create(
+                React.createElement(SessionWorkflowPanel, { run: deliveryRun, machineId: 'machine-1' }),
+            );
+        });
+
+        // Phase-split pill & delivery revise button stays enabled even though planRound=2
+        expect(textOf(tree.root.findByProps({ testID: 'workflow-round-pill' }))).toContain(
+            'workflow.roundBadgePlanDelivery:{"planRound":2,"deliveryRound":1,"maxRounds":2}',
+        );
+        expect(tree.root.findByProps({ testID: 'workflow-gate-revise' }).props.disabled).toBe(false);
+
+        // Loop zone + round history pills appear
+        expect(tree.root.findByProps({ testID: 'workflow-loop-zone' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: `workflow-node-history-${HANDOFF_NODE_IDS.CODE_REVIEW}` })).toBeTruthy();
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-verdict-${HANDOFF_NODE_IDS.CODE_REVIEW}` }))).toContain(
+            'workflow.dispatchVerdictPass:{"p0":0,"p1":0,"p2":1}',
+        );
+
+        // Switch to archived Round 1 -> swaps verdict to blocked P1=1 and reveals Round 1 output inline
+        await act(async () => {
+            tree.root.findByProps({ testID: `workflow-node-round-${HANDOFF_NODE_IDS.CODE_REVIEW}-1` }).props.onPress();
+        });
+        expect(textOf(tree.root.findByProps({ testID: `workflow-dispatch-verdict-${HANDOFF_NODE_IDS.CODE_REVIEW}` }))).toContain(
+            'workflow.dispatchVerdictBlock:{"p0":0,"p1":1}',
+        );
+        expect(textOf(tree.root.findByProps({ testID: `workflow-node-output-${HANDOFF_NODE_IDS.CODE_REVIEW}` }))).toContain(
+            '[P1-1] 窄屏抽屉遮挡底栏',
+        );
+
+        // Open "+ 追加评审" form, verify all 4 supported coding agents (including antigravity), select antigravity & submit
+        await act(async () => {
+            tree.root.findByProps({ testID: 'workflow-add-review-trigger' }).props.onPress();
+        });
+        expect(tree.root.findByProps({ testID: 'workflow-add-review-form' })).toBeTruthy();
+        for (const agentId of ['codex', 'claude', 'opencode', 'antigravity']) {
+            expect(tree.root.findByProps({ testID: `workflow-add-review-engine-${agentId}` })).toBeTruthy();
+        }
+        await act(async () => {
+            tree.root.findByProps({ testID: 'workflow-add-review-title-input' }).props.onChangeText('前端交互复核');
+            tree.root.findByProps({ testID: 'workflow-add-review-engine-antigravity' }).props.onPress();
+            tree.root.findByProps({ testID: 'workflow-add-review-note-input' }).props.onChangeText('检查 Esc 焦点');
+        });
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'workflow-add-review-submit' }).props.onPress();
+        });
+
+        expect(mocks.insertNode).toHaveBeenCalledWith('machine-1', {
+            sessionId: 'sess-loop-ui',
+            runId: 'wf-loop-ui',
+            title: '前端交互复核',
+            engine: 'antigravity',
+            contextMode: 'isolated-blind',
+            afterNodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+            note: '检查 Esc 焦点',
+        });
+        expect(tree.root.findByProps({ testID: 'workflow-node-extra_review_1' })).toBeTruthy();
+        expect(tree.root.findByProps({ testID: 'workflow-node-inserted-extra_review_1' })).toBeTruthy();
+
+        // P1-4 + P1-5: Pending post-revise round uses roundHistoryPending (never roundHistoryDone),
+        // and returning to latest round unpins selection so future Round 3 renders live automatically.
+        const pendingR2Nodes = deliveryRun.nodes.map(n => (n.id === HANDOFF_NODE_IDS.CODE_REVIEW
+            ? {
+                ...n,
+                status: 'pending' as const,
+                summary: '等待补改后复审',
+                dispatch: undefined,
+                output: undefined,
+                history: n.history,
+            }
+            : n));
+        let pendingTree!: any;
+        await act(async () => {
+            pendingTree = renderer.create(
+                React.createElement(SessionWorkflowPanel, {
+                    run: { ...deliveryRun, runId: 'wf-pending-r2', updatedAt: 4_000, nodes: pendingR2Nodes },
+                    machineId: 'machine-1',
+                }),
+            );
+        });
+        expect(textOf(pendingTree.root.findByProps({ testID: `workflow-node-round-${HANDOFF_NODE_IDS.CODE_REVIEW}-2` }))).toContain(
+            'workflow.roundHistoryPending',
+        );
+
+        // Click Round 1 then click back to latest Round 2 -> should unpin so Round 3 becomes active on update
+        await act(async () => {
+            pendingTree.root.findByProps({ testID: `workflow-node-round-${HANDOFF_NODE_IDS.CODE_REVIEW}-1` }).props.onPress();
+        });
+        await act(async () => {
+            pendingTree.root.findByProps({ testID: `workflow-node-round-${HANDOFF_NODE_IDS.CODE_REVIEW}-2` }).props.onPress();
+        });
+        const round3Nodes = pendingR2Nodes.map(n => (n.id === HANDOFF_NODE_IDS.CODE_REVIEW
+            ? {
+                ...n,
+                status: 'done' as const,
+                summary: '第 3 轮最新结果',
+                history: [
+                    ...(n.history ?? []),
+                    { round: 2, status: 'failed' as const, summary: '第 2 轮拦回', recordedAt: 4_500 },
+                ],
+            }
+            : n));
+        await act(async () => {
+            pendingTree.update(
+                React.createElement(SessionWorkflowPanel, {
+                    run: { ...deliveryRun, runId: 'wf-pending-r2', updatedAt: 5_000, nodes: round3Nodes },
+                    machineId: 'machine-1',
+                }),
+            );
+        });
+        expect(textOf(pendingTree.root.findByProps({ testID: `workflow-node-${HANDOFF_NODE_IDS.CODE_REVIEW}` }))).toContain(
+            '第 3 轮最新结果',
+        );
     });
 });

@@ -3711,6 +3711,7 @@ export async function startDaemon(): Promise<void> {
       } : undefined,
       workflow: workflowRuntime ? {
         resolveGate: input => workflowRuntime!.resolveGate(input),
+        insertNode: input => workflowRuntime!.insertNode(input),
       } : undefined,
       delegationConnected: () => {
         delegationRuntime?.republish();

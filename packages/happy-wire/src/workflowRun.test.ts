@@ -6,12 +6,17 @@ import {
     COUNCIL_NODE_IDS,
     findActiveWorkflowGateNode,
     formatWorkflowGateWakePrompt,
+    formatWorkflowInsertNodeWakePrompt,
     GOAL_NODE_IDS,
     goalTaskNodeId,
     HANDOFF_NODE_IDS,
+    hasDistinctWorkflowPhases,
     isWorkflowAwaitingHuman,
     resolveHandoffEngineLabels,
+    resolveWorkflowGatePhase,
+    resolveWorkflowPhaseRound,
     WORKFLOW_MAX_ROUNDS_HARD_CAP,
+    WorkflowInsertNodeRpcRequestSchema,
     WorkflowMcpRequestSchema,
     WorkflowResolveGateRpcRequestSchema,
     WorkflowRunV1Schema,
@@ -348,5 +353,98 @@ describe('workflowRun wire protocol', () => {
         });
         expect(withDispatch.nodes[2].dispatch?.channel).toBe('mailbox-blind');
         expect(withDispatch.nodes[2].dispatch?.verdict?.passed).toBe(true);
+    });
+
+    it('validates phase-split rounds, node round history, dynamic insert schemas, and insert wake prompt', () => {
+        const nodes = buildDefaultHandoffNodes({ primaryAgent: 'antigravity', now: 1_000 });
+        nodes[5] = {
+            ...nodes[5],
+            status: 'done',
+            summary: 'P1 已闭环，自动放行',
+            history: [
+                {
+                    round: 1,
+                    status: 'failed',
+                    summary: 'P0=0 · P1=1 · 窄屏抽屉遮挡',
+                    output: '[P1-1] 窄屏遮挡底栏',
+                    error: '窄屏遮挡底栏',
+                    recordedAt: 1_500,
+                },
+            ],
+        };
+        const run = WorkflowRunV1Schema.parse({
+            version: 1,
+            runId: 'wf-loop-1',
+            sessionId: 'sess-1',
+            mode: 'handoff',
+            title: '抽屉改版',
+            status: 'running',
+            round: 1,
+            maxRounds: 2,
+            planRound: 2,
+            deliveryRound: 1,
+            nodes,
+            createdAt: 1_000,
+            updatedAt: 2_000,
+        });
+
+        expect(hasDistinctWorkflowPhases(run)).toBe(true);
+        expect(resolveWorkflowGatePhase('plan')).toBe('plan');
+        expect(resolveWorkflowGatePhase('final')).toBe('delivery');
+        expect(resolveWorkflowPhaseRound(run, 'plan')).toBe(2);
+        expect(resolveWorkflowPhaseRound(run, 'delivery')).toBe(1);
+        expect(run.nodes[5].history).toHaveLength(1);
+
+        // MCP insert forbids human-gate spoofing and accepts isolated-blind/hot-handoff
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'insert',
+            sessionId: 'sess-1',
+            title: '前端视觉复核',
+            engine: 'claude',
+            contextMode: 'isolated-blind',
+            afterNodeId: HANDOFF_NODE_IDS.CODE_REVIEW,
+        }).success).toBe(true);
+        expect(WorkflowMcpRequestSchema.safeParse({
+            action: 'insert',
+            sessionId: 'sess-1',
+            title: 'Fake Gate',
+            contextMode: 'human-gate',
+        }).success).toBe(false);
+
+        // Human RPC insert validates supported coding agents including antigravity and codex
+        expect(WorkflowInsertNodeRpcRequestSchema.safeParse({
+            sessionId: 'sess-1',
+            runId: 'wf-loop-1',
+            title: '前端交互复核',
+            engine: 'antigravity',
+            contextMode: 'isolated-blind',
+            note: '重点检查键盘焦点',
+        }).success).toBe(true);
+        expect(WorkflowInsertNodeRpcRequestSchema.safeParse({
+            sessionId: 'sess-1',
+            runId: 'wf-loop-1',
+            title: '未知引擎',
+            engine: 'unknown-bot',
+        }).success).toBe(false);
+
+        const wake = formatWorkflowInsertNodeWakePrompt({
+            run,
+            node: {
+                id: 'extra_review_1',
+                title: '6b. 前端交互复核',
+                engine: 'Claude 只读',
+                contextMode: 'isolated-blind',
+                status: 'running',
+                insertedAt: 2_500,
+                insertedBy: 'human-app',
+            },
+            engine: 'claude',
+            note: '重点检查 Esc 焦点恢复',
+        });
+        expect(wake.displayText).toContain('6b. 前端交互复核');
+        expect(wake.text).toContain('<<<USER_NOTE>>>');
+        expect(wake.text).toContain('attachParentHistory=false');
+        expect(wake.text).toContain('extra_review_1');
+        expect(wake.text).toContain('paws-verdict');
     });
 });
