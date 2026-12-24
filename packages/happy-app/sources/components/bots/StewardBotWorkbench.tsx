@@ -42,6 +42,7 @@ import {
     getStewardBotAvatar,
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
+    notifyStewardBotsChanged,
     pathBasename,
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
@@ -314,7 +315,8 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                 ...(engineeringPathDraft.trim() ? { engineeringPath: engineeringPathDraft.trim() } : {}),
                 proactivePush: loadedConfig.profile.proactivePush,
             };
-            const res = globalBotBinding?.scope === 'global' && globalBotBinding.botId
+            const isGlobalBotWrite = globalBotBinding?.scope === 'global' && Boolean(globalBotBinding.botId);
+            const res = isGlobalBotWrite && globalBotBinding?.botId
                 ? await machineWriteStewardBotConfig(machineId, {
                     botId: globalBotBinding.botId,
                     expectedRevision: loadedConfig.revision,
@@ -333,6 +335,9 @@ export const StewardBotWorkbench = React.memo(function StewardBotWorkbench({
                         language: getCurrentLanguage(),
                     })
                     : null;
+            if (isGlobalBotWrite && res?.success) {
+                notifyStewardBotsChanged();
+            }
             if (!res || !aliveRef.current || targetKeyRef.current !== requestKey || loadSeqRef.current !== seq) return;
             if (res.success) {
                 applyLoadedConfig(res);

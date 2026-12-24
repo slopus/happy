@@ -134,7 +134,6 @@ export function StewardBotsHubScreen() {
         try {
             const res = await machineLaunchStewardBot(targetMachineId, {
                 botId: bot.botId,
-                agent: bot.defaultAgent,
                 requestId: uuid(),
                 language: getCurrentLanguage(),
             });

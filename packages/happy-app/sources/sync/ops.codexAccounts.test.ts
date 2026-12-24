@@ -7,7 +7,7 @@ vi.mock('./apiSocket', () => ({ apiSocket: { machineRPC }, getHappyClientId: () 
 vi.mock('./serverConfig', () => ({ getServerUrl: () => 'https://test' }));
 vi.mock('./sync', () => ({ sync: { ensureSessionHydrated } }));
 vi.mock('@/auth/tokenStorage', () => ({ TokenStorage: { getCredentials } }));
-import { codexListRewindPoints, forkAndSpawn, machineResumeSession, machineSpawnNewSession, machineStartGoalPreviewChat } from './ops';
+import { codexListRewindPoints, forkAndSpawn, machineLaunchStewardBot, machineResumeSession, machineSpawnNewSession, machineStartGoalPreviewChat } from './ops';
 
 let grants: string[];
 let requests: { url: string; body: unknown }[];
@@ -184,5 +184,114 @@ describe('transparent Codex grants', () => {
         const result = await machineSpawnNewSession({ machineId: 'm1', directory: '/repo', agent: 'codex' });
         expect(result).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('RPC rejected') });
         expect(JSON.stringify(result)).not.toContain('a'.repeat(43));
+    });
+
+    it('resolves omitted Steward Bot defaultAgent from daemon config for Codex grants without overriding agent', async () => {
+        const makeBotConfigResponse = (defaultAgent: 'codex' | 'antigravity') => ({
+            success: true,
+            botId: 'custom-qa',
+            scope: 'global',
+            avatar: 'bug',
+            initialized: true,
+            scopePath: '/tmp/bots/custom-qa',
+            soulPath: '/tmp/bots/custom-qa/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/custom-qa/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/custom-qa/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: 'QA Bot',
+                templateId: 'blank',
+                defaultAgent,
+                avatar: 'bug',
+                proactivePush: true,
+                createdAt: 1000,
+                updatedAt: 1000,
+            },
+            soul: '# SOUL',
+            memory: '# MEMORY',
+            revision: 'rev-1',
+        });
+        const makeLaunchOk = (defaultAgent: 'codex' | 'antigravity') => ({
+            success: true,
+            sessionId: `sess-${defaultAgent}`,
+            bot: {
+                botId: 'custom-qa',
+                scope: 'global',
+                name: 'QA Bot',
+                avatar: 'bug',
+                templateId: 'blank',
+                defaultAgent,
+                scopePath: '/tmp/bots/custom-qa',
+                proactivePush: true,
+                initialized: true,
+                updatedAt: 1000,
+            },
+        });
+
+        // 1. Codex defaultAgent on disk -> acquires fresh grant and pins authoritative agent (closing TOCTOU).
+        machineRPC
+            .mockResolvedValueOnce(makeBotConfigResponse('codex'))
+            .mockResolvedValueOnce(makeLaunchOk('codex'));
+        const codexRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-1' });
+        expect(codexRes).toMatchObject({ success: true, sessionId: 'sess-codex' });
+        expect(requests).toEqual([{ url: 'https://test/v1/codex-session-grants', body: { machineId: 'm1' } }]);
+        expect(machineRPC.mock.calls[1][1]).toBe('stewardBotLaunch');
+        expect(machineRPC.mock.calls[1][2]).toEqual({
+            botId: 'custom-qa',
+            requestId: 'req-1',
+            agent: 'codex',
+            codexSessionGrant: 'a'.repeat(43),
+        });
+
+        // 2. Antigravity defaultAgent on disk -> skips Codex grant and pins agent='antigravity' (blocks TOCTOU flip to ungranted codex).
+        requests = [];
+        machineRPC.mockReset()
+            .mockResolvedValueOnce(makeBotConfigResponse('antigravity'))
+            .mockResolvedValueOnce(makeLaunchOk('antigravity'));
+        const agyRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-2' });
+        expect(agyRes).toMatchObject({ success: true, sessionId: 'sess-antigravity' });
+        expect(requests).toEqual([]);
+        expect(machineRPC.mock.calls[1][2]).toEqual({ botId: 'custom-qa', requestId: 'req-2', agent: 'antigravity' });
+        expect(machineRPC.mock.calls[1][2]).not.toHaveProperty('codexSessionGrant');
+
+        // 3. Codex defaultAgent on disk + unbound machine -> proceeds without grant (local machine Codex fallback).
+        grants = [];
+        requests = [];
+        machineRPC.mockReset()
+            .mockResolvedValueOnce(makeBotConfigResponse('codex'))
+            .mockResolvedValueOnce(makeLaunchOk('codex'));
+        vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'codex-account-unbound' }), { status: 409 }));
+        const unboundRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-unbound' });
+        expect(unboundRes).toMatchObject({ success: true, sessionId: 'sess-codex' });
+        expect(machineRPC.mock.calls[1][2]).toEqual({ botId: 'custom-qa', requestId: 'req-unbound', agent: 'codex' });
+        expect(machineRPC.mock.calls[1][2]).not.toHaveProperty('codexSessionGrant');
+
+        // 4. Codex defaultAgent on disk + revoked managed account -> fails closed instead of silent fallback.
+        machineRPC.mockReset().mockResolvedValueOnce(makeBotConfigResponse('codex'));
+        vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'codex-account-unavailable' }), { status: 409 }));
+        const blockedRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-3' });
+        expect(blockedRes).toMatchObject({ success: false });
+        expect(machineRPC).toHaveBeenCalledTimes(1);
+
+        // 5. stewardBotConfigRead failure -> fails closed and does NOT call stewardBotLaunch without grant check.
+        machineRPC.mockReset().mockResolvedValueOnce({ success: false, code: 'INVALID', error: 'config timeout' });
+        const failedConfigRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-4' });
+        expect(failedConfigRes).toEqual({ success: false, error: 'config timeout' });
+        expect(machineRPC).toHaveBeenCalledTimes(1);
+
+        // 6. Explicit agent or pre-supplied grant skips extra stewardBotConfigRead RPC and redacts grant on launch error.
+        grants = [];
+        requests = [];
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+            requests.push({ url, body: JSON.parse(init.body as string) });
+            const grant = 'z'.repeat(43);
+            return new Response(JSON.stringify({ grant, expiresAt: '2026-09-11T00:01:00Z',
+                profile: { id: '00000000-0000-4000-8000-000000000001', displayName: 'Work', credentialVersion: 1 } }));
+        });
+        machineRPC.mockReset().mockRejectedValueOnce(new Error(`launch failed with ${'z'.repeat(43)}`));
+        const redactedRes = await machineLaunchStewardBot('m1', { botId: 'custom-qa', requestId: 'req-5', agent: 'codex' });
+        expect(redactedRes).toEqual({ success: false, error: 'launch failed with [redacted]' });
+        expect(machineRPC).toHaveBeenCalledTimes(1);
+        expect(machineRPC.mock.calls[0][1]).toBe('stewardBotLaunch');
     });
 });

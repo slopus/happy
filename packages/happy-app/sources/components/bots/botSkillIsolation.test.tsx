@@ -8,6 +8,7 @@ import type { Session } from '@/sync/storageTypes';
 import { BotSkillScopeEditor } from './BotSkillScopeEditor';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { StewardBotWorkbench } from './StewardBotWorkbench';
+import { subscribeStewardBotsChanged } from './stewardBotUtils';
 import { useStewardBotModelOptions, type UseStewardBotModelOptionsArgs, type StewardBotModelOptionsResult } from './useStewardBotModelOptions';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -632,30 +633,37 @@ describe('Steward Bot skill isolation, live model catalog & delegation UI', () =
             revision: 'rev-2',
         }));
 
-        await act(async () => {
-            tree = TestRenderer.create(<StewardBotWorkbench session={makeBotSession()} />);
-        });
-        await act(async () => {
-            tree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
-        });
-        await act(async () => {
-            tree.root.findByProps({ testID: 'steward-bot-memory-enabled-switch' }).props.onValueChange(false);
-            tree.root.findByProps({ testID: 'steward-bot-allow-delegation-switch' }).props.onValueChange(true);
-            tree.root.findByProps({ testID: 'steward-bot-workbench-model-select' }).props.onChange('');
-        });
-        await act(async () => {
-            await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
-        });
-        expect(mocks.writeConfig).toHaveBeenCalledWith('machine-1', expect.objectContaining({
-            botId: 'writing-bot',
-            expectedRevision: 'rev-1',
-            profile: expect.objectContaining({
-                model: null,
-                effort: null,
-                memoryEnabled: false,
-                allowDelegation: true,
-                skillScope: { mode: 'only', allow: ['ego-browser'] },
-            }),
-        }));
+        const onBotsChanged = vi.fn();
+        const unsubscribe = subscribeStewardBotsChanged(onBotsChanged);
+        try {
+            await act(async () => {
+                tree = TestRenderer.create(<StewardBotWorkbench session={makeBotSession()} />);
+            });
+            await act(async () => {
+                tree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
+            });
+            await act(async () => {
+                tree.root.findByProps({ testID: 'steward-bot-memory-enabled-switch' }).props.onValueChange(false);
+                tree.root.findByProps({ testID: 'steward-bot-allow-delegation-switch' }).props.onValueChange(true);
+                tree.root.findByProps({ testID: 'steward-bot-workbench-model-select' }).props.onChange('');
+            });
+            await act(async () => {
+                await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+            });
+            expect(mocks.writeConfig).toHaveBeenCalledWith('machine-1', expect.objectContaining({
+                botId: 'writing-bot',
+                expectedRevision: 'rev-1',
+                profile: expect.objectContaining({
+                    model: null,
+                    effort: null,
+                    memoryEnabled: false,
+                    allowDelegation: true,
+                    skillScope: { mode: 'only', allow: ['ego-browser'] },
+                }),
+            }));
+            expect(onBotsChanged).toHaveBeenCalledTimes(1);
+        } finally {
+            unsubscribe();
+        }
     });
 });

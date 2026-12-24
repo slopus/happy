@@ -652,6 +652,7 @@ export const zhHans: TranslationStructure = {
         memoryLayer2Desc: '随当前线程动态挂载的项目档案与关联会话；切项目就换走，不污染第 1 层。',
         memoryGoToLinks: '前往「关联」调整',
         emptyCheckLayer1: '第 1 层记忆已就绪（SOUL.md + MEMORY.md，跨项目仅 1 份）',
+        emptyCheckLayer1Stateless: '无记忆模式已就绪（仅加载 SOUL.md，不注入也不改写 MEMORY.md）',
         emptyCheckProjectBound: ({ title }: { title: string }) => `已挂载 goal-first-ops 项目：${title}`,
         emptyCheckProjectUnbound: '可选：绑定一个 goal-first-ops 项目与代码仓',
         emptyCheckSessionsBound: ({ count }: { count: number }) => `已挂载 ${count} 个已有 Paws 会话上下文`,

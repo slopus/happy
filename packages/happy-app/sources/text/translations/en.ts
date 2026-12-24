@@ -168,6 +168,7 @@ export const en: TranslationStructure = {
         memoryLayer2Desc: 'Dynamically mounted project archive & attached sessions. Swapping projects leaves Layer 1 clean.',
         memoryGoToLinks: 'Edit in Context',
         emptyCheckLayer1: 'Layer 1 memory ready (SOUL.md + MEMORY.md, 1 cross-project copy)',
+        emptyCheckLayer1Stateless: 'Stateless mode ready (SOUL.md only; MEMORY.md disabled)',
         emptyCheckProjectBound: ({ title }: { title: string }) => `Mounted Goal First project: ${title}`,
         emptyCheckProjectUnbound: 'Optional: bind a Goal First project & engineering repo',
         emptyCheckSessionsBound: ({ count }: { count: number }) => `Attached ${count} prior session(s) as context`,

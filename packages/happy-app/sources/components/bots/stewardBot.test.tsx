@@ -14,9 +14,11 @@ import {
     collectSessionsForBot,
     findActiveSessionForBot,
     isStewardBotSession,
+    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
 import { StewardBotEmptyState } from './StewardBotEmptyState';
 import { SidebarBotsSection } from './SidebarBotsSection';
+import { StewardBotsHubScreen } from './StewardBotsHubScreen';
 import { StewardBotWorkbench } from './StewardBotWorkbench';
 import { BotTemplateGalleryModal } from './BotTemplateGalleryModal';
 import { handoffSessionToStewardBot, matchGoalProjectForDirectory } from './stewardBotHandoff';
@@ -42,6 +44,8 @@ const mocks = vi.hoisted(() => ({
     archiveSession: vi.fn(),
     readConfig: vi.fn(),
     writeConfig: vi.fn(),
+    readGoalConfig: vi.fn(),
+    writeGoalConfig: vi.fn(),
     skillCatalog: vi.fn(),
     readThreadContext: vi.fn(),
     writeThreadContext: vi.fn(),
@@ -74,9 +78,16 @@ vi.mock('react-native-unistyles', async () => {
     };
 });
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+vi.mock('@react-navigation/native', () => ({
+    DrawerActions: { openDrawer: () => ({ type: 'OPEN_DRAWER' }) },
+}));
+vi.mock('@/utils/responsive', () => ({
+    useIsTablet: () => false,
+}));
 vi.mock('expo-router', () => ({
     useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
     usePathname: () => mocks.pathname,
+    useNavigation: () => ({ dispatch: vi.fn() }),
 }));
 vi.mock('@/hooks/useNavigateToSession', () => ({
     useNavigateToSession: () => mocks.navigateToSession,
@@ -132,8 +143,8 @@ vi.mock('@/sync/ops', () => ({
     machineStewardBotSkillCatalog: (...args: any[]) => mocks.skillCatalog(...args),
     machineReadStewardBotThreadContext: (...args: any[]) => mocks.readThreadContext(...args),
     machineWriteStewardBotThreadContext: (...args: any[]) => mocks.writeThreadContext(...args),
-    machineReadGoalStewardConfig: vi.fn(),
-    machineWriteGoalStewardConfig: vi.fn(),
+    machineReadGoalStewardConfig: (...args: any[]) => mocks.readGoalConfig(...args),
+    machineWriteGoalStewardConfig: (...args: any[]) => mocks.writeGoalConfig(...args),
 }));
 vi.mock('@/sync/projectGoals', () => ({
     loadGoalProjects: (...args: any[]) => mocks.loadGoalProjects(...args),
@@ -249,6 +260,8 @@ describe('Steward Bot UI & utilities (M1)', () => {
         mocks.archiveSession.mockReset().mockResolvedValue({ success: true });
         mocks.readConfig.mockReset();
         mocks.writeConfig.mockReset();
+        mocks.readGoalConfig.mockReset();
+        mocks.writeGoalConfig.mockReset();
         mocks.readThreadContext.mockReset().mockResolvedValue({
             success: true,
             context: {
@@ -1109,5 +1122,373 @@ describe('Steward Bot UI & utilities (M1)', () => {
         const { en } = await import('@/text/translations/en');
         expect(zhHans.stewardBot.templateBlankButton.startsWith('+')).toBe(false);
         expect(en.stewardBot.templateBlankButton.startsWith('+')).toBe(false);
+    });
+
+    it('omits cached defaultAgent when launching from SidebarBotsSection / StewardBotsHubScreen and refreshes sidebar after workbench save', async () => {
+        const customBot = {
+            botId: 'custom-qa-bot',
+            scope: 'global' as const,
+            name: 'QA Bot',
+            avatar: 'bug' as const,
+            mascot: 'bug' as const,
+            templateId: 'blank' as const,
+            defaultAgent: 'antigravity' as const,
+            scopePath: '/tmp/bots/custom-qa-bot',
+            proactivePush: true,
+            initialized: true,
+            updatedAt: 1000,
+        };
+        mocks.listBots.mockResolvedValue({
+            success: true,
+            botsRoot: '/tmp/bots',
+            bots: [customBot],
+        });
+        mocks.launchBot.mockResolvedValue({
+            success: true,
+            sessionId: 'sess-fresh-codex',
+            bot: { ...customBot, defaultAgent: 'codex' },
+        });
+        mocks.readConfig.mockResolvedValue({
+            success: true,
+            initialized: true,
+            scopePath: '/tmp/bots/custom-qa-bot',
+            soulPath: '/tmp/bots/custom-qa-bot/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/custom-qa-bot/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/custom-qa-bot/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: 'QA Bot',
+                templateId: 'blank',
+                defaultAgent: 'antigravity',
+                avatar: 'bug',
+                mascot: 'bug',
+                proactivePush: true,
+                memoryEnabled: true,
+                createdAt: 1000,
+                updatedAt: 1000,
+            },
+            soul: '# SOUL',
+            memory: '# MEMORY',
+            revision: 'rev-1',
+        });
+        mocks.writeConfig.mockImplementation(async (_machineId: string, req: any) => ({
+            success: true,
+            initialized: true,
+            scopePath: '/tmp/bots/custom-qa-bot',
+            soulPath: '/tmp/bots/custom-qa-bot/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/custom-qa-bot/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/custom-qa-bot/.steward/profile.json',
+            profile: {
+                version: 1,
+                ...req.profile,
+                createdAt: 1000,
+                updatedAt: 2000,
+            },
+            soul: req.soul,
+            memory: req.memory,
+            revision: 'rev-2',
+        }));
+
+        const botSession = makeBotSession({
+            id: 'sess-custom-qa-1',
+            metadata: {
+                ...makeBotSession().metadata!,
+                stewardBot: {
+                    ...makeBotSession().metadata!.stewardBot!,
+                    botId: 'custom-qa-bot',
+                    name: 'QA Bot',
+                },
+            },
+        });
+        mocks.sessions = { [botSession.id]: botSession };
+        mocks.pathname = `/session/${botSession.id}`;
+
+        await act(async () => {
+            tree = TestRenderer.create(
+                <>
+                    <SidebarBotsSection />
+                    <StewardBotWorkbench session={botSession} />
+                </>,
+            );
+        });
+        expect(mocks.listBots).toHaveBeenCalledTimes(1);
+
+        // Switch defaultAgent to codex in workbench and save -> sidebar list refreshes immediately.
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
+        });
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-engine-codex' }).props.onPress();
+        });
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+        });
+        expect(mocks.listBots).toHaveBeenCalledTimes(2);
+
+        // Launching a new thread from sidebar does not pass stale `agent` override.
+        const newThreadBtn = tree.root.findByProps({ testID: 'sidebar-bot-new-thread-custom-qa-bot' });
+        await act(async () => { await newThreadBtn.props.onPress(); });
+        expect(mocks.launchBot).toHaveBeenLastCalledWith('machine-1', expect.objectContaining({
+            botId: 'custom-qa-bot',
+        }));
+        expect(mocks.launchBot.mock.calls.at(-1)?.[1]).not.toHaveProperty('agent');
+
+        // Hub screen also refreshes on workbench save and omits cached `agent` override when launching.
+        mocks.sessions = {};
+        let hubTree!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            hubTree = TestRenderer.create(<StewardBotsHubScreen />);
+        });
+        const listCountBeforeHubSave = mocks.listBots.mock.calls.length;
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-engine-antigravity' }).props.onPress();
+        });
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+        });
+        // Both mounted SidebarBotsSection and StewardBotsHubScreen refresh immediately.
+        expect(mocks.listBots.mock.calls.length).toBe(listCountBeforeHubSave + 2);
+
+        const hubLaunchBtn = hubTree.root.findByProps({ testID: 'steward-hub-launch-custom-qa-bot' });
+        await act(async () => { await hubLaunchBtn.props.onPress(); });
+        expect(mocks.launchBot.mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({
+            botId: 'custom-qa-bot',
+        }));
+        expect(mocks.launchBot.mock.calls.at(-1)?.[1]).not.toHaveProperty('agent');
+        await act(async () => { hubTree.unmount(); });
+
+        // Unmounting workbench while a global Bot save is still in flight still notifies subscribers on success.
+        let resolveInFlight!: (value: any) => void;
+        mocks.writeConfig.mockImplementationOnce(() => new Promise(resolve => { resolveInFlight = resolve; }));
+        const onChanged = vi.fn();
+        const unsubscribe = subscribeStewardBotsChanged(onChanged);
+        try {
+            let wbTree!: TestRenderer.ReactTestRenderer;
+            await act(async () => {
+                wbTree = TestRenderer.create(<StewardBotWorkbench session={botSession} />);
+            });
+            await act(async () => {
+                wbTree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
+            });
+            await act(async () => {
+                wbTree.root.findByProps({ testID: 'steward-bot-engine-codex' }).props.onPress();
+            });
+            let savePromise!: Promise<void>;
+            await act(async () => {
+                savePromise = wbTree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+            });
+            await act(async () => {
+                wbTree.unmount();
+            });
+            await act(async () => {
+                resolveInFlight({
+                    success: true,
+                    initialized: true,
+                    scopePath: '/tmp/bots/custom-qa-bot',
+                    soulPath: '/tmp/bots/custom-qa-bot/.steward/SOUL.md',
+                    memoryPath: '/tmp/bots/custom-qa-bot/.steward/MEMORY.md',
+                    profilePath: '/tmp/bots/custom-qa-bot/.steward/profile.json',
+                    profile: {
+                        version: 1,
+                        name: 'QA Bot',
+                        templateId: 'blank',
+                        defaultAgent: 'codex',
+                        avatar: 'bug',
+                        mascot: 'bug',
+                        proactivePush: true,
+                        createdAt: 1000,
+                        updatedAt: 3000,
+                    },
+                    soul: '# SOUL',
+                    memory: '# MEMORY',
+                    revision: 'rev-3',
+                });
+                await savePromise;
+            });
+            expect(onChanged).toHaveBeenCalledTimes(1);
+
+            // Project-scoped Steward Bot save does not spuriously fire global Bot list notifications.
+            const projectBotSession = makeBotSession({
+                id: 'sess-proj-steward-1',
+                metadata: {
+                    ...makeBotSession().metadata!,
+                    stewardBot: undefined,
+                    goalBoard: { stewardBot: true, featurePath: '/tmp/proj-a', title: 'Proj A' } as any,
+                },
+            });
+            mocks.readGoalConfig.mockResolvedValueOnce({
+                success: true,
+                initialized: true,
+                scopePath: '/tmp/proj-a',
+                soulPath: '/tmp/proj-a/.steward/SOUL.md',
+                memoryPath: '/tmp/proj-a/.steward/MEMORY.md',
+                profilePath: '/tmp/proj-a/.steward/profile.json',
+                profile: {
+                    version: 1,
+                    name: 'Proj A',
+                    templateId: 'blank',
+                    defaultAgent: 'antigravity',
+                    avatar: 'project',
+                    proactivePush: true,
+                    createdAt: 1000,
+                    updatedAt: 1000,
+                },
+                soul: '# SOUL',
+                memory: '# MEMORY',
+                revision: 'rev-p1',
+            });
+            mocks.writeGoalConfig.mockResolvedValueOnce({
+                success: true,
+                initialized: true,
+                scopePath: '/tmp/proj-a',
+                soulPath: '/tmp/proj-a/.steward/SOUL.md',
+                memoryPath: '/tmp/proj-a/.steward/MEMORY.md',
+                profilePath: '/tmp/proj-a/.steward/profile.json',
+                profile: {
+                    version: 1,
+                    name: 'Proj A',
+                    templateId: 'blank',
+                    defaultAgent: 'codex',
+                    avatar: 'project',
+                    proactivePush: true,
+                    createdAt: 1000,
+                    updatedAt: 2000,
+                },
+                soul: '# SOUL',
+                memory: '# MEMORY',
+                revision: 'rev-p2',
+            });
+            let projTree!: TestRenderer.ReactTestRenderer;
+            await act(async () => {
+                projTree = TestRenderer.create(<StewardBotWorkbench session={projectBotSession} />);
+            });
+            await act(async () => {
+                projTree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
+            });
+            await act(async () => {
+                projTree.root.findByProps({ testID: 'steward-bot-engine-codex' }).props.onPress();
+            });
+            await act(async () => {
+                await projTree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+            });
+            expect(mocks.writeGoalConfig).toHaveBeenCalledTimes(1);
+            expect(onChanged).toHaveBeenCalledTimes(1);
+            await act(async () => { projTree.unmount(); });
+        } finally {
+            unsubscribe();
+        }
+    });
+
+    it('renders stateless empty-state Layer 1 copy and refreshes live when memoryEnabled is saved in workbench', async () => {
+        const statelessSession = makeBotSession({
+            id: 'sess-stateless-1',
+            metadata: {
+                ...makeBotSession().metadata!,
+                stewardBot: {
+                    ...makeBotSession().metadata!.stewardBot!,
+                    memoryEnabled: false,
+                },
+            },
+        });
+        await act(async () => {
+            tree = TestRenderer.create(<StewardBotEmptyState session={statelessSession} />);
+        });
+        const statelessRow = tree.root.findByProps({ testID: 'steward-bot-empty-check-layer1' });
+        const statelessTexts = statelessRow.findAllByType('Text').map((node: any) => node.props.children);
+        expect(statelessTexts).toContain('stewardBot.emptyCheckLayer1Stateless');
+        expect(statelessTexts).not.toContain('stewardBot.emptyCheckLayer1');
+
+        const memoryOnSession = makeBotSession({ id: 'sess-memory-on-1' });
+        mocks.readConfig.mockResolvedValueOnce({
+            success: true,
+            initialized: true,
+            scopePath: '/tmp/bots/global-steward',
+            soulPath: '/tmp/bots/global-steward/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/global-steward/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/global-steward/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: '大总管',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                avatar: 'steward',
+                proactivePush: true,
+                memoryEnabled: true,
+                createdAt: 1000,
+                updatedAt: 1000,
+            },
+            soul: '# SOUL',
+            memory: '# MEMORY',
+            revision: 'rev-1',
+        });
+        mocks.writeConfig.mockResolvedValueOnce({
+            success: true,
+            initialized: true,
+            scopePath: '/tmp/bots/global-steward',
+            soulPath: '/tmp/bots/global-steward/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/global-steward/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/global-steward/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: '大总管',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                avatar: 'steward',
+                proactivePush: true,
+                memoryEnabled: false,
+                createdAt: 1000,
+                updatedAt: 2000,
+            },
+            soul: '# SOUL',
+            memory: '# MEMORY',
+            revision: 'rev-2',
+        });
+        // Second read triggered live by StewardBotEmptyState when notifyStewardBotsChanged fires.
+        mocks.readConfig.mockResolvedValueOnce({
+            success: true,
+            initialized: true,
+            scopePath: '/tmp/bots/global-steward',
+            soulPath: '/tmp/bots/global-steward/.steward/SOUL.md',
+            memoryPath: '/tmp/bots/global-steward/.steward/MEMORY.md',
+            profilePath: '/tmp/bots/global-steward/.steward/profile.json',
+            profile: {
+                version: 1,
+                name: '大总管',
+                templateId: 'multi-model-dev',
+                defaultAgent: 'antigravity',
+                avatar: 'steward',
+                proactivePush: true,
+                memoryEnabled: false,
+                createdAt: 1000,
+                updatedAt: 2000,
+            },
+            soul: '# SOUL',
+            memory: '# MEMORY',
+            revision: 'rev-2',
+        });
+        await act(async () => {
+            tree.update(
+                <>
+                    <StewardBotEmptyState session={memoryOnSession} />
+                    <StewardBotWorkbench session={memoryOnSession} />
+                </>,
+            );
+        });
+        const memoryRowBefore = tree.root.findByProps({ testID: 'steward-bot-empty-check-layer1' });
+        expect(memoryRowBefore.findAllByType('Text').map((node: any) => node.props.children)).toContain('stewardBot.emptyCheckLayer1');
+
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-tab-memory' }).props.onPress();
+        });
+        await act(async () => {
+            tree.root.findByProps({ testID: 'steward-bot-memory-enabled-switch' }).props.onValueChange(false);
+        });
+        await act(async () => {
+            await tree.root.findByProps({ testID: 'steward-bot-save-btn' }).props.onPress();
+        });
+        const memoryRowAfter = tree.root.findByProps({ testID: 'steward-bot-empty-check-layer1' });
+        const afterTexts = memoryRowAfter.findAllByType('Text').map((node: any) => node.props.children);
+        expect(afterTexts).toContain('stewardBot.emptyCheckLayer1Stateless');
+        expect(afterTexts).not.toContain('stewardBot.emptyCheckLayer1');
     });
 });

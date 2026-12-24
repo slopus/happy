@@ -6,6 +6,7 @@ import { getStewardBotTemplate } from '@slopus/happy-wire';
 import { Typography } from '@/constants/Typography';
 import { Text } from '@/components/StyledText';
 import { CodingAgentIcon } from '@/components/codingAgents/CodingAgentIcon';
+import { machineReadStewardBotConfig } from '@/sync/ops';
 import type { Session } from '@/sync/storageTypes';
 import { getCurrentLanguage, t } from '@/text';
 import {
@@ -13,6 +14,7 @@ import {
     getStewardBotDisplayName,
     getStewardBotDriverLabel,
     pathBasename,
+    subscribeStewardBotsChanged,
 } from './stewardBotUtils';
 import { StewardBotAvatar } from './StewardBotAvatar';
 import { useStewardBotThreadContext } from './useStewardBotThreadContext';
@@ -61,6 +63,31 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
         updateContext,
     } = useStewardBotThreadContext(session);
 
+    const [memoryEnabledOverride, setMemoryEnabledOverride] = React.useState<boolean | null>(null);
+    React.useEffect(() => {
+        setMemoryEnabledOverride(null);
+    }, [session.id, session.metadata?.stewardBot?.memoryEnabled]);
+
+    React.useEffect(() => {
+        if (!isGlobalBot || !botId || !machineId || offline) return;
+        let alive = true;
+        let seq = 0;
+        const unsubscribe = subscribeStewardBotsChanged(() => {
+            const currentSeq = ++seq;
+            void machineReadStewardBotConfig(machineId, { botId, language }).then(res => {
+                if (alive && seq === currentSeq && res.success) {
+                    setMemoryEnabledOverride(res.profile.memoryEnabled !== false);
+                }
+            }).catch(() => undefined);
+        });
+        return () => {
+            alive = false;
+            unsubscribe();
+        };
+    }, [botId, isGlobalBot, language, machineId, offline]);
+
+    const memoryEnabled = memoryEnabledOverride ?? (session.metadata?.stewardBot?.memoryEnabled !== false);
+
     const [projectPickerOpen, setProjectPickerOpen] = React.useState(false);
     const [sessionsPickerOpen, setSessionsPickerOpen] = React.useState(false);
 
@@ -101,10 +128,12 @@ export const StewardBotEmptyState = React.memo(function StewardBotEmptyState({
                 style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}
                 testID="steward-bot-empty-card"
             >
-                <View style={styles.checkRow}>
+                <View style={styles.checkRow} testID="steward-bot-empty-check-layer1">
                     <Ionicons name="checkmark-circle" size={16} color={theme.colors.success} style={styles.checkIcon} />
                     <View style={styles.checkBody}>
-                        <Text style={styles.checkText}>{t('stewardBot.emptyCheckLayer1')}</Text>
+                        <Text style={styles.checkText}>
+                            {memoryEnabled ? t('stewardBot.emptyCheckLayer1') : t('stewardBot.emptyCheckLayer1Stateless')}
+                        </Text>
                     </View>
                 </View>
 

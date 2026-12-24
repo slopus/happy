@@ -848,7 +848,21 @@ export async function machineLaunchStewardBot(
     let grant = input.codexSessionGrant;
     const redact = (msg: string) => (grant ? msg.replaceAll(grant, '[redacted]') : msg);
     try {
-        if (input.agent === 'codex' && !grant) {
+        let effectiveAgent = input.agent;
+        if (!effectiveAgent && !grant) {
+            const config = await machineReadStewardBotConfig(machineId, {
+                botId: input.botId,
+                ...(input.language ? { language: input.language } : {}),
+            });
+            if (!config.success) {
+                return {
+                    success: false,
+                    error: redact(config.error || 'Failed to read Steward Bot config'),
+                };
+            }
+            effectiveAgent = config.profile.defaultAgent;
+        }
+        if (effectiveAgent === 'codex' && !grant) {
             const { TokenStorage } = await import('@/auth/tokenStorage');
             const credentials = await TokenStorage.getCredentials().catch(() => null);
             if (credentials) {
@@ -862,9 +876,11 @@ export async function machineLaunchStewardBot(
                 }
             }
         }
-        const payload: import('@slopus/happy-wire').StewardBotLaunchRequest = grant
-            ? { ...input, codexSessionGrant: grant }
-            : input;
+        const payload: import('@slopus/happy-wire').StewardBotLaunchRequest = {
+            ...input,
+            ...(effectiveAgent ? { agent: effectiveAgent } : {}),
+            ...(grant ? { codexSessionGrant: grant } : {}),
+        };
         const timeoutMs = input.handoffSourceSessionId
             ? Math.max(SESSION_START_RPC_TIMEOUT_MS, 150_000)
             : Math.max(SESSION_START_RPC_TIMEOUT_MS, 120_000);
