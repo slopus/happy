@@ -394,11 +394,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
                 }
             },
             onDropForward = feed::dropForward,
-            onOpenForwarded = { from ->
-                val id = from.messageId
-                val channelId = from.channelId
-                if (id != null && channelId != null) nav.openMessage(route.connectionId, HappyLink.Message(HappyLink.MessagePlace.Channel(channelId), id))
-            },
+            onOpenForwarded = { from -> from.place?.let { nav.openMessage(route.connectionId, it) } },
             onMarkUnread = { message -> work.run(context) { feed.markUnread(message) } },
             onRetry = feed::retry,
             onDiscard = feed::discard,

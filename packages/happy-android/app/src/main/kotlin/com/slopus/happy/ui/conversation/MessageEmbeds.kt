@@ -80,7 +80,8 @@ object MessageEmbedTags {
  *   it is gone, and a tap does nothing.
  * - **Forwarded**: "Forwarded from <name>" ("Happy (for Ann)" for an agent's; " in #channel"
  *   where the reader knows it) in the quote's place, 13/18 textSecondary, at most two lines.
- *   Where it names the channel, a tap opens the original there. With the sender's own words in
+ *   Where it names the channel, a tap opens the original there. From a task it says the task's
+ *   name instead, a tap opening it there, or "a task" of a private one. With the sender's own words in
  *   the same message (one sent to an agent), the original stands over them as a quote
  *   ([ForwardedOriginal]).
  * - **Space**: the artifact card's box (at most 340 wide, padded 8, radius
@@ -232,8 +233,10 @@ internal fun markedWithAi(name: String, withAi: Boolean): String =
 @Composable
 internal fun ForwardedLine(forwarded: ConversationRow.Forwarded, onOpen: ((ConversationRow.Forwarded) -> Unit)?) {
     val author = forwardedName(forwarded)
+    val task = forwarded.task
     Text(
-        forwarded.channelName?.let { stringResource(R.string.messaging_forwarded_from_in, author, it) } ?: stringResource(R.string.messaging_forwarded_from, author),
+        if (task != null) task.name?.let { stringResource(R.string.messaging_forwarded_from, it) } ?: stringResource(R.string.messaging_forwarded_from_task)
+        else forwarded.channelName?.let { stringResource(R.string.messaging_forwarded_from_in, author, it) } ?: stringResource(R.string.messaging_forwarded_from, author),
         style = MessageEmbedSpec.replyText,
         color = HappyTheme.colors.textSecondary,
         maxLines = 2,

@@ -14,6 +14,7 @@
     <string name="messaging_agent_name">Happy (pour %1$s)</string>
     <string name="messaging_forwarded_from">Transféré de %1$s</string>
     <string name="messaging_forwarded_from_in">Transféré de %1$s dans #%2$s</string>
+    <string name="messaging_forwarded_from_task">Transféré depuis une tâche</string>
     <string name="messaging_forward_title">Transférer le message</string>
     <string name="messaging_forwarding_from">Transfert de %1$s</string>
     <string name="messaging_forward_cancel">Annuler le transfert</string>

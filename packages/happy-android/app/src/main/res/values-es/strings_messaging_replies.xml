@@ -14,6 +14,7 @@
     <string name="messaging_agent_name">Happy (para %1$s)</string>
     <string name="messaging_forwarded_from">Reenviado de %1$s</string>
     <string name="messaging_forwarded_from_in">Reenviado de %1$s en #%2$s</string>
+    <string name="messaging_forwarded_from_task">Reenviado desde una tarea</string>
     <string name="messaging_forward_title">Reenviar mensaje</string>
     <string name="messaging_forwarding_from">Reenviando de %1$s</string>
     <string name="messaging_forward_cancel">Cancelar reenvío</string>

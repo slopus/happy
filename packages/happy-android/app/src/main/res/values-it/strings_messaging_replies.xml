@@ -14,6 +14,7 @@
     <string name="messaging_agent_name">Happy (per %1$s)</string>
     <string name="messaging_forwarded_from">Inoltrato da %1$s</string>
     <string name="messaging_forwarded_from_in">Inoltrato da %1$s in #%2$s</string>
+    <string name="messaging_forwarded_from_task">Inoltrato da un’attività</string>
     <string name="messaging_forward_title">Inoltra messaggio</string>
     <string name="messaging_forwarding_from">Inoltro da %1$s</string>
     <string name="messaging_forward_cancel">Annulla inoltro</string>

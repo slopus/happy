@@ -87,6 +87,10 @@ class ChannelRepliesTest {
         val private = ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":{"authorUserId":"u-bob","agent":null,"createdAt":7,"channelId":null,"messageId":null}""")))!!.forwardedFrom
         assertEquals(ForwardedFrom("u-bob", createdAt = 7), private)
         assertNull(ChannelMessage.parse(json(message("m", 1, extra = ""","forwardedFrom":null""")))!!.forwardedFrom)
+        val open = ForwardedFrom("u-bob", MessageAgent(null, "u-bob"), 7, task = ForwardedTask("Fix the login", "a1", "m9"))
+        for (from in listOf(open, open.copy(task = ForwardedTask()))) assertEquals("kept as it was", from, ForwardedFrom.parse(from.toJson()))
+        val hidden = json("""{"authorUserId":"u-bob","agent":null,"createdAt":7,"task":{"name":null,"agentId":null,"messageId":null}}""")
+        assertEquals(ForwardedTask(), ForwardedFrom.parse(hidden)!!.task)
         assertNull(ChannelMessage.parse(json(message("m", 1)))!!.forwardedFrom)
     }
 
