@@ -49,7 +49,7 @@ extension ChatPlanner {
         let environment = key.environment
         let faces = key.people?.showsAuthors == true
         let inner = AgentReplyLayout.inner(width: key.width, maxContentWidth: key.maxContentWidth, faces: faces, own: own)
-        let lead = ChannelLead(item, people: key.people, filled: false, in: environment)
+        let lead = ChannelLead(item, people: key.people, references: key.references, filled: false, in: environment)
         let ink = own ? Palette.deliveryInk : Palette.textSecondary
         let time = MessageTime.of(item, ink: ink, in: environment)
         // The reader's own has its mark after the time.

@@ -459,7 +459,7 @@ actor ChatPlanner {
                                                                 lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
                 : nil
             // What it answers, and where it was forwarded from.
-            let lead = ChannelLead(item, people: people, filled: own, marksAI: body == nil && pictures.isEmpty, in: environment)
+            let lead = ChannelLead(item, people: people, references: key.references, filled: own, marksAI: body == nil && pictures.isEmpty, in: environment)
             // A run's bubbles sit close, and runs apart.
             let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(

@@ -58,7 +58,10 @@ public struct References: Equatable, Sendable {
         case ready(title: String)
         /// There, but private to the reader (`403 no_access`).
         case `private`
-        /// Not there (`404`), or archived.
+        /// There to open, but archived: a reference to it reads as the lists
+        /// leave it, not there; a forward from it still opens it.
+        case archived(title: String)
+        /// Not there (`404`).
         case missing
     }
 
@@ -449,6 +452,39 @@ public struct References: Equatable, Sendable {
         case "workspace": workspaces[reference.id]
         default: nil
         }
+    }
+
+    /// Where a forwarded message's original is, as this reader sees it:
+    /// what it is called now, and the message a tap opens.
+    public struct Place: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable { case conversation, channel, dm }
+        public var kind: Kind
+        /// "" where it has none.
+        public var name: String
+        public var opens: HappyLink.Message
+    }
+
+    /// `origin` as a place this reader can open; nil for one they can't,
+    /// or that hasn't been read yet (`Store.readAgents`).
+    public func place(_ origin: MessagingWire.Message.ForwardedOrigin) -> Place? {
+        func named(_ kind: Place.Kind, _ name: String, _ conversation: HappyLink.Message.Conversation, _ messageId: String) -> Place {
+            Place(kind: kind, name: name.trimmingCharacters(in: .whitespacesAndNewlines), opens: .init(conversation: conversation, messageId: messageId))
+        }
+        switch origin {
+        case .task(let agentId, let messageId), .agent(let agentId, let messageId):
+            var entity = entity(.init(kind: "agent", id: agentId))
+            if case .archived(let title)? = agentsRead[agentId], entity == nil { entity = Entity(label: title, agentId: agentId) }
+            guard let entity else { return nil }
+            return named(.conversation, entity.label, .agent(agentId), messageId)
+        case .channel(let channelId, let messageId):
+            if let chat = chats[channelId] { return named(chat.isDM ? .dm : .channel, chat.name, .channel(channelId), messageId) }
+            return channels[channelId].map { named(.channel, $0, .channel(channelId), messageId) }
+        }
+    }
+
+    /// The agents holding what `origins` name that nothing here has read.
+    public func unreadAgents(of origins: [MessagingWire.Message.ForwardedOrigin]) -> [String] {
+        Array(Set(origins.compactMap(\.agentId))).filter { agents[$0] == nil && agentsRead[$0] == nil }
     }
 
     /// Whether `text` holds `tag`, by a scan of its bytes: Foundation's

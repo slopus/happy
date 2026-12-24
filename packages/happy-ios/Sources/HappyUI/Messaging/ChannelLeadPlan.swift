@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 
 /// What a channel's message opens with inside its bubble, measured and
@@ -12,7 +13,8 @@ struct ChannelLead {
     private let author: MeasuredText?
     private let words: MeasuredText?
     private let quote: ChatItem.ReplyQuote?
-    private let source: ChatItem.Forwarded?
+    /// The original of a forwarded message, where the reader can open it.
+    private let original: HappyLink.Message?
     private let accent: ColorToken
     private let fill: ColorToken
     /// What VoiceOver reads for it, before the message's own words.
@@ -21,7 +23,7 @@ struct ChannelLead {
     /// Nil where `item` neither answers nor was forwarded. `filled`: on the
     /// reader's own blue bubble, all of it white. `marksAI`: the message
     /// shows no time ("with AI" stands by it), so its mark leads it here.
-    init?(_ item: ChatItem, people: ChatPeople?, filled: Bool, marksAI: Bool = false, in environment: TextEnvironment?) {
+    init?(_ item: ChatItem, people: ChatPeople?, references: References, filled: Bool, marksAI: Bool = false, in environment: TextEnvironment?) {
         let mark = marksAI && item.withAI ? Strings.WithAI.mark : nil
         guard item.replyTo != nil || item.forwarded != nil || mark != nil else { return nil }
         let quiet = filled ? Palette.ownBubbleQuiet : Palette.textSecondary
@@ -29,12 +31,13 @@ struct ChannelLead {
             MeasuredText(style.string(words, color: ink, lineBreakMode: cut, in: environment), maxLines: 1)
         }
         var labels: [String] = []
-        source = item.forwarded
+        let place = item.forwarded?.origin.flatMap { references.place($0) }
+        original = place?.opens ?? item.forwarded.flatMap { source in
+            guard let channelId = source.channelId, let messageId = source.messageId else { return nil }
+            return HappyLink.Message(conversation: .channel(channelId), messageId: messageId)
+        }
         let origin = item.forwarded.map { source in
-            let named = source.agentName ?? Strings.Messaging.quoted(people?.name(source.author) ?? Strings.Messaging.someone, byAgent: source.byAgent)
-            let name = source.withAI ? Strings.WithAI.name(named) : named
-            let words = source.task.map { Strings.Messaging.forwardedFrom(task: $0.name) }
-                ?? Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
+            let words = Self.from(source, place: place, people: people)
             labels.append(words)
             return words
         }
@@ -68,6 +71,33 @@ struct ChannelLead {
         self.lead = lead
     }
 
+    /// Where a forwarded message is from, as this reader sees it: the
+    /// conversation, channel or DM as it is called now where they can open
+    /// it (`place`), else who wrote it, or only that it is from a task.
+    private static func from(_ source: ChatItem.Forwarded, place: References.Place?, people: ChatPeople?) -> String {
+        let person = people?.name(source.author) ?? Strings.Messaging.someone
+        let named = source.agentName ?? Strings.Messaging.quoted(person, byAgent: source.byAgent)
+        let name = source.withAI ? Strings.WithAI.name(named) : named
+        let inTask = if case .task? = source.origin { true } else { false }
+        // An agent's words are its conversation's; a person's, or a named agent's in a task, are theirs, there.
+        let speaker = source.byAgent && (!inTask || source.agentName == nil) ? nil : name
+        guard let place else {
+            if inTask, speaker == nil { return Strings.Messaging.forwardedFrom(task: nil) }
+            return Strings.Messaging.forwardedFrom(name, channel: source.channelName ?? source.channelId.flatMap { people?.channels[$0] })
+        }
+        switch place.kind {
+        case .channel:
+            return Strings.Messaging.forwardedFrom(name, channel: place.name)
+        case .conversation where place.name.isEmpty:
+            return inTask && speaker == nil ? Strings.Messaging.forwardedFrom(task: nil) : Strings.Messaging.forwardedFrom(name, channel: nil)
+        case .conversation:
+            return Strings.Messaging.forwardedFrom([speaker, place.name].compactMap { $0 }.joined(separator: " · "), channel: nil)
+        case .dm:
+            // Named by who else is in it, once.
+            return Strings.Messaging.forwardedFrom(place.name.isEmpty || place.name == person ? name : "\(name) · \(place.name)", channel: nil)
+        }
+    }
+
     /// Its line and its quote where the bubble's layout put them.
     func items(forwarded frame: CGRect?, quote layout: ReplyQuoteLayout?) -> [ChatDrawItem] {
         typealias T = MessagingMetrics
@@ -85,16 +115,14 @@ struct ChannelLead {
     }
 
     /// The quote goes to what it quotes, unless that was deleted; the line
-    /// to the original, where it was in a public channel or an open task.
+    /// to the original, where the reader can open it.
     func hits(forwarded frame: CGRect?, quote layout: ReplyQuoteLayout?) -> [ChatHit] {
         var hits: [ChatHit] = []
         if let quote, !quote.deleted, let layout {
             hits.append(ChatHit(frame: layout.box.insetBy(dx: 0, dy: -2), action: .openReply(messageId: quote.messageId)))
         }
-        if let channelId = source?.channelId, let messageId = source?.messageId, let frame {
-            hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openForwarded(channelId: channelId, messageId: messageId)))
-        } else if let agentId = source?.task?.agentId, let messageId = source?.task?.messageId, let frame {
-            hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openForwardedTask(agentId: agentId, messageId: messageId)))
+        if let original, let frame {
+            hits.append(ChatHit(frame: frame.insetBy(dx: -4, dy: -4), action: .openForwarded(original)))
         }
         return hits
     }
