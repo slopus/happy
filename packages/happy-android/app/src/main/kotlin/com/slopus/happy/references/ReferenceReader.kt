@@ -142,6 +142,13 @@ class ReferenceReader(
         if (now.unknownSpaces(text)) readSpaces()
     }
 
+    /** Reads the agents among [origins] that nothing names yet, as [read] does those a message names. Any thread. */
+    fun readOrigins(origins: List<com.slopus.happy.messaging.ForwardedOrigin>) {
+        val now = references.value
+        val agents = origins.mapNotNull { it.agentId }.distinct().filter { it !in now.agents && it !in now.agentTitles }
+        if (agents.isNotEmpty()) readAgents(agents)
+    }
+
     /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */
     fun readArtifacts(ids: List<String>) {
         val wanted = synchronized(artifactReads) { ids.filter(artifactReads::add) }

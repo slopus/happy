@@ -211,6 +211,8 @@ fun PictureViewer(
     corner: (@Composable (item: ViewerItem, modifier: Modifier) -> Unit)? = null,
     bottom: (@Composable (item: ViewerItem, modifier: Modifier, onBack: () -> Unit) -> Unit)? = null,
     onImageTap: ((ViewerItem) -> Unit)? = null,
+    /** What the message an item is in offers (Reply, Forward, Share), over what it offers as a file; a pick leaves the viewer. */
+    menu: @Composable (ViewerItem) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     onClose: () -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -401,7 +403,7 @@ fun PictureViewer(
                 .windowInsetsPadding(safe)
                 .padding(PictureViewing.CLOSE_INSET.dp)
                 .size(PictureViewing.CLOSE_SIZE.dp)
-            if (source.shares) ShareButton(source, items[pager.currentPage], controls.align(Alignment.TopStart))
+            if (source.shares) ShareButton(source, items[pager.currentPage], menu(items[pager.currentPage]).map { action -> com.slopus.happy.ui.chat.CopyMenuAction(action.label, action.icon, action.tag) { leave(); action.onClick() } }, controls.align(Alignment.TopStart))
             if (bottom == null) IconButton(
                 onClick = close,
                 colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
@@ -715,11 +717,11 @@ private fun PicturePage(
 }
 
 /**
- * Share, top left: the item in view's actions as a whole file
+ * Share, top left: its message's actions, then the item in view's as a whole file
  * ([MediaExportButton], every header's), white over the black.
  */
 @Composable
-private fun ShareButton(source: ViewerSource, item: ViewerItem, modifier: Modifier) {
+private fun ShareButton(source: ViewerSource, item: ViewerItem, message: List<com.slopus.happy.ui.chat.CopyMenuAction>, modifier: Modifier) {
     val context = LocalContext.current
     val export = remember(source, item) {
         FileExport(item.key, item.label.orEmpty(), if (item.isVideo) "video/*" else "image/*", video = item.isVideo) {
@@ -733,6 +735,7 @@ private fun ShareButton(source: ViewerSource, item: ViewerItem, modifier: Modifi
             .padding(PictureViewing.CLOSE_INSET.dp - 2.dp),
         tint = Color.White,
         tag = PictureViewerTags.SHARE,
+        before = message,
     )
 }
 
@@ -758,8 +761,10 @@ class PictureViewerState {
 
 /** Draws the conversation's pictures and recordings the viewer was opened on, over everything. */
 @Composable
-internal fun PictureViewerHost(state: PictureViewerState, store: ConversationMediaStore) {
+internal fun PictureViewerHost(state: PictureViewerState, store: ConversationMediaStore, menu: @Composable (messageId: String) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() }) {
     val showing = state.showing ?: return
     val source = remember(showing, store) { ConversationViewerSource(showing.entries, store) }
-    PictureViewer(remember(showing) { showing.entries.map { it.item } }, showing.index, source, onClose = state::close)
+    PictureViewer(remember(showing) { showing.entries.map { it.item } }, showing.index, source, menu = { item ->
+        showing.entries.firstOrNull { it.item.key == item.key }?.messageId?.let { menu(it) }.orEmpty()
+    }, onClose = state::close)
 }

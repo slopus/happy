@@ -440,6 +440,8 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         for (text in view.messages.map { it.text } + view.referenced.values.map { it.text } + view.pending.map { it.text }) {
             reader.read(com.slopus.happy.references.HappyReferences.linkTags(text, session::isHere))
         }
+        // The conversations messages were forwarded from, for what they are called where the reader can open them.
+        reader.readOrigins(view.messages.mapNotNull { it.forwardedFrom?.origin } + view.pending.mapNotNull { it.forward?.from?.origin })
         // The artifacts agents posted, for their live titles and their cards' covers.
         val posted = view.messages.flatMap { it.embeds }.filterIsInstance<com.slopus.happy.messaging.MessageEmbed.Artifact>().map { it.artifactId }.distinct()
         if (posted.isNotEmpty()) reader.read(posted.joinToString("") { "<happy-artifact id=\"$it\"/>" })

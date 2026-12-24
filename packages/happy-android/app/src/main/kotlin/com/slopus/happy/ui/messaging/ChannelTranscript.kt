@@ -186,7 +186,7 @@ internal fun channelRows(
             link = com.slopus.happy.references.HappyReferences.firstLink(words),
             preview = com.slopus.happy.references.HappyReferences.firstLink(words)?.let(message.linkPreviews::get),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
-            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName) },
+            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName, references?.references) },
             embeds = embeds,
         )
         previous = message
@@ -207,7 +207,7 @@ internal fun channelRows(
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
             link = com.slopus.happy.references.HappyReferences.firstLink(pending.text),
             reply = pending.replyToId?.let(::quote),
-            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName) },
+            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName, references?.references) },
             embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
         )
         mine = true
@@ -256,13 +256,28 @@ internal fun replyQuote(
     return ConversationRow.ReplyQuote(id, author, named, if (original.isAgent) HappyAgent.COLOR_KEY else original.authorUserId, kind, media(original), emoji = sticker?.emoji?.firstOrNull(), withAi = original.viaAgent != null)
 }
 
-/** Whose words a forwarded message holds: a bot's or an automaton's by its name, else the person's or their Happy's; its channel only where the reader is in it. */
-internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?): ConversationRow.Forwarded {
+/**
+ * Whose words a forwarded message holds: a bot's or an automaton's by its name, else the person's or their Happy's;
+ * and where they are from, as [references] has it for this reader: a chat, channel or DM they can open by what it is
+ * called now, else nothing of it but that it is a task's.
+ */
+internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?, references: References? = null): ConversationRow.Forwarded {
     val agent = from.agent
-    val channel = from.channelId?.let(channelName)
+    val place = from.origin?.let { references?.place(it) }
+    val channel = if (place?.kind == References.Place.Kind.Channel) place.name else from.channelId?.let(channelName)
+    val task = from.origin?.type == com.slopus.happy.messaging.ForwardedOrigin.Type.Task
+    // An agent's words are its conversation's; a person's, or a named agent's in a task, are theirs, there.
+    val authored = agent == null || (task && agent.name != null)
+    val conversation = when (place?.kind) {
+        References.Place.Kind.Conversation -> place.name.ifEmpty { null }
+        // Named by who else is in it, once.
+        References.Place.Kind.Dm -> place.name.takeUnless { it.isEmpty() || it == nameOf(from.authorUserId) }
+        References.Place.Kind.Channel, null -> null
+    }
     return ConversationRow.Forwarded(
+        conversation = conversation, authored = authored || place?.kind == References.Place.Kind.Dm, fromTask = task && !authored && conversation == null, original = place?.opens,
         author = agent?.name ?: if (agent != null) HappyAgent.NAME else nameOf(from.authorUserId), agentFor = agent?.takeIf { it.name == null }?.let { nameOf(it.ownerUserId) },
-        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null, task = from.task,
+        channelId = from.channelId, messageId = from.messageId, channelName = channel, withAi = from.viaAgent != null,
     )
 }
 
@@ -534,7 +549,7 @@ internal fun ChannelTranscript(
         )
     }
     StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)
-    PictureViewerHost(pictures, store)
+    PictureViewerHost(pictures, store) { id -> shown.firstNotNullOfOrNull { row -> (row as? ConversationRow.User)?.takeIf { it.messageId == id } }?.let { rowActions.tileMenu(it) }.orEmpty() }
     MediaPreview(opener)
     val board = receiptBoard
     readsOf?.let { messageId -> if (board != null) com.slopus.happy.ui.conversation.ReadBySheet(board, messageId, nameOf) { readsOf = null } }

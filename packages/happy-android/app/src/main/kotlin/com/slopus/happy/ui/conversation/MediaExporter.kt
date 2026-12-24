@@ -316,6 +316,8 @@ fun MediaExportButton(
     modifier: Modifier = Modifier,
     tint: androidx.compose.ui.graphics.Color = HappyTheme.colors.text,
     tag: String = MediaExportTags.BUTTON,
+    /** What the message the file is in offers, first. */
+    before: List<com.slopus.happy.ui.chat.CopyMenuAction> = emptyList(),
 ) {
     val exporter = rememberMediaExporter()
     var open by remember { mutableStateOf(false) }
@@ -330,7 +332,7 @@ fun MediaExportButton(
                 Icon(Ionicon.Share, 24.dp, tint, contentDescription = stringResource(R.string.media_export_actions))
             }
         }
-        MediaExportMenu(open, { open = false }, export.offered, exporter, export.key, stage = export.stage)
+        MediaExportMenu(open, { open = false }, export.offered, exporter, export.key, before, stage = export.stage)
     }
 }
 
