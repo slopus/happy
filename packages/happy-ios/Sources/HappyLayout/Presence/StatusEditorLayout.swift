@@ -30,13 +30,15 @@ public struct StatusEditorLayout: Equatable, Sendable {
     /// Down to the page's foot, under the home indicator too.
     public var grid: CGRect
 
-    /// `x` and `width`: the readable column in a page `size` big, whose bar
-    /// ends at `barFoot`.
-    public init(size: CGSize, x: CGFloat = 0, width: CGFloat, barFoot: CGFloat, clears: Bool) {
+    /// The readable column of a page `size` big, at most `maxWidth` wide,
+    /// under the bar and centred in what the safe area's sides leave: the
+    /// system stands its own controls at a side (iPhone Duo).
+    public init(size: CGSize, safeArea: LayoutInsets, maxWidth: CGFloat = .greatestFiniteMagnitude, clears: Bool) {
         typealias M = Metrics
         typealias S = SettingsLayout.Metrics
-        let cardWidth = max(0, width - 2 * S.side)
-        card = CGRect(x: x + S.side, y: barFoot + M.top, width: cardWidth, height: S.row)
+        let column = ChatColumn(rowWidth: size.width, maxContentWidth: maxWidth, sides: safeArea)
+        let cardWidth = max(0, column.width - 2 * S.side)
+        card = CGRect(x: column.x + S.side, y: safeArea.top + M.top, width: cardWidth, height: S.row)
         emoji = CGRect(x: card.minX + M.emojiInset, y: card.minY + ((S.row - M.emoji) / 2).rounded(), width: M.emoji, height: M.emoji)
         field = CGRect(x: emoji.maxX + M.gap, y: card.minY, width: max(0, card.maxX - S.trailing - emoji.maxX - M.gap), height: S.row)
         var foot = card.maxY
@@ -46,6 +48,6 @@ public struct StatusEditorLayout: Equatable, Sendable {
             clear = SettingsLayout.Card(frame: frame, rows: [row])
             foot = frame.maxY
         }
-        grid = CGRect(x: x, y: foot + M.gridGap, width: max(0, width), height: max(0, size.height - foot - M.gridGap))
+        grid = CGRect(x: column.x, y: foot + M.gridGap, width: column.width, height: max(0, size.height - foot - M.gridGap))
     }
 }
