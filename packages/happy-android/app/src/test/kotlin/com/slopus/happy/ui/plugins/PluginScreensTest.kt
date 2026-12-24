@@ -89,11 +89,11 @@ class PluginScreensTest {
     @Test
     fun aRowSaysHowManyTimesItIsInstalled() {
         rule.setHappyContent { PluginsScreen(PluginsState.Loaded(StoreFixtures.several()), {}, {}, {}) }
-        rule.onNodeWithText("Ready · 6 installed", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Ready · 7 installed", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Needs setup · 1 installed", useUnmergedTree = true).assertExists()
     }
 
-    /** The team's, then people's own: the reader first as "Name (you)", others by name with nothing said of what theirs is connected to. */
+    /** The team's, then a group for each person with their own: the reader first as "Name (you)", others by name, opening nothing. */
     @Test
     fun severalInstallationsAreGroupedByTeamAndPerson() {
         val opened = mutableListOf<String>()
