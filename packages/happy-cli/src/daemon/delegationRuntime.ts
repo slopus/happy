@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { isAbsolute, join } from 'node:path';
+import os from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { ApiClient } from '@/api/api';
 import type { ApiMachineClient } from '@/api/apiMachine';
@@ -207,7 +208,19 @@ export async function createDaemonDelegationRuntime(input: {
             // Validate transfer before creating a process. Model selection occurs
             // after its reported session ID has been durably bound by the service.
             let grant: { grant: string } | undefined;
-            const targetDirectory = spawnOptions?.workspace?.directory ?? spawnOptions?.directory ?? parent.directory;
+            const botBinding = spawnOptions?.botBinding;
+            let targetDirectory = spawnOptions?.workspace?.directory ?? spawnOptions?.directory ?? parent.directory;
+            if (
+                botBinding?.skillScope
+                && botBinding.skillScope.mode !== 'inherit'
+                && !spawnOptions?.workspace
+                && !spawnOptions?.directory
+                && resolve(targetDirectory) === resolve(os.homedir())
+            ) {
+                // Hard-isolated delegated Bots must not inherit `~` as cwd, because `$HOME/.agents/skills/`
+                // sits directly inside `~` and is discovered as a workspace customization root.
+                targetDirectory = botBinding.scopePath;
+            }
             try {
                 if (spawnOptions?.workspace) {
                     await (input.verifyWorkspace ?? verifyDelegatedWorkspaceBinding)({
@@ -234,7 +247,6 @@ export async function createDaemonDelegationRuntime(input: {
             if (binding && role.agent === 'codex' && Boolean(grant) !== Boolean(binding.profileId)) {
                 throw undelivered(new Error('Codex account changed'), 'The confirmed Codex account changed');
             }
-            const botBinding = spawnOptions?.botBinding;
             const result = await input.spawn({ agent: role.agent, directory: targetDirectory, parentSessionId: parent.id,
                 approvedNewDirectoryCreation: false, environmentVariables: environment,
                 ...(binding?.connection === 'magpie' ? { magpieModel: role.model } : {}),

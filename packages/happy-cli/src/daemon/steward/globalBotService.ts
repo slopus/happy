@@ -980,6 +980,7 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
 
                     const config = await ensureStewardBotInitialized(scopePath, buildFallbackMeta(botId, language));
                     const targetAgent = agent ?? config.profile.defaultAgent;
+                    const normalizedScope = normalizeStewardBotSkillScope(config.profile.skillScope);
                     let spawnDir = scopePath;
                     if (directory) {
                         const resolvedExplicit = await resolveExistingDirectory(directory);
@@ -989,12 +990,23 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                         }
                         spawnDir = resolvedExplicit;
                     } else {
-                        const candidateDirs = [
-                            authorizedGoalProject?.engineeringPath,
-                            config.profile.engineeringPath,
-                            options.defaultWorkingDirectory,
-                            scopePath,
-                        ];
+                        // Hard-isolated Bots must NOT default to the host home directory (`~`), because
+                        // `~/.agents/skills/` sits directly inside `~` and is discovered as a workspace
+                        // customization root by Antigravity (`agy`) / Codex / Claude. Prefer the Bot's
+                        // own `scopePath` unless a project or engineering directory is explicitly bound.
+                        const candidateDirs = normalizedScope.mode !== 'inherit'
+                            ? [
+                                authorizedGoalProject?.engineeringPath,
+                                config.profile.engineeringPath,
+                                scopePath,
+                                options.defaultWorkingDirectory,
+                            ]
+                            : [
+                                authorizedGoalProject?.engineeringPath,
+                                config.profile.engineeringPath,
+                                options.defaultWorkingDirectory,
+                                scopePath,
+                            ];
                         for (const candidate of candidateDirs) {
                             if (!candidate) continue;
                             const resolved = await resolveExistingDirectory(candidate);
@@ -1030,7 +1042,6 @@ export function createGlobalStewardBotService(options: GlobalStewardBotServiceOp
                     const cleanAttached = sanitizeAttachedSessions('', mergedAttached);
                     const cleanThreadTitle = threadTitle?.trim() || undefined;
                     const summary = toSummary(botId, config);
-                    const normalizedScope = normalizeStewardBotSkillScope(config.profile.skillScope);
                     const profileModel = targetAgent === config.profile.defaultAgent ? config.profile.model : undefined;
                     const profileEffort = targetAgent === config.profile.defaultAgent ? config.profile.effort : undefined;
                     const result = await options.spawn({

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync, type Dirent } from 'node:fs';
-import { chmod, lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -35,6 +35,10 @@ const ANTIGRAVITY_EXCLUDED_CLI_ENTRIES = new Set([
     'gemini.md',
     'claude.md',
 ]);
+const CODEX_ISOLATION_TOML_START = '# paws-bot-skill-isolation:start';
+const CODEX_ISOLATION_TOML_END = '# paws-bot-skill-isolation:end';
+const CODEX_EXCLUDED_MANAGED_ENTRIES = ['AGENTS.md', 'AGENTS.override.md', 'plugins', 'rules', 'skills'] as const;
+const MAX_CODEX_DISABLE_SCAN_DEPTH = 8;
 
 export function resolveBotSkillIsolationRootDir(happyHomeDir?: string): string {
     return resolve(join(happyHomeDir ?? configuration.happyHomeDir, 'bot-skill-isolation'));
@@ -661,6 +665,132 @@ async function pathExists(target: string): Promise<boolean> {
 }
 
 /**
+ * Recursively collect every host `SKILL.md` path under `~/.agents/skills`, `~/.codex/skills`,
+ * and `sourceCodexHome/skills` whose resolved skill directory is NOT in `allowedRealDirs`.
+ * Codex CLI natively scans `$HOME/.agents/skills` regardless of `CODEX_HOME`, so disabling
+ * non-whitelisted entries via `[[skills.config]]` in the isolated `config.toml` prevents host
+ * skills from leaking without altering `HOME` or any host-global files.
+ */
+function collectDisabledCodexSkillPaths(input: {
+    homeDir: string;
+    sourceCodexHome: string;
+    allowedRealDirs: ReadonlySet<string>;
+}): string[] {
+    const disabledPaths = new Set<string>();
+    const visitedDirs = new Set<string>();
+
+    const walk = (dir: string, depth: number): void => {
+        if (depth > MAX_CODEX_DISABLE_SCAN_DEPTH) return;
+        let realDir: string;
+        try {
+            realDir = realpathSync(dir);
+        } catch {
+            return;
+        }
+        if (visitedDirs.has(realDir)) return;
+        visitedDirs.add(realDir);
+        if (input.allowedRealDirs.has(realDir)) return;
+
+        let entries: Dirent[];
+        try {
+            entries = readdirSync(dir, { withFileTypes: true });
+        } catch {
+            return;
+        }
+        for (const entry of entries) {
+            if (entry.name === '.git' || entry.name === 'node_modules') continue;
+            const fullPath = join(dir, entry.name);
+            if (entry.name === 'SKILL.md') {
+                try {
+                    if (statSync(fullPath).isFile()) {
+                        disabledPaths.add(fullPath);
+                        try {
+                            disabledPaths.add(realpathSync(fullPath));
+                        } catch {
+                            // Keep raw path when realpath fails.
+                        }
+                    }
+                } catch {
+                    // Ignore broken symlink or unreadable file.
+                }
+                continue;
+            }
+            if (entry.isDirectory() || entry.isSymbolicLink()) {
+                try {
+                    if (statSync(fullPath).isDirectory()) {
+                        walk(fullPath, depth + 1);
+                    }
+                } catch {
+                    // Ignore broken symlink or inaccessible directory.
+                }
+            }
+        }
+    };
+
+    const roots = [
+        join(input.homeDir, '.agents', 'skills'),
+        join(input.homeDir, '.codex', 'skills'),
+        join(input.sourceCodexHome, 'skills'),
+    ];
+    for (const root of roots) {
+        if (existsSync(root)) {
+            walk(root, 0);
+        }
+    }
+    return Array.from(disabledPaths).sort((a, b) => a.localeCompare(b));
+}
+
+function stripManagedCodexIsolationBlock(toml: string): string {
+    const startIdx = toml.indexOf(CODEX_ISOLATION_TOML_START);
+    if (startIdx < 0) return toml;
+    const endIdx = toml.indexOf(CODEX_ISOLATION_TOML_END, startIdx);
+    if (endIdx < 0) {
+        return toml.slice(0, startIdx).trimEnd();
+    }
+    const before = toml.slice(0, startIdx).trimEnd();
+    const after = toml.slice(endIdx + CODEX_ISOLATION_TOML_END.length).trimStart();
+    if (!before) return after;
+    if (!after) return before;
+    return `${before}\n\n${after}`;
+}
+
+async function writeCodexSkillIsolationConfigToml(
+    codexHome: string,
+    disabledPaths: readonly string[],
+): Promise<void> {
+    const configPath = join(codexHome, 'config.toml');
+    let existing = '';
+    let isSymlink = false;
+    try {
+        const info = await lstat(configPath);
+        isSymlink = info.isSymbolicLink();
+        existing = await readFile(configPath, 'utf8').catch(() => '');
+    } catch {
+        // Fresh config.toml when source did not have one.
+    }
+
+    // Never write through a symlink back into host `~/.codex/config.toml`.
+    if (isSymlink) {
+        await unlink(configPath).catch(() => undefined);
+    }
+
+    const base = stripManagedCodexIsolationBlock(existing).trimEnd();
+    const lines: string[] = [];
+    if (base) lines.push(base, '');
+    if (disabledPaths.length > 0) {
+        lines.push(CODEX_ISOLATION_TOML_START);
+        for (const skillMdPath of disabledPaths) {
+            lines.push('[[skills.config]]');
+            lines.push(`path = ${JSON.stringify(skillMdPath)}`);
+            lines.push('enabled = false');
+        }
+        lines.push(CODEX_ISOLATION_TOML_END);
+    }
+    const nextContent = lines.length > 0 ? `${lines.join('\n')}\n` : '';
+    await writeFile(configPath, nextContent, { mode: 0o600 });
+}
+
+/**
  * Provision an isolated per-session engine directory so the spawned worker ONLY sees
  * the Bot's resolved skill whitelist (or zero skills for `mode="none"`), completely
  * blocking all other host global skills while preserving engine authentication.
@@ -752,12 +882,34 @@ export async function prepareBotSkillIsolationRuntime(input: {
         }
 
         if (input.agent === 'codex') {
+            const sourceHome = input.sourceCodexHome
+                ? resolve(input.sourceCodexHome)
+                : resolveCodexHome({ homeDir });
+            const allowedRealDirs = new Set<string>();
+            for (const skillName of effectiveSkills) {
+                const entry = catalog.entries.get(skillName);
+                if (!entry) continue;
+                try {
+                    allowedRealDirs.add(realpathSync(entry.dirPath));
+                } catch {
+                    allowedRealDirs.add(resolve(entry.dirPath));
+                }
+            }
+            const disabledHostSkillPaths = collectDisabledCodexSkillPaths({
+                homeDir,
+                sourceCodexHome: sourceHome,
+                allowedRealDirs,
+            });
+
             if (input.existingCodexHome) {
                 // Bound Codex account (`happy-codex-home-*`): keep the single authoritative CODEX_HOME
-                // so OAuth token refresh, credential recovery, rollout resume, and usage attribution stay intact.
+                // so OAuth token refresh, credential recovery, rollout resume, and usage attribution stay intact,
+                // while stripping inherited host rule/skill symlinks and materializing a private config.toml.
                 const managedCodexHome = resolve(input.existingCodexHome);
+                for (const excluded of CODEX_EXCLUDED_MANAGED_ENTRIES) {
+                    await rm(join(managedCodexHome, excluded), { recursive: true, force: true }).catch(() => undefined);
+                }
                 const skillsDir = join(managedCodexHome, 'skills');
-                await rm(skillsDir, { recursive: true, force: true }).catch(() => undefined);
                 await mkdir(skillsDir, { recursive: true, mode: 0o700 });
                 for (const skillName of effectiveSkills) {
                     const entry = catalog.entries.get(skillName);
@@ -767,6 +919,7 @@ export async function prepareBotSkillIsolationRuntime(input: {
                         await linkDirOrCopy(entry.dirPath, dest);
                     }
                 }
+                await writeCodexSkillIsolationConfigToml(managedCodexHome, disabledHostSkillPaths);
                 return {
                     version: 1,
                     agent: 'codex',
@@ -782,9 +935,6 @@ export async function prepareBotSkillIsolationRuntime(input: {
             const skillsDir = join(codexHome, 'skills');
             await mkdir(skillsDir, { recursive: true, mode: 0o700 });
 
-            const sourceHome = input.sourceCodexHome
-                ? resolve(input.sourceCodexHome)
-                : resolveCodexHome({ homeDir });
             if (await pathExists(sourceHome)) {
                 const entries = await readdir(sourceHome, { withFileTypes: true }).catch(() => []);
                 for (const entry of entries) {
@@ -825,6 +975,7 @@ export async function prepareBotSkillIsolationRuntime(input: {
                     await linkDirOrCopy(entry.dirPath, dest);
                 }
             }
+            await writeCodexSkillIsolationConfigToml(codexHome, disabledHostSkillPaths);
 
             return {
                 version: 1,

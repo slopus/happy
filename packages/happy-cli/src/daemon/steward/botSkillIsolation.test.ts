@@ -161,7 +161,13 @@ describe('botSkillIsolation', () => {
         expect((await lstat(join(agy!.geminiDir!, 'skills-mount', 'ego-ops'))).isSymbolicLink()).toBe(true);
         await expect(lstat(join(agy!.geminiDir!, 'skills-mount', 'secret-other'))).rejects.toThrow();
 
-        // 2a. Codex local-login: copies auth.json/config.toml safely, preserves sessions symlink for resume, excludes AGENTS.md & unrelated skills
+        // 2a. Codex local-login: copies auth.json/config.toml safely, preserves sessions symlink for resume,
+        // excludes AGENTS.md & unrelated skills, AND disables non-whitelisted host skills in config.toml.
+        await mkdir(join(skillsRoot, 'nested-parent', 'references', 'deep-subskill'), { recursive: true });
+        await writeFile(
+            join(skillsRoot, 'nested-parent', 'references', 'deep-subskill', 'SKILL.md'),
+            '---\nname: deep-subskill\ndescription: Nested subskill\n---\n',
+        );
         const codex = await prepareBotSkillIsolationRuntime({
             agent: 'codex',
             skillScope: { mode: 'only', allow: ['ego-browser'] },
@@ -175,10 +181,20 @@ describe('botSkillIsolation', () => {
         expect((await lstat(join(codex!.codexHome!, 'skills', 'ego-ops'))).isSymbolicLink()).toBe(true);
         await expect(lstat(join(codex!.codexHome!, 'skills', 'secret-other'))).rejects.toThrow();
         await expect(lstat(join(codex!.codexHome!, 'AGENTS.md'))).rejects.toThrow();
+        const codexConfig = await readFile(join(codex!.codexHome!, 'config.toml'), 'utf8');
+        expect(codexConfig).toContain('model = "gpt-6.3-astra"');
+        expect(codexConfig).toContain('[[skills.config]]');
+        expect(codexConfig).toContain('secret-other');
+        expect(codexConfig).toContain('deep-subskill');
+        expect(codexConfig).not.toContain('ego-ops');
+        expect(codexConfig).not.toContain('ego-browser');
 
-        // 2b. Codex bound account (existingCodexHome): mounts skills inside happy-codex-home-* without duplicating auth.json or deleting it on cleanup
+        // 2b. Codex bound account (existingCodexHome): mounts skills inside happy-codex-home-* without
+        // duplicating auth.json, breaks inherited config.toml/AGENTS.md symlinks without touching host ~/.codex/.
         const managedCodexHome = await makeTempDir('happy-codex-home-');
         await writeFile(join(managedCodexHome, 'auth.json'), '{"bound":"token"}');
+        await symlink(join(home, '.codex', 'config.toml'), join(managedCodexHome, 'config.toml'));
+        await symlink(join(home, '.codex', 'AGENTS.md'), join(managedCodexHome, 'AGENTS.md'));
         const codexBound = await prepareBotSkillIsolationRuntime({
             agent: 'codex',
             skillScope: { mode: 'only', allow: ['ego-browser'] },
@@ -190,6 +206,14 @@ describe('botSkillIsolation', () => {
         expect(codexBound?.ownsCodexHome).toBe(false);
         expect((await lstat(join(managedCodexHome, 'skills', 'ego-browser'))).isSymbolicLink()).toBe(true);
         expect((await lstat(join(managedCodexHome, 'skills', 'ego-ops'))).isSymbolicLink()).toBe(true);
+        await expect(lstat(join(managedCodexHome, 'AGENTS.md'))).rejects.toThrow();
+        expect((await lstat(join(managedCodexHome, 'config.toml'))).isSymbolicLink()).toBe(false);
+        const boundConfig = await readFile(join(managedCodexHome, 'config.toml'), 'utf8');
+        expect(boundConfig).toContain('secret-other');
+        expect(boundConfig).not.toContain('ego-ops');
+        // Host ~/.codex/config.toml and AGENTS.md must remain completely untouched.
+        expect(await readFile(join(home, '.codex', 'config.toml'), 'utf8')).toBe('model = "gpt-6.3-astra"\n');
+        expect(await readFile(join(home, '.codex', 'AGENTS.md'), 'utf8')).toContain('Global OPS rules');
         await cleanupBotSkillIsolationDir(codexBound?.isolationDir, runtimeRoot);
         expect(await readFile(join(managedCodexHome, 'auth.json'), 'utf8')).toBe('{"bound":"token"}');
 

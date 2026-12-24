@@ -595,7 +595,8 @@ describe('globalBotService', () => {
             skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
         });
 
-        // Launch forwards botModel, botEffort, botSkillScope, and stewardBotBinding fields.
+        // Launch forwards botModel, botEffort, botSkillScope, and stewardBotBinding fields,
+        // and uses the Bot's own scopePath (not defaultWorkingDirectory / host `~`) when no project is bound.
         const launched = await service.launch({
             botId: created.bot.botId,
             requestId: 'req-launch-isolated',
@@ -603,6 +604,7 @@ describe('globalBotService', () => {
         });
         expect(launched.success).toBe(true);
         expect(spawn).toHaveBeenLastCalledWith(expect.objectContaining({
+            directory: created.bot.scopePath,
             agent: 'antigravity',
             botModel: 'gemini-3-pro',
             botEffort: 'high',
@@ -613,6 +615,7 @@ describe('globalBotService', () => {
                 skillScope: { mode: 'only', allow: ['ego-browser', 'essay-polish'] },
             }),
         }));
+        expect(spawn.mock.calls.at(-1)?.[0]?.directory).not.toBe(workDir);
 
         // resolveDelegatableBot & listDelegatableBots return allowed Antigravity/Codex bots.
         const resolved = await service.resolveDelegatableBot(created.bot.botId);
