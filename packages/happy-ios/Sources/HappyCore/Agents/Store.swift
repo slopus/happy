@@ -715,7 +715,7 @@ public actor Store {
                 do {
                     let agent = try await client.agent(id)
                     // An archived one is off the lists, and reads as they leave it.
-                    read = agent.isArchived ? .missing : .ready(title: agent.title ?? "")
+                    read = agent.isArchived ? .archived(title: agent.title ?? "") : .ready(title: agent.title ?? "")
                 } catch AgentClientError.status(403, let code, _) where code == "no_access" {
                     read = .private
                 } catch AgentClientError.status(404, _, _) {

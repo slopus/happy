@@ -35,6 +35,8 @@ struct Picture: Equatable {
     var size: CGSize?
     /// A recording, played in its page by a source that plays them.
     var isVideo = false
+    /// The transcript's item it is in, whose message it is shared as.
+    var itemId: String?
 
     init(key: String, thumbhash: String?, label: String, size: CGSize? = nil, isVideo: Bool = false) {
         self.key = key
@@ -58,6 +60,8 @@ struct Picture: Equatable {
     static func all(in items: [ChatItem]) -> [Picture] {
         var pictures: [Picture] = []
         for item in items {
+            let start = pictures.count
+            defer { for index in start..<pictures.count { pictures[index].itemId = item.id } }
             for piece in item.pieces {
                 switch piece {
                 case .picture(let id, _, _):
@@ -94,6 +98,9 @@ final class PictureViewController: UIViewController, UIScrollViewDelegate, UIGes
     private let shareButton = UIButton(type: .system)
     private let sharing = UIActivityIndicatorView(style: .medium)
     private let drag = UIPanGestureRecognizer()
+    /// What the message a picture is in offers (Forward, Share…), over what
+    /// the picture offers as a file; none for one that is in no message.
+    var messageActions: ((Picture) -> [MenuItem])?
     /// Set while the pager is placed for a new size, so its offset moving
     /// doesn't turn the page.
     private var placing = false
@@ -312,13 +319,17 @@ final class PictureViewController: UIViewController, UIScrollViewDelegate, UIGes
         guard let source = source as? ChatMediaSharing, pictures.indices.contains(index) else { return [] }
         let picture = pictures[index]
         let offered = source.exportOffered(picture.key) ?? MediaExportAction.offered(mimeType: picture.isVideo ? nil : "image/*", video: picture.isVideo)
-        return MediaExport.actions(offered, host: self, source: shareButton, busy: { [weak self] busy in
+        let message = messageActions?(picture) ?? []
+        let file = MediaExport.actions(offered, host: self, source: shareButton, busy: { [weak self] busy in
             guard let self else { return }
             shareButton.isHidden = busy
             if busy { sharing.startAnimating() } else { sharing.stopAnimating() }
-        }) {
+        }, underShare: !message.isEmpty) {
             await source.shareable(picture.key)
         }
+        guard !message.isEmpty else { return file }
+        let own = message.map { item in UIAction(title: item.title, image: .icon(.ionicons(item.icon), size: 22)) { _ in item.run() } }
+        return [UIMenu(options: .displayInline, children: own), UIMenu(options: .displayInline, children: file)]
     }
 }
 

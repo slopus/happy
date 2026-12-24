@@ -196,7 +196,7 @@ final class StickerViewsTests: XCTestCase {
         forward.forwarded = .init(author: "steve", channelId: "pub", messageId: "o")
         let passed = plan(forward)
         XCTAssertEqual(drawn(passed).count, 1)
-        XCTAssertTrue(passed.hits.contains { $0.action == .openForwarded(channelId: "pub", messageId: "o") })
+        XCTAssertTrue(passed.hits.contains { $0.action == .openForwarded(.init(conversation: .channel("pub"), messageId: "o")) })
         // One an agent wrote first is a sticker too, and so is one sent on to an agent.
         forward.forwarded = .init(author: "olga", byAgent: true)
         XCTAssertEqual(drawn(plan(forward)).count, 1)

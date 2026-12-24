@@ -30,8 +30,9 @@ final class ChannelRepliesPlanTests: XCTestCase {
         return Dictionary(uniqueKeysWithValues: ChannelChat.items(state, me: "steve", firstUnread: nil, channels: channels).map { ($0.id, $0) })
     }
 
-    private func plan(_ item: ChatItem) -> ChatRowPlan {
+    private func plan(_ item: ChatItem, references: References = References()) -> ChatRowPlan {
         var key = ChatPlanner.Key(width: 393, maxContentWidth: 10_000, environment: nil)
+        key.references = references
         key.people = ChatPeople(me: "steve", names: names, marks: [:], showsAuthors: true, messaging: true)
         return ChatPlanner.plan(item, key: key, copied: nil, syntax: CodeSyntaxService())
     }
@@ -105,27 +106,59 @@ final class ChannelRepliesPlanTests: XCTestCase {
         var from = MessagingWire.Message.ForwardedFrom(authorUserId: "kirill", createdAt: 1, channelId: "pub", messageId: "m")
         let open = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)], channels: ["pub": "general"])["f"]))
         let line = try XCTUnwrap(words(open).first { $0.text == "Forwarded from Kirill in #general" })
-        XCTAssertEqual(tap(open, in: line.frame), .openForwarded(channelId: "pub", messageId: "m"))
+        XCTAssertEqual(tap(open, in: line.frame), .openForwarded(.init(conversation: .channel("pub"), messageId: "m")))
         (from.channelId, from.messageId) = (nil, nil)
         let hidden = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]))
         XCTAssertTrue(words(hidden).contains { $0.text == "Forwarded from Kirill" })
         XCTAssertFalse(hidden.hits.contains { if case .openForwarded = $0.action { true } else { false } })
     }
 
-    func testAForwardFromATaskNamesAndOpensItUnlessItIsPrivate() throws {
-        var from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: .init(agentId: nil, ownerUserId: "olga"), createdAt: 1,
-                                                       task: .init(name: "Fix the login", agentId: "a", messageId: "m"))
-        let open = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]))
-        let line = try XCTUnwrap(words(open).first { $0.text == "Forwarded from Fix the login" })
-        XCTAssertEqual(tap(open, in: line.frame), .openForwardedTask(agentId: "a", messageId: "m"))
-        let kept = try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: JSONEncoder().encode(from))
-        XCTAssertEqual(kept, from)
+    /// Each reader sees the original's conversation as it is called now and opens it, or is
+    /// told nothing of what they can't open.
+    func testAForwardNamesAndOpensWhereItIsFromForWhoeverCanOpenIt() throws {
+        var mine = References()
+        mine.agents = ["task": .init(label: "Fix the login", agentId: "task"), "bot": .init(label: "Scout", agentId: "bot")]
+        mine.agentsRead = ["shut": .private, "sub": .ready(title: "Read the logs")]
+        mine.channels = ["pub": "general"]
+        mine.chats = ["secret": .init(name: "founders", isDM: false), "dm": .init(name: "Olga", isDM: true), "group": .init(name: "Olga, Kirill", isDM: true)]
+        func shown(_ origin: MessagingWire.Message.ForwardedOrigin, agent: Bool = false, name: String? = nil) throws -> (line: String?, opens: ChatRowAction?) {
+            let from = MessagingWire.Message.ForwardedFrom(authorUserId: "olga", agent: agent ? .init(agentId: nil, ownerUserId: "olga", name: name) : nil, createdAt: 1, origin: origin)
+            XCTAssertEqual(try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: JSONEncoder().encode(from)), from)
+            let plan = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]), references: mine)
+            let line = words(plan).first { $0.text.hasPrefix("Forwarded") }
+            return (line?.text, line.flatMap { tap(plan, in: $0.frame) })
+        }
+        func check(_ shown: (line: String?, opens: ChatRowAction?), _ line: String, _ opens: HappyLink.Message?, _ at: UInt = #line) {
+            XCTAssertEqual(shown.line, line, line: at)
+            if let opens { XCTAssertEqual(shown.opens, .openForwarded(opens), line: at) } else if case .openForwarded? = shown.opens { XCTFail("opens nothing", line: at) }
+        }
+        check(try shown(.task(agentId: "task", messageId: "m"), agent: true), "Forwarded from Fix the login", .init(conversation: .agent("task"), messageId: "m"))
+        check(try shown(.task(agentId: "sub", messageId: "m"), agent: true), "Forwarded from Read the logs", .init(conversation: .agent("sub"), messageId: "m"))
+        check(try shown(.task(agentId: "task", messageId: "m")), "Forwarded from Olga · Fix the login", .init(conversation: .agent("task"), messageId: "m"))
+        check(try shown(.task(agentId: "shut", messageId: "m"), agent: true), "Forwarded from a task", nil)
+        check(try shown(.task(agentId: "shut", messageId: "m")), "Forwarded from Olga", nil)
+        check(try shown(.task(agentId: "unread", messageId: "m"), agent: true), "Forwarded from a task", nil)
+        check(try shown(.agent(agentId: "bot", messageId: "m"), agent: true, name: "Scout"), "Forwarded from Scout", .init(conversation: .agent("bot"), messageId: "m"))
+        check(try shown(.agent(agentId: "shut", messageId: "m"), agent: true, name: "Watcher"), "Forwarded from Watcher", nil)
+        check(try shown(.agent(agentId: "shut", messageId: "m"), agent: true), "Forwarded from Happy (for Olga)", nil)
+        check(try shown(.channel(channelId: "pub", messageId: "m")), "Forwarded from Olga in #general", .init(conversation: .channel("pub"), messageId: "m"))
+        check(try shown(.channel(channelId: "secret", messageId: "m")), "Forwarded from Olga in #founders", .init(conversation: .channel("secret"), messageId: "m"))
+        check(try shown(.channel(channelId: "other", messageId: "m")), "Forwarded from Olga", nil)
+        check(try shown(.channel(channelId: "dm", messageId: "m")), "Forwarded from Olga", .init(conversation: .channel("dm"), messageId: "m"))
+        check(try shown(.channel(channelId: "group", messageId: "m")), "Forwarded from Olga · Olga, Kirill", .init(conversation: .channel("group"), messageId: "m"))
+    }
 
-        let hidden = #"{"authorUserId":"olga","agent":{"agentId":null,"ownerUserId":"olga","name":null},"createdAt":1,"task":{"name":null,"agentId":null,"messageId":null}}"#
-        from = try JSONDecoder().decode(MessagingWire.Message.ForwardedFrom.self, from: Data(hidden.utf8))
-        let shut = plan(try XCTUnwrap(items([message("f", seq: 1, text: "news", from: from)])["f"]))
-        XCTAssertTrue(words(shut).contains { $0.text == "Forwarded from a task" })
-        XCTAssertFalse(shut.hits.contains { if case .openForwardedTask = $0.action { true } else { false } })
+    func testAHeldPictureLiftsItsWholeMessage() throws {
+        let alone = plan(try XCTUnwrap(items([message("p", seq: 1, files: [photo])])["p"]))
+        XCTAssertNil(alone.selection)
+        let hold = try XCTUnwrap(alone.hits.first { if case .openMedia = $0.action { true } else { false } })
+        let lifted = alone.lifting(held: hold.frame)
+        XCTAssertFalse(lifted.hasWords)
+        XCTAssertTrue(lifted.frame.contains(hold.frame))
+        let captioned = plan(try XCTUnwrap(items([message("c", seq: 1, text: "look", files: [photo])])["c"]))
+        XCTAssertTrue(captioned.lifting(held: hold.frame).hasWords)
+        let picture = try XCTUnwrap(Picture.all(in: [try XCTUnwrap(items([message("p", seq: 1, files: [photo])])["p"])]).first)
+        XCTAssertEqual(picture.itemId, "p")
     }
 
     func testLargeForwardSurvivesCacheEncodingAndLaysOutThroughTheLastFile() throws {

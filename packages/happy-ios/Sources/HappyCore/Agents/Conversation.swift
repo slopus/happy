@@ -176,13 +176,13 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var channelName: String?
         /// Its author's agent wrote the original, as them.
         public var withAI: Bool
-        /// The task it is from, named and opened unless that is private.
-        public var task: MessagingWire.Message.ForwardedTask?
+        /// Where the original is, named and opened where the reader can (`References.place`).
+        public var origin: MessagingWire.Message.ForwardedOrigin?
 
         public init(author: String, byAgent: Bool = false, agentName: String? = nil, channelId: String? = nil, messageId: String? = nil, channelName: String? = nil, withAI: Bool = false,
-                    task: MessagingWire.Message.ForwardedTask? = nil) {
+                    origin: MessagingWire.Message.ForwardedOrigin? = nil) {
             self.withAI = withAI
-            self.task = task
+            self.origin = origin
             self.author = author
             self.byAgent = byAgent
             self.agentName = agentName
@@ -193,7 +193,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
 
         public init(_ from: MessagingWire.Message.ForwardedFrom, channels: [String: String] = [:]) {
             self.init(author: from.authorUserId, byAgent: from.agent != nil, agentName: from.agent?.name, channelId: from.channelId, messageId: from.messageId, channelName: from.channelId.flatMap { channels[$0] },
-                      withAI: from.viaAgent != nil, task: from.task)
+                      withAI: from.viaAgent != nil, origin: from.origin)
         }
     }
 

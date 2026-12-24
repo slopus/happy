@@ -2576,8 +2576,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let store = session.store
             Task { await store.readUsers(people) }
         }
-        // And the agents they name that the lists don't hold.
-        let agents = fresh.flatMap { known.unreadAgents(in: $0.text) }
+        // And the agents they name, or were forwarded from, that the lists don't hold.
+        let agents = fresh.flatMap { known.unreadAgents(in: $0.text) } + references.unreadAgents(of: items.compactMap { $0.forwarded?.origin })
         if !agents.isEmpty {
             let store = session.store
             Task { await store.readAgents(agents) }
@@ -3805,7 +3805,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             pictures = [presented.map(Picture.init) ?? Picture(key: key, thumbhash: nil, label: Strings.picture)]
         }
         let index = pictures.firstIndex { $0.key == key } ?? 0
-        present(PictureViewController(source: media, pictures: pictures, index: index), animated: true)
+        let viewer = PictureViewController(source: media, pictures: pictures, index: index)
+        viewer.messageActions = { [weak self] picture in
+            guard let self, !previewing, let id = picture.itemId else { return [] }
+            return [forwardItem(forPlan: id), share(forPlan: id)].compactMap { $0 }
+        }
+        present(viewer, animated: true)
     }
 
     /// A draft from elsewhere (the computer, the person's other device,
@@ -3975,10 +3980,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             quietFocus = true
             focusMessageId = id
             focusIfReady()
-        case .openForwarded(let channelId, let messageId):
-            openMessage(HappyLink.Message(conversation: .channel(channelId), messageId: messageId), rows: sidebarRows, session: session)
-        case .openForwardedTask(let agentId, let messageId):
-            openMessage(HappyLink.Message(conversation: .agent(agentId), messageId: messageId), rows: sidebarRows, session: session)
+        case .openForwarded(let message):
+            openMessage(message, rows: sidebarRows, session: session)
         case .toggleDownload(let key):
             // Here already: the ring is gone, so the tap opens it.
             if media.isDownloaded(key) { open(key) } else { media.toggleDownload(key) }
@@ -4621,23 +4624,36 @@ extension ChatViewController: AgentChatTranscriptHost {
 
     func transcriptHeld(_ action: ChatRowAction, in view: UIView, frame: CGRect, at point: CGPoint) {
         // A message lifts, Telegram's way, with Copy and Select.
-        if !previewing, let plan = (view as? ChatPlanView)?.plan, let selection = plan.selection, let window = view.window {
+        // A picture, recording or file lifts the message it is in, with what
+        // it offers as a file under the message's own actions.
+        if !previewing, let plan = (view as? ChatPlanView)?.plan, let window = view.window {
+            let selection: ChatSelectable?
+            var fileActions: [MenuItem] = []
             switch action {
             case .copyMenu, .markdownSelectable:
+                selection = plan.selection
+            case .openMedia(let key):
+                let media = media
+                selection = media.exportOffered(key).map { offered in
+                    fileActions = MediaExport.menuItems(offered, host: self, source: view, rect: frame) { await media.shareable(key) }
+                    return plan.lifting(held: frame)
+                }
+            default:
+                selection = nil
+            }
+            if let selection {
                 let transcript = ultra
                 let actions = [replyItem(forPlan: plan.id), forwardItem(forPlan: plan.id), packItem(plan), share(forPlan: plan.id), pinItem(forPlan: plan.id), receiptsItem(forPlan: plan.id)].compactMap { $0 }
                 let reactions = liftReactions(forPlan: plan.id)
                 // A sticker with nothing to offer isn't lifted.
-                if !selection.hasWords, actions.isEmpty, reactions == nil { return }
+                if !selection.hasWords, actions.isEmpty, fileActions.isEmpty, reactions == nil { return }
                 let source = MessageLiftSource(
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
-                    host: self, actions: actions, reactions: reactions
+                    host: self, actions: actions, fileActions: fileActions, reactions: reactions
                 )
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
-            default:
-                break
             }
         }
         if case .openMedia(let key) = action, let offered = media.exportOffered(key) {
