@@ -9,12 +9,12 @@ import UIKit
 @MainActor
 enum SettingsConnections {
     /// A terminal's code from the camera; nil when the scan was left.
-    static func scanTerminal(on controller: UIViewController) async -> QRScannerViewController.Reading? {
+    static func scanTerminal(on controller: UIViewController) async -> String? {
         await HappyScan.read(from: controller)
     }
 
     /// A terminal's URL, pasted; nil when nothing was.
-    static func promptTerminalURL(on controller: UIViewController) async -> QRScannerViewController.Reading? {
+    static func promptTerminalURL(on controller: UIViewController) async -> String? {
         let text = await Alerts.prompt(
             Strings.Modals.authenticateTerminal,
             Strings.Modals.pasteUrlFromTerminal,
@@ -23,12 +23,12 @@ enum SettingsConnections {
             on: controller
         )
         guard let url = text?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty else { return nil }
-        return .text(url)
+        return url
     }
 
     /// Whatever the code is, where `HappyScan` sends it.
-    static func approveTerminal(_ reading: QRScannerViewController.Reading, context: AppContext, on controller: UIViewController) async {
-        await HappyScan.open(reading, intent: .connect, context: context, on: controller)
+    static func approveTerminal(_ text: String, context: AppContext, on controller: UIViewController) async {
+        await HappyScan.open(text, intent: .connect, context: context, on: controller, start: .scan)
     }
 }
 #endif

@@ -1593,9 +1593,6 @@ extension KoreanText {
     public var native_privateTasks_shared: String { "공유됨" }
     public var native_scanner_hint: String { "카메라를 QR 코드에 맞추십시오" }
     public var native_scanner_explanation: String { "컴퓨터에서 Happy를 여십시오." }
-    public var native_scanner_reading: String { "H 스캔 중" }
-    public var native_scanner_checking: String { "H 확인 중…" }
-    public var native_scanner_fallback: String { "H를 확인하지 못했습니다. 컴퓨터의 QR 코드를 스캔하십시오." }
     public var native_shares_share: String { "공유" }
     public var native_shares_shareLink: String { "링크 공유" }
     public var native_shares_title: String { "공유" }

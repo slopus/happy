@@ -156,6 +156,14 @@ final class QRScannerLayoutTests: XCTestCase {
         XCTAssertNil(layout.button)
     }
 
+    func testTheExplanationKeepsAboveTheSameViewfinder() {
+        let two = text("Open Happy on your computer.", lineHeight: 22)
+        let layout = QRScannerLayout(.init(size: phone, safeArea: phoneFullScreen, mode: .scanning(hint: text("Scan the QR code", lineHeight: 22), explanation: two)))
+        assertFrame(layout.explanation, rect(32, 127, 329, 22))
+        assertFrame(layout.viewfinder, rect(56.5, 298.5, 280, 280))
+        assertFrame(layout.hint, rect(32, 602.5, 329, 22))
+    }
+
     func testLandscapeViewfinderFitsTheHeight() {
         let size = CGSize(width: 852, height: 393)
         let insets = LayoutInsets(top: 0, left: 59, bottom: 21, right: 59)

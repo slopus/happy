@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.connect
 
-import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.zxing.BarcodeFormat
@@ -40,23 +39,18 @@ class QrDecoder {
 }
 
 /**
- * Give QR first try at every frame. The H uses the very same image while
- * it's open. Neither callback runs until the camera has its buffer back.
+ * Decodes each camera frame until one holds a QR code, then hands its text
+ * to [onDecoded] once (on the analysis thread, after the camera has its
+ * buffer back) and ignores later frames.
  */
-internal class QrAnalyzer(
-    private val onPrism: ((PrismReading) -> Unit)? = null,
-    private val onDecoded: (String) -> Unit,
-) : ImageAnalysis.Analyzer {
+internal class QrAnalyzer(private val onDecoded: (String) -> Unit) : ImageAnalysis.Analyzer {
     private val decoder = QrDecoder()
-    private val prism by lazy(LazyThreadSafetyMode.NONE) { if (onPrism == null) null else PrismDecoder.load() }
     private var luminance = ByteArray(0)
-    private var pages = 0
 
     @Volatile
     private var decoded = false
 
     override fun analyze(image: ImageProxy) {
-        var reading: PrismReading? = null
         val text = image.use {
             if (decoded) return
             val plane = image.planes.firstOrNull() ?: return
@@ -65,23 +59,13 @@ internal class QrAnalyzer(
             if (image.width <= 0 || image.height <= 0 || plane.pixelStride != 1 || plane.rowStride < image.width || size > buffer.remaining()) return
             if (luminance.size != size.toInt()) luminance = ByteArray(size.toInt())
             buffer.get(luminance, 0, luminance.size)
-            val text = try {
+            try {
                 decoder.decode(luminance, plane.rowStride, image.width, image.height)
             } finally {
                 luminance.fill(0)
             }
-            text.also { qr ->
-                if (qr == null) reading = prism?.read(image, SystemClock.elapsedRealtime())
-            }
-        }
-        if (text != null) {
-            decoded = true
-            onDecoded(text)
-        } else {
-            val change = reading ?: return
-            if (pages == change.pages && change.pages != 4 && change.wakeFace < 0) return
-            pages = change.pages
-            onPrism?.invoke(change)
-        }
+        } ?: return
+        decoded = true
+        onDecoded(text)
     }
 }

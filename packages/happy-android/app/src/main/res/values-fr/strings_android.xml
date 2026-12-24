@@ -31,8 +31,6 @@
     <string name="scan_close">Fermer</string>
     <string name="toast_close">Fermer</string>
     <string name="scan_hint">Pointez l’appareil photo vers le code QR</string>
-    <string name="scan_hold_steady">Ne bougez plus</string>
-    <string name="scan_h_failed">Impossible de vérifier le H. Essayez un nouveau code ou scannez le code QR.</string>
     <string name="scan_open_settings">Ouvrir les Paramètres</string>
     <string name="scan_torch_on">Allumer la lampe torche</string>
     <string name="scan_torch_off">Éteindre la lampe torche</string>

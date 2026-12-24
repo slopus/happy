@@ -1593,9 +1593,6 @@ extension EnglishText {
     public var native_privateTasks_shared: String { "Shared" }
     public var native_scanner_hint: String { "Point the camera at the QR code" }
     public var native_scanner_explanation: String { "Open Happy on your computer." }
-    public var native_scanner_reading: String { "Scanning the H" }
-    public var native_scanner_checking: String { "Checking the H…" }
-    public var native_scanner_fallback: String { "Couldn’t verify the H. Scan the QR code on your computer." }
     public var native_shares_share: String { "Share" }
     public var native_shares_shareLink: String { "Share Link" }
     public var native_shares_title: String { "Share" }

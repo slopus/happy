@@ -1593,9 +1593,6 @@ extension ItalianText {
     public var native_privateTasks_shared: String { "Condiviso" }
     public var native_scanner_hint: String { "Inquadra il codice QR con la fotocamera" }
     public var native_scanner_explanation: String { "Apri Happy sul computer." }
-    public var native_scanner_reading: String { "Scansione della H" }
-    public var native_scanner_checking: String { "Verifica della H…" }
-    public var native_scanner_fallback: String { "Impossibile verificare la H. Inquadra il codice QR sul computer." }
     public var native_shares_share: String { "Condividi" }
     public var native_shares_shareLink: String { "Condividi link" }
     public var native_shares_title: String { "Condividi" }

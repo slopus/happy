@@ -8,17 +8,11 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.width
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -178,32 +172,9 @@ class QrScannerTest {
         val hint = rule.node(QrScannerTags.HINT).bounds
         assertBox("hint", hint, 0.dp, 599.5.dp, 411.dp, hint.bottom - hint.top)
         rule.onNodeWithText("Point the camera at the QR code").assertExists()
-        rule.node(QrScannerTags.PROGRESS).assertDoesNotExist()
         assertBox("torch", rule.node(QrScannerTags.TORCH).bounds, 177.5.dp, 803.dp, 56.dp, 56.dp)
         rule.onNodeWithContentDescription("Turn on flashlight").performClick()
         assertEquals(1, torches)
-    }
-
-    @Test
-    fun fourReadsBuildTheHBelowTheViewfinderAndFailureKeepsTheCamera() {
-        val pages = mutableIntStateOf(1)
-        rule.setHappyContent(dark = true) {
-            QrScannerScreen(CameraAccess.Granted, torchOn = false, onTorch = {}, onBack = {}, onOpenSettings = {},
-                prismPages = pages.intValue, prismFailed = pages.intValue == 0) {}
-        }
-        for (page in 1..4) {
-            rule.runOnIdle { pages.intValue = page }
-            val progress = rule.node(QrScannerTags.PROGRESS)
-            val width = progress.bounds.width
-            assertBox("progress", progress.bounds, (411.dp - width) / 2, 591.5.dp, width, 54.dp)
-            rule.onNodeWithText(if (page == 4) "Checking…" else "Hold steady").assertExists()
-            progress.assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(page.toFloat(), 0f..4f, 3)))
-        }
-        rule.runOnIdle { pages.intValue = 0 }
-        rule.node(QrScannerTags.PROGRESS).assertDoesNotExist()
-        rule.onNodeWithText("Couldn’t verify the H. Try a new code or scan the QR code.").assertExists()
-        assertBox("viewfinder", rule.node(QrScannerTags.VIEWFINDER).bounds, 75.5.dp, 315.5.dp, 260.dp, 260.dp)
-        assertBox("torch", rule.node(QrScannerTags.TORCH).bounds, 177.5.dp, 803.dp, 56.dp, 56.dp)
     }
 
     @Test

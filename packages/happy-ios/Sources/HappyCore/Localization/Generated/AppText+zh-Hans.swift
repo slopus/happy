@@ -1593,9 +1593,6 @@ extension SimplifiedChineseText {
     public var native_privateTasks_shared: String { "共享" }
     public var native_scanner_hint: String { "将相机对准二维码" }
     public var native_scanner_explanation: String { "在电脑上打开 Happy。" }
-    public var native_scanner_reading: String { "正在扫描字母 H" }
-    public var native_scanner_checking: String { "正在验证字母 H…" }
-    public var native_scanner_fallback: String { "无法验证字母 H。请扫描电脑上的二维码。" }
     public var native_shares_share: String { "共享" }
     public var native_shares_shareLink: String { "共享链接" }
     public var native_shares_title: String { "共享" }
