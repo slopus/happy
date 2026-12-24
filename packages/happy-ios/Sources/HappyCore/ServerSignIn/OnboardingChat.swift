@@ -473,7 +473,10 @@ public enum OnboardingChatInput: Decodable, Equatable, Sendable {
             let multiple = ((try? container.decodeIfPresent(Bool.self, forKey: .multiple)) ?? nil) ?? false
             self = .options(try container.decode([Option].self, forKey: .options), placeholder: words?.placeholder, multiple: multiple)
         case "step":
-            guard let id = try? container.decodeIfPresent(String.self, forKey: .step), !id.isEmpty else { self = .none; return }
+            guard let id = try? container.decodeIfPresent(String.self, forKey: .step), !id.isEmpty else {
+                // A step this build can't read: the person can still answer in words.
+                self = .text(placeholder: nil); return
+            }
             self = .step(id: id, focus: try? container.decodeIfPresent(String.self, forKey: .focus))
         case "theme":
             // Each one read on its own: a look this build can't show is left out.
@@ -932,12 +935,16 @@ public struct OnboardingChatState: Equatable, Sendable {
 
     /// The agent item words typed now would answer; nil: nothing can be
     /// typed. Words are taken only while the agent's input offers them: a
-    /// text input, or any other the server opens to text (`text_open`).
+    /// text input, or any other the server opens to text (`text_open`); and
+    /// for a step this app has no card for, so nobody is stuck on it.
     public var textReplyTo: String? {
         guard !signedOut, !completing else { return nil }
         switch shownInput {
         case .none: return nil
         case .text: return awaiting
+        case .step(let id, let focus):
+            if case .other = SetupStepCard(item: "", step: id, focus: focus).kind { return awaiting }
+            return textOpen ? awaiting : nil
         default: return textOpen ? awaiting : nil
         }
     }

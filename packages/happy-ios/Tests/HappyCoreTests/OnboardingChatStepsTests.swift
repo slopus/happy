@@ -47,7 +47,8 @@ final class OnboardingChatStepsTests: XCTestCase {
         func input(_ json: String) throws -> OnboardingChatInput { try JSONDecoder().decode(OnboardingChatInput.self, from: Data(json.utf8)) }
         XCTAssertEqual(try input(#"{"kind":"step","step":"computer"}"#), .step(id: "computer", focus: nil))
         XCTAssertEqual(try input(#"{"kind":"step","step":"plugins","focus":"gitlab"}"#), .step(id: "plugins", focus: "gitlab"))
-        XCTAssertEqual(try input(#"{"kind":"step"}"#), OnboardingChatInput.none)
+        // No step named: nothing to draw, so the person answers in words.
+        XCTAssertEqual(try input(#"{"kind":"step"}"#), .text(placeholder: nil))
         XCTAssertEqual(try input(#"{"kind":"none"}"#), OnboardingChatInput.none)
         // The looks as listed; the standard three where none are.
         XCTAssertEqual(try input(#"{"kind":"theme","themes":[{"id":"light","label":"Light"},{"id":"dark","label":"Dark"}]}"#),

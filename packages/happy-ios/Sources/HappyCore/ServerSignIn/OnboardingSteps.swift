@@ -256,13 +256,7 @@ extension OnboardingChatState {
         guard sending == nil, problem == nil, !signedOut else { return false }
         guard status == .waiting else { return typing }
         guard !textShown else { return false }
-        switch shownInput {
-        case .none: return true
-        case .step(let id, let focus):
-            if case .other = SetupStepCard(item: "", step: id, focus: focus).kind { return true }
-            return false
-        default: return false
-        }
+        return shownInput == .none
     }
 
     /// The step the agent waits on now, if its input is a step's card.
