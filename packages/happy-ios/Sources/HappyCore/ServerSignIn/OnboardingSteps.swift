@@ -44,6 +44,8 @@ public struct SetupStepCard: Equatable, Sendable, Identifiable {
     /// What a step under way says it waits on now, in its foot
     /// (`Waiting for Sam's MacBook`, then `Connecting Sam's MacBook`); nil: the step's own words.
     public var note: String?
+    /// The computer approved here for the step, by name; nil: not known.
+    public var subject: String?
     /// The AI step's sign-ins found on the person's computers, each a tap
     /// from imported. Only ever added to while the card shows: one
     /// imported stays, saying so, so the card never shrinks.
@@ -148,6 +150,8 @@ public struct SetupStepLive: Equatable, Sendable {
     public var required: Bool
     /// What it waits on now, said in its card's foot (`SetupStepCard.note`).
     public var note: String?
+    /// The computer approved for it here, by name (`SetupStepCard.subject`).
+    public var subject: String?
     /// The AI step's finds (`SetupStepCard.found`).
     public var found: [FoundSignIn] = []
     /// What the step's tap pays (`SetupStepCard.price`).
@@ -212,6 +216,7 @@ extension OnboardingChatState {
             if phase == .skipped, item.id == awaiting, items[..<index].contains(where: { $0.role == .agent && $0.offersStep == step }) { phase = .pending }
             var card = SetupStepCard(item: item.id, step: step, focus: item.offersFocus, phase: phase, required: known?.required ?? false, acts: acts)
             card.note = known?.note
+            card.subject = known?.subject
             card.found = known?.found ?? []
             card.price = known?.price
             card.custom = item.offersCopy

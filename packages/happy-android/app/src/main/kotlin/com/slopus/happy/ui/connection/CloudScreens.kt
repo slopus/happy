@@ -365,6 +365,8 @@ internal fun CloudFrame(
     body: String? = null,
     /** [body] with parts set apart (a name in bold); takes [body]'s place. */
     richBody: AnnotatedString? = null,
+    /** [body] with blocks of its own (the agent's Markdown), drawn in the body's colour; takes [body]'s place. */
+    markdownBody: (@Composable (Color) -> Unit)? = null,
     @RawRes art: Int? = null,
     /** Every press on [art], with its time: the welcome counts them. */
     onArtPress: ((Long) -> Unit)? = null,
@@ -566,7 +568,9 @@ internal fun CloudFrame(
                 modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
             )
             val shownBody = richBody ?: body?.let(::AnnotatedString)
-            if (shownBody != null) {
+            if (markdownBody != null) {
+                markdownBody(text.copy(alpha = StartSpec.SECONDARY_ALPHA))
+            } else if (shownBody != null) {
                 Text(
                     shownBody,
                     style = StartGallerySpec.body.copy(lineBreak = LineBreak.Paragraph),

@@ -4999,9 +4999,6 @@ extension JapaneseText {
     public var native_setupSteps_later: String { "後で" }
     public var native_setupSteps_cancel: String { "キャンセル" }
     public var native_setupSteps_continued: String { "続きは下に" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "\(computer) をリンクしました"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "\(computer) を待っています…"
     }
@@ -6607,8 +6604,14 @@ extension JapaneseText {
     public var native_newTab_memoryDetail: String { "チームが覚えていることを見る" }
     public var native_newTab_filesDetail: String { "チームのボールトを見る" }
     public var native_computerHandoff_cardTitle: String { "コンピューターで Happy を使う" }
-    public var native_computerHandoff_cardBody: String { "エージェントがコンピューター上のファイルやアプリで直接作業できます。" }
+    public var native_computerHandoff_cardBody: String { "プロジェクトはコンピューターにあります。接続すると、エージェントがプロジェクトを開き、コードを実行して、本格的に作業できます。" }
     public var native_computerHandoff_continue: String { "デスクトップで続ける" }
+    public var native_computerHandoff_mobile: String { "ここで続ける" }
+    public var native_computerHandoff_mobileResult: String { "ここで続行中" }
+    public var native_computerHandoff_done: String { "コンピューターで続行しました" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "\(computer) で続行しました"
+    }
     public var native_computerHandoff_screenTitle: String { "コンピューターで続ける" }
     public var native_computerHandoff_waitingTitle: String { "コンピューターで続行中" }
     public var native_computerHandoff_waitingBody: String { "コンピューターで設定を完了してください。完了すると、この画面は自動的に進みます。" }

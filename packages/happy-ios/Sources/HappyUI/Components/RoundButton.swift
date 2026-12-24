@@ -46,6 +46,16 @@ public final class RoundButton: UIControl {
         (TextStyles.roundButton(size, display: display), display == .filled ? 1 : 0, .center)
     }
 
+    /// A filled pill's words may take more than one line, the pill as tall
+    /// as they need; one line otherwise.
+    var wraps = false {
+        didSet {
+            guard wraps != oldValue, display == .filled else { return }
+            label.numberOfLines = wraps ? 0 : 1
+            setNeedsLayout()
+        }
+    }
+
     /// Liquid glass instead of the fill: prominent, tinted the fill's
     /// colour, for the main action; regular for the others.
     public enum Glass: Sendable {
@@ -172,7 +182,7 @@ public final class RoundButton: UIControl {
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
         let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size, wraps: wraps))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {

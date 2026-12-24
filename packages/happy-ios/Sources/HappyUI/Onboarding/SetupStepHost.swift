@@ -171,12 +171,12 @@ final class ClientStepHost: NSObject, SetupStepHost, @MainActor SFSafariViewCont
         waiting = waiting.filter { key in onboarding?.gates.first { $0.id == key }.map { $0.status != .done && $0.status != .skipped } ?? true }
         var next = onboarding?.setupLive(started: started, waiting: waiting) ?? [:]
         // The computer by its name: waited for, connecting once Happy Desktop has signed in
-        // with the grant (the handoff says so), then linked, until the chat's own words say more.
+        // with the grant (the handoff says so), and named still once it is linked.
         let handoff = onboarding?.desktopHandoff
         let connecting = handoff?.pairRedeemed == true || handoff?.desktop == true || handoff?.state == .desktop || handoff?.state == .paired
         for (key, name) in computers {
+            next[key]?.subject = name
             switch next[key]?.phase {
-            case .done(let label)? where label.isEmpty: next[key]?.phase = .done(Strings.SetupSteps.linked(name))
             case .waiting?: next[key]?.note = connecting ? Strings.SetupSteps.connecting(name) : Strings.SetupSteps.waitingFor(name)
             default: break
             }

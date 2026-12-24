@@ -49,7 +49,9 @@ data class ChatItem(
 
 /**
  * A step card's words as the agent wrote them (`StepCopy`), every one optional: the app's own string stands for each
- * left out. [screenTitle] and [screenBody] are the handoff screen's (the computer step on a phone).
+ * left out. [screenTitle] and [screenBody] are the handoff screen's (the computer step on a phone), [waitingTitle] and
+ * [waitingBody] that screen's once the computer is approved. A body is always plain text; its `…Markdown` is there
+ * where the agent wrote Markdown, and is what is drawn then.
  */
 data class StepCopy(
     val title: String? = null,
@@ -60,6 +62,11 @@ data class StepCopy(
     val doneText: String? = null,
     val screenTitle: String? = null,
     val screenBody: String? = null,
+    val bodyMarkdown: String? = null,
+    val screenBodyMarkdown: String? = null,
+    val waitingTitle: String? = null,
+    val waitingBody: String? = null,
+    val waitingBodyMarkdown: String? = null,
 )
 
 /**
@@ -424,6 +431,8 @@ internal object OnboardingChatJson {
         return StepCopy(
             title = word("title"), body = word("body"), primaryLabel = word("primary_label"), skipLabel = word("skip_label"),
             skippedText = word("skipped_text"), doneText = word("done_text"), screenTitle = word("screen_title"), screenBody = word("screen_body"),
+            bodyMarkdown = word("body_markdown"), screenBodyMarkdown = word("screen_body_markdown"),
+            waitingTitle = word("waiting_title"), waitingBody = word("waiting_body"), waitingBodyMarkdown = word("waiting_body_markdown"),
         ).takeIf { it != StepCopy() }
     }
 

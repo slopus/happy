@@ -4999,9 +4999,6 @@ extension CatalanText {
     public var native_setupSteps_later: String { "Més tard" }
     public var native_setupSteps_cancel: String { "Cancel·la" }
     public var native_setupSteps_continued: String { "Continua a sota" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "S’ha vinculat \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Esperant \(computer)…"
     }
@@ -6607,8 +6604,14 @@ extension CatalanText {
     public var native_newTab_memoryDetail: String { "Mira què recorda el teu equip" }
     public var native_newTab_filesDetail: String { "Explora les caixes fortes del teu equip" }
     public var native_computerHandoff_cardTitle: String { "Tingues Happy a l'ordinador" }
-    public var native_computerHandoff_cardBody: String { "Deixa que els agents treballin amb els teus fitxers i apps, directament a l'ordinador." }
+    public var native_computerHandoff_cardBody: String { "Els teus projectes són a l'ordinador. Connecta'l i els teus agents podran obrir-los, executar codi i treballar de debò." }
     public var native_computerHandoff_continue: String { "Continua a l'ordinador" }
+    public var native_computerHandoff_mobile: String { "Continua aquí" }
+    public var native_computerHandoff_mobileResult: String { "Continuant aquí" }
+    public var native_computerHandoff_done: String { "Continuat a l'ordinador" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Continuat a \(computer)"
+    }
     public var native_computerHandoff_screenTitle: String { "Continua a l'ordinador" }
     public var native_computerHandoff_waitingTitle: String { "Continuant a l'ordinador" }
     public var native_computerHandoff_waitingBody: String { "Acaba la configuració a l'ordinador. Aquesta pantalla avançarà sola quan acabis." }

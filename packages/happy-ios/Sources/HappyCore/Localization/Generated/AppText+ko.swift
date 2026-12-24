@@ -4999,9 +4999,6 @@ extension KoreanText {
     public var native_setupSteps_later: String { "나중에" }
     public var native_setupSteps_cancel: String { "취소" }
     public var native_setupSteps_continued: String { "아래에서 계속" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "\(computer) 연결됨"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "\(computer) 기다리는 중…"
     }
@@ -6607,8 +6604,14 @@ extension KoreanText {
     public var native_newTab_memoryDetail: String { "팀이 기억하는 것 보기" }
     public var native_newTab_filesDetail: String { "팀의 볼트 둘러보기" }
     public var native_computerHandoff_cardTitle: String { "컴퓨터에서 Happy 사용하기" }
-    public var native_computerHandoff_cardBody: String { "에이전트가 컴퓨터에서 바로 파일과 앱으로 작업하게 하세요." }
+    public var native_computerHandoff_cardBody: String { "프로젝트는 컴퓨터에 있습니다. 연결하면 에이전트가 프로젝트를 열고 코드를 실행하며 실제 작업을 할 수 있습니다." }
     public var native_computerHandoff_continue: String { "데스크톱에서 계속" }
+    public var native_computerHandoff_mobile: String { "여기서 계속" }
+    public var native_computerHandoff_mobileResult: String { "여기서 계속하는 중" }
+    public var native_computerHandoff_done: String { "컴퓨터에서 계속함" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "\(computer)에서 계속함"
+    }
     public var native_computerHandoff_screenTitle: String { "컴퓨터에서 계속하기" }
     public var native_computerHandoff_waitingTitle: String { "컴퓨터에서 계속하는 중" }
     public var native_computerHandoff_waitingBody: String { "컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다." }

@@ -4999,9 +4999,6 @@ extension TraditionalChineseText {
     public var native_setupSteps_later: String { "稍後" }
     public var native_setupSteps_cancel: String { "取消" }
     public var native_setupSteps_continued: String { "接續在下方" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "已連結 \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "正在等待 \(computer)…"
     }
@@ -6607,8 +6604,14 @@ extension TraditionalChineseText {
     public var native_newTab_memoryDetail: String { "查看團隊記住的內容" }
     public var native_newTab_filesDetail: String { "瀏覽團隊的保管庫" }
     public var native_computerHandoff_cardTitle: String { "在電腦上使用 Happy" }
-    public var native_computerHandoff_cardBody: String { "讓代理直接在你的電腦上處理檔案和應用程式。" }
+    public var native_computerHandoff_cardBody: String { "你的專案都在電腦上。連接電腦後，代理就能開啟專案、執行程式碼，真正動手做事。" }
     public var native_computerHandoff_continue: String { "在電腦上繼續" }
+    public var native_computerHandoff_mobile: String { "在此繼續" }
+    public var native_computerHandoff_mobileResult: String { "正在此處繼續" }
+    public var native_computerHandoff_done: String { "已在電腦上繼續" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "已在 \(computer) 上繼續"
+    }
     public var native_computerHandoff_screenTitle: String { "在你的電腦上繼續" }
     public var native_computerHandoff_waitingTitle: String { "正在電腦上繼續" }
     public var native_computerHandoff_waitingBody: String { "在電腦上完成設定。完成後此畫面會自動繼續。" }

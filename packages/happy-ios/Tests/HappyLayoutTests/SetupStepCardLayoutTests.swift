@@ -70,6 +70,29 @@ final class SetupStepCardLayoutTests: XCTestCase {
         XCTAssertEqual(SetupStepCardLayout.bodyWidth(334), 306)
     }
 
+    /// The computer's two long actions, one over the other, in a foot as
+    /// tall as both; and the agent's own words, whole.
+    func testAStackedFootAndTheAgentsWholeBody() {
+        let layout = SetupStepCardLayout(width: 334, title: 44, body: 137, whole: true, stack: .init(primary: 44, secondary: 56))
+        XCTAssertEqual(layout.title, CGRect(x: 66, y: 14, width: 254, height: 44))
+        XCTAssertEqual(layout.status, CGRect(x: 66, y: 58, width: 254, height: 18))
+        XCTAssertEqual(layout.body, CGRect(x: 14, y: 86, width: 306, height: 137))
+        XCTAssertEqual(layout.foot, CGRect(x: 14, y: 235, width: 306, height: 102))
+        XCTAssertEqual(layout.primary, CGRect(x: 14, y: 235, width: 306, height: 44))
+        XCTAssertEqual(layout.secondary, CGRect(x: 14, y: 281, width: 306, height: 56))
+        XCTAssertEqual(layout.size, CGSize(width: 334, height: 351))
+        // The result: every step's 44 pt box, in the middle of the two actions' room.
+        let result = layout.stackedResult(.fixed(width: 100, height: 20))
+        XCTAssertEqual(result.box, CGRect(x: 14, y: 264, width: 306, height: 44))
+        XCTAssertEqual(result.glyph, layout.resultGlyph)
+        XCTAssertEqual(result.text, layout.resultText)
+        // Words of two lines get the room for them, never more than the foot's.
+        XCTAssertEqual(layout.stackedResult(.fixed(width: 252, height: 40)).box, CGRect(x: 14, y: 254, width: 306, height: 64))
+        XCTAssertEqual(layout.stackedResult(.fixed(width: 252, height: 200)).box, layout.foot)
+        // Without any of it, a card is as it was.
+        XCTAssertEqual(SetupStepCardLayout(width: 334, title: 20, body: 60, secondary: 37), SetupStepCardLayout(width: 334, body: 60, secondary: 37))
+    }
+
     /// A step written out in its message has only the foot under it: the
     /// same 44 pt box across the message's width, whatever it holds.
     func testAStepWrittenInItsMessageIsOnlyTheFoot() {

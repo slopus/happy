@@ -54,7 +54,6 @@
     <string name="cloud_chat_step_computer_waiting_named">%1$s 기다리는 중</string>
     <string name="cloud_chat_step_computer_linking">컴퓨터 연결 중</string>
     <string name="cloud_chat_step_computer_linking_named">%1$s 연결 중</string>
-    <string name="cloud_chat_step_computer_linked">%1$s 연결됨</string>
     <string name="cloud_chat_found_on">%2$s의 %1$s</string>
     <string name="cloud_chat_found_on_yours">내 컴퓨터의 %1$s</string>
     <string name="cloud_chat_found_key">%1$s API 키</string>
@@ -83,9 +82,13 @@
     <string name="cloud_chat_step_notifications_primary">모바일 알림 켜기</string>
     <string name="cloud_chat_step_notifications_skipped">나중에 설정에서 켜십시오.</string>
     <string name="cloud_chat_handoff_card_title">컴퓨터에서 Happy 사용하기</string>
-    <string name="cloud_chat_handoff_card_body">에이전트가 컴퓨터에서 바로 파일과 앱으로 작업하게 하세요.</string>
+    <string name="cloud_chat_handoff_card_body">프로젝트는 컴퓨터에 있습니다. 연결하면 에이전트가 프로젝트를 열고 코드를 실행하며 실제 작업을 할 수 있습니다.</string>
     <string name="cloud_chat_handoff_continue">데스크톱에서 계속</string>
     <string name="cloud_chat_handoff_title">컴퓨터에서 계속하기</string>
     <string name="cloud_chat_handoff_waiting_title">컴퓨터에서 계속하는 중</string>
     <string name="cloud_chat_handoff_waiting_body">컴퓨터에서 설정을 마치세요. 완료되면 이 화면이 자동으로 넘어갑니다.</string>
+    <string name="cloud_chat_handoff_mobile">여기서 계속</string>
+    <string name="cloud_chat_handoff_mobile_result">여기서 계속하는 중</string>
+    <string name="cloud_chat_handoff_done">컴퓨터에서 계속함</string>
+    <string name="cloud_chat_handoff_done_named">%1$s에서 계속함</string>
 </resources>

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -9,8 +10,10 @@ import UIKit
 /// your computer has, with Scan QR code as desktop's rainbow pill. Once the
 /// phone approved the computer it says setup goes on there, and it stays
 /// until the chat says onboarding is finished; then the chat completes, as
-/// its Complete does. Skip in the bar goes back to the chat and answers the
-/// card as skipped. The mirror of Happy Desktop's Continue on the phone.
+/// its Complete does. Continue on mobile, in the bar, goes back to the chat
+/// and answers the card as skipped. The mirror of Happy Desktop's Continue on
+/// the phone. The agent's own words stand over the app's where it wrote them,
+/// before the approval and after it, the bodies in Markdown.
 final class ComputerHandoffViewController: CloudStageViewController {
     /// Scan QR code: the step's own scan and approval, over this screen.
     var onScan: ((ComputerHandoffViewController) -> Void)?
@@ -21,12 +24,17 @@ final class ComputerHandoffViewController: CloudStageViewController {
     private let steps = Strings.ComputerSignIn.steps.map { ComputerHandoffViewController.stepLabel($0) }
     private let spinner = UIActivityIndicatorView(style: .medium)
 
+    private let copy: StepCopy?
+
     /// `copy`: the agent's own words for it (the card's `screen_title`,
-    /// `screen_body` and `skip_label`), each over the app's own.
+    /// `screen_body` and `skip_label`, then `waiting_title` and
+    /// `waiting_body`), each over the app's own.
     init(context: AppContext, copy: StepCopy? = nil) {
         typealias Text = Strings.ComputerSignIn
+        self.copy = copy
         super.init(context: context, scene: .tv, title: copy?.screenTitle ?? Text.handoffTitle, body: copy?.screenBody ?? "", primary: Text.scan,
-                   secondary: copy?.skipLabel ?? Strings.CloudOnboarding.skipAction)
+                   secondary: copy?.skipLabel ?? Text.handoffMobile)
+        showBody(copy?.screenBody ?? "", markdown: copy?.screenBodyMarkdown) { Self.linkOpened() }
         raisesHeader = true
         secondaryInBar = true
         pinsActions = true
@@ -39,6 +47,8 @@ final class ComputerHandoffViewController: CloudStageViewController {
         for number in numbers { number.isAccessibilityElement = false }
         modalPresentationStyle = .fullScreen
     }
+
+    private static func linkOpened() { Analytics.shared.chatControlUsed(.chatOpenLink, card: .computer) }
 
     private static func stepLabel(_ string: String) -> StyledLabel {
         let label = StyledLabel(style: TextStyles.cloudStageBody, color: Palette.startTextSecondary, alignment: .left)
@@ -95,8 +105,8 @@ final class ComputerHandoffViewController: CloudStageViewController {
         guard approved, !continuing else { return }
         continuing = true
         typealias Text = Strings.ComputerSignIn
-        titleLabel.string = Text.handoffWaitingTitle
-        bodyLabel.string = Text.handoffWaitingBody
+        titleLabel.string = copy?.waitingTitle ?? Text.handoffWaitingTitle
+        showBody(copy?.waitingBody ?? Text.handoffWaitingBody, markdown: copy?.waitingBodyMarkdown) { Self.linkOpened() }
         for label in numbers + steps { label.isHidden = true }
         primary.isLoading = false
         spinner.startAnimating()

@@ -745,7 +745,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             // app's own step is the exception: on the phone it is done, and says so in a line.
             let offered = steps[item.id].flatMap { step in step.open || said[item.id]?.open == false || step.kind == .mobileApp ? step : nil }
             let bubble = ChatBubble(role: item.role)
-            if item.role == .agent { bubble.onLink = { Analytics.shared.chatControlUsed(.chatOpenLink) } }
+            if item.role == .agent { bubble.words.onLink = { Analytics.shared.chatControlUsed(.chatOpenLink) } }
             // The computer's step is written out in the message that offers it, numbered.
             bubble.set(item.text, steps: offered?.instructsInMessage == true ? Strings.ComputerSignIn.steps : [])
             bubble.accessibilityIdentifier = "cloud-chat-\(item.role.rawValue)-\(item.id)"
@@ -772,6 +772,7 @@ final class CloudOnboardingChatViewController: CloudFullscreenViewController, Cl
             if let step = offered {
                 let card = SetupStepCardView()
                 card.apply(step)
+                card.onLink = { Analytics.shared.chatControlUsed(.chatOpenLink, card: .init(id: step.step)) }
                 card.onAction = { [weak self] card, action in self?.act(action, on: card) }
                 scroll.addSubview(card)
                 cards[item.id] = card
@@ -1334,16 +1335,15 @@ extension CloudOnboardingChatViewController: UITextFieldDelegate {
 
 /// One message: the agent's on glass, the person's filled, its words
 /// selectable and its links tappable.
-private final class ChatBubble: UIView, UITextViewDelegate {
+private final class ChatBubble: UIView {
     private let role: OnboardingChatItem.Role
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-    let words = UITextView()
+    let words: OnboardingChatWords
     private var attributed = NSAttributedString()
-    /// One of its links was opened.
-    var onLink: (() -> Void)?
 
     init(role: OnboardingChatItem.Role) {
         self.role = role
+        words = OnboardingChatWords(link: role == .agent ? Palette.startText : Palette.roundButtonText)
         super.init(frame: .zero)
         layer.cornerRadius = OnboardingChatLayout.Metrics.radius
         layer.cornerCurve = .continuous
@@ -1354,14 +1354,6 @@ private final class ChatBubble: UIView, UITextViewDelegate {
         } else {
             backgroundColor = UIColor(Palette.roundButtonFill)
         }
-        words.isEditable = false
-        words.isScrollEnabled = false
-        words.backgroundColor = .clear
-        words.textContainerInset = .zero
-        words.textContainer.lineFragmentPadding = 0
-        words.delegate = self
-        words.linkTextAttributes = [.foregroundColor: UIColor(role == .agent ? Palette.startText : Palette.roundButtonText),
-                                    .underlineStyle: NSUnderlineStyle.single.rawValue]
         addSubview(words)
         isAccessibilityElement = true
     }
@@ -1379,10 +1371,7 @@ private final class ChatBubble: UIView, UITextViewDelegate {
     }
 
     /// The words' own size, no wider than `width`.
-    func textSize(width: CGFloat) -> CGSize {
-        let rect = attributed.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-        return CGSize(width: min(width, ceil(rect.width)), height: ceil(rect.height))
-    }
+    func textSize(width: CGFloat) -> CGSize { words.textSize(width: width) }
 
     /// How tall the person's bubble saying `text` is, its words no wider than `width`.
     static func height(of text: String, width: CGFloat) -> CGFloat {
@@ -1403,16 +1392,6 @@ private final class ChatBubble: UIView, UITextViewDelegate {
         glass.frame = bounds
         words.bounds.size = text.size
         words.center = CGPoint(x: text.midX, y: text.midY)
-    }
-
-    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-        guard case .link(let url) = textItem.content, LegacyMarkdown.isHTTPLink(url.absoluteString) else { return nil }
-        guard let onLink else { return defaultAction }
-        // The default's own: the system opens it.
-        return UIAction(title: defaultAction.title) { _ in
-            onLink()
-            UIApplication.shared.open(url)
-        }
     }
 }
 
@@ -1561,11 +1540,15 @@ enum OnboardingChatMarkdown {
         return out
     }
 
-    static func render(_ markdown: String, color: UIColor) -> NSAttributedString {
-        let style = TextStyles.startSlideBody
+    /// `style`: the bubbles' own words, or the text it stands in for (a card's body, the handoff screen's).
+    /// `centred`: its paragraphs are, as that screen's line is; its lists never.
+    static func render(_ markdown: String, color: UIColor, style: TextStyle = TextStyles.startSlideBody, centred: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
+        // What a list's words hang by, as the numbers and dots grow with the words.
+        let hang = style.size / TextStyles.startSlideBody.size
         // A paragraph's room under it; a list item's less, so a list reads as one.
         func spans(_ spans: [MarkdownSpan], indent: CGFloat = 0, bold: Bool = false, spacing: CGFloat = 10) -> NSAttributedString {
+            let alignment: NSTextAlignment = centred && indent == 0 ? .center : .natural
             let line = NSMutableAttributedString()
             for span in spans {
                 var attributes = style.attributes(color: color)
@@ -1576,7 +1559,7 @@ enum OnboardingChatMarkdown {
                 if let url = span.url.flatMap(URL.init(string:)), LegacyMarkdown.isHTTPLink(url.absoluteString) { attributes[.link] = url }
                 line.append(NSAttributedString(string: span.text, attributes: attributes))
             }
-            if let paragraph = (style.attributes(color: color)[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+            if let paragraph = (style.attributes(color: color, alignment: alignment)[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
                 paragraph.headIndent = indent
                 paragraph.paragraphSpacing = spacing
                 line.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: line.length))
@@ -1603,9 +1586,9 @@ enum OnboardingChatMarkdown {
             case .text(let s): block(spans(s))
             case .header(_, let s): block(spans(s, bold: true))
             case .list(let items):
-                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "•  ") + item.spans, indent: 18 + CGFloat(item.depth) * 14, spacing: 4)) }
+                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "•  ") + item.spans, indent: (18 + CGFloat(item.depth) * 14) * hang, spacing: 4)) }
             case .numberedList(let items):
-                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "\(item.number).  ") + item.spans, indent: 22 + CGFloat(item.depth) * 14, spacing: 4)) }
+                for item in items { block(spans(plain(String(repeating: "   ", count: item.depth) + "\(item.number).  ") + item.spans, indent: (22 + CGFloat(item.depth) * 14) * hang, spacing: 4)) }
             case .codeBlock(_, let content), .mermaid(let content): block(spans([MarkdownSpan(styles: [.code], text: content)]))
             case .quote(_, let text): block(spans(plain(text)))
             case .options(let labels): block(spans(plain(labels.joined(separator: "\n"))))

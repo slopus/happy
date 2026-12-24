@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.chat
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -222,16 +225,26 @@ fun MarkdownView(
     onLink: ((String) -> Unit)? = null,
     /** Draws a picture instead of [MarkdownImage]; for a document that reads its own (an artifact's). */
     image: (@Composable (MarkdownBlock.Image) -> Unit)? = null,
+    /** The paragraphs' and lists' type and room, for one drawn smaller than the chat's (a setup step's card). */
+    prose: MarkdownProse = MarkdownProse.Chat,
 ) {
     if (onLink != null) {
-        CompositionLocalProvider(LocalMarkdownLinks provides onLink) { MarkdownView(blocks, modifier, onOptionPress, null, image) }
+        CompositionLocalProvider(LocalMarkdownLinks provides onLink) { MarkdownView(blocks, modifier, onOptionPress, null, image, prose) }
+        return
+    }
+    if (prose != LocalMarkdownProse.current) {
+        CompositionLocalProvider(LocalMarkdownProse provides prose) { MarkdownView(blocks, modifier, onOptionPress, null, image, prose) }
         return
     }
     // An own bubble's time rides up onto its last line when that is a paragraph or a header.
     val trailing = LocalTrailingSlot.current
     val last = blocks.lastOrNull()
     if (trailing != null && last !is MarkdownBlock.Text && last !is MarkdownBlock.Header) trailing.line = null
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(prose.gap),
+        horizontalAlignment = if (prose.centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         for (block in blocks) MarkdownBlockView(block, onOptionPress, image, trailing.takeIf { block === last })
     }
 }
@@ -250,15 +263,16 @@ internal fun MarkdownBlockView(
     trailing: TrailingSlot? = null,
 ) {
     val density = LocalDensity.current
+    val prose = LocalMarkdownProse.current
     when (block) {
         is MarkdownBlock.Text -> SpansText(
             spans = block.content,
-            style = MarkdownSpec.text,
+            style = if (prose.centered) prose.text.copy(textAlign = TextAlign.Center) else prose.text,
             color = HappyTheme.colors.text,
             modifier = Modifier
-                .padding(top = MarkdownSpec.textMarginTop, bottom = MarkdownSpec.textMarginBottom)
+                .padding(top = prose.marginTop, bottom = prose.marginBottom)
                 .testTag(MarkdownTags.TEXT),
-            onLayout = trailing?.let { slot -> { slot.report(it, with(density) { MarkdownSpec.textMarginBottom.toPx() }) } },
+            onLayout = trailing?.let { slot -> { slot.report(it, with(density) { prose.marginBottom.toPx() }) } },
             displayMath = true,
         )
         is MarkdownBlock.Header -> {
@@ -337,7 +351,7 @@ private fun LinkButtons(links: List<MarkdownSpan>) {
         for (link in links) {
             val url = link.url ?: continue
             if (onLink == null && opener?.opens(url) != true) {
-                Text(link.text, style = MarkdownSpec.text, color = HappyTheme.colors.text, modifier = Modifier.testTag(MarkdownTags.BUTTON_INERT))
+                Text(link.text, style = LocalMarkdownProse.current.text, color = HappyTheme.colors.text, modifier = Modifier.testTag(MarkdownTags.BUTTON_INERT))
             } else {
                 Box(Modifier.testTag(MarkdownTags.BUTTON)) {
                     RoundButton(link.text, onClick = { if (onLink != null) onLink(url) else handler.openUri(url) }, size = RoundButtonSize.Normal)
@@ -468,6 +482,29 @@ private fun SpanTextRun(
  */
 val LocalMarkdownHeadings = staticCompositionLocalOf { MarkdownSpec.headers }
 
+/**
+ * How [MarkdownView] sets its paragraphs and lists: [text], the margins around a paragraph and under a list, and
+ * [gap] between blocks. [centered], a paragraph's lines are centred, and a list stands centred as a whole with its
+ * lines starting together.
+ */
+@Immutable
+data class MarkdownProse(
+    val text: TextStyle,
+    val marginTop: Dp = 0.dp,
+    val marginBottom: Dp = 0.dp,
+    val listMarginBottom: Dp = 0.dp,
+    val listGap: Dp = MarkdownSpec.listGap,
+    val gap: Dp = 0.dp,
+    val centered: Boolean = false,
+) {
+    companion object {
+        /** The chat's own. */
+        val Chat = MarkdownProse(MarkdownSpec.text, MarkdownSpec.textMarginTop, MarkdownSpec.textMarginBottom, MarkdownSpec.listMarginBottom)
+    }
+}
+
+private val LocalMarkdownProse = compositionLocalOf { MarkdownProse.Chat }
+
 /** Where MarkdownView's links go when its caller handles them; null for the system's (http(s) only). */
 private val LocalMarkdownLinks = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
@@ -531,19 +568,20 @@ internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
 @Composable
 private fun ListBlock(items: List<Triple<String, Int, List<MarkdownSpan>>>) {
     val color = HappyTheme.colors.text
+    val prose = LocalMarkdownProse.current
     Column(
-        modifier = Modifier.padding(bottom = MarkdownSpec.listMarginBottom).testTag(MarkdownTags.LIST),
-        verticalArrangement = Arrangement.spacedBy(MarkdownSpec.listGap),
+        modifier = Modifier.padding(bottom = prose.listMarginBottom).testTag(MarkdownTags.LIST),
+        verticalArrangement = Arrangement.spacedBy(prose.listGap),
     ) {
         for ((marker, depth, spans) in items) {
             Row(modifier = Modifier.padding(start = MarkdownSpec.listIndent * depth)) {
                 Text(
                     text = marker,
-                    style = MarkdownSpec.text,
+                    style = prose.text,
                     color = color,
                     modifier = Modifier.padding(end = MarkdownSpec.bulletGap, top = 1.dp),
                 )
-                SpansText(spans = spans, style = MarkdownSpec.text, color = color, modifier = Modifier.weight(1f), displayMath = true)
+                SpansText(spans = spans, style = prose.text, color = color, modifier = Modifier.weight(1f, fill = !prose.centered), displayMath = true)
             }
         }
     }

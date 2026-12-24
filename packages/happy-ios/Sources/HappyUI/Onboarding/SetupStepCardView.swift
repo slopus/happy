@@ -16,20 +16,36 @@ import UIKit
 /// numbered steps, `SetupStepCard.instructsInMessage`) has no card: only the
 /// foot, under that message, with Scan QR code as desktop's rainbow pill.
 ///
+/// The computer's step hands off to the computer: its tile is the handoff
+/// screen's TV, still, and its two long actions stand one over the other
+/// (`SetupStepCardLayout.Stack`).
+///
+/// The agent's own body (`offers_copy`) shows in full, in its Markdown
+/// where it has any; its links open, and are no button of the card's.
+///
 /// The AI step lists what was found on the person's computers, a row each
 /// over the foot (`Claude Max on Ann's Mac`, Use), as Desktop's AI step
 /// does: a tap has the computer import it, and the row says how that went.
 final class SetupStepCardView: UIView {
     /// A control was pressed.
     var onAction: ((SetupStepCard, SetupStepAction) -> Void)?
+    /// A link in the agent's words was opened.
+    var onLink: (() -> Void)? {
+        get { markdown.onLink }
+        set { markdown.onLink = newValue }
+    }
     private(set) var card: SetupStepCard?
 
     private typealias M = SetupStepCardLayout.Metrics
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let tile = UIImageView()
+    /// The computer's step: the handoff screen's TV, held still, in the tile's place.
+    private var tv: StateSceneView?
     private let title = StyledLabel(style: SetupStepCardView.titleStyle, color: Palette.startText, lines: 1)
     private let status = StyledLabel(style: SetupStepCardView.statusStyle, color: Palette.startTextSecondary, lines: 1)
     private let body = StyledLabel(style: SetupStepCardView.bodyStyle, color: Palette.startTextSecondary, lines: SetupStepCardLayout.Metrics.bodyLines)
+    /// The agent's own body in its Markdown, in `body`'s place.
+    private let markdown = OnboardingChatWords(link: Palette.startText)
     private let primary = RoundButton(title: "", size: .normal, display: .filled)
     private let secondary = RoundButton(title: "", size: .normal, display: .inverted)
     /// Skip beside the AI step's Other.
@@ -71,7 +87,7 @@ final class SetupStepCardView: UIView {
         for label in [title, status, body, resultText, resultLong] { label.lineBreakMode = .byTruncatingTail }
         resultSpinner.hidesWhenStopped = true
         resultSpinner.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-        for view in [tile, title, status, body, result, primary, secondary, tertiary] as [UIView] { addSubview(view) }
+        for view in [tile, title, status, body, markdown, result, primary, secondary, tertiary] as [UIView] { addSubview(view) }
         for view in [resultGlyph, resultSpinner, resultText, resultLong] as [UIView] { result.addSubview(view) }
         secondary.label.color = Palette.startText
         tertiary.label.color = Palette.startText
@@ -79,7 +95,10 @@ final class SetupStepCardView: UIView {
         tertiary.onTap = { [weak self] in self?.pressed(.skip) }
         primary.accessibilityIdentifier = "setup-step-primary"
         secondary.accessibilityIdentifier = "setup-step-secondary"
+        title.accessibilityIdentifier = "setup-step-title"
         status.accessibilityIdentifier = "setup-step-status"
+        body.accessibilityIdentifier = "setup-step-body"
+        markdown.accessibilityIdentifier = "setup-step-markdown"
         result.accessibilityIdentifier = "setup-step-result"
         primary.onTap = { [weak self] in self?.pressed(.primary) }
         secondary.onTap = { [weak self] in
@@ -114,9 +133,14 @@ final class SetupStepCardView: UIView {
     private func draw(_ card: SetupStepCard) {
         let words = Strings.SetupSteps.words(card)
         accessibilityIdentifier = "setup-step-\(card.step)"
+        let stacked = Self.stacks(card)
+        // The app's own titles are one line; the agent's, and the computer's, show whole.
+        title.numberOfLines = stacked || card.custom?.title != nil ? 0 : 1
         title.string = words.title
         status.string = words.status
-        body.string = words.body
+        body.numberOfLines = Self.showsWhole(card) ? 0 : M.bodyLines
+        body.string = words.markdown == nil ? words.body : ""
+        markdown.attributedText = words.markdown.map { OnboardingChatMarkdown.render($0, color: UIColor(Palette.startTextSecondary), style: body.renderedStyle) } ?? NSAttributedString()
         let dark = traitCollection.userInterfaceStyle == .dark
         let ink = UIColor(Palette.startText)
         let look = Self.picture(card.kind)
@@ -127,6 +151,17 @@ final class SetupStepCardView: UIView {
         // Only the foot, on nothing of its own.
         let bare = card.instructsInMessage
         for view in [glass, tile, title, status, body] as [UIView] { view.isHidden = bare }
+        markdown.isHidden = bare || words.markdown == nil
+        if words.markdown != nil { body.isHidden = true }
+        if stacked, tv == nil {
+            let tv = StateSceneView(scene: .tv, size: M.tile, play: .still, replayLabel: "", immediate: true)
+            tv.isUserInteractionEnabled = false
+            tv.accessibilityElementsHidden = true
+            insertSubview(tv, aboveSubview: tile)
+            self.tv = tv
+        }
+        tv?.isHidden = bare || !stacked
+        if stacked { tile.isHidden = true }
         layer.cornerRadius = bare ? 0 : M.radius
         clipsToBounds = !bare
         primary.rainbow = bare
@@ -140,6 +175,7 @@ final class SetupStepCardView: UIView {
         primary.isEnabled = card.acts
         secondary.isEnabled = card.acts || words.secondaryAction == .skip
         result.isHidden = open
+        primary.wraps = stacked
         primary.title = words.primary
         // One short word beside the spinner, in the same pill.
         primary.loadingTitle = words.busy
@@ -147,6 +183,7 @@ final class SetupStepCardView: UIView {
         primary.isUserInteractionEnabled = card.phase == .pending
         secondary.title = words.secondary ?? ""
         tertiary.title = Strings.SetupSteps.skip
+        resultText.numberOfLines = stacked ? 0 : 1
         resultText.string = words.result
         resultLong.string = words.result
         result.isAccessibilityElement = !open
@@ -174,7 +211,7 @@ final class SetupStepCardView: UIView {
         resultGlyph.isHidden = card.phase == .waiting
         resultLong.color = card.phase == .skipped || card.phase == .continued ? Palette.startTextSecondary : Palette.startText
         // The earlier card of two: all it says is dimmed, on the same ground.
-        for view in [tile, title, status, body, result] as [UIView] { view.alpha = card.phase == .continued ? Self.dimmed : 1 }
+        for view in [tile, tv, title, status, body, markdown, result].compactMap({ $0 as UIView? }) { view.alpha = card.phase == .continued ? Self.dimmed : 1 }
         if card.phase == .continued {
             resultText.color = Palette.startTextSecondary
             resultGlyph.image = UIImage.icon(.ionicons("arrow-down-circle-outline"), size: M.resultGlyph)
@@ -197,7 +234,8 @@ final class SetupStepCardView: UIView {
             (UIImage.icon(.ionicons(name), size: 22).withTintColor(UIColor(Palette.startText), renderingMode: .alwaysOriginal), false)
         }
         switch kind {
-        case .computer: return glyph("desktop-outline")
+        // The TV stands in the tile's place (`tv`).
+        case .computer: return (nil, true)
         case .inference: return glyph("sparkles-outline")
         case .github: return OnboardingToolLogos.image("github").map { ($0, true) } ?? glyph("git-pull-request-outline")
         case .gitlab: return OnboardingToolLogos.image("gitlab").map { ($0, true) } ?? glyph("git-pull-request-outline")
@@ -232,10 +270,37 @@ final class SetupStepCardView: UIView {
         return ceil((Strings.SetupSteps.skip as NSString).size(withAttributes: [.font: font]).width)
     }
 
+    /// Its two actions one over the other: the computer's, too long to stand side by side.
+    private static func stacks(_ card: SetupStepCard) -> Bool { card.kind == .computer }
+
+    /// The body is the agent's own: all of it shows. The app's keeps to its three lines.
+    private static func showsWhole(_ card: SetupStepCard) -> Bool { stacks(card) || card.custom?.body != nil || card.custom?.bodyMarkdown != nil }
+
+    /// A stacked foot's two actions' heights by the words they have while the step is the person's, whatever they
+    /// say now: the foot never changes with the phase.
+    private func stack(width: CGFloat) -> SetupStepCardLayout.Stack? {
+        guard var card, Self.stacks(card) else { return nil }
+        card.phase = .pending
+        let words = Strings.SetupSteps.words(card)
+        func height(_ button: RoundButton, _ title: String) -> CGFloat {
+            let text = button.label.renderedStyle.attributedString(title, color: .black)
+            let label = Measurable { width in
+                let rect = text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                return CGSize(width: ceil(rect.width), height: ceil(rect.height))
+            }
+            return RoundButtonLayout(.init(width: width, size: button.size, display: button.display, label: label, wraps: true)).size.height
+        }
+        return .init(primary: height(primary, words.primary), secondary: height(secondary, words.secondary ?? ""))
+    }
+
     private func layout(width: CGFloat) -> SetupStepCardLayout {
         if card?.instructsInMessage == true { return .foot(width: width, secondary: secondaryWords) }
-        let height = body.measurable.height(fitting: SetupStepCardLayout.bodyWidth(width))
-        return SetupStepCardLayout(width: width, body: height, secondary: secondaryWords, tertiary: tertiaryWords, found: card?.listed.count ?? 0)
+        let inner = SetupStepCardLayout.bodyWidth(width)
+        let height = markdown.isHidden ? body.measurable.height(fitting: inner) : markdown.textSize(width: inner).height
+        let whole = card.map(Self.showsWhole) ?? false
+        let titled = title.numberOfLines == 0 ? title.measurable.height(fitting: SetupStepCardLayout.titleWidth(width)) : M.titleLine
+        if let stack = stack(width: inner) { return SetupStepCardLayout(width: width, title: titled, body: height, whole: whole, stack: stack) }
+        return SetupStepCardLayout(width: width, title: titled, body: height, whole: whole, secondary: secondaryWords, tertiary: tertiaryWords, found: card?.listed.count ?? 0)
     }
 
     /// The card's size at `width`: its words' alone, the same in every phase.
@@ -248,14 +313,29 @@ final class SetupStepCardView: UIView {
         glass.frame = bounds
         let layout = layout(width: bounds.width)
         tile.setLayoutFrame(layout.tile)
+        tv?.setLayoutFrame(layout.tile)
         title.setLayoutFrame(layout.title)
         status.setLayoutFrame(layout.status)
         body.setLayoutFrame(layout.body)
+        markdown.setLayoutFrame(layout.body)
         // A step with nothing to do here has its one action across the foot.
         primary.setLayoutFrame(layout.primary)
         if let frame = layout.secondary { secondary.setLayoutFrame(primary.isHidden ? layout.foot : frame) }
         if let frame = layout.tertiary { tertiary.setLayoutFrame(frame) }
         result.setLayoutFrame(layout.foot)
+        if let card, Self.stacks(card) {
+            // The pill keeps to its words' height while it works; the result is a step's usual box, in the middle of their room.
+            let height = min(layout.primary.height, primary.layout(width: layout.primary.width).size.height)
+            primary.setLayoutFrame(layout.primary.insetBy(dx: 0, dy: (layout.primary.height - height) / 2))
+            let frames = layout.stackedResult(resultText.measurable)
+            result.setLayoutFrame(frames.box)
+            resultGlyph.setLayoutFrame(frames.glyph)
+            resultSpinner.center = CGPoint(x: frames.glyph.midX, y: frames.glyph.midY)
+            resultText.setLayoutFrame(frames.text)
+            resultText.isHidden = false
+            resultLong.isHidden = true
+            return
+        }
         resultGlyph.setLayoutFrame(layout.resultGlyph)
         resultSpinner.center = CGPoint(x: layout.resultGlyph.midX, y: layout.resultGlyph.midY)
         resultText.setLayoutFrame(layout.resultText)

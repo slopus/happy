@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,15 +50,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Control
+import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.chat.markdown.MarkdownSpan
+import com.slopus.happy.chat.markdown.isHttpMarkdownLink
 import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatLook
+import com.slopus.happy.ui.chat.MarkdownProse
+import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonSize
+import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.start.StartSpec
 import androidx.compose.ui.platform.LocalUriHandler
@@ -65,6 +79,7 @@ import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import com.slopus.happy.ui.start.InstallSteps
 import com.slopus.happy.ui.start.emphasized
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.WithHappyColors
 import com.slopus.happy.ui.theme.happyTextStyle
 
 /**
@@ -86,14 +101,22 @@ internal object SetupStepCardSpec {
     val footGap = 12.dp
     /** The foot: the buttons, or what the step came to, in the same box. */
     val foot = 44.dp
+    /** Between the two actions of a card that stacks them ([SetupStepWords.stacked]). */
+    val stackGap = 2.dp
+    /** The agent's Markdown in the body's own type, a paragraph's room between its blocks. */
+    val prose = MarkdownProse(body, listGap = 4.dp, gap = 8.dp)
     /** The quiet word beside the action. */
     val word = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium)
     val wordStart = 14.dp
     val wordEnd = 6.dp
     val result = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.Medium)
+    /** [result]'s line height by its size, for words that shrink to fit. */
+    const val RESULT_LEADING = 20f / 15f
     val resultLong = happyTextStyle(fontSize = 13, lineHeight = 17)
     val resultGlyph = 18.dp
     val resultInset = 14.dp
+    /** Over and under a stacked foot's result, so one line of it makes the same 44 as [foot]. */
+    val resultInsetTall = 12.dp
     val resultGap = 8.dp
     /** How much of an earlier card's words shows, once its step is offered again below. */
     const val DIMMED = 0.55f
@@ -160,6 +183,12 @@ internal class SetupStepWords(
     val extra: String? = null,
 )
 
+/**
+ * The computer's card stacks its actions, Continue on desktop over Continue here: two long labels, which never fit
+ * beside each other on a phone. Its foot is as tall as the two in every phase.
+ */
+private val SetupStepCard.stacked: Boolean get() = kind == SetupStepCard.Kind.Computer
+
 /** Plain words, no cheer: what the step is, how it is done, and what it came to. */
 @Composable
 internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
@@ -171,6 +200,8 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
     val waiting: String
     var skipped: String
     var extra: String? = null
+    // Under the title once the step was passed by.
+    var passed = s(R.string.cloud_chat_step_skipped)
     // Every card can be skipped, required or not, so its controls are the same from its first draw to its last:
     // nothing waits on the server's gates to appear or go (Steve, 2026-12-21).
     var other: Pair<String, SetupStepAction>? = s(R.string.cloud_chat_step_skip) to SetupStepAction.Skip
@@ -190,7 +221,10 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
                 named != null -> stringResource(R.string.cloud_chat_step_computer_waiting_named, named)
                 else -> s(R.string.cloud_chat_step_computer_waiting)
             }
-            skipped = s(R.string.cloud_chat_step_skipped)
+            // Not skipped: they go on here (Kirill, 2026-12-24).
+            skipped = s(R.string.cloud_chat_handoff_mobile_result)
+            passed = skipped
+            other = s(R.string.cloud_chat_handoff_mobile) to SetupStepAction.Skip
         }
         SetupStepCard.Kind.Inference -> {
             val claude = card.aiFocus == "claude"
@@ -305,8 +339,14 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         }
     }
     val done = s(R.string.cloud_chat_step_done)
-    val linked = card.subject?.takeIf { card.kind == SetupStepCard.Kind.Computer }?.let { stringResource(R.string.cloud_chat_step_computer_linked, it) }
-        ?: s(R.string.cloud_chat_step_mobile_done).takeIf { card.kind == SetupStepCard.Kind.MobileApp && (card.phase as? SetupStepCard.Phase.Done)?.label.isNullOrEmpty() }
+    // The computer's card says where setup went on, by the computer's name where the phone knows it: the agent's own
+    // words first, and never the server's "Paired …".
+    val connected = card.kind == SetupStepCard.Kind.Computer
+    val came = when {
+        connected -> custom?.doneText ?: card.subject?.let { stringResource(R.string.cloud_chat_handoff_done_named, it) } ?: s(R.string.cloud_chat_handoff_done)
+        card.kind == SetupStepCard.Kind.MobileApp && (card.phase as? SetupStepCard.Phase.Done)?.label.isNullOrEmpty() -> s(R.string.cloud_chat_step_mobile_done)
+        else -> null
+    }
     return when (val phase = card.phase) {
         // The phone isn't in yet: its one action spins while it gets there, or is Try again once that failed.
         SetupStepCard.Phase.Pending if !card.acts -> SetupStepWords(
@@ -321,8 +361,8 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
         // Their part is done: the foot says what it waits on.
         SetupStepCard.Phase.Waiting -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_approved), result = "$waiting…")
         SetupStepCard.Phase.Working -> SetupStepWords(name, body, primary, busy, s(R.string.common_cancel), SetupStepAction.Cancel, status = waiting, result = "")
-        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = done, result = linked ?: phase.label.ifEmpty { custom?.doneText ?: done })
-        SetupStepCard.Phase.Skipped -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = s(R.string.cloud_chat_step_skipped), result = skipped)
+        is SetupStepCard.Phase.Done -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = if (connected) s(R.string.cloud_onboarding_connected) else done, result = came ?: phase.label.ifEmpty { custom?.doneText ?: done })
+        SetupStepCard.Phase.Skipped -> SetupStepWords(name, body, primary, busy, null, SetupStepAction.Skip, status = passed, result = skipped)
         // The earlier of two cards for one step: what it is, and where it went on.
         SetupStepCard.Phase.Continued -> SetupStepWords(
             name, body, primary, busy, null, SetupStepAction.Skip,
@@ -348,8 +388,16 @@ internal fun setupStepWords(card: SetupStepCard): SetupStepWords {
  * to: a spinner while it waits, a green check when done, a quiet dash when
  * skipped.
  *
- * Every state is the same size (the width, and the body's three lines,
- * decide it alone), so a step that finishes changes nothing around it: the
+ * The computer's card has its scene, the TV, in place of a glyph and with
+ * no ground of its own, and stacks its two actions, 2 apart; a label too
+ * long for one line takes two, never an ellipsis.
+ *
+ * What the agent wrote for the body shows in full in place of the three
+ * lines, its Markdown as the chat's bubbles draw it, in the card's type;
+ * its links open and press nothing else.
+ *
+ * Every state is the same size (the width and the words decide it, never
+ * the phase), so a step that finishes changes nothing around it: the
  * foot cross-fades in place. The earlier card of a step offered again
  * stays as it is, all it says at 55% on the same ground, its foot's box
  * saying "Continued below" beside a down arrow.
@@ -375,7 +423,8 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
             StepTile(card.kind, ink, dark)
             Spacer(Modifier.width(spec.tileGap))
             Column(Modifier.weight(1f)) {
-                Text(words.title, style = spec.title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(SetupStepCardTags.TITLE))
+                // The agent's title, and the computer's, are never cut; the title is the same in every phase, so the card is one height.
+                Text(words.title, style = spec.title, color = ink, maxLines = if (card.stacked || card.custom?.title != null) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(SetupStepCardTags.TITLE))
                 Text(
                     words.status, style = spec.status, color = ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag(SetupStepCardTags.STATUS),
@@ -383,13 +432,16 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
             }
         }
         Spacer(Modifier.height(spec.bodyGap))
-        Text(
+        val whole = card.stacked || card.custom?.body != null
+        val markdown = card.custom?.bodyMarkdown
+        if (markdown != null) StepMarkdown(markdown, ink.copy(alpha = StartSpec.SECONDARY_ALPHA), spec.prose, Modifier.testTag(SetupStepCardTags.BODY))
+        else Text(
             words.body,
             style = spec.body,
             color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
-            // Three lines of room whatever it says, so no card is taller than another.
-            minLines = spec.BODY_LINES,
-            maxLines = spec.BODY_LINES,
+            // The app's own: three lines of room whatever it says, so no card is taller than another. The agent's, and the computer's: all of it.
+            minLines = if (whole) 1 else spec.BODY_LINES,
+            maxLines = if (whole) Int.MAX_VALUE else spec.BODY_LINES,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().testTag(SetupStepCardTags.BODY),
         )
@@ -406,7 +458,8 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
         // What the foot holds: the actions, or the result's box.
         val acting = card.phase == SetupStepCard.Phase.Pending || card.phase == SetupStepCard.Phase.Working
         val faces = rememberFootFaces(card, acting)
-        Crossfade(acting, animationSpec = tween(220), label = "foot", modifier = Modifier.fillMaxWidth().height(spec.foot).testTag(SetupStepCardTags.FOOT)) { actions ->
+        if (card.stacked) StackedFoot(card, acting, faces, ink, dark, onAction)
+        else Crossfade(acting, animationSpec = tween(220), label = "foot", modifier = Modifier.fillMaxWidth().height(spec.foot).testTag(SetupStepCardTags.FOOT)) { actions ->
             // The face going out keeps what it showed: the pill spinning beside Cancel, never the finished step's words.
             @Suppress("NAME_SHADOWING") val card = if (actions) faces.acting else faces.over
             @Suppress("NAME_SHADOWING") val words = setupStepWords(card)
@@ -461,6 +514,109 @@ internal fun SetupStepCardView(card: SetupStepCard, ink: Color, onAction: (Setup
         }
     }
 }
+
+/**
+ * The agent's Markdown for a setup step, on its card or its screen: the chat's own ([chatMarkdown]) in [prose], in
+ * [color]. A web link opens; any other is its words.
+ */
+@Composable
+internal fun StepMarkdown(markdown: String, color: Color, prose: MarkdownProse, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val blocks = remember(markdown) { chatMarkdown(markdown).map(::webLinksOnly) }
+    WithHappyColors(HappyTheme.colors.copy(text = color)) {
+        MarkdownView(
+            blocks,
+            modifier.fillMaxWidth(),
+            onLink = {
+                chatControl(Control.ChatOpenLink)
+                com.slopus.happy.ui.gates.openUrl(context, it)
+            },
+            prose = prose,
+        )
+    }
+}
+
+private fun webLinksOnly(block: MarkdownBlock): MarkdownBlock {
+    fun List<MarkdownSpan>.web() = map { if (it.url == null || isHttpMarkdownLink(it.url)) it else it.copy(url = null) }
+    return when (block) {
+        is MarkdownBlock.Text -> MarkdownBlock.Text(block.content.web())
+        is MarkdownBlock.BulletList -> MarkdownBlock.BulletList(block.items.map { it.copy(spans = it.spans.web()) })
+        is MarkdownBlock.NumberedList -> MarkdownBlock.NumberedList(block.items.map { it.copy(spans = it.spans.web()) })
+        else -> block
+    }
+}
+
+/**
+ * The foot of a card that stacks its actions ([SetupStepCard.stacked]): the filled pill, and under it the quiet one as
+ * wide. Each label keeps the lines it needs. Room for the two as they stand while the step is the person's is kept in
+ * every phase: the spinner and Cancel take the same two places, and what the step came to, one box over both.
+ */
+@Composable
+private fun StackedFoot(card: SetupStepCard, acting: Boolean, faces: FootFaces, ink: Color, dark: Boolean, onAction: (SetupStepAction) -> Unit) {
+    val spec = SetupStepCardSpec
+    val open = setupStepWords(card.copy(phase = SetupStepCard.Phase.Pending, acts = true, trouble = false))
+    @Composable
+    fun actions(modifier: Modifier, primary: @Composable (Modifier) -> Unit, secondary: @Composable (Modifier) -> Unit) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(spec.stackGap)) {
+            Box(Modifier.fillMaxWidth()) {
+                RoundButton(open.primary, {}, Modifier.keptRoom(), size = RoundButtonSize.Normal, enabled = false, wraps = true)
+                primary(Modifier.matchParentSize())
+            }
+            Box(Modifier.fillMaxWidth()) {
+                RoundButton(open.secondary.orEmpty(), {}, Modifier.keptRoom(), size = RoundButtonSize.Normal, display = RoundButtonDisplay.Inverted, enabled = false)
+                secondary(Modifier.matchParentSize())
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().testTag(SetupStepCardTags.FOOT)) {
+        actions(Modifier, {}, {})
+        Crossfade(acting, Modifier.matchParentSize(), tween(220), label = "foot") { actions ->
+            // The face going out keeps what it showed.
+            @Suppress("NAME_SHADOWING") val card = if (actions) faces.acting else faces.over
+            val words = setupStepWords(card)
+            if (actions) {
+                actions(
+                    Modifier.fillMaxSize(),
+                    primary = {
+                        RoundButton(
+                            title = words.primary,
+                            onClick = { onAction(SetupStepAction.Primary) },
+                            modifier = it.testTag(SetupStepCardTags.PRIMARY),
+                            size = RoundButtonSize.Normal,
+                            enabled = card.acts || card.trouble,
+                            loading = card.phase == SetupStepCard.Phase.Working || !card.acts && !card.trouble,
+                            loadingTitle = words.busy,
+                            wraps = true,
+                        )
+                    },
+                    secondary = {
+                        RoundButton(
+                            title = words.secondary.orEmpty(),
+                            onClick = { onAction(words.secondaryAction) },
+                            modifier = it.testTag(SetupStepCardTags.SECONDARY),
+                            size = RoundButtonSize.Normal,
+                            display = RoundButtonDisplay.Inverted,
+                            enabled = card.acts || words.secondaryAction == SetupStepAction.Skip,
+                            contentColor = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                        )
+                    },
+                )
+            } else {
+                StepResult(card.phase, words.result, ink, dark, stacked = true)
+            }
+        }
+    }
+}
+
+/** [room] over and under it, [min] tall at least; where there is less, the room gives way before the words do. */
+private fun Modifier.roomAround(room: Dp, min: Dp): Modifier = layout { measurable, constraints ->
+    val words = measurable.measure(constraints.copy(minHeight = 0))
+    val height = constraints.constrainHeight(maxOf(min.roundToPx(), words.height + 2 * room.roundToPx()))
+    layout(words.width, height) { words.placeRelative(0, (height - words.height) / 2) }
+}
+
+/** Takes its room and is neither seen, pressed nor read. */
+private fun Modifier.keptRoom(): Modifier = alpha(0f).clearAndSetSemantics {}
 
 /**
  * The computer's step in the agent's own bubble, under its words: main's "Continue on your computer" steps as that
@@ -579,18 +735,20 @@ private fun rememberFootFaces(card: SetupStepCard, acting: Boolean): FootFaces {
 
 /**
  * What the step came to, in the foot's own box: the pills' shape, the ink faint, as the tile's; on the gradient
- * itself ([bubble]: the computer's step, which has no card around it) the agent's bubbles' own ground.
+ * itself ([bubble]: the computer's step, which has no card around it) the agent's bubbles' own ground. In a stacked
+ * foot ([stacked]) it is the same 44 dp box, in the middle of the two actions' room, taller only for words that need lines.
  */
 @Composable
-private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dark: Boolean, bubble: Boolean = false) {
+private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dark: Boolean, bubble: Boolean = false, stacked: Boolean = false) {
     val spec = SetupStepCardSpec
-    val shape = RoundedCornerShape(percent = 50)
+    val shape = if (stacked) RoundedCornerShape(spec.foot / 2) else RoundedCornerShape(percent = 50)
     Row(
         Modifier
-            .fillMaxSize()
+            .then(if (stacked) Modifier.fillMaxSize().wrapContentHeight() else Modifier.fillMaxSize())
+            .testTag(SetupStepCardTags.RESULT)
             .then(if (bubble) Modifier.agentBubble(shape, ink) else Modifier.clip(shape).background(ink.copy(alpha = if (dark) 0.12f else 0.06f)))
-            .padding(horizontal = spec.resultInset)
-            .testTag(SetupStepCardTags.RESULT),
+            .then(if (stacked) Modifier.roomAround(spec.resultInsetTall, spec.foot) else Modifier)
+            .padding(horizontal = spec.resultInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (phase) {
@@ -603,7 +761,13 @@ private fun StepResult(phase: SetupStepCard.Phase, text: String, ink: Color, dar
         // One line in the result's own size; what is longer (a tool's own words) takes two smaller ones, in the same box,
         // of about the same length: never a last word alone on the second.
         val long = text.length > 34
-        Text(
+        // In a stacked foot the words take the lines they need, at the size at which those fit it.
+        if (stacked) BasicText(
+            text,
+            style = spec.result.copy(color = ink.copy(alpha = if (phase is SetupStepCard.Phase.Done) 1f else StartSpec.SECONDARY_ALPHA), lineHeight = spec.RESULT_LEADING.em),
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = spec.result.fontSize, stepSize = 0.5.sp),
+            modifier = Modifier.weight(1f),
+        ) else Text(
             text,
             style = if (long) spec.resultLong.copy(lineBreak = LineBreak.Heading) else spec.result,
             color = ink.copy(alpha = if (phase is SetupStepCard.Phase.Done) 1f else StartSpec.SECONDARY_ALPHA),
@@ -718,7 +882,7 @@ internal fun FoundSignInRow(found: FoundSignIn, ink: Color, dark: Boolean, enabl
     }
 }
 
-/** A step's picture on its tile: the tool's own logo, else a glyph in the ink. */
+/** A step's picture on its tile: the tool's own logo, the handoff's TV, else a glyph in the ink. */
 @Composable
 private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
     val spec = SetupStepCardSpec
@@ -727,6 +891,8 @@ private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
         SetupStepCard.Kind.GitLab -> R.drawable.plugin_logo_gitlab
         else -> null
     }
+    // The scene its screen opens on, held still, on nothing: it is a picture, not a glyph.
+    if (kind == SetupStepCard.Kind.Computer) return SceneAnimation(R.raw.state_tv, requested = 0, onReplay = null, size = spec.tile, immediate = true)
     val shape = RoundedCornerShape(spec.tileRadius)
     if (logo != null) {
         Image(painterResource(logo), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(spec.tile).clip(shape))
@@ -735,7 +901,6 @@ private fun StepTile(kind: SetupStepCard.Kind, ink: Color, dark: Boolean) {
     Box(Modifier.size(spec.tile).clip(shape).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)), contentAlignment = Alignment.Center) {
         Icon(
             when (kind) {
-                SetupStepCard.Kind.Computer -> Ionicon.LaptopOutline
                 SetupStepCard.Kind.Inference -> Ionicon.SparklesOutline
                 SetupStepCard.Kind.Plugins -> Ionicon.ExtensionPuzzleOutline
                 SetupStepCard.Kind.Teammates -> Ionicon.PeopleOutline

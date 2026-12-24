@@ -4999,9 +4999,6 @@ extension RussianText {
     public var native_setupSteps_later: String { "Позже" }
     public var native_setupSteps_cancel: String { "Отмена" }
     public var native_setupSteps_continued: String { "Продолжение ниже" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "Подключён \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Ожидание \(computer)…"
     }
@@ -6607,8 +6604,14 @@ extension RussianText {
     public var native_newTab_memoryDetail: String { "Посмотрите, что помнит команда" }
     public var native_newTab_filesDetail: String { "Просматривайте хранилища команды" }
     public var native_computerHandoff_cardTitle: String { "Happy на вашем компьютере" }
-    public var native_computerHandoff_cardBody: String { "Пусть агенты работают с вашими файлами и приложениями прямо на компьютере." }
+    public var native_computerHandoff_cardBody: String { "Ваши проекты — на компьютере. Подключите его, и агенты смогут открывать их, запускать код и делать настоящую работу." }
     public var native_computerHandoff_continue: String { "Продолжить на компьютере" }
+    public var native_computerHandoff_mobile: String { "Продолжить здесь" }
+    public var native_computerHandoff_mobileResult: String { "Продолжаем здесь" }
+    public var native_computerHandoff_done: String { "Продолжено на компьютере" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Продолжено на \(computer)"
+    }
     public var native_computerHandoff_screenTitle: String { "Продолжите на компьютере" }
     public var native_computerHandoff_waitingTitle: String { "Продолжение на компьютере" }
     public var native_computerHandoff_waitingBody: String { "Завершите настройку на компьютере. Этот экран сам перейдёт дальше, когда всё будет готово." }

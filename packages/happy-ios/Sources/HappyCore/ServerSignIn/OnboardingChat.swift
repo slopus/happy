@@ -80,7 +80,10 @@ public struct OnboardingChatItem: Codable, Equatable, Sendable, Identifiable {
 /// A step card's words as the agent wrote them (`StepCopy`), every one
 /// optional: the app's own string stands for each left out. `screenTitle`
 /// and `screenBody` are the handoff screen's (the computer step on a
-/// phone). Never an amount: prices and promotions stay the server's.
+/// phone), `waitingTitle` and `waitingBody` the same screen's once the
+/// computer is approved. Each body is plain text; its `Markdown` twin,
+/// where the server sends one, is what is drawn. Never an amount: prices
+/// and promotions stay the server's.
 public struct StepCopy: Codable, Equatable, Sendable {
     public var title: String?
     public var body: String?
@@ -90,16 +93,27 @@ public struct StepCopy: Codable, Equatable, Sendable {
     public var doneText: String?
     public var screenTitle: String?
     public var screenBody: String?
+    public var waitingTitle: String?
+    public var waitingBody: String?
+    public var bodyMarkdown: String?
+    public var screenBodyMarkdown: String?
+    public var waitingBodyMarkdown: String?
 
     public init(title: String? = nil, body: String? = nil, primaryLabel: String? = nil, skipLabel: String? = nil,
-                skippedText: String? = nil, doneText: String? = nil, screenTitle: String? = nil, screenBody: String? = nil) {
+                skippedText: String? = nil, doneText: String? = nil, screenTitle: String? = nil, screenBody: String? = nil,
+                waitingTitle: String? = nil, waitingBody: String? = nil,
+                bodyMarkdown: String? = nil, screenBodyMarkdown: String? = nil, waitingBodyMarkdown: String? = nil) {
         self.title = title; self.body = body; self.primaryLabel = primaryLabel; self.skipLabel = skipLabel
         self.skippedText = skippedText; self.doneText = doneText; self.screenTitle = screenTitle; self.screenBody = screenBody
+        self.waitingTitle = waitingTitle; self.waitingBody = waitingBody
+        self.bodyMarkdown = bodyMarkdown; self.screenBodyMarkdown = screenBodyMarkdown; self.waitingBodyMarkdown = waitingBodyMarkdown
     }
 
     private enum CodingKeys: String, CodingKey {
         case title, body, primaryLabel = "primary_label", skipLabel = "skip_label", skippedText = "skipped_text",
-             doneText = "done_text", screenTitle = "screen_title", screenBody = "screen_body"
+             doneText = "done_text", screenTitle = "screen_title", screenBody = "screen_body",
+             waitingTitle = "waiting_title", waitingBody = "waiting_body",
+             bodyMarkdown = "body_markdown", screenBodyMarkdown = "screen_body_markdown", waitingBodyMarkdown = "waiting_body_markdown"
     }
 
     /// Each word read on its own; one blank or of another type is left out.
@@ -110,6 +124,8 @@ public struct StepCopy: Codable, Equatable, Sendable {
         }
         title = word(.title); body = word(.body); primaryLabel = word(.primaryLabel); skipLabel = word(.skipLabel)
         skippedText = word(.skippedText); doneText = word(.doneText); screenTitle = word(.screenTitle); screenBody = word(.screenBody)
+        waitingTitle = word(.waitingTitle); waitingBody = word(.waitingBody)
+        bodyMarkdown = word(.bodyMarkdown); screenBodyMarkdown = word(.screenBodyMarkdown); waitingBodyMarkdown = word(.waitingBodyMarkdown)
     }
 
     public var isEmpty: Bool { self == StepCopy() }

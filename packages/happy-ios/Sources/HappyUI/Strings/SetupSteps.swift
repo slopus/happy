@@ -8,8 +8,10 @@ extension Strings {
     enum SetupSteps {
         struct Words: Equatable {
             var title: String
-            /// What the one tap does: three lines at most on a small phone.
+            /// What the one tap does: three lines at most on a small phone; the agent's own, however many.
             var body: String
+            /// The agent's own `body` in Markdown, drawn in its place; nil: `body` is plain text.
+            var markdown: String? = nil
             var primary: String
             /// Beside the spinner while the step works: one short word, so it never truncates.
             var busy: String
@@ -34,8 +36,6 @@ extension Strings {
         static var later: String { L.native_setupSteps_later }
         static var cancel: String { L.native_setupSteps_cancel }
         static var continued: String { L.native_setupSteps_continued }
-        /// A computer's step done, before the chat says what it came to.
-        static func linked(_ computer: String) -> String { L.native_setupSteps_linked(computer: computer) }
         /// The computer's step while the computer takes the sign-in approved for it.
         static func waitingFor(_ computer: String) -> String { L.native_setupSteps_waitingFor(computer: computer) }
         /// …and once Happy Desktop has signed in with it, until it is linked.
@@ -96,7 +96,9 @@ extension Strings {
                 primary = ComputerSignIn.handoffContinue
                 busy = L.native_setupSteps_words
                 waiting = L.native_setupSteps_words_2
-                skippedResult = skipped
+                // Not skipped, to the person: the setup goes on here.
+                skippedResult = ComputerSignIn.handoffMobileResult
+                other = (ComputerSignIn.handoffMobile, .skip)
             case .inference:
                 name = L.native_setupSteps_words_3
                 // The provider the person named leads (Import where its sign-in was found, else
@@ -192,15 +194,19 @@ extension Strings {
             }
             // The agent's own words over the app's, each where it wrote one (`offers_copy`). Never an amount:
             // Add credit's price stays the server's, beside the agent's words for it.
-            var finished = done
+            // The computer's step went on there, whatever the server calls the pairing.
+            let computer = card.kind == .computer
+            var finished = computer ? ComputerSignIn.handoffDone(card.subject) : done
+            var markdown: String?
             if let custom = card.custom {
                 name = custom.title ?? name
                 body = custom.body ?? body
+                markdown = custom.bodyMarkdown
                 if !primary.isEmpty, let label = custom.primaryLabel {
                     primary = card.kind == .payment ? card.price.map { label + " · " + CloudOnboarding.amountText($0) } ?? label : label
                 }
                 skippedResult = custom.skippedText ?? skippedResult
-                finished = custom.doneText ?? done
+                finished = custom.doneText ?? finished
                 if let label = custom.skipLabel {
                     if other?.1 == .skip { other = (label, .skip) }
                     if also != nil { also = label }
@@ -208,20 +214,21 @@ extension Strings {
             }
             switch card.phase {
             case .pending:
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: other?.0, secondaryAction: other?.1 ?? .skip,
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: other?.0, secondaryAction: other?.1 ?? .skip,
                              tertiary: also, status: optional, result: "")
             case .waiting:
                 // Their part is done: the foot says what it waits on (only the computer's step waits, and it has no status line).
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: "", result: card.note ?? waiting + "…")
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: "", result: card.note ?? waiting + "…")
             case .working:
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: cancel, secondaryAction: .cancel, status: waiting, result: "")
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: cancel, secondaryAction: .cancel, status: waiting, result: "")
             case .done(let label):
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: done, result: label.isEmpty ? finished : label)
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: computer ? CloudOnboarding.connected : done,
+                             result: computer || label.isEmpty ? finished : label)
             case .skipped:
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: skipped, result: skippedResult)
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip, status: computer ? ComputerSignIn.handoffMobileResult : skipped, result: skippedResult)
             case .continued:
                 // The earlier of two cards for one step: what it is, and where it went on.
-                return Words(title: name, body: body, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip,
+                return Words(title: name, body: body, markdown: markdown, primary: primary, busy: busy, secondary: nil, secondaryAction: .skip,
                              status: optional, result: continued)
             }
         }

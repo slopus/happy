@@ -4999,9 +4999,6 @@ extension GermanText {
     public var native_setupSteps_later: String { "Später" }
     public var native_setupSteps_cancel: String { "Abbrechen" }
     public var native_setupSteps_continued: String { "Weiter unten fortgesetzt" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "\(computer) gekoppelt"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Warten auf \(computer)…"
     }
@@ -6607,8 +6604,14 @@ extension GermanText {
     public var native_newTab_memoryDetail: String { "Sieh, was dein Team weiß" }
     public var native_newTab_filesDetail: String { "Durchsuche die Tresore deines Teams" }
     public var native_computerHandoff_cardTitle: String { "Happy auf deinem Computer" }
-    public var native_computerHandoff_cardBody: String { "Lass Agenten direkt auf deinem Computer mit deinen Dateien und Apps arbeiten." }
+    public var native_computerHandoff_cardBody: String { "Deine Projekte liegen auf deinem Computer. Verbinde ihn, und deine Agenten können sie öffnen, Code ausführen und richtig arbeiten." }
     public var native_computerHandoff_continue: String { "Am Computer fortfahren" }
+    public var native_computerHandoff_mobile: String { "Hier fortfahren" }
+    public var native_computerHandoff_mobileResult: String { "Hier geht’s weiter" }
+    public var native_computerHandoff_done: String { "Auf deinem Computer fortgesetzt" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Auf \(computer) fortgesetzt"
+    }
     public var native_computerHandoff_screenTitle: String { "Weiter auf deinem Computer" }
     public var native_computerHandoff_waitingTitle: String { "Weiter auf deinem Computer" }
     public var native_computerHandoff_waitingBody: String { "Schließe die Einrichtung auf deinem Computer ab. Dieser Bildschirm geht danach von selbst weiter." }

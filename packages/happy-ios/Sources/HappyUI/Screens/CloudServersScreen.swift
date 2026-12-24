@@ -904,6 +904,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     let art: StateSceneView?
     let titleLabel: StyledLabel
     let bodyLabel: StyledLabel
+    /// The body in Markdown, in `bodyLabel`'s place while it is set
+    /// (`showBody`): the agent's own words on the chat's handoff screen.
+    private(set) var bodyWords: OnboardingChatWords?
     let content = UIView()
     let primary: RoundButton
     /// Shown in the primary action's place instead of it, such as Sign in
@@ -1083,7 +1086,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if pinsActions, scrollsHeader { scroll.topEdgeEffect.style = .soft }
         view.addSubview(scroll)
         // A list scrolls alone, under its art, title and line (`pinsActions`).
-        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [art, titleLabel, bodyLabel, bodyWords].compactMap({ $0 as UIView? }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
         for subview in [primary, placedSecondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
@@ -1296,8 +1299,35 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     func relayout() { view.setNeedsLayout() }
 
+    /// The body: `markdown` in the body's own style, its paragraphs centred,
+    /// where there is some, else `plain`. `onLink`: one of its links was opened.
+    func showBody(_ plain: String, markdown: String?, onLink: (() -> Void)? = nil) {
+        bodyMarkdown = markdown
+        bodyLabel.string = markdown == nil ? plain : ""
+        bodyWords?.removeFromSuperview()
+        bodyWords = markdown.map { _ in OnboardingChatWords(link: Palette.startText) }
+        bodyWords?.onLink = onLink
+        bodyWords?.accessibilityIdentifier = "cloud-step-body"
+        bodyWordsStyle = nil
+        drawBodyWords()
+        if let bodyWords, isViewLoaded, let host = titleLabel.superview { host.addSubview(bodyWords) }
+        viewIfLoaded?.setNeedsLayout()
+    }
+
+    private var bodyMarkdown: String?
+    private var bodyWordsStyle: TextStyle?
+
+    /// At the person's text size, as `bodyLabel` draws itself: again as it changes.
+    private func drawBodyWords() {
+        let style = bodyLabel.renderedStyle
+        guard let bodyMarkdown, let bodyWords, style != bodyWordsStyle else { return }
+        bodyWordsStyle = style
+        bodyWords.attributedText = OnboardingChatMarkdown.render(bodyMarkdown, color: UIColor(Palette.startTextSecondary), style: style, centred: true)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        drawBodyWords()
         let size = view.bounds.size
         let safeArea = LayoutInsets(view.safeAreaInsets)
         let column = CloudStageLayout.column(size: size, safeArea: safeArea)
@@ -1324,7 +1354,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
             title: titleLabel.measurable,
-            body: bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable,
+            body: bodyWords.map { words in Measurable { words.textSize(width: $0) } } ?? (bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable),
             content: Measurable { [unowned self] width in CGSize(width: width, height: contentHeight(width: width)) },
             steadyBody: steadyBodyLabel?.measurable,
             steadyContent: Measurable { [unowned self] width in CGSize(width: width, height: steadyContentHeight(width: width)) },
@@ -1357,13 +1387,14 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
         // Very large text: a raised list's header scrolls with it.
         let headerHost: UIView = pinsActions && !layout.headerScrolls ? view : scroll
-        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) where subview.superview !== headerHost { headerHost.addSubview(subview) }
+        for subview in [art, titleLabel, bodyLabel, bodyWords].compactMap({ $0 as UIView? }) where subview.superview !== headerHost { headerHost.addSubview(subview) }
         headerScrolls = layout.headerScrolls
         art?.setLayoutFrame(layout.art)
         art?.alpha = layout.artShown ? 1 : 0
         layoutArt(layout.art, caption: layout.caption, shown: layout.artShown)
         titleLabel.setLayoutFrame(layout.title)
         bodyLabel.setLayoutFrame(layout.body)
+        bodyWords?.setLayoutFrame(layout.body)
         content.setLayoutFrame(layout.content)
         layoutContent()
         var frames = layout.actions[...]

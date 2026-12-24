@@ -4999,9 +4999,6 @@ extension SpanishText {
     public var native_setupSteps_later: String { "Más tarde" }
     public var native_setupSteps_cancel: String { "Cancelar" }
     public var native_setupSteps_continued: String { "Continúa abajo" }
-    public func native_setupSteps_linked(computer: String) -> String {
-        "Vinculado: \(computer)"
-    }
     public func native_setupSteps_waitingFor(computer: String) -> String {
         "Esperando a \(computer)…"
     }
@@ -6607,8 +6604,14 @@ extension SpanishText {
     public var native_newTab_memoryDetail: String { "Mira lo que recuerda tu equipo" }
     public var native_newTab_filesDetail: String { "Explora las bóvedas de tu equipo" }
     public var native_computerHandoff_cardTitle: String { "Ten Happy en tu ordenador" }
-    public var native_computerHandoff_cardBody: String { "Deja que los agentes trabajen con tus archivos y apps, directamente en tu ordenador." }
+    public var native_computerHandoff_cardBody: String { "Tus proyectos están en tu ordenador. Conéctalo y tus agentes podrán abrirlos, ejecutar código y trabajar de verdad." }
     public var native_computerHandoff_continue: String { "Continuar en el ordenador" }
+    public var native_computerHandoff_mobile: String { "Continuar aquí" }
+    public var native_computerHandoff_mobileResult: String { "Continuando aquí" }
+    public var native_computerHandoff_done: String { "Continuado en tu ordenador" }
+    public func native_computerHandoff_doneNamed(computer: String) -> String {
+        "Continuado en \(computer)"
+    }
     public var native_computerHandoff_screenTitle: String { "Continúa en tu ordenador" }
     public var native_computerHandoff_waitingTitle: String { "Continuando en tu ordenador" }
     public var native_computerHandoff_waitingBody: String { "Termina la configuración en tu ordenador. Esta pantalla avanzará sola cuando acabes." }

@@ -18,6 +18,11 @@ import CoreGraphics
 /// phase: the foot is one 44 pt box that holds the actions while the step
 /// is open and its result once it is over, so a card turns into its
 /// finished state where it is and nothing around it moves.
+///
+/// The computer's card has two long actions, which don't fit side by side:
+/// its foot stacks them (`Stack`), the quiet one under the pill, each the
+/// foot's whole width and as tall as its words need. Its result is the box
+/// every other step's is, in the middle of the room the two took.
 public struct SetupStepCardLayout: Equatable, Sendable {
     public enum Metrics {
         public static let padding: CGFloat = 14
@@ -38,6 +43,8 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         public static let gap: CGFloat = 0
         /// The second action is a word: it keeps this much around it.
         public static let secondaryPadding: CGFloat = RoundButtonMetrics.of(.normal).paddingHorizontal
+        /// Between the two actions of a foot that stacks them.
+        public static let stackGap: CGFloat = 2
         /// The result's glyph, and its inset in the foot.
         public static let resultGlyph: CGFloat = 18
         public static let resultInset: CGFloat = 14
@@ -51,6 +58,14 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         public static let rowDetailLine: CGFloat = 16
         /// The row's action: a word, or the spinner or glyph in its place.
         public static let rowAction: CGFloat = 72
+    }
+
+    /// The heights of a stacked foot's two actions, by the words they have
+    /// while the step is open, in every phase.
+    public struct Stack: Equatable, Sendable {
+        public var primary: CGFloat
+        public var secondary: CGFloat
+        public init(primary: CGFloat, secondary: CGFloat) { self.primary = primary; self.secondary = secondary }
     }
 
     public let size: CGSize
@@ -80,17 +95,26 @@ public struct SetupStepCardLayout: Equatable, Sendable {
     /// How wide the body's words may be in a card `width` wide.
     public static func bodyWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.padding) }
 
+    /// How wide the title is in a card `width` wide.
+    public static func titleWidth(_ width: CGFloat) -> CGFloat { max(0, width - 2 * Metrics.padding - Metrics.tile - Metrics.tileGap) }
+
     /// `body`: the body's height at `bodyWidth` (at most `bodyLines` of
     /// it show). `secondary`: the second action's words' width, the widest
     /// it has in any phase, so the primary beside it never changes either;
     /// nil: none, and the primary takes the foot. `found`: how many found
     /// sign-ins it lists, a row each over the foot. `tertiary`: a second
     /// word's width after the first, at the foot's end.
-    public init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat? = nil, tertiary third: CGFloat? = nil, found: Int = 0) {
-        self.init(width: width, body: bodyHeight, secondary: words, tertiary: third, bare: false, found: found)
+    /// `title`: the title's height, more than its one line where it wraps.
+    /// `whole`: the body shows in full, however many lines (the agent's own).
+    /// `stack`: the foot's actions one over the other, `secondary` and
+    /// `tertiary` left out.
+    public init(width: CGFloat, title: CGFloat = Metrics.titleLine, body bodyHeight: CGFloat, whole: Bool = false,
+                secondary words: CGFloat? = nil, tertiary third: CGFloat? = nil, stack: Stack? = nil, found: Int = 0) {
+        self.init(width: width, title: title, body: bodyHeight, whole: whole, secondary: words, tertiary: third, stack: stack, bare: false, found: found)
     }
 
-    private init(width: CGFloat, body bodyHeight: CGFloat, secondary words: CGFloat?, tertiary third: CGFloat? = nil, bare: Bool, found: Int = 0) {
+    private init(width: CGFloat, title titleHeight: CGFloat = Metrics.titleLine, body bodyHeight: CGFloat, whole: Bool = false,
+                 secondary words: CGFloat?, tertiary third: CGFloat? = nil, stack: Stack? = nil, bare: Bool, found: Int = 0) {
         typealias M = Metrics
         let inner = bare ? max(0, width) : max(0, width - 2 * M.padding)
         if bare {
@@ -100,12 +124,14 @@ public struct SetupStepCardLayout: Equatable, Sendable {
             tile = CGRect(x: M.padding, y: M.padding, width: M.tile, height: M.tile)
             let textX = tile.maxX + M.tileGap
             let textWidth = max(0, width - M.padding - textX)
-            title = CGRect(x: textX, y: M.padding, width: textWidth, height: M.titleLine)
+            title = CGRect(x: textX, y: M.padding, width: textWidth, height: max(M.titleLine, titleHeight.rounded(.up)))
             status = CGRect(x: textX, y: title.maxY, width: textWidth, height: M.statusLine)
             let lines = min(CGFloat(M.bodyLines), max(1, (bodyHeight / M.bodyLine).rounded(.up)))
-            body = CGRect(x: M.padding, y: tile.maxY + M.bodyGap, width: inner, height: lines * M.bodyLine)
+            body = CGRect(x: M.padding, y: max(tile.maxY, status.maxY) + M.bodyGap, width: inner,
+                          height: whole ? max(M.bodyLine, bodyHeight.rounded(.up)) : lines * M.bodyLine)
             let top = body.maxY + M.footGap
-            foot = CGRect(x: M.padding, y: top + CGFloat(max(0, found)) * (M.row + M.rowGap), width: inner, height: M.foot)
+            foot = CGRect(x: M.padding, y: top + CGFloat(max(0, found)) * (M.row + M.rowGap), width: inner,
+                          height: stack.map { $0.primary + M.stackGap + $0.secondary } ?? M.foot)
         }
         let first = body.maxY + M.footGap
         rows = bare ? [] : (0..<max(0, found)).map { CGRect(x: M.padding, y: first + CGFloat($0) * (M.row + M.rowGap), width: inner, height: M.row) }
@@ -120,7 +146,10 @@ public struct SetupStepCardLayout: Equatable, Sendable {
         func room(_ words: CGFloat) -> CGFloat { min((words + 2 * M.secondaryPadding).rounded(.up), (inner * share).rounded(.down)) }
         let last = third.map(room) ?? 0
         tertiary = third == nil ? nil : CGRect(x: foot.maxX - last, y: foot.minY, width: last, height: M.foot)
-        if let words {
+        if let stack {
+            primary = CGRect(x: foot.minX, y: foot.minY, width: inner, height: stack.primary)
+            secondary = CGRect(x: foot.minX, y: primary.maxY + M.stackGap, width: inner, height: stack.secondary)
+        } else if let words {
             let second = room(words)
             secondary = CGRect(x: foot.maxX - last - second, y: foot.minY, width: second, height: M.foot)
             primary = CGRect(x: foot.minX, y: foot.minY, width: max(0, inner - last - second - M.gap), height: M.foot)
@@ -134,5 +163,20 @@ public struct SetupStepCardLayout: Equatable, Sendable {
                             width: max(0, inner - M.resultInset - resultGlyph.maxX - M.resultGap), height: M.bodyLine)
         resultLong = CGRect(x: resultText.minX, y: (M.foot - 2 * M.resultLongLine) / 2, width: resultText.width, height: 2 * M.resultLongLine)
         size = CGSize(width: width, height: bare ? foot.maxY : foot.maxY + M.padding)
+    }
+
+    /// The result in a stacked foot: its box in the card's coordinates, the
+    /// 44 pt one of every step in the middle of the foot, taller only for
+    /// words that need more lines, never than the foot; its glyph and words
+    /// in the box's own. `text`: the words' size at a width.
+    public func stackedResult(_ text: Measurable) -> (box: CGRect, glyph: CGRect, text: CGRect) {
+        typealias M = Metrics
+        let words = text.size(fitting: resultText.width).height.rounded(.up)
+        let height = min(foot.height, max(M.foot, words + 2 * (M.foot - M.bodyLine) / 2))
+        let box = CGRect(x: foot.minX, y: foot.minY + ((foot.height - height) / 2).rounded(), width: foot.width, height: height)
+        let shown = min(height, words)
+        return (box,
+                CGRect(x: resultGlyph.minX, y: (height - M.resultGlyph) / 2, width: M.resultGlyph, height: M.resultGlyph),
+                CGRect(x: resultText.minX, y: (height - shown) / 2, width: resultText.width, height: shown))
     }
 }

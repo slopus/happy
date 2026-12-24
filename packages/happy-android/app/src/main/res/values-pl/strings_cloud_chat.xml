@@ -59,7 +59,6 @@
     <string name="cloud_chat_step_computer_waiting_named">Czekamy na %1$s</string>
     <string name="cloud_chat_step_computer_linking">Łączenie komputera</string>
     <string name="cloud_chat_step_computer_linking_named">Łączenie z %1$s</string>
-    <string name="cloud_chat_step_computer_linked">Połączono %1$s</string>
     <string name="cloud_chat_found_on">%1$s na %2$s</string>
     <string name="cloud_chat_found_on_yours">%1$s na Twoim komputerze</string>
     <string name="cloud_chat_found_key">Klucz API %1$s</string>
@@ -88,9 +87,13 @@
     <string name="cloud_chat_step_notifications_primary">Włącz powiadomienia mobilne</string>
     <string name="cloud_chat_step_notifications_skipped">Włącz je później w Ustawieniach.</string>
     <string name="cloud_chat_handoff_card_title">Happy na Twoim komputerze</string>
-    <string name="cloud_chat_handoff_card_body">Pozwól agentom pracować na Twoich plikach i aplikacjach, prosto na komputerze.</string>
+    <string name="cloud_chat_handoff_card_body">Twoje projekty są na komputerze. Połącz go, a agenci będą mogli je otwierać, uruchamiać kod i wykonywać prawdziwą pracę.</string>
     <string name="cloud_chat_handoff_continue">Kontynuuj na komputerze</string>
     <string name="cloud_chat_handoff_title">Kontynuuj na komputerze</string>
     <string name="cloud_chat_handoff_waiting_title">Kontynuujesz na komputerze</string>
     <string name="cloud_chat_handoff_waiting_body">Dokończ konfigurację na komputerze. Ten ekran sam przejdzie dalej, gdy skończysz.</string>
+    <string name="cloud_chat_handoff_mobile">Kontynuuj tutaj</string>
+    <string name="cloud_chat_handoff_mobile_result">Kontynuujesz tutaj</string>
+    <string name="cloud_chat_handoff_done">Kontynuowano na komputerze</string>
+    <string name="cloud_chat_handoff_done_named">Kontynuowano na %1$s</string>
 </resources>

@@ -45,6 +45,8 @@ public struct RoundButtonMetrics: Equatable, Sendable {
     public static let minimumWidth: CGFloat = 64
     /// Vertical padding of the inverted (wrapping) variant.
     public static let invertedPaddingVertical: CGFloat = 8
+    /// Over and under a filled pill's words where they may wrap.
+    public static let wrappedPaddingVertical: CGFloat = 6
     /// Between the spinner and the loading title.
     public static let inlineSpinnerSpacing: CGFloat = 10
     /// Between a glyph and the title after it.
@@ -71,15 +73,18 @@ public struct RoundButtonLayout: Equatable, Sendable {
         /// A glyph before the title, the pair centred together (a check
         /// before "Connected"); left out while loading.
         public var icon: CGSize?
+        /// A filled pill whose words may take more than one line.
+        public var wraps: Bool
 
         public init(width: CGFloat, size: RoundButtonSize = .large, display: RoundButtonDisplay = .filled, label: Measurable, loading: Loading = .none,
-                    icon: CGSize? = nil) {
+                    icon: CGSize? = nil, wraps: Bool = false) {
             self.width = width
             self.size = size
             self.display = display
             self.label = label
             self.loading = loading
             self.icon = icon
+            self.wraps = wraps
         }
     }
 
@@ -112,7 +117,8 @@ public struct RoundButtonLayout: Equatable, Sendable {
         }
 
         let labelSize = input.label.size(fitting: labelWidthLimit)
-        let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical : 0
+        let paddingVertical = input.display == .inverted ? RoundButtonMetrics.invertedPaddingVertical
+            : input.wraps ? RoundButtonMetrics.wrappedPaddingVertical : 0
         let height = max(metrics.height, labelSize.height + paddingVertical * 2, spinnerSize?.height ?? 0, iconSize?.height ?? 0)
         let midY = height / 2
         size = CGSize(width: width, height: height)

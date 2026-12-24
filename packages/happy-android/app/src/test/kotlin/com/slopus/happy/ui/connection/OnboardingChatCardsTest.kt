@@ -115,7 +115,7 @@ class OnboardingChatCardsTest {
         rule.onNodeWithText("Connecting Sam's MacBook Pro…").assertExists()
         card = card.copy(phase = SetupStepCard.Phase.Done("Paired Sam's MacBook Pro"), linking = false)
         rule.waitForIdle()
-        rule.onNodeWithText("Linked Sam's MacBook Pro").assertExists()
+        rule.onNodeWithText("Continued on Sam's MacBook Pro").assertExists()
     }
 
     @Test fun aCardsActionsAskForItsStep() {
@@ -274,7 +274,7 @@ class OnboardingChatCardsTest {
         rule.node(HANDOFF_TAG).assertExists()
         rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(listOf(SetupStepAction.Primary), asked)
-        rule.onNode(hasText("Skip") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
+        rule.onNode(hasText("Continue here") and hasAnyAncestor(hasTestTag(HANDOFF_TAG))).performClick()
         rule.node(HANDOFF_TAG).assertDoesNotExist()
         assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }

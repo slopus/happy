@@ -59,7 +59,6 @@
     <string name="cloud_chat_step_computer_waiting_named">正在等待 %1$s</string>
     <string name="cloud_chat_step_computer_linking">正在连接你的电脑</string>
     <string name="cloud_chat_step_computer_linking_named">正在连接 %1$s</string>
-    <string name="cloud_chat_step_computer_linked">已关联 %1$s</string>
     <string name="cloud_chat_found_on">%2$s 上的 %1$s</string>
     <string name="cloud_chat_found_on_yours">你电脑上的 %1$s</string>
     <string name="cloud_chat_found_key">%1$s API 密钥</string>
@@ -88,9 +87,13 @@
     <string name="cloud_chat_step_notifications_primary">开启移动通知</string>
     <string name="cloud_chat_step_notifications_skipped">稍后可在“设置”中开启。</string>
     <string name="cloud_chat_handoff_card_title">在电脑上使用 Happy</string>
-    <string name="cloud_chat_handoff_card_body">让智能体直接在你的电脑上处理文件和应用。</string>
+    <string name="cloud_chat_handoff_card_body">你的项目都在电脑上。连接电脑后，智能体就能打开项目、运行代码，真正动手干活。</string>
     <string name="cloud_chat_handoff_continue">在电脑上继续</string>
     <string name="cloud_chat_handoff_title">在你的电脑上继续</string>
     <string name="cloud_chat_handoff_waiting_title">正在电脑上继续</string>
     <string name="cloud_chat_handoff_waiting_body">在电脑上完成设置。完成后此页面会自动继续。</string>
+    <string name="cloud_chat_handoff_mobile">在此继续</string>
+    <string name="cloud_chat_handoff_mobile_result">正在此处继续</string>
+    <string name="cloud_chat_handoff_done">已在电脑上继续</string>
+    <string name="cloud_chat_handoff_done_named">已在 %1$s 上继续</string>
 </resources>
