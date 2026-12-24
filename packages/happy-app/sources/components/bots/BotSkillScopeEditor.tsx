@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import {
@@ -563,8 +563,10 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     searchInput: {
         flex: 1,
+        minWidth: 0,
         fontSize: 12,
         paddingVertical: 0,
+        ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
         ...Typography.default(),
     },
     clearBtn: {

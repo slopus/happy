@@ -821,6 +821,7 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
                     <View style={[styles.body, isWide && styles.bodyWide]}>
                         {showListPane ? (
                             <View
+                                testID="steward-bot-template-left-pane"
                                 style={[
                                     styles.leftPane,
                                     isWide && [styles.leftPaneWide, { borderRightColor: theme.colors.divider }],
@@ -992,7 +993,10 @@ export const BotTemplateGalleryModal = React.memo(function BotTemplateGalleryMod
                         ) : null}
 
                         {showDetailPane ? (
-                            <View style={[styles.rightPane, isWide && styles.rightPaneWide]}>
+                            <View
+                                testID="steward-bot-template-right-pane"
+                                style={[styles.rightPane, isWide && styles.rightPaneWide]}
+                            >
                                 {blankMode
                                     ? renderBlankForm()
                                     : activeTemplate
@@ -1029,6 +1033,7 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     header: {
         height: 52,
+        flexShrink: 0,
         paddingHorizontal: 14,
         borderBottomWidth: StyleSheet.hairlineWidth,
         flexDirection: 'row',
@@ -1110,21 +1115,23 @@ const stylesheet = StyleSheet.create((theme) => ({
     leftPane: {
         flex: 1,
         minHeight: 0,
+        minWidth: 0,
         padding: 12,
         gap: 10,
     },
     leftPaneWide: {
-        flex: 0,
-        width: '54%',
+        flex: 54,
+        minWidth: 0,
         borderRightWidth: StyleSheet.hairlineWidth,
     },
     rightPane: {
         flex: 1,
         minHeight: 0,
+        minWidth: 0,
     },
     rightPaneWide: {
-        flex: 0,
-        width: '46%',
+        flex: 46,
+        minWidth: 0,
     },
     searchBox: {
         flexDirection: 'row',
@@ -1137,12 +1144,15 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     searchInput: {
         flex: 1,
+        minWidth: 0,
         fontSize: 13,
         padding: 0,
+        ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as any) : {}),
         ...Typography.default(),
     },
     catScroll: {
         flexGrow: 0,
+        flexShrink: 0,
     },
     catRow: {
         flexDirection: 'row',
@@ -1162,6 +1172,7 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     tplList: {
         flex: 1,
+        minHeight: 0,
     },
     tplListContent: {
         gap: 4,
@@ -1234,6 +1245,7 @@ const stylesheet = StyleSheet.create((theme) => ({
     },
     detailScroll: {
         flex: 1,
+        minHeight: 0,
     },
     detailContent: {
         padding: 16,

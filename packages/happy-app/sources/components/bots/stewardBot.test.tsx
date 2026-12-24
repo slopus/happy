@@ -973,4 +973,45 @@ describe('Steward Bot UI & utilities (M1)', () => {
         await act(async () => { firstStarter.props.onPress(); });
         expect(onPickStarter).toHaveBeenCalledWith('stewardBot.handoffStarter');
     });
+
+    it('keeps desktop BotTemplateGalleryModal panes non-collapsed on web (no flex: 0 overriding width) and avoids duplicate + prefix on blank button', async () => {
+        const flattenStyle = (style: unknown): Record<string, unknown> => {
+            if (!style) return {};
+            if (Array.isArray(style)) {
+                return style.reduce<Record<string, unknown>>((acc, item) => Object.assign(acc, flattenStyle(item)), {});
+            }
+            return typeof style === 'object' ? { ...(style as Record<string, unknown>) } : {};
+        };
+
+        mocks.windowWidth = 1280;
+        let tree!: TestRenderer.ReactTestRenderer;
+        await act(async () => {
+            tree = TestRenderer.create(
+                <BotTemplateGalleryModal
+                    visible
+                    machineId="machine-1"
+                    supportsStewardBots
+                    existingBots={[]}
+                    onBotCreated={vi.fn()}
+                    onOpenExistingBot={vi.fn()}
+                    onClose={vi.fn()}
+                />,
+            );
+        });
+
+        const leftStyle = flattenStyle(tree.root.findByProps({ testID: 'steward-bot-template-left-pane' }).props.style);
+        const rightStyle = flattenStyle(tree.root.findByProps({ testID: 'steward-bot-template-right-pane' }).props.style);
+        expect(Number(leftStyle.flex)).toBeGreaterThan(0);
+        expect(Number(rightStyle.flex)).toBeGreaterThan(0);
+        expect(leftStyle.minWidth).toBe(0);
+        expect(rightStyle.minWidth).toBe(0);
+
+        const searchStyle = flattenStyle(tree.root.findByProps({ testID: 'steward-bot-template-search' }).props.style);
+        expect(searchStyle.minWidth).toBe(0);
+
+        const { zhHans } = await import('@/text/translations/zh-Hans');
+        const { en } = await import('@/text/translations/en');
+        expect(zhHans.stewardBot.templateBlankButton.startsWith('+')).toBe(false);
+        expect(en.stewardBot.templateBlankButton.startsWith('+')).toBe(false);
+    });
 });

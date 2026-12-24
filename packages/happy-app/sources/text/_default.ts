@@ -673,7 +673,7 @@ export const en = {
         deleteBotFailed: 'Could not complete Bot deletion. Please retry.',
         createRequiresUpdatedCli: 'Update local Paws CLI to create new specialist Bots.',
         templateGalleryTitle: 'Bot Templates',
-        templateBlankButton: '+ Blank Bot',
+        templateBlankButton: 'Blank Bot',
         templateBrowseList: 'Browse templates',
         templateBackToList: 'Back to templates',
         templateSearchPlaceholder: 'Search specialist Bot templates…',

@@ -677,7 +677,7 @@ export const zhHans: TranslationStructure = {
         deleteBotFailed: 'Bot 删除未完成，请重试。',
         createRequiresUpdatedCli: '请先升级本机 Paws CLI 后再创建新的专岗 Bot。',
         templateGalleryTitle: 'Bot 模板',
-        templateBlankButton: '+ 空白 bot',
+        templateBlankButton: '空白 Bot',
         templateBrowseList: '返回模板库',
         templateBackToList: '返回模板列表',
         templateSearchPlaceholder: '搜索基于你历史会话定制的专岗模板…',
