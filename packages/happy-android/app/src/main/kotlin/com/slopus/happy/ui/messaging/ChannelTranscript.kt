@@ -186,7 +186,7 @@ internal fun channelRows(
             link = com.slopus.happy.references.HappyReferences.firstLink(words),
             preview = com.slopus.happy.references.HappyReferences.firstLink(words)?.let(message.linkPreviews::get),
             reply = message.replyToId?.takeUnless { message.deleted }?.let(::quote),
-            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, channelName, references?.references) },
+            forwarded = message.forwardedFrom?.takeUnless { message.deleted }?.let { forwardedLine(it, nameOf, references?.references, channelName) },
             embeds = embeds,
         )
         previous = message
@@ -207,7 +207,7 @@ internal fun channelRows(
             person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
             link = com.slopus.happy.references.HappyReferences.firstLink(pending.text),
             reply = pending.replyToId?.let(::quote),
-            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, channelName, references?.references) },
+            forwarded = pending.forward?.let { forwardedLine(it.from, nameOf, references?.references, channelName) },
             embeds = pending.forward?.let { embedsOf(key, it.message.embeds, references) },
         )
         mine = true
@@ -261,7 +261,7 @@ internal fun replyQuote(
  * and where they are from, as [references] has it for this reader: a chat, channel or DM they can open by what it is
  * called now, else nothing of it but that it is a task's.
  */
-internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, channelName: (String) -> String?, references: References? = null): ConversationRow.Forwarded {
+internal fun forwardedLine(from: ForwardedFrom, nameOf: (String) -> String, references: References? = null, channelName: (String) -> String?): ConversationRow.Forwarded {
     val agent = from.agent
     val place = from.origin?.let { references?.place(it) }
     val channel = if (place?.kind == References.Place.Kind.Channel) place.name else from.channelId?.let(channelName)
