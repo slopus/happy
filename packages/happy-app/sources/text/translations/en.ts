@@ -838,7 +838,7 @@ export const en: TranslationStructure = {
         toggleLeftSidebar: 'Toggle sessions sidebar',
         toggleRightPanel: 'Toggle details panel',
         closeOrGoBack: 'Close the top layer or go back',
-        closeOrGoBackDetail: 'Closes the modal, Zen mode, overlay, then route history',
+        closeOrGoBackDetail: 'Closes the modal or overlay, then goes back in navigation history',
         moveSelection: 'Move selection',
         runSelected: 'Run selected command',
         closeCommandPalette: 'Close command palette',
@@ -1930,10 +1930,6 @@ failedContinueTask: "Continue unfinished task",
             moveToNeeds: 'Need',
             more: 'More actions',
         },
-    },
-
-    zen: {
-        toggle: 'Zen mode',
     },
 
     toolView: {

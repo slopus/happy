@@ -129,7 +129,7 @@ describe('localSettings desktop workspace panels', () => {
     it('preserves independent collapse preferences when older data only has Zen mode', () => {
         const parsed = localSettingsParse({ zenMode: true });
 
-        expect(parsed.zenMode).toBe(true);
+        expect(parsed).not.toHaveProperty('zenMode');
         expect(parsed.desktopLeftSidebarCollapsed).toBe(false);
         expect(parsed.desktopRightPanelCollapsed).toBe(true);
         expect(parsed.desktopLeftSidebarWidth).toBe(360);
@@ -138,7 +138,7 @@ describe('localSettings desktop workspace panels', () => {
 
     it('restores independently stored panel preferences', () => {
         const parsed = localSettingsParse({
-            zenMode: false,
+            zenMode: true,
             desktopLeftSidebarCollapsed: true,
             desktopRightPanelCollapsed: false,
             desktopLeftSidebarWidth: 412,

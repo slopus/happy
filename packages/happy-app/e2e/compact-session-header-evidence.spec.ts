@@ -117,8 +117,7 @@ test('T14-01 desktop header stays compact and keeps every required control', asy
 
     const rightToggle = page.locator('[data-testid="desktop-right-panel-toggle-button"]:visible');
     const leftToggle = page.getByTestId('desktop-navigation-sidebar-button');
-    const zenToggle = page.getByTestId('desktop-navigation-zen-button');
-    for (const control of [leftToggle, zenToggle, more, rightToggle]) {
+    for (const control of [leftToggle, more, rightToggle]) {
         const box = await control.boundingBox();
         expect(box).not.toBeNull();
         expect(box!.width).toBeGreaterThanOrEqual(40);
@@ -150,8 +149,6 @@ test('T14-01 desktop header stays compact and keeps every required control', asy
     await expect(leftToggle).toHaveAttribute('aria-expanded', 'false');
     await leftToggle.click();
     await expect(leftToggle).toHaveAttribute('aria-expanded', 'true');
-    await zenToggle.focus();
-    await expect(page.getByTestId('desktop-navigation-zen-tooltip')).toContainText('Zen mode');
 
     await expect(page.getByTestId('session-header-new-session-button')).toHaveCount(0);
     await expect(page.getByTestId('sidebar-new-session-button')).toBeVisible();

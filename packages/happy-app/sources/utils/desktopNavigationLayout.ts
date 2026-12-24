@@ -20,8 +20,7 @@ export const PERSISTENT_NAVIGATION_HIT_SLOP = 10;
 export const PERSISTENT_NAVIGATION_TARGET_GAP = 4;
 export const TAURI_HEADER_CONTROL_LEFT = 92;
 export const PERSISTENT_NAVIGATION_SIDEBAR_CONTROL_WIDTH = PERSISTENT_NAVIGATION_BUTTON_SIZE;
-export const PERSISTENT_NAVIGATION_ZEN_CONTROL_WIDTH = PERSISTENT_NAVIGATION_BUTTON_SIZE;
-export const PERSISTENT_NAVIGATION_DESKTOP_CONTROLS_WIDTH = getPersistentNavigationControlsWidth(4);
+export const PERSISTENT_NAVIGATION_DESKTOP_CONTROLS_WIDTH = getPersistentNavigationControlsWidth(3);
 
 export type ResponsiveRightPanelMode = 'edge-handle' | 'drawer-toggle' | 'persistent';
 
@@ -240,19 +239,16 @@ export function shouldUseCompactSessionHeader({
     return isTablet && windowWidth < DESKTOP_SESSION_HEADER_COMPACT_WINDOW_WIDTH;
 }
 
-export type DesktopRightPanelPresentation = 'unavailable' | 'zen' | 'collapsed' | 'expanded';
+export type DesktopRightPanelPresentation = 'unavailable' | 'collapsed' | 'expanded';
 
 export function getDesktopRightPanelPresentation({
     available,
     collapsed,
-    zenMode,
 }: {
     available: boolean;
     collapsed: boolean;
-    zenMode: boolean;
 }): DesktopRightPanelPresentation {
     if (!available) return 'unavailable';
-    if (zenMode) return 'zen';
     return collapsed ? 'collapsed' : 'expanded';
 }
 

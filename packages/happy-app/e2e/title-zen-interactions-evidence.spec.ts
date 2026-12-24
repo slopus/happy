@@ -35,16 +35,16 @@ async function createSession(request: APIRequestContext): Promise<string> {
     const token = authUrl.searchParams.get('dev_token');
     const secret = authUrl.searchParams.get('dev_secret');
     if (!token || !secret || !e2eServerUrl) {
-        throw new Error('缺少标题与禅模式 E2E 所需的本地认证配置。');
+        throw new Error('缺少标题 E2E 所需的本地认证配置。');
     }
 
     const encryptionKey = new Uint8Array(Buffer.from(secret, 'base64url'));
     const metadata = encodeBase64(encryptLegacy({
         path: '/workspace/paws-title-zen-evidence',
         host: 'playwright-title-zen.local',
-        name: 'Title and zen interaction evidence',
+        name: 'Title interaction evidence',
         summary: {
-            text: 'Refine title editing and zen mode',
+            text: 'Refine title editing',
             updatedAt: Date.now(),
         },
         flavor: 'codex',
@@ -72,7 +72,7 @@ async function createSession(request: APIRequestContext): Promise<string> {
     return body.session.id;
 }
 
-test('[TITLE-ZEN-UX] PC title, header, new-session controls, and zen icon match the requested interaction', async ({ page, request }, testInfo) => {
+test('[TITLE-ZEN-UX] PC title, header, and new-session controls match the requested interaction', async ({ page, request }, testInfo) => {
     const sessionId = await createSession(request);
 
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -80,7 +80,7 @@ test('[TITLE-ZEN-UX] PC title, header, new-session controls, and zen icon match 
     await expect(page.getByTestId('session-message-input')).toBeVisible();
 
     const title = page.locator('[data-testid="session-header-title"]:visible');
-    await expect(title).toHaveAccessibleName(/Refine title editing and zen mode/);
+    await expect(title).toHaveAccessibleName(/Refine title editing/);
 
     if (evidencePhase === 'before') {
         await expect(page.getByTestId('session-header-title-edit-icon')).toBeVisible();
@@ -92,7 +92,7 @@ test('[TITLE-ZEN-UX] PC title, header, new-session controls, and zen icon match 
         const inlineTitleInput = page.getByTestId('session-header-title-input');
         await expect(inlineTitleInput).toBeVisible();
         await expect(inlineTitleInput).toBeFocused();
-        await expect(inlineTitleInput).toHaveValue('Refine title editing and zen mode');
+        await expect(inlineTitleInput).toHaveValue('Refine title editing');
     }
     await pauseForRecordedReview(page);
     await captureCase(page, testInfo, 1);
@@ -125,30 +125,6 @@ test('[TITLE-ZEN-UX] PC title, header, new-session controls, and zen icon match 
     }
     await pauseForRecordedReview(page);
     await captureCase(page, testInfo, 3);
-
-    const zenButton = page.getByTestId('desktop-navigation-zen-button');
-    if (await zenButton.getAttribute('aria-selected') === 'true') {
-        await zenButton.click();
-    }
-    const initialZenGlyph = await zenButton.textContent();
-    const initialZenIcon = page.getByTestId('desktop-navigation-zen-icon');
-    const initialIconColor = evidencePhase === 'after'
-        ? await initialZenIcon.evaluate(element => window.getComputedStyle(element).color)
-        : null;
-
-    await zenButton.click();
-    await expect(zenButton).toHaveAttribute('aria-selected', 'true');
-    if (evidencePhase === 'before') {
-        expect(await zenButton.textContent()).not.toBe(initialZenGlyph);
-    } else {
-        const selectedZenIcon = page.getByTestId('desktop-navigation-zen-icon');
-        await expect(selectedZenIcon).toHaveAttribute('data-icon-name', 'leaf-outline');
-        expect(await selectedZenIcon.evaluate(element => window.getComputedStyle(element).color)).toBe(initialIconColor);
-        expect(await zenButton.textContent()).toBe(initialZenGlyph);
-        await expect(page.locator('[data-testid="new-session-composer-controls"]:visible')).toBeVisible();
-    }
-    await pauseForRecordedReview(page);
-    await captureCase(page, testInfo, 4);
 
     if (evidencePhase === 'after') {
         await page.setViewportSize({ width: 390, height: 844 });

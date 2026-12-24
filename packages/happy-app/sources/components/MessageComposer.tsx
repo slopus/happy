@@ -134,7 +134,6 @@ interface MessageComposerProps {
     isSending?: boolean;
     sendingAction?: 'in-chat' | 'new-session' | null;
     minHeight?: number;
-    zenMode?: boolean;
     /** Optional controls rendered at the leading edge of the composer's footer. */
     leadingControls?: React.ReactNode;
     trailingControls?: React.ReactNode;
@@ -1398,7 +1397,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                                 <View style={[styles.actionButtonsLeft, Platform.OS !== 'web' && styles.nativeActionsLeft, effectiveCompact && styles.compactActionsLeft, props.discussionMode && styles.discussionActionsLeft]}>
 
                                 {/* The same content chooser as typing @, or direct attachment picker when context picker is disabled. */}
-                                {!props.zenMode && (props.disableContextPicker ? Boolean(props.onPickImages) : (props.onPickImages || !props.imageAttachmentsOnly)) && (
+                                {(props.disableContextPicker ? Boolean(props.onPickImages) : (props.onPickImages || !props.imageAttachmentsOnly)) && (
                                     <Pressable
                                         ref={contextTriggerRef}
                                         accessibilityRole="button"
@@ -1451,7 +1450,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                                 <ThinkingModeControl sessionId={isSession && !props.newSessionAgent ? props.sessionId : undefined} />
                                 {props.discussionMode && <DiscussionModeButton {...props.discussionMode} />}
 
-                                {!props.zenMode && isSession && !props.discussionMode?.active && props.permissionSelector && supportsDesktopComposerModeSelector({
+                                {isSession && !props.discussionMode?.active && props.permissionSelector && supportsDesktopComposerModeSelector({
                                     isWeb: Platform.OS === 'web',
                                     windowWidth: screenWidth,
                                 }) ? (
@@ -1459,7 +1458,7 @@ export const MessageComposer = React.memo(React.forwardRef<MessageComposerHandle
                                 ) : null}
 
 
-                                {!props.zenMode && props.leadingControls}
+                                {props.leadingControls}
 
                                 </View>
 

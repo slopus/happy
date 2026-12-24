@@ -12,7 +12,6 @@ import {
 } from '@/navigation/browserNavigation';
 import { useBrowserNavigationStore } from '@/navigation/browserNavigationStore';
 import { ensureBrowserRouteObserver } from '@/navigation/browserRouteObserver';
-import { storage } from '@/sync/storage';
 import { usePathname, useRouter } from 'expo-router';
 import * as React from 'react';
 import { Platform } from 'react-native';
@@ -48,15 +47,6 @@ function runRouteForward(): boolean {
     return true;
 }
 
-function exitZenMode(): boolean {
-    const state = storage.getState();
-    if (!state.localSettings.zenMode) {
-        return false;
-    }
-    state.applyLocalSettings({ zenMode: false });
-    return true;
-}
-
 export function useBrowserNavigationShortcuts() {
     const router = useRouter();
     const pathname = usePathname();
@@ -74,12 +64,11 @@ export function useBrowserNavigationShortcuts() {
         }
     }, [syncBrowserHistory]);
 
-    const runBack = React.useCallback((options: { exitZen: boolean }) => {
+    const runBack = React.useCallback((options: { closeTopLayer: boolean }) => {
         if (dismissTopModal()) return true;
-        if (navigateDesktopModalBack(options.exitZen)) return true;
-        if (options.exitZen && exitZenMode()) return true;
+        if (navigateDesktopModalBack(options.closeTopLayer)) return true;
         if (useOverlayNav.getState().back()) return true;
-        if (options.exitZen ? runRoleFlowNavigationClose() : runRoleFlowNavigationBack()) return true;
+        if (options.closeTopLayer ? runRoleFlowNavigationClose() : runRoleFlowNavigationBack()) return true;
         return runRouteBack(router);
     }, [dismissTopModal, router]);
 
@@ -92,7 +81,7 @@ export function useBrowserNavigationShortcuts() {
             if (getKeyboardNavigationDirection(event) !== 'back') {
                 return;
             }
-            if (runBack({ exitZen: true })) {
+            if (runBack({ closeTopLayer: true })) {
                 event.preventDefault();
                 event.stopPropagation();
             }
@@ -105,7 +94,7 @@ export function useBrowserNavigationShortcuts() {
             }
 
             const handled = direction === 'back'
-                ? runBack({ exitZen: false })
+                ? runBack({ closeTopLayer: false })
                 : runRouteForward();
             if (handled) {
                 mouseNavigationHandledRef.current = true;

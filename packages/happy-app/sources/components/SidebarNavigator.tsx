@@ -6,7 +6,7 @@ import { Drawer } from 'expo-router/drawer';
 import { useIsTablet, useIsLandscape, useHeaderHeight } from '@/utils/responsive';
 import { SidebarView } from './SidebarView';
 import { useWindowDimensions, View, Pressable, Platform, BackHandler, Text } from 'react-native';
-import { useLocalSetting, useLocalSettingMutable } from '@/sync/storage';
+import { useLocalSetting } from '@/sync/storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useDesktopWorkspacePathname } from '@/hooks/useDesktopWorkspacePathname';
@@ -35,7 +35,6 @@ import {
     PERSISTENT_NAVIGATION_BUTTON_SIZE,
     PERSISTENT_NAVIGATION_DESKTOP_CONTROLS_WIDTH,
     PERSISTENT_NAVIGATION_SIDEBAR_CONTROL_WIDTH,
-    PERSISTENT_NAVIGATION_ZEN_CONTROL_WIDTH,
     TAURI_HEADER_CONTROL_LEFT,
     DESKTOP_PRIMARY_NAVIGATION_WIDTH,
     DESKTOP_WORKSPACE_OUTER_GAP,
@@ -254,7 +253,6 @@ const SidebarNavigatorContent = React.memo(() => {
     );
 });
 
-// Header block that stays in the same position whether zen mode is on or off
 const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolean }) => {
     const { theme } = useUnistyles();
     const safeArea = useSafeAreaInsets();
@@ -263,7 +261,6 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
     const workspacePath = useDesktopWorkspacePathname();
     const projectWorkspace = workspacePath === '/projects';
     const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks';
-    const [zenMode, setZenMode] = useLocalSettingMutable('zenMode');
     const {
         leftPinned: sidebarPinned,
         leftVisible: sidebarVisible,
@@ -271,7 +268,6 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
         toggleLeftSidebar,
     } = useDesktopWorkspaceLayout();
     const [sidebarTooltipVisible, setSidebarTooltipVisible] = React.useState(false);
-    const [zenTooltipVisible, setZenTooltipVisible] = React.useState(false);
     const [backTooltipVisible, setBackTooltipVisible] = React.useState(false);
     const [forwardTooltipVisible, setForwardTooltipVisible] = React.useState(false);
     const shortcuts = getDesktopPanelShortcutPresentation();
@@ -289,9 +285,6 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
             : canUseRouteBack(routeHistory, getNavigatorCanGoBack(router))
         : false;
 
-    const handleZenToggle = React.useCallback(() => {
-        setZenMode(!zenMode);
-    }, [zenMode, setZenMode]);
     const handleBack = React.useCallback(() => {
         // Intra-session overlay (file diff / file view) consumes back first,
         // so the chat → diff → file flow can be unwound without a close X.
@@ -361,41 +354,6 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
                 shortcut={shortcuts.leftLabel}
                 testID="desktop-navigation-sidebar-tooltip"
                 visible={sidebarTooltipVisible && !coveredBySidebar}
-            />
-        </View>
-    );
-    const zenControl = (
-        <View style={styles.headerIconWrapper}>
-            <Pressable
-                onBlur={() => setZenTooltipVisible(false)}
-                onFocus={() => setZenTooltipVisible(true)}
-                onHoverIn={() => setZenTooltipVisible(true)}
-                onHoverOut={() => setZenTooltipVisible(false)}
-                onPress={handleZenToggle}
-                hitSlop={8}
-                style={({ pressed }) => [
-                    styles.zenToggle,
-                    zenMode && styles.zenToggleSelected,
-                    pressed && styles.togglePressed,
-                ]}
-                aria-selected={zenMode}
-                accessibilityLabel={t('zen.toggle')}
-                accessibilityRole="button"
-                accessibilityState={{ selected: zenMode }}
-                testID="desktop-navigation-zen-button"
-            >
-                <Ionicons
-                    name="leaf-outline"
-                    size={19}
-                    color={theme.colors.status.connected}
-                    dataSet={{ iconName: 'leaf-outline' }}
-                    testID="desktop-navigation-zen-icon"
-                />
-            </Pressable>
-            <DesktopShortcutTooltip
-                label={t('zen.toggle')}
-                testID="desktop-navigation-zen-tooltip"
-                visible={zenTooltipVisible}
             />
         </View>
     );
@@ -477,13 +435,13 @@ const PersistentHeader = React.memo(({ globalBar = false }: { globalBar?: boolea
             }}
             {...(inTauri ? { dataSet: { tauriDragRegion: 'true' } } : {})}
         >
-            {/* Sidebar / Zen / Back / Forward buttons */}
+            {/* Sidebar / Back / Forward buttons */}
             <View
                 style={styles.navigationControls}
                 testID="desktop-navigation-controls"
                 {...(inTauri ? { dataSet: { tauriDragRegion: 'false' } } : {})}
             >
-                {globalBar ? <>{backControl}{forwardControl}{!botsWorkspace && sidebarControl}{zenControl}</> : <>{!botsWorkspace && sidebarControl}{zenControl}{backControl}{forwardControl}</>}
+                {globalBar ? <>{backControl}{forwardControl}{!botsWorkspace && sidebarControl}</> : <>{!botsWorkspace && sidebarControl}{backControl}{forwardControl}</>}
             </View>
             {globalBar && !inTauri && <ProjectFavoriteShortcuts />}
         </View>
@@ -531,17 +489,6 @@ const styles = StyleSheet.create((theme) => ({
         position: 'relative',
         width: PERSISTENT_NAVIGATION_BUTTON_SIZE,
         height: PERSISTENT_NAVIGATION_BUTTON_SIZE,
-    },
-    zenToggle: {
-        width: PERSISTENT_NAVIGATION_ZEN_CONTROL_WIDTH,
-        height: PERSISTENT_NAVIGATION_BUTTON_SIZE,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 10,
-    },
-    zenToggleSelected: {
-        borderColor: theme.colors.status.connected,
-        backgroundColor: theme.colors.surfacePressed,
     },
     historyButton: {
         width: PERSISTENT_NAVIGATION_BUTTON_SIZE,

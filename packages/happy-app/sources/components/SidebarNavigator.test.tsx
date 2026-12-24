@@ -20,9 +20,7 @@ const mocks = vi.hoisted(() => ({
     windowWidth: 1200,
     safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
     clearSelection: vi.fn(),
-    setZenMode: vi.fn(),
     setDesktopLeftSidebarCollapsed: vi.fn(),
-    zenMode: false,
     desktopLeftSidebarCollapsed: false,
     pathname: '/',
     hovered: false,
@@ -77,14 +75,9 @@ vi.mock('react-native', async () => {
     };
 });
 vi.mock('@/sync/storage', () => ({
-    useLocalSetting: (key: string) => key === 'zenMode'
-        ? mocks.zenMode
-        : key === 'desktopLeftSidebarCollapsed'
+    useLocalSetting: (key: string) => key === 'desktopLeftSidebarCollapsed'
             ? mocks.desktopLeftSidebarCollapsed
             : false,
-    useLocalSettingMutable: (key: string) => key === 'zenMode'
-        ? [mocks.zenMode, mocks.setZenMode]
-        : [mocks.desktopLeftSidebarCollapsed, mocks.setDesktopLeftSidebarCollapsed],
 }));
 vi.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => mocks.safeAreaInsets,
@@ -179,10 +172,10 @@ vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({
     useDesktopWorkspaceLayout: () => ({
         enabled: mocks.isTablet,
         leftExpandedWidth: mocks.isTablet ? 360 : 0,
-        leftPinned: mocks.isTablet && mocks.pathname !== '/projects' && !mocks.zenMode && !mocks.desktopLeftSidebarCollapsed,
-        leftVisible: mocks.isTablet && !mocks.zenMode && (!mocks.desktopLeftSidebarCollapsed || mocks.hovered),
+        leftPinned: mocks.isTablet && mocks.pathname !== '/projects' && !mocks.desktopLeftSidebarCollapsed,
+        leftVisible: mocks.isTablet && (!mocks.desktopLeftSidebarCollapsed || mocks.hovered),
         leftMaximumWidth: 640,
-        leftWidth: mocks.isTablet && !mocks.zenMode && !mocks.desktopLeftSidebarCollapsed ? 360 : 0,
+        leftWidth: mocks.isTablet && !mocks.desktopLeftSidebarCollapsed ? 360 : 0,
         rightPanelAvailable: false,
         rightVisible: false,
         rightMaximumWidth: 0,
@@ -214,7 +207,6 @@ describe('SidebarNavigator drawer behavior', () => {
         mocks.isLandscape = false;
         mocks.windowWidth = 1200;
         mocks.safeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
-        mocks.zenMode = false;
         mocks.desktopLeftSidebarCollapsed = false;
         mocks.pathname = '/';
         vi.clearAllMocks();
@@ -306,7 +298,7 @@ describe('SidebarNavigator drawer behavior', () => {
         act(() => renderer.unmount());
     });
 
-    it('collapses the desktop sidebar without changing Zen mode', () => {
+    it('collapses the desktop sidebar', () => {
         let renderer: any;
         act(() => {
             renderer = TestRenderer.create(<SidebarNavigator />);
@@ -326,7 +318,6 @@ describe('SidebarNavigator drawer behavior', () => {
 
         act(() => sidebarToggle.props.onPress());
         expect(mocks.setDesktopLeftSidebarCollapsed).toHaveBeenCalledWith(true);
-        expect(mocks.setZenMode).not.toHaveBeenCalled();
 
         act(() => renderer.unmount());
     });
@@ -340,7 +331,7 @@ describe('SidebarNavigator drawer behavior', () => {
         expect(bar.findAllByType('ProjectFavoriteShortcuts')).toHaveLength(1);
         expect(bar.findAllByType('Pressable').map((node: any) => node.props.testID)).toEqual([
             'desktop-navigation-back-button', 'desktop-navigation-forward-button',
-            'desktop-navigation-sidebar-button', 'desktop-navigation-zen-button',
+            'desktop-navigation-sidebar-button',
         ]);
         const toggle = bar.findByProps({ testID: 'desktop-navigation-sidebar-button' });
         expect(toggle.props.accessibilityLabel).toBe('desktopWorkspace.hideSessions');
@@ -403,29 +394,6 @@ describe('SidebarNavigator drawer behavior', () => {
         expect(content.props.children.props.desktopSecondaryVisible).toBe(false);
         expect(content.props.children.props.desktopPrimaryNavigation).toBe(true);
         expect(renderer.root.findByProps({ testID: 'desktop-navigation-controls' }).parent.props.style.left).toBe(0);
-        act(() => renderer.unmount());
-    });
-
-    it('keeps the Zen leaf green without swapping to a resize icon', () => {
-        mocks.zenMode = true;
-        let renderer: any;
-        act(() => {
-            renderer = TestRenderer.create(<SidebarNavigator />);
-        });
-
-        const zenToggle = renderer.root.findByProps({ testID: 'desktop-navigation-zen-button' });
-        expect(zenToggle.props['aria-selected']).toBe(true);
-        expect(zenToggle.props.accessibilityState).toEqual({ selected: true });
-        expect(zenToggle.findAllByType('Text')).toHaveLength(0);
-        expect(zenToggle.findByType('Ionicons').props.name).toBe('leaf-outline');
-        expect(zenToggle.findByType('Ionicons').props.color).toBe('#34a853');
-        act(() => zenToggle.props.onFocus());
-        expect(renderer.root.findByProps({ testID: 'desktop-navigation-zen-tooltip' })).toBeDefined();
-
-        act(() => zenToggle.props.onPress());
-        expect(mocks.setZenMode).toHaveBeenCalledWith(false);
-        expect(mocks.setDesktopLeftSidebarCollapsed).not.toHaveBeenCalled();
-
         act(() => renderer.unmount());
     });
 

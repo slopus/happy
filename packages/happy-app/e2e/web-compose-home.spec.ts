@@ -3678,11 +3678,11 @@ test('桌面侧栏导航控件不覆盖底部账户入口', async ({ page }) => 
 
     await expect(page.getByRole('textbox')).toBeVisible();
 
-    const zenButton = page.locator('[data-testid="desktop-navigation-controls"]');
+    const navigationControls = page.locator('[data-testid="desktop-navigation-controls"]');
     const accountFooter = page.locator('[data-testid="sidebar-account-footer"]');
-    await expect(zenButton).toHaveCount(1);
+    await expect(navigationControls).toHaveCount(1);
     await expect(accountFooter).toHaveCount(1);
-    const controls = await zenButton.boundingBox();
+    const controls = await navigationControls.boundingBox();
     const footer = await accountFooter.boundingBox();
     expect(controls).not.toBeNull();
     expect(footer).not.toBeNull();
@@ -3691,18 +3691,14 @@ test('桌面侧栏导航控件不覆盖底部账户入口', async ({ page }) => 
     await page.screenshot({ path: 'test-results/desktop-sidebar-navigation.png', fullPage: true });
 });
 
-test('桌面三栏工作区支持独立折叠并保留禅模式前的偏好', async ({ page }) => {
+test('桌面三栏工作区支持独立折叠并保留偏好', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(authenticatedRoute('/new'));
     await expect(page.getByRole('textbox')).toBeVisible();
 
     const sidebarToggle = page.getByTestId('desktop-navigation-sidebar-button');
-    const zenToggle = page.getByTestId('desktop-navigation-zen-button');
     const accountFooter = page.getByTestId('sidebar-account-footer');
 
-    if (await zenToggle.getAttribute('aria-selected') === 'true') {
-        await zenToggle.click();
-    }
     if (await sidebarToggle.getAttribute('aria-expanded') === 'false') {
         await sidebarToggle.click();
     }
@@ -3846,13 +3842,6 @@ test('桌面三栏工作区支持独立折叠并保留禅模式前的偏好', as
     expect(leftCollapsedMainBox!.width).toBeGreaterThan(initialMainBox!.width + 100);
     await pauseForRecordedReview(page);
 
-    await zenToggle.click();
-    await expect(zenToggle).toHaveAttribute('aria-selected', 'true');
-    await expect(rightPanel).toHaveCount(0);
-    await pauseForRecordedReview(page);
-
-    await zenToggle.click();
-    await expect(zenToggle).toHaveAttribute('aria-selected', 'false');
     await expect(rightPanel).toBeVisible();
     await expect(sidebarToggle).toHaveAttribute('aria-expanded', 'false');
     await pauseForRecordedReview(page);
@@ -4645,24 +4634,15 @@ test('桌面 Machine 与 Agent Picker 支持标准键盘激活并在关闭后回
 });
 
 for (const width of [1024, 1280, 1440]) {
-    test(`宽度 ${width}px 的禅模式导航与会话目标不重叠`, async ({ page }) => {
+    test(`宽度 ${width}px 的桌面导航与会话目标不重叠`, async ({ page }) => {
         await page.setViewportSize({ width, height: 720 });
         await page.goto(authenticatedRoute('/new'));
         await expect(page.getByRole('textbox')).toBeVisible();
-
-        const zenButton = page.getByTestId('desktop-navigation-zen-button');
-        const selected = await zenButton.getAttribute('aria-selected');
-        if (selected === 'true') {
-            await zenButton.click();
-        }
-        await zenButton.click();
 
         const controlsBox = await page.getByTestId('desktop-navigation-controls').boundingBox();
         expect(controlsBox).not.toBeNull();
         expect(controlsBox!.x).toBeLessThanOrEqual(32);
         await expect(page.locator('[data-testid="new-session-composer-controls"]:visible')).toBeVisible();
-
-        await zenButton.click();
     });
 }
 

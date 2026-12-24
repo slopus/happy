@@ -41,7 +41,7 @@ describe('desktop workspace sidebar integration', () => {
         vi.useFakeTimers();
         storage.pathname = '/'; storage.width = 1100;
         storage.writes.mockClear();
-        storage.values = { zenMode: false, desktopLeftSidebarCollapsed: true, desktopRightPanelCollapsed: false, desktopLeftSidebarWidth: 360, desktopRightPanelWidth: 320 };
+        storage.values = { desktopLeftSidebarCollapsed: true, desktopRightPanelCollapsed: false, desktopLeftSidebarWidth: 360, desktopRightPanelWidth: 320 };
         mount();
     });
     afterEach(() => { act(() => renderer.unmount()); vi.useRealTimers(); });
@@ -53,14 +53,14 @@ describe('desktop workspace sidebar integration', () => {
     });
 
     it.each([
-        { collapsed: false, zen: false }, { collapsed: true, zen: false }, { collapsed: true, zen: true },
-    ])('lets a temporary conversation inspector consume the global right-panel toggle without writing preferences ($collapsed/$zen)', ({ collapsed, zen }) => {
-        act(() => { storage.setters.desktopRightPanelCollapsed(collapsed); storage.setters.zenMode(zen); });
+        { collapsed: false }, { collapsed: true },
+    ])('lets a temporary conversation inspector consume the global right-panel toggle without writing preferences ($collapsed)', ({ collapsed }) => {
+        act(() => { storage.setters.desktopRightPanelCollapsed(collapsed); });
         storage.writes.mockClear();
         const close = vi.fn(); const unregister = registerConversationPanelClose({}, close);
         act(() => layout.toggleRightSidebar());
         expect(close).toHaveBeenCalledOnce(); expect(storage.writes).not.toHaveBeenCalled();
-        expect(storage.values.desktopRightPanelCollapsed).toBe(collapsed); expect(storage.values.zenMode).toBe(zen);
+        expect(storage.values.desktopRightPanelCollapsed).toBe(collapsed);
         unregister();
         act(() => layout.toggleRightSidebar());
         expect(storage.writes).toHaveBeenCalled();
@@ -153,18 +153,6 @@ describe('desktop workspace sidebar integration', () => {
         expect(storage.values.desktopLeftSidebarCollapsed).toBe(true);
         act(() => layout.toggleLeftSidebar());
         expect(layout.leftVisible).toBe(false);
-    });
-
-    it('opens the project sidebar when leaving Zen even if it was open before Zen', () => {
-        act(() => renderer.unmount()); storage.pathname = '/projects'; mount();
-        act(() => layout.toggleLeftSidebar());
-        expect(layout.leftVisible).toBe(true);
-        act(() => storage.setters.zenMode(true));
-        expect(layout.leftVisible).toBe(false);
-        act(() => layout.toggleLeftSidebar());
-        expect(storage.values.zenMode).toBe(false);
-        expect(layout.leftVisible).toBe(true);
-        expect(storage.values.desktopLeftSidebarCollapsed).toBe(true);
     });
 
     it('lets Side Chat drag freely past 50/50 and resets cleanly to 50/50 on double-click reset', () => {

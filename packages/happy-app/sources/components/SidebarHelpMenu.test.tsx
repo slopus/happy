@@ -9,7 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
-    applyLocalSettings: vi.fn(),
     dismissTopModal: vi.fn(() => true),
     firstActionFocus: vi.fn(),
     launcherAvailable: true,
@@ -101,14 +100,6 @@ vi.mock('@/navigation/browserNavigationStore', () => {
     );
     return { useBrowserNavigationStore };
 });
-vi.mock('@/sync/storage', () => ({
-    storage: {
-        getState: () => ({
-            applyLocalSettings: mocks.applyLocalSettings,
-            localSettings: { zenMode: true },
-        }),
-    },
-}));
 vi.mock('expo-router', () => ({
     useGlobalSearchParams: () => ({}),
     usePathname: () => '/',
@@ -243,7 +234,6 @@ describe('SidebarHelpMenu', () => {
 
         expect(renderer.root.findAllByProps({ testID: 'sidebar-help-menu' })).toHaveLength(0);
         expect(mocks.dismissTopModal).not.toHaveBeenCalled();
-        expect(mocks.applyLocalSettings).not.toHaveBeenCalled();
         expect(mocks.overlayBack).not.toHaveBeenCalled();
         expect(mocks.routeBack).not.toHaveBeenCalled();
     });

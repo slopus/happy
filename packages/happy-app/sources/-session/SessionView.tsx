@@ -765,8 +765,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const inTauri = isTauri();
     const isMacTauri = inTauri && typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
     const fileDiffsSidebarEnabled = useSetting('fileDiffsSidebar');
-    const zenMode = useLocalSetting('zenMode');
-    const [, setZenMode] = useLocalSettingMutable('zenMode');
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const dreamskin = Platform.OS === 'web' && isTablet && desktopSkinId !== 'default';
     const reducedTransparency = useReducedTransparency();
@@ -1043,7 +1041,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const desktopRightPanelPresentation = getDesktopRightPanelPresentation({
         available: desktopRightPanelAvailable,
         collapsed: roleDetailOpen ? false : desktopRightPanelCollapsed,
-        zenMode: roleDetailOpen ? false : zenMode,
     });
     const showDesktopRightPanel = !props.embedded && desktopRightPanelPresentation === 'expanded' && (!directMotionProject || !!subagentSelection);
 
@@ -1097,7 +1094,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const isStewardBot = Boolean(session && isStewardBotSession(session));
     const autoExpandedBotRightPanelRef = React.useRef<string | null>(null);
     React.useEffect(() => {
-        if (props.embedded || !isFocused || !isStewardBot || !session || !desktopRightPanelAvailable || zenMode) return;
+        if (props.embedded || !isFocused || !isStewardBot || !session || !desktopRightPanelAvailable) return;
         if (autoExpandedBotRightPanelRef.current === session.id) return;
         autoExpandedBotRightPanelRef.current = session.id;
         if (desktopRightPanelCollapsed) {
@@ -1110,7 +1107,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         isStewardBot,
         session?.id,
         desktopRightPanelAvailable,
-        zenMode,
         desktopRightPanelCollapsed,
         setDesktopRightPanelCollapsed,
     ]);
@@ -1142,7 +1138,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const dictatingSideTabIds = useDictatingSplitTabIds(sideChatRootId);
     const hasDictatingSideTab = dictatingSideTabIds.size > 0;
     const orcaSplitStageActive = orcaSplitStageCanOwnStage && showDesktopRightPanel;
-    const fusedMainSplitEntry = orcaSplitStageCanOwnStage && desktopRightPanelPresentation !== 'zen';
+    const fusedMainSplitEntry = orcaSplitStageCanOwnStage;
     // Retain SideChatSplitStage mounted hidden ONLY if it was already mounted while a side tab is
     // finalizing voice dictation across FileWorkspace / Motion / panel switches so ASR final text is never cancelled (V3R3-P1-2).
     const orcaStageWasMountedRef = React.useRef(false);
@@ -1239,7 +1235,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         subagentInspector?.close();
         setDesktopPanelMode('files');
         setSidebarMode('allFiles');
-        if (zenMode) toggleLayoutRightSidebar(); else setDesktopRightPanelCollapsed(false);
+        setDesktopRightPanelCollapsed(false);
     }, [isFocused, fileWorkspace?.enabled, fileWorkspace?.openRequestId]);
     const navigateToTaskSession = useNavigateToSession();
     const goalParentSessionId = session?.metadata?.goalBoard?.parentSessionId;
@@ -1282,11 +1278,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     }, [session]);
 
     const expandRightPanelForSideChat = React.useCallback(() => {
-        if (zenMode) {
-            setZenMode(false);
-        }
         setDesktopRightPanelCollapsed(false);
-    }, [setDesktopRightPanelCollapsed, setZenMode, zenMode]);
+    }, [setDesktopRightPanelCollapsed]);
 
     const subagentSplitSignature = useSideChatWorkspaceStore(state => {
         if (!canShowSideChatPanel || !orcaSplitStageActive) return '';
@@ -2202,7 +2195,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
 
     // Clear unavailable views only on the active route. A modal changes the
     // global workspace pathname while retaining this session underneath it.
-    // Don't close on zen mode toggle — keep the view visible.
     React.useEffect(() => {
         if (isFocused && !canShowFilePanel) {
             setOverlayHistory({
@@ -2318,7 +2310,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         setInfoPanelOpen(false);
         if (desktopRightPanelAvailable) {
             // A read-only role view temporarily reveals the host without changing
-            // the user's collapsed/zen preference or the previous panel tab.
+            // the user's collapse preference or the previous panel tab.
             if (!roleDetailOpen) setDesktopRightPanelCollapsed(false);
         } else {
             setRightDrawerOpen(true);
@@ -2452,7 +2444,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const rightPanelToggleExpanded = desktopRightPanelAvailable ? showDesktopRightPanel : rightDrawerOpen;
     const rightPanelShortcuts = getDesktopPanelShortcutPresentation();
     const rightPanelToggleButton = (
-        (desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen' && (!directMotionProject || !!subagentSelection) && !fusedMainSplitEntry)
+        (desktopRightPanelAvailable && (!directMotionProject || !!subagentSelection) && !fusedMainSplitEntry)
         || compactRightDrawerAvailable
     ) ? (
         <DesktopRightPanelToggleButton
@@ -2759,21 +2751,18 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         }
         if (desktopRightPanelAvailable) {
             subagentInspector?.close();
-            if (zenMode) {
-                setZenMode(false);
-            }
             setDesktopPanelMode('workflow');
             setDesktopRightPanelCollapsed(false);
             return;
         }
         subagentInspector?.close();
         setRightDrawerOpen(true);
-    }, [desktopRightPanelAvailable, expandRightPanelForSideChat, orcaSplitStageCanOwnStage, setDesktopRightPanelCollapsed, setZenMode, sideChatRootId, subagentInspector, zenMode]);
+    }, [desktopRightPanelAvailable, expandRightPanelForSideChat, orcaSplitStageCanOwnStage, setDesktopRightPanelCollapsed, sideChatRootId, subagentInspector]);
 
     const lastAutoFocusedWorkflowKeyRef = React.useRef<string | null>(null);
     const activeWorkflowGateId = findActiveWorkflowGateNode(sessionWorkflowRun)?.gate?.gateId ?? null;
     React.useEffect(() => {
-        if (props.embedded || !isFocused || !sessionWorkflowRun || zenMode || !desktopRightPanelAvailable) return;
+        if (props.embedded || !isFocused || !sessionWorkflowRun || !desktopRightPanelAvailable) return;
         const isActiveRun = sessionWorkflowRun.status === 'running' || sessionWorkflowRun.status === 'awaiting-human';
         if (!isActiveRun) return;
         const focusKey = `${sessionWorkflowRun.sessionId}:${sessionWorkflowRun.runId}:${activeWorkflowGateId ?? 'started'}`;
@@ -2789,7 +2778,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             setDesktopPanelMode('workflow');
             setDesktopRightPanelCollapsed(false);
         }
-    }, [activeWorkflowGateId, desktopRightPanelAvailable, isFocused, orcaSplitStageCanOwnStage, props.embedded, sessionWorkflowRun, setDesktopRightPanelCollapsed, sideChatRootId, zenMode]);
+    }, [activeWorkflowGateId, desktopRightPanelAvailable, isFocused, orcaSplitStageCanOwnStage, props.embedded, sessionWorkflowRun, setDesktopRightPanelCollapsed, sideChatRootId]);
 
     const pendingPrWatchIntent = useSessionActivityNavigationIntentStore(state => state.pendingPrWatchIntent);
     const pendingSplitIntent = useSessionActivityNavigationIntentStore(state => state.pendingSplitIntent);
@@ -3864,7 +3853,6 @@ function SessionViewLoaded({
         Platform.OS === 'web' && routeOwner?.initialPosition === 'latest' ? 1 : 0,
     );
     const acknowledgedCliVersions = useLocalSetting('acknowledgedCliVersions');
-    const zenMode = useLocalSetting('zenMode');
     const composerLayout = getDesktopComposerLayout({
         isWeb: Platform.OS === 'web',
         isTablet,
@@ -4826,7 +4814,6 @@ function SessionViewLoaded({
             autocompleteSuggestions={handleAutocompleteSuggestions}
             usageData={usageData}
             alwaysShowContextSize={alwaysShowContextSize}
-            zenMode={zenMode}
             paneVisible={composerVisible && isFocused}
             horizontalPadding={composerLayout.horizontalPadding}
             maxInputHeight={composerLayout.maxInputHeight}

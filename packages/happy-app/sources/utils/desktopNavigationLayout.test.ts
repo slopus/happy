@@ -195,17 +195,15 @@ describe('desktopNavigationLayout', () => {
     });
 
     it.each([
-        { available: false, collapsed: false, zenMode: false, expected: 'unavailable' },
-        { available: true, collapsed: false, zenMode: true, expected: 'zen' },
-        { available: true, collapsed: true, zenMode: false, expected: 'collapsed' },
-        { available: true, collapsed: false, zenMode: false, expected: 'expanded' },
+        { available: false, collapsed: false, expected: 'unavailable' },
+        { available: true, collapsed: true, expected: 'collapsed' },
+        { available: true, collapsed: false, expected: 'expanded' },
     ] as const)(
-        'resolves $expected for available=$available collapsed=$collapsed zenMode=$zenMode',
-        ({ available, collapsed, zenMode, expected }) => {
+        'resolves $expected for available=$available collapsed=$collapsed',
+        ({ available, collapsed, expected }) => {
             expect(getDesktopRightPanelPresentation({
                 available,
                 collapsed,
-                zenMode,
             })).toBe(expected);
         },
     );
@@ -240,7 +238,7 @@ describe('desktopNavigationLayout', () => {
         })).toBe(expected);
     });
 
-    it('calculates the header inset against the full viewport in Zen mode', () => {
+    it('calculates the header inset against the full viewport with the sidebar hidden', () => {
         expect(getPersistentHeaderContentInset({
             windowWidth: 1280,
             headerMaxWidth: Number.POSITIVE_INFINITY,
@@ -257,10 +255,10 @@ describe('desktopNavigationLayout', () => {
             headerMaxWidth: Number.POSITIVE_INFINITY,
             headerHorizontalPadding: 16,
             sidebarVisible: false,
-            buttonCount: 4,
+            buttonCount: 3,
             controlsWidth: PERSISTENT_NAVIGATION_DESKTOP_CONTROLS_WIDTH,
             targetHitSlop: 8,
-        })).toBe(194);
+        })).toBe(150);
     });
 
     it('uses a resized sidebar width when protecting header controls', () => {
@@ -270,10 +268,10 @@ describe('desktopNavigationLayout', () => {
             headerHorizontalPadding: 16,
             sidebarVisible: true,
             sidebarWidth: 480,
-            buttonCount: 4,
+            buttonCount: 3,
             controlsWidth: PERSISTENT_NAVIGATION_DESKTOP_CONTROLS_WIDTH,
             targetHitSlop: 8,
-        })).toBe(194);
+        })).toBe(150);
     });
 
     it('uses the actual chat width when a document shares a wide desktop', () => {

@@ -136,7 +136,6 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         const timer = setTimeout(() => { void sync.sessionRouteBecameInteractive(); }, 0);
         return () => clearTimeout(timer);
     }, [isDataReady]);
-    const zenMode = useLocalSetting('zenMode');
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const dreamskin = Platform.OS === 'web' && isTablet && desktopSkinId !== 'default';
     const [desktopRightPanelCollapsed, setDesktopRightPanelCollapsed] = useLocalSettingMutable('desktopRightPanelCollapsed');
@@ -376,7 +375,6 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
     const desktopRightPanelPresentation = getDesktopRightPanelPresentation({
         available: desktopRightPanelAvailable,
         collapsed: desktopRightPanelCollapsed,
-        zenMode,
     });
     const showDesktopRightPanel = desktopRightPanelPresentation === 'expanded';
     const persistentHeaderContentInset = isTablet && Platform.OS !== 'web'
@@ -397,7 +395,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         : 0;
 
     const capabilityHubLabel = t('rightPanelCapabilityHub.title');
-    const rightPanelToggleButton = desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen' ? (
+    const rightPanelToggleButton = desktopRightPanelAvailable ? (
         <DesktopRightPanelToggleButton
             globalPlacement={desktopWeb && isFocused}
             expanded={showDesktopRightPanel}

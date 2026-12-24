@@ -69,7 +69,6 @@ vi.mock('@/components/motionWorkbench/MotionWorkbench', async () => {
 const mocks = vi.hoisted(() => ({
     closePanel: vi.fn(),
     motionPrepareClose: vi.fn(),
-    zenMode: false,
     nativeBack: null as (() => boolean) | null,
     toggleLayoutRightSidebar: vi.fn(),
     pendingCloseCallback: null as (() => void) | null,
@@ -487,7 +486,6 @@ vi.mock('@/sync/storage', () => ({
     useLocalSetting: (key: string) => {
         if (key === 'sessionDiscussionModes') return {};
         if (key === 'acknowledgedCliVersions') return {};
-        if (key === 'zenMode') return mocks.zenMode;
         if (key === 'desktopRightPanelCollapsed') return mocks.desktopRightPanelCollapsed;
         if (key === 'desktopSkinId') return mocks.desktopSkinId;
         if (key === 'desktopReadingWidth') return mocks.desktopReadingWidth;
@@ -619,7 +617,6 @@ describe('SessionView Agent-space boundary', () => {
         mocks.agentComposerArgs = undefined;
         mocks.pendingCloseCallback = null;
         mocks.isDataReady = false;
-        mocks.zenMode = false;
         mocks.nativeBack = null;
         mocks.session.metadata.flavor = 'codex';
         (mocks.session.metadata as any).goalBoard = undefined;
@@ -1075,8 +1072,7 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
-    it('keeps the discussion action available in zen mode without a separate composer row', async () => {
-        mocks.zenMode = true;
+    it('keeps the discussion action available without a separate composer row', async () => {
         mocks.session.metadata.flavor = 'codex';
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
@@ -2064,9 +2060,9 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
-    it.each([{ collapsed: false, zen: false }, { collapsed: true, zen: false }, { collapsed: true, zen: true }])('temporarily opens a role inspector without changing collapsed or zen preference ($collapsed/$zen)', async ({ collapsed, zen }) => {
+    it.each([{ collapsed: false }, { collapsed: true }])('temporarily opens a role inspector without changing collapsed preference ($collapsed)', async ({ collapsed }) => {
         mocks.isDataReady = true; mocks.windowWidth = 1400; mocks.isTablet = true; mocks.platformOS = 'web';
-        mocks.desktopRightPanelCollapsed = collapsed; mocks.zenMode = zen;
+        mocks.desktopRightPanelCollapsed = collapsed;
         mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Visible message' }];
         let renderer: any;
         await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
@@ -2077,7 +2073,7 @@ describe('SessionView Agent-space boundary', () => {
         expect([motion.props.style].flat(Infinity).filter(Boolean).some((style: any) => style.display === 'none')).toBe(false);
         expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
         act(() => renderer.root.findByProps({ testID: 'desktop-right-panel-toggle-button' }).props.onPress());
-        expect([renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).props.style].flat(Infinity).filter(Boolean).some((style: any) => style.display === 'none')).toBe(collapsed || zen);
+        expect([renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).props.style].flat(Infinity).filter(Boolean).some((style: any) => style.display === 'none')).toBe(collapsed);
         expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.toggleLayoutRightSidebar).not.toHaveBeenCalled();
         act(() => renderer.unmount());
     });
@@ -2289,8 +2285,8 @@ describe('SessionView Agent-space boundary', () => {
         await act(async () => renderer.unmount());
     });
 
-    it('restores the file tree through the shared layout action while in zen mode', () => {
-        mocks.isDataReady = true; mocks.windowWidth = 1400; mocks.isTablet = true; mocks.platformOS = 'web'; mocks.zenMode = true;
+    it('restores the file tree through the shared layout action when collapsed', () => {
+        mocks.isDataReady = true; mocks.windowWidth = 1400; mocks.isTablet = true; mocks.platformOS = 'web'; mocks.desktopRightPanelCollapsed = true;
         let renderer: any;
         const value = { enabled: true, root: '/work', snapshot: { open: true, active: '/work/a.md', tabs: ['/work/a.md'], documents: {} }, maximized: true, chatWidth: 430 } as any;
         act(() => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={value}><SessionView id="session-1" /></FileWorkspaceContext.Provider>); });

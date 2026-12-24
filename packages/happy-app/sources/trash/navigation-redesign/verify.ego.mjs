@@ -67,10 +67,8 @@ export async function verifyNavigationRedesign({ task, page, targetId, baseUrl, 
     await page.waitForURL(`${baseUrl}/projects`);
     await frame('项目工作区全局导航', '/projects');
     await page.click('loc=css:[data-testid="desktop-navigation-sidebar-button"]', { label: '展开项目会话侧栏' });
-    await page.click('loc=css:[data-testid="desktop-navigation-zen-button"]', { label: '进入禅模式' });
-    await page.click('loc=css:[data-testid="desktop-navigation-sidebar-button"]', { label: '恢复项目侧栏' });
     await page.waitForFunction(() => document.querySelector('[data-testid="desktop-navigation-sidebar-button"]')?.getAttribute('aria-pressed') === 'true');
-    await frame('项目禅模式恢复', '/projects');
+    await frame('项目侧栏展开', '/projects');
     await page.click('loc=css:[data-testid="desktop-navigation-back-button"]', { label: '返回新建页' });
     await page.waitForURL(`${baseUrl}/new`);
     await page.waitForFunction(() => !document.querySelector('[data-testid="desktop-navigation-forward-button"]')?.disabled);

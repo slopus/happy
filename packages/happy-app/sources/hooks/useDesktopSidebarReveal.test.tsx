@@ -56,7 +56,7 @@ describe('desktop sidebar reveal', () => {
         act(() => current.setHovered(true));
         expect(current.visible).toBe(true);
     });
-    it('pinning cancels a pending close and survives Zen mode', () => {
+    it('pinning cancels a pending close and survives disabling reveal', () => {
         act(() => { renderer = TestRenderer.create(<Harness />); });
         act(() => current.setHovered(true));
         act(() => current.setHovered(false));
@@ -68,7 +68,7 @@ describe('desktop sidebar reveal', () => {
         act(() => renderer.update(<Harness pinned />));
         expect(current.visible).toBe(true);
     });
-    it('disables reveal in Zen/mobile and cleans up pending closes', () => {
+    it('disables reveal on mobile and cleans up pending closes', () => {
         act(() => { renderer = TestRenderer.create(<Harness />); });
         act(() => current.setHovered(true));
         act(() => renderer.update(<Harness enabled={false} />));

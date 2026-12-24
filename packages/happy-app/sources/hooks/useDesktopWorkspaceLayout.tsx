@@ -136,7 +136,6 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
     const [projectSidebarOpen, setProjectSidebarOpen] = React.useState(false);
     React.useEffect(() => { setProjectSidebarOpen(false); }, [projectWorkspace]);
     const { width: windowWidth } = useWindowDimensions();
-    const [zenMode, setZenMode] = useLocalSettingMutable('zenMode');
     // The saved collapsed preference is the inverse of the desktop pin state.
     // Hover/focus reveal stays transient and never changes this preference.
     const [leftCollapsed, setLeftCollapsed] = useLocalSettingMutable('desktopLeftSidebarCollapsed');
@@ -152,7 +151,7 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
         return Math.max(storedRightWidth, DESKTOP_RIGHT_PANEL_WIDE_DEFAULT_WIDTH);
     });
     const [resizingSide, setResizingSide] = React.useState<DesktopPanelSide | null>(null);
-    const reveal = useDesktopSidebarReveal(enabled && !projectWorkspace && !zenMode && Platform.OS === 'web', resizingSide === 'left', !leftCollapsed);
+    const reveal = useDesktopSidebarReveal(enabled && !projectWorkspace && Platform.OS === 'web', resizingSide === 'left', !leftCollapsed);
     const resizeSessionRef = React.useRef<ResizeSession | null>(null);
     const liveLeftWidthRef = React.useRef(liveLeftWidth);
     const liveRightWidthRef = React.useRef(liveRightWidth);
@@ -186,10 +185,10 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
     const effectiveMainMinWidth = wideRightPanel ? DESKTOP_WIDE_MAIN_MIN_WIDTH : DESKTOP_MAIN_MIN_WIDTH;
     const rightMaxWidth = wideRightPanel ? getWideDesktopRightPanelMaxWidth(layoutWindowWidth, effectiveMainMinWidth) : undefined;
     const effectiveRightRequestedWidth = wideRightPanel ? liveWideRightWidth : liveRightWidth;
-    const leftVisible = enabled && !zenMode && (projectWorkspace ? projectSidebarOpen : Platform.OS === 'web' ? reveal.visible : !leftCollapsed);
-    const leftPinned = enabled && !projectWorkspace && !zenMode && !leftCollapsed;
+    const leftVisible = enabled && (projectWorkspace ? projectSidebarOpen : Platform.OS === 'web' ? reveal.visible : !leftCollapsed);
+    const leftPinned = enabled && !projectWorkspace && !leftCollapsed;
     const leftOccupiesSpace = Platform.OS === 'web' ? leftPinned : leftVisible;
-    const rightVisible = rightPanelAvailable && !zenMode && !rightCollapsed;
+    const rightVisible = rightPanelAvailable && !rightCollapsed;
     const leftReservesRightSpace = rightVisible && (Platform.OS !== 'web' || leftPinned);
     const panelWidths = React.useMemo(() => getDesktopWorkspacePanelWidths({
         leftVisible: leftOccupiesSpace,
@@ -288,17 +287,7 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
     const toggleLeftSidebar = React.useCallback(() => {
         if (!enabled) return;
         if (projectWorkspace) {
-            if (zenMode) {
-                setZenMode(false);
-                setProjectSidebarOpen(true);
-            } else {
-                setProjectSidebarOpen(value => !value);
-            }
-            return;
-        }
-        if (zenMode) {
-            setZenMode(false);
-            setLeftCollapsed(false);
+            setProjectSidebarOpen(value => !value);
             return;
         }
         if (Platform.OS === 'web' && !leftCollapsed) {
@@ -306,17 +295,12 @@ export const DesktopWorkspaceLayoutProvider = React.memo(function DesktopWorkspa
             reveal.dismiss();
         }
         setLeftCollapsed(!leftCollapsed);
-    }, [enabled, endPanelResize, leftCollapsed, resizingSide, setLeftCollapsed, setZenMode, zenMode, reveal.dismiss, projectWorkspace]);
+    }, [enabled, endPanelResize, leftCollapsed, resizingSide, setLeftCollapsed, reveal.dismiss, projectWorkspace]);
     const toggleRightSidebar = React.useCallback(() => {
         if (!rightPanelAvailable) return;
         if (closeTemporaryConversationPanel()) return;
-        if (zenMode) {
-            setZenMode(false);
-            setRightCollapsed(false);
-            return;
-        }
         setRightCollapsed(!rightCollapsed);
-    }, [rightCollapsed, rightPanelAvailable, setRightCollapsed, setZenMode, zenMode]);
+    }, [rightCollapsed, rightPanelAvailable, setRightCollapsed]);
 
     useGlobalKeyboard(undefined, {
         onToggleLeftSidebar: enabled ? toggleLeftSidebar : undefined,

@@ -80,9 +80,8 @@ export const LocalSettingsSchema = z.object({
     markdownCopyV2: z.boolean().describe('Replace native paragraph selection with long-press modal for full markdown copy'),
     consoleLoggingEnabled: z.boolean().describe('Enable console output in production builds'),
     verboseLogging: z.boolean().describe('Log all network requests and responses'),
-    zenMode: z.boolean().describe('Hide all sidebars and non-essential UI for focused work'),
-    desktopLeftSidebarCollapsed: z.boolean().describe('Collapse the desktop session sidebar independently of Zen mode'),
-    desktopRightPanelCollapsed: z.boolean().describe('Collapse the desktop capability panel independently of Zen mode'),
+    desktopLeftSidebarCollapsed: z.boolean().describe('Collapse the desktop session sidebar'),
+    desktopRightPanelCollapsed: z.boolean().describe('Collapse the desktop capability panel'),
     desktopLeftSidebarWidth: z.number().finite().describe('Preferred width of the desktop session sidebar'),
     desktopRightPanelWidth: z.number().finite().describe('Preferred width of the desktop capability panel'),
     sessionListLayout: z.enum(['projects', 'time']).describe('Preferred session sidebar grouping'),
@@ -95,7 +94,7 @@ export const LocalSettingsSchema = z.object({
     sidebarOrganization: SidebarOrganizationSchema.describe('Legacy device-local session Lists and Tags, retained for account-sync migration'),
     // 「Agent 空间模式」：进入某个「我的 Agent」后，左侧侧栏收敛为该 Agent 的专属工作台
     // （仅本空间会话 + 预设快捷指令 + 退出空间）。存 agent id；null 为全局视图。刻意放设备本地、
-    // 不随账号同步（同 agents/zenMode），避免被同步 churn 冲掉。
+    // 不随账号同步（同 agents），避免被同步 churn 冲掉。
     agentSpaceId: z.string().nullable().describe('当前进入的「我的 Agent」空间（agent id），null 为全局视图'),
     hapticFeedbackEnabled: z.boolean().describe('Enable haptic (vibration) feedback for interactions'),
     webCompletionNotificationsEnabled: z.boolean().catch(true).describe('Browser-only task completion system notifications'),
@@ -146,7 +145,6 @@ export const localSettingsDefaults: LocalSettings = {
     markdownCopyV2: false,
     consoleLoggingEnabled: false,
     verboseLogging: false,
-    zenMode: false,
     desktopLeftSidebarCollapsed: false,
     desktopRightPanelCollapsed: true,
     desktopLeftSidebarWidth: DESKTOP_LEFT_PANEL_DEFAULT_WIDTH,
@@ -280,6 +278,8 @@ export function localSettingsParse(settings: unknown): LocalSettings {
     if (!parsed.success) {
         return { ...localSettingsDefaults };
     }
+    // The schema passes unknown settings through, including the retired desktop preference.
+    delete parsed.data.zenMode;
     return {
         ...localSettingsDefaults,
         ...parsed.data,

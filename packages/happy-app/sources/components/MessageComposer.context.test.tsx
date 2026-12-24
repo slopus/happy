@@ -290,11 +290,6 @@ describe('MessageComposer unified context entry', () => {
         expect(button.parent.findByProps({ testID: 'composer-context-trigger' })).toBeTruthy();
         expect(renderer.root.findAllByType('SessionComposerPermissionSelector')).toHaveLength(0);
     });
-    it('keeps the discussion action in zen mode while hiding auxiliary controls', () => {
-        mount({ mode: 'session', zenMode: true, discussionMode: { active: false, onToggle: vi.fn() } });
-        expect(renderer.root.findAllByType('DiscussionModeButton')).toHaveLength(1);
-        expect(renderer.root.findAllByProps({ testID: 'composer-context-trigger' })).toHaveLength(0);
-    });
     it.each([390, 900])('omits the Git action from the composer at width %s', width => {
         mocks.width = width;
         mocks.hasGit = true;

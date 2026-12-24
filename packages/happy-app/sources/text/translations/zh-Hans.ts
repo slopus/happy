@@ -1819,7 +1819,7 @@ export const zhHans: TranslationStructure = {
         toggleLeftSidebar: '展开或收起会话侧栏',
         toggleRightPanel: '展开或收起详情面板',
         closeOrGoBack: '关闭最上层界面或返回',
-        closeOrGoBackDetail: '优先关闭模态框、退出禅模式或关闭浮层，否则按导航历史返回',
+        closeOrGoBackDetail: '优先关闭模态框或关闭浮层，否则按导航历史返回',
         moveSelection: '移动选中项',
         runSelected: '运行选中的命令',
         closeCommandPalette: '关闭命令面板',
@@ -2924,10 +2924,6 @@ failedContinueTask: "继续未完成的任务",
             moveToNeeds: '待处理',
             more: '更多操作',
         },
-    },
-
-    zen: {
-        toggle: '禅模式',
     },
 
     toolView: {
