@@ -91,8 +91,10 @@ object ModeOptions {
         ModeOption("claude-fable-5-2", "Fable 5.2", translate(R.string.model_desc_1m_context), AgentDefaults.CLI_VERSION_WITH_FABLE_5_2),
         ModeOption("claude-fable-5-1", "Fable 5.1"),
         ModeOption("claude-fable-5", "Fable 5"),
+        ModeOption("claude-opus-5-6", "Opus 5.6", sinceCliVersion = AgentDefaults.CLI_VERSION_WITH_CLAUDE_5_6),
         ModeOption("claude-opus-5-5", "Opus 5.5"),
         ModeOption("claude-opus-5", "Opus 5"),
+        ModeOption("claude-sonnet-5-6", "Sonnet 5.6", sinceCliVersion = AgentDefaults.CLI_VERSION_WITH_CLAUDE_5_6),
         ModeOption("claude-sonnet-5-5", "Sonnet 5.5"),
         ModeOption("claude-haiku-5-5", "Haiku 5.5"),
     )

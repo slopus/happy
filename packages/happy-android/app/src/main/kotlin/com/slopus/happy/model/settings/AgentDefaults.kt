@@ -108,6 +108,9 @@ object AgentDefaults {
     /** Fable 5.2 needs the Agent SDK happy-cli 1.2.7-beta.0 first requires. */
     const val CLI_VERSION_WITH_FABLE_5_2 = "1.2.7-beta.0"
 
+    /** Opus 5.6 and Sonnet 5.6 need the bundled Claude happy-cli 1.2.10-beta.0 first ships. */
+    const val CLI_VERSION_WITH_CLAUDE_5_6 = "1.2.10-beta.0"
+
     /** Gemini 4 model+effort expansion in agy requires happy-cli 1.2.7-beta.0 or newer. */
     const val CLI_VERSION_WITH_AGY_GEMINI_4 = "1.2.7-beta.0"
     private const val AGY_MODEL_BEFORE_GEMINI_4 = "Gemini 3.8 Flash"
